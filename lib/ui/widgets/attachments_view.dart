@@ -1,0 +1,688 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/vault.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../navigation.dart';
+import '../theme.dart';
+import 'item_icon.dart';
+
+String formatSize(int bytes) {
+  if (bytes < 1024) return '$bytes Б';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} КБ';
+  if (bytes < 1024 * 1024 * 1024) return '${(bytes / 1024 / 1024).toStringAsFixed(1)} МБ';
+  return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} ГБ';
+}
+
+/// Returns true for camera, false for gallery, null if cancelled.
+Future<bool?> chooseImageSource(BuildContext context) {
+  return showModalBottomSheet<bool>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: const Text('Из галереи'),
+            onTap: () => Navigator.pop(c, false),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_camera),
+            title: const Text('Сделать фото'),
+            onTap: () => Navigator.pop(c, true),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Decrypts an image attachment once and keeps showing it across rebuilds.
+class EncryptedImage extends StatefulWidget {
+  final String attachmentId;
+  final BoxFit fit;
+  const EncryptedImage({super.key, required this.attachmentId, this.fit = BoxFit.cover});
+
+  @override
+  State<EncryptedImage> createState() => _EncryptedImageState();
+}
+
+class _EncryptedImageState extends State<EncryptedImage> {
+  Future<Uint8List>? _f;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _f ??= context.vault.readAttachment(widget.attachmentId);
+  }
+
+  @override
+  void didUpdateWidget(EncryptedImage old) {
+    super.didUpdateWidget(old);
+    if (old.attachmentId != widget.attachmentId) {
+      _f = context.vault.readAttachment(widget.attachmentId);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Uint8List>(
+      future: _f,
+      builder: (c, s) {
+        if (s.hasError) return const Center(child: Icon(Icons.broken_image));
+        if (!s.hasData) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+        return Image.memory(s.data!, fit: widget.fit, gaplessPlayback: true);
+      },
+    );
+  }
+}
+
+class AttachmentsView extends StatelessWidget {
+  final Node node;
+  final bool readOnly;
+  const AttachmentsView({super.key, required this.node, required this.readOnly});
+
+  @override
+  Widget build(BuildContext context) {
+    final photoId = node.data['photoId'];
+    final all = node.attachments.where((a) => a.id != photoId).toList();
+    if (all.isEmpty) return const SizedBox.shrink();
+    final images = all.where((a) => a.kind == AttachmentKind.image).toList();
+    final others = all.where((a) => a.kind != AttachmentKind.image).toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (images.isNotEmpty)
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 4,
+              crossAxisSpacing: 4,
+              children: [
+                for (var i = 0; i < images.length; i++)
+                  GestureDetector(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ImageViewer(node: node, images: images, initial: i),
+                      ),
+                    ),
+                    onLongPress: readOnly ? null : () => _attachmentMenu(context, images[i]),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: EncryptedImage(attachmentId: images[i].id),
+                    ),
+                  ),
+              ],
+            ),
+          for (final a in others)
+            switch (a.kind) {
+              AttachmentKind.audio => AudioTile(
+                  key: ValueKey(a.id),
+                  attachment: a,
+                  onMenu: readOnly ? null : () => _attachmentMenu(context, a),
+                ),
+              _ => _OtherTile(
+                  attachment: a,
+                  onMenu: readOnly ? null : () => _attachmentMenu(context, a),
+                ),
+            },
+        ],
+      ),
+    );
+  }
+
+  Future<void> _attachmentMenu(BuildContext context, Attachment a) async {
+    final vault = context.vault;
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            if (a.hasBlob)
+              ListTile(
+                leading: const Icon(Icons.share),
+                title: const Text('Поделиться / сохранить'),
+                onTap: () => Navigator.pop(c, 'share'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text('Переименовать'),
+              onTap: () => Navigator.pop(c, 'rename'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: NColors.danger),
+              title: const Text('Удалить', style: TextStyle(color: NColors.danger)),
+              onTap: () => Navigator.pop(c, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    switch (r) {
+      case 'share':
+        await shareAttachment(context, a);
+      case 'rename':
+        final t = await promptText(context, 'Название', initial: a.name);
+        if (t != null && t.trim().isNotEmpty) {
+          a.name = t.trim();
+          await vault.save(node);
+        }
+      case 'delete':
+        if (await confirm(context, 'Удалить вложение?', message: a.name, ok: 'УДАЛИТЬ', danger: true)) {
+          await vault.removeAttachment(node, a.id);
+        }
+    }
+  }
+}
+
+Future<File> decryptToTemp(BuildContext context, Attachment a) async {
+  final vault = context.vault;
+  final dir = await context.services.tempDir();
+  final safe = a.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+  final f = File('${dir.path}/${a.id.substring(0, 8)}_$safe');
+  if (await f.exists() && await f.length() == a.size) return f;
+  return vault.exportAttachment(a.id, f);
+}
+
+Future<void> shareAttachment(BuildContext context, Attachment a) async {
+  final services = context.services;
+  final f = await decryptToTemp(context, a);
+  await services.shareFile(f);
+}
+
+class _OtherTile extends StatelessWidget {
+  final Attachment attachment;
+  final VoidCallback? onMenu;
+  const _OtherTile({required this.attachment, this.onMenu});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = attachment;
+    final (icon, color, subtitle) = switch (a.kind) {
+      AttachmentKind.link => (
+          a.url!.startsWith('geo:') ? Icons.place : Icons.link,
+          const Color(0xFF64B5F6),
+          a.url == a.name ? null : a.url,
+        ),
+      AttachmentKind.noteLink => (Icons.description, NColors.yellow, 'Ссылка на заметку'),
+      _ => (Icons.insert_drive_file, const Color(0xFF90A4AE), formatSize(a.size)),
+    };
+    return Card(
+      color: NColors.panel,
+      margin: const EdgeInsets.only(top: 6),
+      child: ListTile(
+        leading: Icon(icon, color: color),
+        title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle == null ? null : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: onMenu == null
+            ? null
+            : IconButton(icon: const Icon(Icons.more_vert), onPressed: onMenu),
+        onTap: () => _open(context),
+        onLongPress: onMenu,
+      ),
+    );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    final a = attachment;
+    final services = context.services;
+    switch (a.kind) {
+      case AttachmentKind.link:
+        if (!await services.openUrl(a.url!) && context.mounted) {
+          showSnack(context, 'Не удалось открыть ссылку');
+        }
+      case AttachmentKind.noteLink:
+        final target = context.vault.get(a.targetId);
+        if (target == null || context.vault.isHidden(target)) {
+          showSnack(context, 'Заметка удалена');
+          return;
+        }
+        await openNode(context, target);
+      default:
+        final f = await decryptToTemp(context, a);
+        final err = await services.openFile(f);
+        if (err != null && context.mounted) showSnack(context, 'Нет приложения для открытия: $err');
+    }
+  }
+}
+
+class AudioTile extends StatefulWidget {
+  final Attachment attachment;
+  final VoidCallback? onMenu;
+  const AudioTile({super.key, required this.attachment, this.onMenu});
+
+  @override
+  State<AudioTile> createState() => _AudioTileState();
+}
+
+class _AudioTileState extends State<AudioTile> {
+  AudioPlayer? _player;
+  PlayerState _state = PlayerState.stopped;
+  Duration _pos = Duration.zero, _dur = Duration.zero;
+  final List<StreamSubscription<Object?>> _subs = [];
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _player?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_player == null) {
+      setState(() => _loading = true);
+      try {
+        final f = await decryptToTemp(context, widget.attachment);
+        final p = AudioPlayer();
+        _subs
+          ..add(p.onPlayerStateChanged.listen((s) => mounted ? setState(() => _state = s) : null))
+          ..add(p.onPositionChanged.listen((d) => mounted ? setState(() => _pos = d) : null))
+          ..add(p.onDurationChanged.listen((d) => mounted ? setState(() => _dur = d) : null));
+        _player = p;
+        await p.play(DeviceFileSource(f.path));
+      } catch (e) {
+        if (mounted) showSnack(context, 'Не удалось воспроизвести');
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+      return;
+    }
+    if (_state == PlayerState.playing) {
+      await _player!.pause();
+    } else if (_state == PlayerState.completed || _state == PlayerState.stopped) {
+      await _player!.seek(Duration.zero);
+      await _player!.resume();
+    } else {
+      await _player!.resume();
+    }
+  }
+
+  String _fmt(Duration d) =>
+      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final playing = _state == PlayerState.playing;
+    final max = _dur.inMilliseconds.toDouble();
+    return Card(
+      color: NColors.panel,
+      margin: const EdgeInsets.only(top: 6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          children: [
+            IconButton(
+              icon: _loading
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(playing ? Icons.pause_circle : Icons.play_circle,
+                      size: 34, color: NColors.yellow),
+              onPressed: _loading ? null : _toggle,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.attachment.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (_player != null && max > 0)
+                    Slider(
+                      value: _pos.inMilliseconds.clamp(0, max.toInt()).toDouble(),
+                      max: max,
+                      onChanged: (v) => _player!.seek(Duration(milliseconds: v.round())),
+                    )
+                  else
+                    Text(formatSize(widget.attachment.size),
+                        style: const TextStyle(fontSize: 12, color: NColors.textDim)),
+                ],
+              ),
+            ),
+            if (_player != null && max > 0)
+              Text('${_fmt(_pos)} / ${_fmt(_dur)}', style: const TextStyle(fontSize: 12)),
+            if (widget.onMenu != null)
+              IconButton(icon: const Icon(Icons.more_vert), onPressed: widget.onMenu),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ImageViewer extends StatefulWidget {
+  final Node node;
+  final List<Attachment> images;
+  final int initial;
+  const ImageViewer({super.key, required this.node, required this.images, required this.initial});
+
+  @override
+  State<ImageViewer> createState() => _ImageViewerState();
+}
+
+class _ImageViewerState extends State<ImageViewer> {
+  late final _page = PageController(initialPage: widget.initial);
+  late int _index = widget.initial;
+
+  @override
+  void dispose() {
+    _page.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.images[_index];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        title: Text('${_index + 1} / ${widget.images.length}'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.share),
+            onPressed: () => shareAttachment(context, a),
+          ),
+        ],
+      ),
+      body: PageView.builder(
+        controller: _page,
+        itemCount: widget.images.length,
+        onPageChanged: (i) => setState(() => _index = i),
+        itemBuilder: (c, i) => InteractiveViewer(
+          maxScale: 6,
+          child: Center(
+            child: EncryptedImage(attachmentId: widget.images[i].id, fit: BoxFit.contain),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom bar of the editor: audio, photo, file, link — like E-notty.
+class AttachmentBar extends StatelessWidget {
+  final Node node;
+  const AttachmentBar({super.key, required this.node});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget btn(String key, IconData icon, Color color, String tip, VoidCallback onTap) =>
+        Expanded(
+          child: IconButton(
+            key: Key(key),
+            tooltip: tip,
+            icon: Icon(icon, color: color, size: 28),
+            onPressed: onTap,
+          ),
+        );
+    return Material(
+      color: NColors.bar,
+      child: SafeArea(
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              btn('bar_audio', Icons.mic, const Color(0xFFFFB74D), 'Записать голос',
+                  () => _record(context)),
+              btn('bar_image', Icons.image, const Color(0xFF81C784), 'Фото', () => _image(context)),
+              btn('bar_file', Icons.attach_file, const Color(0xFF90A4AE), 'Файл',
+                  () => _file(context)),
+              btn('bar_link', Icons.link, const Color(0xFF64B5F6), 'Ссылка', () => _link(context)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _withProgress(BuildContext context, Future<void> Function() job) async {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Expanded(child: Text('Шифрую и сохраняю…')),
+          ]),
+        ),
+      ),
+    );
+    try {
+      await job();
+    } catch (e) {
+      if (context.mounted) showSnack(context, 'Ошибка: $e');
+    } finally {
+      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
+  }
+
+  Future<void> _image(BuildContext context) async {
+    final vault = context.vault;
+    final services = context.services;
+    final camera = await chooseImageSource(context);
+    if (camera == null) return;
+    final f = await services.pickImage(camera: camera, compress: vault.settings.compressImages);
+    if (f == null || !context.mounted) return;
+    await _withProgress(context, () async {
+      await vault.addFileAttachment(node, f, kind: AttachmentKind.image);
+      await services.discardPicked(f);
+    });
+  }
+
+  Future<void> _file(BuildContext context) async {
+    final vault = context.vault;
+    final services = context.services;
+    final files = await services.pickFiles();
+    if (files.isEmpty || !context.mounted) return;
+    await _withProgress(context, () async {
+      for (final f in files) {
+        final kind = _kindFor(f.path);
+        await vault.addFileAttachment(node, f, kind: kind);
+        await services.discardPicked(f);
+      }
+    });
+  }
+
+  static AttachmentKind _kindFor(String path) {
+    final ext = path.split('.').last.toLowerCase();
+    if (const ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp'].contains(ext)) {
+      return AttachmentKind.image;
+    }
+    if (const ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'flac', 'amr'].contains(ext)) {
+      return AttachmentKind.audio;
+    }
+    return AttachmentKind.file;
+  }
+
+  Future<void> _record(BuildContext context) async {
+    final vault = context.vault;
+    final services = context.services;
+    final dir = await services.tempDir();
+    final path = '${dir.path}/rec_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    if (!context.mounted) return;
+    if (!await services.startRecording(path)) {
+      if (context.mounted) showSnack(context, 'Нет доступа к микрофону');
+      return;
+    }
+    if (!context.mounted) return;
+    final save = await showModalBottomSheet<bool>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      builder: (_) => const _RecordingSheet(),
+    );
+    if (save != true) {
+      await services.cancelRecording();
+      return;
+    }
+    final out = await services.stopRecording();
+    if (out == null) return;
+    final f = File(out);
+    final name = 'Запись ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.now())}.m4a';
+    await vault.addFileAttachment(node, f, kind: AttachmentKind.audio, name: name);
+    if (await f.exists()) await f.delete();
+  }
+
+  Future<void> _link(BuildContext context) async {
+    final vault = context.vault;
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('link_web'),
+              leading: const Icon(Icons.public),
+              title: const Text('ВЕБ ССЫЛКА'),
+              onTap: () => Navigator.pop(c, 'web'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.place),
+              title: const Text('ТОЧКА НА КАРТЕ'),
+              onTap: () => Navigator.pop(c, 'geo'),
+            ),
+            ListTile(
+              key: const Key('link_note'),
+              leading: const Icon(Icons.description),
+              title: const Text('ССЫЛКА НА ЗАМЕТКУ'),
+              onTap: () => Navigator.pop(c, 'note'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (kind == null || !context.mounted) return;
+    switch (kind) {
+      case 'web':
+        final url = await promptText(context, 'Веб ссылка', hint: 'https://…', keyboard: TextInputType.url);
+        if (url == null || url.trim().isEmpty || !context.mounted) return;
+        final name = await promptText(context, 'Имя ссылки', hint: 'необязательно');
+        await vault.addLink(node, url, name: name);
+      case 'geo':
+        final place = await promptText(context, 'Адрес или координаты',
+            hint: 'Алматы, Абая 10  или  43.2389, 76.8897');
+        if (place == null || place.trim().isEmpty) return;
+        final coords = RegExp(r'^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$').firstMatch(place);
+        final url = coords != null
+            ? 'geo:${coords.group(1)},${coords.group(3)}'
+            : 'geo:0,0?q=${Uri.encodeComponent(place.trim())}';
+        await vault.addLink(node, url, name: place.trim());
+      case 'note':
+        final target = await showDialog<Node>(
+          context: context,
+          builder: (_) => NotePickerDialog(vault: vault, exclude: node.id),
+        );
+        if (target != null) await vault.addNoteLink(node, target);
+    }
+  }
+}
+
+class _RecordingSheet extends StatefulWidget {
+  const _RecordingSheet();
+  @override
+  State<_RecordingSheet> createState() => _RecordingSheetState();
+}
+
+class _RecordingSheetState extends State<_RecordingSheet> {
+  final _sw = Stopwatch()..start();
+  late final Timer _t = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
+
+  @override
+  void dispose() {
+    _t.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _sw.elapsed;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.mic, color: NColors.danger, size: 48),
+            const SizedBox(height: 8),
+            Text('${s.inMinutes}:${(s.inSeconds % 60).toString().padLeft(2, '0')}',
+                style: const TextStyle(fontSize: 32)),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('ОТМЕНА')),
+                FilledButton.icon(
+                  onPressed: () => Navigator.pop(context, true),
+                  icon: const Icon(Icons.stop),
+                  label: const Text('СОХРАНИТЬ'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class NotePickerDialog extends StatefulWidget {
+  final Vault vault;
+  final String exclude;
+  const NotePickerDialog({super.key, required this.vault, required this.exclude});
+  @override
+  State<NotePickerDialog> createState() => _NotePickerState();
+}
+
+class _NotePickerState extends State<NotePickerDialog> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final list = (_q.trim().isEmpty ? widget.vault.allNotes() : widget.vault.search(_q))
+        .where((n) => n.id != widget.exclude)
+        .take(100)
+        .toList();
+    return AlertDialog(
+      title: TextField(
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'Найти заметку или папку'),
+        onChanged: (v) => setState(() => _q = v),
+      ),
+      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      content: SizedBox(
+        width: 340,
+        height: 380,
+        child: ListView(
+          children: [
+            for (final n in list)
+              ListTile(
+                leading: SizedBox(width: 36, child: ItemIcon(node: n, size: 30)),
+                title: Text(n.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(pathLabel(widget.vault, n), maxLines: 1),
+                onTap: () => Navigator.pop(context, n),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

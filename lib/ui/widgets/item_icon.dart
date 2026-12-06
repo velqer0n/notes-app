@@ -1,0 +1,371 @@
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/templates.dart';
+import '../theme.dart';
+
+/// Emblems that can be drawn on a folder (like E-notty's folder pictures).
+class Emblem {
+  final String id;
+  final IconData icon;
+  final Color color;
+  final String label;
+  const Emblem(this.id, this.icon, this.color, this.label);
+}
+
+const emblems = <Emblem>[
+  Emblem('gem', Icons.diamond, Color(0xFF7CB342), 'Кристалл'),
+  Emblem('search', Icons.search, Color(0xFF1E88E5), 'Лупа'),
+  Emblem('heart', Icons.favorite, Color(0xFFE53935), 'Сердце'),
+  Emblem('chat', Icons.chat_bubble, Color(0xFF26A69A), 'Сообщение'),
+  Emblem('image', Icons.image, Color(0xFF43A047), 'Фото'),
+  Emblem('cloud', Icons.cloud, Color(0xFF29B6F6), 'Облако'),
+  Emblem('edit', Icons.edit, Color(0xFF8D6E63), 'Карандаш'),
+  Emblem('star', Icons.star, Color(0xFFFFA000), 'Звезда'),
+  Emblem('key', Icons.vpn_key, Color(0xFF6D4C41), 'Ключ'),
+  Emblem('lock', Icons.lock, Color(0xFF546E7A), 'Замок'),
+  Emblem('person', Icons.person, Color(0xFF5C6BC0), 'Человек'),
+  Emblem('people', Icons.groups, Color(0xFF7E57C2), 'Люди'),
+  Emblem('game', Icons.sports_esports, Color(0xFF3949AB), 'Игры'),
+  Emblem('movie', Icons.movie, Color(0xFF212121), 'Кино'),
+  Emblem('anime', Icons.auto_awesome, Color(0xFFEC407A), 'Аниме'),
+  Emblem('music', Icons.music_note, Color(0xFF8E24AA), 'Музыка'),
+  Emblem('book', Icons.menu_book, Color(0xFF6D4C41), 'Книги'),
+  Emblem('work', Icons.work, Color(0xFF5D4037), 'Работа'),
+  Emblem('money', Icons.payments, Color(0xFF2E7D32), 'Деньги'),
+  Emblem('crypto', Icons.currency_bitcoin, Color(0xFFF57C00), 'Крипта'),
+  Emblem('food', Icons.restaurant, Color(0xFFD84315), 'Еда'),
+  Emblem('travel', Icons.flight, Color(0xFF0288D1), 'Поездки'),
+  Emblem('health', Icons.local_hospital, Color(0xFFC62828), 'Здоровье'),
+  Emblem('mosque', Icons.mosque, Color(0xFF00897B), 'Религия'),
+  Emblem('school', Icons.school, Color(0xFF283593), 'Учёба'),
+  Emblem('home', Icons.home, Color(0xFF6D4C41), 'Дом'),
+  Emblem('car', Icons.directions_car, Color(0xFF455A64), 'Авто'),
+  Emblem('sport', Icons.fitness_center, Color(0xFF37474F), 'Спорт'),
+];
+
+Emblem? emblemById(String? id) {
+  for (final e in emblems) {
+    if (e.id == id) return e;
+  }
+  return null;
+}
+
+/// Grid icon of an item: folder, sheet of paper, checklist, account, person.
+class ItemIcon extends StatelessWidget {
+  final Node node;
+  final double size;
+  final bool locked;
+  final Uint8List? photo;
+
+  const ItemIcon({
+    super.key,
+    required this.node,
+    this.size = 56,
+    this.locked = false,
+    this.photo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget base;
+    switch (node.type) {
+      case NodeType.folder:
+        base = FolderGlyph(
+          size: size,
+          color: Color(node.color ?? NColors.yellow.toARGB32()),
+          emblem: emblemById(node.emblem),
+        );
+      case NodeType.note:
+        final t = node.template;
+        base = t == null
+            ? SheetGlyph(size: size)
+            : SheetGlyph(
+                size: size,
+                overlay: Icon(templateIcon(node), size: size * 0.46, color: templateColor(node)),
+              );
+      case NodeType.checklist:
+        base = SheetGlyph(size: size, overlay: _ChecklistMarks(size: size));
+      case NodeType.account:
+        base = SheetGlyph(
+          size: size,
+          overlay: Icon(Icons.vpn_key, size: size * 0.42, color: const Color(0xFFB8860B)),
+        );
+      case NodeType.person:
+        base = photo != null
+            ? _PhotoGlyph(size: size, photo: photo!)
+            : SheetGlyph(
+                size: size,
+                overlay: Icon(Icons.person, size: size * 0.5, color: const Color(0xFF5C6BC0)),
+              );
+    }
+    return SizedBox(
+      width: size * 1.15,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          base,
+          if (node.starred)
+            Positioned(
+              right: -2,
+              top: -4,
+              child: Icon(Icons.star, size: size * 0.36, color: NColors.yellow,
+                  shadows: const [Shadow(blurRadius: 2)]),
+            ),
+          if (locked)
+            Positioned(
+              left: 0,
+              top: -2,
+              child: Icon(Icons.lock, size: size * 0.32, color: const Color(0xFFCFD8DC),
+                  shadows: const [Shadow(blurRadius: 2)]),
+            ),
+          if (node.rating > 0)
+            Positioned(
+              right: -2,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.star, size: size * 0.2, color: NColors.yellow),
+                    Text('${node.rating}',
+                        style: TextStyle(fontSize: size * 0.2, color: NColors.yellow, height: 1.2)),
+                  ],
+                ),
+              ),
+            ),
+          if (node.pinned)
+            Positioned(
+              left: 0,
+              bottom: 0,
+              child: Icon(Icons.push_pin, size: size * 0.28, color: NColors.textDim),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class FolderGlyph extends StatelessWidget {
+  final double size;
+  final Color color;
+  final Emblem? emblem;
+  const FolderGlyph({super.key, required this.size, required this.color, this.emblem});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size * 1.1,
+      height: size,
+      child: CustomPaint(
+        painter: _FolderPainter(color),
+        child: emblem == null
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(top: size * 0.3),
+                child: Center(
+                  child: Icon(emblem!.icon, size: size * 0.42, color: emblem!.color),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _FolderPainter extends CustomPainter {
+  final Color color;
+  _FolderPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final hsl = HSLColor.fromColor(color);
+    final dark = hsl.withLightness((hsl.lightness * 0.72).clamp(0.0, 1.0)).toColor();
+    final light = hsl.withLightness((hsl.lightness + 0.12).clamp(0.0, 1.0)).toColor();
+    final w = s.width, h = s.height;
+    final outline = Paint()
+      ..color = Colors.black.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    // back with tab
+    final back = Path()
+      ..moveTo(w * 0.04, h * 0.18)
+      ..lineTo(w * 0.36, h * 0.18)
+      ..lineTo(w * 0.44, h * 0.28)
+      ..lineTo(w * 0.94, h * 0.28)
+      ..lineTo(w * 0.94, h * 0.9)
+      ..lineTo(w * 0.04, h * 0.9)
+      ..close();
+    canvas.drawPath(back, Paint()..color = dark);
+    canvas.drawPath(back, outline);
+    // paper sticking out
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.12, h * 0.3, w * 0.72, h * 0.3),
+      Paint()..color = NColors.paper,
+    );
+    // front
+    final front = Path()
+      ..moveTo(w * 0.04, h * 0.4)
+      ..lineTo(w * 0.96, h * 0.4)
+      ..lineTo(w * 0.94, h * 0.9)
+      ..lineTo(w * 0.04, h * 0.9)
+      ..close();
+    canvas.drawPath(
+      front,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [light, color],
+        ).createShader(Rect.fromLTWH(0, h * 0.4, w, h * 0.5)),
+    );
+    canvas.drawPath(front, outline);
+  }
+
+  @override
+  bool shouldRepaint(_FolderPainter old) => old.color != color;
+}
+
+class SheetGlyph extends StatelessWidget {
+  final double size;
+  final Widget? overlay;
+  const SheetGlyph({super.key, required this.size, this.overlay});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size * 0.82,
+      height: size,
+      child: CustomPaint(
+        painter: _SheetPainter(lines: overlay == null),
+        child: overlay == null
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(top: size * 0.12),
+                child: Center(child: overlay),
+              ),
+      ),
+    );
+  }
+}
+
+class _SheetPainter extends CustomPainter {
+  final bool lines;
+  _SheetPainter({required this.lines});
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    final fold = w * 0.26;
+    final sheet = Path()
+      ..moveTo(w * 0.06, h * 0.04)
+      ..lineTo(w * 0.94 - fold, h * 0.04)
+      ..lineTo(w * 0.94, h * 0.04 + fold)
+      ..lineTo(w * 0.94, h * 0.96)
+      ..lineTo(w * 0.06, h * 0.96)
+      ..close();
+    canvas.drawPath(sheet, Paint()..color = NColors.paper);
+    canvas.drawPath(
+      sheet,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke,
+    );
+    final corner = Path()
+      ..moveTo(w * 0.94 - fold, h * 0.04)
+      ..lineTo(w * 0.94 - fold, h * 0.04 + fold)
+      ..lineTo(w * 0.94, h * 0.04 + fold)
+      ..close();
+    canvas.drawPath(corner, Paint()..color = const Color(0xFFD9D4C3));
+    if (lines) {
+      final p = Paint()
+        ..color = const Color(0xFF9E9E9E)
+        ..strokeWidth = 1.2;
+      for (var i = 0; i < 6; i++) {
+        final y = h * (0.36 + i * 0.1);
+        canvas.drawLine(Offset(w * 0.18, y), Offset(w * 0.82, y), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SheetPainter old) => old.lines != lines;
+}
+
+class _ChecklistMarks extends StatelessWidget {
+  final double size;
+  const _ChecklistMarks({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(bool done) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(done ? Icons.check : Icons.close,
+                size: size * 0.16,
+                color: done ? const Color(0xFF43A047) : const Color(0xFFE53935)),
+            Container(width: size * 0.3, height: 2, color: const Color(0xFF607D8B)),
+          ],
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [row(true), row(false), row(true)],
+    );
+  }
+}
+
+class _PhotoGlyph extends StatelessWidget {
+  final double size;
+  final Uint8List photo;
+  const _PhotoGlyph({required this.size, required this.photo});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size * 0.9,
+      height: size * 0.9,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: NColors.paper, width: 2),
+        image: DecorationImage(image: MemoryImage(photo), fit: BoxFit.cover),
+      ),
+    );
+  }
+}
+
+IconData templateIcon(Node n) {
+  switch (n.template?.id) {
+    case 'character':
+      return Icons.face;
+    case 'recipe':
+      return Icons.restaurant;
+    case 'top':
+      return Icons.emoji_events;
+    case 'title':
+      return switch (n.str('kind')) {
+        'Аниме' => Icons.auto_awesome,
+        'Фильм' || 'Мультфильм' => Icons.movie,
+        'Сериал' => Icons.tv,
+        'Книга' => Icons.menu_book,
+        'Манга' || 'Манхва' => Icons.import_contacts,
+        'Игра' => Icons.sports_esports,
+        _ => Icons.local_movies,
+      };
+  }
+  return Icons.description;
+}
+
+Color templateColor(Node n) => switch (n.template?.id) {
+      'character' => const Color(0xFF8E24AA),
+      'recipe' => const Color(0xFFE64A19),
+      'top' => const Color(0xFFFFA000),
+      _ => const Color(0xFFD81B60),
+    };

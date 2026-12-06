@@ -1,0 +1,249 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../data/vault.dart';
+import 'app_scope.dart';
+import 'dialogs/dialogs.dart';
+import 'screens/editor_screen.dart';
+import 'screens/folder_screen.dart';
+import 'theme.dart';
+
+Future<void> openNode(BuildContext context, Node node) async {
+  final vault = context.vault;
+  final target = node.isFolder ? node : vault.get(node.parentId);
+  if (target != null && !await ensureFolderOpen(context, vault, target)) return;
+  if (!context.mounted) return;
+  if (node.isFolder) {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => FolderScreen(folderId: node.id)),
+    );
+  } else {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
+    );
+  }
+}
+
+/// Creates an item of [type] inside [parentId] and opens it.
+Future<void> createAndOpen(BuildContext context, NodeType type, String? parentId,
+    {String? template, Map<String, Object>? preset}) async {
+  final vault = context.vault;
+  if (type == NodeType.folder) {
+    final r = await showFolderDialog(context);
+    if (r == null) return;
+    await vault.createFolder(parentId, r.name,
+        color: r.color, emblem: r.emblem, password: (r.password?.isEmpty ?? true) ? null : r.password);
+    return;
+  }
+  final n = await vault.createNode(type, parentId, template: template);
+  if (preset != null) n.data.addAll(preset);
+  if (!context.mounted) return;
+  await Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => EditorScreen(nodeId: n.id, isNew: true)),
+  );
+}
+
+class CreateOption {
+  final NodeType type;
+  final String? template;
+  final IconData icon;
+  final Color color;
+  final String label;
+  final Map<String, Object>? preset;
+  const CreateOption(this.type, this.template, this.icon, this.color, this.label, [this.preset]);
+  String get key => preset?['kind']?.toString() ?? template ?? type.name;
+}
+
+const createOptions = <CreateOption>[
+  CreateOption(NodeType.folder, null, Icons.create_new_folder, NColors.yellow, 'Папка'),
+  CreateOption(NodeType.note, null, Icons.description, Color(0xFFF5F5F5), 'Заметка'),
+  CreateOption(NodeType.checklist, null, Icons.checklist, Color(0xFF81C784), 'Список'),
+  CreateOption(NodeType.account, null, Icons.vpn_key, Color(0xFFFFB74D), 'Учётка'),
+  CreateOption(NodeType.person, null, Icons.person, Color(0xFF7986CB), 'Человек'),
+  CreateOption(NodeType.note, 'title', Icons.movie, Color(0xFFF06292), 'Аниме/фильм/книга'),
+  CreateOption(NodeType.note, 'title', Icons.sports_esports, Color(0xFF7986CB), 'Игра',
+      {'kind': 'Игра'}),
+  CreateOption(NodeType.note, 'top', Icons.emoji_events, Color(0xFFFFB300), 'Топ'),
+  CreateOption(NodeType.note, 'character', Icons.face, Color(0xFFBA68C8), 'Персонаж'),
+  CreateOption(NodeType.note, 'recipe', Icons.restaurant, Color(0xFFFF8A65), 'Рецепт'),
+];
+
+Future<void> showCreateSheet(BuildContext context, String? parentId) async {
+  final opt = await showModalBottomSheet<CreateOption>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          childAspectRatio: 0.95,
+          children: [
+            for (final o in createOptions)
+              InkWell(
+                key: Key('create_${o.key}'),
+                onTap: () => Navigator.pop(c, o),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(o.icon, size: 34, color: o.color),
+                    const SizedBox(height: 4),
+                    Text(o.label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (opt != null && context.mounted) {
+    await createAndOpen(context, opt.type, parentId, template: opt.template, preset: opt.preset);
+  }
+}
+
+/// Long-press menu for an item. [onSelect] enables "select several".
+Future<void> showItemActions(
+  BuildContext context,
+  Node node, {
+  VoidCallback? onSelect,
+}) async {
+  final vault = context.vault;
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(node.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(_pathLabel(vault, node)),
+            ),
+            const Divider(height: 1),
+            _action(c, 'open', Icons.open_in_new, 'Открыть'),
+            _action(c, 'rename', Icons.edit, node.isFolder ? 'Изменить папку' : 'Переименовать'),
+            _action(c, 'star', node.starred ? Icons.star_border : Icons.star,
+                node.starred ? 'Убрать из избранного' : 'В избранное'),
+            _action(c, 'pin', Icons.push_pin, node.pinned ? 'Открепить' : 'Закрепить сверху'),
+            _action(c, 'move', Icons.drive_file_move, 'Переместить'),
+            _action(c, 'copy', Icons.copy, 'Создать копию'),
+            if (onSelect != null) _action(c, 'select', Icons.checklist_rtl, 'Выбрать несколько'),
+            _action(c, 'delete', Icons.delete, 'Удалить', color: NColors.danger),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (action == null || !context.mounted) return;
+  switch (action) {
+    case 'open':
+      await openNode(context, node);
+    case 'rename':
+      if (node.isFolder) {
+        await editFolder(context, node);
+      } else {
+        final t = await promptText(context, 'Название', initial: node.title);
+        if (t != null) await vault.rename(node.id, t);
+      }
+    case 'star':
+      await vault.toggleStar(node.id);
+    case 'pin':
+      await vault.togglePin(node.id);
+    case 'move':
+      await moveItems(context, [node.id]);
+    case 'copy':
+      await vault.duplicate(node.id);
+      if (context.mounted) showSnack(context, 'Копия создана');
+    case 'select':
+      onSelect?.call();
+    case 'delete':
+      await deleteItems(context, [node.id]);
+  }
+}
+
+Widget _action(BuildContext c, String id, IconData icon, String label, {Color? color}) =>
+    ListTile(
+      key: Key('action_$id'),
+      leading: Icon(icon, color: color),
+      title: Text(label, style: TextStyle(color: color)),
+      onTap: () => Navigator.pop(c, id),
+    );
+
+String _pathLabel(Vault v, Node n) {
+  final p = v.path(n.parentId).map((x) => x.displayTitle).toList();
+  return p.isEmpty ? 'Главная' : p.join(' / ');
+}
+
+String pathLabel(Vault v, Node n) => _pathLabel(v, n);
+
+Future<void> editFolder(BuildContext context, Node folder) async {
+  final vault = context.vault;
+  if (!await ensureFolderOpen(context, vault, folder)) return;
+  if (!context.mounted) return;
+  final r = await showFolderDialog(context, existing: folder);
+  if (r == null) return;
+  folder.title = r.name;
+  folder.data['color'] = r.color;
+  if (r.emblem == null) {
+    folder.data.remove('emblem');
+  } else {
+    folder.data['emblem'] = r.emblem;
+  }
+  await vault.save(folder);
+  if (r.password != null) await vault.setFolderPassword(folder.id, r.password);
+}
+
+Future<void> moveItems(BuildContext context, List<String> ids) async {
+  final vault = context.vault;
+  final r = await pickFolder(context, vault, moving: ids.toSet());
+  if (r == null) return;
+  try {
+    await vault.move(ids, r.$2);
+    if (context.mounted) showSnack(context, 'Перемещено');
+  } on VaultException catch (e) {
+    if (context.mounted) showSnack(context, e.message);
+  }
+}
+
+Future<void> deleteItems(BuildContext context, List<String> ids) async {
+  final vault = context.vault;
+  final nodes = ids.map(vault.get).whereType<Node>().toList();
+  if (nodes.isEmpty) return;
+  final folders = nodes.where((n) => n.isFolder).toList();
+  if (folders.isNotEmpty) {
+    final ok = await confirm(
+      context,
+      nodes.length == 1 ? 'Удалить папку «${nodes.first.displayTitle}»?' : 'Удалить ${nodes.length} шт.?',
+      message: 'Всё содержимое тоже попадёт в корзину. Восстановить можно в течение '
+          '${vault.settings.trashDays} дней.',
+      ok: 'УДАЛИТЬ',
+      danger: true,
+    );
+    if (!ok) return;
+  }
+  for (final n in nodes) {
+    await vault.trash(n.id);
+  }
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      backgroundColor: NColors.danger,
+      content: Text(nodes.length == 1
+          ? 'Удалено: ${nodes.first.displayTitle}'
+          : 'Удалено: ${nodes.length} шт.'),
+      action: SnackBarAction(
+        label: 'ОТМЕНА',
+        textColor: Colors.white,
+        onPressed: () async {
+          for (final n in nodes) {
+            await vault.restore(n.id);
+          }
+        },
+      ),
+    ));
+}

@@ -1,0 +1,119 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/app_state.dart';
+import 'package:notty/main.dart';
+import 'package:notty/services/platform_services.dart';
+
+import 'helpers.dart';
+
+class FakeServices extends PlatformServices {
+  final Directory root;
+  FakeServices(this.root);
+
+  bool bioAvailable = false;
+  bool bioSucceeds = true;
+  List<int>? bioKey;
+  final copied = <(String, Duration?)>[];
+  final opened = <String>[];
+  bool secure = false;
+
+  @override
+  Future<Directory> appDir() async => root;
+  @override
+  Future<Directory> tempDir() async => Directory('${root.path}/tmp')..createSync(recursive: true);
+  @override
+  Future<bool> biometricsAvailable() async => bioAvailable;
+  @override
+  Future<bool> authenticate(String reason) async => bioSucceeds;
+  @override
+  Future<void> storeBiometricKey(List<int> key) async => bioKey = List.of(key);
+  @override
+  Future<List<int>?> readBiometricKey() async => bioKey;
+  @override
+  Future<void> clearBiometricKey() async => bioKey = null;
+  @override
+  Future<File?> pickImage({required bool camera, bool compress = true}) async => null;
+  @override
+  Future<void> discardPicked(File f) async {}
+  @override
+  Future<List<File>> pickFiles() async => [];
+  @override
+  Future<File?> pickBackup() async => null;
+  @override
+  Future<bool> startRecording(String path) async => false;
+  @override
+  Future<String?> stopRecording() async => null;
+  @override
+  Future<void> cancelRecording() async {}
+  @override
+  Future<void> setSecureScreen(bool on) async => secure = on;
+  @override
+  Future<void> shareFile(File f, {String? text}) async {}
+  @override
+  Future<void> shareText(String text) async {}
+  @override
+  Future<bool> openUrl(String url) async {
+    opened.add(url);
+    return true;
+  }
+
+  @override
+  Future<String?> openFile(File f) async => null;
+  @override
+  Future<void> copy(String text, {Duration? clearAfter}) async => copied.add((text, clearAfter));
+}
+
+/// Lets real file IO and crypto finish while the widget test clock is fake.
+Future<void> pumpIo(WidgetTester tester, {int rounds = 60}) async {
+  for (var i = 0; i < rounds; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.pump();
+  }
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+/// Starts the real app with a fresh empty vault directory.
+Future<(AppState, FakeServices)> startApp(WidgetTester tester, {Directory? dir}) async {
+  await initializeDateFormatting('ru');
+  final root = dir ?? (await tester.runAsync(tempDir))!;
+  final services = FakeServices(root);
+  final app = AppState(services, iterations: testIterations);
+  await tester.runAsync(() => app.init());
+  tester.view.physicalSize = const Size(1080, 2340);
+  tester.view.devicePixelRatio = 2.75;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(NottyApp(app: app));
+  await tester.pump();
+  return (app, services);
+}
+
+Future<void> setupVault(WidgetTester tester, {String pw = 'master'}) async {
+  await tester.enterText(find.byKey(const Key('masterPw')), pw);
+  await tester.enterText(find.byKey(const Key('masterPw2')), pw);
+  await tester.tap(find.byKey(const Key('unlockBtn')));
+  await pumpIo(tester);
+}
+
+/// Runs [f] started from the test zone and pumps until it completes.
+Future<T> io<T>(WidgetTester tester, Future<T> Function() f) async {
+  T? result;
+  Object? error;
+  var done = false;
+  f().then((v) {
+    result = v;
+    done = true;
+  }, onError: (Object e) {
+    error = e;
+    done = true;
+  });
+  for (var i = 0; i < 4000 && !done; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.pump();
+  }
+  if (error != null) throw error!;
+  if (!done) throw StateError('io() did not finish');
+  return result as T;
+}

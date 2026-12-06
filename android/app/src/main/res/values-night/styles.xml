@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompat parent is required by local_auth (fingerprint dialog). -->
+    <style name="LaunchTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:statusBarColor">#363E45</item>
+        <item name="android:navigationBarColor">#363E45</item>
+    </style>
+    <style name="NormalTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/notty_background</item>
+        <item name="android:statusBarColor">#363E45</item>
+        <item name="android:navigationBarColor">#363E45</item>
+    </style>
+</resources>

@@ -1,0 +1,299 @@
+import 'package:uuid/uuid.dart';
+
+import 'templates.dart';
+
+const _uuid = Uuid();
+String newId() => _uuid.v4();
+
+enum NodeType { folder, note, checklist, account, person }
+
+NodeType _typeFromName(String s) =>
+    NodeType.values.firstWhere((t) => t.name == s, orElse: () => NodeType.note);
+
+enum AttachmentKind { image, audio, file, link, noteLink }
+
+class Attachment {
+  final String id;
+  final AttachmentKind kind;
+  String name;
+  final int size;
+  final String? url;
+  final String? targetId;
+  final DateTime createdAt;
+
+  Attachment({
+    required this.id,
+    required this.kind,
+    required this.name,
+    this.size = 0,
+    this.url,
+    this.targetId,
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+
+  /// True when the attachment owns an encrypted blob on disk.
+  bool get hasBlob =>
+      kind == AttachmentKind.image ||
+      kind == AttachmentKind.audio ||
+      kind == AttachmentKind.file;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': kind.name,
+        'name': name,
+        'size': size,
+        if (url != null) 'url': url,
+        if (targetId != null) 'targetId': targetId,
+        'createdAt': createdAt.millisecondsSinceEpoch,
+      };
+
+  factory Attachment.fromJson(Map<String, dynamic> j) => Attachment(
+        id: j['id'] as String,
+        kind: AttachmentKind.values.firstWhere(
+          (k) => k.name == j['kind'],
+          orElse: () => AttachmentKind.file,
+        ),
+        name: (j['name'] as String?) ?? '',
+        size: (j['size'] as int?) ?? 0,
+        url: j['url'] as String?,
+        targetId: j['targetId'] as String?,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+          (j['createdAt'] as int?) ?? 0,
+        ),
+      );
+}
+
+/// One item of the tree: a folder or any kind of note.
+class Node {
+  final String id;
+  final NodeType type;
+  String? parentId;
+  String title;
+  final DateTime createdAt;
+  DateTime updatedAt;
+  bool starred;
+  bool pinned;
+  DateTime? deletedAt;
+  List<String> tags;
+  Map<String, dynamic> data;
+  List<Attachment> attachments;
+
+  Node({
+    required this.id,
+    required this.type,
+    this.parentId,
+    this.title = '',
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    this.starred = false,
+    this.pinned = false,
+    this.deletedAt,
+    List<String>? tags,
+    Map<String, dynamic>? data,
+    List<Attachment>? attachments,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        updatedAt = updatedAt ?? createdAt ?? DateTime.now(),
+        tags = tags ?? [],
+        data = data ?? {},
+        attachments = attachments ?? [];
+
+  bool get isFolder => type == NodeType.folder;
+  bool get isTrashed => deletedAt != null;
+
+  // ---- folder ----
+  int? get color => data['color'] as int?;
+  String? get emblem => data['emblem'] as String?;
+  Map<String, dynamic>? get lock => (data['lock'] as Map?)?.cast<String, dynamic>();
+  bool get isLocked => lock != null;
+  SortSpec get sort => SortSpec.fromJson((data['sort'] as Map?)?.cast<String, dynamic>());
+  set sort(SortSpec s) => data['sort'] = s.toJson();
+
+  // ---- note ----
+  String get text => (data['text'] as String?) ?? '';
+  set text(String v) => data['text'] = v;
+  /// 0 = no rating, otherwise 1..10.
+  int get rating => ((data['rating'] as num?) ?? 0).toInt().clamp(0, 10);
+
+  // ---- checklist ----
+  List<ChecklistItem> get items => ((data['items'] as List?) ?? [])
+      .map((e) => ChecklistItem.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
+  set items(List<ChecklistItem> v) => data['items'] = v.map((e) => e.toJson()).toList();
+
+  // ---- person ----
+  List<TimelineEntry> get entries => ((data['entries'] as List?) ?? [])
+      .map((e) => TimelineEntry.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
+  set entries(List<TimelineEntry> v) => data['entries'] = v.map((e) => e.toJson()).toList();
+
+  // ---- account ----
+  List<ExtraField> get extraFields => ((data['extra'] as List?) ?? [])
+      .map((e) => ExtraField.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
+  set extraFields(List<ExtraField> v) => data['extra'] = v.map((e) => e.toJson()).toList();
+
+  String str(String key) => (data[key] as String?) ?? '';
+
+  /// Title shown on the grid; mirrors E-notty's "без заголовка".
+  String get displayTitle {
+    final t = title.trim();
+    if (t.isNotEmpty) return t;
+    if (type == NodeType.note) {
+      final firstLine = text.trim().split('\n').first.trim();
+      if (firstLine.isNotEmpty) return firstLine;
+    }
+    return 'без заголовка';
+  }
+
+  /// All text that a search should look at. Secrets (passwords, hidden
+  /// extra fields) are deliberately left out.
+  String get searchText {
+    final b = StringBuffer()
+      ..writeln(title)
+      ..writeln(tags.join(' '));
+    switch (type) {
+      case NodeType.folder:
+        break;
+      case NodeType.note:
+        b.writeln(text);
+        b.writeln(templateSearchText);
+      case NodeType.checklist:
+        for (final i in items) {
+          b.writeln(i.text);
+        }
+      case NodeType.account:
+        for (final k in const ['site', 'url', 'login', 'email', 'phone', 'notes']) {
+          b.writeln(str(k));
+        }
+        for (final f in extraFields) {
+          b.writeln(f.label);
+          if (!f.secret) b.writeln(f.value);
+        }
+      case NodeType.person:
+        for (final k in const ['relation', 'phone', 'about', 'birthday']) {
+          b.writeln(str(k));
+        }
+        for (final e in entries) {
+          b.writeln(e.text);
+        }
+    }
+    for (final a in attachments) {
+      b.writeln(a.name);
+      if (a.url != null) b.writeln(a.url);
+    }
+    return b.toString();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'v': 1,
+        'id': id,
+        'type': type.name,
+        'parentId': parentId,
+        'title': title,
+        'createdAt': createdAt.millisecondsSinceEpoch,
+        'updatedAt': updatedAt.millisecondsSinceEpoch,
+        'starred': starred,
+        'pinned': pinned,
+        'deletedAt': deletedAt?.millisecondsSinceEpoch,
+        'tags': tags,
+        'data': data,
+        'attachments': attachments.map((a) => a.toJson()).toList(),
+      };
+
+  factory Node.fromJson(Map<String, dynamic> j) => Node(
+        id: j['id'] as String,
+        type: _typeFromName(j['type'] as String),
+        parentId: j['parentId'] as String?,
+        title: (j['title'] as String?) ?? '',
+        createdAt: DateTime.fromMillisecondsSinceEpoch(j['createdAt'] as int),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(j['updatedAt'] as int),
+        starred: (j['starred'] as bool?) ?? false,
+        pinned: (j['pinned'] as bool?) ?? false,
+        deletedAt: j['deletedAt'] == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(j['deletedAt'] as int),
+        tags: ((j['tags'] as List?) ?? []).cast<String>().toList(),
+        data: ((j['data'] as Map?) ?? {}).cast<String, dynamic>(),
+        attachments: ((j['attachments'] as List?) ?? [])
+            .map((e) => Attachment.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+
+  /// Deep copy (used by "copy" and to snapshot state).
+  Node clone({String? id, String? parentId}) {
+    final j = toJson();
+    if (id != null) j['id'] = id;
+    j['parentId'] = parentId ?? this.parentId;
+    return Node.fromJson(_deepCopy(j) as Map<String, dynamic>);
+  }
+}
+
+Object? _deepCopy(Object? o) {
+  if (o is Map) return o.map((k, v) => MapEntry(k as String, _deepCopy(v)));
+  if (o is List) return o.map(_deepCopy).toList();
+  return o;
+}
+
+class ChecklistItem {
+  final String id;
+  String text;
+  bool done;
+  ChecklistItem({String? id, this.text = '', this.done = false}) : id = id ?? newId();
+  Map<String, dynamic> toJson() => {'id': id, 'text': text, 'done': done};
+  factory ChecklistItem.fromJson(Map<String, dynamic> j) => ChecklistItem(
+        id: j['id'] as String?,
+        text: (j['text'] as String?) ?? '',
+        done: (j['done'] as bool?) ?? false,
+      );
+}
+
+class TimelineEntry {
+  final String id;
+  DateTime date;
+  String text;
+  TimelineEntry({String? id, required this.date, this.text = ''}) : id = id ?? newId();
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'date': date.millisecondsSinceEpoch, 'text': text};
+  factory TimelineEntry.fromJson(Map<String, dynamic> j) => TimelineEntry(
+        id: j['id'] as String?,
+        date: DateTime.fromMillisecondsSinceEpoch((j['date'] as int?) ?? 0),
+        text: (j['text'] as String?) ?? '',
+      );
+}
+
+class ExtraField {
+  String label;
+  String value;
+  bool secret;
+  ExtraField({this.label = '', this.value = '', this.secret = false});
+  Map<String, dynamic> toJson() => {'label': label, 'value': value, 'secret': secret};
+  factory ExtraField.fromJson(Map<String, dynamic> j) => ExtraField(
+        label: (j['label'] as String?) ?? '',
+        value: (j['value'] as String?) ?? '',
+        secret: (j['secret'] as bool?) ?? false,
+      );
+}
+
+enum SortMode { name, created, updated, type, rating }
+
+class SortSpec {
+  final SortMode mode;
+  final bool descending;
+  const SortSpec(this.mode, {this.descending = false});
+  static const defaultSpec = SortSpec(SortMode.name);
+
+  Map<String, dynamic> toJson() => {'mode': mode.name, 'desc': descending};
+  factory SortSpec.fromJson(Map<String, dynamic>? j) {
+    if (j == null) return defaultSpec;
+    return SortSpec(
+      SortMode.values.firstWhere((m) => m.name == j['mode'], orElse: () => SortMode.name),
+      descending: (j['desc'] as bool?) ?? false,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SortSpec && other.mode == mode && other.descending == descending;
+  @override
+  int get hashCode => Object.hash(mode, descending);
+}
