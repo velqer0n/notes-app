@@ -26,8 +26,8 @@ class _FolderScreenState extends State<FolderScreen> {
   bool get _selecting => _selected.isNotEmpty;
 
   void _toggle(String id) => setState(() {
-        if (!_selected.remove(id)) _selected.add(id);
-      });
+    if (!_selected.remove(id)) _selected.add(id);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +36,8 @@ class _FolderScreenState extends State<FolderScreen> {
       listenable: vault,
       builder: (context, _) {
         final folder = vault.get(widget.folderId);
-        if (widget.folderId != null && (folder == null || vault.isHidden(folder))) {
+        if (widget.folderId != null &&
+            (folder == null || vault.isHidden(folder))) {
           // Deleted while open (e.g. from another screen): leave.
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) Navigator.maybePop(context);
@@ -46,10 +47,16 @@ class _FolderScreenState extends State<FolderScreen> {
         final all = vault.children(widget.folderId);
         final available = facets(all);
         if (_filter != null &&
-            !available.entries.any((e) => e.key.key == _filter!.key && e.value.containsKey(_filter!.value))) {
+            !available.entries.any(
+              (e) =>
+                  e.key.key == _filter!.key &&
+                  e.value.containsKey(_filter!.value),
+            )) {
           _filter = null;
         }
-        final items = _filter == null ? all : all.where(_filter!.matches).toList();
+        final items = _filter == null
+            ? all
+            : all.where(_filter!.matches).toList();
         _selected.removeWhere((id) => !items.any((n) => n.id == id));
         final isRoot = widget.folderId == null;
         return PopScope(
@@ -61,7 +68,11 @@ class _FolderScreenState extends State<FolderScreen> {
             drawer: isRoot ? const AppDrawer() : null,
             appBar: _selecting
                 ? _selectionBar(items)
-                : _normalBar(folder?.displayTitle ?? 'Главная', isRoot, available),
+                : _normalBar(
+                    folder?.displayTitle ?? 'Главная',
+                    isRoot,
+                    available,
+                  ),
             body: Column(
               children: [
                 if (isRoot) const _BirthdayBanner(),
@@ -73,7 +84,10 @@ class _FolderScreenState extends State<FolderScreen> {
                       child: InputChip(
                         key: const Key('activeFilter'),
                         avatar: const Icon(Icons.filter_alt, size: 18),
-                        label: Text('${_filter!.label}: ${_filter!.value} (${items.length})'),
+                        label: Text(
+                          '${_filter!.label}: '
+                          '${vault.get(_filter!.value)?.displayTitle ?? _filter!.value} (${items.length})',
+                        ),
                         onDeleted: () => setState(() => _filter = null),
                       ),
                     ),
@@ -85,16 +99,22 @@ class _FolderScreenState extends State<FolderScreen> {
                         ? null
                         : BackTile(onTap: () => Navigator.maybePop(context)),
                     selected: _selected,
-                    onTap: (n) => _selecting ? _toggle(n.id) : openNode(context, n),
+                    onTap: (n) =>
+                        _selecting ? _toggle(n.id) : openNode(context, n),
                     onLongPress: (n) => _selecting
                         ? _toggle(n.id)
-                        : showItemActions(context, n, onSelect: () => _toggle(n.id)),
+                        : showItemActions(
+                            context,
+                            n,
+                            onSelect: () => _toggle(n.id),
+                          ),
                     empty: 'Пусто. Нажмите ＋, чтобы создать папку или заметку.',
                   ),
                 ),
               ],
             ),
-            floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+            floatingActionButtonLocation:
+                FloatingActionButtonLocation.centerFloat,
             floatingActionButton: _selecting
                 ? null
                 : FloatingActionButton(
@@ -111,8 +131,13 @@ class _FolderScreenState extends State<FolderScreen> {
                       child: IconButton(
                         key: const Key('sort'),
                         tooltip: 'Сортировка',
-                        icon: const Icon(Icons.swap_vert, color: Color(0xFF64B5F6), size: 30),
-                        onPressed: () => showSortSheet(context, widget.folderId),
+                        icon: const Icon(
+                          Icons.swap_vert,
+                          color: Color(0xFF64B5F6),
+                          size: 30,
+                        ),
+                        onPressed: () =>
+                            showSortSheet(context, widget.folderId),
                       ),
                     ),
                   ),
@@ -123,7 +148,10 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   PreferredSizeWidget _normalBar(
-      String title, bool isRoot, Map<TemplateField, Map<String, int>> available) {
+    String title,
+    bool isRoot,
+    Map<TemplateField, Map<String, int>> available,
+  ) {
     return AppBar(
       leading: isRoot
           ? Builder(
@@ -145,13 +173,17 @@ class _FolderScreenState extends State<FolderScreen> {
           IconButton(
             tooltip: 'Изменить папку',
             icon: const Icon(Icons.tune),
-            onPressed: () => editFolder(context, context.vault.get(widget.folderId)!),
+            onPressed: () =>
+                editFolder(context, context.vault.get(widget.folderId)!),
           ),
         if (available.isNotEmpty)
           IconButton(
             key: const Key('filter'),
             tooltip: 'Фильтр',
-            icon: Icon(Icons.filter_alt, color: _filter == null ? null : NColors.yellow),
+            icon: Icon(
+              Icons.filter_alt,
+              color: _filter == null ? null : NColors.yellow,
+            ),
             onPressed: () => _pickFilter(available),
           ),
         IconButton(
@@ -166,29 +198,44 @@ class _FolderScreenState extends State<FolderScreen> {
     );
   }
 
-  Future<void> _pickFilter(Map<TemplateField, Map<String, int>> available) async {
+  String _valueLabel(TemplateField f, String v) => f.kind == FieldKind.link
+      ? (context.vault.get(v)?.displayTitle ?? '—')
+      : v;
+
+  Future<void> _pickFilter(
+    Map<TemplateField, Map<String, int>> available,
+  ) async {
     final r = await showModalBottomSheet<FieldFilter?>(
       context: context,
       isScrollControlled: true,
       builder: (c) => SafeArea(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(c).size.height * 0.7,
+          ),
           child: ListView(
             shrinkWrap: true,
             padding: const EdgeInsets.all(12),
             children: [
-              Row(children: [
-                const Text('Показать только', style: TextStyle(fontSize: 16)),
-                const Spacer(),
-                if (_filter != null)
-                  TextButton(
-                      onPressed: () => Navigator.pop(c, const FieldFilter('', '', '')),
-                      child: const Text('СБРОСИТЬ')),
-              ]),
+              Row(
+                children: [
+                  const Text('Показать только', style: TextStyle(fontSize: 16)),
+                  const Spacer(),
+                  if (_filter != null)
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.pop(c, const FieldFilter('', '', '')),
+                      child: const Text('СБРОСИТЬ'),
+                    ),
+                ],
+              ),
               for (final e in available.entries) ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 10, bottom: 4),
-                  child: Text(e.key.label, style: const TextStyle(color: NColors.textDim)),
+                  child: Text(
+                    e.key.label,
+                    style: const TextStyle(color: NColors.textDim),
+                  ),
                 ),
                 Wrap(
                   spacing: 6,
@@ -197,9 +244,13 @@ class _FolderScreenState extends State<FolderScreen> {
                     for (final v in (e.value.keys.toList()..sort()))
                       ChoiceChip(
                         key: Key('facet_$v'),
-                        label: Text('$v  ${e.value[v]}'),
-                        selected: _filter == FieldFilter(e.key.key, e.key.label, v),
-                        onSelected: (_) => Navigator.pop(c, FieldFilter(e.key.key, e.key.label, v)),
+                        label: Text('${_valueLabel(e.key, v)}  ${e.value[v]}'),
+                        selected:
+                            _filter == FieldFilter(e.key.key, e.key.label, v),
+                        onSelected: (_) => Navigator.pop(
+                          c,
+                          FieldFilter(e.key.key, e.key.label, v),
+                        ),
                       ),
                   ],
                 ),
@@ -226,17 +277,22 @@ class _FolderScreenState extends State<FolderScreen> {
         IconButton(
           tooltip: 'Выбрать всё',
           icon: const Icon(Icons.select_all),
-          onPressed: () => setState(() => _selected.addAll(items.map((n) => n.id))),
+          onPressed: () =>
+              setState(() => _selected.addAll(items.map((n) => n.id))),
         ),
         IconButton(
           tooltip: 'В избранное',
           icon: const Icon(Icons.star),
           onPressed: () async {
             final ids = _selected.toList();
-            final allStarred = ids.every((id) => vault.get(id)?.starred ?? false);
+            final allStarred = ids.every(
+              (id) => vault.get(id)?.starred ?? false,
+            );
             for (final id in ids) {
               final n = vault.get(id);
-              if (n != null && n.starred == allStarred) await vault.toggleStar(id);
+              if (n != null && n.starred == allStarred) {
+                await vault.toggleStar(id);
+              }
             }
           },
         ),
@@ -317,7 +373,8 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
               ),
               RadioGroup<SortMode>(
                 groupValue: spec.mode,
-                onChanged: (m) => apply(SortSpec(m!, descending: spec.descending)),
+                onChanged: (m) =>
+                    apply(SortSpec(m!, descending: spec.descending)),
                 child: Column(
                   children: [
                     for (final m in SortMode.values)
@@ -357,9 +414,11 @@ class _BirthdayBanner extends StatelessWidget {
     if (up.isEmpty) return const SizedBox.shrink();
     final today = DateTime.now();
     String when(DateTime d) {
-      final diff = DateTime(d.year, d.month, d.day)
-          .difference(DateTime(today.year, today.month, today.day))
-          .inDays;
+      final diff = DateTime(
+        d.year,
+        d.month,
+        d.day,
+      ).difference(DateTime(today.year, today.month, today.day)).inDays;
       if (diff == 0) return 'сегодня';
       if (diff == 1) return 'завтра';
       return DateFormat('d MMMM', 'ru').format(d);

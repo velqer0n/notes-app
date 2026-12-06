@@ -41,11 +41,7 @@ class ItemTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(2, 6, 2, 2),
         child: Column(
           children: [
-            Expanded(
-              child: FittedBox(
-                child: _icon(),
-              ),
-            ),
+            Expanded(child: FittedBox(child: _icon())),
             const SizedBox(height: 3),
             TileLabel(node.displayTitle),
           ],
@@ -57,7 +53,7 @@ class ItemTile extends StatelessWidget {
   Widget _icon() {
     final locked = node.isFolder && node.isLocked;
     final photoId = node.data['photoId'] as String?;
-    if (node.type == NodeType.person && photoId != null) {
+    if (!node.isFolder && photoId != null) {
       return _PersonIcon(node: node, vault: vault, photoId: photoId);
     }
     return ItemIcon(node: node, locked: locked);
@@ -92,7 +88,11 @@ class _PersonIcon extends StatefulWidget {
   final Node node;
   final Vault vault;
   final String photoId;
-  const _PersonIcon({required this.node, required this.vault, required this.photoId});
+  const _PersonIcon({
+    required this.node,
+    required this.vault,
+    required this.photoId,
+  });
   @override
   State<_PersonIcon> createState() => _PersonIconState();
 }

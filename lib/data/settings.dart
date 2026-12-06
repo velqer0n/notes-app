@@ -32,28 +32,27 @@ class AppSettings {
     int? gridColumns,
     SortSpec? rootSort,
     bool? compressImages,
-  }) =>
-      AppSettings(
-        autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
-        biometrics: biometrics ?? this.biometrics,
-        openInViewMode: openInViewMode ?? this.openInViewMode,
-        secureScreen: secureScreen ?? this.secureScreen,
-        trashDays: trashDays ?? this.trashDays,
-        gridColumns: gridColumns ?? this.gridColumns,
-        rootSort: rootSort ?? this.rootSort,
-        compressImages: compressImages ?? this.compressImages,
-      );
+  }) => AppSettings(
+    autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
+    biometrics: biometrics ?? this.biometrics,
+    openInViewMode: openInViewMode ?? this.openInViewMode,
+    secureScreen: secureScreen ?? this.secureScreen,
+    trashDays: trashDays ?? this.trashDays,
+    gridColumns: gridColumns ?? this.gridColumns,
+    rootSort: rootSort ?? this.rootSort,
+    compressImages: compressImages ?? this.compressImages,
+  );
 
   Map<String, dynamic> toJson() => {
-        'autoLockSeconds': autoLockSeconds,
-        'biometrics': biometrics,
-        'openInViewMode': openInViewMode,
-        'secureScreen': secureScreen,
-        'trashDays': trashDays,
-        'gridColumns': gridColumns,
-        'rootSort': rootSort.toJson(),
-        'compressImages': compressImages,
-      };
+    'autoLockSeconds': autoLockSeconds,
+    'biometrics': biometrics,
+    'openInViewMode': openInViewMode,
+    'secureScreen': secureScreen,
+    'trashDays': trashDays,
+    'gridColumns': gridColumns,
+    'rootSort': rootSort.toJson(),
+    'compressImages': compressImages,
+  };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
     const d = AppSettings();
@@ -64,7 +63,9 @@ class AppSettings {
       secureScreen: (j['secureScreen'] as bool?) ?? d.secureScreen,
       trashDays: (j['trashDays'] as int?) ?? d.trashDays,
       gridColumns: ((j['gridColumns'] as int?) ?? d.gridColumns).clamp(3, 6),
-      rootSort: SortSpec.fromJson((j['rootSort'] as Map?)?.cast<String, dynamic>()),
+      rootSort: SortSpec.fromJson(
+        (j['rootSort'] as Map?)?.cast<String, dynamic>(),
+      ),
       compressImages: (j['compressImages'] as bool?) ?? d.compressImages,
     );
   }

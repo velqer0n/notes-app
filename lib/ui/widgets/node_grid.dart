@@ -32,8 +32,11 @@ class NodeGrid extends StatelessWidget {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(empty, textAlign: TextAlign.center,
-              style: const TextStyle(color: NColors.textDim)),
+          child: Text(
+            empty,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: NColors.textDim),
+          ),
         ),
       );
     }

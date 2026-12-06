@@ -69,8 +69,10 @@ class _NottyAppState extends State<NottyApp> {
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             home: switch (app.status) {
               LockStatus.loading => const Scaffold(),
-              LockStatus.needsSetup || LockStatus.locked =>
-                LockScreen(key: ValueKey(app.status), app: app),
+              LockStatus.needsSetup || LockStatus.locked => LockScreen(
+                key: ValueKey(app.status),
+                app: app,
+              ),
               LockStatus.unlocked => const FolderScreen(),
             },
           );

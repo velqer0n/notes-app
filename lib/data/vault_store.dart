@@ -30,7 +30,8 @@ class VaultStore {
   Future<bool> exists() => _metaFile.exists();
 
   Future<Map<String, dynamic>> _readMeta() async {
-    final j = jsonDecode(await _metaFile.readAsString()) as Map<String, dynamic>;
+    final j =
+        jsonDecode(await _metaFile.readAsString()) as Map<String, dynamic>;
     if ((j['format'] as int?) != formatVersion) {
       throw const CorruptDataException('неизвестная версия хранилища');
     }
@@ -38,7 +39,10 @@ class VaultStore {
   }
 
   /// Creates a new empty vault and returns its raw data key.
-  Future<List<int>> create(String password, {int iterations = defaultIterations}) async {
+  Future<List<int>> create(
+    String password, {
+    int iterations = defaultIterations,
+  }) async {
     if (await exists()) throw StateError('Хранилище уже существует');
     await nodesDir.create(recursive: true);
     await filesDir.create(recursive: true);
@@ -47,9 +51,15 @@ class VaultStore {
     return dataKey;
   }
 
-  Future<void> _writeMeta(String password, List<int> dataKey, int iterations) async {
+  Future<void> _writeMeta(
+    String password,
+    List<int> dataKey,
+    int iterations,
+  ) async {
     final salt = randomBytes(16);
-    final kek = await Cipher.fromBytes(await Cipher.deriveKey(password, salt, iterations));
+    final kek = await Cipher.fromBytes(
+      await Cipher.deriveKey(password, salt, iterations),
+    );
     final wrapped = await kek.encrypt(dataKey);
     final meta = {
       'format': formatVersion,
@@ -129,7 +139,8 @@ class VaultStore {
   Future<Map<String, dynamic>> readSettings() async {
     try {
       if (await settingsFile.exists()) {
-        return jsonDecode(await settingsFile.readAsString()) as Map<String, dynamic>;
+        return jsonDecode(await settingsFile.readAsString())
+            as Map<String, dynamic>;
       }
     } catch (_) {}
     return {};
@@ -167,7 +178,9 @@ class VaultStore {
   /// broken backup never destroys existing data.
   Future<void> importBackup(File backup, String password) async {
     final parent = root.parent;
-    final staging = Directory(p.join(parent.path, '${p.basename(root.path)}_import'));
+    final staging = Directory(
+      p.join(parent.path, '${p.basename(root.path)}_import'),
+    );
     if (await staging.exists()) await staging.delete(recursive: true);
     await staging.create(recursive: true);
     try {
@@ -190,7 +203,9 @@ class VaultStore {
       if (check.nodes.isEmpty && check.broken.isNotEmpty) {
         throw const CorruptDataException('резервная копия повреждена');
       }
-      final old = Directory(p.join(parent.path, '${p.basename(root.path)}_old'));
+      final old = Directory(
+        p.join(parent.path, '${p.basename(root.path)}_old'),
+      );
       if (await old.exists()) await old.delete(recursive: true);
       if (await root.exists()) await root.rename(old.path);
       await staging.rename(root.path);

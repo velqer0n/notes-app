@@ -28,9 +28,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Open editors register here to write unsaved edits before locking.
   final Set<VoidCallback> beforeLock = {};
 
-  AppState(this.services,
-      {this.iterations = VaultStore.defaultIterations, DateTime Function()? clock})
-      : clock = clock ?? DateTime.now;
+  AppState(
+    this.services, {
+    this.iterations = VaultStore.defaultIterations,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
 
   Vault get vault => _vault!;
   bool get isUnlocked => _vault != null;
@@ -41,7 +43,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final settings = AppSettings.fromJson(await store.readSettings());
     await services.setSecureScreen(settings.secureScreen);
     if (await store.exists()) {
-      biometricsReady = settings.biometrics &&
+      biometricsReady =
+          settings.biometrics &&
           await services.biometricsAvailable() &&
           await services.readBiometricKey() != null;
       status = LockStatus.locked;
@@ -114,7 +117,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> updateSettings(AppSettings s) async {
     final old = vault.settings;
     await vault.saveSettings(s);
-    if (s.secureScreen != old.secureScreen) await services.setSecureScreen(s.secureScreen);
+    if (s.secureScreen != old.secureScreen) {
+      await services.setSecureScreen(s.secureScreen);
+    }
   }
 
   /// Turns fingerprint unlock on (needs a successful scan) or off.

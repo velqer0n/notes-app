@@ -14,10 +14,10 @@ class ListScreen extends StatelessWidget {
   const ListScreen({super.key, required this.kind, this.type});
 
   String get title => switch (kind) {
-        ListKind.allNotes => 'Все заметки',
-        ListKind.favorites => 'Избранное',
-        ListKind.type => type == NodeType.account ? 'Учётки' : 'Люди',
-      };
+    ListKind.allNotes => 'Все заметки',
+    ListKind.favorites => 'Избранное',
+    ListKind.type => type == NodeType.account ? 'Учётки' : 'Люди',
+  };
 
   @override
   Widget build(BuildContext context) {

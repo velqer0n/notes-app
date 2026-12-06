@@ -7,7 +7,12 @@ class ChecklistBody extends StatefulWidget {
   final Node node;
   final bool viewMode;
   final VoidCallback onChanged;
-  const ChecklistBody({super.key, required this.node, required this.viewMode, required this.onChanged});
+  const ChecklistBody({
+    super.key,
+    required this.node,
+    required this.viewMode,
+    required this.onChanged,
+  });
 
   @override
   State<ChecklistBody> createState() => _ChecklistBodyState();
@@ -45,7 +50,9 @@ class _ChecklistBodyState extends State<ChecklistBody> {
       }
     });
     _commit();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focus[item.id]?.requestFocus());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _focus[item.id]?.requestFocus(),
+    );
   }
 
   @override
@@ -53,7 +60,10 @@ class _ChecklistBodyState extends State<ChecklistBody> {
     final done = _items.where((i) => i.done).length;
     final visible = _hideDone ? _items.where((i) => !i.done).toList() : _items;
     return Container(
-      decoration: BoxDecoration(color: NColors.panel, borderRadius: BorderRadius.circular(4)),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,12 +72,16 @@ class _ChecklistBodyState extends State<ChecklistBody> {
             Row(
               children: [
                 const SizedBox(width: 12),
-                Text('Готово $done из ${_items.length}',
-                    style: const TextStyle(color: NColors.textDim)),
+                Text(
+                  'Готово $done из ${_items.length}',
+                  style: const TextStyle(color: NColors.textDim),
+                ),
                 const Spacer(),
                 TextButton(
                   onPressed: () => setState(() => _hideDone = !_hideDone),
-                  child: Text(_hideDone ? 'Показать выполненные' : 'Скрыть выполненные'),
+                  child: Text(
+                    _hideDone ? 'Показать выполненные' : 'Скрыть выполненные',
+                  ),
                 ),
               ],
             ),
@@ -81,9 +95,7 @@ class _ChecklistBodyState extends State<ChecklistBody> {
               });
               _commit();
             },
-            children: [
-              for (final item in visible) _row(item),
-            ],
+            children: [for (final item in visible) _row(item)],
           ),
           if (!widget.viewMode)
             TextButton.icon(
@@ -98,7 +110,10 @@ class _ChecklistBodyState extends State<ChecklistBody> {
   }
 
   Widget _row(ChecklistItem item) {
-    final c = _controllers.putIfAbsent(item.id, () => TextEditingController(text: item.text));
+    final c = _controllers.putIfAbsent(
+      item.id,
+      () => TextEditingController(text: item.text),
+    );
     final f = _focus.putIfAbsent(item.id, FocusNode.new);
     return Row(
       key: ValueKey(item.id),

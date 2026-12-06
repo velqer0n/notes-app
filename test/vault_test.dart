@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/templates.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/data/vault_store.dart';
 
@@ -14,8 +15,14 @@ void main() {
       final (store, _) = await newVault();
       expect(await store.exists(), isTrue);
       expect(await store.unlock('master'), hasLength(32));
-      await expectLater(() => store.unlock('nope'), throwsA(isA<WrongPasswordException>()));
-      await expectLater(() => store.create('x', iterations: testIterations), throwsStateError);
+      await expectLater(
+        () => store.unlock('nope'),
+        throwsA(isA<WrongPasswordException>()),
+      );
+      await expectLater(
+        () => store.create('x', iterations: testIterations),
+        throwsStateError,
+      );
     });
 
     test('change password keeps data', () async {
@@ -25,14 +32,21 @@ void main() {
       await v.save(n);
       await v.flush();
       await store.changePassword('master', 'new pass');
-      await expectLater(() => store.unlock('master'), throwsA(isA<WrongPasswordException>()));
+      await expectLater(
+        () => store.unlock('master'),
+        throwsA(isA<WrongPasswordException>()),
+      );
       final v2 = await reopen(store, password: 'new pass');
       expect(v2.get(n.id)!.text, 'секрет');
     });
 
     test('nothing is stored in plain text', () async {
       final (store, v) = await newVault();
-      final n = await v.createNode(NodeType.account, null, title: 'SuperSiteName');
+      final n = await v.createNode(
+        NodeType.account,
+        null,
+        title: 'SuperSiteName',
+      );
       n.data['password'] = 'hunter2hunter2';
       await v.save(n);
       final f = File('${Directory.systemTemp.path}/att_plain.txt')
@@ -63,13 +77,22 @@ void main() {
   group('tree', () {
     test('create, persist and reload nested folders', () async {
       final (store, v) = await newVault();
-      final games = await v.createFolder(null, 'Games', color: 0xFFFF0000, emblem: 'gem');
+      final games = await v.createFolder(
+        null,
+        'Games',
+        color: 0xFFFF0000,
+        emblem: 'gem',
+      );
       final rpg = await v.createFolder(games.id, 'RPG');
       final note = await v.createNode(NodeType.note, rpg.id, title: 'Divinity');
       await v.flush();
       final v2 = await reopen(store);
       expect(v2.get(note.id)!.parentId, rpg.id);
-      expect(v2.path(note.id).map((n) => n.title), ['Games', 'RPG', 'Divinity']);
+      expect(v2.path(note.id).map((n) => n.title), [
+        'Games',
+        'RPG',
+        'Divinity',
+      ]);
       expect(v2.get(games.id)!.color, 0xFFFF0000);
       expect(v2.get(games.id)!.emblem, 'gem');
     });
@@ -77,8 +100,14 @@ void main() {
     test('cannot create inside a note or missing folder', () async {
       final (_, v) = await newVault();
       final n = await v.createNode(NodeType.note, null);
-      await expectLater(() => v.createNode(NodeType.note, n.id), throwsA(isA<VaultException>()));
-      await expectLater(() => v.createFolder('missing', 'x'), throwsA(isA<VaultException>()));
+      await expectLater(
+        () => v.createNode(NodeType.note, n.id),
+        throwsA(isA<VaultException>()),
+      );
+      await expectLater(
+        () => v.createFolder('missing', 'x'),
+        throwsA(isA<VaultException>()),
+      );
     });
 
     test('move, and no moving a folder into itself', () async {
@@ -90,7 +119,10 @@ void main() {
       expect(v.get(n.id)!.parentId, b.id);
       expect(v.canMove(a.id, b.id), isFalse);
       expect(v.canMove(a.id, a.id), isFalse);
-      await expectLater(() => v.move([a.id], b.id), throwsA(isA<VaultException>()));
+      await expectLater(
+        () => v.move([a.id], b.id),
+        throwsA(isA<VaultException>()),
+      );
       await v.move([b.id], null);
       expect(v.children(null).map((x) => x.title), containsAll(['A', 'B']));
     });
@@ -99,8 +131,13 @@ void main() {
       final (_, v) = await newVault();
       final f = await v.createFolder(null, 'Аниме');
       final n = await v.createNode(NodeType.note, f.id, title: 'Наруто');
-      final file = File('${(await tempDir()).path}/pic.jpg')..writeAsBytesSync([9, 8, 7]);
-      final att = await v.addFileAttachment(n, file, kind: AttachmentKind.image);
+      final file = File('${(await tempDir()).path}/pic.jpg')
+        ..writeAsBytesSync([9, 8, 7]);
+      final att = await v.addFileAttachment(
+        n,
+        file,
+        kind: AttachmentKind.image,
+      );
       final copy = await v.duplicate(f.id);
       expect(copy.title, 'Аниме (копия)');
       final kids = v.children(copy.id);
@@ -124,8 +161,14 @@ void main() {
       await v.createFolder(null, '2 Self');
       final z = await v.createNode(NodeType.note, null, title: 'z pinned');
       await v.togglePin(z.id);
-      expect(v.children(null).map((n) => n.title),
-          ['1 Games', '2 Self', '10 Later', 'Hobby', 'z pinned', 'a note']);
+      expect(v.children(null).map((n) => n.title), [
+        '1 Games',
+        '2 Self',
+        '10 Later',
+        'Hobby',
+        'z pinned',
+        'a note',
+      ]);
     });
 
     test('descending flips only names, folders stay first', () async {
@@ -157,7 +200,10 @@ void main() {
       await v.setSort(f.id, const SortSpec(SortMode.created, descending: true));
       await v.flush();
       final v2 = await reopen(store);
-      expect(v2.sortFor(f.id), const SortSpec(SortMode.created, descending: true));
+      expect(
+        v2.sortFor(f.id),
+        const SortSpec(SortMode.created, descending: true),
+      );
       expect(v2.sortFor(null), const SortSpec(SortMode.updated));
     });
 
@@ -168,8 +214,12 @@ void main() {
       await v.createNode(NodeType.account, null, title: 'c');
       await v.createNode(NodeType.checklist, null, title: 'd');
       await v.setSort(null, const SortSpec(SortMode.type));
-      expect(v.children(null).map((n) => n.type),
-          [NodeType.account, NodeType.person, NodeType.checklist, NodeType.note]);
+      expect(v.children(null).map((n) => n.type), [
+        NodeType.account,
+        NodeType.person,
+        NodeType.checklist,
+        NodeType.note,
+      ]);
     });
   });
 
@@ -201,7 +251,8 @@ void main() {
       final (store, v) = await newVault();
       final f = await v.createFolder(null, 'F');
       final n = await v.createNode(NodeType.note, f.id);
-      final file = File('${(await tempDir()).path}/a.bin')..writeAsBytesSync([1]);
+      final file = File('${(await tempDir()).path}/a.bin')
+        ..writeAsBytesSync([1]);
       final a = await v.addFileAttachment(n, file, kind: AttachmentKind.file);
       await v.trash(f.id);
       await v.emptyTrash();
@@ -221,7 +272,11 @@ void main() {
       await v.trash(recent.id);
       await v.flush();
       final key = await store.unlock('master');
-      final v2 = await Vault.open(store, key, clock: () => DateTime(2026, 2, 5));
+      final v2 = await Vault.open(
+        store,
+        key,
+        clock: () => DateTime(2026, 2, 5),
+      );
       expect(v2.get(old.id), isNull);
       expect(v2.get(recent.id), isNotNull);
     });
@@ -273,7 +328,11 @@ void main() {
       expect(v.needsUnlock(f), isTrue);
       expect(v.search('visa'), isEmpty);
       expect(v.allNotes(), isEmpty);
-      expect(v.search('money'), hasLength(1), reason: 'the folder itself is visible');
+      expect(
+        v.search('money'),
+        hasLength(1),
+        reason: 'the folder itself is visible',
+      );
       expect(await v.unlockFolder(f.id, '0000'), isFalse);
       expect(await v.unlockFolder(f.id, '1111'), isTrue);
       expect(v.search('visa'), hasLength(1));
@@ -287,7 +346,8 @@ void main() {
     test('file round trip, remove deletes blob', () async {
       final (store, v) = await newVault();
       final n = await v.createNode(NodeType.note, null);
-      final src = File('${(await tempDir()).path}/voice.m4a')..writeAsBytesSync([1, 2, 3]);
+      final src = File('${(await tempDir()).path}/voice.m4a')
+        ..writeAsBytesSync([1, 2, 3]);
       final a = await v.addFileAttachment(n, src, kind: AttachmentKind.audio);
       expect(a.name, 'voice.m4a');
       expect(a.size, 3);
@@ -334,7 +394,8 @@ void main() {
     test('export then import into another vault', () async {
       final (store, v) = await newVault();
       final n = await v.createNode(NodeType.note, null, title: 'Важное');
-      final src = File('${(await tempDir()).path}/p.jpg')..writeAsBytesSync([5, 5, 5]);
+      final src = File('${(await tempDir()).path}/p.jpg')
+        ..writeAsBytesSync([5, 5, 5]);
       final a = await v.addFileAttachment(n, src, kind: AttachmentKind.image);
       await v.flush();
       final zip = File('${(await tempDir()).path}/backup.zip');
@@ -343,7 +404,10 @@ void main() {
       final (other, ov) = await newVault();
       await ov.createNode(NodeType.note, null, title: 'will be replaced');
       await ov.flush();
-      await expectLater(() => other.importBackup(zip, 'wrong'), throwsA(isA<WrongPasswordException>()));
+      await expectLater(
+        () => other.importBackup(zip, 'wrong'),
+        throwsA(isA<WrongPasswordException>()),
+      );
       // a failed import keeps the existing data
       expect((await reopen(other)).allNotes().single.title, 'will be replaced');
 
@@ -361,8 +425,147 @@ void main() {
       File('${junkStore.root.path}/x.txt').writeAsStringSync('hi');
       final zip = File('${dir.path}/junk.zip');
       await junkStore.exportBackup(zip); // empty zip
-      await expectLater(() => store.importBackup(zip, 'master'), throwsA(isA<CorruptDataException>()));
+      await expectLater(
+        () => store.importBackup(zip, 'master'),
+        throwsA(isA<CorruptDataException>()),
+      );
       expect(await store.exists(), isTrue);
+    });
+  });
+
+  group('links between notes', () {
+    test('characters, backlinks and a top for a novel', () async {
+      final (store, v) = await newVault();
+      final novel = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Реинкарнация безработного',
+        template: 'title',
+      );
+      final sylphy = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Сильфиетта',
+        template: 'character',
+      );
+      expect(sylphy.sections.map((s) => s.title), [
+        'История',
+        'Характер',
+        'Способности',
+        'Внешность',
+      ]);
+      sylphy.data['sourceId'] = novel.id;
+      sylphy.data['rating'] = 9;
+      await v.save(sylphy);
+      final rudy = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Рудеус',
+        template: 'character',
+      );
+      rudy.data['sourceId'] = novel.id;
+      rudy.data['rating'] = 10;
+      await v.save(rudy);
+      final other = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Леви',
+        template: 'character',
+      );
+
+      expect(v.charactersOf(novel.id).map((n) => n.title), [
+        'Рудеус',
+        'Сильфиетта',
+      ]);
+      expect(v.backlinks(novel.id).map((n) => n.id).toSet(), {
+        sylphy.id,
+        rudy.id,
+      });
+      expect(v.backlinks(other.id), isEmpty);
+
+      final top = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Топ по силе',
+        template: 'top',
+      );
+      top.data['ranking'] = [
+        RankEntry(text: 'Рудеус', targetId: rudy.id).toJson(),
+      ];
+      await v.save(top);
+      expect(v.backlinks(rudy.id).single.id, top.id);
+
+      // the link field is offered as a filter, by title id
+      final f = facets(v.children(null));
+      final linkField = f.keys.firstWhere((k) => k.kind == FieldKind.link);
+      expect(f[linkField], {novel.id: 2});
+      expect(
+        v
+            .children(null)
+            .where(FieldFilter('sourceId', 'Откуда', novel.id).matches),
+        hasLength(2),
+      );
+
+      // trashed notes do not show up as links
+      await v.trash(sylphy.id);
+      expect(v.charactersOf(novel.id).single.id, rudy.id);
+
+      await v.flush();
+      final v2 = await reopen(store);
+      expect(v2.charactersOf(novel.id).single.title, 'Рудеус');
+    });
+
+    test('sections are searchable; section photos are cleaned up', () async {
+      final (store, v) = await newVault();
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Сильфиетта',
+        template: 'character',
+      );
+      final img = File('${(await tempDir()).path}/s.jpg')
+        ..writeAsBytesSync([1, 2]);
+      final a = await v.addFileAttachment(n, img, kind: AttachmentKind.image);
+      final secs = n.sections;
+      secs[2].text = 'Безмолвная магия ветра';
+      secs[2].images.add(a.id);
+      n.sections = secs;
+      await v.save(n);
+      expect(v.search('безмолвная').single.id, n.id);
+      expect(v.search('способности').single.id, n.id);
+
+      final copy = await v.duplicate(n.id);
+      final copied = copy.sections[2].images.single;
+      expect(copied, isNot(a.id));
+      expect(copy.attachments.map((x) => x.id), contains(copied));
+
+      await v.removeAttachment(n, a.id);
+      expect(n.sections[2].images, isEmpty);
+      await v.flush();
+      expect(store.attachmentFile(a.id).existsSync(), isFalse);
+      expect(await v.readAttachment(copied), [1, 2]);
+    });
+
+    test('old character fields become sections', () {
+      final n = Node(
+        id: 'x',
+        type: NodeType.note,
+        data: {
+          'template': 'character',
+          'source': 'Атака титанов',
+          'abilities': 'УПМ',
+          'personality': 'Холодный',
+          'appearance': '',
+        },
+      );
+      expect(migrateLegacy(n), isTrue);
+      expect(n.sections.map((s) => '${s.title}:${s.text}'), [
+        'Откуда:Атака титанов',
+        'Характер:Холодный',
+        'Способности:УПМ',
+      ]);
+      expect(n.data.containsKey('abilities'), isFalse);
+      expect(migrateLegacy(n), isFalse);
     });
   });
 }

@@ -81,7 +81,11 @@ class Cipher {
       macLength: macLength,
     );
     try {
-      final plain = await _aes.decrypt(box, secretKey: key, aad: aad ?? const []);
+      final plain = await _aes.decrypt(
+        box,
+        secretKey: key,
+        aad: aad ?? const [],
+      );
       return Uint8List.fromList(plain);
     } on SecretBoxAuthenticationError {
       throw const WrongPasswordException();
@@ -89,7 +93,8 @@ class Cipher {
   }
 
   Future<Uint8List> encryptString(String s) => encrypt(utf8.encode(s));
-  Future<String> decryptString(List<int> d) async => utf8.decode(await decrypt(d));
+  Future<String> decryptString(List<int> d) async =>
+      utf8.decode(await decrypt(d));
 
   /// Encrypts [source] into [target] chunk by chunk.
   /// Every chunk is bound to its index and to "is last" so chunks
@@ -160,7 +165,8 @@ class Cipher {
         if (lenBytes.length != 4) {
           throw const CorruptDataException('файл обрезан');
         }
-        final len = ByteData.sublistView(Uint8List.fromList(lenBytes)).getUint32(0);
+        final len = ByteData.sublistView(Uint8List.fromList(lenBytes))
+            .getUint32(0);
         final enc = await input.read(len);
         if (enc.length != len) throw const CorruptDataException('файл обрезан');
         final last = await input.position() >= length;
@@ -179,8 +185,10 @@ class Cipher {
     }
   }
 
-  static List<int> _chunkAad(int index, bool last) =>
-      [..._u32(index), last ? 1 : 0];
+  static List<int> _chunkAad(int index, bool last) => [
+    ..._u32(index),
+    last ? 1 : 0,
+  ];
 
   static Uint8List _u32(int v) {
     final b = ByteData(4)..setUint32(0, v);
@@ -207,7 +215,10 @@ class PasswordHash {
     return {'salt': base64Encode(salt), 'hash': base64Encode(hash)};
   }
 
-  static Future<bool> verify(String password, Map<String, dynamic> stored) async {
+  static Future<bool> verify(
+    String password,
+    Map<String, dynamic> stored,
+  ) async {
     final salt = base64Decode(stored['salt'] as String);
     final expected = base64Decode(stored['hash'] as String);
     final actual = await Cipher.deriveKey(password, salt, iterations);

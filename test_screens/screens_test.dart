@@ -17,7 +17,8 @@ import '../test/fakes.dart';
 const out = String.fromEnvironment('OUT', defaultValue: 'build/screens');
 
 Future<void> loadFonts() async {
-  final dir = '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/sdk/flutter'}/bin/cache/artifacts/material_fonts';
+  final dir =
+      '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/sdk/flutter'}/bin/cache/artifacts/material_fonts';
   Future<void> load(String family, List<String> files) async {
     final l = FontLoader(family);
     for (final f in files) {
@@ -27,7 +28,11 @@ Future<void> loadFonts() async {
     await l.load();
   }
 
-  await load('Roboto', ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']);
+  await load('Roboto', [
+    'Roboto-Regular.ttf',
+    'Roboto-Medium.ttf',
+    'Roboto-Bold.ttf',
+  ]);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
 }
 
@@ -54,10 +59,22 @@ void main() {
     await shot(tester, '01_setup');
     await setupVault(tester);
     final v = app.vault;
-    Future<Node> f(String t, {String? e, int? c, String? pw, String? parent, bool star = false}) async {
-      final n = await io(tester, () => v.createFolder(parent, t, emblem: e, color: c));
+    Future<Node> f(
+      String t, {
+      String? e,
+      int? c,
+      String? pw,
+      String? parent,
+      bool star = false,
+    }) async {
+      final n = await io(
+        tester,
+        () => v.createFolder(parent, t, emblem: e, color: c),
+      );
       if (pw != null) {
-        n.data['lock'] = (await tester.runAsync(() => PasswordHash.create(pw)))!;
+        n.data['lock'] = (await tester.runAsync(
+          () => PasswordHash.create(pw),
+        ))!;
         await io(tester, () => v.save(n));
       }
       if (star) await io(tester, () => v.toggleStar(n.id));
@@ -76,48 +93,137 @@ void main() {
     await f('Crypto', e: 'crypto');
     await f('English', e: 'chat', c: 0xFF84FFDB);
     await f('Рецепты', e: 'food');
-    final acc = await io(tester, () => v.createNode(NodeType.account, null, title: 'Mail.ru'));
-    acc.data.addAll({'login': 'zh.user', 'email': 'user@mail.ru', 'password': 'Xk9#mQ2!vL7@'});
+    final acc = await io(
+      tester,
+      () => v.createNode(NodeType.account, null, title: 'Mail.ru'),
+    );
+    acc.data.addAll({
+      'login': 'zh.user',
+      'email': 'user@mail.ru',
+      'password': 'Xk9#mQ2!vL7@',
+    });
     acc.extraFields = [ExtraField(label: 'PIN', value: '1234', secret: true)];
     await io(tester, () => v.save(acc));
-    final p = await io(tester, () => v.createNode(NodeType.person, null, title: 'Асхат'));
-    p.data.addAll({'relation': 'друг со школы', 'birthday': '1998-12-08', 'phone': '+7 700 000 0000'});
+    final p = await io(
+      tester,
+      () => v.createNode(NodeType.person, null, title: 'Асхат'),
+    );
+    p.data.addAll({
+      'relation': 'друг со школы',
+      'birthday': '1998-12-08',
+      'phone': '+7 700 000 0000',
+    });
     p.entries = [
-      TimelineEntry(date: DateTime(2026, 11, 2), text: 'Одолжил 5000, обещал вернуть до НГ'),
+      TimelineEntry(
+        date: DateTime(2026, 11, 2),
+        text: 'Одолжил 5000, обещал вернуть до НГ',
+      ),
       TimelineEntry(date: DateTime(2026, 6, 14), text: 'Любит плов и Dota 2'),
     ];
     await io(tester, () => v.save(p));
-    final cl = await io(tester, () => v.createNode(NodeType.checklist, null, title: 'Купить'));
-    cl.items = [ChecklistItem(text: 'Молоко', done: true), ChecklistItem(text: 'Хлеб')];
+    final cl = await io(
+      tester,
+      () => v.createNode(NodeType.checklist, null, title: 'Купить'),
+    );
+    cl.items = [
+      ChecklistItem(text: 'Молоко', done: true),
+      ChecklistItem(text: 'Хлеб'),
+    ];
     await io(tester, () => v.save(cl));
-    final note = await io(tester, () => v.createNode(NodeType.note, null, title: 'Izi'));
+    final note = await io(
+      tester,
+      () => v.createNode(NodeType.note, null, title: 'Izi'),
+    );
     note.text = '10 100\n50 50\n500 10';
     await io(tester, () => v.save(note));
     await io(tester, () => v.createNode(NodeType.note, null));
 
-    Future<Node> title(String t, String kind, List<String> g, int r, String st) async {
-      final n = await io(tester, () => v.createNode(NodeType.note, anime.id, title: t, template: 'title'));
-      n.data.addAll({'kind': kind, 'genres': g, 'rating': r, 'status': st, 'year': '2013'});
+    Future<Node> title(
+      String t,
+      String kind,
+      List<String> g,
+      int r,
+      String st,
+    ) async {
+      final n = await io(
+        tester,
+        () =>
+            v.createNode(NodeType.note, anime.id, title: t, template: 'title'),
+      );
+      n.data.addAll({
+        'kind': kind,
+        'genres': g,
+        'rating': r,
+        'status': st,
+        'year': '2013',
+      });
       await io(tester, () => v.save(n));
       return n;
     }
 
-    final aot = await title('Атака титанов', 'Аниме', ['Экшен', 'Драма'], 9, 'Завершено');
-    final dn = await title('Тетрадь смерти', 'Аниме', ['Психология', 'Детектив'], 10, 'Завершено');
-    await title('Клинок, рассекающий демонов', 'Аниме', ['Экшен', 'Сёнэн'], 8, 'В процессе');
-    await title('Divinity: Original Sin 2', 'Игра', ['Фэнтези'], 10, 'Завершено');
-    final ch = await io(tester, () => v.createNode(NodeType.note, anime.id, title: 'Леви Аккерман', template: 'character'));
+    final aot = await title(
+      'Атака титанов',
+      'Аниме',
+      ['Экшен', 'Драма'],
+      9,
+      'Завершено',
+    );
+    final dn = await title(
+      'Тетрадь смерти',
+      'Аниме',
+      ['Психология', 'Детектив'],
+      10,
+      'Завершено',
+    );
+    await title(
+      'Клинок, рассекающий демонов',
+      'Аниме',
+      ['Экшен', 'Сёнэн'],
+      8,
+      'В процессе',
+    );
+    await title(
+      'Divinity: Original Sin 2',
+      'Игра',
+      ['Фэнтези'],
+      10,
+      'Завершено',
+    );
+    final ch = await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        anime.id,
+        title: 'Леви Аккерман',
+        template: 'character',
+      ),
+    );
     ch.data.addAll({
-      'source': 'Атака титанов', 'role': 'Второстепенный', 'rating': 10, 'traits': ['Сильный', 'Любимый'],
+      'source': 'Атака титанов',
+      'role': 'Второстепенный',
+      'rating': 10,
+      'traits': ['Сильный', 'Любимый'],
       'abilities': 'Лучший боец разведкорпуса, мастер УПМ',
       'personality': 'Холодный, чистоплотный, заботится о своих',
     });
     await io(tester, () => v.save(ch));
-    final top = await io(tester, () => v.createNode(NodeType.note, anime.id, title: 'Топ аниме', template: 'top'));
+    final top = await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        anime.id,
+        title: 'Топ аниме',
+        template: 'top',
+      ),
+    );
     top.data.addAll({
       'category': 'Аниме',
       'ranking': [
-        RankEntry(text: 'Тетрадь смерти', targetId: dn.id, comment: 'гениальная игра умов').toJson(),
+        RankEntry(
+          text: 'Тетрадь смерти',
+          targetId: dn.id,
+          comment: 'гениальная игра умов',
+        ).toJson(),
         RankEntry(text: 'Атака титанов', targetId: aot.id).toJson(),
         RankEntry(text: 'Стальной алхимик').toJson(),
         RankEntry(text: 'Ванпанчмен', comment: 'просто смешно').toJson(),

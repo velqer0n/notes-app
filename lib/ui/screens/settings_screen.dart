@@ -59,15 +59,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             SwitchListTile(
               title: const Text('Вход по отпечатку'),
-              subtitle: Text(_bioAvailable == false
-                  ? 'На телефоне не настроен отпечаток'
-                  : 'Пароль всё равно нужно помнить: он понадобится после восстановления из копии'),
+              subtitle: Text(
+                _bioAvailable == false ? 'На телефоне не настроен отпечаток' : 'Пароль всё равно нужно помнить: он понадобится после восстановления из копии',
+              ),
               value: s.biometrics && app.biometricsReady,
               onChanged: _bioAvailable == false
                   ? null
                   : (v) async {
                       final ok = await app.setBiometrics(v);
-                      if (!ok && context.mounted) showSnack(context, 'Отпечаток не подтверждён');
+                      if (!ok && context.mounted) {
+                        showSnack(context, 'Отпечаток не подтверждён');
+                      }
                       setState(() {});
                     },
             ),
@@ -78,7 +80,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             SwitchListTile(
               title: const Text('Запретить скриншоты'),
-              subtitle: const Text('И скрывать содержимое в списке недавних приложений'),
+              subtitle: const Text(
+                'И скрывать содержимое в списке недавних приложений',
+              ),
               value: s.secureScreen,
               onChanged: (v) => app.updateSettings(s.copyWith(secureScreen: v)),
             ),
@@ -87,7 +91,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: const Text('Открывать заметки в режиме просмотра'),
               subtitle: const Text('Изменить можно после нажатия на карандаш'),
               value: s.openInViewMode,
-              onChanged: (v) => app.updateSettings(s.copyWith(openInViewMode: v)),
+              onChanged: (v) =>
+                  app.updateSettings(s.copyWith(openInViewMode: v)),
             ),
             ListTile(
               title: const Text('Колонок в сетке'),
@@ -98,29 +103,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ButtonSegment(value: 5, label: Text('5')),
                 ],
                 selected: {s.gridColumns.clamp(3, 5)},
-                onSelectionChanged: (v) => app.updateSettings(s.copyWith(gridColumns: v.first)),
+                onSelectionChanged: (v) =>
+                    app.updateSettings(s.copyWith(gridColumns: v.first)),
               ),
             ),
             SwitchListTile(
               title: const Text('Сжимать фото'),
-              subtitle: const Text('≈ в 10 раз меньше места, качество для экрана телефона то же'),
+              subtitle: const Text(
+                '≈ в 10 раз меньше места, качество для экрана телефона то же',
+              ),
               value: s.compressImages,
-              onChanged: (v) => app.updateSettings(s.copyWith(compressImages: v)),
+              onChanged: (v) =>
+                  app.updateSettings(s.copyWith(compressImages: v)),
             ),
             ListTile(
               title: const Text('Хранить удалённое в корзине'),
               subtitle: Text('${s.trashDays} дней'),
               onTap: () async {
-                final r = await promptText(context, 'Сколько дней хранить',
-                    initial: '${s.trashDays}', keyboard: TextInputType.number);
+                final r = await promptText(
+                  context,
+                  'Сколько дней хранить',
+                  initial: '${s.trashDays}',
+                  keyboard: TextInputType.number,
+                );
                 final d = int.tryParse(r ?? '');
-                if (d != null && d > 0) await app.updateSettings(s.copyWith(trashDays: d));
+                if (d != null && d > 0) {
+                  await app.updateSettings(s.copyWith(trashDays: d));
+                }
               },
             ),
             const _Header('Резервная копия'),
             _Tile(
               title: 'Создать резервную копию',
-              subtitle: 'Один зашифрованный файл. Сохраните его на Google Диск или в Telegram. '
+              subtitle:
+                  'Один зашифрованный файл. Сохраните его на Google Диск или в Telegram. '
                   'Открыть его можно только текущим мастер-паролем.',
               onTap: _export,
             ),
@@ -144,7 +160,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: 'Папка «Примеры» с аниме, персонажем и рецептом',
               onTap: () async {
                 await createSamples(context);
-                if (context.mounted) showSnack(context, 'Готово: папка «Примеры» на главной');
+                if (context.mounted) {
+                  showSnack(context, 'Готово: папка «Примеры» на главной');
+                }
               },
             ),
           ],
@@ -154,11 +172,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _lockLabel(int sec) => switch (sec) {
-        -1 => 'Никогда',
-        0 => 'Сразу при сворачивании',
-        < 60 => 'Через $sec с',
-        _ => 'Через ${sec ~/ 60} мин',
-      };
+    -1 => 'Никогда',
+    0 => 'Сразу при сворачивании',
+    < 60 => 'Через $sec с',
+    _ => 'Через ${sec ~/ 60} мин',
+  };
 
   Future<void> _pickAutoLock() async {
     final app = context.app;
@@ -176,20 +194,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-    if (v != null) await app.updateSettings(app.vault.settings.copyWith(autoLockSeconds: v));
+    if (v != null) {
+      await app.updateSettings(app.vault.settings.copyWith(autoLockSeconds: v));
+    }
   }
 
   Future<void> _changePassword() async {
     final app = context.app;
-    final old = await promptText(context, 'Текущий мастер-пароль', obscure: true, ok: 'ДАЛЕЕ');
+    final old = await promptText(
+      context,
+      'Текущий мастер-пароль',
+      obscure: true,
+      ok: 'ДАЛЕЕ',
+    );
     if (old == null || !mounted) return;
-    final n1 = await promptText(context, 'Новый мастер-пароль', obscure: true, ok: 'ДАЛЕЕ');
+    final n1 = await promptText(
+      context,
+      'Новый мастер-пароль',
+      obscure: true,
+      ok: 'ДАЛЕЕ',
+    );
     if (n1 == null || !mounted) return;
     if (n1.length < 4) {
       showSnack(context, 'Минимум 4 символа');
       return;
     }
-    final n2 = await promptText(context, 'Повторите новый пароль', obscure: true);
+    final n2 = await promptText(
+      context,
+      'Повторите новый пароль',
+      obscure: true,
+    );
     if (n2 == null || !mounted) return;
     if (n1 != n2) {
       showSnack(context, 'Пароли не совпадают');
@@ -210,17 +244,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       barrierDismissible: false,
       builder: (_) => const AlertDialog(
-        content: Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Expanded(child: Text('Готовлю копию…')),
-        ]),
+        content: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Expanded(child: Text('Готовлю копию…')),
+          ],
+        ),
       ),
     );
     try {
       await app.vault.flush();
       final dir = await services.tempDir();
-      final name = 'notty-backup-${DateFormat('yyyy-MM-dd_HH-mm').format(DateTime.now())}.zip';
+      final name =
+          'notty-backup-${DateFormat('yyyy-MM-dd_HH-mm').format(DateTime.now())}.zip';
       final f = await app.store.exportBackup(File('${dir.path}/$name'));
       if (mounted) Navigator.of(context, rootNavigator: true).pop();
       await services.shareFile(f, text: 'Резервная копия Notty');
@@ -239,13 +276,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final ok = await confirm(
       context,
       'Заменить все данные?',
-      message: 'Все текущие заметки будут заменены содержимым копии. '
+      message:
+          'Все текущие заметки будут заменены содержимым копии. '
           'Лучше сначала сделайте копию текущих данных.',
       ok: 'ЗАМЕНИТЬ',
       danger: true,
     );
     if (!ok || !mounted) return;
-    final pw = await promptText(context, 'Пароль от этой копии', obscure: true, ok: 'ВОССТАНОВИТЬ');
+    final pw = await promptText(
+      context,
+      'Пароль от этой копии',
+      obscure: true,
+      ok: 'ВОССТАНОВИТЬ',
+    );
     if (pw == null || !mounted) return;
     try {
       await app.restoreBackup(f, pw);
@@ -278,16 +321,24 @@ Future<void> createSamples(BuildContext context) async {
   t.text = 'Сильный сюжет, последний сезон спорный.';
   await v.save(t);
   final heroes = await v.createFolder(root.id, 'Персонажи', emblem: 'person');
-  final c = await v.createNode(NodeType.note, heroes.id, title: 'Леви Аккерман');
-  c.data.addAll({
-    'template': 'character',
-    'source': 'Атака титанов',
-    'role': 'Второстепенный',
-    'abilities': 'Лучший боец разведкорпуса, мастер УПМ.',
-    'personality': 'Холодный, чистоплотный, заботится о своих.',
-    'appearance': 'Невысокий, чёрные волосы, андеркат.',
-    'rating': 10,
-  });
+  final c = await v.createNode(
+    NodeType.note,
+    heroes.id,
+    title: 'Леви Аккерман',
+    template: 'character',
+  );
+  c.data.addAll({'sourceId': t.id, 'role': 'Второстепенный', 'rating': 10});
+  c.sections = [
+    Section(
+      title: 'Характер',
+      text: 'Холодный, чистоплотный, заботится о своих.',
+    ),
+    Section(
+      title: 'Способности',
+      text: 'Лучший боец разведкорпуса, мастер УПМ.',
+    ),
+    Section(title: 'Внешность', text: 'Невысокий, чёрные волосы, андеркат.'),
+  ];
   await v.save(c);
   final food = await v.createFolder(root.id, 'Рецепты', emblem: 'food');
   final r = await v.createNode(NodeType.note, food.id, title: 'Плов');
@@ -303,7 +354,12 @@ Future<void> createSamples(BuildContext context) async {
       ChecklistItem(text: 'Морковь — 1 кг').toJson(),
       ChecklistItem(text: 'Лук — 3 шт').toJson(),
     ],
-    'steps': ['Обжарить мясо', 'Добавить лук и морковь', 'Засыпать рис, залить водой', 'Томить 40 минут'],
+    'steps': [
+      'Обжарить мясо',
+      'Добавить лук и морковь',
+      'Засыпать рис, залить водой',
+      'Томить 40 минут',
+    ],
     'rating': 8,
   });
   await v.save(r);
@@ -314,24 +370,31 @@ class _Header extends StatelessWidget {
   const _Header(this.text);
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-        child: Text(text, textAlign: TextAlign.center,
-            style: const TextStyle(color: NColors.textDim)),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: NColors.textDim),
+    ),
+  );
 }
 
 class _Tile extends StatelessWidget {
   final String title, subtitle;
   final VoidCallback onTap;
-  const _Tile({required this.title, required this.subtitle, required this.onTap});
+  const _Tile({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
   @override
   Widget build(BuildContext context) => Card(
-        color: NColors.panel,
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: ListTile(
-          title: Text(title),
-          subtitle: Text(subtitle, style: const TextStyle(color: NColors.textDim)),
-          onTap: onTap,
-        ),
-      );
+    color: NColors.panel,
+    margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    child: ListTile(
+      title: Text(title),
+      subtitle: Text(subtitle, style: const TextStyle(color: NColors.textDim)),
+      onTap: onTap,
+    ),
+  );
 }

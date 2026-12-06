@@ -24,24 +24,34 @@ void main() {
     test('wrong key is rejected', () async {
       final other = await Cipher.fromBytes(randomBytes(32));
       final enc = await c.encryptString('secret');
-      await expectLater(() => other.decryptString(enc), throwsA(isA<WrongPasswordException>()));
+      await expectLater(
+        () => other.decryptString(enc),
+        throwsA(isA<WrongPasswordException>()),
+      );
     });
 
     test('tampering is detected', () async {
       final enc = await c.encryptString('secret');
       enc[enc.length - 20] ^= 1;
-      await expectLater(() => c.decryptString(enc), throwsA(isA<WrongPasswordException>()));
+      await expectLater(
+        () => c.decryptString(enc),
+        throwsA(isA<WrongPasswordException>()),
+      );
     });
 
     test('too short data', () async {
-      await expectLater(() => c.decrypt([1, 2, 3]), throwsA(isA<CorruptDataException>()));
+      await expectLater(
+        () => c.decrypt([1, 2, 3]),
+        throwsA(isA<CorruptDataException>()),
+      );
     });
 
     for (final size in [0, 1, Cipher.chunkSize, Cipher.chunkSize * 2 + 123]) {
       test('chunked file round trip, $size bytes', () async {
         final dir = await tempDir();
         final data = Uint8List.fromList(
-            List.generate(size, (i) => Random(i).nextInt(256)));
+          List.generate(size, (i) => Random(i).nextInt(256)),
+        );
         final src = File('${dir.path}/src')..writeAsBytesSync(data);
         final enc = File('${dir.path}/enc');
         expect(await c.encryptFile(src, enc), size);
@@ -63,9 +73,16 @@ void main() {
       final bytes = enc.readAsBytesSync();
       final firstLen = ByteData.sublistView(bytes, 4, 8).getUint32(0);
       final secondStart = 8 + firstLen;
-      final secondLen = ByteData.sublistView(bytes, secondStart, secondStart + 4).getUint32(0);
+      final secondLen = ByteData.sublistView(
+        bytes,
+        secondStart,
+        secondStart + 4,
+      ).getUint32(0);
       enc.writeAsBytesSync(bytes.sublist(0, secondStart + 4 + secondLen));
-      await expectLater(() => c.decryptFileToBytes(enc), throwsA(isA<CorruptDataException>()));
+      await expectLater(
+        () => c.decryptFileToBytes(enc),
+        throwsA(isA<CorruptDataException>()),
+      );
     });
 
     test('folder password hash', () async {
@@ -79,18 +96,31 @@ void main() {
     List<String> sorted(List<String> l) => [...l]..sort(naturalCompare);
 
     test('numbers by value', () {
-      expect(sorted(['item 10', 'item 2', 'item 1']), ['item 1', 'item 2', 'item 10']);
+      expect(sorted(['item 10', 'item 2', 'item 1']), [
+        'item 1',
+        'item 2',
+        'item 10',
+      ]);
       expect(sorted(['10', '9', '100']), ['9', '10', '100']);
     });
 
     test('case-insensitive, Cyrillic, ё as е', () {
-      expect(sorted(['банан', 'Арбуз', 'ёж', 'Енот']), ['Арбуз', 'банан', 'ёж', 'Енот']);
+      expect(sorted(['банан', 'Арбуз', 'ёж', 'Енот']), [
+        'Арбуз',
+        'банан',
+        'ёж',
+        'Енот',
+      ]);
       expect(sorted(['b', 'A', 'a']), ['A', 'a', 'b']);
     });
 
     test('numbers before words like in E-notty ("1 Games" first)', () {
-      expect(sorted(['Hobby', '1 Self', '1 Games', 'Islam']),
-          ['1 Games', '1 Self', 'Hobby', 'Islam']);
+      expect(sorted(['Hobby', '1 Self', '1 Games', 'Islam']), [
+        '1 Games',
+        '1 Self',
+        'Hobby',
+        'Islam',
+      ]);
     });
 
     test('huge numbers do not overflow', () {
@@ -113,8 +143,15 @@ void main() {
     });
 
     test('only digits (PIN)', () {
-      final p = PasswordGenerator().generate(const PasswordOptions(
-          length: 6, lower: false, upper: false, symbols: false, avoidAmbiguous: false));
+      final p = PasswordGenerator().generate(
+        const PasswordOptions(
+          length: 6,
+          lower: false,
+          upper: false,
+          symbols: false,
+          avoidAmbiguous: false,
+        ),
+      );
       expect(p, matches(RegExp(r'^\d{6}$')));
     });
 

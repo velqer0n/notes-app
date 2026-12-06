@@ -61,18 +61,28 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             );
           }
-          if (results.isEmpty) return const Center(child: Text('Ничего не найдено'));
+          if (results.isEmpty) {
+            return const Center(child: Text('Ничего не найдено'));
+          }
           return ListView.builder(
             itemCount: results.length,
             itemBuilder: (c, i) {
               final n = results[i];
               return ListTile(
-                leading: SizedBox(width: 40, child: ItemIcon(node: n, size: 34)),
-                title: Text(n.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                leading: SizedBox(
+                  width: 40,
+                  child: ItemIcon(node: n, size: 34),
+                ),
+                title: Text(
+                  n.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 subtitle: Text(
-                  [pathLabel(vault, n), if (!n.isFolder) _snippet(n, _q.text)]
-                      .where((s) => s.isNotEmpty)
-                      .join('\n'),
+                  [
+                    pathLabel(vault, n),
+                    if (!n.isFolder) _snippet(n, _q.text),
+                  ].where((s) => s.isNotEmpty).join('\n'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -88,7 +98,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   String _snippet(Node n, String q) {
     final word = q.trim().split(RegExp(r'\s+')).first.toLowerCase();
-    final text = n.searchText.replaceAll('\n', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final text = n.searchText
+        .replaceAll('\n', ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
     final i = text.toLowerCase().indexOf(word);
     if (i < 0) return '';
     final start = (i - 30).clamp(0, text.length);

@@ -1,6 +1,17 @@
 import 'models.dart';
 
-enum FieldKind { text, number, choice, tags, rating, longText, checklist, steps, ranking }
+enum FieldKind {
+  text,
+  number,
+  choice,
+  tags,
+  rating,
+  longText,
+  checklist,
+  steps,
+  ranking,
+  link,
+}
 
 class TemplateField {
   final String key;
@@ -8,10 +19,19 @@ class TemplateField {
   final FieldKind kind;
   final List<String> options;
   final String hint;
-  const TemplateField(this.key, this.label, this.kind, {this.options = const [], this.hint = ''});
+  const TemplateField(
+    this.key,
+    this.label,
+    this.kind, {
+    this.options = const [],
+    this.hint = '',
+  });
 
   /// Fields that make sense as filters ("Жанр: драма", "Статус: смотрю").
-  bool get filterable => kind == FieldKind.choice || kind == FieldKind.tags;
+  bool get filterable =>
+      kind == FieldKind.choice ||
+      kind == FieldKind.tags ||
+      kind == FieldKind.link;
 }
 
 class NoteTemplate {
@@ -20,7 +40,11 @@ class NoteTemplate {
   final String titleHint;
   final String contentHint;
   final List<TemplateField> fields;
+
+  /// Sections a new note of this kind starts with.
+  final List<String> defaultSections;
   const NoteTemplate({
+    this.defaultSections = const [],
     required this.id,
     required this.name,
     required this.titleHint,
@@ -29,12 +53,41 @@ class NoteTemplate {
   });
 }
 
-const titleKinds = ['Аниме', 'Фильм', 'Сериал', 'Мультфильм', 'Манга', 'Манхва', 'Книга', 'Игра', 'Другое'];
+const titleKinds = [
+  'Аниме',
+  'Фильм',
+  'Сериал',
+  'Мультфильм',
+  'Манга',
+  'Манхва',
+  'Книга',
+  'Игра',
+  'Другое',
+];
 
 const genreSuggestions = [
-  'Экшен', 'Приключения', 'Комедия', 'Драма', 'Романтика', 'Фэнтези', 'Фантастика',
-  'Исекай', 'Повседневность', 'Психология', 'Детектив', 'Триллер', 'Ужасы', 'Мистика',
-  'Спорт', 'Школа', 'Сёнэн', 'Сэйнэн', 'Сёдзё', 'Меха', 'Исторический', 'Музыка',
+  'Экшен',
+  'Приключения',
+  'Комедия',
+  'Драма',
+  'Романтика',
+  'Фэнтези',
+  'Фантастика',
+  'Исекай',
+  'Повседневность',
+  'Психология',
+  'Детектив',
+  'Триллер',
+  'Ужасы',
+  'Мистика',
+  'Спорт',
+  'Школа',
+  'Сёнэн',
+  'Сэйнэн',
+  'Сёдзё',
+  'Меха',
+  'Исторический',
+  'Музыка',
 ];
 
 const templates = <NoteTemplate>[
@@ -45,15 +98,28 @@ const templates = <NoteTemplate>[
     contentHint: 'Впечатления, отзыв, любимые моменты…',
     fields: [
       TemplateField('kind', 'Тип', FieldKind.choice, options: titleKinds),
-      TemplateField('status', 'Статус', FieldKind.choice,
-          options: ['Хочу', 'В процессе', 'Завершено', 'Отложено', 'Брошено']),
+      TemplateField(
+        'status',
+        'Статус',
+        FieldKind.choice,
+        options: ['Хочу', 'В процессе', 'Завершено', 'Отложено', 'Брошено'],
+      ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
-      TemplateField('genres', 'Жанры', FieldKind.tags, options: genreSuggestions),
+      TemplateField(
+        'genres',
+        'Жанры',
+        FieldKind.tags,
+        options: genreSuggestions,
+      ),
       TemplateField('year', 'Год', FieldKind.number),
       TemplateField('count', 'Серий / глав', FieldKind.number),
       TemplateField('author', 'Студия / автор', FieldKind.text),
-      TemplateField('platform', 'Платформа (для игр)', FieldKind.tags,
-          options: ['ПК', 'PlayStation', 'Xbox', 'Switch', 'Телефон']),
+      TemplateField(
+        'platform',
+        'Платформа (для игр)',
+        FieldKind.tags,
+        options: ['ПК', 'PlayStation', 'Xbox', 'Switch', 'Телефон'],
+      ),
       TemplateField('hours', 'Наиграно часов', FieldKind.number),
       TemplateField('where', 'Где смотреть / читать / играть', FieldKind.text),
     ],
@@ -64,10 +130,24 @@ const templates = <NoteTemplate>[
     titleHint: 'Название топа (например: Топ-10 аниме)',
     contentHint: 'Пояснения к топу…',
     fields: [
-      TemplateField('category', 'Что ранжируем', FieldKind.choice, options: [
-        'Игры', 'Аниме', 'Персонажи', 'Способности', 'Фильмы', 'Сериалы', 'Книги', 'Манга',
-        'Музыка', 'Блюда', 'Другое',
-      ]),
+      TemplateField(
+        'category',
+        'Что ранжируем',
+        FieldKind.choice,
+        options: [
+          'Игры',
+          'Аниме',
+          'Персонажи',
+          'Способности',
+          'Фильмы',
+          'Сериалы',
+          'Книги',
+          'Манга',
+          'Музыка',
+          'Блюда',
+          'Другое',
+        ],
+      ),
       TemplateField('ranking', 'Места', FieldKind.ranking),
     ],
   ),
@@ -75,19 +155,39 @@ const templates = <NoteTemplate>[
     id: 'character',
     name: 'Персонаж',
     titleHint: 'Имя персонажа',
-    contentHint: 'Другие заметки, цитаты…',
+    contentHint: 'Коротко о персонаже…',
     fields: [
-      TemplateField('source', 'Откуда (тайтл)', FieldKind.text),
-      TemplateField('role', 'Роль', FieldKind.choice,
-          options: ['Главный герой', 'Второстепенный', 'Злодей', 'Антигерой', 'Наставник']),
+      TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField(
+        'role',
+        'Роль',
+        FieldKind.choice,
+        options: [
+          'Главный герой',
+          'Второстепенный',
+          'Злодей',
+          'Антигерой',
+          'Наставник',
+        ],
+      ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
-      TemplateField('traits', 'Метки', FieldKind.tags,
-          options: ['Сильный', 'Умный', 'Смешной', 'Харизма', 'Вайфу', 'Хасбандо', 'Любимый']),
+      TemplateField(
+        'traits',
+        'Метки',
+        FieldKind.tags,
+        options: [
+          'Сильный',
+          'Умный',
+          'Смешной',
+          'Харизма',
+          'Вайфу',
+          'Хасбандо',
+          'Любимый',
+        ],
+      ),
       TemplateField('age', 'Возраст', FieldKind.text),
-      TemplateField('abilities', 'Способности', FieldKind.longText),
-      TemplateField('personality', 'Характер', FieldKind.longText),
-      TemplateField('appearance', 'Внешность', FieldKind.longText),
     ],
+    defaultSections: ['История', 'Характер', 'Способности', 'Внешность'],
   ),
   NoteTemplate(
     id: 'recipe',
@@ -95,9 +195,27 @@ const templates = <NoteTemplate>[
     titleHint: 'Название блюда',
     contentHint: 'Советы, вариации, с чем подавать…',
     fields: [
-      TemplateField('category', 'Категория', FieldKind.choice,
-          options: ['Завтрак', 'Суп', 'Второе', 'Салат', 'Выпечка', 'Десерт', 'Напиток', 'Соус']),
-      TemplateField('difficulty', 'Сложность', FieldKind.choice, options: ['Легко', 'Средне', 'Сложно']),
+      TemplateField(
+        'category',
+        'Категория',
+        FieldKind.choice,
+        options: [
+          'Завтрак',
+          'Суп',
+          'Второе',
+          'Салат',
+          'Выпечка',
+          'Десерт',
+          'Напиток',
+          'Соус',
+        ],
+      ),
+      TemplateField(
+        'difficulty',
+        'Сложность',
+        FieldKind.choice,
+        options: ['Легко', 'Средне', 'Сложно'],
+      ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
       TemplateField('time', 'Время, мин', FieldKind.number),
       TemplateField('servings', 'Порций', FieldKind.number),
@@ -131,6 +249,7 @@ extension TemplateNode on Node {
     if (t == null) return '';
     final b = StringBuffer();
     for (final f in t.fields) {
+      if (f.kind == FieldKind.link) continue; // an id, not text
       final v = data[f.key];
       if (v is String) b.writeln(v);
       if (v is num) b.writeln(v);
@@ -154,7 +273,9 @@ Map<TemplateField, Map<String, int>> facets(Iterable<Node> nodes) {
     if (t == null) continue;
     for (final f in t.fields.where((f) => f.filterable)) {
       // Fields with the same key and label across templates are merged.
-      final existing = out.keys.where((k) => k.key == f.key && k.label == f.label);
+      final existing = out.keys.where(
+        (k) => k.key == f.key && k.label == f.label,
+      );
       final field = existing.isEmpty ? f : existing.first;
       for (final v in n.fieldValues(f)) {
         final m = out.putIfAbsent(field, () => {});
@@ -191,24 +312,70 @@ class RankEntry {
   String text;
   String comment;
   String? targetId;
-  RankEntry({String? id, this.text = '', this.comment = '', this.targetId}) : id = id ?? newId();
+  RankEntry({String? id, this.text = '', this.comment = '', this.targetId})
+    : id = id ?? newId();
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        if (comment.isNotEmpty) 'comment': comment,
-        'targetId': ?targetId,
-      };
+    'id': id,
+    'text': text,
+    if (comment.isNotEmpty) 'comment': comment,
+    'targetId': ?targetId,
+  };
 
   factory RankEntry.fromJson(Map<String, dynamic> j) => RankEntry(
-        id: j['id'] as String?,
-        text: (j['text'] as String?) ?? '',
-        comment: (j['comment'] as String?) ?? '',
-        targetId: j['targetId'] as String?,
-      );
+    id: j['id'] as String?,
+    text: (j['text'] as String?) ?? '',
+    comment: (j['comment'] as String?) ?? '',
+    targetId: j['targetId'] as String?,
+  );
 }
 
-List<RankEntry> rankEntries(Node n, String key) => ((n.data[key] as List?) ?? [])
-    .whereType<Map>()
-    .map((e) => RankEntry.fromJson(e.cast<String, dynamic>()))
-    .toList();
+List<RankEntry> rankEntries(Node n, String key) =>
+    ((n.data[key] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => RankEntry.fromJson(e.cast<String, dynamic>()))
+        .toList();
+
+/// Suggested section titles, shown when adding a section.
+const sectionSuggestions = [
+  'История',
+  'Характер',
+  'Способности',
+  'Внешность',
+  'Отношения',
+  'Сила / ранг',
+  'Цитаты',
+  'Сюжет',
+  'Мир',
+  'Интересные факты',
+];
+
+/// Old character notes kept abilities/personality/appearance as plain fields
+/// and the title as text; turn them into sections.
+bool migrateLegacy(Node n) {
+  var changed = false;
+  const legacy = {
+    'personality': 'Характер',
+    'abilities': 'Способности',
+    'appearance': 'Внешность',
+  };
+  final sections = n.sections;
+  for (final e in legacy.entries) {
+    final v = n.data.remove(e.key);
+    if (v is String && v.trim().isNotEmpty) {
+      sections.add(Section(title: e.value, text: v));
+    }
+    if (v != null) changed = true;
+  }
+  final src = n.data['source'];
+  if (src is String && n.data['sourceId'] == null) {
+    // keep visible as a section until linked to a real title
+    if (src.trim().isNotEmpty) {
+      sections.insert(0, Section(title: 'Откуда', text: src));
+    }
+    n.data.remove('source');
+    changed = true;
+  }
+  if (changed) n.sections = sections;
+  return changed;
+}

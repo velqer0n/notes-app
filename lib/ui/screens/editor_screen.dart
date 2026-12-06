@@ -12,6 +12,9 @@ import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
+import '../widgets/item_icon.dart';
+import '../widgets/item_tile.dart';
+import '../widgets/sections_view.dart';
 import 'bodies/account_body.dart';
 import 'bodies/checklist_body.dart';
 import 'bodies/note_body.dart';
@@ -44,7 +47,10 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _app.beforeLock.add(_flushNow));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _app.beforeLock.add(_flushNow);
+      if (mounted && migrateLegacy(node)) changed();
+    });
   }
 
   /// Writes pending edits immediately (used right before the app locks).
@@ -81,7 +87,9 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _finish() {
-    if (_vault.isDisposed || _vault.get(node.id) == null) return; // locked / deleted
+    if (_vault.isDisposed || _vault.get(node.id) == null) {
+      return; // locked / deleted
+    }
     if (widget.isNew && _isEmpty()) {
       _vault.purge(node.id);
       return;
@@ -93,7 +101,9 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   bool _isEmpty() {
-    if (node.title.trim().isNotEmpty || node.attachments.isNotEmpty || node.tags.isNotEmpty) {
+    if (node.title.trim().isNotEmpty ||
+        node.attachments.isNotEmpty ||
+        node.tags.isNotEmpty) {
       return false;
     }
     // A just-created note that still holds only what it was created with
@@ -101,7 +111,9 @@ class _EditorScreenState extends State<EditorScreen> {
     return jsonEncode(node.data) == _initialData;
   }
 
-  String get _titleHint => node.template?.titleHint ?? switch (node.type) {
+  String get _titleHint =>
+      node.template?.titleHint ??
+      switch (node.type) {
         NodeType.account => 'Сервис (например, Mail.ru)',
         NodeType.person => 'Имя',
         NodeType.checklist => 'Название списка',
@@ -149,8 +161,10 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
               IconButton(
                 tooltip: node.starred ? 'Убрать из избранного' : 'В избранное',
-                icon: Icon(node.starred ? Icons.star : Icons.star_border,
-                    color: node.starred ? NColors.yellow : null),
+                icon: Icon(
+                  node.starred ? Icons.star : Icons.star_border,
+                  color: node.starred ? NColors.yellow : null,
+                ),
                 onPressed: () => _vault.toggleStar(node.id),
               ),
               _menu(),
@@ -181,11 +195,15 @@ class _EditorScreenState extends State<EditorScreen> {
                   style: const TextStyle(fontSize: 11, color: NColors.textDim),
                 ),
               ),
-              if (_showRating && node.template == null) _RatingRow(node: node, readOnly: _viewMode, onChanged: changed),
+              if (_showRating && node.template == null)
+                _RatingRow(node: node, readOnly: _viewMode, onChanged: changed),
               if (node.tags.isNotEmpty)
                 _TagsRow(node: node, readOnly: _viewMode, onChanged: changed),
               _body(),
+              if (node.template?.id == 'title') _TitleHub(title: node),
+              SectionsView(node: node, viewMode: _viewMode, onChanged: changed),
               AttachmentsView(node: node, readOnly: _viewMode),
+              _Backlinks(node: node),
             ],
           ),
           bottomNavigationBar: _viewMode ? null : AttachmentBar(node: node),
@@ -210,12 +228,21 @@ class _EditorScreenState extends State<EditorScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TemplateBody(node: node, template: t, viewMode: _viewMode, onChanged: changed),
+            TemplateBody(
+              node: node,
+              template: t,
+              viewMode: _viewMode,
+              onChanged: changed,
+            ),
             content,
           ],
         );
       case NodeType.checklist:
-        return ChecklistBody(node: node, viewMode: _viewMode, onChanged: changed);
+        return ChecklistBody(
+          node: node,
+          viewMode: _viewMode,
+          onChanged: changed,
+        );
       case NodeType.account:
         return AccountBody(node: node, viewMode: _viewMode, onChanged: changed);
       case NodeType.person:
@@ -233,7 +260,11 @@ class _EditorScreenState extends State<EditorScreen> {
           case 'pin':
             await _vault.togglePin(node.id);
           case 'tags':
-            final t = await promptText(context, 'Добавить тег', hint: 'например: аниме');
+            final t = await promptText(
+              context,
+              'Добавить тег',
+              hint: 'например: аниме',
+            );
             final tag = t?.trim().replaceAll('#', '');
             if (tag != null && tag.isNotEmpty && !node.tags.contains(tag)) {
               node.tags.add(tag);
@@ -258,7 +289,9 @@ class _EditorScreenState extends State<EditorScreen> {
             if (mounted) {
               Navigator.pushReplacement(
                 context,
-                MaterialPageRoute(builder: (_) => EditorScreen(nodeId: copy.id)),
+                MaterialPageRoute(
+                  builder: (_) => EditorScreen(nodeId: copy.id),
+                ),
               );
             }
           case 'delete':
@@ -270,11 +303,20 @@ class _EditorScreenState extends State<EditorScreen> {
         }
       },
       itemBuilder: (c) => [
-        PopupMenuItem(value: 'pin', child: Text(node.pinned ? 'Открепить' : 'Закрепить сверху')),
+        PopupMenuItem(
+          value: 'pin',
+          child: Text(node.pinned ? 'Открепить' : 'Закрепить сверху'),
+        ),
         const PopupMenuItem(value: 'tags', child: Text('Добавить тег')),
         if (node.type == NodeType.note && node.template == null)
-          PopupMenuItem(value: 'rating', child: Text(_showRating ? 'Убрать оценку' : 'Поставить оценку')),
-        const PopupMenuItem(value: 'copyText', child: Text('Скопировать как текст')),
+          PopupMenuItem(
+            value: 'rating',
+            child: Text(_showRating ? 'Убрать оценку' : 'Поставить оценку'),
+          ),
+        const PopupMenuItem(
+          value: 'copyText',
+          child: Text('Скопировать как текст'),
+        ),
         const PopupMenuItem(value: 'share', child: Text('Поделиться текстом')),
         const PopupMenuItem(value: 'move', child: Text('Переместить')),
         const PopupMenuItem(value: 'duplicate', child: Text('Создать копию')),
@@ -298,7 +340,9 @@ String exportText(Node n) {
       if (t != null) {
         for (final f in t.fields) {
           final v = n.data[f.key];
-          if (v == null || v == '' || v == 0 || (v is List && v.isEmpty)) continue;
+          if (v == null || v == '' || v == 0 || (v is List && v.isEmpty)) {
+            continue;
+          }
           if (f.kind == FieldKind.checklist) {
             b.writeln('${f.label}:');
             for (final e in (v as List).cast<Map>()) {
@@ -356,12 +400,12 @@ class _Panel extends StatelessWidget {
   const _Panel({required this.child});
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: NColors.panel,
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: child,
-      );
+    decoration: BoxDecoration(
+      color: NColors.panel,
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: child,
+  );
 }
 
 class _FolderChip extends StatelessWidget {
@@ -381,9 +425,11 @@ class _FolderChip extends StatelessWidget {
             const Icon(Icons.folder, color: NColors.yellow),
             const SizedBox(width: 6),
             Flexible(
-              child: Text(label,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, color: NColors.textDim)),
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, color: NColors.textDim),
+              ),
             ),
           ],
         ),
@@ -396,14 +442,21 @@ class _RatingRow extends StatelessWidget {
   final Node node;
   final bool readOnly;
   final VoidCallback onChanged;
-  const _RatingRow({required this.node, required this.readOnly, required this.onChanged});
+  const _RatingRow({
+    required this.node,
+    required this.readOnly,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(color: NColors.panel, borderRadius: BorderRadius.circular(4)),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+      ),
       child: RatingStars(
         value: node.rating,
         readOnly: readOnly,
@@ -424,7 +477,11 @@ class _TagsRow extends StatelessWidget {
   final Node node;
   final bool readOnly;
   final VoidCallback onChanged;
-  const _TagsRow({required this.node, required this.readOnly, required this.onChanged});
+  const _TagsRow({
+    required this.node,
+    required this.readOnly,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -445,6 +502,166 @@ class _TagsRow extends StatelessWidget {
                     },
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// On a title (novel, anime…): its characters and quick actions.
+class _TitleHub extends StatelessWidget {
+  final Node title;
+  const _TitleHub({required this.title});
+
+  Future<void> _newCharacter(BuildContext context) async {
+    final vault = context.vault;
+    final n = await vault.createNode(
+      NodeType.note,
+      title.parentId,
+      template: 'character',
+    );
+    n.data['sourceId'] = title.id;
+    await vault.save(n);
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditorScreen(nodeId: n.id, isNew: true),
+      ),
+    );
+  }
+
+  Future<void> _newTop(BuildContext context) async {
+    final vault = context.vault;
+    final chars = vault.charactersOf(title.id);
+    final top = await vault.createNode(
+      NodeType.note,
+      title.parentId,
+      title: 'Топ по силе — ${title.displayTitle}',
+      template: 'top',
+    );
+    top.data.addAll({
+      'category': 'Персонажи',
+      'sourceId': title.id,
+      'ranking': [
+        for (final c in chars)
+          RankEntry(text: c.displayTitle, targetId: c.id).toJson(),
+      ],
+    });
+    await vault.save(top);
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => EditorScreen(nodeId: top.id)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    final chars = vault.charactersOf(title.id);
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Персонажи (${chars.length})',
+            style: const TextStyle(color: NColors.textDim, fontSize: 12),
+          ),
+          if (chars.isNotEmpty)
+            SizedBox(
+              height: 104,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final c in chars)
+                    SizedBox(
+                      width: 84,
+                      child: ItemTile(
+                        node: c,
+                        vault: vault,
+                        onTap: () => openNode(context, c),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Wrap(
+            spacing: 4,
+            children: [
+              TextButton.icon(
+                key: const Key('hubAddCharacter'),
+                icon: const Icon(Icons.person_add),
+                label: const Text('Персонаж'),
+                onPressed: () => _newCharacter(context),
+              ),
+              TextButton.icon(
+                key: const Key('hubTop'),
+                icon: const Icon(Icons.emoji_events),
+                label: const Text('Топ персонажей'),
+                onPressed: () => _newTop(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Связано": everything that links to this note.
+class _Backlinks extends StatelessWidget {
+  final Node node;
+  const _Backlinks({required this.node});
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    final isTitle = node.template?.id == 'title';
+    final links = vault
+        .backlinks(node.id)
+        // characters are already shown in the title hub
+        .where(
+          (n) =>
+              !(isTitle &&
+                  n.data['template'] == 'character' &&
+                  n.data['sourceId'] == node.id),
+        )
+        .toList();
+    if (links.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Material(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Text(
+                'Связано',
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ),
+            for (final n in links)
+              ListTile(
+                dense: true,
+                leading: SizedBox(
+                  width: 32,
+                  child: ItemIcon(node: n, size: 28),
+                ),
+                title: Text(n.displayTitle),
+                subtitle: Text(pathLabel(vault, n)),
+                onTap: () => openNode(context, n),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -23,7 +23,8 @@ class FakeServices extends PlatformServices {
   @override
   Future<Directory> appDir() async => root;
   @override
-  Future<Directory> tempDir() async => Directory('${root.path}/tmp')..createSync(recursive: true);
+  Future<Directory> tempDir() async =>
+      Directory('${root.path}/tmp')..createSync(recursive: true);
   @override
   Future<bool> biometricsAvailable() async => bioAvailable;
   @override
@@ -35,7 +36,8 @@ class FakeServices extends PlatformServices {
   @override
   Future<void> clearBiometricKey() async => bioKey = null;
   @override
-  Future<File?> pickImage({required bool camera, bool compress = true}) async => null;
+  Future<File?> pickImage({required bool camera, bool compress = true}) async =>
+      null;
   @override
   Future<void> discardPicked(File f) async {}
   @override
@@ -63,20 +65,26 @@ class FakeServices extends PlatformServices {
   @override
   Future<String?> openFile(File f) async => null;
   @override
-  Future<void> copy(String text, {Duration? clearAfter}) async => copied.add((text, clearAfter));
+  Future<void> copy(String text, {Duration? clearAfter}) async =>
+      copied.add((text, clearAfter));
 }
 
 /// Lets real file IO and crypto finish while the widget test clock is fake.
 Future<void> pumpIo(WidgetTester tester, {int rounds = 60}) async {
   for (var i = 0; i < rounds; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
     await tester.pump();
   }
   await tester.pump(const Duration(milliseconds: 400));
 }
 
 /// Starts the real app with a fresh empty vault directory.
-Future<(AppState, FakeServices)> startApp(WidgetTester tester, {Directory? dir}) async {
+Future<(AppState, FakeServices)> startApp(
+  WidgetTester tester, {
+  Directory? dir,
+}) async {
   await initializeDateFormatting('ru');
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);
@@ -102,15 +110,20 @@ Future<T> io<T>(WidgetTester tester, Future<T> Function() f) async {
   T? result;
   Object? error;
   var done = false;
-  f().then((v) {
-    result = v;
-    done = true;
-  }, onError: (Object e) {
-    error = e;
-    done = true;
-  });
+  f().then(
+    (v) {
+      result = v;
+      done = true;
+    },
+    onError: (Object e) {
+      error = e;
+      done = true;
+    },
+  );
   for (var i = 0; i < 4000 && !done; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
     await tester.pump();
   }
   if (error != null) throw error!;

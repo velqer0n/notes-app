@@ -28,14 +28,21 @@ class PersonBody extends StatefulWidget {
   final Node node;
   final bool viewMode;
   final VoidCallback onChanged;
-  const PersonBody({super.key, required this.node, required this.viewMode, required this.onChanged});
+  const PersonBody({
+    super.key,
+    required this.node,
+    required this.viewMode,
+    required this.onChanged,
+  });
 
   @override
   State<PersonBody> createState() => _PersonBodyState();
 }
 
 class _PersonBodyState extends State<PersonBody> {
-  late final _relation = TextEditingController(text: widget.node.str('relation'));
+  late final _relation = TextEditingController(
+    text: widget.node.str('relation'),
+  );
   late final _phone = TextEditingController(text: widget.node.str('phone'));
   late final _about = TextEditingController(text: widget.node.str('about'));
   late final List<TimelineEntry> _entries = widget.node.entries;
@@ -71,10 +78,18 @@ class _PersonBodyState extends State<PersonBody> {
     final services = context.services;
     final camera = await chooseImageSource(context);
     if (camera == null) return;
-    final f = await services.pickImage(camera: camera, compress: vault.settings.compressImages);
+    final f = await services.pickImage(
+      camera: camera,
+      compress: vault.settings.compressImages,
+    );
     if (f == null) return;
     final old = widget.node.data['photoId'] as String?;
-    final a = await vault.addFileAttachment(widget.node, f, kind: AttachmentKind.image, name: 'Фото');
+    final a = await vault.addFileAttachment(
+      widget.node,
+      f,
+      kind: AttachmentKind.image,
+      name: 'Фото',
+    );
     await services.discardPicked(f);
     widget.node.data['photoId'] = a.id;
     if (old != null) await vault.removeAttachment(widget.node, old);
@@ -107,7 +122,10 @@ class _PersonBodyState extends State<PersonBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          decoration: BoxDecoration(color: NColors.panel, borderRadius: BorderRadius.circular(4)),
+          decoration: BoxDecoration(
+            color: NColors.panel,
+            borderRadius: BorderRadius.circular(4),
+          ),
           padding: const EdgeInsets.all(10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,8 +171,10 @@ class _PersonBodyState extends State<PersonBody> {
                           birthday == null
                               ? 'День рождения'
                               : '${DateFormat('d MMMM yyyy', 'ru').format(birthday)}'
-                                  ' (${ageOn(birthday, DateTime.now())} ${yearsWord(ageOn(birthday, DateTime.now()))})',
-                          style: TextStyle(color: birthday == null ? NColors.textDim : null),
+                                    ' (${ageOn(birthday, DateTime.now())} ${yearsWord(ageOn(birthday, DateTime.now()))})',
+                          style: TextStyle(
+                            color: birthday == null ? NColors.textDim : null,
+                          ),
                         ),
                       ),
                     ),
@@ -170,9 +190,14 @@ class _PersonBodyState extends State<PersonBody> {
                         suffixIcon: node.str('phone').isEmpty
                             ? null
                             : IconButton(
-                                icon: const Icon(Icons.call, size: 18, color: NColors.ok),
+                                icon: const Icon(
+                                  Icons.call,
+                                  size: 18,
+                                  color: NColors.ok,
+                                ),
                                 onPressed: () => context.services.openUrl(
-                                    'tel:${node.str('phone').replaceAll(RegExp(r'[\s()-]'), '')}'),
+                                  'tel:${node.str('phone').replaceAll(RegExp(r'[\s()-]'), '')}',
+                                ),
                               ),
                       ),
                       onChanged: (v) {
@@ -188,7 +213,10 @@ class _PersonBodyState extends State<PersonBody> {
         ),
         const SizedBox(height: 8),
         Container(
-          decoration: BoxDecoration(color: NColors.panel, borderRadius: BorderRadius.circular(4)),
+          decoration: BoxDecoration(
+            color: NColors.panel,
+            borderRadius: BorderRadius.circular(4),
+          ),
           child: TextField(
             key: const Key('person_about'),
             controller: _about,
@@ -196,14 +224,19 @@ class _PersonBodyState extends State<PersonBody> {
             maxLines: null,
             minLines: 4,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'О человеке: характер, интересы, что важно помнить…'),
+            decoration: const InputDecoration(
+              hintText: 'О человеке: характер, интересы, что важно помнить…',
+            ),
             onChanged: (v) => _set('about', v),
           ),
         ),
         const SizedBox(height: 12),
         Row(
           children: [
-            const Text('Записи', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const Text(
+              'Записи',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
             const Spacer(),
             if (!view)
               TextButton.icon(
@@ -211,7 +244,10 @@ class _PersonBodyState extends State<PersonBody> {
                 icon: const Icon(Icons.add),
                 label: const Text('Запись'),
                 onPressed: () {
-                  setState(() => _entries.insert(0, TimelineEntry(date: DateTime.now())));
+                  setState(
+                    () =>
+                        _entries.insert(0, TimelineEntry(date: DateTime.now())),
+                  );
                   _commitEntries();
                 },
               ),
@@ -220,8 +256,10 @@ class _PersonBodyState extends State<PersonBody> {
         if (_entries.isEmpty)
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('Что произошло, что сказал, что обещали — с датой.',
-                style: TextStyle(color: NColors.textDim)),
+            child: Text(
+              'Что произошло, что сказал, что обещали — с датой.',
+              style: TextStyle(color: NColors.textDim),
+            ),
           ),
         for (final e in _entries) _entry(e),
       ],
@@ -229,7 +267,10 @@ class _PersonBodyState extends State<PersonBody> {
   }
 
   Widget _entry(TimelineEntry e) {
-    final c = _entryC.putIfAbsent(e.id, () => TextEditingController(text: e.text));
+    final c = _entryC.putIfAbsent(
+      e.id,
+      () => TextEditingController(text: e.text),
+    );
     return Container(
       key: ValueKey(e.id),
       margin: const EdgeInsets.only(bottom: 6),
@@ -265,10 +306,19 @@ class _PersonBodyState extends State<PersonBody> {
               const Spacer(),
               if (!widget.viewMode)
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20, color: NColors.textDim),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 20,
+                    color: NColors.textDim,
+                  ),
                   onPressed: () async {
                     if (e.text.isNotEmpty &&
-                        !await confirm(context, 'Удалить запись?', ok: 'УДАЛИТЬ', danger: true)) {
+                        !await confirm(
+                          context,
+                          'Удалить запись?',
+                          ok: 'УДАЛИТЬ',
+                          danger: true,
+                        )) {
                       return;
                     }
                     setState(() => _entries.remove(e));
@@ -310,7 +360,10 @@ class _Avatar extends StatelessWidget {
       return Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(color: NColors.panelLight, shape: BoxShape.circle),
+        decoration: const BoxDecoration(
+          color: NColors.panelLight,
+          shape: BoxShape.circle,
+        ),
         child: const Icon(Icons.add_a_photo, color: NColors.textDim, size: 32),
       );
     }

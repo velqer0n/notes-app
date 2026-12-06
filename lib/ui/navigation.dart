@@ -27,14 +27,24 @@ Future<void> openNode(BuildContext context, Node node) async {
 }
 
 /// Creates an item of [type] inside [parentId] and opens it.
-Future<void> createAndOpen(BuildContext context, NodeType type, String? parentId,
-    {String? template, Map<String, Object>? preset}) async {
+Future<void> createAndOpen(
+  BuildContext context,
+  NodeType type,
+  String? parentId, {
+  String? template,
+  Map<String, Object>? preset,
+}) async {
   final vault = context.vault;
   if (type == NodeType.folder) {
     final r = await showFolderDialog(context);
     if (r == null) return;
-    await vault.createFolder(parentId, r.name,
-        color: r.color, emblem: r.emblem, password: (r.password?.isEmpty ?? true) ? null : r.password);
+    await vault.createFolder(
+      parentId,
+      r.name,
+      color: r.color,
+      emblem: r.emblem,
+      password: (r.password?.isEmpty ?? true) ? null : r.password,
+    );
     return;
   }
   final n = await vault.createNode(type, parentId, template: template);
@@ -53,22 +63,89 @@ class CreateOption {
   final Color color;
   final String label;
   final Map<String, Object>? preset;
-  const CreateOption(this.type, this.template, this.icon, this.color, this.label, [this.preset]);
+  const CreateOption(
+    this.type,
+    this.template,
+    this.icon,
+    this.color,
+    this.label, [
+    this.preset,
+  ]);
   String get key => preset?['kind']?.toString() ?? template ?? type.name;
 }
 
 const createOptions = <CreateOption>[
-  CreateOption(NodeType.folder, null, Icons.create_new_folder, NColors.yellow, 'Папка'),
-  CreateOption(NodeType.note, null, Icons.description, Color(0xFFF5F5F5), 'Заметка'),
-  CreateOption(NodeType.checklist, null, Icons.checklist, Color(0xFF81C784), 'Список'),
-  CreateOption(NodeType.account, null, Icons.vpn_key, Color(0xFFFFB74D), 'Учётка'),
-  CreateOption(NodeType.person, null, Icons.person, Color(0xFF7986CB), 'Человек'),
-  CreateOption(NodeType.note, 'title', Icons.movie, Color(0xFFF06292), 'Аниме/фильм/книга'),
-  CreateOption(NodeType.note, 'title', Icons.sports_esports, Color(0xFF7986CB), 'Игра',
-      {'kind': 'Игра'}),
-  CreateOption(NodeType.note, 'top', Icons.emoji_events, Color(0xFFFFB300), 'Топ'),
-  CreateOption(NodeType.note, 'character', Icons.face, Color(0xFFBA68C8), 'Персонаж'),
-  CreateOption(NodeType.note, 'recipe', Icons.restaurant, Color(0xFFFF8A65), 'Рецепт'),
+  CreateOption(
+    NodeType.folder,
+    null,
+    Icons.create_new_folder,
+    NColors.yellow,
+    'Папка',
+  ),
+  CreateOption(
+    NodeType.note,
+    null,
+    Icons.description,
+    Color(0xFFF5F5F5),
+    'Заметка',
+  ),
+  CreateOption(
+    NodeType.checklist,
+    null,
+    Icons.checklist,
+    Color(0xFF81C784),
+    'Список',
+  ),
+  CreateOption(
+    NodeType.account,
+    null,
+    Icons.vpn_key,
+    Color(0xFFFFB74D),
+    'Учётка',
+  ),
+  CreateOption(
+    NodeType.person,
+    null,
+    Icons.person,
+    Color(0xFF7986CB),
+    'Человек',
+  ),
+  CreateOption(
+    NodeType.note,
+    'title',
+    Icons.movie,
+    Color(0xFFF06292),
+    'Аниме/фильм/книга',
+  ),
+  CreateOption(
+    NodeType.note,
+    'title',
+    Icons.sports_esports,
+    Color(0xFF7986CB),
+    'Игра',
+    {'kind': 'Игра'},
+  ),
+  CreateOption(
+    NodeType.note,
+    'top',
+    Icons.emoji_events,
+    Color(0xFFFFB300),
+    'Топ',
+  ),
+  CreateOption(
+    NodeType.note,
+    'character',
+    Icons.face,
+    Color(0xFFBA68C8),
+    'Персонаж',
+  ),
+  CreateOption(
+    NodeType.note,
+    'recipe',
+    Icons.restaurant,
+    Color(0xFFFF8A65),
+    'Рецепт',
+  ),
 ];
 
 Future<void> showCreateSheet(BuildContext context, String? parentId) async {
@@ -91,7 +168,11 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
                   children: [
                     Icon(o.icon, size: 34, color: o.color),
                     const SizedBox(height: 4),
-                    Text(o.label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                    Text(
+                      o.label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12),
+                    ),
                   ],
                 ),
               ),
@@ -101,7 +182,13 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
     ),
   );
   if (opt != null && context.mounted) {
-    await createAndOpen(context, opt.type, parentId, template: opt.template, preset: opt.preset);
+    await createAndOpen(
+      context,
+      opt.type,
+      parentId,
+      template: opt.template,
+      preset: opt.preset,
+    );
   }
 }
 
@@ -120,19 +207,44 @@ Future<void> showItemActions(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: Text(node.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(
+                node.displayTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: Text(_pathLabel(vault, node)),
             ),
             const Divider(height: 1),
             _action(c, 'open', Icons.open_in_new, 'Открыть'),
-            _action(c, 'rename', Icons.edit, node.isFolder ? 'Изменить папку' : 'Переименовать'),
-            _action(c, 'star', node.starred ? Icons.star_border : Icons.star,
-                node.starred ? 'Убрать из избранного' : 'В избранное'),
-            _action(c, 'pin', Icons.push_pin, node.pinned ? 'Открепить' : 'Закрепить сверху'),
+            _action(
+              c,
+              'rename',
+              Icons.edit,
+              node.isFolder ? 'Изменить папку' : 'Переименовать',
+            ),
+            _action(
+              c,
+              'star',
+              node.starred ? Icons.star_border : Icons.star,
+              node.starred ? 'Убрать из избранного' : 'В избранное',
+            ),
+            _action(
+              c,
+              'pin',
+              Icons.push_pin,
+              node.pinned ? 'Открепить' : 'Закрепить сверху',
+            ),
             _action(c, 'move', Icons.drive_file_move, 'Переместить'),
             _action(c, 'copy', Icons.copy, 'Создать копию'),
-            if (onSelect != null) _action(c, 'select', Icons.checklist_rtl, 'Выбрать несколько'),
-            _action(c, 'delete', Icons.delete, 'Удалить', color: NColors.danger),
+            if (onSelect != null)
+              _action(c, 'select', Icons.checklist_rtl, 'Выбрать несколько'),
+            _action(
+              c,
+              'delete',
+              Icons.delete,
+              'Удалить',
+              color: NColors.danger,
+            ),
           ],
         ),
       ),
@@ -165,13 +277,18 @@ Future<void> showItemActions(
   }
 }
 
-Widget _action(BuildContext c, String id, IconData icon, String label, {Color? color}) =>
-    ListTile(
-      key: Key('action_$id'),
-      leading: Icon(icon, color: color),
-      title: Text(label, style: TextStyle(color: color)),
-      onTap: () => Navigator.pop(c, id),
-    );
+Widget _action(
+  BuildContext c,
+  String id,
+  IconData icon,
+  String label, {
+  Color? color,
+}) => ListTile(
+  key: Key('action_$id'),
+  leading: Icon(icon, color: color),
+  title: Text(label, style: TextStyle(color: color)),
+  onTap: () => Navigator.pop(c, id),
+);
 
 String _pathLabel(Vault v, Node n) {
   final p = v.path(n.parentId).map((x) => x.displayTitle).toList();
@@ -217,8 +334,11 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
   if (folders.isNotEmpty) {
     final ok = await confirm(
       context,
-      nodes.length == 1 ? 'Удалить папку «${nodes.first.displayTitle}»?' : 'Удалить ${nodes.length} шт.?',
-      message: 'Всё содержимое тоже попадёт в корзину. Восстановить можно в течение '
+      nodes.length == 1
+          ? 'Удалить папку «${nodes.first.displayTitle}»?'
+          : 'Удалить ${nodes.length} шт.?',
+      message:
+          'Всё содержимое тоже попадёт в корзину. Восстановить можно в течение '
           '${vault.settings.trashDays} дней.',
       ok: 'УДАЛИТЬ',
       danger: true,
@@ -231,19 +351,23 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
   if (!context.mounted) return;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      backgroundColor: NColors.danger,
-      content: Text(nodes.length == 1
-          ? 'Удалено: ${nodes.first.displayTitle}'
-          : 'Удалено: ${nodes.length} шт.'),
-      action: SnackBarAction(
-        label: 'ОТМЕНА',
-        textColor: Colors.white,
-        onPressed: () async {
-          for (final n in nodes) {
-            await vault.restore(n.id);
-          }
-        },
+    ..showSnackBar(
+      SnackBar(
+        backgroundColor: NColors.danger,
+        content: Text(
+          nodes.length == 1
+              ? 'Удалено: ${nodes.first.displayTitle}'
+              : 'Удалено: ${nodes.length} шт.',
+        ),
+        action: SnackBarAction(
+          label: 'ОТМЕНА',
+          textColor: Colors.white,
+          onPressed: () async {
+            for (final n in nodes) {
+              await vault.restore(n.id);
+            }
+          },
+        ),
       ),
-    ));
+    );
 }
