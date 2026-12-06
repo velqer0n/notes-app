@@ -1,0 +1,594 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../data/models.dart';
+import '../../../data/templates.dart';
+import '../../app_scope.dart';
+import '../../dialogs/dialogs.dart';
+import '../../navigation.dart';
+import '../../theme.dart';
+import '../../widgets/attachments_view.dart' show NotePickerDialog;
+
+/// Structured fields of a template note (title / character / recipe).
+class TemplateBody extends StatefulWidget {
+  final Node node;
+  final NoteTemplate template;
+  final bool viewMode;
+  final VoidCallback onChanged;
+  const TemplateBody({
+    super.key,
+    required this.node,
+    required this.template,
+    required this.viewMode,
+    required this.onChanged,
+  });
+
+  @override
+  State<TemplateBody> createState() => _TemplateBodyState();
+}
+
+class _TemplateBodyState extends State<TemplateBody> {
+  final Map<String, TextEditingController> _c = {};
+
+  Node get node => widget.node;
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  TextEditingController _ctl(String key) =>
+      _c.putIfAbsent(key, () => TextEditingController(text: node.data[key]?.toString() ?? ''));
+
+  void _set(String key, Object? value) {
+    if (value == null || value == '' || (value is List && value.isEmpty) || value == 0) {
+      node.data.remove(key);
+    } else {
+      node.data[key] = value;
+    }
+    widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fields = widget.template.fields;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final f in fields) _field(f),
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+
+  bool _isEmpty(TemplateField f) {
+    final v = node.data[f.key];
+    return v == null || v == '' || (v is List && v.isEmpty) || v == 0;
+  }
+
+  Widget _field(TemplateField f) {
+    if (widget.viewMode && _isEmpty(f)) return const SizedBox.shrink();
+    final Widget child = switch (f.kind) {
+      FieldKind.text || FieldKind.number || FieldKind.longText => _textField(f),
+      FieldKind.choice => _choice(f),
+      FieldKind.tags => _tags(f),
+      FieldKind.rating => RatingStars(
+          value: node.rating,
+          readOnly: widget.viewMode,
+          onChanged: (v) {
+            _set('rating', v);
+            setState(() {});
+          },
+        ),
+      FieldKind.checklist => _checklist(f),
+      FieldKind.steps => _steps(f),
+      FieldKind.ranking => _ranking(f),
+    };
+    final inline = f.kind == FieldKind.text || f.kind == FieldKind.number || f.kind == FieldKind.longText;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: EdgeInsets.fromLTRB(10, inline ? 0 : 6, 6, inline ? 0 : 6),
+      decoration: BoxDecoration(color: NColors.panel, borderRadius: BorderRadius.circular(4)),
+      child: inline
+          ? child
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(f.label, style: const TextStyle(color: NColors.textDim, fontSize: 12)),
+                const SizedBox(height: 4),
+                child,
+              ],
+            ),
+    );
+  }
+
+  Widget _textField(TemplateField f) {
+    final number = f.kind == FieldKind.number;
+    return TextField(
+      key: Key('tf_${f.key}'),
+      controller: _ctl(f.key),
+      readOnly: widget.viewMode,
+      keyboardType: number ? TextInputType.number : TextInputType.text,
+      maxLines: f.kind == FieldKind.longText ? null : 1,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(
+        labelText: f.label,
+        fillColor: Colors.transparent,
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      ),
+      onChanged: (v) => _set(f.key, v.trim()),
+    );
+  }
+
+  Widget _choice(TemplateField f) {
+    final cur = node.data[f.key] as String?;
+    final options = [...f.options, if (cur != null && !f.options.contains(cur)) cur];
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final o in options)
+          if (!widget.viewMode || o == cur)
+            ChoiceChip(
+              label: Text(o),
+              selected: o == cur,
+              onSelected: widget.viewMode
+                  ? null
+                  : (sel) {
+                      _set(f.key, sel ? o : null);
+                      setState(() {});
+                    },
+            ),
+        if (!widget.viewMode)
+          ActionChip(
+            avatar: const Icon(Icons.add, size: 16),
+            label: const Text('Своё'),
+            onPressed: () async {
+              final t = await promptText(context, f.label);
+              if (t != null && t.trim().isNotEmpty) {
+                _set(f.key, t.trim());
+                setState(() {});
+              }
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _tags(TemplateField f) {
+    final cur = node.fieldValues(f);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final t in cur)
+          InputChip(
+            label: Text(t),
+            onDeleted: widget.viewMode
+                ? null
+                : () {
+                    _set(f.key, [...cur]..remove(t));
+                    setState(() {});
+                  },
+          ),
+        if (!widget.viewMode)
+          ActionChip(
+            key: Key('addTag_${f.key}'),
+            avatar: const Icon(Icons.add, size: 16),
+            label: const Text('Добавить'),
+            onPressed: () async {
+              final picked = await _pickTags(f, cur);
+              if (picked != null) {
+                _set(f.key, picked);
+                setState(() {});
+              }
+            },
+          ),
+      ],
+    );
+  }
+
+  /// Suggestions = template defaults + everything used in other notes.
+  Future<List<String>?> _pickTags(TemplateField f, List<String> current) {
+    final used = <String>{};
+    for (final n in context.vault.all) {
+      if (n.template?.id == widget.template.id) used.addAll(n.fieldValues(f));
+    }
+    final all = {...f.options, ...used}.toList()..sort();
+    final selected = current.toSet();
+    return showDialog<List<String>>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text(f.label),
+          content: SingleChildScrollView(
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final o in all)
+                  FilterChip(
+                    label: Text(o),
+                    selected: selected.contains(o),
+                    onSelected: (s) => set(() => s ? selected.add(o) : selected.remove(o)),
+                  ),
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 16),
+                  label: const Text('Новый'),
+                  onPressed: () async {
+                    final t = await promptText(c, 'Новое значение');
+                    final v = t?.trim();
+                    if (v != null && v.isNotEmpty) {
+                      set(() {
+                        all.add(v);
+                        selected.add(v);
+                      });
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('ОТМЕНА')),
+            TextButton(
+              onPressed: () => Navigator.pop(c, [
+                for (final o in all)
+                  if (selected.contains(o)) o,
+              ]),
+              child: const Text('ГОТОВО'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _checklist(TemplateField f) {
+    final items = ((node.data[f.key] as List?) ?? [])
+        .map((e) => ChecklistItem.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+    void commit() {
+      _set(f.key, items.map((e) => e.toJson()).toList());
+      setState(() {});
+    }
+
+    return Column(
+      children: [
+        for (final it in items)
+          Row(
+            key: ValueKey(it.id),
+            children: [
+              Checkbox(
+                value: it.done,
+                onChanged: (v) {
+                  it.done = v ?? false;
+                  commit();
+                },
+              ),
+              Expanded(
+                child: TextFormField(
+                  initialValue: it.text,
+                  readOnly: widget.viewMode,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    fillColor: Colors.transparent,
+                    hintText: 'Например: рис — 500 г',
+                  ),
+                  style: TextStyle(
+                    decoration: it.done ? TextDecoration.lineThrough : null,
+                    color: it.done ? NColors.textDim : null,
+                  ),
+                  onChanged: (v) {
+                    it.text = v;
+                    _set(f.key, items.map((e) => e.toJson()).toList());
+                  },
+                ),
+              ),
+              if (!widget.viewMode)
+                IconButton(
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () {
+                    items.remove(it);
+                    commit();
+                  },
+                ),
+            ],
+          ),
+        if (!widget.viewMode)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Добавить'),
+              onPressed: () {
+                items.add(ChecklistItem());
+                commit();
+              },
+            ),
+          ),
+        if (widget.viewMode && items.any((i) => i.done))
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {
+                for (final i in items) {
+                  i.done = false;
+                }
+                commit();
+              },
+              child: const Text('Снять отметки'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _steps(TemplateField f) {
+    final steps = ((node.data[f.key] as List?) ?? []).whereType<String>().toList();
+    void commit() {
+      _set(f.key, steps);
+      setState(() {});
+    }
+
+    return Column(
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          Row(
+            key: ValueKey('${f.key}_$i'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 10, right: 8),
+                child: CircleAvatar(
+                  radius: 11,
+                  backgroundColor: NColors.yellow,
+                  child: Text('${i + 1}', style: const TextStyle(fontSize: 12, color: Colors.black)),
+                ),
+              ),
+              Expanded(
+                child: TextFormField(
+                  initialValue: steps[i],
+                  readOnly: widget.viewMode,
+                  maxLines: null,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    fillColor: Colors.transparent,
+                    hintText: 'Что сделать',
+                  ),
+                  onChanged: (v) {
+                    steps[i] = v;
+                    _set(f.key, steps);
+                  },
+                ),
+              ),
+              if (!widget.viewMode)
+                IconButton(
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () {
+                    steps.removeAt(i);
+                    commit();
+                  },
+                ),
+            ],
+          ),
+        if (!widget.viewMode)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Шаг'),
+              onPressed: () {
+                steps.add('');
+                commit();
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  static const _medals = [Color(0xFFFFD54F), Color(0xFFCFD8DC), Color(0xFFD7A26C)];
+
+  Widget _ranking(TemplateField f) {
+    final entries = rankEntries(node, f.key);
+    final vault = context.vault;
+    void commit() {
+      _set(f.key, entries.map((e) => e.toJson()).toList());
+      setState(() {});
+    }
+
+    Widget place(int i) => CircleAvatar(
+          radius: 15,
+          backgroundColor: i < 3 ? _medals[i] : NColors.panelLight,
+          child: Text('${i + 1}',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: i < 3 ? Colors.black : NColors.text)),
+        );
+
+    Widget row(int i) {
+      final e = entries[i];
+      final target = vault.get(e.targetId);
+      final linked = target != null && !vault.isHidden(target);
+      return Container(
+        key: ValueKey(e.id),
+        margin: const EdgeInsets.only(bottom: 4),
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        decoration: BoxDecoration(
+          color: NColors.panelLight.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(padding: const EdgeInsets.all(6), child: place(i)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (linked)
+                    InkWell(
+                      onTap: () => openNode(context, target),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(children: [
+                          Flexible(
+                            child: Text(target.displayTitle,
+                                style: const TextStyle(
+                                    fontSize: 16,
+                                    color: Color(0xFF90CAF9),
+                                    decoration: TextDecoration.underline)),
+                          ),
+                          if (target.rating > 0) ...[
+                            const SizedBox(width: 6),
+                            const Icon(Icons.star, size: 16, color: NColors.yellow),
+                            Text('${target.rating}', style: const TextStyle(color: NColors.yellow)),
+                          ],
+                        ]),
+                      ),
+                    )
+                  else
+                    TextFormField(
+                      key: Key('rank_${e.id}'),
+                      initialValue: e.text,
+                      readOnly: widget.viewMode,
+                      style: const TextStyle(fontSize: 16),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        fillColor: Colors.transparent,
+                        hintText: 'Название',
+                      ),
+                      onChanged: (v) {
+                        e.text = v;
+                        _set(f.key, entries.map((x) => x.toJson()).toList());
+                      },
+                    ),
+                  if (!widget.viewMode || e.comment.isNotEmpty)
+                    TextFormField(
+                      initialValue: e.comment,
+                      readOnly: widget.viewMode,
+                      maxLines: null,
+                      style: const TextStyle(fontSize: 13, color: NColors.textDim),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        fillColor: Colors.transparent,
+                        hintText: 'почему на этом месте',
+                      ),
+                      onChanged: (v) {
+                        e.comment = v;
+                        _set(f.key, entries.map((x) => x.toJson()).toList());
+                      },
+                    ),
+                ],
+              ),
+            ),
+            if (!widget.viewMode)
+              IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () {
+                  entries.removeAt(i);
+                  commit();
+                },
+              ),
+            if (!widget.viewMode)
+              ReorderableDragStartListener(
+                index: i,
+                child: const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 10, 8, 10),
+                  child: Icon(Icons.drag_handle, color: NColors.textDim),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReorderableListView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          onReorderItem: (a, b) {
+            entries.insert(b, entries.removeAt(a));
+            commit();
+          },
+          children: [for (var i = 0; i < entries.length; i++) row(i)],
+        ),
+        if (!widget.viewMode)
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                key: const Key('addPlace'),
+                icon: const Icon(Icons.add),
+                label: const Text('Место'),
+                onPressed: () {
+                  entries.add(RankEntry());
+                  commit();
+                },
+              ),
+              TextButton.icon(
+                key: const Key('addPlaceFromNote'),
+                icon: const Icon(Icons.link),
+                label: const Text('Из заметок'),
+                onPressed: () async {
+                  final picked = await showDialog<Node>(
+                    context: context,
+                    builder: (_) => NotePickerDialog(vault: vault, exclude: node.id),
+                  );
+                  if (picked == null) return;
+                  entries.add(RankEntry(text: picked.displayTitle, targetId: picked.id));
+                  commit();
+                },
+              ),
+            ],
+          ),
+        if (entries.length > 1 && !widget.viewMode)
+          const Padding(
+            padding: EdgeInsets.only(left: 8, bottom: 4),
+            child: Text('Перетаскивайте за ☰ справа, чтобы менять места',
+                style: TextStyle(fontSize: 11, color: NColors.textDim)),
+          ),
+      ],
+    );
+  }
+}
+
+/// 10-point rating as 10 compact stars. Tapping the current value clears it.
+class RatingStars extends StatelessWidget {
+  final int value;
+  final bool readOnly;
+  final ValueChanged<int> onChanged;
+  const RatingStars({super.key, required this.value, required this.readOnly, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 1; i <= 10; i++)
+          Expanded(
+            child: GestureDetector(
+              key: Key('rate_$i'),
+              behavior: HitTestBehavior.opaque,
+              onTap: readOnly ? null : () => onChanged(value == i ? 0 : i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Icon(i <= value ? Icons.star : Icons.star_border,
+                    color: NColors.yellow, size: 26),
+              ),
+            ),
+          ),
+        SizedBox(
+          width: 40,
+          child: Text(value == 0 ? '—' : '$value/10',
+              textAlign: TextAlign.right, style: const TextStyle(color: NColors.textDim)),
+        ),
+      ],
+    );
+  }
+}

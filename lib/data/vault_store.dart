@@ -1,0 +1,211 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive_io.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/crypto.dart';
+import 'models.dart';
+
+/// On-disk layout of a vault directory:
+///
+/// ```
+/// meta.json            kdf params + data key encrypted with the master password
+/// settings.json        non-secret app settings
+/// nodes/<id>.bin       one encrypted JSON document per folder/note
+/// files/<id>.bin       encrypted attachments (chunked)
+/// ```
+class VaultStore {
+  static const formatVersion = 1;
+  static const defaultIterations = 210000;
+
+  final Directory root;
+  VaultStore(this.root);
+
+  File get _metaFile => File(p.join(root.path, 'meta.json'));
+  File get settingsFile => File(p.join(root.path, 'settings.json'));
+  Directory get nodesDir => Directory(p.join(root.path, 'nodes'));
+  Directory get filesDir => Directory(p.join(root.path, 'files'));
+
+  Future<bool> exists() => _metaFile.exists();
+
+  Future<Map<String, dynamic>> _readMeta() async {
+    final j = jsonDecode(await _metaFile.readAsString()) as Map<String, dynamic>;
+    if ((j['format'] as int?) != formatVersion) {
+      throw const CorruptDataException('неизвестная версия хранилища');
+    }
+    return j;
+  }
+
+  /// Creates a new empty vault and returns its raw data key.
+  Future<List<int>> create(String password, {int iterations = defaultIterations}) async {
+    if (await exists()) throw StateError('Хранилище уже существует');
+    await nodesDir.create(recursive: true);
+    await filesDir.create(recursive: true);
+    final dataKey = randomBytes(32);
+    await _writeMeta(password, dataKey, iterations);
+    return dataKey;
+  }
+
+  Future<void> _writeMeta(String password, List<int> dataKey, int iterations) async {
+    final salt = randomBytes(16);
+    final kek = await Cipher.fromBytes(await Cipher.deriveKey(password, salt, iterations));
+    final wrapped = await kek.encrypt(dataKey);
+    final meta = {
+      'format': formatVersion,
+      'kdf': 'pbkdf2-hmac-sha256',
+      'iterations': iterations,
+      'salt': base64Encode(salt),
+      'wrappedKey': base64Encode(wrapped),
+    };
+    await writeAtomic(_metaFile, utf8.encode(jsonEncode(meta)));
+  }
+
+  /// Returns the raw data key, or throws [WrongPasswordException].
+  Future<List<int>> unlock(String password) async {
+    final meta = await _readMeta();
+    final salt = base64Decode(meta['salt'] as String);
+    final kek = await Cipher.fromBytes(
+      await Cipher.deriveKey(password, salt, meta['iterations'] as int),
+    );
+    return kek.decrypt(base64Decode(meta['wrappedKey'] as String));
+  }
+
+  /// Re-wraps the same data key, so no note has to be re-encrypted.
+  Future<void> changePassword(String oldPassword, String newPassword) async {
+    final key = await unlock(oldPassword);
+    final meta = await _readMeta();
+    await _writeMeta(newPassword, key, meta['iterations'] as int);
+  }
+
+  // ---------------- nodes ----------------
+
+  File _nodeFile(String id) => File(p.join(nodesDir.path, '$id.bin'));
+
+  Future<void> writeNode(Cipher c, Node n) async {
+    final enc = await c.encryptString(jsonEncode(n.toJson()));
+    await writeAtomic(_nodeFile(n.id), enc);
+  }
+
+  Future<void> deleteNode(String id) async {
+    final f = _nodeFile(id);
+    if (await f.exists()) await f.delete();
+  }
+
+  /// Loads every node. Unreadable files are reported, not fatal, so one
+  /// damaged note never locks the user out of everything else.
+  Future<({List<Node> nodes, List<String> broken})> readAll(Cipher c) async {
+    final nodes = <Node>[];
+    final broken = <String>[];
+    if (!await nodesDir.exists()) return (nodes: nodes, broken: broken);
+    await for (final e in nodesDir.list()) {
+      if (e is! File || !e.path.endsWith('.bin')) continue;
+      try {
+        final json = await c.decryptString(await e.readAsBytes());
+        nodes.add(Node.fromJson(jsonDecode(json) as Map<String, dynamic>));
+      } catch (_) {
+        broken.add(p.basename(e.path));
+      }
+    }
+    return (nodes: nodes, broken: broken);
+  }
+
+  // ---------------- attachments ----------------
+
+  File attachmentFile(String id) => File(p.join(filesDir.path, '$id.bin'));
+
+  Future<int> importAttachment(Cipher c, File source, String id) async {
+    await filesDir.create(recursive: true);
+    return c.encryptFile(source, attachmentFile(id));
+  }
+
+  Future<void> deleteAttachment(String id) async {
+    final f = attachmentFile(id);
+    if (await f.exists()) await f.delete();
+  }
+
+  // ---------------- settings ----------------
+
+  Future<Map<String, dynamic>> readSettings() async {
+    try {
+      if (await settingsFile.exists()) {
+        return jsonDecode(await settingsFile.readAsString()) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> writeSettings(Map<String, dynamic> s) =>
+      writeAtomic(settingsFile, utf8.encode(jsonEncode(s)));
+
+  // ---------------- backup ----------------
+
+  /// Writes the whole (already encrypted) vault into a zip file.
+  /// Opening a backup always needs the master password it was made with.
+  Future<File> exportBackup(File target) async {
+    final enc = ZipFileEncoder();
+    // Contents are encrypted, compressing them only costs time.
+    enc.create(target.path, level: ZipFileEncoder.store);
+    for (final name in ['meta.json', 'settings.json']) {
+      final f = File(p.join(root.path, name));
+      if (await f.exists()) await enc.addFile(f, name);
+    }
+    for (final dir in [nodesDir, filesDir]) {
+      if (!await dir.exists()) continue;
+      await for (final e in dir.list()) {
+        if (e is File && e.path.endsWith('.bin')) {
+          await enc.addFile(e, '${p.basename(dir.path)}/${p.basename(e.path)}');
+        }
+      }
+    }
+    await enc.close();
+    return target;
+  }
+
+  /// Replaces this vault with the contents of [backup] after checking that
+  /// [password] opens it. The current vault is kept until the very end, so a
+  /// broken backup never destroys existing data.
+  Future<void> importBackup(File backup, String password) async {
+    final parent = root.parent;
+    final staging = Directory(p.join(parent.path, '${p.basename(root.path)}_import'));
+    if (await staging.exists()) await staging.delete(recursive: true);
+    await staging.create(recursive: true);
+    try {
+      // extractFileToDisk picks the format from the extension.
+      var source = backup;
+      if (p.extension(backup.path).toLowerCase() != '.zip') {
+        source = await backup.copy(p.join(parent.path, 'import_tmp.zip'));
+      }
+      try {
+        await extractFileToDisk(source.path, staging.path);
+      } finally {
+        if (source.path != backup.path) await source.delete();
+      }
+      final staged = VaultStore(staging);
+      if (!await staged.exists()) {
+        throw const CorruptDataException('это не резервная копия Notty');
+      }
+      final key = await staged.unlock(password); // throws on wrong password
+      final check = await staged.readAll(await Cipher.fromBytes(key));
+      if (check.nodes.isEmpty && check.broken.isNotEmpty) {
+        throw const CorruptDataException('резервная копия повреждена');
+      }
+      final old = Directory(p.join(parent.path, '${p.basename(root.path)}_old'));
+      if (await old.exists()) await old.delete(recursive: true);
+      if (await root.exists()) await root.rename(old.path);
+      await staging.rename(root.path);
+      if (await old.exists()) await old.delete(recursive: true);
+    } finally {
+      if (await staging.exists()) await staging.delete(recursive: true);
+    }
+  }
+}
+
+/// Write to a temporary file then rename: a crash mid-write never leaves a
+/// half-written note behind.
+Future<void> writeAtomic(File f, List<int> bytes) async {
+  await f.parent.create(recursive: true);
+  final tmp = File('${f.path}.tmp');
+  await tmp.writeAsBytes(bytes, flush: true);
+  await tmp.rename(f.path);
+}

@@ -1,0 +1,214 @@
+import 'models.dart';
+
+enum FieldKind { text, number, choice, tags, rating, longText, checklist, steps, ranking }
+
+class TemplateField {
+  final String key;
+  final String label;
+  final FieldKind kind;
+  final List<String> options;
+  final String hint;
+  const TemplateField(this.key, this.label, this.kind, {this.options = const [], this.hint = ''});
+
+  /// Fields that make sense as filters ("Жанр: драма", "Статус: смотрю").
+  bool get filterable => kind == FieldKind.choice || kind == FieldKind.tags;
+}
+
+class NoteTemplate {
+  final String id;
+  final String name;
+  final String titleHint;
+  final String contentHint;
+  final List<TemplateField> fields;
+  const NoteTemplate({
+    required this.id,
+    required this.name,
+    required this.titleHint,
+    required this.contentHint,
+    required this.fields,
+  });
+}
+
+const titleKinds = ['Аниме', 'Фильм', 'Сериал', 'Мультфильм', 'Манга', 'Манхва', 'Книга', 'Игра', 'Другое'];
+
+const genreSuggestions = [
+  'Экшен', 'Приключения', 'Комедия', 'Драма', 'Романтика', 'Фэнтези', 'Фантастика',
+  'Исекай', 'Повседневность', 'Психология', 'Детектив', 'Триллер', 'Ужасы', 'Мистика',
+  'Спорт', 'Школа', 'Сёнэн', 'Сэйнэн', 'Сёдзё', 'Меха', 'Исторический', 'Музыка',
+];
+
+const templates = <NoteTemplate>[
+  NoteTemplate(
+    id: 'title',
+    name: 'Тайтл',
+    titleHint: 'Название (аниме, фильм, книга…)',
+    contentHint: 'Впечатления, отзыв, любимые моменты…',
+    fields: [
+      TemplateField('kind', 'Тип', FieldKind.choice, options: titleKinds),
+      TemplateField('status', 'Статус', FieldKind.choice,
+          options: ['Хочу', 'В процессе', 'Завершено', 'Отложено', 'Брошено']),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+      TemplateField('genres', 'Жанры', FieldKind.tags, options: genreSuggestions),
+      TemplateField('year', 'Год', FieldKind.number),
+      TemplateField('count', 'Серий / глав', FieldKind.number),
+      TemplateField('author', 'Студия / автор', FieldKind.text),
+      TemplateField('platform', 'Платформа (для игр)', FieldKind.tags,
+          options: ['ПК', 'PlayStation', 'Xbox', 'Switch', 'Телефон']),
+      TemplateField('hours', 'Наиграно часов', FieldKind.number),
+      TemplateField('where', 'Где смотреть / читать / играть', FieldKind.text),
+    ],
+  ),
+  NoteTemplate(
+    id: 'top',
+    name: 'Топ',
+    titleHint: 'Название топа (например: Топ-10 аниме)',
+    contentHint: 'Пояснения к топу…',
+    fields: [
+      TemplateField('category', 'Что ранжируем', FieldKind.choice, options: [
+        'Игры', 'Аниме', 'Персонажи', 'Способности', 'Фильмы', 'Сериалы', 'Книги', 'Манга',
+        'Музыка', 'Блюда', 'Другое',
+      ]),
+      TemplateField('ranking', 'Места', FieldKind.ranking),
+    ],
+  ),
+  NoteTemplate(
+    id: 'character',
+    name: 'Персонаж',
+    titleHint: 'Имя персонажа',
+    contentHint: 'Другие заметки, цитаты…',
+    fields: [
+      TemplateField('source', 'Откуда (тайтл)', FieldKind.text),
+      TemplateField('role', 'Роль', FieldKind.choice,
+          options: ['Главный герой', 'Второстепенный', 'Злодей', 'Антигерой', 'Наставник']),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+      TemplateField('traits', 'Метки', FieldKind.tags,
+          options: ['Сильный', 'Умный', 'Смешной', 'Харизма', 'Вайфу', 'Хасбандо', 'Любимый']),
+      TemplateField('age', 'Возраст', FieldKind.text),
+      TemplateField('abilities', 'Способности', FieldKind.longText),
+      TemplateField('personality', 'Характер', FieldKind.longText),
+      TemplateField('appearance', 'Внешность', FieldKind.longText),
+    ],
+  ),
+  NoteTemplate(
+    id: 'recipe',
+    name: 'Рецепт',
+    titleHint: 'Название блюда',
+    contentHint: 'Советы, вариации, с чем подавать…',
+    fields: [
+      TemplateField('category', 'Категория', FieldKind.choice,
+          options: ['Завтрак', 'Суп', 'Второе', 'Салат', 'Выпечка', 'Десерт', 'Напиток', 'Соус']),
+      TemplateField('difficulty', 'Сложность', FieldKind.choice, options: ['Легко', 'Средне', 'Сложно']),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+      TemplateField('time', 'Время, мин', FieldKind.number),
+      TemplateField('servings', 'Порций', FieldKind.number),
+      TemplateField('ingredients', 'Ингредиенты', FieldKind.checklist),
+      TemplateField('steps', 'Как готовить', FieldKind.steps),
+    ],
+  ),
+];
+
+NoteTemplate? templateById(String? id) {
+  for (final t in templates) {
+    if (t.id == id) return t;
+  }
+  return null;
+}
+
+extension TemplateNode on Node {
+  NoteTemplate? get template => templateById(data['template'] as String?);
+
+  /// Values of a filterable field as a list (choice → one value).
+  List<String> fieldValues(TemplateField f) {
+    final v = data[f.key];
+    if (v is String && v.isNotEmpty) return [v];
+    if (v is List) return v.whereType<String>().toList();
+    return const [];
+  }
+
+  /// Text of template fields for search.
+  String get templateSearchText {
+    final t = template;
+    if (t == null) return '';
+    final b = StringBuffer();
+    for (final f in t.fields) {
+      final v = data[f.key];
+      if (v is String) b.writeln(v);
+      if (v is num) b.writeln(v);
+      if (v is List) {
+        for (final e in v) {
+          if (e is String) b.writeln(e);
+          if (e is Map && e['text'] is String) b.writeln(e['text']);
+          if (e is Map && e['comment'] is String) b.writeln(e['comment']);
+        }
+      }
+    }
+    return b.toString();
+  }
+}
+
+/// Filter options among [nodes]: field label → value → how many items have it.
+Map<TemplateField, Map<String, int>> facets(Iterable<Node> nodes) {
+  final out = <TemplateField, Map<String, int>>{};
+  for (final n in nodes) {
+    final t = n.template;
+    if (t == null) continue;
+    for (final f in t.fields.where((f) => f.filterable)) {
+      // Fields with the same key and label across templates are merged.
+      final existing = out.keys.where((k) => k.key == f.key && k.label == f.label);
+      final field = existing.isEmpty ? f : existing.first;
+      for (final v in n.fieldValues(f)) {
+        final m = out.putIfAbsent(field, () => {});
+        m[v] = (m[v] ?? 0) + 1;
+      }
+    }
+  }
+  return out;
+}
+
+class FieldFilter {
+  final String key;
+  final String label;
+  final String value;
+  const FieldFilter(this.key, this.label, this.value);
+
+  bool matches(Node n) {
+    final v = n.data[key];
+    if (v is String) return v == value;
+    if (v is List) return v.contains(value);
+    return false;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FieldFilter && other.key == key && other.value == value;
+  @override
+  int get hashCode => Object.hash(key, value);
+}
+
+/// One place in a "Топ". [targetId] links it to an existing note.
+class RankEntry {
+  final String id;
+  String text;
+  String comment;
+  String? targetId;
+  RankEntry({String? id, this.text = '', this.comment = '', this.targetId}) : id = id ?? newId();
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'text': text,
+        if (comment.isNotEmpty) 'comment': comment,
+        'targetId': ?targetId,
+      };
+
+  factory RankEntry.fromJson(Map<String, dynamic> j) => RankEntry(
+        id: j['id'] as String?,
+        text: (j['text'] as String?) ?? '',
+        comment: (j['comment'] as String?) ?? '',
+        targetId: j['targetId'] as String?,
+      );
+}
+
+List<RankEntry> rankEntries(Node n, String key) => ((n.data[key] as List?) ?? [])
+    .whereType<Map>()
+    .map((e) => RankEntry.fromJson(e.cast<String, dynamic>()))
+    .toList();

@@ -1,0 +1,313 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/app_state.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/templates.dart';
+import 'package:notty/data/vault.dart';
+
+import 'fakes.dart';
+
+Future<void> createFolder(WidgetTester tester, String name, {String? password}) async {
+  await tester.tap(find.byKey(const Key('fab')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('create_folder')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('folderName')), name);
+  if (password != null) {
+    await tester.enterText(find.byKey(const Key('folderPw')), password);
+    await tester.enterText(find.byKey(const Key('folderPw2')), password);
+  }
+  await tester.tap(find.text('СОХРАНИТЬ'));
+  await pumpIo(tester);
+  await tester.pumpAndSettle();
+}
+
+/// Android system back button.
+Future<void> goBack(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await pumpIo(tester);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('first launch: create master password, then home is empty', (tester) async {
+    final (app, _) = await startApp(tester);
+    expect(find.text('Придумайте мастер-пароль'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('masterPw')), 'abcd');
+    await tester.enterText(find.byKey(const Key('masterPw2')), 'abce');
+    await tester.tap(find.byKey(const Key('unlockBtn')));
+    await tester.pump();
+    expect(find.text('Пароли не совпадают'), findsOneWidget);
+
+    await setupVault(tester);
+    expect(app.status, LockStatus.unlocked);
+    expect(find.textContaining('Пусто'), findsOneWidget);
+  });
+
+  testWidgets('folders, notes, persistence across lock/unlock', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+
+    await createFolder(tester, 'Games');
+    expect(find.text('Games'), findsOneWidget);
+
+    await tester.tap(find.text('Games'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('backTile')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_note')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('titleField')), 'Characters girls');
+    await tester.enterText(find.byKey(const Key('contentField')), 'Bioshock infinite\nЭлизабет');
+    await goBack(tester);
+    expect(find.text('Characters girls'), findsOneWidget);
+
+    // lock and unlock with the wrong, then the right password
+    unawaited(app.lock());
+    await pumpIo(tester);
+    expect(find.byKey(const Key('masterPw')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('masterPw')), 'wrong');
+    await tester.tap(find.byKey(const Key('unlockBtn')));
+    await pumpIo(tester);
+    expect(find.text('Неверный пароль'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('masterPw')), 'master');
+    await tester.tap(find.byKey(const Key('unlockBtn')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Games'), findsOneWidget);
+    final note = app.vault.allNotes().single;
+    expect(note.title, 'Characters girls');
+    expect(note.text, contains('Элизабет'));
+    expect(app.vault.path(note.id).first.title, 'Games');
+  });
+
+  testWidgets('an untouched new note is not kept', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_Игра')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await goBack(tester);
+    expect(app.vault.count, 0);
+  });
+
+  testWidgets('locked folder asks for its password', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    await createFolder(tester, 'Money', password: '1234');
+    expect(find.byIcon(Icons.lock), findsOneWidget);
+    app.vault.relockFolders();
+    await tester.pump();
+
+    await tester.tap(find.text('Money'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('под паролем'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '0000');
+    await tester.tap(find.text('ОТКРЫТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Неверный пароль'), findsOneWidget);
+    expect(find.byKey(const Key('backTile')), findsNothing);
+
+    await tester.tap(find.text('Money'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '1234');
+    await tester.tap(find.text('ОТКРЫТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('backTile')), findsOneWidget);
+  });
+
+  testWidgets('account: password hidden, copy clears clipboard, generator', (tester) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_account')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('titleField')), 'Mail.ru');
+    await tester.enterText(find.byKey(const Key('acc_login')), 'zh.user');
+    await tester.enterText(find.byKey(const Key('acc_password')), 'Secret#2026');
+
+    final field = tester.widget<TextField>(find.byKey(const Key('acc_password')));
+    expect(field.obscureText, isTrue);
+
+    await tester.tap(find.byKey(const Key('copy_password')));
+    await tester.pump();
+    expect(services.copied.last.$1, 'Secret#2026');
+    expect(services.copied.last.$2, const Duration(seconds: 30));
+
+    await tester.tap(find.byKey(const Key('generate')));
+    await tester.pumpAndSettle();
+    final generated = tester.widget<SelectableText>(find.byKey(const Key('generated'))).data!;
+    await tester.tap(find.byKey(const Key('useGenerated')));
+    await tester.pumpAndSettle();
+    await goBack(tester);
+
+    final acc = app.vault.byType(NodeType.account).single;
+    expect(acc.str('password'), generated);
+    expect(acc.data['passwordHistory'], ['Secret#2026']);
+    expect(app.vault.search('zh.user'), hasLength(1));
+    expect(app.vault.search(generated), isEmpty);
+  });
+
+  testWidgets('templates: title with genres, filter and rating sort', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    Future<Node> title(String name, String genre, int rating) async {
+      final n = (await tester.runAsync(() => v.createNode(NodeType.note, null,
+          title: name, template: 'title')))!;
+      n.data.addAll({'kind': 'Аниме', 'genres': [genre], 'rating': rating});
+      await tester.runAsync(() => v.save(n));
+      return n;
+    }
+
+    await title('Наруто', 'Сёнэн', 7);
+    await title('Клинок', 'Сёнэн', 9);
+    await title('Тетрадь смерти', 'Психология', 10);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('facet_Сёнэн')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('activeFilter')), findsOneWidget);
+    expect(find.text('Тетрадь смерти'), findsNothing);
+    expect(find.text('Наруто'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sort_rating')));
+    await pumpIo(tester);
+    await tester.tapAt(const Offset(10, 10)); // close the sheet
+    await tester.pumpAndSettle();
+    final klinok = tester.getTopLeft(find.text('Клинок'));
+    final naruto = tester.getTopLeft(find.text('Наруто'));
+    expect(klinok.dx < naruto.dx || klinok.dy < naruto.dy, isTrue);
+    expect(v.sortFor(null).mode, SortMode.rating);
+  });
+
+  testWidgets('top: places can be added and linked to notes', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final game = (await tester.runAsync(() => v.createNode(NodeType.note, null,
+        title: 'Divinity Original Sin 2', template: 'title')))!;
+
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_top')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('titleField')), 'Топ игр');
+    await tester.tap(find.byKey(const Key('addPlace')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Warcraft III');
+    await tester.ensureVisible(find.byKey(const Key('addPlaceFromNote')));
+    await tester.tap(find.byKey(const Key('addPlaceFromNote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Divinity Original Sin 2').last);
+    await tester.pumpAndSettle();
+    await goBack(tester);
+
+    final top = v.all.firstWhere((n) => n.title == 'Топ игр');
+    final entries = rankEntries(top, 'ranking');
+    expect(entries.map((e) => e.text), ['Warcraft III', 'Divinity Original Sin 2']);
+    expect(entries.last.targetId, game.id);
+    expect(v.search('warcraft').single.id, top.id);
+  });
+
+  testWidgets('delete goes to trash and can be undone', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    await createFolder(tester, 'Old');
+    await tester.longPress(find.text('Old'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('action_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('УДАЛИТЬ'));
+    await pumpIo(tester);
+    expect(find.text('Old'), findsNothing);
+    expect(app.vault.trashed(), hasLength(1));
+    await tester.tap(find.text('ОТМЕНА'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Old'), findsOneWidget);
+  });
+
+  testWidgets('search finds text inside notes', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = (await tester.runAsync(() => app.vault.createNode(NodeType.person, null, title: 'Асхат')))!;
+    n.entries = [TimelineEntry(date: DateTime(2026, 3, 12), text: 'Одолжил 5000 до зарплаты')];
+    await tester.runAsync(() => app.vault.save(n));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('searchField')), 'зарплаты');
+    await tester.pumpAndSettle();
+    expect(find.text('Асхат'), findsOneWidget);
+  });
+
+  testWidgets('auto-lock after the timeout, but not while a picker is open', (tester) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    expect(app.vault.settings.autoLockSeconds, 60);
+    app.maybeAutoLock(const Duration(seconds: 30));
+    expect(app.isUnlocked, isTrue);
+    services.busy = 1;
+    app.maybeAutoLock(const Duration(minutes: 5));
+    expect(app.isUnlocked, isTrue);
+    services.busy = 0;
+    app.maybeAutoLock(const Duration(minutes: 5));
+    await pumpIo(tester);
+    expect(app.status, LockStatus.locked);
+  });
+
+  testWidgets('fingerprint: lock screen unlocks by itself after a scan', (tester) async {
+    final (app, services) = await startApp(tester);
+    services.bioAvailable = true;
+    await setupVault(tester);
+    expect(await io(tester, () => app.setBiometrics(true)), isTrue);
+    expect(services.bioKey, isNotNull);
+
+    // A failed scan leaves the password screen.
+    services.bioSucceeds = false;
+    unawaited(app.lock());
+    await pumpIo(tester);
+    expect(app.status, LockStatus.locked);
+    expect(find.byIcon(Icons.fingerprint), findsOneWidget);
+
+    // Tapping the fingerprint with a good scan opens the vault.
+    services.bioSucceeds = true;
+    await tester.tap(find.byIcon(Icons.fingerprint));
+    await pumpIo(tester);
+    expect(app.status, LockStatus.unlocked);
+
+    // Turning it off removes the stored key.
+    await io(tester, () => app.setBiometrics(false));
+    expect(services.bioKey, isNull);
+  });
+
+  test('sort is stable regardless of insertion order', () {
+    final nodes = [
+      for (final t in ['b', 'A', 'a', '10', '9'])
+        Node(id: t, type: NodeType.note, title: t),
+    ];
+    Vault.sortNodes(nodes, SortSpec.defaultSpec);
+    expect(nodes.map((n) => n.title), ['9', '10', 'A', 'a', 'b']);
+  });
+}
