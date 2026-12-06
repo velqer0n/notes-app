@@ -14,6 +14,7 @@ import 'models.dart';
 /// settings.json        non-secret app settings
 /// nodes/<id>.bin       one encrypted JSON document per folder/note
 /// files/<id>.bin       encrypted attachments (chunked)
+/// history/<id>.bin     encrypted earlier versions of a note
 /// ```
 class VaultStore {
   static const formatVersion = 1;
@@ -26,6 +27,7 @@ class VaultStore {
   File get settingsFile => File(p.join(root.path, 'settings.json'));
   Directory get nodesDir => Directory(p.join(root.path, 'nodes'));
   Directory get filesDir => Directory(p.join(root.path, 'files'));
+  Directory get historyDir => Directory(p.join(root.path, 'history'));
 
   Future<bool> exists() => _metaFile.exists();
 
@@ -134,6 +136,39 @@ class VaultStore {
     if (await f.exists()) await f.delete();
   }
 
+  // ---------------- history ----------------
+
+  File _historyFile(String id) => File(p.join(historyDir.path, '$id.bin'));
+
+  Future<List<Map<String, dynamic>>> readHistory(Cipher c, String id) async {
+    final f = _historyFile(id);
+    if (!await f.exists()) return [];
+    try {
+      final j = jsonDecode(await c.decryptString(await f.readAsBytes()));
+      return ((j as Map)['versions'] as List)
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> writeHistory(
+    Cipher c,
+    String id,
+    List<Map<String, dynamic>> versions,
+  ) async {
+    if (versions.isEmpty) return deleteHistory(id);
+    final enc = await c.encryptString(jsonEncode({'versions': versions}));
+    await writeAtomic(_historyFile(id), enc);
+  }
+
+  Future<void> deleteHistory(String id) async {
+    final f = _historyFile(id);
+    if (await f.exists()) await f.delete();
+  }
+
   // ---------------- settings ----------------
 
   Future<Map<String, dynamic>> readSettings() async {
@@ -161,11 +196,19 @@ class VaultStore {
       final f = File(p.join(root.path, name));
       if (await f.exists()) await enc.addFile(f, name);
     }
-    for (final dir in [nodesDir, filesDir]) {
+    for (final dir in [nodesDir, filesDir, historyDir]) {
       if (!await dir.exists()) continue;
       await for (final e in dir.list()) {
         if (e is File && e.path.endsWith('.bin')) {
-          await enc.addFile(e, '${p.basename(dir.path)}/${p.basename(e.path)}');
+          try {
+            await enc.addFile(
+              e,
+              '${p.basename(dir.path)}/${p.basename(e.path)}',
+            );
+          } on FileSystemException {
+            // Deleted while the copy was being made (the app keeps working
+            // during an automatic backup): simply not part of this copy.
+          }
         }
       }
     }

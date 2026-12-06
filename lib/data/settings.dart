@@ -1,57 +1,116 @@
 import 'models.dart';
 
+/// When screenshots are blocked: always, only on secret screens, never.
+enum SecureMode { sensitive, always, off }
+
 class AppSettings {
   /// Lock the app after this many seconds in background. 0 = immediately,
   /// -1 = never.
   final int autoLockSeconds;
   final bool biometrics;
   final bool openInViewMode;
-  final bool secureScreen;
+  final SecureMode secureMode;
   final int trashDays;
   final int gridColumns;
   final SortSpec rootSort;
   final bool compressImages;
 
+  /// Show the home screen as a list instead of the grid.
+  final bool rootList;
+
+  /// Accent colour (buttons, highlights).
+  final int accent;
+
+  /// Automatic backup every N days, 0 = off.
+  final int autoBackupDays;
+
+  /// How many automatic copies to keep.
+  final int autoBackupKeep;
+  final int lastAutoBackup;
+
+  /// Notification shows the note's title (otherwise a neutral text).
+  final bool notificationTitles;
+
+  /// Remind about birthdays of people at 9:00.
+  final bool birthdayReminders;
+
+  /// Keep earlier versions of notes.
+  final bool history;
+
   const AppSettings({
     this.autoLockSeconds = 60,
     this.biometrics = false,
     this.openInViewMode = false,
-    this.secureScreen = true,
+    this.secureMode = SecureMode.sensitive,
     this.trashDays = 30,
     this.gridColumns = 4,
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = true,
+    this.rootList = false,
+    this.accent = defaultAccent,
+    this.autoBackupDays = 7,
+    this.autoBackupKeep = 3,
+    this.lastAutoBackup = 0,
+    this.notificationTitles = true,
+    this.birthdayReminders = true,
+    this.history = true,
   });
+
+  static const defaultAccent = 0xFFF6D23E;
 
   AppSettings copyWith({
     int? autoLockSeconds,
     bool? biometrics,
     bool? openInViewMode,
-    bool? secureScreen,
+    SecureMode? secureMode,
     int? trashDays,
     int? gridColumns,
     SortSpec? rootSort,
     bool? compressImages,
+    bool? rootList,
+    int? accent,
+    int? autoBackupDays,
+    int? autoBackupKeep,
+    int? lastAutoBackup,
+    bool? notificationTitles,
+    bool? birthdayReminders,
+    bool? history,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
     openInViewMode: openInViewMode ?? this.openInViewMode,
-    secureScreen: secureScreen ?? this.secureScreen,
+    secureMode: secureMode ?? this.secureMode,
     trashDays: trashDays ?? this.trashDays,
     gridColumns: gridColumns ?? this.gridColumns,
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
+    rootList: rootList ?? this.rootList,
+    accent: accent ?? this.accent,
+    autoBackupDays: autoBackupDays ?? this.autoBackupDays,
+    autoBackupKeep: autoBackupKeep ?? this.autoBackupKeep,
+    lastAutoBackup: lastAutoBackup ?? this.lastAutoBackup,
+    notificationTitles: notificationTitles ?? this.notificationTitles,
+    birthdayReminders: birthdayReminders ?? this.birthdayReminders,
+    history: history ?? this.history,
   );
 
   Map<String, dynamic> toJson() => {
     'autoLockSeconds': autoLockSeconds,
     'biometrics': biometrics,
     'openInViewMode': openInViewMode,
-    'secureScreen': secureScreen,
+    'secureMode': secureMode.name,
     'trashDays': trashDays,
     'gridColumns': gridColumns,
     'rootSort': rootSort.toJson(),
     'compressImages': compressImages,
+    'rootList': rootList,
+    'accent': accent,
+    'autoBackupDays': autoBackupDays,
+    'autoBackupKeep': autoBackupKeep,
+    'lastAutoBackup': lastAutoBackup,
+    'notificationTitles': notificationTitles,
+    'birthdayReminders': birthdayReminders,
+    'history': history,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -60,13 +119,31 @@ class AppSettings {
       autoLockSeconds: (j['autoLockSeconds'] as int?) ?? d.autoLockSeconds,
       biometrics: (j['biometrics'] as bool?) ?? d.biometrics,
       openInViewMode: (j['openInViewMode'] as bool?) ?? d.openInViewMode,
-      secureScreen: (j['secureScreen'] as bool?) ?? d.secureScreen,
+      secureMode: SecureMode.values.firstWhere(
+        (m) => m.name == j['secureMode'],
+        // Older versions had an on/off switch.
+        orElse: () =>
+            j['secureScreen'] == false ? SecureMode.off : d.secureMode,
+      ),
       trashDays: (j['trashDays'] as int?) ?? d.trashDays,
       gridColumns: ((j['gridColumns'] as int?) ?? d.gridColumns).clamp(3, 6),
       rootSort: SortSpec.fromJson(
         (j['rootSort'] as Map?)?.cast<String, dynamic>(),
       ),
       compressImages: (j['compressImages'] as bool?) ?? d.compressImages,
+      rootList: (j['rootList'] as bool?) ?? d.rootList,
+      accent: (j['accent'] as int?) ?? d.accent,
+      autoBackupDays: (j['autoBackupDays'] as int?) ?? d.autoBackupDays,
+      autoBackupKeep: ((j['autoBackupKeep'] as int?) ?? d.autoBackupKeep).clamp(
+        1,
+        20,
+      ),
+      lastAutoBackup: (j['lastAutoBackup'] as int?) ?? d.lastAutoBackup,
+      notificationTitles:
+          (j['notificationTitles'] as bool?) ?? d.notificationTitles,
+      birthdayReminders:
+          (j['birthdayReminders'] as bool?) ?? d.birthdayReminders,
+      history: (j['history'] as bool?) ?? d.history,
     );
   }
 }

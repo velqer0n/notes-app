@@ -7,6 +7,7 @@ import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/attachments_view.dart' show NotePickerDialog;
+import '../../widgets/tier_list.dart';
 
 /// Structured fields of a template note (title / character / recipe).
 class TemplateBody extends StatefulWidget {
@@ -71,7 +72,10 @@ class _TemplateBodyState extends State<TemplateBody> {
   }
 
   Widget _field(TemplateField f) {
-    if (widget.viewMode && _isEmpty(f)) return const SizedBox.shrink();
+    if (!f.appliesTo(node.str('kind'))) return const SizedBox.shrink();
+    if (widget.viewMode && _isEmpty(f) && f.kind != FieldKind.tiers) {
+      return const SizedBox.shrink();
+    }
     final Widget child = switch (f.kind) {
       FieldKind.text || FieldKind.number || FieldKind.longText => _textField(f),
       FieldKind.choice => _choice(f),
@@ -88,6 +92,12 @@ class _TemplateBodyState extends State<TemplateBody> {
       FieldKind.steps => _steps(f),
       FieldKind.ranking => _ranking(f),
       FieldKind.link => _link(f),
+      FieldKind.progress => _progress(),
+      FieldKind.tiers => TierListView(
+        node: node,
+        viewMode: widget.viewMode,
+        onChanged: widget.onChanged,
+      ),
     };
     final inline =
         f.kind == FieldKind.text ||
@@ -409,6 +419,83 @@ class _TemplateBodyState extends State<TemplateBody> {
                 commit();
               },
             ),
+          ),
+      ],
+    );
+  }
+
+  Widget _progress() {
+    final p = progressOf(node);
+    void set(int v) {
+      setProgress(node, v);
+      widget.onChanged();
+      setState(() {});
+    }
+
+    final unit = switch (node.str('kind')) {
+      'Манга' || 'Манхва' || 'Книга' => 'гл.',
+      _ => 'эп.',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            InkWell(
+              key: const Key('progressValue'),
+              onTap: widget.viewMode
+                  ? null
+                  : () async {
+                      final t = await promptText(
+                        context,
+                        'Сколько уже (${unit.replaceAll('.', '')})',
+                        initial: p.done == 0 ? '' : '${p.done}',
+                        keyboard: TextInputType.number,
+                      );
+                      final v = int.tryParse(t ?? '');
+                      if (v != null) set(v);
+                    },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  p.total > 0
+                      ? '${p.done} / ${p.total} $unit'
+                      : '${p.done} $unit',
+                  style: const TextStyle(fontSize: 20),
+                ),
+              ),
+            ),
+            const Spacer(),
+            if (!widget.viewMode) ...[
+              IconButton(
+                key: const Key('progressMinus'),
+                icon: const Icon(Icons.remove),
+                onPressed: p.done > 0 ? () => set(p.done - 1) : null,
+              ),
+              FilledButton.tonal(
+                key: const Key('progressPlus'),
+                onPressed: p.total > 0 && p.done >= p.total
+                    ? null
+                    : () => set(p.done + 1),
+                child: const Text('+1'),
+              ),
+            ],
+          ],
+        ),
+        if (p.total > 0)
+          Padding(
+            padding: const EdgeInsets.only(right: 6, bottom: 2),
+            child: LinearProgressIndicator(
+              value: (p.done / p.total).clamp(0.0, 1.0),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              backgroundColor: NColors.panelLight,
+            ),
+          )
+        else if (!widget.viewMode)
+          const Text(
+            'Укажите «Серий / глав», чтобы видеть полосу прогресса',
+            style: TextStyle(fontSize: 11, color: NColors.textDim),
           ),
       ],
     );

@@ -44,6 +44,18 @@ const emblems = <Emblem>[
   Emblem('home', Icons.home, Color(0xFF6D4C41), 'Дом'),
   Emblem('car', Icons.directions_car, Color(0xFF455A64), 'Авто'),
   Emblem('sport', Icons.fitness_center, Color(0xFF37474F), 'Спорт'),
+  Emblem('fight', Icons.sports_martial_arts, Color(0xFFD32F2F), 'Бой'),
+  Emblem('fire', Icons.local_fire_department, Color(0xFFFF6F00), 'Огонь'),
+  Emblem('bolt', Icons.bolt, Color(0xFFFBC02D), 'Молния'),
+  Emblem('eye', Icons.visibility, Color(0xFFC62828), 'Глаз'),
+  Emblem('shield', Icons.shield, Color(0xFF1565C0), 'Щит'),
+  Emblem('magic', Icons.auto_fix_high, Color(0xFF7B1FA2), 'Магия'),
+  Emblem('castle', Icons.castle, Color(0xFF5D4037), 'Замок (здание)'),
+  Emblem('pets', Icons.pets, Color(0xFF6D4C41), 'Питомцы'),
+  Emblem('tree', Icons.park, Color(0xFF2E7D32), 'Природа'),
+  Emblem('card', Icons.credit_card, Color(0xFF2E7D32), 'Карта'),
+  Emblem('gift', Icons.card_giftcard, Color(0xFFD81B60), 'Подарок'),
+  Emblem('idea', Icons.lightbulb, Color(0xFFF9A825), 'Идея'),
 ];
 
 Emblem? emblemById(String? id) {
@@ -94,7 +106,17 @@ class ItemIcon extends StatelessWidget {
         );
       case NodeType.note:
         final t = node.template;
-        base = t == null
+        final custom = emblemById(node.emblem);
+        base = custom != null
+            ? SheetGlyph(
+                size: size,
+                overlay: Icon(
+                  custom.icon,
+                  size: size * 0.46,
+                  color: Color(node.color ?? custom.color.toARGB32()),
+                ),
+              )
+            : t == null
             ? SheetGlyph(size: size)
             : SheetGlyph(
                 size: size,
@@ -186,6 +208,17 @@ class ItemIcon extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+            ),
+          if (!node.isFolder && node.reminder != null)
+            Positioned(
+              left: 0,
+              top: -2,
+              child: Icon(
+                Icons.alarm,
+                size: size * 0.28,
+                color: const Color(0xFF80CBC4),
+                shadows: const [Shadow(blurRadius: 2)],
               ),
             ),
           if (node.pinned)
@@ -427,6 +460,12 @@ IconData templateIcon(Node n) {
       return Icons.restaurant;
     case 'top':
       return Icons.emoji_events;
+    case 'tier':
+      return Icons.leaderboard;
+    case 'group':
+      return Icons.groups;
+    case 'card':
+      return Icons.credit_card;
     case 'title':
       return switch (n.str('kind')) {
         'Аниме' => Icons.auto_awesome,
@@ -444,6 +483,8 @@ IconData templateIcon(Node n) {
 Color templateColor(Node n) => switch (n.template?.id) {
   'character' => const Color(0xFF8E24AA),
   'recipe' => const Color(0xFFE64A19),
-  'top' => const Color(0xFFFFA000),
+  'top' || 'tier' => const Color(0xFFFFA000),
+  'group' => const Color(0xFF3949AB),
+  'card' => const Color(0xFF2E7D32),
   _ => const Color(0xFFD81B60),
 };

@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
+import 'package:intl/intl.dart';
+
 import 'core/crypto.dart';
+import 'data/models.dart';
 import 'data/settings.dart';
 import 'data/vault.dart';
 import 'data/vault_store.dart';
@@ -15,6 +18,9 @@ enum LockStatus { loading, needsSetup, locked, unlocked }
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final PlatformServices services;
   final int iterations;
+
+  /// Tests switch the automatic backup off unless they test it.
+  bool autoBackupAllowed;
   late VaultStore store;
   Vault? _vault;
   LockStatus status = LockStatus.loading;
@@ -28,9 +34,24 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Open editors register here to write unsaved edits before locking.
   final Set<VoidCallback> beforeLock = {};
 
+  /// Note to open once unlocked (a tapped reminder).
+  String? pendingOpenId;
+
+  /// Called when a reminder is tapped while the app is unlocked.
+  void Function(String id)? onOpenRequest;
+
+  /// Screens showing secrets (accounts, cards, locked folders).
+  int _secureHolds = 0;
+  bool? _secureApplied;
+
+  /// Status of the last automatic backup, for the settings screen.
+  String? lastBackupError;
+  bool backupRunning = false;
+
   AppState(
     this.services, {
     this.iterations = VaultStore.defaultIterations,
+    this.autoBackupAllowed = true,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -41,7 +62,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final base = root ?? await services.appDir();
     store = VaultStore(Directory('${base.path}/vault'));
     final settings = AppSettings.fromJson(await store.readSettings());
-    await services.setSecureScreen(settings.secureScreen);
+    _settingsBeforeUnlock = settings;
+    await _applySecure();
+    pendingOpenId = await services.initNotifications(_onNotificationTap);
     if (await store.exists()) {
       biometricsReady =
           settings.biometrics &&
@@ -89,7 +112,211 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     _vault = v;
     status = LockStatus.unlocked;
+    v.addListener(_onVaultChanged);
     notifyListeners();
+    await _applySecure();
+    await rescheduleReminders();
+    unawaited(maybeAutoBackup());
+  }
+
+  AppSettings? _settingsBeforeUnlock;
+  AppSettings get _settings =>
+      _vault?.settings ?? _settingsBeforeUnlock ?? const AppSettings();
+
+  // ------------------------------------------------------------ secrets
+
+  /// A screen with secrets is shown: block screenshots while it is open.
+  void holdSecure() {
+    _secureHolds++;
+    unawaited(_applySecure());
+  }
+
+  void releaseSecure() {
+    if (_secureHolds > 0) _secureHolds--;
+    unawaited(_applySecure());
+  }
+
+  bool get secureNow => switch (_settings.secureMode) {
+    SecureMode.always => true,
+    SecureMode.off => false,
+    // The lock screen (password typing) counts as secret too.
+    SecureMode.sensitive => status != LockStatus.unlocked || _secureHolds > 0,
+  };
+
+  Future<void> _applySecure() async {
+    final on = secureNow;
+    if (_secureApplied == on) return;
+    _secureApplied = on;
+    await services.setSecureScreen(on);
+  }
+
+  // ----------------------------------------------------------- reminders
+
+  bool _reschedulePending = false;
+  String? _scheduledSignature;
+
+  void _onVaultChanged() {
+    if (_reschedulePending) return;
+    _reschedulePending = true;
+    scheduleMicrotask(() {
+      _reschedulePending = false;
+      unawaited(rescheduleReminders());
+    });
+  }
+
+  void _onNotificationTap(String id) {
+    if (isUnlocked && onOpenRequest != null) {
+      onOpenRequest!(id);
+    } else {
+      pendingOpenId = id;
+    }
+  }
+
+  /// What should be scheduled right now.
+  List<ScheduledNote> plannedNotifications() {
+    final v = _vault;
+    if (v == null) return const [];
+    final s = v.settings;
+    final now = clock();
+    final out = <ScheduledNote>[];
+    var id = 1;
+    for (final (n, at) in v.upcomingReminders(from: now)) {
+      final r = n.reminder!;
+      out.add(
+        ScheduledNote(
+          id: id++,
+          at: at,
+          repeat: r.repeat,
+          title: s.notificationTitles ? n.displayTitle : 'Напоминание',
+          body: s.notificationTitles
+              ? (r.text.isEmpty ? 'Напоминание' : r.text)
+              : 'Откройте Notty',
+          payload: n.id,
+        ),
+      );
+      if (out.length >= 60) break;
+    }
+    if (s.birthdayReminders) {
+      for (final (n, day) in v.upcomingBirthdays(days: 366)) {
+        var at = DateTime(day.year, day.month, day.day, 9);
+        if (!at.isAfter(now)) {
+          if (DateUtils.dateOnly(now) == DateUtils.dateOnly(day)) continue;
+          at = DateTime(day.year + 1, day.month, day.day, 9);
+        }
+        out.add(
+          ScheduledNote(
+            id: id++,
+            at: at,
+            repeat: Repeat.year,
+            title: 'День рождения',
+            body: s.notificationTitles
+                ? '${n.displayTitle} — ${DateFormat('d MMMM', 'ru').format(at)}'
+                : 'Откройте Notty',
+            payload: n.id,
+          ),
+        );
+        if (out.length >= 120) break;
+      }
+    }
+    return out;
+  }
+
+  Future<void> rescheduleReminders() async {
+    if (_vault == null) return;
+    final plan = plannedNotifications();
+    final sig = plan
+        .map(
+          (p) =>
+              '${p.at.millisecondsSinceEpoch}|${p.repeat.name}|${p.title}|${p.body}|${p.payload}',
+        )
+        .join('\n');
+    if (sig == _scheduledSignature) return;
+    _scheduledSignature = sig;
+    await services.replaceNotifications(plan);
+  }
+
+  // -------------------------------------------------------------- backup
+
+  static const autoPrefix = 'notty-auto-';
+
+  /// Makes a backup in the backup folder if the last one is old enough.
+  Future<File?> maybeAutoBackup({bool force = false}) async {
+    final v = _vault;
+    if (v == null || backupRunning) return null;
+    final s = v.settings;
+    if (!force) {
+      if (!autoBackupAllowed) return null;
+      if (s.autoBackupDays <= 0) return null;
+      final last = DateTime.fromMillisecondsSinceEpoch(s.lastAutoBackup);
+      if (clock().difference(last) < Duration(days: s.autoBackupDays)) {
+        return null;
+      }
+    }
+    backupRunning = true;
+    notifyListeners();
+    try {
+      await v.flush();
+      final dir = await services.backupDir();
+      final name =
+          '$autoPrefix${DateFormat('yyyy-MM-dd_HH-mm').format(clock())}.zip';
+      final part = File('${dir.path}/$name.part');
+      // The copy is read from the encrypted files on disk only, so the app
+      // stays usable (and may even lock) while it is being written.
+      await store.exportBackup(part);
+      final done = await part.rename('${dir.path}/$name');
+      await _pruneBackups(dir, s.autoBackupKeep);
+      lastBackupError = null;
+      final cur = _vault;
+      if (cur != null && !cur.isDisposed) {
+        await cur.saveSettings(
+          cur.settings.copyWith(lastAutoBackup: clock().millisecondsSinceEpoch),
+        );
+      }
+      return done;
+    } catch (e) {
+      lastBackupError = '$e';
+      return null;
+    } finally {
+      backupRunning = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<File>> autoBackups() async {
+    try {
+      final dir = await services.backupDir();
+      final l = await dir
+          .list()
+          .where(
+            (e) =>
+                e is File &&
+                e.uri.pathSegments.last.startsWith(autoPrefix) &&
+                e.path.endsWith('.zip'),
+          )
+          .cast<File>()
+          .toList();
+      l.sort((a, b) => b.path.compareTo(a.path)); // names sort by date
+      return l;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _pruneBackups(Directory dir, int keep) async {
+    final all = await autoBackups();
+    for (final f in all.skip(keep)) {
+      try {
+        await f.delete();
+      } catch (_) {}
+    }
+    // Leftovers of an interrupted copy.
+    await for (final e in dir.list()) {
+      if (e is File && e.path.endsWith('.zip.part')) {
+        try {
+          await e.delete();
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> lock() async {
@@ -100,10 +327,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     onLock?.call();
     await v.flush();
+    v.removeListener(_onVaultChanged);
+    _settingsBeforeUnlock = v.settings;
     _vault = null;
     status = LockStatus.locked;
+    _secureHolds = 0;
     notifyListeners();
     v.dispose();
+    await _applySecure();
     await _cleanTemp();
   }
 
@@ -115,11 +346,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> updateSettings(AppSettings s) async {
-    final old = vault.settings;
     await vault.saveSettings(s);
-    if (s.secureScreen != old.secureScreen) {
-      await services.setSecureScreen(s.secureScreen);
-    }
+    await _applySecure();
+    notifyListeners(); // accent colour, etc.
+    await rescheduleReminders();
   }
 
   /// Turns fingerprint unlock on (needs a successful scan) or off.
@@ -159,6 +389,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         _backgroundSince ??= clock();
       case AppLifecycleState.resumed:
         final since = _backgroundSince;
+        if (since != null && isUnlocked) unawaited(maybeAutoBackup());
         _backgroundSince = null;
         if (since != null) maybeAutoLock(clock().difference(since));
       case AppLifecycleState.inactive:

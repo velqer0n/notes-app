@@ -1,0 +1,191 @@
+import 'package:intl/intl.dart';
+
+import '../core/card_utils.dart';
+import '../data/models.dart';
+import '../data/relations.dart';
+import '../data/templates.dart';
+import '../data/vault.dart';
+import 'screens/bodies/account_body.dart' show accountFields;
+
+/// The whole note as plain text: every field, section and relation, in the
+/// order they appear on screen. Used by "Скрыть лишнее", copy and share.
+/// [secrets] = include passwords, CVV, PIN (only when asked explicitly).
+String exportText(Node n, {Vault? vault, bool secrets = true}) {
+  final b = StringBuffer();
+  void line([String s = '']) => b.writeln(s);
+  void field(String label, Object? v) {
+    final s = v is List ? v.join(', ') : '${v ?? ''}';
+    if (s.trim().isNotEmpty) line('$label: ${s.trim()}');
+  }
+
+  String titleOf(String? id) => vault?.get(id)?.displayTitle ?? '';
+
+  if (n.title.trim().isNotEmpty) {
+    line(n.title.trim());
+    line();
+  }
+  switch (n.type) {
+    case NodeType.note:
+      final t = n.template;
+      if (t?.id == 'card') {
+        field('Банк', n.str('bank'));
+        if (n.str('number').isNotEmpty) {
+          field(
+            'Номер',
+            secrets
+                ? formatCardNumber(n.str('number'))
+                : maskCardNumber(n.str('number')),
+          );
+        }
+        field('Срок', n.str('expiry'));
+        field('Имя на карте', n.str('holder'));
+        if (secrets) {
+          field('CVV', n.str('cvv'));
+          field('PIN', n.str('pin'));
+        }
+        field('Телефон', n.str('phone'));
+      } else if (t != null) {
+        for (final f in t.fields) {
+          if (!f.appliesTo(n.str('kind'))) continue;
+          final v = n.data[f.key];
+          switch (f.kind) {
+            case FieldKind.rating:
+              if (n.rating > 0) field(f.label, '${n.rating}/10');
+            case FieldKind.link:
+              field(f.label, titleOf(v as String?));
+            case FieldKind.progress:
+              final p = progressOf(n);
+              if (p.done > 0) {
+                field(
+                  f.label,
+                  p.total > 0 ? '${p.done} из ${p.total}' : p.done,
+                );
+              }
+            case FieldKind.checklist:
+              if (v is List && v.isNotEmpty) {
+                line('${f.label}:');
+                for (final e in v.whereType<Map>()) {
+                  line('• ${e['text']}');
+                }
+              }
+            case FieldKind.steps:
+              if (v is List && v.isNotEmpty) {
+                line('${f.label}:');
+                for (final (i, s) in v.whereType<String>().indexed) {
+                  line('${i + 1}. $s');
+                }
+              }
+            case FieldKind.ranking:
+              final entries = rankEntries(n, f.key);
+              if (entries.isNotEmpty) {
+                line('${f.label}:');
+                for (final (i, e) in entries.indexed) {
+                  final name = titleOf(e.targetId).isNotEmpty
+                      ? titleOf(e.targetId)
+                      : e.text;
+                  line(
+                    '${i + 1}. $name${e.comment.isEmpty ? '' : ' — ${e.comment}'}',
+                  );
+                }
+              }
+            case FieldKind.tiers:
+              for (final row in tierRows(n)) {
+                final names = row.items.map(
+                  (e) => titleOf(e.targetId).isNotEmpty
+                      ? titleOf(e.targetId)
+                      : e.text,
+                );
+                line('${row.name}: ${names.join(', ')}');
+              }
+              final pool = tierPool(n);
+              if (pool.isNotEmpty) {
+                line(
+                  'Не распределены: ${pool.map((e) => titleOf(e.targetId).isNotEmpty ? titleOf(e.targetId) : e.text).join(', ')}',
+                );
+              }
+            default:
+              field(f.label, v);
+          }
+        }
+      } else if (n.rating > 0) {
+        field('Оценка', '${n.rating}/10');
+      }
+      if (n.text.trim().isNotEmpty) {
+        if (t != null) line();
+        line(n.text.trim());
+      }
+    case NodeType.checklist:
+      for (final i in n.items) {
+        line('${i.done ? '☑' : '☐'} ${i.text}');
+      }
+    case NodeType.account:
+      for (final (k, label) in accountFields) {
+        if (k == 'password' && !secrets) continue;
+        field(label, n.str(k));
+      }
+      for (final f in n.extraFields) {
+        if (f.secret && !secrets) continue;
+        field(f.label, f.value);
+      }
+      if (n.str('notes').isNotEmpty) {
+        line();
+        line(n.str('notes'));
+      }
+    case NodeType.person:
+      field('Кто', n.str('relation'));
+      field('День рождения', n.str('birthday'));
+      field('Телефон', n.str('phone'));
+      if (n.str('about').isNotEmpty) {
+        line();
+        line(n.str('about'));
+      }
+      final entries = n.entries;
+      if (entries.isNotEmpty) {
+        line();
+        for (final e in entries) {
+          line('${DateFormat('dd.MM.yyyy').format(e.date)} — ${e.text}');
+        }
+      }
+    case NodeType.folder:
+      break;
+  }
+  if (vault != null) {
+    final rels = vault.relationsOf(n);
+    if (rels.isNotEmpty) {
+      line();
+      final groups = <String, List<String>>{};
+      for (final r in rels) {
+        groups
+            .putIfAbsent(r.header, () => [])
+            .add(r.other.displayTitle + (r.note.isEmpty ? '' : ' (${r.note})'));
+      }
+      for (final e in groups.entries) {
+        line('${e.key}: ${e.value.join(', ')}');
+      }
+    }
+  }
+  for (final s in n.sections) {
+    if (s.text.trim().isEmpty) continue;
+    line();
+    line(s.title.toUpperCase());
+    line(s.text.trim());
+  }
+  final r = n.reminder;
+  if (r != null) {
+    line();
+    line(
+      'Напоминание: ${DateFormat('d MMMM yyyy, HH:mm', 'ru').format(r.at)}'
+      '${r.repeat == Repeat.none ? '' : ' (${repeatLabels[r.repeat]!.toLowerCase()})'}',
+    );
+  }
+  if (n.tags.isNotEmpty) {
+    line();
+    line(n.tags.map((t) => '#$t').join(' '));
+  }
+  // `[[Name]]` reads as plain "Name" outside the app.
+  return b
+      .toString()
+      .replaceAllMapped(wikiLinkRe, (m) => m.group(1)!)
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+}

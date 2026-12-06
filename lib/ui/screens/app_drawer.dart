@@ -4,7 +4,10 @@ import '../../data/models.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
+import '../widgets/relations_view.dart' show openGraph;
+import 'calendar_screen.dart';
 import 'list_screen.dart';
+import 'stats_screen.dart';
 import 'settings_screen.dart';
 import 'trash_screen.dart';
 
@@ -31,15 +34,17 @@ class AppDrawer extends StatelessWidget {
                 children: [
                   SheetGlyph(size: 52),
                   SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Notty', style: TextStyle(fontSize: 22)),
-                      Text(
-                        'Личные заметки и учётки',
-                        style: TextStyle(color: NColors.textDim),
-                      ),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Notty', style: TextStyle(fontSize: 22)),
+                        Text(
+                          'Личные заметки и учётки',
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -71,12 +76,36 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
             _item(
+              Icons.credit_card,
+              const Color(0xFF81C784),
+              'Карты',
+              () => go(
+                const ListScreen(kind: ListKind.template, template: 'card'),
+              ),
+            ),
+            _item(
               Icons.person,
               const Color(0xFF7986CB),
               'Люди',
               () => go(
                 const ListScreen(kind: ListKind.type, type: NodeType.person),
               ),
+            ),
+            _item(
+              Icons.calendar_month,
+              const Color(0xFF80CBC4),
+              'Календарь',
+              () => go(const CalendarScreen()),
+            ),
+            _item(Icons.hub, const Color(0xFF90CAF9), 'Граф связей', () {
+              Navigator.pop(context);
+              openGraph(context, null);
+            }),
+            _item(
+              Icons.insights,
+              const Color(0xFFFFB74D),
+              'Статистика',
+              () => go(const StatsScreen()),
             ),
             _item(
               Icons.delete,

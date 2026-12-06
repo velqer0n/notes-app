@@ -31,15 +31,30 @@ class NColors {
   ];
 }
 
-ThemeData buildTheme() {
+/// Accent colours offered in the settings.
+const accentChoices = <int>[
+  0xFFF6D23E, // yellow (E-notty)
+  0xFFFF8A65,
+  0xFFF06292,
+  0xFFBA68C8,
+  0xFF7986CB,
+  0xFF4FC3F7,
+  0xFF4DB6AC,
+  0xFF81C784,
+];
+
+ThemeData buildTheme([Color accent = NColors.yellow]) {
+  final onAccent = accent.computeLuminance() > 0.4
+      ? Colors.black
+      : Colors.white;
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: NColors.yellow,
+        seedColor: accent,
         brightness: Brightness.dark,
       ).copyWith(
-        primary: NColors.yellow,
-        onPrimary: Colors.black,
-        secondary: NColors.yellow,
+        primary: accent,
+        onPrimary: onAccent,
+        secondary: accent,
         surface: NColors.background,
         onSurface: NColors.text,
         surfaceContainerHighest: NColors.panel,
@@ -64,14 +79,19 @@ ThemeData buildTheme() {
       border: OutlineInputBorder(borderSide: BorderSide.none),
       hintStyle: TextStyle(color: NColors.textDim),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: NColors.bar,
-      foregroundColor: NColors.yellow,
-      shape: CircleBorder(),
+      foregroundColor: accent,
+      shape: const CircleBorder(),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: NColors.yellow,
-    ),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: accent),
   );
 }
+
+extension AccentContext on BuildContext {
+  Color get accent => Theme.of(this).colorScheme.primary;
+}
+
+/// Colour of links to other notes.
+const linkColor = Color(0xFF90CAF9);

@@ -59,88 +59,105 @@ class _FolderScreenState extends State<FolderScreen> {
             : all.where(_filter!.matches).toList();
         _selected.removeWhere((id) => !items.any((n) => n.id == id));
         final isRoot = widget.folderId == null;
-        return PopScope(
-          canPop: !_selecting,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) setState(_selected.clear);
-          },
-          child: Scaffold(
-            drawer: isRoot ? const AppDrawer() : null,
-            appBar: _selecting
-                ? _selectionBar(items)
-                : _normalBar(
-                    folder?.displayTitle ?? 'Главная',
-                    isRoot,
-                    available,
-                  ),
-            body: Column(
-              children: [
-                if (isRoot) const _BirthdayBanner(),
-                if (_filter != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: InputChip(
-                        key: const Key('activeFilter'),
-                        avatar: const Icon(Icons.filter_alt, size: 18),
-                        label: Text(
-                          '${_filter!.label}: '
-                          '${vault.get(_filter!.value)?.displayTitle ?? _filter!.value} (${items.length})',
-                        ),
-                        onDeleted: () => setState(() => _filter = null),
-                      ),
+        final asList = vault.listViewFor(widget.folderId);
+        return SecureZone(
+          active: vault.path(widget.folderId).any((f) => f.isLocked),
+          child: PopScope(
+            canPop: !_selecting,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) setState(_selected.clear);
+            },
+            child: Scaffold(
+              drawer: isRoot ? const AppDrawer() : null,
+              appBar: _selecting
+                  ? _selectionBar(items)
+                  : _normalBar(
+                      folder?.displayTitle ?? 'Главная',
+                      isRoot,
+                      available,
                     ),
-                  ),
-                Expanded(
-                  child: NodeGrid(
-                    nodes: items,
-                    leading: isRoot
-                        ? null
-                        : BackTile(onTap: () => Navigator.maybePop(context)),
-                    selected: _selected,
-                    onTap: (n) =>
-                        _selecting ? _toggle(n.id) : openNode(context, n),
-                    onLongPress: (n) => _selecting
-                        ? _toggle(n.id)
-                        : showItemActions(
-                            context,
-                            n,
-                            onSelect: () => _toggle(n.id),
+              body: Column(
+                children: [
+                  if (isRoot) const _BirthdayBanner(),
+                  if (_filter != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: InputChip(
+                          key: const Key('activeFilter'),
+                          avatar: const Icon(Icons.filter_alt, size: 18),
+                          label: Text(
+                            '${_filter!.label}: '
+                            '${vault.get(_filter!.value)?.displayTitle ?? _filter!.value} (${items.length})',
                           ),
-                    empty: 'Пусто. Нажмите ＋, чтобы создать папку или заметку.',
-                  ),
-                ),
-              ],
-            ),
-            floatingActionButtonLocation:
-                FloatingActionButtonLocation.centerFloat,
-            floatingActionButton: _selecting
-                ? null
-                : FloatingActionButton(
-                    key: const Key('fab'),
-                    onPressed: () => showCreateSheet(context, widget.folderId),
-                    child: const Icon(Icons.add, size: 36),
-                  ),
-            bottomNavigationBar: _selecting
-                ? null
-                : Align(
-                    alignment: Alignment.bottomRight,
-                    heightFactor: 1,
-                    child: SafeArea(
-                      child: IconButton(
-                        key: const Key('sort'),
-                        tooltip: 'Сортировка',
-                        icon: const Icon(
-                          Icons.swap_vert,
-                          color: Color(0xFF64B5F6),
-                          size: 30,
+                          onDeleted: () => setState(() => _filter = null),
                         ),
-                        onPressed: () =>
-                            showSortSheet(context, widget.folderId),
                       ),
                     ),
+                  Expanded(
+                    child: NodeGrid(
+                      nodes: items,
+                      asList: asList,
+                      leading: isRoot
+                          ? null
+                          : asList
+                          ? ListTile(
+                              key: const Key('backTile'),
+                              leading: const Icon(
+                                Icons.reply,
+                                color: NColors.textDim,
+                              ),
+                              title: const Text('назад'),
+                              onTap: () => Navigator.maybePop(context),
+                            )
+                          : BackTile(onTap: () => Navigator.maybePop(context)),
+                      selected: _selected,
+                      onTap: (n) =>
+                          _selecting ? _toggle(n.id) : openNode(context, n),
+                      onLongPress: (n) => _selecting
+                          ? _toggle(n.id)
+                          : showItemActions(
+                              context,
+                              n,
+                              onSelect: () => _toggle(n.id),
+                            ),
+                      empty:
+                          'Пусто. Нажмите ＋, чтобы создать папку или заметку.',
+                    ),
                   ),
+                ],
+              ),
+              floatingActionButtonLocation:
+                  FloatingActionButtonLocation.centerFloat,
+              floatingActionButton: _selecting
+                  ? null
+                  : FloatingActionButton(
+                      key: const Key('fab'),
+                      onPressed: () =>
+                          showCreateSheet(context, widget.folderId),
+                      child: const Icon(Icons.add, size: 36),
+                    ),
+              bottomNavigationBar: _selecting
+                  ? null
+                  : Align(
+                      alignment: Alignment.bottomRight,
+                      heightFactor: 1,
+                      child: SafeArea(
+                        child: IconButton(
+                          key: const Key('sort'),
+                          tooltip: 'Сортировка',
+                          icon: const Icon(
+                            Icons.swap_vert,
+                            color: Color(0xFF64B5F6),
+                            size: 30,
+                          ),
+                          onPressed: () =>
+                              showSortSheet(context, widget.folderId),
+                        ),
+                      ),
+                    ),
+            ),
           ),
         );
       },
@@ -356,6 +373,7 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
   };
   await showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
         Future<void> apply(SortSpec s) async {
@@ -364,39 +382,51 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
         }
 
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ListTile(
-                title: Text('Сортировка в этой папке'),
-                subtitle: Text('Папки всегда сверху, закреплённые — первыми'),
-              ),
-              RadioGroup<SortMode>(
-                groupValue: spec.mode,
-                onChanged: (m) =>
-                    apply(SortSpec(m!, descending: spec.descending)),
-                child: Column(
-                  children: [
-                    for (final m in SortMode.values)
-                      RadioListTile<SortMode>(
-                        key: Key('sort_${m.name}'),
-                        value: m,
-                        title: Text(labels[m]!),
-                      ),
-                  ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  key: const Key('listView'),
+                  secondary: const Icon(Icons.view_list),
+                  title: const Text('Списком (с подробностями)'),
+                  value: vault.listViewFor(folderId),
+                  onChanged: (v) async {
+                    await vault.setListView(folderId, v);
+                    set(() {});
+                  },
                 ),
-              ),
-              SwitchListTile(
-                key: const Key('sort_desc'),
-                value: spec.descending,
-                title: Text(switch (spec.mode) {
-                  SortMode.name || SortMode.type => 'Обратный порядок (Я→А)',
-                  SortMode.rating => 'Сначала низкие',
-                  _ => 'Сначала новые',
-                }),
-                onChanged: (d) => apply(SortSpec(spec.mode, descending: d)),
-              ),
-            ],
+                const ListTile(
+                  title: Text('Сортировка в этой папке'),
+                  subtitle: Text('Папки всегда сверху, закреплённые — первыми'),
+                ),
+                RadioGroup<SortMode>(
+                  groupValue: spec.mode,
+                  onChanged: (m) =>
+                      apply(SortSpec(m!, descending: spec.descending)),
+                  child: Column(
+                    children: [
+                      for (final m in SortMode.values)
+                        RadioListTile<SortMode>(
+                          key: Key('sort_${m.name}'),
+                          value: m,
+                          title: Text(labels[m]!),
+                        ),
+                    ],
+                  ),
+                ),
+                SwitchListTile(
+                  key: const Key('sort_desc'),
+                  value: spec.descending,
+                  title: Text(switch (spec.mode) {
+                    SortMode.name || SortMode.type => 'Обратный порядок (Я→А)',
+                    SortMode.rating => 'Сначала низкие',
+                    _ => 'Сначала новые',
+                  }),
+                  onChanged: (d) => apply(SortSpec(spec.mode, descending: d)),
+                ),
+              ],
+            ),
           ),
         );
       },

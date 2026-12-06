@@ -67,6 +67,28 @@ class FakeServices extends PlatformServices {
   @override
   Future<void> copy(String text, {Duration? clearAfter}) async =>
       copied.add((text, clearAfter));
+
+  List<ScheduledNote> scheduled = [];
+  bool notificationsAllowed = true;
+  void Function(String)? onNotificationTap;
+  String? launchPayload;
+
+  @override
+  Future<String?> initNotifications(void Function(String payload) onTap) async {
+    onNotificationTap = onTap;
+    return launchPayload;
+  }
+
+  @override
+  Future<bool> requestNotificationPermission() async => notificationsAllowed;
+
+  @override
+  Future<void> replaceNotifications(List<ScheduledNote> items) async =>
+      scheduled = List.of(items);
+
+  @override
+  Future<Directory> backupDir() async =>
+      Directory('${root.path}/backups')..createSync(recursive: true);
 }
 
 /// Lets real file IO and crypto finish while the widget test clock is fake.
@@ -88,7 +110,11 @@ Future<(AppState, FakeServices)> startApp(
   await initializeDateFormatting('ru');
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);
-  final app = AppState(services, iterations: testIterations);
+  final app = AppState(
+    services,
+    iterations: testIterations,
+    autoBackupAllowed: false,
+  );
   await tester.runAsync(() => app.init());
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 2.75;

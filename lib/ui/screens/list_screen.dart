@@ -1,22 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../widgets/node_grid.dart';
 
-enum ListKind { allNotes, favorites, type }
+enum ListKind { allNotes, favorites, type, template }
 
 /// Flat views across all folders: all notes, favourites, accounts, people.
 class ListScreen extends StatelessWidget {
   final ListKind kind;
   final NodeType? type;
-  const ListScreen({super.key, required this.kind, this.type});
+  final String? template;
+  const ListScreen({super.key, required this.kind, this.type, this.template});
 
   String get title => switch (kind) {
     ListKind.allNotes => 'Все заметки',
     ListKind.favorites => 'Избранное',
     ListKind.type => type == NodeType.account ? 'Учётки' : 'Люди',
+    ListKind.template => switch (template) {
+      'card' => 'Карты',
+      _ => templateById(template)?.name ?? '',
+    },
   };
 
   @override
@@ -31,21 +37,35 @@ class ListScreen extends StatelessWidget {
             ListKind.allNotes => vault.allNotes(),
             ListKind.favorites => vault.favorites(),
             ListKind.type => vault.byType(type!),
+            ListKind.template =>
+              vault
+                  .byType(NodeType.note)
+                  .where((n) => n.data['template'] == template)
+                  .toList(),
           };
-          return NodeGrid(
-            nodes: nodes,
-            onTap: (n) => openNode(context, n),
-            onLongPress: (n) => showItemActions(context, n),
-            empty: kind == ListKind.favorites
-                ? 'Здесь появятся элементы со звёздочкой'
-                : 'Пока ничего нет',
+          final secret = type == NodeType.account || template == 'card';
+          return SecureZone(
+            active: secret,
+            child: NodeGrid(
+              nodes: nodes,
+              onTap: (n) => openNode(context, n),
+              onLongPress: (n) => showItemActions(context, n),
+              empty: kind == ListKind.favorites
+                  ? 'Здесь появятся элементы со звёздочкой'
+                  : 'Пока ничего нет',
+            ),
           );
         },
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: kind == ListKind.type
+      floatingActionButton: kind == ListKind.type || kind == ListKind.template
           ? FloatingActionButton(
-              onPressed: () => createAndOpen(context, type!, null),
+              onPressed: () => createAndOpen(
+                context,
+                type ?? NodeType.note,
+                null,
+                template: template,
+              ),
               child: const Icon(Icons.add, size: 36),
             )
           : null,

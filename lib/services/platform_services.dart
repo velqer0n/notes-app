@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
@@ -10,7 +12,31 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
+
+import '../data/models.dart';
+
+/// A notification to show at [at] (and again per [repeat]).
+class ScheduledNote {
+  final int id;
+  final DateTime at;
+  final Repeat repeat;
+  final String title;
+  final String body;
+
+  /// Id of the note to open when the notification is tapped.
+  final String payload;
+  const ScheduledNote({
+    required this.id,
+    required this.at,
+    required this.title,
+    required this.body,
+    required this.payload,
+    this.repeat = Repeat.none,
+  });
+}
 
 /// Everything that talks to the phone. Kept behind an interface so the UI
 /// can be tested without a device.
@@ -56,6 +82,17 @@ abstract class PlatformServices {
   Future<bool> openUrl(String url);
   Future<String?> openFile(File f);
   Future<void> copy(String text, {Duration? clearAfter});
+
+  /// Sets up notifications. Returns the payload if the app was started by
+  /// tapping one; later taps call [onTap].
+  Future<String?> initNotifications(void Function(String payload) onTap);
+  Future<bool> requestNotificationPermission();
+
+  /// Replaces every scheduled notification with [items].
+  Future<void> replaceNotifications(List<ScheduledNote> items);
+
+  /// Where automatic backups go: Documents/Notty when the phone allows it.
+  Future<Directory> backupDir();
 }
 
 class RealPlatformServices extends PlatformServices {
@@ -202,6 +239,114 @@ class RealPlatformServices extends PlatformServices {
     final r = await OpenFilex.open(f.path);
     return r.type == ResultType.done ? null : r.message;
   });
+
+  final _notes = FlutterLocalNotificationsPlugin();
+  bool _notesReady = false;
+
+  AndroidFlutterLocalNotificationsPlugin? get _android => _notes
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+
+  @override
+  Future<String?> initNotifications(void Function(String payload) onTap) async {
+    try {
+      tzdata.initializeTimeZones();
+      try {
+        final zone = await FlutterTimezone.getLocalTimezone();
+        tz.setLocalLocation(tz.getLocation(zone.identifier));
+      } catch (_) {
+        // Unknown zone name: fall back to UTC offsets (still correct now).
+      }
+      await _notes.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('ic_notification'),
+        ),
+        onDidReceiveNotificationResponse: (r) {
+          if (r.payload != null) onTap(r.payload!);
+        },
+      );
+      _notesReady = true;
+      final launch = await _notes.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp ?? false) {
+        return launch!.notificationResponse?.payload;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  @override
+  Future<bool> requestNotificationPermission() async {
+    try {
+      return await whileBusy(
+        () async => await _android?.requestNotificationsPermission() ?? true,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> replaceNotifications(List<ScheduledNote> items) async {
+    if (!_notesReady) return;
+    try {
+      await _notes.cancelAll();
+      final exact = await _android?.canScheduleExactNotifications() ?? false;
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'reminders',
+          'Напоминания',
+          channelDescription: 'Напоминания из заметок и дни рождения',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: 'ic_notification',
+          // On the lock screen only "Notty: содержимое скрыто" is shown.
+          visibility: NotificationVisibility.private,
+          category: AndroidNotificationCategory.reminder,
+        ),
+      );
+      for (final n in items) {
+        await _notes.zonedSchedule(
+          id: n.id,
+          title: n.title,
+          body: n.body,
+          payload: n.payload,
+          scheduledDate: tz.TZDateTime.from(n.at, tz.local),
+          notificationDetails: details,
+          androidScheduleMode: exact
+              ? AndroidScheduleMode.exactAllowWhileIdle
+              : AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: switch (n.repeat) {
+            Repeat.none => null,
+            Repeat.day => DateTimeComponents.time,
+            Repeat.week => DateTimeComponents.dayOfWeekAndTime,
+            Repeat.month => DateTimeComponents.dayOfMonthAndTime,
+            Repeat.year => DateTimeComponents.dateAndTime,
+          },
+        );
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Future<Directory> backupDir() async {
+    // A public folder survives uninstalling the app; fall back to the app's
+    // own external folder when the phone does not allow writing there.
+    final public = Directory('/storage/emulated/0/Documents/Notty');
+    try {
+      await public.create(recursive: true);
+      final probe = File('${public.path}/.probe');
+      await probe.writeAsString('ok');
+      await probe.delete();
+      return public;
+    } catch (_) {}
+    final ext = await getExternalStorageDirectory();
+    final d = Directory(
+      '${(ext ?? await getApplicationDocumentsDirectory()).path}/backups',
+    );
+    await d.create(recursive: true);
+    return d;
+  }
 
   @override
   Future<void> copy(String text, {Duration? clearAfter}) async {
