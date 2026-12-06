@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/card_utils.dart';
 import '../../data/models.dart';
+import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../theme.dart';
 import 'item_icon.dart';
@@ -54,7 +56,7 @@ class ItemTile extends StatelessWidget {
     final locked = node.isFolder && node.isLocked;
     final photoId = node.data['photoId'] as String?;
     if (!node.isFolder && photoId != null) {
-      return _PersonIcon(node: node, vault: vault, photoId: photoId);
+      return CoverIcon(node: node, vault: vault);
     }
     return ItemIcon(node: node, locked: locked);
   }
@@ -84,41 +86,186 @@ class TileLabel extends StatelessWidget {
   }
 }
 
-class _PersonIcon extends StatefulWidget {
+/// Item icon that shows the note's cover photo when it has one.
+class CoverIcon extends StatefulWidget {
   final Node node;
   final Vault vault;
-  final String photoId;
-  const _PersonIcon({
+  final double size;
+  const CoverIcon({
+    super.key,
     required this.node,
     required this.vault,
-    required this.photoId,
+    this.size = 56,
   });
   @override
-  State<_PersonIcon> createState() => _PersonIconState();
+  State<CoverIcon> createState() => _CoverIconState();
 }
 
-class _PersonIconState extends State<_PersonIcon> {
+class _CoverIconState extends State<CoverIcon> {
+  String? get _photoId =>
+      widget.node.isFolder ? null : widget.node.data['photoId'] as String?;
+  late String? _loaded = _photoId;
   late Future<Uint8List?> _f = _load();
 
   Future<Uint8List?> _load() async {
+    final id = _loaded;
+    if (id == null) return null;
     try {
-      return await widget.vault.readAttachment(widget.photoId);
+      return await widget.vault.readAttachment(id);
     } catch (_) {
       return null;
     }
   }
 
   @override
-  void didUpdateWidget(_PersonIcon old) {
+  void didUpdateWidget(CoverIcon old) {
     super.didUpdateWidget(old);
-    if (old.photoId != widget.photoId) _f = _load();
+    if (_loaded != _photoId) {
+      _loaded = _photoId;
+      _f = _load();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_loaded == null) {
+      return ItemIcon(
+        node: widget.node,
+        size: widget.size,
+        locked: widget.node.isFolder && widget.node.isLocked,
+      );
+    }
     return FutureBuilder<Uint8List?>(
       future: _f,
-      builder: (_, s) => ItemIcon(node: widget.node, photo: s.data),
+      builder: (_, s) =>
+          ItemIcon(node: widget.node, size: widget.size, photo: s.data),
     );
+  }
+}
+
+/// One line of the list view: icon, title, details, rating.
+class ItemRow extends StatelessWidget {
+  final Node node;
+  final Vault vault;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final bool selected;
+  const ItemRow({
+    super.key,
+    required this.node,
+    required this.vault,
+    required this.onTap,
+    this.onLongPress,
+    this.selected = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = nodeSummary(vault, node);
+    return Material(
+      color: selected
+          ? NColors.yellow.withValues(alpha: 0.15)
+          : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: NColors.panel)),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 46,
+                height: 42,
+                child: FittedBox(
+                  child: CoverIcon(node: node, vault: vault),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      node.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                    if (sub.isNotEmpty)
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: NColors.textDim,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (node.rating > 0) ...[
+                const Icon(Icons.star, size: 16, color: NColors.yellow),
+                Text(
+                  '${node.rating}',
+                  style: const TextStyle(color: NColors.yellow),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Short description under the title in the list view.
+String nodeSummary(Vault v, Node n) {
+  String join(Iterable<String> parts) =>
+      parts.where((p) => p.trim().isNotEmpty).join(' · ');
+  switch (n.type) {
+    case NodeType.folder:
+      final c = v.childCount(n.id);
+      return n.isLocked && v.needsUnlock(n) ? 'под паролем' : '$c шт.';
+    case NodeType.account:
+      return join([n.str('login'), n.str('email')]);
+    case NodeType.person:
+      return join([n.str('relation'), n.str('phone')]);
+    case NodeType.checklist:
+      final items = n.items;
+      return items.isEmpty
+          ? ''
+          : '${items.where((i) => i.done).length} из ${items.length}';
+    case NodeType.note:
+      switch (n.template?.id) {
+        case 'title':
+          final p = progressOf(n);
+          return join([
+            n.str('kind'),
+            n.str('status'),
+            if (p.done > 0) p.total > 0 ? '${p.done}/${p.total}' : '${p.done}',
+            ...((n.data['genres'] as List?) ?? []).whereType<String>().take(3),
+          ]);
+        case 'character':
+          return join([
+            v.get(n.data['sourceId'] as String?)?.displayTitle ?? '',
+            n.str('role'),
+          ]);
+        case 'group':
+          return join([n.str('kind'), '${v.membersOf(n).length} участн.']);
+        case 'card':
+          return join([n.str('bank'), maskCardNumber(n.str('number'))]);
+        case 'recipe':
+          return join([
+            n.str('category'),
+            if (n.str('time').isNotEmpty) '${n.str('time')} мин',
+          ]);
+        case 'top' || 'tier':
+          return n.str('category');
+      }
+      return n.text.trim().split('\n').first;
   }
 }

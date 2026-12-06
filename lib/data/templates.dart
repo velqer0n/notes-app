@@ -11,6 +11,8 @@ enum FieldKind {
   steps,
   ranking,
   link,
+  progress,
+  tiers,
 }
 
 class TemplateField {
@@ -19,13 +21,32 @@ class TemplateField {
   final FieldKind kind;
   final List<String> options;
   final String hint;
+
+  /// Shown only for these values of the note's "kind" (e.g. game fields).
+  final List<String> onlyKinds;
+
+  /// Hidden for these values of the note's "kind".
+  final List<String> hideKinds;
+
+  /// Never searchable, hidden until revealed (CVV, PIN…).
+  final bool secret;
   const TemplateField(
     this.key,
     this.label,
     this.kind, {
     this.options = const [],
     this.hint = '',
+    this.onlyKinds = const [],
+    this.hideKinds = const [],
+    this.secret = false,
   });
+
+  /// Whether the field applies to a note of this [kind] ('' = not chosen).
+  bool appliesTo(String kind) {
+    if (onlyKinds.isNotEmpty && !onlyKinds.contains(kind)) return false;
+    if (hideKinds.contains(kind)) return false;
+    return true;
+  }
 
   /// Fields that make sense as filters ("Жанр: драма", "Статус: смотрю").
   bool get filterable =>
@@ -90,6 +111,30 @@ const genreSuggestions = [
   'Музыка',
 ];
 
+const topCategories = [
+  'Персонажи',
+  'Способности',
+  'Аниме',
+  'Игры',
+  'Фильмы',
+  'Сериалы',
+  'Книги',
+  'Манга',
+  'Музыка',
+  'Блюда',
+  'Другое',
+];
+
+const groupKinds = [
+  'Организация',
+  'Клан',
+  'Семья',
+  'Команда',
+  'Деревня / страна',
+  'Школа / академия',
+  'Другое',
+];
+
 const templates = <NoteTemplate>[
   NoteTemplate(
     id: 'title',
@@ -111,16 +156,33 @@ const templates = <NoteTemplate>[
         FieldKind.tags,
         options: genreSuggestions,
       ),
+      TemplateField(
+        'progress',
+        'Прогресс',
+        FieldKind.progress,
+        hideKinds: ['Игра', 'Фильм', 'Мультфильм'],
+      ),
       TemplateField('year', 'Год', FieldKind.number),
-      TemplateField('count', 'Серий / глав', FieldKind.number),
+      TemplateField(
+        'count',
+        'Серий / глав',
+        FieldKind.number,
+        hideKinds: ['Игра', 'Фильм', 'Мультфильм'],
+      ),
       TemplateField('author', 'Студия / автор', FieldKind.text),
       TemplateField(
         'platform',
-        'Платформа (для игр)',
+        'Платформа',
         FieldKind.tags,
         options: ['ПК', 'PlayStation', 'Xbox', 'Switch', 'Телефон'],
+        onlyKinds: ['Игра'],
       ),
-      TemplateField('hours', 'Наиграно часов', FieldKind.number),
+      TemplateField(
+        'hours',
+        'Наиграно часов',
+        FieldKind.number,
+        onlyKinds: ['Игра'],
+      ),
       TemplateField('where', 'Где смотреть / читать / играть', FieldKind.text),
     ],
   ),
@@ -134,21 +196,25 @@ const templates = <NoteTemplate>[
         'category',
         'Что ранжируем',
         FieldKind.choice,
-        options: [
-          'Игры',
-          'Аниме',
-          'Персонажи',
-          'Способности',
-          'Фильмы',
-          'Сериалы',
-          'Книги',
-          'Манга',
-          'Музыка',
-          'Блюда',
-          'Другое',
-        ],
+        options: topCategories,
       ),
       TemplateField('ranking', 'Места', FieldKind.ranking),
+    ],
+  ),
+  NoteTemplate(
+    id: 'tier',
+    name: 'Тир-лист',
+    titleHint: 'Название (например: Сила персонажей Наруто)',
+    contentHint: 'Пояснения…',
+    fields: [
+      TemplateField(
+        'category',
+        'Что ранжируем',
+        FieldKind.choice,
+        options: topCategories,
+      ),
+      TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField('tiers', 'Уровни', FieldKind.tiers),
     ],
   ),
   NoteTemplate(
@@ -188,6 +254,33 @@ const templates = <NoteTemplate>[
       TemplateField('age', 'Возраст', FieldKind.text),
     ],
     defaultSections: ['История', 'Характер', 'Способности', 'Внешность'],
+  ),
+  NoteTemplate(
+    id: 'group',
+    name: 'Организация',
+    titleHint: 'Название (клан, организация, команда…)',
+    contentHint: 'Коротко об организации…',
+    fields: [
+      TemplateField('kind', 'Тип', FieldKind.choice, options: groupKinds),
+      TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+    ],
+    defaultSections: ['Описание', 'История', 'Цели'],
+  ),
+  NoteTemplate(
+    id: 'card',
+    name: 'Банковская карта',
+    titleHint: 'Название (например: Зарплатная)',
+    contentHint: 'Заметки: лимиты, для чего карта, кодовое слово…',
+    fields: [
+      TemplateField('bank', 'Банк', FieldKind.text),
+      TemplateField('number', 'Номер карты', FieldKind.text, secret: true),
+      TemplateField('expiry', 'Срок действия', FieldKind.text),
+      TemplateField('holder', 'Имя на карте', FieldKind.text),
+      TemplateField('cvv', 'CVV / CVC', FieldKind.text, secret: true),
+      TemplateField('pin', 'PIN-код', FieldKind.text, secret: true),
+      TemplateField('phone', 'Привязанный телефон', FieldKind.text),
+    ],
   ),
   NoteTemplate(
     id: 'recipe',
@@ -249,7 +342,18 @@ extension TemplateNode on Node {
     if (t == null) return '';
     final b = StringBuffer();
     for (final f in t.fields) {
-      if (f.kind == FieldKind.link) continue; // an id, not text
+      if (f.kind == FieldKind.link || f.secret) continue;
+      if (f.kind == FieldKind.tiers) {
+        for (final row in tierRows(this)) {
+          for (final e in row.items) {
+            b.writeln(e.text);
+          }
+        }
+        for (final e in tierPool(this)) {
+          b.writeln(e.text);
+        }
+        continue;
+      }
       final v = data[f.key];
       if (v is String) b.writeln(v);
       if (v is num) b.writeln(v);
@@ -344,6 +448,8 @@ const sectionSuggestions = [
   'Внешность',
   'Отношения',
   'Сила / ранг',
+  'Цели',
+  'Описание',
   'Цитаты',
   'Сюжет',
   'Мир',
@@ -378,4 +484,109 @@ bool migrateLegacy(Node n) {
   }
   if (changed) n.sections = sections;
   return changed;
+}
+
+// ------------------------------------------------------------- tier list
+
+/// One row of a tier list ("S", "A"…) with its items.
+class TierRow {
+  final String id;
+  String name;
+  int color;
+  List<RankEntry> items;
+  TierRow({
+    String? id,
+    required this.name,
+    required this.color,
+    List<RankEntry>? items,
+  }) : id = id ?? newId(),
+       items = items ?? [];
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'color': color,
+    'items': items.map((e) => e.toJson()).toList(),
+  };
+
+  factory TierRow.fromJson(Map<String, dynamic> j) => TierRow(
+    id: j['id'] as String?,
+    name: (j['name'] as String?) ?? '?',
+    color: (j['color'] as int?) ?? 0xFFBDBDBD,
+    items: ((j['items'] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => RankEntry.fromJson(e.cast<String, dynamic>()))
+        .toList(),
+  );
+}
+
+/// Classic tier colours, S at the top.
+const tierColors = [
+  0xFFFF7F7F,
+  0xFFFFBF7F,
+  0xFFFFDF7F,
+  0xFFFFFF7F,
+  0xFFBFFF7F,
+  0xFF7FFF7F,
+  0xFF7FBFFF,
+  0xFFBF7FBF,
+];
+
+List<TierRow> defaultTiers() => [
+  for (final (i, n) in const ['S', 'A', 'B', 'C', 'D'].indexed)
+    TierRow(name: n, color: tierColors[i]),
+];
+
+/// Rows of a tier list; a new list gets S…D.
+List<TierRow> tierRows(Node n) {
+  final v = n.data['tiers'];
+  if (v is! List) return defaultTiers();
+  return v
+      .whereType<Map>()
+      .map((e) => TierRow.fromJson(e.cast<String, dynamic>()))
+      .toList();
+}
+
+/// Items not placed in any tier yet.
+List<RankEntry> tierPool(Node n) => ((n.data['tierPool'] as List?) ?? [])
+    .whereType<Map>()
+    .map((e) => RankEntry.fromJson(e.cast<String, dynamic>()))
+    .toList();
+
+void setTiers(Node n, List<TierRow> rows, List<RankEntry> pool) {
+  n.data['tiers'] = rows.map((r) => r.toJson()).toList();
+  if (pool.isEmpty) {
+    n.data.remove('tierPool');
+  } else {
+    n.data['tierPool'] = pool.map((e) => e.toJson()).toList();
+  }
+}
+
+// -------------------------------------------------------------- progress
+
+/// Watched/read so far and the total ("Серий / глав"), 0 = unknown.
+({int done, int total}) progressOf(Node n) {
+  final done = int.tryParse('${n.data['progress'] ?? ''}') ?? 0;
+  final total = int.tryParse('${n.data['count'] ?? ''}') ?? 0;
+  return (done: done, total: total);
+}
+
+/// Sets progress and moves the status along: started → "В процессе",
+/// reached the total → "Завершено".
+void setProgress(Node n, int value) {
+  final total = progressOf(n).total;
+  var v = value < 0 ? 0 : value;
+  if (total > 0 && v > total) v = total;
+  if (v == 0) {
+    n.data.remove('progress');
+  } else {
+    n.data['progress'] = v;
+  }
+  final status = n.data['status'] as String?;
+  if (total > 0 && v >= total) {
+    n.data['status'] = 'Завершено';
+  } else if (v > 0 &&
+      (status == null || status == 'Хочу' || status == 'Завершено')) {
+    n.data['status'] = 'В процессе';
+  }
 }

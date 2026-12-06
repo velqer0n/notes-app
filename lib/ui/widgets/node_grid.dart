@@ -13,7 +13,11 @@ class NodeGrid extends StatelessWidget {
   final void Function(Node)? onLongPress;
   final String empty;
 
+  /// Rows with details instead of the icon grid.
+  final bool asList;
+
   const NodeGrid({
+    this.asList = false,
     super.key,
     required this.nodes,
     required this.onTap,
@@ -38,6 +42,24 @@ class NodeGrid extends StatelessWidget {
             style: const TextStyle(color: NColors.textDim),
           ),
         ),
+      );
+    }
+    if (asList) {
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
+        itemCount: nodes.length + extra,
+        itemBuilder: (c, i) {
+          if (i < extra) return leading!;
+          final n = nodes[i - extra];
+          return ItemRow(
+            key: ValueKey(n.id),
+            node: n,
+            vault: vault,
+            selected: selected.contains(n.id),
+            onTap: () => onTap(n),
+            onLongPress: onLongPress == null ? null : () => onLongPress!(n),
+          );
+        },
       );
     }
     return GridView.builder(

@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/crypto.dart';
 import '../../data/models.dart';
+import '../../data/settings.dart';
+import '../../data/templates.dart';
+import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -27,6 +30,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) setState(() => _bioAvailable = v);
     });
     _measure();
+    context.services
+        .backupDir()
+        .then((d) {
+          if (mounted) setState(() => _backupDir = d.path);
+        })
+        .catchError((_) {});
   }
 
   Future<void> _measure() async {
@@ -48,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Настройки')),
       body: ListenableBuilder(
-        listenable: vault,
+        listenable: Listenable.merge([vault, app]),
         builder: (context, _) => ListView(
           children: [
             const _Header('Безопасность'),
@@ -78,15 +87,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: Text(_lockLabel(s.autoLockSeconds)),
               onTap: _pickAutoLock,
             ),
-            SwitchListTile(
-              title: const Text('Запретить скриншоты'),
-              subtitle: const Text(
-                'И скрывать содержимое в списке недавних приложений',
-              ),
-              value: s.secureScreen,
-              onChanged: (v) => app.updateSettings(s.copyWith(secureScreen: v)),
+            ListTile(
+              key: const Key('secureMode'),
+              title: const Text('Запрет скриншотов'),
+              subtitle: Text(switch (s.secureMode) {
+                SecureMode.sensitive => 'Только на экранах с секретами: учётки, карты, папки с паролем, экран входа',
+                SecureMode.always => 'Везде',
+                SecureMode.off => 'Нигде',
+              }),
+              onTap: _pickSecureMode,
             ),
             const _Header('Внешний вид'),
+            ListTile(
+              title: const Text('Цвет акцента'),
+              subtitle: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in accentChoices)
+                    InkWell(
+                      key: Key('accent_$c'),
+                      onTap: () => app.updateSettings(s.copyWith(accent: c)),
+                      child: CircleAvatar(
+                        radius: 15,
+                        backgroundColor: Color(c),
+                        child: s.accent == c
+                            ? const Icon(
+                                Icons.check,
+                                color: Colors.black,
+                                size: 18,
+                              )
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SwitchListTile(
+              title: const Text('Главная списком'),
+              subtitle: const Text(
+                'В каждой папке можно выбрать отдельно — кнопка сортировки внизу',
+              ),
+              value: s.rootList,
+              onChanged: (v) => app.updateSettings(s.copyWith(rootList: v)),
+            ),
             SwitchListTile(
               title: const Text('Открывать заметки в режиме просмотра'),
               subtitle: const Text('Изменить можно после нажатия на карандаш'),
@@ -132,7 +176,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 }
               },
             ),
+            const _Header('Напоминания'),
+            SwitchListTile(
+              title: const Text('Дни рождения'),
+              subtitle: const Text(
+                'Уведомление в 9:00 в день рождения человека',
+              ),
+              value: s.birthdayReminders,
+              onChanged: (v) =>
+                  app.updateSettings(s.copyWith(birthdayReminders: v)),
+            ),
+            SwitchListTile(
+              title: const Text('Название заметки в уведомлении'),
+              subtitle: const Text(
+                'Если выключить — будет просто «Напоминание». '
+                'На экране блокировки текст и так скрыт',
+              ),
+              value: s.notificationTitles,
+              onChanged: (v) =>
+                  app.updateSettings(s.copyWith(notificationTitles: v)),
+            ),
+            const _Header('История'),
+            SwitchListTile(
+              title: const Text('Хранить прошлые версии заметок'),
+              subtitle: const Text(
+                'До 30 версий на заметку, зашифрованы. Меню ⋮ → «История версий»',
+              ),
+              value: s.history,
+              onChanged: (v) => app.updateSettings(s.copyWith(history: v)),
+            ),
             const _Header('Резервная копия'),
+            ListTile(
+              key: const Key('autoBackup'),
+              title: const Text('Автоматическая копия'),
+              subtitle: Text(_autoBackupLabel(s)),
+              onTap: _pickAutoBackup,
+            ),
+            if (s.autoBackupDays > 0)
+              ListTile(
+                title: const Text('Сколько копий хранить'),
+                trailing: SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 1, label: Text('1')),
+                    ButtonSegment(value: 3, label: Text('3')),
+                    ButtonSegment(value: 5, label: Text('5')),
+                  ],
+                  selected: {
+                    s.autoBackupKeep <= 1 ? 1 : (s.autoBackupKeep <= 3 ? 3 : 5),
+                  },
+                  onSelectionChanged: (v) =>
+                      app.updateSettings(s.copyWith(autoBackupKeep: v.first)),
+                ),
+              ),
+            _Tile(
+              title: app.backupRunning
+                  ? 'Делаю копию…'
+                  : 'Сделать автокопию сейчас',
+              subtitle: _backupDir == null
+                  ? 'Папка для копий'
+                  : 'Папка: $_backupDir',
+              onTap: () async {
+                final f = await app.maybeAutoBackup(force: true);
+                if (!context.mounted) return;
+                showSnack(
+                  context,
+                  f != null
+                      ? 'Готово: ${f.uri.pathSegments.last}'
+                      : 'Не удалось: ${app.lastBackupError ?? 'неизвестно'}',
+                );
+              },
+            ),
             _Tile(
               title: 'Создать резервную копию',
               subtitle:
@@ -157,7 +270,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             _Tile(
               title: 'Создать примеры шаблонов',
-              subtitle: 'Папка «Примеры» с аниме, персонажем и рецептом',
+              subtitle: 'Папка «Примеры»: аниме, персонажи, рецепт и семья Учиха со связями',
               onTap: () async {
                 await createSamples(context);
                 if (context.mounted) {
@@ -169,6 +282,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  String? _backupDir;
+
+  String _autoBackupLabel(AppSettings s) {
+    if (s.autoBackupDays <= 0) return 'Выключена';
+    final every = switch (s.autoBackupDays) {
+      1 => 'Каждый день',
+      7 => 'Раз в неделю',
+      30 => 'Раз в месяц',
+      _ => 'Раз в ${s.autoBackupDays} дн.',
+    };
+    final last = s.lastAutoBackup == 0
+        ? 'ещё не было'
+        : DateFormat(
+            'd MMM, HH:mm',
+            'ru',
+          ).format(DateTime.fromMillisecondsSinceEpoch(s.lastAutoBackup));
+    return '$every, при открытии приложения. Последняя: $last';
+  }
+
+  Future<void> _pickAutoBackup() async {
+    final app = context.app;
+    final v = await showDialog<int>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Автоматическая копия'),
+        children: [
+          for (final (d, label) in const [
+            (1, 'Каждый день'),
+            (7, 'Раз в неделю'),
+            (30, 'Раз в месяц'),
+            (0, 'Выключить'),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, d),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (v != null) {
+      await app.updateSettings(app.vault.settings.copyWith(autoBackupDays: v));
+    }
+  }
+
+  Future<void> _pickSecureMode() async {
+    final app = context.app;
+    final v = await showDialog<SecureMode>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Запрещать скриншоты'),
+        children: [
+          for (final (m, label) in const [
+            (
+              SecureMode.sensitive,
+              'Только где секреты (учётки, карты, папки с паролем)',
+            ),
+            (SecureMode.always, 'Везде'),
+            (SecureMode.off, 'Нигде'),
+          ])
+            SimpleDialogOption(
+              key: Key('secure_${m.name}'),
+              onPressed: () => Navigator.pop(c, m),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (v != null) {
+      await app.updateSettings(app.vault.settings.copyWith(secureMode: v));
+    }
   }
 
   String _lockLabel(int sec) => switch (sec) {
@@ -312,7 +497,7 @@ Future<void> createSamples(BuildContext context) async {
     'template': 'title',
     'kind': 'Аниме',
     'genres': ['Экшен', 'Драма', 'Фэнтези'],
-    'status': 'Просмотрено',
+    'status': 'Завершено',
     'rating': 9,
     'year': '2013',
     'count': '87',
@@ -363,6 +548,103 @@ Future<void> createSamples(BuildContext context) async {
     'rating': 8,
   });
   await v.save(r);
+  await createLinkedSample(v, root.id);
+}
+
+/// A small universe with family, clan and organisation links, so the
+/// graph and the family tree can be seen right away.
+Future<void> createLinkedSample(Vault v, String? parentId) async {
+  final dir = await v.createFolder(parentId, 'Наруто', emblem: 'fire');
+  final title = await v.createNode(
+    NodeType.note,
+    dir.id,
+    title: 'Наруто',
+    template: 'title',
+  );
+  title.data.addAll({
+    'kind': 'Аниме',
+    'status': 'В процессе',
+    'rating': 9,
+    'count': '220',
+    'progress': 135,
+    'genres': ['Экшен', 'Приключения', 'Сёнэн'],
+  });
+  await v.save(title);
+  Future<Node> make(
+    String name,
+    String template, [
+    Map<String, Object>? data,
+  ]) async {
+    final n = await v.createNode(
+      NodeType.note,
+      dir.id,
+      title: name,
+      template: template,
+    );
+    n.data['sourceId'] = title.id;
+    if (data != null) n.data.addAll(data);
+    await v.save(n);
+    return n;
+  }
+
+  final itachi = await make('Итачи Учиха', 'character', {
+    'rating': 10,
+    'role': 'Антигерой',
+  });
+  final sasuke = await make('Саске Учиха', 'character', {
+    'rating': 9,
+    'role': 'Главный герой',
+  });
+  final fugaku = await make('Фугаку Учиха', 'character', {
+    'role': 'Второстепенный',
+  });
+  final mikoto = await make('Микото Учиха', 'character', {
+    'role': 'Второстепенный',
+  });
+  final clan = await make('Клан Учиха', 'group', {'kind': 'Клан'});
+  final akatsuki = await make('Акацуки', 'group', {'kind': 'Организация'});
+  final anbu = await make('АНБУ', 'group', {'kind': 'Организация'});
+  final s = itachi.sections;
+  for (final sec in s) {
+    if (sec.title == 'Способности') {
+      sec.text =
+          'Один из сильнейших в гендзюцу. Мангекё Шаринган: '
+          'Цукуёми, Аматэрасу, Сусаноо. Смотри также [[Саске Учиха]].';
+    }
+    if (sec.title == 'История') {
+      sec.text =
+          'Родился в клане Учиха, бывший капитан АНБУ, позже — член Акацуки.';
+    }
+  }
+  itachi.sections = s;
+  await v.save(itachi);
+  await v.addRelation(itachi, 'parent', fugaku);
+  await v.addRelation(itachi, 'parent', mikoto);
+  await v.addRelation(sasuke, 'parent', fugaku);
+  await v.addRelation(sasuke, 'parent', mikoto);
+  await v.addRelation(itachi, 'sibling', sasuke, note: 'старший брат');
+  await v.addRelation(fugaku, 'spouse', mikoto);
+  await v.addRelation(itachi, 'member', clan);
+  await v.addRelation(sasuke, 'member', clan);
+  await v.addRelation(fugaku, 'leads', clan);
+  await v.addRelation(mikoto, 'member', clan);
+  await v.addRelation(itachi, 'member', akatsuki);
+  await v.addRelation(itachi, 'member', anbu, note: 'бывший капитан');
+  await v.addRelation(sasuke, 'rival', itachi);
+  final tier = await v.createNode(
+    NodeType.note,
+    dir.id,
+    title: 'Тир-лист по силе — Наруто',
+    template: 'tier',
+  );
+  tier.data['category'] = 'Персонажи';
+  tier.data['sourceId'] = title.id;
+  final rows = defaultTiers();
+  rows[0].items.add(RankEntry(text: itachi.title, targetId: itachi.id));
+  rows[1].items.add(RankEntry(text: sasuke.title, targetId: sasuke.id));
+  rows[2].items.add(RankEntry(text: fugaku.title, targetId: fugaku.id));
+  setTiers(tier, rows, [RankEntry(text: mikoto.title, targetId: mikoto.id)]);
+  await v.save(tier);
 }
 
 class _Header extends StatelessWidget {

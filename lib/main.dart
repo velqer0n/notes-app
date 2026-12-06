@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_state.dart';
 import 'services/platform_services.dart';
 import 'ui/app_scope.dart';
+import 'ui/navigation.dart';
 import 'ui/screens/folder_screen.dart';
 import 'ui/screens/lock_screen.dart';
 import 'ui/theme.dart';
@@ -40,6 +41,25 @@ class _NottyAppState extends State<NottyApp> {
       _navigator.currentState?.popUntil((r) => r.isFirst);
       _messenger.currentState?.clearSnackBars();
     };
+    widget.app.onOpenRequest = _openById;
+  }
+
+  /// Opens the note of a tapped reminder.
+  void _openById(String id) {
+    final ctx = _navigator.currentContext;
+    final app = widget.app;
+    if (ctx == null || !app.isUnlocked) return;
+    final n = app.vault.get(id);
+    if (n == null || app.vault.isHidden(n)) return;
+    openNode(ctx, n);
+  }
+
+  void _openPending() {
+    final app = widget.app;
+    final id = app.pendingOpenId;
+    if (id == null || !app.isUnlocked) return;
+    app.pendingOpenId = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openById(id));
   }
 
   @override
@@ -55,6 +75,7 @@ class _NottyAppState extends State<NottyApp> {
             _navigator = GlobalKey<NavigatorState>();
             _messenger = GlobalKey<ScaffoldMessengerState>();
           }
+          _openPending();
           return MaterialApp(
             // A new navigator per session: nothing opened while unlocked can
             // survive (or even rebuild) after locking.
@@ -63,7 +84,11 @@ class _NottyAppState extends State<NottyApp> {
             debugShowCheckedModeBanner: false,
             navigatorKey: _navigator,
             scaffoldMessengerKey: _messenger,
-            theme: buildTheme(),
+            theme: buildTheme(
+              app.isUnlocked
+                  ? Color(app.vault.settings.accent)
+                  : NColors.yellow,
+            ),
             locale: const Locale('ru'),
             supportedLocales: const [Locale('ru'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,

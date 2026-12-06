@@ -161,15 +161,44 @@ class Node {
     }
     final src = data['sourceId'];
     if (src is String) out.add(src);
-    final ranking = data['ranking'];
-    if (ranking is List) {
-      for (final e in ranking) {
+    void scan(Object? list) {
+      if (list is! List) return;
+      for (final e in list) {
         if (e is Map && e['targetId'] is String) {
           out.add(e['targetId'] as String);
         }
       }
     }
+
+    scan(data['ranking']);
+    scan(data['tierPool']);
+    final tiers = data['tiers'];
+    if (tiers is List) {
+      for (final row in tiers) {
+        if (row is Map) scan(row['items']);
+      }
+    }
     return out;
+  }
+
+  /// Ids of notes this one has explicit relations with ("родитель", "друг"…).
+  Set<String> get relationTargetIds => {
+    for (final r in (data['relations'] as List?) ?? const [])
+      if (r is Map && r['targetId'] is String) r['targetId'] as String,
+  };
+
+  // ---- reminder ----
+  Reminder? get reminder {
+    final r = data['reminder'];
+    return r is Map ? Reminder.fromJson(r.cast<String, dynamic>()) : null;
+  }
+
+  set reminder(Reminder? r) {
+    if (r == null) {
+      data.remove('reminder');
+    } else {
+      data['reminder'] = r.toJson();
+    }
   }
 
   /// Title shown on the grid; mirrors E-notty's "без заголовка".
@@ -384,3 +413,103 @@ class Section {
     images: ((j['images'] as List?) ?? []).whereType<String>().toList(),
   );
 }
+
+enum Repeat { none, day, week, month, year }
+
+/// "Remind me about this note": a moment, optionally repeating.
+class Reminder {
+  final DateTime at;
+  final Repeat repeat;
+
+  /// Optional text; the note's title is used when empty.
+  final String text;
+  const Reminder({required this.at, this.repeat = Repeat.none, this.text = ''});
+
+  Map<String, dynamic> toJson() => {
+    'at': at.millisecondsSinceEpoch,
+    'repeat': repeat.name,
+    if (text.isNotEmpty) 'text': text,
+  };
+
+  factory Reminder.fromJson(Map<String, dynamic> j) => Reminder(
+    at: DateTime.fromMillisecondsSinceEpoch((j['at'] as int?) ?? 0),
+    repeat: Repeat.values.firstWhere(
+      (r) => r.name == j['repeat'],
+      orElse: () => Repeat.none,
+    ),
+    text: (j['text'] as String?) ?? '',
+  );
+
+  /// The first time it fires after [now], or null when it is over.
+  DateTime? nextAfter(DateTime now) {
+    if (at.isAfter(now)) return at;
+    switch (repeat) {
+      case Repeat.none:
+        return null;
+      case Repeat.day:
+        var d = DateTime(now.year, now.month, now.day, at.hour, at.minute);
+        if (!d.isAfter(now)) {
+          d = DateTime(now.year, now.month, now.day + 1, at.hour, at.minute);
+        }
+        return d;
+      case Repeat.week:
+        var d = DateTime(now.year, now.month, now.day, at.hour, at.minute);
+        d = DateTime(
+          d.year,
+          d.month,
+          d.day + ((at.weekday - d.weekday) % 7),
+          at.hour,
+          at.minute,
+        );
+        if (!d.isAfter(now)) {
+          d = DateTime(d.year, d.month, d.day + 7, at.hour, at.minute);
+        }
+        return d;
+      case Repeat.month:
+        for (var i = 0; i < 14; i++) {
+          final m = DateTime(now.year, now.month + i);
+          final last = DateTime(m.year, m.month + 1, 0).day;
+          final d = DateTime(
+            m.year,
+            m.month,
+            at.day > last ? last : at.day,
+            at.hour,
+            at.minute,
+          );
+          if (d.isAfter(now)) return d;
+        }
+        return null;
+      case Repeat.year:
+        for (var y = now.year; y <= now.year + 1; y++) {
+          final last = DateTime(y, at.month + 1, 0).day;
+          final d = DateTime(
+            y,
+            at.month,
+            at.day > last ? last : at.day,
+            at.hour,
+            at.minute,
+          );
+          if (d.isAfter(now)) return d;
+        }
+        return null;
+    }
+  }
+
+  /// Every time it fires in [from, to).
+  Iterable<DateTime> occurrences(DateTime from, DateTime to) sync* {
+    var cur = nextAfter(from.subtract(const Duration(milliseconds: 1)));
+    var guard = 0;
+    while (cur != null && cur.isBefore(to) && guard++ < 400) {
+      yield cur;
+      cur = nextAfter(cur);
+    }
+  }
+}
+
+const repeatLabels = {
+  Repeat.none: 'Один раз',
+  Repeat.day: 'Каждый день',
+  Repeat.week: 'Каждую неделю',
+  Repeat.month: 'Каждый месяц',
+  Repeat.year: 'Каждый год',
+};

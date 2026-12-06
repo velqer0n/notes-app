@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../core/crypto.dart';
 import '../core/natural_sort.dart';
 import 'models.dart';
+import 'relations.dart';
 import 'settings.dart';
 import 'templates.dart';
 import 'vault_store.dart';
@@ -165,6 +167,27 @@ class Vault extends ChangeNotifier {
     await _persist(f);
   }
 
+  /// Folder shown as a list instead of the grid.
+  bool listViewFor(String? folderId) => folderId == null
+      ? settings.rootList
+      : get(folderId)?.data['view'] == 'list';
+
+  Future<void> setListView(String? folderId, bool list) async {
+    if (folderId == null) {
+      await saveSettings(settings.copyWith(rootList: list));
+      return;
+    }
+    final f = get(folderId);
+    if (f == null) return;
+    if (list) {
+      f.data['view'] = 'list';
+    } else {
+      f.data.remove('view');
+    }
+    notifyListeners();
+    await _persist(f);
+  }
+
   List<Node> children(String? parentId) {
     final list = _nodes.values
         .where((n) => n.parentId == parentId && !n.isTrashed)
@@ -262,13 +285,192 @@ class Vault extends ChangeNotifier {
     return hits.map((h) => h.$1).toList();
   }
 
+  // Indexes rebuilt lazily after any change (see notifyListeners).
+  int _version = 0;
+  int _indexVersion = -1;
+  Map<String, List<Node>> _byTitle = {};
+  Map<String, Set<String>> _linksTo = {};
+
+  void _ensureIndex() {
+    if (_indexVersion == _version) return;
+    _indexVersion = _version;
+    _byTitle = {};
+    for (final n in _nodes.values) {
+      if (n.isTrashed) continue;
+      final t = normTitle(n.title);
+      if (t.isEmpty) continue;
+      _byTitle.putIfAbsent(t, () => []).add(n);
+    }
+    _linksTo = {};
+    for (final n in _nodes.values) {
+      if (n.isTrashed) continue;
+      final targets = {...n.referencedIds};
+      for (final t in n.wikiTitles) {
+        final r = _resolveIndexed(t, n);
+        if (r != null) targets.add(r.id);
+      }
+      for (final t in targets) {
+        if (t != n.id) _linksTo.putIfAbsent(t, () => {}).add(n.id);
+      }
+    }
+  }
+
+  Node? _resolveIndexed(String title, Node? near) {
+    final hits = (_byTitle[normTitle(title)] ?? const <Node>[])
+        .where((n) => !isHidden(n))
+        .toList();
+    if (hits.isEmpty) return null;
+    if (near != null) {
+      for (final h in hits) {
+        if (h.parentId == near.parentId && h.id != near.id) return h;
+      }
+    }
+    // Notes before folders, then the oldest (most likely the "real" one).
+    hits.sort((a, b) {
+      final f = (a.isFolder ? 1 : 0).compareTo(b.isFolder ? 1 : 0);
+      return f != 0 ? f : a.createdAt.compareTo(b.createdAt);
+    });
+    return hits.firstWhere((h) => h.id != near?.id, orElse: () => hits.first);
+  }
+
+  /// The note a `[[title]]` written in [near] points to.
+  Node? resolveTitle(String title, {Node? near}) {
+    _ensureIndex();
+    return _resolveIndexed(title, near);
+  }
+
   /// Notes that link to [id] (backlinks), most recently edited first.
+  /// Explicit relations are not counted: they have their own panel.
   List<Node> backlinks(String id) {
+    _ensureIndex();
     final l =
-        _reachable()
-            .where((n) => n.id != id && n.referencedIds.contains(id))
+        (_linksTo[id] ?? const <String>{})
+            .map(get)
+            .whereType<Node>()
+            .where((n) => !isHidden(n) && !isBehindLock(n))
             .toList()
           ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return l;
+  }
+
+  // ----------------------------------------------------------- relations
+
+  bool _visible(Node? n) => n != null && !isHidden(n) && !isBehindLock(n);
+
+  /// Every relation of [n], both the ones stored on it and the ones other
+  /// notes have with it (shown inverted: "родитель" there = "ребёнок" here).
+  List<RelView> relationsOf(Node n) {
+    final out = <RelView>[];
+    for (final r in n.relations) {
+      final other = get(r.targetId);
+      if (!_visible(other) || other!.id == n.id) continue;
+      out.add(
+        RelView(
+          other: other,
+          kind: r.kind,
+          note: r.note,
+          customLabel: r.label,
+          ownerId: n.id,
+          relationId: r.id,
+          own: true,
+        ),
+      );
+    }
+    for (final o in _nodes.values) {
+      if (o.id == n.id || !_visible(o)) continue;
+      final raw = o.data['relations'];
+      if (raw is! List || raw.isEmpty) continue;
+      for (final r in o.relations) {
+        if (r.targetId != n.id) continue;
+        out.add(
+          RelView(
+            other: o,
+            kind: relType(r.kind.inverseId),
+            note: r.note,
+            customLabel: r.inverseLabel.isNotEmpty ? r.inverseLabel : r.label,
+            ownerId: o.id,
+            relationId: r.id,
+            own: false,
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
+  /// Is there already this relation between [a] and [b], in either
+  /// direction ("A родитель B" = "B ребёнок A")?
+  bool hasRelation(Node a, String type, Node b) {
+    final inv = relType(type).inverseId;
+    return a.relations.any((r) => r.targetId == b.id && r.type == type) ||
+        b.relations.any((r) => r.targetId == a.id && r.type == inv);
+  }
+
+  Future<Relation?> addRelation(
+    Node owner,
+    String type,
+    Node target, {
+    String note = '',
+    String label = '',
+    String inverseLabel = '',
+  }) async {
+    if (owner.id == target.id) {
+      throw const VaultException('Нельзя связать заметку саму с собой');
+    }
+    if (type != 'custom' && hasRelation(owner, type, target)) return null;
+    final r = Relation(
+      type: type,
+      targetId: target.id,
+      note: note.trim(),
+      label: label.trim(),
+      inverseLabel: inverseLabel.trim(),
+    );
+    owner.relations = [...owner.relations, r];
+    await save(owner, touch: false);
+    return r;
+  }
+
+  Future<void> removeRelation(String ownerId, String relationId) async {
+    final o = get(ownerId);
+    if (o == null) return;
+    o.relations = o.relations.where((r) => r.id != relationId).toList();
+    await save(o, touch: false);
+  }
+
+  Future<void> setRelationNote(
+    String ownerId,
+    String relationId,
+    String note,
+  ) async {
+    final o = get(ownerId);
+    if (o == null) return;
+    final rels = o.relations;
+    for (final r in rels) {
+      if (r.id == relationId) r.note = note.trim();
+    }
+    o.relations = rels;
+    await save(o, touch: false);
+  }
+
+  /// Members of an organisation / clan, whichever side the link was added on.
+  List<Node> membersOf(Node group) {
+    final ids = <String>{};
+    for (final v in relationsOf(group)) {
+      if (v.kind.id == 'hasMember' || v.kind.id == 'leader') {
+        ids.add(v.other.id);
+      }
+    }
+    final l = ids.map(get).whereType<Node>().toList();
+    sortNodes(l, const SortSpec(SortMode.rating));
+    return l;
+  }
+
+  /// Organisations, clans… whose "Откуда" is the title [id].
+  List<Node> groupsOf(String id) {
+    final l = _reachable()
+        .where((n) => n.data['template'] == 'group' && n.data['sourceId'] == id)
+        .toList();
+    sortNodes(l, SortSpec.defaultSpec);
     return l;
   }
 
@@ -287,6 +489,48 @@ class Vault extends ChangeNotifier {
     final l = _nodes.values.where((n) => n.isTrashed).toList()
       ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
     return l;
+  }
+
+  /// Notes with a reminder, with the next time it fires, soonest first.
+  List<(Node, DateTime)> upcomingReminders({DateTime? from, int? days}) {
+    final now = from ?? clock();
+    final until = days == null ? null : now.add(Duration(days: days));
+    final out = <(Node, DateTime)>[];
+    for (final n in _nodes.values) {
+      final r = n.reminder;
+      if (r == null || isHidden(n)) continue;
+      final next = r.nextAfter(now);
+      if (next == null || (until != null && next.isAfter(until))) continue;
+      out.add((n, next));
+    }
+    out.sort((a, b) => a.$2.compareTo(b.$2));
+    return out;
+  }
+
+  /// Reminders and birthdays between [from] and [to] (for the calendar).
+  List<CalendarEvent> events(DateTime from, DateTime to) {
+    final out = <CalendarEvent>[];
+    for (final n in _reachable()) {
+      final r = n.reminder;
+      if (r != null) {
+        for (final d in r.occurrences(from, to)) {
+          out.add(CalendarEvent(n, d, CalendarEventKind.reminder));
+        }
+      }
+      if (n.type == NodeType.person) {
+        final b = DateTime.tryParse(n.str('birthday'));
+        if (b != null) {
+          for (var y = from.year; y <= to.year; y++) {
+            final d = DateTime(y, b.month, b.day);
+            if (!d.isBefore(DateUtils.dateOnly(from)) && d.isBefore(to)) {
+              out.add(CalendarEvent(n, d, CalendarEventKind.birthday));
+            }
+          }
+        }
+      }
+    }
+    out.sort((a, b) => a.at.compareTo(b.at));
+    return out;
   }
 
   /// People with a birthday in the next [days] days, soonest first.
@@ -515,6 +759,7 @@ class Vault extends ChangeNotifier {
           await store.deleteAttachment(a.id);
         }
         await store.deleteNode(d.id);
+        await store.deleteHistory(d.id);
       }
     });
   }
@@ -569,6 +814,60 @@ class Vault extends ChangeNotifier {
   void relockFolders() {
     unlockedFolders.clear();
     notifyListeners();
+  }
+
+  // ------------------------------------------------------------- history
+
+  static const historyLimit = 30;
+
+  /// Earlier versions of [id], newest first.
+  Future<List<NoteVersion>> versions(String id) async {
+    await flush();
+    final raw = await _enqueue(() => store.readHistory(cipher, id));
+    // Stored oldest first.
+    return raw.reversed.map(NoteVersion.fromJson).toList();
+  }
+
+  /// Stores [before] (the note as it was) as a version, unless the newest
+  /// version is the same or younger than [minGap].
+  Future<void> snapshot(
+    Node before, {
+    Duration minGap = const Duration(minutes: 10),
+  }) async {
+    final v = NoteVersion.of(before, clock());
+    await _enqueue(() async {
+      final list = await store.readHistory(cipher, before.id);
+      if (list.isNotEmpty) {
+        final last = NoteVersion.fromJson(list.last);
+        if (last.sameContent(v)) return;
+        if (v.at.difference(last.at) < minGap) return;
+      }
+      list.add(v.toJson());
+      while (list.length > historyLimit) {
+        list.removeAt(0);
+      }
+      await store.writeHistory(cipher, before.id, list);
+    });
+  }
+
+  /// Puts an old version back. The current state becomes a version itself,
+  /// so restoring can be undone the same way.
+  Future<void> restoreVersion(Node n, NoteVersion v) async {
+    await snapshot(n.clone(), minGap: Duration.zero);
+    n.title = v.title;
+    n.tags = List.of(v.tags);
+    n.data = jsonClone(v.data);
+    // Files deleted since then are gone for good: drop references to them.
+    final ids = n.attachments.map((a) => a.id).toSet();
+    if (n.data['photoId'] is String && !ids.contains(n.data['photoId'])) {
+      n.data.remove('photoId');
+    }
+    final secs = n.sections;
+    for (final s in secs) {
+      s.images = s.images.where(ids.contains).toList();
+    }
+    n.sections = secs;
+    await save(n);
   }
 
   // --------------------------------------------------------- attachments
@@ -667,6 +966,7 @@ class Vault extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    _version++;
     if (!_disposed) super.notifyListeners();
   }
 
@@ -678,6 +978,58 @@ class Vault extends ChangeNotifier {
     super.dispose();
   }
 }
+
+enum CalendarEventKind { reminder, birthday }
+
+class CalendarEvent {
+  final Node node;
+  final DateTime at;
+  final CalendarEventKind kind;
+  const CalendarEvent(this.node, this.at, this.kind);
+}
+
+/// One saved earlier state of a note.
+class NoteVersion {
+  final DateTime at;
+  final String title;
+  final List<String> tags;
+  final Map<String, dynamic> data;
+  const NoteVersion(this.at, this.title, this.tags, this.data);
+
+  factory NoteVersion.of(Node n, DateTime at) =>
+      NoteVersion(at, n.title, List.of(n.tags), jsonClone(n.data));
+
+  factory NoteVersion.fromJson(Map<String, dynamic> j) => NoteVersion(
+    DateTime.fromMillisecondsSinceEpoch((j['at'] as int?) ?? 0),
+    (j['title'] as String?) ?? '',
+    ((j['tags'] as List?) ?? []).whereType<String>().toList(),
+    ((j['data'] as Map?) ?? {}).cast<String, dynamic>(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'at': at.millisecondsSinceEpoch,
+    'title': title,
+    'tags': tags,
+    'data': data,
+  };
+
+  bool sameContent(NoteVersion o) =>
+      o.title == title &&
+      jsonEncode(o.tags) == jsonEncode(tags) &&
+      jsonEncode(o.data) == jsonEncode(data);
+
+  /// The note as it was (for previews).
+  Node asNode(Node current) {
+    final n = current.clone();
+    n.title = title;
+    n.tags = List.of(tags);
+    n.data = jsonClone(data);
+    return n;
+  }
+}
+
+Map<String, dynamic> jsonClone(Map<String, dynamic> m) =>
+    (jsonDecode(jsonEncode(m)) as Map).cast<String, dynamic>();
 
 /// Same as Flutter's DateUtils.dateOnly, without importing material here.
 class DateUtils {

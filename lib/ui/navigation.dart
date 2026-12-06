@@ -104,6 +104,13 @@ const createOptions = <CreateOption>[
     'Учётка',
   ),
   CreateOption(
+    NodeType.note,
+    'card',
+    Icons.credit_card,
+    Color(0xFF81C784),
+    'Карта',
+  ),
+  CreateOption(
     NodeType.person,
     null,
     Icons.person,
@@ -127,6 +134,20 @@ const createOptions = <CreateOption>[
   ),
   CreateOption(
     NodeType.note,
+    'character',
+    Icons.face,
+    Color(0xFFBA68C8),
+    'Персонаж',
+  ),
+  CreateOption(
+    NodeType.note,
+    'group',
+    Icons.groups,
+    Color(0xFF7986CB),
+    'Организация',
+  ),
+  CreateOption(
+    NodeType.note,
     'top',
     Icons.emoji_events,
     Color(0xFFFFB300),
@@ -134,10 +155,10 @@ const createOptions = <CreateOption>[
   ),
   CreateOption(
     NodeType.note,
-    'character',
-    Icons.face,
-    Color(0xFFBA68C8),
-    'Персонаж',
+    'tier',
+    Icons.leaderboard,
+    Color(0xFFFF7F7F),
+    'Тир-лист',
   ),
   CreateOption(
     NodeType.note,
@@ -151,10 +172,12 @@ const createOptions = <CreateOption>[
 Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   final opt = await showModalBottomSheet<CreateOption>(
     context: context,
+    isScrollControlled: true,
     builder: (c) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: GridView.count(
+          physics: const NeverScrollableScrollPhysics(),
           crossAxisCount: 4,
           shrinkWrap: true,
           childAspectRatio: 0.95,

@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/templates.dart';
+import 'package:notty/ui/screens/settings_screen.dart' show createLinkedSample;
 
 import '../test/fakes.dart';
 
@@ -189,14 +190,39 @@ void main() {
       10,
       'Завершено',
     );
-    final ch = await io(tester, () => v.createNode(NodeType.note, anime.id, title: 'Леви Аккерман', template: 'character'));
-    ch.data.addAll({'sourceId': aot.id, 'role': 'Второстепенный', 'rating': 10, 'traits': ['Сильный', 'Любимый']});
+    final ch = await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        anime.id,
+        title: 'Леви Аккерман',
+        template: 'character',
+      ),
+    );
+    ch.data.addAll({
+      'sourceId': aot.id,
+      'role': 'Второстепенный',
+      'rating': 10,
+      'traits': ['Сильный', 'Любимый'],
+    });
     final secs = ch.sections;
     secs[1].text = 'Холодный, чистоплотный, заботится о своих';
     secs[2].text = 'Лучший боец разведкорпуса, мастер УПМ';
     ch.sections = secs;
-    final eren = await io(tester, () => v.createNode(NodeType.note, anime.id, title: 'Эрен Йегер', template: 'character'));
-    eren.data.addAll({'sourceId': aot.id, 'role': 'Главный герой', 'rating': 8});
+    final eren = await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        anime.id,
+        title: 'Эрен Йегер',
+        template: 'character',
+      ),
+    );
+    eren.data.addAll({
+      'sourceId': aot.id,
+      'role': 'Главный герой',
+      'rating': 8,
+    });
     await io(tester, () => v.save(eren));
     await io(tester, () => v.save(ch));
     final top = await io(
@@ -262,5 +288,102 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     await shot(tester, '10_drawer');
+  });
+
+  testWidgets('linked universe', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, _) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () => createLinkedSample(v, null));
+    final card = await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        null,
+        title: 'Зарплатная',
+        template: 'card',
+      ),
+    );
+    card.data.addAll({
+      'bank': 'Т-Банк',
+      'number': '2200700123456789',
+      'expiry': '08/29',
+      'holder': 'IVAN PETROV',
+      'cvv': '123',
+    });
+    await io(tester, () => v.save(card));
+    await tester.pumpAndSettle();
+
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await settle();
+    }
+
+    Future<void> drawer(String item) async {
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await settle();
+    }
+
+    await tester.tap(find.text('Зарплатная'));
+    await settle();
+    await shot(tester, '18_card');
+    await back();
+
+    await tester.tap(find.text('Наруто'));
+    await settle();
+    await shot(tester, '11_naruto_folder');
+    await tester.tap(find.text('Итачи Учиха'));
+    await settle();
+    await shot(tester, '12_itachi');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await shot(tester, '12_itachi_more');
+    await tester.tap(find.byKey(const Key('plainToggle')));
+    await tester.pumpAndSettle();
+    await shot(tester, '17_plain');
+    await tester.tap(find.byKey(const Key('plainToggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editorMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Граф связей'));
+    await settle();
+    await shot(tester, '13_graph');
+    await tester.tap(find.byKey(const Key('treeToggle')));
+    await settle();
+    await shot(tester, '14_tree');
+    await back();
+    await back();
+    await tester.tap(find.text('Акацуки'));
+    await settle();
+    await shot(tester, '15_akatsuki');
+    await back();
+    final tier = v.all.firstWhere((n) => n.template?.id == 'tier');
+    await tester.tap(find.text(tier.title));
+    await settle();
+    await shot(tester, '16_tier');
+    await back();
+    await tester.tap(find.byKey(const Key('sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('listView')));
+    await settle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await shot(tester, '19_list');
+    await back();
+    await drawer('Календарь');
+    await shot(tester, '20_calendar');
+    await back();
+    await drawer('Статистика');
+    await shot(tester, '21_stats');
   });
 }

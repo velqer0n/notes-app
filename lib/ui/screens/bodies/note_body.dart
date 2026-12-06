@@ -2,8 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models.dart';
+import '../../../data/relations.dart';
 import '../../app_scope.dart';
+import '../../navigation.dart';
 import '../../theme.dart';
+import '../../widgets/item_icon.dart';
 
 class NoteBody extends StatefulWidget {
   final Node node;
@@ -38,10 +41,9 @@ class _NoteBodyState extends State<NoteBody> {
 
   @override
   Widget build(BuildContext context) {
+    final plain = widget.hint == 'Содержимое';
     return Container(
-      constraints: BoxConstraints(
-        minHeight: widget.hint == 'Содержимое' ? 220 : 0,
-      ),
+      constraints: BoxConstraints(minHeight: plain ? 220 : 0),
       decoration: BoxDecoration(
         color: NColors.panel,
         borderRadius: BorderRadius.circular(4),
@@ -51,66 +53,241 @@ class _NoteBodyState extends State<NoteBody> {
               padding: const EdgeInsets.all(12),
               child: LinkifiedText(
                 text: widget.node.text.isEmpty
-                    ? (widget.hint == 'Содержимое' ? 'Пусто' : '')
+                    ? (plain ? 'Пусто' : '')
                     : widget.node.text,
+                near: widget.node,
                 style: const TextStyle(fontSize: 16, height: 1.35),
               ),
             )
-          : TextField(
-              key: const Key('contentField'),
-              controller: _c,
-              undoController: widget.undo,
-              autofocus: widget.autofocus,
-              maxLines: null,
-              minLines: widget.hint == 'Содержимое' ? 10 : 4,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              style: const TextStyle(fontSize: 16, height: 1.35),
-              decoration: InputDecoration(hintText: widget.hint),
-              onChanged: (v) {
-                widget.node.text = v;
-                widget.onChanged();
-              },
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: const Key('contentField'),
+                  controller: _c,
+                  undoController: widget.undo,
+                  autofocus: widget.autofocus,
+                  maxLines: null,
+                  minLines: plain ? 10 : 4,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: const TextStyle(fontSize: 16, height: 1.35),
+                  decoration: InputDecoration(hintText: widget.hint),
+                  onChanged: (v) {
+                    widget.node.text = v;
+                    widget.onChanged();
+                  },
+                ),
+                WikiSuggestions(
+                  controller: _c,
+                  near: widget.node,
+                  onInserted: () {
+                    widget.node.text = _c.text;
+                    widget.onChanged();
+                  },
+                ),
+              ],
             ),
     );
   }
 }
 
-final _urlRe = RegExp(r'(https?://[^\s]+|www\.[^\s]+|\+?\d[\d\- ]{8,}\d)');
+final _linkRe = RegExp(
+  r'(\[\[[^\[\]\n]{1,120}\]\]|https?://[^\s]+|www\.[^\s]+|\+?\d[\d\- ]{8,}\d)',
+);
 
-/// Selectable text with tappable web links and phone numbers.
+/// Selectable text with tappable web links, phone numbers and `[[notes]]`.
 class LinkifiedText extends StatelessWidget {
   final String text;
   final TextStyle? style;
-  const LinkifiedText({super.key, required this.text, this.style});
+
+  /// The note the text belongs to: `[[links]]` prefer its folder.
+  final Node? near;
+  const LinkifiedText({super.key, required this.text, this.style, this.near});
 
   @override
   Widget build(BuildContext context) {
     final spans = <InlineSpan>[];
     var last = 0;
-    for (final m in _urlRe.allMatches(text)) {
+    for (final m in _linkRe.allMatches(text)) {
       if (m.start > last) {
         spans.add(TextSpan(text: text.substring(last, m.start)));
       }
       final raw = m.group(0)!;
-      final isPhone = !raw.contains('.') && !raw.contains('/');
-      final url = isPhone
-          ? 'tel:${raw.replaceAll(RegExp(r'[\s-]'), '')}'
-          : (raw.startsWith('http') ? raw : 'https://$raw');
-      spans.add(
-        TextSpan(
-          text: raw,
-          style: const TextStyle(
-            color: Color(0xFF64B5F6),
-            decoration: TextDecoration.underline,
+      if (raw.startsWith('[[')) {
+        final title = raw.substring(2, raw.length - 2).trim();
+        final target = context.vault.resolveTitle(title, near: near);
+        spans.add(
+          TextSpan(
+            text: title,
+            style: TextStyle(
+              color: target == null ? NColors.textDim : linkColor,
+              decoration: TextDecoration.underline,
+              decorationStyle: target == null
+                  ? TextDecorationStyle.dashed
+                  : TextDecorationStyle.solid,
+            ),
+            recognizer: TapGestureRecognizer()
+              ..onTap = () => openWikiLink(context, title, near: near),
           ),
-          recognizer: TapGestureRecognizer()
-            ..onTap = () => context.services.openUrl(url),
-        ),
-      );
+        );
+      } else {
+        final isPhone = !raw.contains('.') && !raw.contains('/');
+        final url = isPhone
+            ? 'tel:${raw.replaceAll(RegExp(r'[\s-]'), '')}'
+            : (raw.startsWith('http') ? raw : 'https://$raw');
+        spans.add(
+          TextSpan(
+            text: raw,
+            style: const TextStyle(
+              color: Color(0xFF64B5F6),
+              decoration: TextDecoration.underline,
+            ),
+            recognizer: TapGestureRecognizer()
+              ..onTap = () => context.services.openUrl(url),
+          ),
+        );
+      }
       last = m.end;
     }
     if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
     return SelectableText.rich(TextSpan(style: style, children: spans));
+  }
+}
+
+/// Opens the note called [title]; offers to create it when there is none.
+Future<void> openWikiLink(
+  BuildContext context,
+  String title, {
+  Node? near,
+}) async {
+  final vault = context.vault;
+  final target = vault.resolveTitle(title, near: near);
+  if (target != null) {
+    await openNode(context, target);
+    return;
+  }
+  final choice = await showModalBottomSheet<CreateOption>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text('Заметки «$title» пока нет'),
+            subtitle: const Text('Создать её рядом с этой?'),
+          ),
+          for (final o in createOptions.where(
+            (o) =>
+                o.type != NodeType.folder &&
+                const {
+                  null,
+                  'title',
+                  'character',
+                  'group',
+                }.contains(o.template) &&
+                o.preset == null &&
+                o.type != NodeType.checklist,
+          ))
+            ListTile(
+              key: Key('wikiCreate_${o.key}'),
+              leading: Icon(o.icon, color: o.color),
+              title: Text(o.label),
+              onTap: () => Navigator.pop(c, o),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  final n = await vault.createNode(
+    choice.type,
+    near?.parentId,
+    title: title,
+    template: choice.template,
+  );
+  if (context.mounted) await openNode(context, n);
+}
+
+/// While typing `[[na…`, shows matching notes; tapping one completes the
+/// link as `[[Naruto]]`.
+class WikiSuggestions extends StatefulWidget {
+  final TextEditingController controller;
+  final Node? near;
+  final VoidCallback onInserted;
+  const WikiSuggestions({
+    super.key,
+    required this.controller,
+    required this.onInserted,
+    this.near,
+  });
+
+  @override
+  State<WikiSuggestions> createState() => _WikiSuggestionsState();
+}
+
+class _WikiSuggestionsState extends State<WikiSuggestions> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_update);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_update);
+    super.dispose();
+  }
+
+  void _update() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final open = openWikiQuery(c.text, c.selection.baseOffset);
+    if (open == null) return const SizedBox.shrink();
+    final vault = context.vault;
+    final q = open.query.trim();
+    final hits = (q.isEmpty ? vault.allNotes() : vault.search(q))
+        .where((n) => n.id != widget.near?.id && n.title.trim().isNotEmpty)
+        .take(8)
+        .toList();
+    void insert(String title) {
+      final end = c.selection.baseOffset;
+      final text = c.text.replaceRange(open.start, end, '[[$title]]');
+      final pos = open.start + title.length + 4;
+      c.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: pos),
+      );
+      widget.onInserted();
+    }
+
+    return Container(
+      height: 44,
+      color: NColors.panelLight,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        children: [
+          for (final n in hits)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ActionChip(
+                key: Key('wiki_${n.id}'),
+                avatar: SizedBox(width: 20, child: ItemIcon(node: n, size: 18)),
+                label: Text(n.title.trim()),
+                onPressed: () => insert(n.title.trim()),
+              ),
+            ),
+          if (q.isNotEmpty)
+            ActionChip(
+              avatar: const Icon(Icons.add, size: 16),
+              label: Text('Новая: $q'),
+              onPressed: () => insert(q),
+            ),
+        ],
+      ),
+    );
   }
 }

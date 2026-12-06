@@ -1,0 +1,370 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/relations.dart';
+import 'package:notty/data/templates.dart';
+import 'package:notty/ui/screens/settings_screen.dart' show createLinkedSample;
+import 'package:notty/ui/widgets/item_tile.dart' show ItemRow;
+
+import 'fakes.dart';
+
+Future<void> settle(WidgetTester tester) async {
+  await pumpIo(tester);
+  await tester.pumpAndSettle();
+}
+
+/// Lets the editor's delayed autosave run.
+Future<void> autosave(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 700));
+  await settle(tester);
+}
+
+Future<void> goBack(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await settle(tester);
+}
+
+/// Scrolls the editor until [key] is on screen.
+Future<void> scrollTo(WidgetTester tester, Key key) async {
+  await tester.dragUntilVisible(
+    find.byKey(key),
+    find.byType(ListView).first,
+    const Offset(0, -250),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> menu(WidgetTester tester, String item) async {
+  await tester.tap(find.byKey(const Key('editorMenu')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item));
+  await settle(tester);
+}
+
+Future<void> drawer(WidgetTester tester, String item) async {
+  await tester.tap(find.byIcon(Icons.menu));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item));
+  await settle(tester);
+}
+
+void main() {
+  testWidgets('relations: add a parent, the parent sees the child, graph', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        null,
+        title: 'Итачи',
+        template: 'character',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Итачи'));
+    await settle(tester);
+
+    await scrollTo(tester, const Key('addRelation'));
+    await tester.tap(find.byKey(const Key('addRelation')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('relType_parent')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pickerSearch')), 'Фугаку');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pickerCreate')));
+    await settle(tester);
+
+    final itachi = v.all.firstWhere((n) => n.title == 'Итачи');
+    final fugaku = v.all.firstWhere((n) => n.title == 'Фугаку');
+    expect(fugaku.data['template'], 'character'); // made as a character
+    expect(itachi.relations.single.targetId, fugaku.id);
+    expect(find.text('Родители'), findsOneWidget);
+
+    // Open the parent: it lists Итачи under "Дети".
+    await tester.ensureVisible(find.byKey(const Key('rel_Фугаку')));
+    await tester.tap(find.byKey(const Key('rel_Фугаку')));
+    await settle(tester);
+    await scrollTo(tester, const Key('relations'));
+    expect(find.text('Дети'), findsOneWidget);
+    expect(find.byKey(const Key('rel_Итачи')), findsOneWidget);
+
+    // Graph and family tree.
+    await tester.tap(find.byKey(const Key('openGraph')));
+    await settle(tester);
+    expect(find.byKey(const Key('gnode_Итачи')), findsOneWidget);
+    expect(find.byKey(const Key('gnode_Фугаку')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('treeToggle')));
+    await settle(tester);
+    expect(find.byKey(const Key('gnode_Итачи')), findsOneWidget);
+    // Tap another person → focus on them.
+    await tester.tap(find.byKey(const Key('gnode_Итачи')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('graphFocus')));
+    await settle(tester);
+    expect(find.text('Итачи'), findsWidgets);
+
+    // Removing from the other side.
+    await goBack(tester);
+    await tester.longPress(find.byKey(const Key('rel_Итачи')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('relRemove')));
+    await settle(tester);
+    expect(itachi.relations, isEmpty);
+  });
+
+  testWidgets('"Скрыть лишнее": everything as one text, copied at once', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () async {
+      final c = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Сильфиетта',
+        template: 'character',
+      );
+      c.data['role'] = 'Главный герой';
+      c.sections = [
+        Section(title: 'Характер', text: 'Добрая, застенчивая'),
+        Section(title: 'Способности', text: 'Беззвучная магия'),
+      ];
+      await v.save(c);
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сильфиетта'));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('plainToggle')));
+    await tester.pumpAndSettle();
+    final text = tester
+        .widget<SelectableText>(find.byKey(const Key('plainText')))
+        .data!;
+    expect(text, contains('Роль: Главный герой'));
+    expect(text, contains('ХАРАКТЕР\nДобрая, застенчивая'));
+    expect(text, contains('СПОСОБНОСТИ\nБеззвучная магия'));
+    await tester.tap(find.byKey(const Key('copyAll')));
+    await settle(tester);
+    expect(services.copied.last.$1, text);
+    // Back to the normal view.
+    await tester.tap(find.byKey(const Key('plainToggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('titleField')), findsOneWidget);
+  });
+
+  testWidgets('bank card: formatting, hidden secrets, screenshots blocked', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_card')));
+    await settle(tester);
+    expect(services.secure, isTrue);
+
+    await tester.enterText(find.byKey(const Key('titleField')), 'Зарплатная');
+    await tester.enterText(
+      find.byKey(const Key('card_number')),
+      '4111111111111111',
+    );
+    await tester.enterText(find.byKey(const Key('card_cvv')), '1234567');
+    await tester.enterText(find.byKey(const Key('card_expiry')), '1229');
+    await tester.pumpAndSettle();
+    final node = app.vault.all.firstWhere((n) => n.title == 'Зарплатная');
+    expect(node.data['number'], '4111111111111111');
+    expect(node.data['cvv'], '1234'); // 4 digits max
+    expect(node.data['expiry'], '12/29');
+    expect(find.text('4111 1111 1111 1111'), findsOneWidget); // the field
+    expect(find.text('•••• 1111'), findsOneWidget); // the picture
+    expect(find.text('Visa'), findsWidgets);
+    final cvv = tester.widget<TextField>(find.byKey(const Key('card_cvv')));
+    expect(cvv.obscureText, isTrue);
+
+    await tester.tap(find.byKey(const Key('copy_number')));
+    await settle(tester);
+    expect(services.copied.last, (
+      '4111111111111111',
+      const Duration(seconds: 30),
+    ));
+
+    await goBack(tester);
+    await pumpIo(tester);
+    expect(services.secure, isFalse);
+    expect(find.text('Зарплатная'), findsOneWidget);
+  });
+
+  testWidgets('[[link]]: suggestions while typing', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () => v.createNode(NodeType.note, null, title: 'Саске'));
+    await io(tester, () => v.createNode(NodeType.note, null, title: 'Итачи'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Итачи'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('contentField')), 'Брат: [[Са');
+    await tester.pumpAndSettle();
+    final sasuke = v.all.firstWhere((n) => n.title == 'Саске');
+    await tester.tap(find.byKey(Key('wiki_${sasuke.id}')));
+    await settle(tester);
+    final itachi = v.all.firstWhere((n) => n.title == 'Итачи');
+    expect(itachi.text, 'Брат: [[Саске]]');
+    await goBack(tester); // saved on leaving
+    expect(v.backlinks(sasuke.id).single.id, itachi.id);
+  });
+
+  testWidgets('tier list: move an item to S', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () async {
+      final t = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Сила',
+        template: 'tier',
+      );
+      setTiers(t, defaultTiers(), [RankEntry(text: 'Какаши')]);
+      await v.save(t);
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сила'));
+    await settle(tester);
+    await scrollTo(tester, const Key('tierItem_Какаши'));
+    await tester.tap(find.byKey(const Key('tierItem_Какаши')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('moveTo_S')));
+    await settle(tester);
+    final t = v.all.firstWhere((n) => n.title == 'Сила');
+    expect(tierRows(t).first.items.single.text, 'Какаши');
+    expect(tierPool(t), isEmpty);
+  });
+
+  testWidgets('progress: +1 starts watching', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () async {
+      final t = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Наруто',
+        template: 'title',
+      );
+      t.data.addAll({'kind': 'Аниме', 'count': '12', 'status': 'Хочу'});
+      await v.save(t);
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Наруто'));
+    await settle(tester);
+    await scrollTo(tester, const Key('progressPlus'));
+    await tester.tap(find.byKey(const Key('progressPlus')));
+    await settle(tester);
+    final t = v.all.firstWhere((n) => n.title == 'Наруто');
+    expect(t.data['progress'], 1);
+    expect(t.data['status'], 'В процессе');
+    expect(find.text('1 / 12 эп.'), findsOneWidget);
+    // Game fields are not shown for anime.
+    expect(find.text('Наиграно часов'), findsNothing);
+  });
+
+  testWidgets('reminder: set from the menu, scheduled, shown', (tester) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    await io(
+      tester,
+      () => app.vault.createNode(NodeType.note, null, title: 'Серия'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Серия'));
+    await settle(tester);
+    await menu(tester, 'Напоминание');
+    await tester.tap(find.byKey(const Key('rep_week')));
+    await tester.enterText(find.byKey(const Key('remText')), 'смотреть');
+    await tester.tap(find.byKey(const Key('remSave')));
+    await autosave(tester);
+    expect(find.byKey(const Key('reminderChip')), findsOneWidget);
+    final n = app.vault.all.firstWhere((x) => x.title == 'Серия');
+    expect(n.reminder!.repeat, Repeat.week);
+    expect(services.scheduled.single.body, 'смотреть');
+    expect(services.scheduled.single.payload, n.id);
+
+    // Tapping the notification opens the note.
+    await goBack(tester);
+    services.onNotificationTap!(n.id);
+    await settle(tester);
+    expect(find.byKey(const Key('reminderChip')), findsOneWidget);
+  });
+
+  testWidgets('history: an earlier version can be put back', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () async {
+      final n = await app.vault.createNode(NodeType.note, null, title: 'План');
+      n.text = 'первый вариант';
+      await app.vault.save(n);
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('План'));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('contentField')), 'испорчено');
+    await autosave(tester);
+    await menu(tester, 'История версий');
+    await tester.tap(find.byKey(const Key('version_0')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('первый вариант'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('restoreVersion')));
+    await settle(tester);
+    final n = app.vault.all.firstWhere((x) => x.title == 'План');
+    expect(n.text, 'первый вариант');
+    // The editor was reopened with the restored text.
+    expect(find.text('первый вариант'), findsOneWidget);
+  });
+
+  testWidgets('sample universe: graph, stats, calendar, list view', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => createLinkedSample(app.vault, null));
+    await tester.pumpAndSettle();
+
+    await drawer(tester, 'Граф связей');
+    expect(find.byKey(const Key('gnode_Итачи Учиха')), findsOneWidget);
+    expect(find.byKey(const Key('gnode_Акацуки')), findsOneWidget);
+    await goBack(tester);
+
+    await drawer(tester, 'Статистика');
+    expect(find.text('Тайтлов'), findsOneWidget);
+    expect(find.text('Любимые жанры'), findsOneWidget);
+    await goBack(tester);
+
+    await drawer(tester, 'Календарь');
+    expect(find.byKey(const Key('day_1')), findsOneWidget);
+    await goBack(tester);
+
+    // Organisation page lists its members.
+    await tester.tap(find.text('Наруто'));
+    await settle(tester);
+    await tester.tap(find.text('Акацуки'));
+    await settle(tester);
+    expect(find.text('Участники (1)'), findsOneWidget);
+    await goBack(tester);
+
+    // The folder as a list with details.
+    await tester.tap(find.byKey(const Key('sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('listView')));
+    await settle(tester);
+    await tester.tapAt(const Offset(10, 10)); // close the sheet
+    await tester.pumpAndSettle();
+    expect(find.byType(ItemRow), findsWidgets);
+    expect(find.textContaining('Аниме · В процессе · 135/220'), findsOneWidget);
+  });
+}

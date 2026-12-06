@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -842,12 +843,23 @@ class NotePickerDialog extends StatefulWidget {
   final String exclude;
   final bool Function(Node)? filter;
   final String hint;
+
+  /// When set, typing a name that does not exist offers "Создать «…»":
+  /// a note of this template (null = plain note) is made in [createIn].
+  final bool allowCreate;
+  final String? createTemplate;
+  final NodeType createType;
+  final String? createIn;
   const NotePickerDialog({
     super.key,
     required this.vault,
     required this.exclude,
     this.filter,
     this.hint = 'Найти заметку или папку',
+    this.allowCreate = false,
+    this.createTemplate,
+    this.createType = NodeType.note,
+    this.createIn,
   });
   @override
   State<NotePickerDialog> createState() => _NotePickerState();
@@ -865,8 +877,13 @@ class _NotePickerState extends State<NotePickerDialog> {
             )
             .take(100)
             .toList();
+    final q = _q.trim();
+    final exact = list.any(
+      (n) => n.displayTitle.toLowerCase() == q.toLowerCase(),
+    );
     return AlertDialog(
       title: TextField(
+        key: const Key('pickerSearch'),
         autofocus: true,
         decoration: InputDecoration(hintText: widget.hint),
         onChanged: (v) => setState(() => _q = v),
@@ -877,6 +894,28 @@ class _NotePickerState extends State<NotePickerDialog> {
         height: 380,
         child: ListView(
           children: [
+            if (widget.allowCreate && q.isNotEmpty && !exact)
+              ListTile(
+                key: const Key('pickerCreate'),
+                leading: const Icon(Icons.add_circle, color: NColors.ok),
+                title: Text('Создать «$q»'),
+                subtitle: Text(
+                  templateById(widget.createTemplate)?.name ??
+                      (widget.createType == NodeType.person
+                          ? 'Человек'
+                          : 'Заметка'),
+                ),
+                onTap: () async {
+                  final nav = Navigator.of(context);
+                  final n = await widget.vault.createNode(
+                    widget.createType,
+                    widget.createIn,
+                    title: q,
+                    template: widget.createTemplate,
+                  );
+                  nav.pop(n);
+                },
+              ),
             for (final n in list)
               ListTile(
                 leading: SizedBox(

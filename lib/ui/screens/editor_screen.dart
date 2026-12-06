@@ -9,14 +9,21 @@ import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../export_text.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
+import '../widgets/icon_picker.dart';
 import '../widgets/item_icon.dart';
 import '../widgets/item_tile.dart';
+import '../widgets/relations_view.dart';
+import '../widgets/reminder_dialog.dart';
 import '../widgets/sections_view.dart';
 import 'bodies/account_body.dart';
+import 'bodies/card_body.dart';
 import 'bodies/checklist_body.dart';
+import 'history_screen.dart';
+import 'share_card_screen.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
 import 'bodies/template_body.dart';
@@ -40,6 +47,22 @@ class _EditorScreenState extends State<EditorScreen> {
   late bool _viewMode = !widget.isNew && _vault.settings.openInViewMode;
   late bool _showRating = node.rating > 0;
   late final String _initialData = jsonEncode(node.data);
+
+  /// The note as it was when opened: kept as a version on the first edit.
+  /// The note as it was when opened (the version saved on the first edit).
+  Node? _beforeCopy;
+  Node get _before => _beforeCopy!;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _beforeCopy ??= node.clone();
+  }
+
+  bool _versioned = false;
+
+  /// "Скрыть лишнее": everything as one plain text.
+  bool _plain = false;
   Timer? _debounce;
   bool _dirty = false;
   late final _app = context.app;
@@ -74,6 +97,10 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void changed() {
+    if (!_versioned && !widget.isNew && _vault.settings.history) {
+      _versioned = true;
+      _vault.snapshot(_before);
+    }
     _dirty = true;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), _saveNow);
@@ -132,84 +159,160 @@ class _EditorScreenState extends State<EditorScreen> {
           return const Scaffold();
         }
         final parent = _vault.get(node.parentId);
-        return Scaffold(
-          appBar: AppBar(
-            centerTitle: false,
-            titleSpacing: 0,
-            title: _FolderChip(
-              label: parent?.displayTitle ?? 'Главная',
-              onTap: () => moveItems(context, [node.id]),
-            ),
-            actions: [
-              IconButton(
-                key: const Key('viewToggle'),
-                tooltip: _viewMode ? 'Редактировать' : 'Режим просмотра',
-                icon: Icon(_viewMode ? Icons.edit : Icons.visibility),
-                onPressed: () {
-                  FocusScope.of(context).unfocus();
-                  setState(() => _viewMode = !_viewMode);
-                },
+        final secret =
+            node.type == NodeType.account ||
+            node.template?.id == 'card' ||
+            _vault.path(node.parentId).any((f) => f.isLocked);
+        return SecureZone(
+          active: secret,
+          child: Scaffold(
+            appBar: AppBar(
+              centerTitle: false,
+              titleSpacing: 0,
+              title: _FolderChip(
+                label: parent?.displayTitle ?? 'Главная',
+                onTap: () => moveItems(context, [node.id]),
               ),
-              if (node.type == NodeType.note && !_viewMode)
-                ValueListenableBuilder<UndoHistoryValue>(
-                  valueListenable: _undo,
-                  builder: (c, v, _) => IconButton(
-                    tooltip: 'Отменить',
-                    icon: const Icon(Icons.undo),
-                    onPressed: v.canUndo ? _undo.undo : null,
+              actions: [
+                IconButton(
+                  key: const Key('plainToggle'),
+                  tooltip: _plain
+                      ? 'Обычный вид'
+                      : 'Скрыть лишнее (всё одним текстом)',
+                  icon: Icon(
+                    _plain ? Icons.view_agenda : Icons.subject,
+                    color: _plain ? context.accent : null,
                   ),
-                ),
-              IconButton(
-                tooltip: node.starred ? 'Убрать из избранного' : 'В избранное',
-                icon: Icon(
-                  node.starred ? Icons.star : Icons.star_border,
-                  color: node.starred ? NColors.yellow : null,
-                ),
-                onPressed: () => _vault.toggleStar(node.id),
-              ),
-              _menu(),
-            ],
-          ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
-            children: [
-              _Panel(
-                child: TextField(
-                  key: const Key('titleField'),
-                  controller: _title,
-                  readOnly: _viewMode,
-                  autofocus: widget.isNew && node.type != NodeType.note,
-                  style: const TextStyle(fontSize: 18),
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(hintText: _titleHint),
-                  onChanged: (v) {
-                    node.title = v;
-                    changed();
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    setState(() => _plain = !_plain);
                   },
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
-                child: Text(
-                  'Изменено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(node.updatedAt)}',
-                  style: const TextStyle(fontSize: 11, color: NColors.textDim),
+                if (!_plain)
+                  IconButton(
+                    key: const Key('viewToggle'),
+                    tooltip: _viewMode ? 'Редактировать' : 'Режим просмотра',
+                    icon: Icon(_viewMode ? Icons.edit : Icons.visibility),
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      setState(() => _viewMode = !_viewMode);
+                    },
+                  ),
+                if (node.type == NodeType.note && !_viewMode && !_plain)
+                  ValueListenableBuilder<UndoHistoryValue>(
+                    valueListenable: _undo,
+                    builder: (c, v, _) => IconButton(
+                      tooltip: 'Отменить',
+                      icon: const Icon(Icons.undo),
+                      onPressed: v.canUndo ? _undo.undo : null,
+                    ),
+                  ),
+                IconButton(
+                  tooltip: node.starred
+                      ? 'Убрать из избранного'
+                      : 'В избранное',
+                  icon: Icon(
+                    node.starred ? Icons.star : Icons.star_border,
+                    color: node.starred ? NColors.yellow : null,
+                  ),
+                  onPressed: () => _vault.toggleStar(node.id),
                 ),
-              ),
-              if (_showRating && node.template == null)
-                _RatingRow(node: node, readOnly: _viewMode, onChanged: changed),
-              if (node.tags.isNotEmpty)
-                _TagsRow(node: node, readOnly: _viewMode, onChanged: changed),
-              _body(),
-              if (node.template?.id == 'title') _TitleHub(title: node),
-              SectionsView(node: node, viewMode: _viewMode, onChanged: changed),
-              AttachmentsView(node: node, readOnly: _viewMode),
-              _Backlinks(node: node),
-            ],
+                _menu(),
+              ],
+            ),
+            body: _plain
+                ? _PlainView(node: node)
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+                    children: [
+                      _Panel(
+                        child: TextField(
+                          key: const Key('titleField'),
+                          controller: _title,
+                          readOnly: _viewMode,
+                          autofocus: widget.isNew && node.type != NodeType.note,
+                          style: const TextStyle(fontSize: 18),
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: InputDecoration(hintText: _titleHint),
+                          onChanged: (v) {
+                            node.title = v;
+                            changed();
+                          },
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+                        child: Text(
+                          'Изменено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(node.updatedAt)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: NColors.textDim,
+                          ),
+                        ),
+                      ),
+                      if (node.reminder != null)
+                        _ReminderChip(
+                          node: node,
+                          onEdit: _viewMode ? null : _editReminder,
+                        ),
+                      if (_showRating && node.template == null)
+                        _RatingRow(
+                          node: node,
+                          readOnly: _viewMode,
+                          onChanged: changed,
+                        ),
+                      if (node.tags.isNotEmpty)
+                        _TagsRow(
+                          node: node,
+                          readOnly: _viewMode,
+                          onChanged: changed,
+                        ),
+                      _body(),
+                      if (node.template?.id == 'title') _TitleHub(title: node),
+                      if (node.template?.id == 'group')
+                        GroupHub(group: node, viewMode: _viewMode),
+                      if (node.type != NodeType.account &&
+                          node.template?.id != 'card')
+                        RelationsView(
+                          node: node,
+                          viewMode: _viewMode,
+                          hideKinds: node.template?.id == 'group'
+                              ? const {'hasMember', 'leader'}
+                              : const {},
+                        ),
+                      SectionsView(
+                        node: node,
+                        viewMode: _viewMode,
+                        onChanged: changed,
+                      ),
+                      AttachmentsView(node: node, readOnly: _viewMode),
+                      _Backlinks(node: node),
+                    ],
+                  ),
+            bottomNavigationBar: _viewMode || _plain
+                ? null
+                : AttachmentBar(node: node),
           ),
-          bottomNavigationBar: _viewMode ? null : AttachmentBar(node: node),
         );
       },
     );
+  }
+
+  Future<void> _editReminder() async {
+    final services = context.services;
+    final r = await editReminder(context, node);
+    if (r == null || !mounted) return;
+    node.reminder = r.reminder;
+    changed();
+    if (r.reminder != null) {
+      final ok = await services.requestNotificationPermission();
+      if (!ok && mounted) {
+        showSnack(
+          context,
+          'Уведомления запрещены: разрешите их для Notty в настройках телефона',
+        );
+      }
+    }
   }
 
   Widget _body() {
@@ -225,6 +328,16 @@ class _EditorScreenState extends State<EditorScreen> {
           onChanged: changed,
         );
         if (t == null) return content;
+        if (t.id == 'card') {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CardBody(node: node, viewMode: _viewMode, onChanged: changed),
+              const SizedBox(height: 8),
+              content,
+            ],
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -277,10 +390,44 @@ class _EditorScreenState extends State<EditorScreen> {
               changed();
             }
           case 'copyText':
-            await context.services.copy(exportText(node));
+            await context.services.copy(exportText(node, vault: _vault));
             if (mounted) showSnack(context, 'Текст скопирован');
           case 'share':
-            await context.services.shareText(exportText(node));
+            await context.services.shareText(exportText(node, vault: _vault));
+          case 'reminder':
+            await _editReminder();
+          case 'relation':
+            await addRelationFlow(context, node);
+          case 'graph':
+            await openGraph(context, node);
+          case 'icon':
+            if (await pickNoteIcon(context, node)) changed();
+          case 'history':
+            await _saveNow();
+            if (!mounted) return;
+            final restored = await Navigator.push<bool>(
+              context,
+              MaterialPageRoute(builder: (_) => HistoryScreen(nodeId: node.id)),
+            );
+            // Fields on this screen still hold the old text: reopen it.
+            if (restored == true && mounted) {
+              _dirty = false;
+              await Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EditorScreen(nodeId: node.id),
+                ),
+              );
+            }
+          case 'image':
+            await _saveNow();
+            if (!mounted) return;
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ShareCardScreen(nodeId: node.id),
+              ),
+            );
           case 'move':
             await moveItems(context, [node.id]);
           case 'duplicate':
@@ -313,6 +460,23 @@ class _EditorScreenState extends State<EditorScreen> {
             value: 'rating',
             child: Text(_showRating ? 'Убрать оценку' : 'Поставить оценку'),
           ),
+        PopupMenuItem(
+          value: 'reminder',
+          child: Text(
+            node.reminder == null ? 'Напоминание' : 'Изменить напоминание',
+          ),
+        ),
+        if (node.type != NodeType.account && node.template?.id != 'card') ...[
+          const PopupMenuItem(value: 'relation', child: Text('Добавить связь')),
+          const PopupMenuItem(value: 'graph', child: Text('Граф связей')),
+        ],
+        if (const {'top', 'tier'}.contains(node.template?.id))
+          const PopupMenuItem(
+            value: 'image',
+            child: Text('Поделиться картинкой'),
+          ),
+        const PopupMenuItem(value: 'icon', child: Text('Значок')),
+        const PopupMenuItem(value: 'history', child: Text('История версий')),
         const PopupMenuItem(
           value: 'copyText',
           child: Text('Скопировать как текст'),
@@ -327,72 +491,6 @@ class _EditorScreenState extends State<EditorScreen> {
       ],
     );
   }
-}
-
-/// Plain-text version of a note for copying/sharing. Passwords included only
-/// for accounts, because the user explicitly asked to share that account.
-String exportText(Node n) {
-  final b = StringBuffer();
-  if (n.title.trim().isNotEmpty) b.writeln(n.title.trim());
-  switch (n.type) {
-    case NodeType.note:
-      final t = n.template;
-      if (t != null) {
-        for (final f in t.fields) {
-          final v = n.data[f.key];
-          if (v == null || v == '' || v == 0 || (v is List && v.isEmpty)) {
-            continue;
-          }
-          if (f.kind == FieldKind.checklist) {
-            b.writeln('${f.label}:');
-            for (final e in (v as List).cast<Map>()) {
-              b.writeln('• ${e['text']}');
-            }
-          } else if (f.kind == FieldKind.steps) {
-            b.writeln('${f.label}:');
-            final steps = (v as List).cast<String>();
-            for (var i = 0; i < steps.length; i++) {
-              b.writeln('${i + 1}. ${steps[i]}');
-            }
-          } else if (f.kind == FieldKind.rating) {
-            b.writeln('${f.label}: $v/10');
-          } else {
-            b.writeln('${f.label}: ${v is List ? v.join(', ') : v}');
-          }
-        }
-      }
-      b.writeln(n.text);
-    case NodeType.checklist:
-      for (final i in n.items) {
-        b.writeln('${i.done ? '☑' : '☐'} ${i.text}');
-      }
-    case NodeType.account:
-      for (final (k, label) in accountFields) {
-        final v = n.str(k);
-        if (v.isNotEmpty) b.writeln('$label: $v');
-      }
-      for (final f in n.extraFields) {
-        b.writeln('${f.label}: ${f.value}');
-      }
-      if (n.str('notes').isNotEmpty) b.writeln(n.str('notes'));
-    case NodeType.person:
-      for (final (k, label) in const [
-        ('relation', 'Кто'),
-        ('birthday', 'День рождения'),
-        ('phone', 'Телефон'),
-      ]) {
-        final v = n.str(k);
-        if (v.isNotEmpty) b.writeln('$label: $v');
-      }
-      if (n.str('about').isNotEmpty) b.writeln(n.str('about'));
-      for (final e in n.entries) {
-        b.writeln('${DateFormat('dd.MM.yyyy').format(e.date)} — ${e.text}');
-      }
-    case NodeType.folder:
-      break;
-  }
-  if (n.tags.isNotEmpty) b.writeln(n.tags.map((t) => '#$t').join(' '));
-  return b.toString().trimRight();
 }
 
 class _Panel extends StatelessWidget {
@@ -555,10 +653,72 @@ class _TitleHub extends StatelessWidget {
     );
   }
 
+  Future<void> _newTier(BuildContext context) async {
+    final vault = context.vault;
+    final chars = vault.charactersOf(title.id);
+    final tier = await vault.createNode(
+      NodeType.note,
+      title.parentId,
+      title: 'Тир-лист по силе — ${title.displayTitle}',
+      template: 'tier',
+    );
+    tier.data['category'] = 'Персонажи';
+    tier.data['sourceId'] = title.id;
+    setTiers(tier, defaultTiers(), [
+      for (final c in chars) RankEntry(text: c.displayTitle, targetId: c.id),
+    ]);
+    await vault.save(tier);
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => EditorScreen(nodeId: tier.id)),
+    );
+  }
+
+  Future<void> _newGroup(BuildContext context) async {
+    final vault = context.vault;
+    final n = await vault.createNode(
+      NodeType.note,
+      title.parentId,
+      template: 'group',
+    );
+    n.data['sourceId'] = title.id;
+    await vault.save(n);
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditorScreen(nodeId: n.id, isNew: true),
+      ),
+    );
+  }
+
+  Widget _strip(BuildContext context, List<Node> nodes) {
+    final vault = context.vault;
+    return SizedBox(
+      height: 104,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final c in nodes)
+            SizedBox(
+              width: 84,
+              child: ItemTile(
+                node: c,
+                vault: vault,
+                onTap: () => openNode(context, c),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
     final chars = vault.charactersOf(title.id);
+    final groups = vault.groupsOf(title.id);
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
@@ -573,24 +733,14 @@ class _TitleHub extends StatelessWidget {
             'Персонажи (${chars.length})',
             style: const TextStyle(color: NColors.textDim, fontSize: 12),
           ),
-          if (chars.isNotEmpty)
-            SizedBox(
-              height: 104,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final c in chars)
-                    SizedBox(
-                      width: 84,
-                      child: ItemTile(
-                        node: c,
-                        vault: vault,
-                        onTap: () => openNode(context, c),
-                      ),
-                    ),
-                ],
-              ),
+          if (chars.isNotEmpty) _strip(context, chars),
+          if (groups.isNotEmpty) ...[
+            Text(
+              'Организации и кланы (${groups.length})',
+              style: const TextStyle(color: NColors.textDim, fontSize: 12),
             ),
+            _strip(context, groups),
+          ],
           Wrap(
             spacing: 4,
             children: [
@@ -606,6 +756,25 @@ class _TitleHub extends StatelessWidget {
                 label: const Text('Топ персонажей'),
                 onPressed: () => _newTop(context),
               ),
+              TextButton.icon(
+                key: const Key('hubTier'),
+                icon: const Icon(Icons.leaderboard),
+                label: const Text('Тир-лист'),
+                onPressed: () => _newTier(context),
+              ),
+              TextButton.icon(
+                key: const Key('hubGroup'),
+                icon: const Icon(Icons.groups),
+                label: const Text('Организация'),
+                onPressed: () => _newGroup(context),
+              ),
+              if (chars.isNotEmpty || groups.isNotEmpty)
+                TextButton.icon(
+                  key: const Key('hubGraph'),
+                  icon: const Icon(Icons.hub),
+                  label: const Text('Граф'),
+                  onPressed: () => openGraph(context, title),
+                ),
             ],
           ),
         ],
@@ -629,7 +798,7 @@ class _Backlinks extends StatelessWidget {
         .where(
           (n) =>
               !(isTitle &&
-                  n.data['template'] == 'character' &&
+                  const {'character', 'group'}.contains(n.data['template']) &&
                   n.data['sourceId'] == node.id),
         )
         .toList();
@@ -661,6 +830,87 @@ class _Backlinks extends StatelessWidget {
                 onTap: () => openNode(context, n),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Скрыть лишнее": the whole note as one selectable text.
+class _PlainView extends StatelessWidget {
+  final Node node;
+  const _PlainView({required this.node});
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    final text = exportText(node, vault: vault);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Всё одним текстом — можно выделить и скопировать целиком',
+                style: TextStyle(fontSize: 12, color: NColors.textDim),
+              ),
+            ),
+            FilledButton.tonalIcon(
+              key: const Key('copyAll'),
+              icon: const Icon(Icons.copy_all),
+              label: const Text('Копировать всё'),
+              onPressed: () async {
+                final secret =
+                    node.type == NodeType.account ||
+                    node.template?.id == 'card';
+                await context.services.copy(
+                  text,
+                  clearAfter: secret ? clipboardClear : null,
+                );
+                if (context.mounted) showSnack(context, 'Скопировано');
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SelectableText(
+          text.isEmpty ? 'Пусто' : text,
+          key: const Key('plainText'),
+          style: const TextStyle(fontSize: 16, height: 1.4),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReminderChip extends StatelessWidget {
+  final Node node;
+  final VoidCallback? onEdit;
+  const _ReminderChip({required this.node, required this.onEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = node.reminder!;
+    final next = r.nextAfter(DateTime.now());
+    final when = next == null
+        ? 'прошло: ${DateFormat('d MMM, HH:mm', 'ru').format(r.at)}'
+        : DateFormat('d MMMM, HH:mm', 'ru').format(next);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ActionChip(
+          key: const Key('reminderChip'),
+          avatar: Icon(
+            Icons.alarm,
+            size: 18,
+            color: next == null ? NColors.textDim : const Color(0xFF80CBC4),
+          ),
+          label: Text(
+            '$when${r.repeat == Repeat.none ? '' : ' · ${repeatLabels[r.repeat]!.toLowerCase()}'}',
+          ),
+          onPressed: onEdit,
         ),
       ),
     );
