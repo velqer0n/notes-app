@@ -39,8 +39,13 @@ class _NoteBodyState extends State<NoteBody> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: BoxConstraints(minHeight: widget.hint == 'Содержимое' ? 220 : 0),
-      decoration: BoxDecoration(color: NColors.panel, borderRadius: BorderRadius.circular(4)),
+      constraints: BoxConstraints(
+        minHeight: widget.hint == 'Содержимое' ? 220 : 0,
+      ),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+      ),
       child: widget.viewMode
           ? Padding(
               padding: const EdgeInsets.all(12),
@@ -84,17 +89,25 @@ class LinkifiedText extends StatelessWidget {
     final spans = <InlineSpan>[];
     var last = 0;
     for (final m in _urlRe.allMatches(text)) {
-      if (m.start > last) spans.add(TextSpan(text: text.substring(last, m.start)));
+      if (m.start > last) {
+        spans.add(TextSpan(text: text.substring(last, m.start)));
+      }
       final raw = m.group(0)!;
       final isPhone = !raw.contains('.') && !raw.contains('/');
       final url = isPhone
           ? 'tel:${raw.replaceAll(RegExp(r'[\s-]'), '')}'
           : (raw.startsWith('http') ? raw : 'https://$raw');
-      spans.add(TextSpan(
-        text: raw,
-        style: const TextStyle(color: Color(0xFF64B5F6), decoration: TextDecoration.underline),
-        recognizer: TapGestureRecognizer()..onTap = () => context.services.openUrl(url),
-      ));
+      spans.add(
+        TextSpan(
+          text: raw,
+          style: const TextStyle(
+            color: Color(0xFF64B5F6),
+            decoration: TextDecoration.underline,
+          ),
+          recognizer: TapGestureRecognizer()
+            ..onTap = () => context.services.openUrl(url),
+        ),
+      );
       last = m.end;
     }
     if (last < text.length) spans.add(TextSpan(text: text.substring(last)));

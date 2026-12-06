@@ -89,10 +89,9 @@ class RealPlatformServices extends PlatformServices {
   @override
   Future<bool> authenticate(String reason) async {
     try {
-      return await whileBusy(() => _auth.authenticate(
-            localizedReason: reason,
-            biometricOnly: true,
-          ));
+      return await whileBusy(
+        () => _auth.authenticate(localizedReason: reason, biometricOnly: true),
+      );
     } catch (_) {
       return false;
     }
@@ -116,17 +115,19 @@ class RealPlatformServices extends PlatformServices {
   Future<void> clearBiometricKey() => _secure.delete(key: _bioKey);
 
   @override
-  Future<File?> pickImage({required bool camera, bool compress = true}) =>
-      whileBusy(() async {
-        // Phone photos are 3–10 MB; 2048 px at 85% is ~300–600 KB and still sharp.
-        final x = await _picker.pickImage(
-          source: camera ? ImageSource.camera : ImageSource.gallery,
-          maxWidth: compress ? 2048 : null,
-          maxHeight: compress ? 2048 : null,
-          imageQuality: compress ? 85 : null,
-        );
-        return x == null ? null : File(x.path);
-      });
+  Future<File?> pickImage({
+    required bool camera,
+    bool compress = true,
+  }) => whileBusy(() async {
+    // Phone photos are 3–10 MB; 2048 px at 85% is ~300–600 KB and still sharp.
+    final x = await _picker.pickImage(
+      source: camera ? ImageSource.camera : ImageSource.gallery,
+      maxWidth: compress ? 2048 : null,
+      maxHeight: compress ? 2048 : null,
+      imageQuality: compress ? 85 : null,
+    );
+    return x == null ? null : File(x.path);
+  });
 
   @override
   Future<void> discardPicked(File f) async {
@@ -139,21 +140,24 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<List<File>> pickFiles() => whileBusy(() async {
-        final r = await FilePicker.pickFiles();
-        return r.where((f) => f.path != null).map((f) => File(f.path!)).toList();
-      });
+    final r = await FilePicker.pickFiles();
+    return r.where((f) => f.path != null).map((f) => File(f.path!)).toList();
+  });
 
   @override
   Future<File?> pickBackup() => whileBusy(() async {
-        final r = await FilePicker.pickFiles();
-        final path = r.isEmpty ? null : r.first.path;
-        return path == null ? null : File(path);
-      });
+    final r = await FilePicker.pickFiles();
+    final path = r.isEmpty ? null : r.first.path;
+    return path == null ? null : File(path);
+  });
 
   @override
   Future<bool> startRecording(String path) async {
     if (!await whileBusy(_recorder.hasPermission)) return false;
-    await _recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
+    await _recorder.start(
+      const RecordConfig(encoder: AudioEncoder.aacLc),
+      path: path,
+    );
     return true;
   }
 
@@ -172,8 +176,10 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<void> shareFile(File f, {String? text}) => whileBusy(
-        () => SharePlus.instance.share(ShareParams(files: [XFile(f.path)], text: text)),
-      );
+    () => SharePlus.instance.share(
+      ShareParams(files: [XFile(f.path)], text: text),
+    ),
+  );
 
   @override
   Future<void> shareText(String text) =>
@@ -181,18 +187,21 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<bool> openUrl(String url) => whileBusy(() async {
-        try {
-          return await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-        } catch (_) {
-          return false;
-        }
-      });
+    try {
+      return await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      return false;
+    }
+  });
 
   @override
   Future<String?> openFile(File f) => whileBusy(() async {
-        final r = await OpenFilex.open(f.path);
-        return r.type == ResultType.done ? null : r.message;
-      });
+    final r = await OpenFilex.open(f.path);
+    return r.type == ResultType.done ? null : r.message;
+  });
 
   @override
   Future<void> copy(String text, {Duration? clearAfter}) async {
@@ -200,7 +209,9 @@ class RealPlatformServices extends PlatformServices {
     if (clearAfter != null) {
       Future.delayed(clearAfter, () async {
         final cur = await Clipboard.getData(Clipboard.kTextPlain);
-        if (cur?.text == text) await Clipboard.setData(const ClipboardData(text: ''));
+        if (cur?.text == text) {
+          await Clipboard.setData(const ClipboardData(text: ''));
+        }
       });
     }
   }

@@ -38,29 +38,29 @@ class Attachment {
       kind == AttachmentKind.file;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'kind': kind.name,
-        'name': name,
-        'size': size,
-        if (url != null) 'url': url,
-        if (targetId != null) 'targetId': targetId,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'kind': kind.name,
+    'name': name,
+    'size': size,
+    if (url != null) 'url': url,
+    if (targetId != null) 'targetId': targetId,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
 
   factory Attachment.fromJson(Map<String, dynamic> j) => Attachment(
-        id: j['id'] as String,
-        kind: AttachmentKind.values.firstWhere(
-          (k) => k.name == j['kind'],
-          orElse: () => AttachmentKind.file,
-        ),
-        name: (j['name'] as String?) ?? '',
-        size: (j['size'] as int?) ?? 0,
-        url: j['url'] as String?,
-        targetId: j['targetId'] as String?,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(
-          (j['createdAt'] as int?) ?? 0,
-        ),
-      );
+    id: j['id'] as String,
+    kind: AttachmentKind.values.firstWhere(
+      (k) => k.name == j['kind'],
+      orElse: () => AttachmentKind.file,
+    ),
+    name: (j['name'] as String?) ?? '',
+    size: (j['size'] as int?) ?? 0,
+    url: j['url'] as String?,
+    targetId: j['targetId'] as String?,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (j['createdAt'] as int?) ?? 0,
+    ),
+  );
 }
 
 /// One item of the tree: a folder or any kind of note.
@@ -91,11 +91,11 @@ class Node {
     List<String>? tags,
     Map<String, dynamic>? data,
     List<Attachment>? attachments,
-  })  : createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? createdAt ?? DateTime.now(),
-        tags = tags ?? [],
-        data = data ?? {},
-        attachments = attachments ?? [];
+  }) : createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? createdAt ?? DateTime.now(),
+       tags = tags ?? [],
+       data = data ?? {},
+       attachments = attachments ?? [];
 
   bool get isFolder => type == NodeType.folder;
   bool get isTrashed => deletedAt != null;
@@ -103,14 +103,17 @@ class Node {
   // ---- folder ----
   int? get color => data['color'] as int?;
   String? get emblem => data['emblem'] as String?;
-  Map<String, dynamic>? get lock => (data['lock'] as Map?)?.cast<String, dynamic>();
+  Map<String, dynamic>? get lock =>
+      (data['lock'] as Map?)?.cast<String, dynamic>();
   bool get isLocked => lock != null;
-  SortSpec get sort => SortSpec.fromJson((data['sort'] as Map?)?.cast<String, dynamic>());
+  SortSpec get sort =>
+      SortSpec.fromJson((data['sort'] as Map?)?.cast<String, dynamic>());
   set sort(SortSpec s) => data['sort'] = s.toJson();
 
   // ---- note ----
   String get text => (data['text'] as String?) ?? '';
   set text(String v) => data['text'] = v;
+
   /// 0 = no rating, otherwise 1..10.
   int get rating => ((data['rating'] as num?) ?? 0).toInt().clamp(0, 10);
 
@@ -118,21 +121,56 @@ class Node {
   List<ChecklistItem> get items => ((data['items'] as List?) ?? [])
       .map((e) => ChecklistItem.fromJson((e as Map).cast<String, dynamic>()))
       .toList();
-  set items(List<ChecklistItem> v) => data['items'] = v.map((e) => e.toJson()).toList();
+  set items(List<ChecklistItem> v) =>
+      data['items'] = v.map((e) => e.toJson()).toList();
 
   // ---- person ----
   List<TimelineEntry> get entries => ((data['entries'] as List?) ?? [])
       .map((e) => TimelineEntry.fromJson((e as Map).cast<String, dynamic>()))
       .toList();
-  set entries(List<TimelineEntry> v) => data['entries'] = v.map((e) => e.toJson()).toList();
+  set entries(List<TimelineEntry> v) =>
+      data['entries'] = v.map((e) => e.toJson()).toList();
 
   // ---- account ----
   List<ExtraField> get extraFields => ((data['extra'] as List?) ?? [])
       .map((e) => ExtraField.fromJson((e as Map).cast<String, dynamic>()))
       .toList();
-  set extraFields(List<ExtraField> v) => data['extra'] = v.map((e) => e.toJson()).toList();
+  set extraFields(List<ExtraField> v) =>
+      data['extra'] = v.map((e) => e.toJson()).toList();
 
   String str(String key) => (data[key] as String?) ?? '';
+
+  // ---- sections (any note: "Характер", "История", "Способности"…) ----
+  List<Section> get sections => ((data['sections'] as List?) ?? [])
+      .whereType<Map>()
+      .map((e) => Section.fromJson(e.cast<String, dynamic>()))
+      .toList();
+  set sections(List<Section> v) {
+    if (v.isEmpty) {
+      data.remove('sections');
+    } else {
+      data['sections'] = v.map((e) => e.toJson()).toList();
+    }
+  }
+
+  /// Ids of other notes this one points to (links, "Откуда", places in a top).
+  Set<String> get referencedIds {
+    final out = <String>{};
+    for (final a in attachments) {
+      if (a.targetId != null) out.add(a.targetId!);
+    }
+    final src = data['sourceId'];
+    if (src is String) out.add(src);
+    final ranking = data['ranking'];
+    if (ranking is List) {
+      for (final e in ranking) {
+        if (e is Map && e['targetId'] is String) {
+          out.add(e['targetId'] as String);
+        }
+      }
+    }
+    return out;
+  }
 
   /// Title shown on the grid; mirrors E-notty's "без заголовка".
   String get displayTitle {
@@ -162,7 +200,14 @@ class Node {
           b.writeln(i.text);
         }
       case NodeType.account:
-        for (final k in const ['site', 'url', 'login', 'email', 'phone', 'notes']) {
+        for (final k in const [
+          'site',
+          'url',
+          'login',
+          'email',
+          'phone',
+          'notes',
+        ]) {
           b.writeln(str(k));
         }
         for (final f in extraFields) {
@@ -177,6 +222,11 @@ class Node {
           b.writeln(e.text);
         }
     }
+    for (final s in sections) {
+      b
+        ..writeln(s.title)
+        ..writeln(s.text);
+    }
     for (final a in attachments) {
       b.writeln(a.name);
       if (a.url != null) b.writeln(a.url);
@@ -185,39 +235,39 @@ class Node {
   }
 
   Map<String, dynamic> toJson() => {
-        'v': 1,
-        'id': id,
-        'type': type.name,
-        'parentId': parentId,
-        'title': title,
-        'createdAt': createdAt.millisecondsSinceEpoch,
-        'updatedAt': updatedAt.millisecondsSinceEpoch,
-        'starred': starred,
-        'pinned': pinned,
-        'deletedAt': deletedAt?.millisecondsSinceEpoch,
-        'tags': tags,
-        'data': data,
-        'attachments': attachments.map((a) => a.toJson()).toList(),
-      };
+    'v': 1,
+    'id': id,
+    'type': type.name,
+    'parentId': parentId,
+    'title': title,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+    'updatedAt': updatedAt.millisecondsSinceEpoch,
+    'starred': starred,
+    'pinned': pinned,
+    'deletedAt': deletedAt?.millisecondsSinceEpoch,
+    'tags': tags,
+    'data': data,
+    'attachments': attachments.map((a) => a.toJson()).toList(),
+  };
 
   factory Node.fromJson(Map<String, dynamic> j) => Node(
-        id: j['id'] as String,
-        type: _typeFromName(j['type'] as String),
-        parentId: j['parentId'] as String?,
-        title: (j['title'] as String?) ?? '',
-        createdAt: DateTime.fromMillisecondsSinceEpoch(j['createdAt'] as int),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(j['updatedAt'] as int),
-        starred: (j['starred'] as bool?) ?? false,
-        pinned: (j['pinned'] as bool?) ?? false,
-        deletedAt: j['deletedAt'] == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(j['deletedAt'] as int),
-        tags: ((j['tags'] as List?) ?? []).cast<String>().toList(),
-        data: ((j['data'] as Map?) ?? {}).cast<String, dynamic>(),
-        attachments: ((j['attachments'] as List?) ?? [])
-            .map((e) => Attachment.fromJson((e as Map).cast<String, dynamic>()))
-            .toList(),
-      );
+    id: j['id'] as String,
+    type: _typeFromName(j['type'] as String),
+    parentId: j['parentId'] as String?,
+    title: (j['title'] as String?) ?? '',
+    createdAt: DateTime.fromMillisecondsSinceEpoch(j['createdAt'] as int),
+    updatedAt: DateTime.fromMillisecondsSinceEpoch(j['updatedAt'] as int),
+    starred: (j['starred'] as bool?) ?? false,
+    pinned: (j['pinned'] as bool?) ?? false,
+    deletedAt: j['deletedAt'] == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(j['deletedAt'] as int),
+    tags: ((j['tags'] as List?) ?? []).cast<String>().toList(),
+    data: ((j['data'] as Map?) ?? {}).cast<String, dynamic>(),
+    attachments: ((j['attachments'] as List?) ?? [])
+        .map((e) => Attachment.fromJson((e as Map).cast<String, dynamic>()))
+        .toList(),
+  );
 
   /// Deep copy (used by "copy" and to snapshot state).
   Node clone({String? id, String? parentId}) {
@@ -238,27 +288,32 @@ class ChecklistItem {
   final String id;
   String text;
   bool done;
-  ChecklistItem({String? id, this.text = '', this.done = false}) : id = id ?? newId();
+  ChecklistItem({String? id, this.text = '', this.done = false})
+    : id = id ?? newId();
   Map<String, dynamic> toJson() => {'id': id, 'text': text, 'done': done};
   factory ChecklistItem.fromJson(Map<String, dynamic> j) => ChecklistItem(
-        id: j['id'] as String?,
-        text: (j['text'] as String?) ?? '',
-        done: (j['done'] as bool?) ?? false,
-      );
+    id: j['id'] as String?,
+    text: (j['text'] as String?) ?? '',
+    done: (j['done'] as bool?) ?? false,
+  );
 }
 
 class TimelineEntry {
   final String id;
   DateTime date;
   String text;
-  TimelineEntry({String? id, required this.date, this.text = ''}) : id = id ?? newId();
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'date': date.millisecondsSinceEpoch, 'text': text};
+  TimelineEntry({String? id, required this.date, this.text = ''})
+    : id = id ?? newId();
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'date': date.millisecondsSinceEpoch,
+    'text': text,
+  };
   factory TimelineEntry.fromJson(Map<String, dynamic> j) => TimelineEntry(
-        id: j['id'] as String?,
-        date: DateTime.fromMillisecondsSinceEpoch((j['date'] as int?) ?? 0),
-        text: (j['text'] as String?) ?? '',
-      );
+    id: j['id'] as String?,
+    date: DateTime.fromMillisecondsSinceEpoch((j['date'] as int?) ?? 0),
+    text: (j['text'] as String?) ?? '',
+  );
 }
 
 class ExtraField {
@@ -266,12 +321,16 @@ class ExtraField {
   String value;
   bool secret;
   ExtraField({this.label = '', this.value = '', this.secret = false});
-  Map<String, dynamic> toJson() => {'label': label, 'value': value, 'secret': secret};
+  Map<String, dynamic> toJson() => {
+    'label': label,
+    'value': value,
+    'secret': secret,
+  };
   factory ExtraField.fromJson(Map<String, dynamic> j) => ExtraField(
-        label: (j['label'] as String?) ?? '',
-        value: (j['value'] as String?) ?? '',
-        secret: (j['secret'] as bool?) ?? false,
-      );
+    label: (j['label'] as String?) ?? '',
+    value: (j['value'] as String?) ?? '',
+    secret: (j['secret'] as bool?) ?? false,
+  );
 }
 
 enum SortMode { name, created, updated, type, rating }
@@ -286,7 +345,10 @@ class SortSpec {
   factory SortSpec.fromJson(Map<String, dynamic>? j) {
     if (j == null) return defaultSpec;
     return SortSpec(
-      SortMode.values.firstWhere((m) => m.name == j['mode'], orElse: () => SortMode.name),
+      SortMode.values.firstWhere(
+        (m) => m.name == j['mode'],
+        orElse: () => SortMode.name,
+      ),
       descending: (j['desc'] as bool?) ?? false,
     );
   }
@@ -296,4 +358,29 @@ class SortSpec {
       other is SortSpec && other.mode == mode && other.descending == descending;
   @override
   int get hashCode => Object.hash(mode, descending);
+}
+
+/// A titled block inside a note, with its own text and photos.
+class Section {
+  final String id;
+  String title;
+  String text;
+  List<String> images;
+  Section({String? id, this.title = '', this.text = '', List<String>? images})
+    : id = id ?? newId(),
+      images = images ?? [];
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'text': text,
+    if (images.isNotEmpty) 'images': images,
+  };
+
+  factory Section.fromJson(Map<String, dynamic> j) => Section(
+    id: j['id'] as String?,
+    title: (j['title'] as String?) ?? '',
+    text: (j['text'] as String?) ?? '',
+    images: ((j['images'] as List?) ?? []).whereType<String>().toList(),
+  );
 }

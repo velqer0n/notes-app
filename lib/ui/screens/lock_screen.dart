@@ -87,14 +87,22 @@ class _LockScreenState extends State<LockScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: FolderGlyph(size: 84, color: NColors.yellow)),
+                  const Center(
+                    child: FolderGlyph(size: 84, color: NColors.yellow),
+                  ),
                   const SizedBox(height: 12),
-                  const Text('Notty',
-                      textAlign: TextAlign.center, style: TextStyle(fontSize: 28)),
+                  const Text(
+                    'Notty',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 28),
+                  ),
                   const SizedBox(height: 24),
                   if (_setup) ...[
-                    const Text('Придумайте мастер-пароль',
-                        style: TextStyle(fontSize: 18), textAlign: TextAlign.center),
+                    const Text(
+                      'Придумайте мастер-пароль',
+                      style: TextStyle(fontSize: 18),
+                      textAlign: TextAlign.center,
+                    ),
                     const SizedBox(height: 8),
                     const Text(
                       'Им шифруются все заметки, учётки и файлы. Восстановить его нельзя — '
@@ -113,7 +121,9 @@ class _LockScreenState extends State<LockScreen> {
                     decoration: InputDecoration(
                       hintText: _setup ? 'Мастер-пароль' : 'Пароль',
                       suffixIcon: IconButton(
-                        icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
+                        icon: Icon(
+                          _hidden ? Icons.visibility : Icons.visibility_off,
+                        ),
                         onPressed: () => setState(() => _hidden = !_hidden),
                       ),
                     ),
@@ -126,16 +136,20 @@ class _LockScreenState extends State<LockScreen> {
                       controller: _pw2,
                       obscureText: _hidden,
                       enabled: !_busy,
-                      decoration: const InputDecoration(hintText: 'Повторите пароль'),
+                      decoration: const InputDecoration(
+                        hintText: 'Повторите пароль',
+                      ),
                       onSubmitted: (_) => _submit(),
                     ),
                   ],
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(_error!,
-                          key: const Key('lockError'),
-                          style: const TextStyle(color: NColors.danger)),
+                      child: Text(
+                        _error!,
+                        key: const Key('lockError'),
+                        style: const TextStyle(color: NColors.danger),
+                      ),
                     ),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -145,7 +159,10 @@ class _LockScreenState extends State<LockScreen> {
                       onPressed: _busy ? null : _submit,
                       child: _busy
                           ? const SizedBox(
-                              width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : Text(_setup ? 'СОЗДАТЬ' : 'ВОЙТИ'),
                     ),
                   ),
@@ -153,7 +170,10 @@ class _LockScreenState extends State<LockScreen> {
                     const SizedBox(height: 16),
                     IconButton(
                       iconSize: 56,
-                      icon: const Icon(Icons.fingerprint, color: NColors.yellow),
+                      icon: const Icon(
+                        Icons.fingerprint,
+                        color: NColors.yellow,
+                      ),
                       onPressed: _busy ? null : _biometric,
                     ),
                   ],

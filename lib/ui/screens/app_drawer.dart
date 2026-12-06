@@ -35,25 +35,61 @@ class AppDrawer extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Notty', style: TextStyle(fontSize: 22)),
-                      Text('Личные заметки и учётки',
-                          style: TextStyle(color: NColors.textDim)),
+                      Text(
+                        'Личные заметки и учётки',
+                        style: TextStyle(color: NColors.textDim),
+                      ),
                     ],
                   ),
                 ],
               ),
             ),
-            _item(Icons.description, const Color(0xFFF5F5F5), 'Все заметки',
-                () => go(const ListScreen(kind: ListKind.allNotes))),
-            _item(Icons.folder, NColors.yellow, 'Папки', () => Navigator.pop(context)),
-            _item(Icons.star, NColors.yellow, 'Избранное',
-                () => go(const ListScreen(kind: ListKind.favorites))),
-            _item(Icons.vpn_key, const Color(0xFFB8860B), 'Учётки',
-                () => go(const ListScreen(kind: ListKind.type, type: NodeType.account))),
-            _item(Icons.person, const Color(0xFF7986CB), 'Люди',
-                () => go(const ListScreen(kind: ListKind.type, type: NodeType.person))),
-            _item(Icons.delete, const Color(0xFF7986CB), 'Корзина', () => go(const TrashScreen())),
-            _item(Icons.settings, const Color(0xFFCE93D8), 'Настройки',
-                () => go(const SettingsScreen())),
+            _item(
+              Icons.description,
+              const Color(0xFFF5F5F5),
+              'Все заметки',
+              () => go(const ListScreen(kind: ListKind.allNotes)),
+            ),
+            _item(
+              Icons.folder,
+              NColors.yellow,
+              'Папки',
+              () => Navigator.pop(context),
+            ),
+            _item(
+              Icons.star,
+              NColors.yellow,
+              'Избранное',
+              () => go(const ListScreen(kind: ListKind.favorites)),
+            ),
+            _item(
+              Icons.vpn_key,
+              const Color(0xFFB8860B),
+              'Учётки',
+              () => go(
+                const ListScreen(kind: ListKind.type, type: NodeType.account),
+              ),
+            ),
+            _item(
+              Icons.person,
+              const Color(0xFF7986CB),
+              'Люди',
+              () => go(
+                const ListScreen(kind: ListKind.type, type: NodeType.person),
+              ),
+            ),
+            _item(
+              Icons.delete,
+              const Color(0xFF7986CB),
+              'Корзина',
+              () => go(const TrashScreen()),
+            ),
+            _item(
+              Icons.settings,
+              const Color(0xFFCE93D8),
+              'Настройки',
+              () => go(const SettingsScreen()),
+            ),
             const Divider(),
             _item(Icons.lock, NColors.danger, 'Заблокировать', () {
               Navigator.pop(context);
@@ -65,7 +101,8 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
-  Widget _item(IconData icon, Color color, String label, VoidCallback onTap) => ListTile(
+  Widget _item(IconData icon, Color color, String label, VoidCallback onTap) =>
+      ListTile(
         leading: Icon(icon, color: color),
         title: Text(label),
         onTap: onTap,

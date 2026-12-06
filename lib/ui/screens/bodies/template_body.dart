@@ -39,11 +39,16 @@ class _TemplateBodyState extends State<TemplateBody> {
     super.dispose();
   }
 
-  TextEditingController _ctl(String key) =>
-      _c.putIfAbsent(key, () => TextEditingController(text: node.data[key]?.toString() ?? ''));
+  TextEditingController _ctl(String key) => _c.putIfAbsent(
+    key,
+    () => TextEditingController(text: node.data[key]?.toString() ?? ''),
+  );
 
   void _set(String key, Object? value) {
-    if (value == null || value == '' || (value is List && value.isEmpty) || value == 0) {
+    if (value == null ||
+        value == '' ||
+        (value is List && value.isEmpty) ||
+        value == 0) {
       node.data.remove(key);
     } else {
       node.data[key] = value;
@@ -56,10 +61,7 @@ class _TemplateBodyState extends State<TemplateBody> {
     final fields = widget.template.fields;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final f in fields) _field(f),
-        const SizedBox(height: 4),
-      ],
+      children: [for (final f in fields) _field(f), const SizedBox(height: 4)],
     );
   }
 
@@ -75,28 +77,38 @@ class _TemplateBodyState extends State<TemplateBody> {
       FieldKind.choice => _choice(f),
       FieldKind.tags => _tags(f),
       FieldKind.rating => RatingStars(
-          value: node.rating,
-          readOnly: widget.viewMode,
-          onChanged: (v) {
-            _set('rating', v);
-            setState(() {});
-          },
-        ),
+        value: node.rating,
+        readOnly: widget.viewMode,
+        onChanged: (v) {
+          _set('rating', v);
+          setState(() {});
+        },
+      ),
       FieldKind.checklist => _checklist(f),
       FieldKind.steps => _steps(f),
       FieldKind.ranking => _ranking(f),
+      FieldKind.link => _link(f),
     };
-    final inline = f.kind == FieldKind.text || f.kind == FieldKind.number || f.kind == FieldKind.longText;
+    final inline =
+        f.kind == FieldKind.text ||
+        f.kind == FieldKind.number ||
+        f.kind == FieldKind.longText;
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: EdgeInsets.fromLTRB(10, inline ? 0 : 6, 6, inline ? 0 : 6),
-      decoration: BoxDecoration(color: NColors.panel, borderRadius: BorderRadius.circular(4)),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+      ),
       child: inline
           ? child
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(f.label, style: const TextStyle(color: NColors.textDim, fontSize: 12)),
+                Text(
+                  f.label,
+                  style: const TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
                 const SizedBox(height: 4),
                 child,
               ],
@@ -124,7 +136,10 @@ class _TemplateBodyState extends State<TemplateBody> {
 
   Widget _choice(TemplateField f) {
     final cur = node.data[f.key] as String?;
-    final options = [...f.options, if (cur != null && !f.options.contains(cur)) cur];
+    final options = [
+      ...f.options,
+      if (cur != null && !f.options.contains(cur)) cur,
+    ];
     return Wrap(
       spacing: 6,
       runSpacing: 4,
@@ -212,7 +227,8 @@ class _TemplateBodyState extends State<TemplateBody> {
                   FilterChip(
                     label: Text(o),
                     selected: selected.contains(o),
-                    onSelected: (s) => set(() => s ? selected.add(o) : selected.remove(o)),
+                    onSelected: (s) =>
+                        set(() => s ? selected.add(o) : selected.remove(o)),
                   ),
                 ActionChip(
                   avatar: const Icon(Icons.add, size: 16),
@@ -232,7 +248,10 @@ class _TemplateBodyState extends State<TemplateBody> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('ОТМЕНА')),
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('ОТМЕНА'),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(c, [
                 for (final o in all)
@@ -327,7 +346,9 @@ class _TemplateBodyState extends State<TemplateBody> {
   }
 
   Widget _steps(TemplateField f) {
-    final steps = ((node.data[f.key] as List?) ?? []).whereType<String>().toList();
+    final steps = ((node.data[f.key] as List?) ?? [])
+        .whereType<String>()
+        .toList();
     void commit() {
       _set(f.key, steps);
       setState(() {});
@@ -345,7 +366,10 @@ class _TemplateBodyState extends State<TemplateBody> {
                 child: CircleAvatar(
                   radius: 11,
                   backgroundColor: NColors.yellow,
-                  child: Text('${i + 1}', style: const TextStyle(fontSize: 12, color: Colors.black)),
+                  child: Text(
+                    '${i + 1}',
+                    style: const TextStyle(fontSize: 12, color: Colors.black),
+                  ),
                 ),
               ),
               Expanded(
@@ -390,7 +414,60 @@ class _TemplateBodyState extends State<TemplateBody> {
     );
   }
 
-  static const _medals = [Color(0xFFFFD54F), Color(0xFFCFD8DC), Color(0xFFD7A26C)];
+  Widget _link(TemplateField f) {
+    final vault = context.vault;
+    final target = vault.get(node.data[f.key] as String?);
+    final ok = target != null && !vault.isHidden(target);
+    return Wrap(
+      spacing: 6,
+      children: [
+        if (ok)
+          InputChip(
+            key: Key('link_${f.key}'),
+            avatar: const Icon(
+              Icons.auto_stories,
+              size: 18,
+              color: Color(0xFF90CAF9),
+            ),
+            label: Text(target.displayTitle),
+            onPressed: () => openNode(context, target),
+            onDeleted: widget.viewMode
+                ? null
+                : () {
+                    _set(f.key, null);
+                    setState(() {});
+                  },
+          ),
+        if (!widget.viewMode)
+          ActionChip(
+            key: Key('pick_${f.key}'),
+            avatar: const Icon(Icons.link, size: 16),
+            label: Text(ok ? 'Сменить' : 'Выбрать тайтл'),
+            onPressed: () async {
+              final picked = await showDialog<Node>(
+                context: context,
+                builder: (_) => NotePickerDialog(
+                  vault: vault,
+                  exclude: node.id,
+                  hint: 'Новелла, аниме, игра…',
+                  filter: (n) => n.data['template'] == 'title',
+                ),
+              );
+              if (picked != null) {
+                _set(f.key, picked.id);
+                setState(() {});
+              }
+            },
+          ),
+      ],
+    );
+  }
+
+  static const _medals = [
+    Color(0xFFFFD54F),
+    Color(0xFFCFD8DC),
+    Color(0xFFD7A26C),
+  ];
 
   Widget _ranking(TemplateField f) {
     final entries = rankEntries(node, f.key);
@@ -401,13 +478,16 @@ class _TemplateBodyState extends State<TemplateBody> {
     }
 
     Widget place(int i) => CircleAvatar(
-          radius: 15,
-          backgroundColor: i < 3 ? _medals[i] : NColors.panelLight,
-          child: Text('${i + 1}',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: i < 3 ? Colors.black : NColors.text)),
-        );
+      radius: 15,
+      backgroundColor: i < 3 ? _medals[i] : NColors.panelLight,
+      child: Text(
+        '${i + 1}',
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: i < 3 ? Colors.black : NColors.text,
+        ),
+      ),
+    );
 
     Widget row(int i) {
       final e = entries[i];
@@ -434,20 +514,32 @@ class _TemplateBodyState extends State<TemplateBody> {
                       onTap: () => openNode(context, target),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(children: [
-                          Flexible(
-                            child: Text(target.displayTitle,
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                target.displayTitle,
                                 style: const TextStyle(
-                                    fontSize: 16,
-                                    color: Color(0xFF90CAF9),
-                                    decoration: TextDecoration.underline)),
-                          ),
-                          if (target.rating > 0) ...[
-                            const SizedBox(width: 6),
-                            const Icon(Icons.star, size: 16, color: NColors.yellow),
-                            Text('${target.rating}', style: const TextStyle(color: NColors.yellow)),
+                                  fontSize: 16,
+                                  color: Color(0xFF90CAF9),
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ),
+                            if (target.rating > 0) ...[
+                              const SizedBox(width: 6),
+                              const Icon(
+                                Icons.star,
+                                size: 16,
+                                color: NColors.yellow,
+                              ),
+                              Text(
+                                '${target.rating}',
+                                style: const TextStyle(color: NColors.yellow),
+                              ),
+                            ],
                           ],
-                        ]),
+                        ),
                       ),
                     )
                   else
@@ -471,7 +563,10 @@ class _TemplateBodyState extends State<TemplateBody> {
                       initialValue: e.comment,
                       readOnly: widget.viewMode,
                       maxLines: null,
-                      style: const TextStyle(fontSize: 13, color: NColors.textDim),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: NColors.textDim,
+                      ),
                       decoration: const InputDecoration(
                         isDense: true,
                         fillColor: Colors.transparent,
@@ -539,10 +634,13 @@ class _TemplateBodyState extends State<TemplateBody> {
                 onPressed: () async {
                   final picked = await showDialog<Node>(
                     context: context,
-                    builder: (_) => NotePickerDialog(vault: vault, exclude: node.id),
+                    builder: (_) =>
+                        NotePickerDialog(vault: vault, exclude: node.id),
                   );
                   if (picked == null) return;
-                  entries.add(RankEntry(text: picked.displayTitle, targetId: picked.id));
+                  entries.add(
+                    RankEntry(text: picked.displayTitle, targetId: picked.id),
+                  );
                   commit();
                 },
               ),
@@ -551,8 +649,10 @@ class _TemplateBodyState extends State<TemplateBody> {
         if (entries.length > 1 && !widget.viewMode)
           const Padding(
             padding: EdgeInsets.only(left: 8, bottom: 4),
-            child: Text('Перетаскивайте за ☰ справа, чтобы менять места',
-                style: TextStyle(fontSize: 11, color: NColors.textDim)),
+            child: Text(
+              'Перетаскивайте за ☰ справа, чтобы менять места',
+              style: TextStyle(fontSize: 11, color: NColors.textDim),
+            ),
           ),
       ],
     );
@@ -564,7 +664,12 @@ class RatingStars extends StatelessWidget {
   final int value;
   final bool readOnly;
   final ValueChanged<int> onChanged;
-  const RatingStars({super.key, required this.value, required this.readOnly, required this.onChanged});
+  const RatingStars({
+    super.key,
+    required this.value,
+    required this.readOnly,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -578,15 +683,21 @@ class RatingStars extends StatelessWidget {
               onTap: readOnly ? null : () => onChanged(value == i ? 0 : i),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Icon(i <= value ? Icons.star : Icons.star_border,
-                    color: NColors.yellow, size: 26),
+                child: Icon(
+                  i <= value ? Icons.star : Icons.star_border,
+                  color: NColors.yellow,
+                  size: 26,
+                ),
               ),
             ),
           ),
         SizedBox(
           width: 40,
-          child: Text(value == 0 ? '—' : '$value/10',
-              textAlign: TextAlign.right, style: const TextStyle(color: NColors.textDim)),
+          child: Text(
+            value == 0 ? '—' : '$value/10',
+            textAlign: TextAlign.right,
+            style: const TextStyle(color: NColors.textDim),
+          ),
         ),
       ],
     );

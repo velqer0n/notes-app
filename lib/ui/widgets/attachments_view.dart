@@ -17,7 +17,9 @@ import 'item_icon.dart';
 String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes Б';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} КБ';
-  if (bytes < 1024 * 1024 * 1024) return '${(bytes / 1024 / 1024).toStringAsFixed(1)} МБ';
+  if (bytes < 1024 * 1024 * 1024) {
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} МБ';
+  }
   return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} ГБ';
 }
 
@@ -49,7 +51,15 @@ Future<bool?> chooseImageSource(BuildContext context) {
 class EncryptedImage extends StatefulWidget {
   final String attachmentId;
   final BoxFit fit;
-  const EncryptedImage({super.key, required this.attachmentId, this.fit = BoxFit.cover});
+
+  /// Decode width for thumbnails; null = full size (viewer).
+  final int? cacheWidth;
+  const EncryptedImage({
+    super.key,
+    required this.attachmentId,
+    this.fit = BoxFit.cover,
+    this.cacheWidth = 400,
+  });
 
   @override
   State<EncryptedImage> createState() => _EncryptedImageState();
@@ -78,8 +88,15 @@ class _EncryptedImageState extends State<EncryptedImage> {
       future: _f,
       builder: (c, s) {
         if (s.hasError) return const Center(child: Icon(Icons.broken_image));
-        if (!s.hasData) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-        return Image.memory(s.data!, fit: widget.fit, gaplessPlayback: true);
+        if (!s.hasData) {
+          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+        }
+        return Image.memory(
+          s.data!,
+          fit: widget.fit,
+          gaplessPlayback: true,
+          cacheWidth: widget.cacheWidth,
+        );
       },
     );
   }
@@ -88,12 +105,19 @@ class _EncryptedImageState extends State<EncryptedImage> {
 class AttachmentsView extends StatelessWidget {
   final Node node;
   final bool readOnly;
-  const AttachmentsView({super.key, required this.node, required this.readOnly});
+  const AttachmentsView({
+    super.key,
+    required this.node,
+    required this.readOnly,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final photoId = node.data['photoId'];
-    final all = node.attachments.where((a) => a.id != photoId).toList();
+    final photoId = node.type == NodeType.person ? node.data['photoId'] : null;
+    final inSections = {for (final s in node.sections) ...s.images};
+    final all = node.attachments
+        .where((a) => a.id != photoId && !inSections.contains(a.id))
+        .toList();
     if (all.isEmpty) return const SizedBox.shrink();
     final images = all.where((a) => a.kind == AttachmentKind.image).toList();
     final others = all.where((a) => a.kind != AttachmentKind.image).toList();
@@ -115,10 +139,13 @@ class AttachmentsView extends StatelessWidget {
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ImageViewer(node: node, images: images, initial: i),
+                        builder: (_) =>
+                            ImageViewer(node: node, images: images, initial: i),
                       ),
                     ),
-                    onLongPress: readOnly ? null : () => _attachmentMenu(context, images[i]),
+                    onLongPress: readOnly
+                        ? null
+                        : () => _attachmentMenu(context, images[i]),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: EncryptedImage(attachmentId: images[i].id),
@@ -129,14 +156,14 @@ class AttachmentsView extends StatelessWidget {
           for (final a in others)
             switch (a.kind) {
               AttachmentKind.audio => AudioTile(
-                  key: ValueKey(a.id),
-                  attachment: a,
-                  onMenu: readOnly ? null : () => _attachmentMenu(context, a),
-                ),
+                key: ValueKey(a.id),
+                attachment: a,
+                onMenu: readOnly ? null : () => _attachmentMenu(context, a),
+              ),
               _ => _OtherTile(
-                  attachment: a,
-                  onMenu: readOnly ? null : () => _attachmentMenu(context, a),
-                ),
+                attachment: a,
+                onMenu: readOnly ? null : () => _attachmentMenu(context, a),
+              ),
             },
         ],
       ),
@@ -151,7 +178,19 @@ class AttachmentsView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            ListTile(
+              title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            if (a.kind == AttachmentKind.image && node.type != NodeType.person)
+              ListTile(
+                leading: const Icon(Icons.wallpaper),
+                title: Text(
+                  node.data['photoId'] == a.id
+                      ? 'Убрать с обложки'
+                      : 'Сделать обложкой',
+                ),
+                onTap: () => Navigator.pop(c, 'cover'),
+              ),
             if (a.hasBlob)
               ListTile(
                 leading: const Icon(Icons.share),
@@ -165,7 +204,10 @@ class AttachmentsView extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.delete, color: NColors.danger),
-              title: const Text('Удалить', style: TextStyle(color: NColors.danger)),
+              title: const Text(
+                'Удалить',
+                style: TextStyle(color: NColors.danger),
+              ),
               onTap: () => Navigator.pop(c, 'delete'),
             ),
           ],
@@ -174,6 +216,13 @@ class AttachmentsView extends StatelessWidget {
     );
     if (r == null || !context.mounted) return;
     switch (r) {
+      case 'cover':
+        if (node.data['photoId'] == a.id) {
+          node.data.remove('photoId');
+        } else {
+          node.data['photoId'] = a.id;
+        }
+        await vault.save(node);
       case 'share':
         await shareAttachment(context, a);
       case 'rename':
@@ -183,7 +232,13 @@ class AttachmentsView extends StatelessWidget {
           await vault.save(node);
         }
       case 'delete':
-        if (await confirm(context, 'Удалить вложение?', message: a.name, ok: 'УДАЛИТЬ', danger: true)) {
+        if (await confirm(
+          context,
+          'Удалить вложение?',
+          message: a.name,
+          ok: 'УДАЛИТЬ',
+          danger: true,
+        )) {
           await vault.removeAttachment(node, a.id);
         }
     }
@@ -215,12 +270,20 @@ class _OtherTile extends StatelessWidget {
     final a = attachment;
     final (icon, color, subtitle) = switch (a.kind) {
       AttachmentKind.link => (
-          a.url!.startsWith('geo:') ? Icons.place : Icons.link,
-          const Color(0xFF64B5F6),
-          a.url == a.name ? null : a.url,
-        ),
-      AttachmentKind.noteLink => (Icons.description, NColors.yellow, 'Ссылка на заметку'),
-      _ => (Icons.insert_drive_file, const Color(0xFF90A4AE), formatSize(a.size)),
+        a.url!.startsWith('geo:') ? Icons.place : Icons.link,
+        const Color(0xFF64B5F6),
+        a.url == a.name ? null : a.url,
+      ),
+      AttachmentKind.noteLink => (
+        Icons.description,
+        NColors.yellow,
+        'Ссылка на заметку',
+      ),
+      _ => (
+        Icons.insert_drive_file,
+        const Color(0xFF90A4AE),
+        formatSize(a.size),
+      ),
     };
     return Card(
       color: NColors.panel,
@@ -228,7 +291,9 @@ class _OtherTile extends StatelessWidget {
       child: ListTile(
         leading: Icon(icon, color: color),
         title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: subtitle == null ? null : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: onMenu == null
             ? null
             : IconButton(icon: const Icon(Icons.more_vert), onPressed: onMenu),
@@ -256,7 +321,9 @@ class _OtherTile extends StatelessWidget {
       default:
         final f = await decryptToTemp(context, a);
         final err = await services.openFile(f);
-        if (err != null && context.mounted) showSnack(context, 'Нет приложения для открытия: $err');
+        if (err != null && context.mounted) {
+          showSnack(context, 'Нет приложения для открытия: $err');
+        }
     }
   }
 }
@@ -293,9 +360,21 @@ class _AudioTileState extends State<AudioTile> {
         final f = await decryptToTemp(context, widget.attachment);
         final p = AudioPlayer();
         _subs
-          ..add(p.onPlayerStateChanged.listen((s) => mounted ? setState(() => _state = s) : null))
-          ..add(p.onPositionChanged.listen((d) => mounted ? setState(() => _pos = d) : null))
-          ..add(p.onDurationChanged.listen((d) => mounted ? setState(() => _dur = d) : null));
+          ..add(
+            p.onPlayerStateChanged.listen(
+              (s) => mounted ? setState(() => _state = s) : null,
+            ),
+          )
+          ..add(
+            p.onPositionChanged.listen(
+              (d) => mounted ? setState(() => _pos = d) : null,
+            ),
+          )
+          ..add(
+            p.onDurationChanged.listen(
+              (d) => mounted ? setState(() => _dur = d) : null,
+            ),
+          );
         _player = p;
         await p.play(DeviceFileSource(f.path));
       } catch (e) {
@@ -307,7 +386,8 @@ class _AudioTileState extends State<AudioTile> {
     }
     if (_state == PlayerState.playing) {
       await _player!.pause();
-    } else if (_state == PlayerState.completed || _state == PlayerState.stopped) {
+    } else if (_state == PlayerState.completed ||
+        _state == PlayerState.stopped) {
       await _player!.seek(Duration.zero);
       await _player!.resume();
     } else {
@@ -331,32 +411,57 @@ class _AudioTileState extends State<AudioTile> {
           children: [
             IconButton(
               icon: _loading
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(playing ? Icons.pause_circle : Icons.play_circle,
-                      size: 34, color: NColors.yellow),
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      playing ? Icons.pause_circle : Icons.play_circle,
+                      size: 34,
+                      color: NColors.yellow,
+                    ),
               onPressed: _loading ? null : _toggle,
             ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(widget.attachment.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(
+                    widget.attachment.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   if (_player != null && max > 0)
                     Slider(
-                      value: _pos.inMilliseconds.clamp(0, max.toInt()).toDouble(),
+                      value: _pos.inMilliseconds
+                          .clamp(0, max.toInt())
+                          .toDouble(),
                       max: max,
-                      onChanged: (v) => _player!.seek(Duration(milliseconds: v.round())),
+                      onChanged: (v) =>
+                          _player!.seek(Duration(milliseconds: v.round())),
                     )
                   else
-                    Text(formatSize(widget.attachment.size),
-                        style: const TextStyle(fontSize: 12, color: NColors.textDim)),
+                    Text(
+                      formatSize(widget.attachment.size),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: NColors.textDim,
+                      ),
+                    ),
                 ],
               ),
             ),
             if (_player != null && max > 0)
-              Text('${_fmt(_pos)} / ${_fmt(_dur)}', style: const TextStyle(fontSize: 12)),
+              Text(
+                '${_fmt(_pos)} / ${_fmt(_dur)}',
+                style: const TextStyle(fontSize: 12),
+              ),
             if (widget.onMenu != null)
-              IconButton(icon: const Icon(Icons.more_vert), onPressed: widget.onMenu),
+              IconButton(
+                icon: const Icon(Icons.more_vert),
+                onPressed: widget.onMenu,
+              ),
           ],
         ),
       ),
@@ -368,7 +473,12 @@ class ImageViewer extends StatefulWidget {
   final Node node;
   final List<Attachment> images;
   final int initial;
-  const ImageViewer({super.key, required this.node, required this.images, required this.initial});
+  const ImageViewer({
+    super.key,
+    required this.node,
+    required this.images,
+    required this.initial,
+  });
 
   @override
   State<ImageViewer> createState() => _ImageViewerState();
@@ -406,7 +516,11 @@ class _ImageViewerState extends State<ImageViewer> {
         itemBuilder: (c, i) => InteractiveViewer(
           maxScale: 6,
           child: Center(
-            child: EncryptedImage(attachmentId: widget.images[i].id, fit: BoxFit.contain),
+            child: EncryptedImage(
+              attachmentId: widget.images[i].id,
+              fit: BoxFit.contain,
+              cacheWidth: null,
+            ),
           ),
         ),
       ),
@@ -421,15 +535,20 @@ class AttachmentBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget btn(String key, IconData icon, Color color, String tip, VoidCallback onTap) =>
-        Expanded(
-          child: IconButton(
-            key: Key(key),
-            tooltip: tip,
-            icon: Icon(icon, color: color, size: 28),
-            onPressed: onTap,
-          ),
-        );
+    Widget btn(
+      String key,
+      IconData icon,
+      Color color,
+      String tip,
+      VoidCallback onTap,
+    ) => Expanded(
+      child: IconButton(
+        key: Key(key),
+        tooltip: tip,
+        icon: Icon(icon, color: color, size: 28),
+        onPressed: onTap,
+      ),
+    );
     return Material(
       color: NColors.bar,
       child: SafeArea(
@@ -437,12 +556,34 @@ class AttachmentBar extends StatelessWidget {
           height: 56,
           child: Row(
             children: [
-              btn('bar_audio', Icons.mic, const Color(0xFFFFB74D), 'Записать голос',
-                  () => _record(context)),
-              btn('bar_image', Icons.image, const Color(0xFF81C784), 'Фото', () => _image(context)),
-              btn('bar_file', Icons.attach_file, const Color(0xFF90A4AE), 'Файл',
-                  () => _file(context)),
-              btn('bar_link', Icons.link, const Color(0xFF64B5F6), 'Ссылка', () => _link(context)),
+              btn(
+                'bar_audio',
+                Icons.mic,
+                const Color(0xFFFFB74D),
+                'Записать голос',
+                () => _record(context),
+              ),
+              btn(
+                'bar_image',
+                Icons.image,
+                const Color(0xFF81C784),
+                'Фото',
+                () => _image(context),
+              ),
+              btn(
+                'bar_file',
+                Icons.attach_file,
+                const Color(0xFF90A4AE),
+                'Файл',
+                () => _file(context),
+              ),
+              btn(
+                'bar_link',
+                Icons.link,
+                const Color(0xFF64B5F6),
+                'Ссылка',
+                () => _link(context),
+              ),
             ],
           ),
         ),
@@ -450,18 +591,23 @@ class AttachmentBar extends StatelessWidget {
     );
   }
 
-  Future<void> _withProgress(BuildContext context, Future<void> Function() job) async {
+  Future<void> _withProgress(
+    BuildContext context,
+    Future<void> Function() job,
+  ) async {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => const PopScope(
         canPop: false,
         child: AlertDialog(
-          content: Row(children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 16),
-            Expanded(child: Text('Шифрую и сохраняю…')),
-          ]),
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 16),
+              Expanded(child: Text('Шифрую и сохраняю…')),
+            ],
+          ),
         ),
       ),
     );
@@ -479,7 +625,10 @@ class AttachmentBar extends StatelessWidget {
     final services = context.services;
     final camera = await chooseImageSource(context);
     if (camera == null) return;
-    final f = await services.pickImage(camera: camera, compress: vault.settings.compressImages);
+    final f = await services.pickImage(
+      camera: camera,
+      compress: vault.settings.compressImages,
+    );
     if (f == null || !context.mounted) return;
     await _withProgress(context, () async {
       await vault.addFileAttachment(node, f, kind: AttachmentKind.image);
@@ -503,10 +652,27 @@ class AttachmentBar extends StatelessWidget {
 
   static AttachmentKind _kindFor(String path) {
     final ext = path.split('.').last.toLowerCase();
-    if (const ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp'].contains(ext)) {
+    if (const [
+      'jpg',
+      'jpeg',
+      'png',
+      'gif',
+      'webp',
+      'heic',
+      'bmp',
+    ].contains(ext)) {
       return AttachmentKind.image;
     }
-    if (const ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'flac', 'amr'].contains(ext)) {
+    if (const [
+      'mp3',
+      'm4a',
+      'aac',
+      'wav',
+      'ogg',
+      'opus',
+      'flac',
+      'amr',
+    ].contains(ext)) {
       return AttachmentKind.audio;
     }
     return AttachmentKind.file;
@@ -536,8 +702,14 @@ class AttachmentBar extends StatelessWidget {
     final out = await services.stopRecording();
     if (out == null) return;
     final f = File(out);
-    final name = 'Запись ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.now())}.m4a';
-    await vault.addFileAttachment(node, f, kind: AttachmentKind.audio, name: name);
+    final name =
+        'Запись ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.now())}.m4a';
+    await vault.addFileAttachment(
+      node,
+      f,
+      kind: AttachmentKind.audio,
+      name: name,
+    );
     if (await f.exists()) await f.delete();
   }
 
@@ -573,15 +745,28 @@ class AttachmentBar extends StatelessWidget {
     if (kind == null || !context.mounted) return;
     switch (kind) {
       case 'web':
-        final url = await promptText(context, 'Веб ссылка', hint: 'https://…', keyboard: TextInputType.url);
+        final url = await promptText(
+          context,
+          'Веб ссылка',
+          hint: 'https://…',
+          keyboard: TextInputType.url,
+        );
         if (url == null || url.trim().isEmpty || !context.mounted) return;
-        final name = await promptText(context, 'Имя ссылки', hint: 'необязательно');
+        final name = await promptText(
+          context,
+          'Имя ссылки',
+          hint: 'необязательно',
+        );
         await vault.addLink(node, url, name: name);
       case 'geo':
-        final place = await promptText(context, 'Адрес или координаты',
-            hint: 'Алматы, Абая 10  или  43.2389, 76.8897');
+        final place = await promptText(
+          context,
+          'Адрес или координаты',
+          hint: 'Алматы, Абая 10  или  43.2389, 76.8897',
+        );
         if (place == null || place.trim().isEmpty) return;
-        final coords = RegExp(r'^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$').firstMatch(place);
+        final coords = RegExp(r'^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$')
+            .firstMatch(place);
         final url = coords != null
             ? 'geo:${coords.group(1)},${coords.group(3)}'
             : 'geo:0,0?q=${Uri.encodeComponent(place.trim())}';
@@ -604,7 +789,10 @@ class _RecordingSheet extends StatefulWidget {
 
 class _RecordingSheetState extends State<_RecordingSheet> {
   final _sw = Stopwatch()..start();
-  late final Timer _t = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
+  late final Timer _t = Timer.periodic(
+    const Duration(milliseconds: 250),
+    (_) => setState(() {}),
+  );
 
   @override
   void dispose() {
@@ -623,13 +811,18 @@ class _RecordingSheetState extends State<_RecordingSheet> {
           children: [
             const Icon(Icons.mic, color: NColors.danger, size: 48),
             const SizedBox(height: 8),
-            Text('${s.inMinutes}:${(s.inSeconds % 60).toString().padLeft(2, '0')}',
-                style: const TextStyle(fontSize: 32)),
+            Text(
+              '${s.inMinutes}:${(s.inSeconds % 60).toString().padLeft(2, '0')}',
+              style: const TextStyle(fontSize: 32),
+            ),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('ОТМЕНА')),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('ОТМЕНА'),
+                ),
                 FilledButton.icon(
                   onPressed: () => Navigator.pop(context, true),
                   icon: const Icon(Icons.stop),
@@ -647,7 +840,15 @@ class _RecordingSheetState extends State<_RecordingSheet> {
 class NotePickerDialog extends StatefulWidget {
   final Vault vault;
   final String exclude;
-  const NotePickerDialog({super.key, required this.vault, required this.exclude});
+  final bool Function(Node)? filter;
+  final String hint;
+  const NotePickerDialog({
+    super.key,
+    required this.vault,
+    required this.exclude,
+    this.filter,
+    this.hint = 'Найти заметку или папку',
+  });
   @override
   State<NotePickerDialog> createState() => _NotePickerState();
 }
@@ -657,14 +858,17 @@ class _NotePickerState extends State<NotePickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final list = (_q.trim().isEmpty ? widget.vault.allNotes() : widget.vault.search(_q))
-        .where((n) => n.id != widget.exclude)
-        .take(100)
-        .toList();
+    final list =
+        (_q.trim().isEmpty ? widget.vault.allNotes() : widget.vault.search(_q))
+            .where(
+              (n) => n.id != widget.exclude && (widget.filter?.call(n) ?? true),
+            )
+            .take(100)
+            .toList();
     return AlertDialog(
       title: TextField(
         autofocus: true,
-        decoration: const InputDecoration(hintText: 'Найти заметку или папку'),
+        decoration: InputDecoration(hintText: widget.hint),
         onChanged: (v) => setState(() => _q = v),
       ),
       contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -675,8 +879,15 @@ class _NotePickerState extends State<NotePickerDialog> {
           children: [
             for (final n in list)
               ListTile(
-                leading: SizedBox(width: 36, child: ItemIcon(node: n, size: 30)),
-                title: Text(n.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                leading: SizedBox(
+                  width: 36,
+                  child: ItemIcon(node: n, size: 30),
+                ),
+                title: Text(
+                  n.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 subtitle: Text(pathLabel(widget.vault, n), maxLines: 1),
                 onTap: () => Navigator.pop(context, n),
               ),

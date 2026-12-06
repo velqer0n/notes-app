@@ -7,6 +7,7 @@ import '../core/crypto.dart';
 import '../core/natural_sort.dart';
 import 'models.dart';
 import 'settings.dart';
+import 'templates.dart';
 import 'vault_store.dart';
 
 class VaultException implements Exception {
@@ -34,8 +35,15 @@ class Vault extends ChangeNotifier {
   bool _disposed = false;
   bool get isDisposed => _disposed;
 
-  Vault._(this.store, this.cipher, this._rawKey, List<Node> nodes, this.broken,
-      this.settings, this.clock) {
+  Vault._(
+    this.store,
+    this.cipher,
+    this._rawKey,
+    List<Node> nodes,
+    this.broken,
+    this.settings,
+    this.clock,
+  ) {
     for (final n in nodes) {
       _nodes[n.id] = n;
     }
@@ -50,8 +58,15 @@ class Vault extends ChangeNotifier {
     final cipher = await Cipher.fromBytes(rawKey);
     final r = await store.readAll(cipher);
     final settings = AppSettings.fromJson(await store.readSettings());
-    final v = Vault._(store, cipher, List.unmodifiable(rawKey), r.nodes, r.broken,
-        settings, clock ?? DateTime.now);
+    final v = Vault._(
+      store,
+      cipher,
+      List.unmodifiable(rawKey),
+      r.nodes,
+      r.broken,
+      settings,
+      clock ?? DateTime.now,
+    );
     await v.purgeExpiredTrash();
     return v;
   }
@@ -90,7 +105,9 @@ class Vault extends ChangeNotifier {
   /// shown at the root instead of vanishing.
   void _repairOrphans() {
     for (final n in _nodes.values) {
-      if (n.parentId != null && !_nodes.containsKey(n.parentId)) n.parentId = null;
+      if (n.parentId != null && !_nodes.containsKey(n.parentId)) {
+        n.parentId = null;
+      }
     }
   }
 
@@ -132,8 +149,9 @@ class Vault extends ChangeNotifier {
   bool needsUnlock(Node folder) =>
       folder.isLocked && !unlockedFolders.contains(folder.id);
 
-  SortSpec sortFor(String? folderId) =>
-      folderId == null ? settings.rootSort : (get(folderId)?.sort ?? SortSpec.defaultSpec);
+  SortSpec sortFor(String? folderId) => folderId == null
+      ? settings.rootSort
+      : (get(folderId)?.sort ?? SortSpec.defaultSpec);
 
   Future<void> setSort(String? folderId, SortSpec spec) async {
     if (folderId == null) {
@@ -169,7 +187,8 @@ class Vault extends ChangeNotifier {
   /// Folders always come first, then pinned items, then the chosen order.
   /// "Descending" only flips the chosen order, never these groups.
   static void sortNodes(List<Node> list, SortSpec spec) {
-    int byName(Node a, Node b) => naturalCompare(a.displayTitle, b.displayTitle);
+    int byName(Node a, Node b) =>
+        naturalCompare(a.displayTitle, b.displayTitle);
     list.sort((a, b) {
       final f = (a.isFolder ? 0 : 1).compareTo(b.isFolder ? 0 : 1);
       if (f != 0) return f;
@@ -223,7 +242,10 @@ class Vault extends ChangeNotifier {
   /// Every word of [query] must appear somewhere in the item. Items whose
   /// title matches come first, then the most recently edited.
   List<Node> search(String query) {
-    final words = _norm(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final words = _norm(query)
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
     if (words.isEmpty) return [];
     final hits = <(Node, bool)>[];
     for (final n in _reachable()) {
@@ -238,6 +260,27 @@ class Vault extends ChangeNotifier {
       return b.$1.updatedAt.compareTo(a.$1.updatedAt);
     });
     return hits.map((h) => h.$1).toList();
+  }
+
+  /// Notes that link to [id] (backlinks), most recently edited first.
+  List<Node> backlinks(String id) {
+    final l =
+        _reachable()
+            .where((n) => n.id != id && n.referencedIds.contains(id))
+            .toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return l;
+  }
+
+  /// Characters whose "Откуда" points to the title [id].
+  List<Node> charactersOf(String id) {
+    final l = _reachable()
+        .where(
+          (n) => n.data['template'] == 'character' && n.data['sourceId'] == id,
+        )
+        .toList();
+    sortNodes(l, const SortSpec(SortMode.rating));
+    return l;
   }
 
   List<Node> trashed() {
@@ -266,7 +309,9 @@ class Vault extends ChangeNotifier {
   void _checkParent(String? parentId) {
     if (parentId == null) return;
     final p = get(parentId);
-    if (p == null || !p.isFolder) throw const VaultException('Папка не найдена');
+    if (p == null || !p.isFolder) {
+      throw const VaultException('Папка не найдена');
+    }
   }
 
   Future<Node> createFolder(
@@ -284,10 +329,7 @@ class Vault extends ChangeNotifier {
       parentId: parentId,
       title: title.trim(),
       createdAt: now,
-      data: {
-        'color': ?color,
-        'emblem': ?emblem,
-      },
+      data: {'color': ?color, 'emblem': ?emblem},
     );
     if (password != null && password.isNotEmpty) {
       n.data['lock'] = await PasswordHash.create(password);
@@ -315,6 +357,10 @@ class Vault extends ChangeNotifier {
       createdAt: clock(),
       data: {'template': ?template},
     );
+    final defaults = templateById(template)?.defaultSections ?? const [];
+    if (defaults.isNotEmpty) {
+      n.sections = [for (final t in defaults) Section(title: t)];
+    }
     _nodes[n.id] = n;
     notifyListeners();
     await _persist(n);
@@ -323,7 +369,9 @@ class Vault extends ChangeNotifier {
 
   /// Persists edits made to [n]; bumps "edited" time unless [touch] is false.
   Future<void> save(Node n, {bool touch = true}) async {
-    if (_disposed || !_nodes.containsKey(n.id)) return; // locked / purged meanwhile
+    if (_disposed || !_nodes.containsKey(n.id)) {
+      return; // locked / purged meanwhile
+    }
     if (touch) n.updatedAt = clock();
     notifyListeners();
     await _persist(n);
@@ -361,7 +409,9 @@ class Vault extends ChangeNotifier {
     _checkParent(target);
     for (final id in ids) {
       if (!canMove(id, target)) {
-        throw const VaultException('Нельзя переместить папку внутрь самой себя');
+        throw const VaultException(
+          'Нельзя переместить папку внутрь самой себя',
+        );
       }
     }
     for (final id in ids) {
@@ -373,7 +423,11 @@ class Vault extends ChangeNotifier {
   }
 
   /// Deep copy, attachments included. Returns the copy.
-  Future<Node> duplicate(String id, {String? target, bool rename = true}) async {
+  Future<Node> duplicate(
+    String id, {
+    String? target,
+    bool rename = true,
+  }) async {
     final src = get(id);
     if (src == null) throw const VaultException('Не найдено');
     final copy = src.clone(id: newId(), parentId: target ?? src.parentId);
@@ -395,10 +449,19 @@ class Vault extends ChangeNotifier {
       if (a.hasBlob) {
         final from = store.attachmentFile(a.id);
         await _enqueue(() async {
-          if (await from.exists()) await from.copy(store.attachmentFile(na.id).path);
+          if (await from.exists()) {
+            await from.copy(store.attachmentFile(na.id).path);
+          }
         });
       }
       if (copy.data['photoId'] == a.id) copy.data['photoId'] = na.id;
+      final secs = copy.sections;
+      if (secs.any((s) => s.images.contains(a.id))) {
+        for (final s in secs) {
+          s.images = [for (final i in s.images) i == a.id ? na.id : i];
+        }
+        copy.sections = secs;
+      }
       newAttachments.add(na);
     }
     copy.attachments = newAttachments;
@@ -517,7 +580,9 @@ class Vault extends ChangeNotifier {
     String? name,
   }) async {
     final id = newId();
-    final size = await _enqueue(() => store.importAttachment(cipher, source, id));
+    final size = await _enqueue(
+      () => store.importAttachment(cipher, source, id),
+    );
     final a = Attachment(
       id: id,
       kind: kind,
@@ -532,7 +597,9 @@ class Vault extends ChangeNotifier {
 
   Future<Attachment> addLink(Node n, String url, {String? name}) async {
     var u = url.trim();
-    if (!u.contains('://') && !u.startsWith('geo:') && !u.startsWith('tel:') &&
+    if (!u.contains('://') &&
+        !u.startsWith('geo:') &&
+        !u.startsWith('tel:') &&
         !u.startsWith('mailto:')) {
       u = 'https://$u';
     }
@@ -566,6 +633,13 @@ class Vault extends ChangeNotifier {
     if (idx < 0) return;
     final a = n.attachments.removeAt(idx);
     if (n.data['photoId'] == a.id) n.data.remove('photoId');
+    final secs = n.sections;
+    if (secs.any((s) => s.images.contains(a.id))) {
+      for (final s in secs) {
+        s.images.remove(a.id);
+      }
+      n.sections = secs;
+    }
     await save(n);
     if (a.hasBlob) await _enqueue(() => store.deleteAttachment(a.id));
   }

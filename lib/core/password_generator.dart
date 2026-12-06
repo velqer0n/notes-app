@@ -45,7 +45,8 @@ class PasswordGenerator {
     final all = groups.join();
     final chars = <String>[
       for (final g in groups) g[_random.nextInt(g.length)],
-      for (var i = groups.length; i < length; i++) all[_random.nextInt(all.length)],
+      for (var i = groups.length; i < length; i++)
+        all[_random.nextInt(all.length)],
     ];
     // Fisher–Yates shuffle so the guaranteed characters are not at the front.
     for (var i = chars.length - 1; i > 0; i--) {

@@ -32,18 +32,19 @@ class NColors {
 }
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: NColors.yellow,
-    brightness: Brightness.dark,
-  ).copyWith(
-    primary: NColors.yellow,
-    onPrimary: Colors.black,
-    secondary: NColors.yellow,
-    surface: NColors.background,
-    onSurface: NColors.text,
-    surfaceContainerHighest: NColors.panel,
-    error: NColors.danger,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: NColors.yellow,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: NColors.yellow,
+        onPrimary: Colors.black,
+        secondary: NColors.yellow,
+        surface: NColors.background,
+        onSurface: NColors.text,
+        surfaceContainerHighest: NColors.panel,
+        error: NColors.danger,
+      );
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: NColors.background,
@@ -69,6 +70,8 @@ ThemeData buildTheme() {
       shape: CircleBorder(),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    textSelectionTheme: const TextSelectionThemeData(cursorColor: NColors.yellow),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: NColors.yellow,
+    ),
   );
 }

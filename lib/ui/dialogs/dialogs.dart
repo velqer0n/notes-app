@@ -24,10 +24,15 @@ Future<bool> confirm(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('ОТМЕНА')),
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('ОТМЕНА'),
+        ),
         TextButton(
           onPressed: () => Navigator.pop(c, true),
-          style: danger ? TextButton.styleFrom(foregroundColor: NColors.danger) : null,
+          style: danger
+              ? TextButton.styleFrom(foregroundColor: NColors.danger)
+              : null,
           child: Text(ok),
         ),
       ],
@@ -106,15 +111,25 @@ class _TextPromptState extends State<_TextPrompt> {
         onSubmitted: (v) => Navigator.pop(context, v),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ОТМЕНА')),
-        TextButton(onPressed: () => Navigator.pop(context, _c.text), child: Text(widget.ok)),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ОТМЕНА'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _c.text),
+          child: Text(widget.ok),
+        ),
       ],
     );
   }
 }
 
 /// Asks for a folder's password if needed. Returns true when it is open.
-Future<bool> ensureFolderOpen(BuildContext context, Vault vault, Node folder) async {
+Future<bool> ensureFolderOpen(
+  BuildContext context,
+  Vault vault,
+  Node folder,
+) async {
   for (final f in vault.path(folder.id)) {
     if (!vault.needsUnlock(f)) continue;
     if (!context.mounted) return false;
@@ -144,7 +159,10 @@ class FolderDialogResult {
   const FolderDialogResult(this.name, this.color, this.emblem, this.password);
 }
 
-Future<FolderDialogResult?> showFolderDialog(BuildContext context, {Node? existing}) {
+Future<FolderDialogResult?> showFolderDialog(
+  BuildContext context, {
+  Node? existing,
+}) {
   return showDialog<FolderDialogResult>(
     context: context,
     builder: (_) => _FolderDialog(existing: existing),
@@ -207,18 +225,24 @@ class _FolderDialogState extends State<_FolderDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('folderName'),
-                    controller: _name,
-                    autofocus: widget.existing == null,
-                    decoration: const InputDecoration(hintText: 'Имя папки'),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('folderName'),
+                      controller: _name,
+                      autofocus: widget.existing == null,
+                      decoration: const InputDecoration(hintText: 'Имя папки'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                FolderGlyph(size: 40, color: Color(_color), emblem: emblemById(_emblem)),
-              ]),
+                  const SizedBox(width: 8),
+                  FolderGlyph(
+                    size: 40,
+                    color: Color(_color),
+                    emblem: emblemById(_emblem),
+                  ),
+                ],
+              ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 4,
@@ -243,7 +267,9 @@ class _FolderDialogState extends State<_FolderDialog> {
                           color: c,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: _color == c.toARGB32() ? Colors.white : Colors.transparent,
+                            color: _color == c.toARGB32()
+                                ? Colors.white
+                                : Colors.transparent,
                             width: 3,
                           ),
                         ),
@@ -256,7 +282,8 @@ class _FolderDialogState extends State<_FolderDialog> {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _removePassword,
-                  onChanged: (v) => setState(() => _removePassword = v ?? false),
+                  onChanged: (v) =>
+                      setState(() => _removePassword = v ?? false),
                   title: const Text('Убрать пароль с папки'),
                 ),
               if (!_removePassword) ...[
@@ -265,7 +292,9 @@ class _FolderDialogState extends State<_FolderDialog> {
                   controller: _pw,
                   obscureText: true,
                   decoration: InputDecoration(
-                    hintText: _hasLock ? 'Новый пароль (необязательно)' : 'Пароль (необязательно)',
+                    hintText: _hasLock
+                        ? 'Новый пароль (необязательно)'
+                        : 'Пароль (необязательно)',
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -273,20 +302,28 @@ class _FolderDialogState extends State<_FolderDialog> {
                   key: const Key('folderPw2'),
                   controller: _pw2,
                   obscureText: true,
-                  decoration: const InputDecoration(hintText: 'Подтвердите пароль'),
+                  decoration: const InputDecoration(
+                    hintText: 'Подтвердите пароль',
+                  ),
                 ),
               ],
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, style: const TextStyle(color: NColors.danger)),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: NColors.danger),
+                  ),
                 ),
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ОТМЕНА')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ОТМЕНА'),
+        ),
         TextButton(onPressed: _save, child: const Text('СОХРАНИТЬ')),
       ],
     );
@@ -309,7 +346,12 @@ class _FolderDialogState extends State<_FolderDialog> {
           message: e?.label ?? 'Без значка',
           child: e == null
               ? const Icon(Icons.folder, color: NColors.yellow)
-              : Icon(e.icon, color: e.color == const Color(0xFF212121) ? Colors.white70 : e.color),
+              : Icon(
+                  e.icon,
+                  color: e.color == const Color(0xFF212121)
+                      ? Colors.white70
+                      : e.color,
+                ),
         ),
       ),
     );
@@ -334,7 +376,11 @@ class _FolderPicker extends StatefulWidget {
   final Vault vault;
   final Set<String> moving;
   final String title;
-  const _FolderPicker({required this.vault, required this.moving, required this.title});
+  const _FolderPicker({
+    required this.vault,
+    required this.moving,
+    required this.title,
+  });
   @override
   State<_FolderPicker> createState() => _FolderPickerState();
 }
@@ -342,7 +388,8 @@ class _FolderPicker extends StatefulWidget {
 class _FolderPickerState extends State<_FolderPicker> {
   String? _current;
 
-  bool _allowed(String? target) => widget.moving.every((id) => widget.vault.canMove(id, target));
+  bool _allowed(String? target) =>
+      widget.moving.every((id) => widget.vault.canMove(id, target));
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +407,11 @@ class _FolderPickerState extends State<_FolderPicker> {
             ListTile(
               dense: true,
               leading: Icon(_current == null ? Icons.home : Icons.arrow_upward),
-              title: Text(path.isEmpty ? 'Главная' : path.map((n) => n.displayTitle).join(' / ')),
+              title: Text(
+                path.isEmpty
+                    ? 'Главная'
+                    : path.map((n) => n.displayTitle).join(' / '),
+              ),
               onTap: _current == null
                   ? null
                   : () => setState(() => _current = v.get(_current)?.parentId),
@@ -376,10 +427,14 @@ class _FolderPickerState extends State<_FolderPicker> {
                             enabled: !widget.moving.contains(f.id),
                             leading: FolderGlyph(
                               size: 28,
-                              color: Color(f.color ?? NColors.yellow.toARGB32()),
+                              color: Color(
+                                f.color ?? NColors.yellow.toARGB32(),
+                              ),
                             ),
                             title: Text(f.displayTitle),
-                            trailing: v.needsUnlock(f) ? const Icon(Icons.lock, size: 18) : null,
+                            trailing: v.needsUnlock(f)
+                                ? const Icon(Icons.lock, size: 18)
+                                : null,
                             onTap: () async {
                               if (await ensureFolderOpen(context, v, f)) {
                                 setState(() => _current = f.id);
@@ -393,9 +448,14 @@ class _FolderPickerState extends State<_FolderPicker> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('ОТМЕНА')),
         TextButton(
-          onPressed: _allowed(_current) ? () => Navigator.pop(context, (true, _current)) : null,
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ОТМЕНА'),
+        ),
+        TextButton(
+          onPressed: _allowed(_current)
+              ? () => Navigator.pop(context, (true, _current))
+              : null,
           child: const Text('СЮДА'),
         ),
       ],

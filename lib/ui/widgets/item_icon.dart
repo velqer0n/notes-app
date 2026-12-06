@@ -71,6 +71,20 @@ class ItemIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget base;
+    if (photo != null && !node.isFolder) {
+      base = _PhotoGlyph(
+        size: size,
+        photo: photo!,
+        round: node.type == NodeType.person,
+      );
+    } else {
+      base = _glyph();
+    }
+    return _decorated(base);
+  }
+
+  Widget _glyph() {
+    final Widget base;
     switch (node.type) {
       case NodeType.folder:
         base = FolderGlyph(
@@ -84,23 +98,40 @@ class ItemIcon extends StatelessWidget {
             ? SheetGlyph(size: size)
             : SheetGlyph(
                 size: size,
-                overlay: Icon(templateIcon(node), size: size * 0.46, color: templateColor(node)),
+                overlay: Icon(
+                  templateIcon(node),
+                  size: size * 0.46,
+                  color: templateColor(node),
+                ),
               );
       case NodeType.checklist:
-        base = SheetGlyph(size: size, overlay: _ChecklistMarks(size: size));
+        base = SheetGlyph(
+          size: size,
+          overlay: _ChecklistMarks(size: size),
+        );
       case NodeType.account:
         base = SheetGlyph(
           size: size,
-          overlay: Icon(Icons.vpn_key, size: size * 0.42, color: const Color(0xFFB8860B)),
+          overlay: Icon(
+            Icons.vpn_key,
+            size: size * 0.42,
+            color: const Color(0xFFB8860B),
+          ),
         );
       case NodeType.person:
-        base = photo != null
-            ? _PhotoGlyph(size: size, photo: photo!)
-            : SheetGlyph(
-                size: size,
-                overlay: Icon(Icons.person, size: size * 0.5, color: const Color(0xFF5C6BC0)),
-              );
+        base = SheetGlyph(
+          size: size,
+          overlay: Icon(
+            Icons.person,
+            size: size * 0.5,
+            color: const Color(0xFF5C6BC0),
+          ),
+        );
     }
+    return base;
+  }
+
+  Widget _decorated(Widget base) {
     return SizedBox(
       width: size * 1.15,
       height: size,
@@ -113,15 +144,23 @@ class ItemIcon extends StatelessWidget {
             Positioned(
               right: -2,
               top: -4,
-              child: Icon(Icons.star, size: size * 0.36, color: NColors.yellow,
-                  shadows: const [Shadow(blurRadius: 2)]),
+              child: Icon(
+                Icons.star,
+                size: size * 0.36,
+                color: NColors.yellow,
+                shadows: const [Shadow(blurRadius: 2)],
+              ),
             ),
           if (locked)
             Positioned(
               left: 0,
               top: -2,
-              child: Icon(Icons.lock, size: size * 0.32, color: const Color(0xFFCFD8DC),
-                  shadows: const [Shadow(blurRadius: 2)]),
+              child: Icon(
+                Icons.lock,
+                size: size * 0.32,
+                color: const Color(0xFFCFD8DC),
+                shadows: const [Shadow(blurRadius: 2)],
+              ),
             ),
           if (node.rating > 0)
             Positioned(
@@ -137,8 +176,14 @@ class ItemIcon extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.star, size: size * 0.2, color: NColors.yellow),
-                    Text('${node.rating}',
-                        style: TextStyle(fontSize: size * 0.2, color: NColors.yellow, height: 1.2)),
+                    Text(
+                      '${node.rating}',
+                      style: TextStyle(
+                        fontSize: size * 0.2,
+                        color: NColors.yellow,
+                        height: 1.2,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -147,7 +192,11 @@ class ItemIcon extends StatelessWidget {
             Positioned(
               left: 0,
               bottom: 0,
-              child: Icon(Icons.push_pin, size: size * 0.28, color: NColors.textDim),
+              child: Icon(
+                Icons.push_pin,
+                size: size * 0.28,
+                color: NColors.textDim,
+              ),
             ),
         ],
       ),
@@ -159,7 +208,12 @@ class FolderGlyph extends StatelessWidget {
   final double size;
   final Color color;
   final Emblem? emblem;
-  const FolderGlyph({super.key, required this.size, required this.color, this.emblem});
+  const FolderGlyph({
+    super.key,
+    required this.size,
+    required this.color,
+    this.emblem,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +227,11 @@ class FolderGlyph extends StatelessWidget {
             : Padding(
                 padding: EdgeInsets.only(top: size * 0.3),
                 child: Center(
-                  child: Icon(emblem!.icon, size: size * 0.42, color: emblem!.color),
+                  child: Icon(
+                    emblem!.icon,
+                    size: size * 0.42,
+                    color: emblem!.color,
+                  ),
                 ),
               ),
       ),
@@ -188,8 +246,12 @@ class _FolderPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     final hsl = HSLColor.fromColor(color);
-    final dark = hsl.withLightness((hsl.lightness * 0.72).clamp(0.0, 1.0)).toColor();
-    final light = hsl.withLightness((hsl.lightness + 0.12).clamp(0.0, 1.0)).toColor();
+    final dark = hsl
+        .withLightness((hsl.lightness * 0.72).clamp(0.0, 1.0))
+        .toColor();
+    final light = hsl
+        .withLightness((hsl.lightness + 0.12).clamp(0.0, 1.0))
+        .toColor();
     final w = s.width, h = s.height;
     final outline = Paint()
       ..color = Colors.black.withValues(alpha: 0.35)
@@ -307,14 +369,16 @@ class _ChecklistMarks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget row(bool done) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(done ? Icons.check : Icons.close,
-                size: size * 0.16,
-                color: done ? const Color(0xFF43A047) : const Color(0xFFE53935)),
-            Container(width: size * 0.3, height: 2, color: const Color(0xFF607D8B)),
-          ],
-        );
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          done ? Icons.check : Icons.close,
+          size: size * 0.16,
+          color: done ? const Color(0xFF43A047) : const Color(0xFFE53935),
+        ),
+        Container(width: size * 0.3, height: 2, color: const Color(0xFF607D8B)),
+      ],
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [row(true), row(false), row(true)],
@@ -325,17 +389,31 @@ class _ChecklistMarks extends StatelessWidget {
 class _PhotoGlyph extends StatelessWidget {
   final double size;
   final Uint8List photo;
-  const _PhotoGlyph({required this.size, required this.photo});
+  final bool round;
+  const _PhotoGlyph({
+    required this.size,
+    required this.photo,
+    this.round = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: size * 0.9,
-      height: size * 0.9,
+      width: size * (round ? 0.9 : 0.78),
+      height: size * (round ? 0.9 : 1.0),
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
+        shape: round ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: round ? null : BorderRadius.circular(4),
         border: Border.all(color: NColors.paper, width: 2),
-        image: DecorationImage(image: MemoryImage(photo), fit: BoxFit.cover),
+        // Decode small: a grid of covers must stay light on memory.
+        image: DecorationImage(
+          image: ResizeImage(
+            MemoryImage(photo),
+            width: 256,
+            policy: ResizeImagePolicy.fit,
+          ),
+          fit: BoxFit.cover,
+        ),
       ),
     );
   }
@@ -364,8 +442,8 @@ IconData templateIcon(Node n) {
 }
 
 Color templateColor(Node n) => switch (n.template?.id) {
-      'character' => const Color(0xFF8E24AA),
-      'recipe' => const Color(0xFFE64A19),
-      'top' => const Color(0xFFFFA000),
-      _ => const Color(0xFFD81B60),
-    };
+  'character' => const Color(0xFF8E24AA),
+  'recipe' => const Color(0xFFE64A19),
+  'top' => const Color(0xFFFFA000),
+  _ => const Color(0xFFD81B60),
+};
