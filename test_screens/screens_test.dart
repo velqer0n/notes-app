@@ -189,23 +189,15 @@ void main() {
       10,
       'Завершено',
     );
-    final ch = await io(
-      tester,
-      () => v.createNode(
-        NodeType.note,
-        anime.id,
-        title: 'Леви Аккерман',
-        template: 'character',
-      ),
-    );
-    ch.data.addAll({
-      'source': 'Атака титанов',
-      'role': 'Второстепенный',
-      'rating': 10,
-      'traits': ['Сильный', 'Любимый'],
-      'abilities': 'Лучший боец разведкорпуса, мастер УПМ',
-      'personality': 'Холодный, чистоплотный, заботится о своих',
-    });
+    final ch = await io(tester, () => v.createNode(NodeType.note, anime.id, title: 'Леви Аккерман', template: 'character'));
+    ch.data.addAll({'sourceId': aot.id, 'role': 'Второстепенный', 'rating': 10, 'traits': ['Сильный', 'Любимый']});
+    final secs = ch.sections;
+    secs[1].text = 'Холодный, чистоплотный, заботится о своих';
+    secs[2].text = 'Лучший боец разведкорпуса, мастер УПМ';
+    ch.sections = secs;
+    final eren = await io(tester, () => v.createNode(NodeType.note, anime.id, title: 'Эрен Йегер', template: 'character'));
+    eren.data.addAll({'sourceId': aot.id, 'role': 'Главный герой', 'rating': 8});
+    await io(tester, () => v.save(eren));
     await io(tester, () => v.save(ch));
     final top = await io(
       tester,
@@ -243,19 +235,24 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, '04_folder');
 
-    Future<void> open(String t, String name) async {
+    Future<void> open(String t, String name, {double scroll = 0}) async {
       await tester.tap(find.text(t).first);
       await pumpIo(tester);
       await tester.pumpAndSettle();
       await shot(tester, name);
+      if (scroll > 0) {
+        await tester.drag(find.byType(ListView).first, Offset(0, -scroll));
+        await tester.pumpAndSettle();
+        await shot(tester, '${name}_more');
+      }
       await tester.binding.handlePopRoute();
       await pumpIo(tester);
       await tester.pumpAndSettle();
     }
 
-    await open('Атака титанов', '05_title');
+    await open('Атака титанов', '05_title', scroll: 900);
     await open('Топ аниме', '06_top');
-    await open('Леви Аккерман', '07_character');
+    await open('Леви Аккерман', '07_character', scroll: 500);
     await tester.binding.handlePopRoute();
     await pumpIo(tester);
     await tester.pumpAndSettle();
