@@ -15,7 +15,8 @@ val keyProps = Properties().apply {
 
 android {
     namespace = "app.notty.notty"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications and androidx.core need API 37 to compile.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
