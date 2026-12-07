@@ -12,9 +12,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/templates.dart';
+import 'package:notty/data/updates.dart';
 import 'package:notty/ui/navigation.dart' show openNode;
 import 'package:notty/ui/screens/settings_screen.dart'
-    show createLinkedSample, createSamples;
+    show SettingsScreen, createLinkedSample, createSamples;
 
 import 'package:notty/ui/theme.dart';
 
@@ -297,7 +298,7 @@ void main() {
 
   testWidgets('linked universe', (tester) async {
     await tester.runAsync(loadFonts);
-    final (app, _) = await startApp(tester);
+    final (app, services) = await startApp(tester);
     tester.view.devicePixelRatio = 2.75;
     tester.view.physicalSize = const Size(1080, 2340);
     await setupVault(tester);
@@ -430,6 +431,30 @@ void main() {
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -350));
     await settle();
     await shot(tester, '24_accounts');
+    await back();
+    services.web[releasesApi] = {
+      'tag_name': 'v1.0.14',
+      'body':
+          'Обновление прямо из приложения\nНесколько аккаунтов в одной учётке',
+      'assets': [
+        {
+          'name': 'notty-1.0.14.apk',
+          'size': 24 * 1024 * 1024,
+          'browser_download_url': 'https://example.com/notty-1.0.14.apk',
+        },
+      ],
+    };
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+          ),
+    );
+    await settle();
+    await tester.tap(find.byKey(const Key('updateCheck')));
+    await settle();
+    await shot(tester, '25_update');
     await back();
     await tester.tap(find.byKey(const Key('sort')));
     await tester.pumpAndSettle();

@@ -1,0 +1,89 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/updates.dart';
+import 'package:notty/ui/widgets/update_section.dart';
+
+import 'fakes.dart';
+
+Map<String, Object?> release(int build, {String body = 'Исправления'}) => {
+  'tag_name': 'v1.0.$build',
+  'body': body,
+  'assets': [
+    {
+      'name': 'notty-1.0.$build.apk',
+      'size': 5 * 1024 * 1024,
+      'browser_download_url':
+          'https://github.com/velqer0n/notty-releases/releases/download/v1.0.$build/notty-1.0.$build.apk',
+    },
+  ],
+};
+
+void main() {
+  test('reads the latest release', () {
+    final r = parseRelease(release(14))!;
+    expect(r.build, 14);
+    expect(r.version, '1.0.14');
+    expect(r.apkUrl, endsWith('notty-1.0.14.apk'));
+    expect(formatSize(r.size), '5,0 МБ');
+    expect(parseRelease({'tag_name': 'v1.0.3', 'assets': []}), isNull);
+    expect(parseRelease({'tag_name': 'beta', 'assets': []}), isNull);
+    expect(parseRelease('nonsense'), isNull);
+  });
+
+  Future<FakeServices> pumpSection(WidgetTester tester, int build) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(body: UpdateSection(build: build)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(app.isUnlocked, isTrue);
+    return services;
+  }
+
+  Future<void> tap(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(Key(key)));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('same version: says it is the latest', (tester) async {
+    final s = await pumpSection(tester, 12);
+    s.web[releasesApi] = release(12);
+    expect(find.text('Версия 1.0.12'), findsOneWidget);
+    await tap(tester, 'updateCheck');
+    expect(find.text('У вас последняя версия'), findsOneWidget);
+    expect(find.byKey(const Key('updateInstall')), findsNothing);
+  });
+
+  testWidgets('newer version: downloads and opens the installer', (
+    tester,
+  ) async {
+    final s = await pumpSection(tester, 12);
+    s.web[releasesApi] = release(15, body: 'Значки для заметок');
+    await tap(tester, 'updateCheck');
+    expect(find.text('Доступна версия 1.0.15'), findsOneWidget);
+    expect(find.text('Значки для заметок'), findsOneWidget);
+    await tap(tester, 'updateInstall');
+    expect(s.downloads.single, endsWith('notty-1.0.15.apk'));
+    expect(s.openedFiles.single, endsWith('notty-update.apk'));
+  });
+
+  testWidgets('no internet: a clear message, can retry', (tester) async {
+    final s = await pumpSection(tester, 12);
+    s.webError = Exception('offline');
+    await tap(tester, 'updateCheck');
+    expect(find.textContaining('Нет связи'), findsOneWidget);
+    s.webError = null;
+    s.web[releasesApi] = release(12);
+    await tap(tester, 'updateCheck');
+    expect(find.text('У вас последняя версия'), findsOneWidget);
+  });
+}

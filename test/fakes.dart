@@ -63,8 +63,6 @@ class FakeServices extends PlatformServices {
   }
 
   @override
-  Future<String?> openFile(File f) async => null;
-  @override
   Future<void> copy(String text, {Duration? clearAfter}) async =>
       copied.add((text, clearAfter));
 
@@ -89,6 +87,37 @@ class FakeServices extends PlatformServices {
   @override
   Future<Directory> backupDir() async =>
       Directory('${root.path}/backups')..createSync(recursive: true);
+
+  /// What "the internet" answers: url → JSON, or an error to throw.
+  final Map<String, Object?> web = {};
+  Object? webError;
+  final downloads = <String>[];
+
+  @override
+  Future<Object?> fetchJson(String url) async {
+    if (webError != null) throw webError!;
+    return web[url];
+  }
+
+  @override
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+  }) async {
+    downloads.add(url);
+    onProgress?.call(50, 100);
+    onProgress?.call(100, 100);
+    await target.writeAsBytes([1, 2, 3]);
+  }
+
+  @override
+  Future<String?> openFile(File f) async {
+    openedFiles.add(f.path);
+    return null;
+  }
+
+  final openedFiles = <String>[];
 }
 
 /// Lets real file IO and crypto finish while the widget test clock is fake.

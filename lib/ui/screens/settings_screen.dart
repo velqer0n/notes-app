@@ -12,6 +12,7 @@ import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../../app_state.dart';
 import '../app_scope.dart';
+import '../widgets/update_section.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
@@ -73,6 +74,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     AppSettings s,
   ) => ListView(
     children: [
+      const _Header('Обновление'),
+      const UpdateSection(),
       const _Header('Безопасность'),
       _Tile(
         title: 'Сменить мастер-пароль',
