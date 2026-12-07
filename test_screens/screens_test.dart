@@ -310,6 +310,22 @@ void main() {
     await setupVault(tester);
     final v = app.vault;
     await io(tester, () => createLinkedSample(v, null));
+    final itachi = v.all.firstWhere((n) => n.title == 'Итачи Учиха');
+    final pics = <String>[];
+    for (final (i, c) in [0x37474F, 0xB71C1C, 0x4A148C, 0x1B5E20].indexed) {
+      final a = await io(tester, () async {
+        final f = await writeImage(
+          '${services.root.path}/itachi$i.bmp',
+          c,
+          width: 240,
+          height: 320,
+        );
+        return v.addFileAttachment(itachi, f, kind: AttachmentKind.image);
+      });
+      pics.add(a.id);
+    }
+    itachi.gallery = pics;
+    await io(tester, () => v.save(itachi));
     final card = await io(
       tester,
       () => v.createNode(

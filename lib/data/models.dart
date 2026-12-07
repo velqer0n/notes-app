@@ -151,6 +151,31 @@ class Node {
     }
   }
 
+  /// Photos shown at the top of the note (ids of image attachments). The
+  /// first one is the main photo, also used as the note's icon
+  /// (`photoId`). Older notes only had `photoId`.
+  List<String> get gallery {
+    final images = {
+      for (final a in attachments)
+        if (a.kind == AttachmentKind.image) a.id,
+    };
+    final raw = data['gallery'] as List?;
+    final ids = raw == null
+        ? [if (data['photoId'] is String) data['photoId'] as String]
+        : raw.whereType<String>().toList();
+    return ids.where(images.contains).toList();
+  }
+
+  set gallery(List<String> ids) {
+    if (ids.isEmpty) {
+      data.remove('gallery');
+      data.remove('photoId');
+    } else {
+      data['gallery'] = List.of(ids);
+      data['photoId'] = ids.first;
+    }
+  }
+
   String str(String key) => (data[key] as String?) ?? '';
 
   // ---- sections (any note: "Характер", "История", "Способности"…) ----

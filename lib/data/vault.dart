@@ -712,6 +712,11 @@ class Vault extends ChangeNotifier {
         });
       }
       if (copy.data['photoId'] == a.id) copy.data['photoId'] = na.id;
+      if (copy.data['gallery'] is List) {
+        copy.data['gallery'] = [
+          for (final g in copy.data['gallery'] as List) g == a.id ? na.id : g,
+        ];
+      }
       final secs = copy.sections;
       if (secs.any((s) => s.images.contains(a.id))) {
         for (final s in secs) {
@@ -875,6 +880,7 @@ class Vault extends ChangeNotifier {
     if (n.data['photoId'] is String && !ids.contains(n.data['photoId'])) {
       n.data.remove('photoId');
     }
+    if (n.data['gallery'] != null) n.gallery = n.gallery;
     final secs = n.sections;
     for (final s in secs) {
       s.images = s.images.where(ids.contains).toList();
@@ -943,8 +949,12 @@ class Vault extends ChangeNotifier {
   Future<void> removeAttachment(Node n, String attachmentId) async {
     final idx = n.attachments.indexWhere((a) => a.id == attachmentId);
     if (idx < 0) return;
+    final g = n.gallery;
     final a = n.attachments.removeAt(idx);
     if (n.data['photoId'] == a.id) n.data.remove('photoId');
+    if (g.contains(a.id) || n.data['gallery'] != null) {
+      n.gallery = g..remove(a.id);
+    }
     final secs = n.sections;
     if (secs.any((s) => s.images.contains(a.id))) {
       for (final s in secs) {

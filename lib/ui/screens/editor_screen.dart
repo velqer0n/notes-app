@@ -16,6 +16,7 @@ import '../export_text.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
+import '../widgets/photo_gallery.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/item_icon.dart';
 import '../widgets/item_tile.dart';
@@ -377,6 +378,12 @@ class _EditorScreenState extends State<EditorScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (hasGallery(node))
+              PhotoGallery(
+                node: node,
+                readOnly: _viewMode,
+                onChanged: () => setState(() {}),
+              ),
             if (t.id == 'car') CarSummary(node: node),
             TemplateBody(
               node: node,

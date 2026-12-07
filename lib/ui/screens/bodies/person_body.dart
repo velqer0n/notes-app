@@ -6,6 +6,7 @@ import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
 import '../../theme.dart';
 import '../../widgets/attachments_view.dart';
+import '../../widgets/photo_gallery.dart';
 
 /// Age in full years on [today].
 int ageOn(DateTime birthday, DateTime today) {
@@ -73,28 +74,17 @@ class _PersonBodyState extends State<PersonBody> {
     widget.onChanged();
   }
 
-  Future<void> _pickPhoto() async {
-    final vault = context.vault;
-    final services = context.services;
-    final camera = await chooseImageSource(context);
-    if (camera == null) return;
-    final f = await services.pickImage(
-      camera: camera,
-      compress: vault.settings.compressImages,
-    );
-    if (f == null) return;
-    final old = widget.node.data['photoId'] as String?;
-    final a = await vault.addFileAttachment(
-      widget.node,
-      f,
-      kind: AttachmentKind.image,
-      name: 'Фото',
-    );
-    await services.discardPicked(f);
-    widget.node.data['photoId'] = a.id;
-    if (old != null) await vault.removeAttachment(widget.node, old);
-    widget.onChanged();
-    setState(() {});
+  /// Avatar tapped: add the first photo, or look at the photos.
+  Future<void> _avatarTap() async {
+    if (widget.node.gallery.isNotEmpty) {
+      openGallery(context, widget.node, 0);
+      return;
+    }
+    if (widget.viewMode) return;
+    if (await addGalleryPhoto(context, widget.node)) {
+      widget.onChanged();
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _pickBirthday() async {
@@ -131,8 +121,9 @@ class _PersonBodyState extends State<PersonBody> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GestureDetector(
-                onTap: view ? null : _pickPhoto,
-                child: _Avatar(photoId: photoId),
+                key: const Key('personAvatar'),
+                onTap: _avatarTap,
+                child: _Avatar(photoId: photoId, editable: !view),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -212,6 +203,15 @@ class _PersonBodyState extends State<PersonBody> {
           ),
         ),
         const SizedBox(height: 8),
+        PhotoGallery(
+          node: node,
+          readOnly: view,
+          compact: true,
+          onChanged: () {
+            widget.onChanged();
+            setState(() {});
+          },
+        ),
         Container(
           decoration: BoxDecoration(
             color: NColors.panel,
@@ -351,7 +351,8 @@ class _PersonBodyState extends State<PersonBody> {
 
 class _Avatar extends StatelessWidget {
   final String? photoId;
-  const _Avatar({this.photoId});
+  final bool editable;
+  const _Avatar({this.photoId, this.editable = true});
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +365,11 @@ class _Avatar extends StatelessWidget {
           color: NColors.panelLight,
           shape: BoxShape.circle,
         ),
-        child: Icon(Icons.add_a_photo, color: NColors.textDim, size: 32),
+        child: Icon(
+          editable ? Icons.add_a_photo : Icons.person,
+          color: NColors.textDim,
+          size: 32,
+        ),
       );
     }
     return ClipOval(

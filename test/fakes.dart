@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -11,6 +12,41 @@ import 'package:notty/ui/navigation.dart' show resetCreateMenu;
 import 'package:notty/ui/theme.dart' show NColors;
 
 import 'helpers.dart';
+
+/// A small solid-colour picture (BMP, which Flutter can decode).
+Future<File> writeImage(
+  String path,
+  int rgb, {
+  int width = 48,
+  int height = 64,
+}) async {
+  final row = (width * 3 + 3) & ~3;
+  final size = 54 + row * height;
+  final b = ByteData(size);
+  b.setUint8(0, 0x42);
+  b.setUint8(1, 0x4D);
+  b.setUint32(2, size, Endian.little);
+  b.setUint32(10, 54, Endian.little);
+  b.setUint32(14, 40, Endian.little);
+  b.setInt32(18, width, Endian.little);
+  b.setInt32(22, height, Endian.little);
+  b.setUint16(26, 1, Endian.little);
+  b.setUint16(28, 24, Endian.little);
+  b.setUint32(34, row * height, Endian.little);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      // A soft vertical gradient so screenshots look like pictures.
+      final k = 0.6 + 0.4 * y / height;
+      final o = 54 + y * row + x * 3;
+      b.setUint8(o, ((rgb & 0xFF) * k).round());
+      b.setUint8(o + 1, (((rgb >> 8) & 0xFF) * k).round());
+      b.setUint8(o + 2, (((rgb >> 16) & 0xFF) * k).round());
+    }
+  }
+  final f = File(path);
+  await f.writeAsBytes(b.buffer.asUint8List());
+  return f;
+}
 
 class FakeServices extends PlatformServices {
   final Directory root;
@@ -49,7 +85,10 @@ class FakeServices extends PlatformServices {
   Future<void> clearSessionKey() async => sessionKey = null;
   @override
   Future<File?> pickImage({required bool camera, bool compress = true}) async =>
-      null;
+      images.isEmpty ? null : images.removeAt(0);
+
+  /// Files the next image picks return, in order.
+  final images = <File>[];
   @override
   Future<void> discardPicked(File f) async {}
   @override
