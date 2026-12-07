@@ -12,6 +12,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
+import 'bodies/account_body.dart' show clipboardLabel;
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -96,6 +97,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SecureMode.off => 'Нигде',
               }),
               onTap: _pickSecureMode,
+            ),
+            ListTile(
+              key: const Key('clipboardClear'),
+              title: const Text('Очищать буфер после копирования пароля'),
+              subtitle: Text(
+                '${clipboardLabel(s.clipboardSeconds)} · пароли, PIN, CVV, номер карты',
+              ),
+              onTap: _pickClipboard,
             ),
             const _Header('Внешний вид'),
             ListTile(
@@ -362,6 +371,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     < 60 => 'Через $sec с',
     _ => 'Через ${sec ~/ 60} мин',
   };
+
+  Future<void> _pickClipboard() async {
+    final app = context.app;
+    final v = await showDialog<int>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Очищать буфер обмена'),
+        children: [
+          for (final o in const [30, 60, 120, 300, 0])
+            SimpleDialogOption(
+              key: Key('clip_$o'),
+              onPressed: () => Navigator.pop(c, o),
+              child: Text(clipboardLabel(o)),
+            ),
+        ],
+      ),
+    );
+    if (v != null) {
+      await app.updateSettings(
+        app.vault.settings.copyWith(clipboardSeconds: v),
+      );
+    }
+  }
 
   Future<void> _pickAutoLock() async {
     final app = context.app;

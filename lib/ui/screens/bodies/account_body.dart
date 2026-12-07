@@ -14,8 +14,23 @@ const accountFields = <(String, String)>[
   ('password', 'Пароль'),
 ];
 
-/// Clipboard is wiped this long after copying a password.
-const clipboardClear = Duration(seconds: 30);
+/// How long a copied secret stays in the clipboard (null = not wiped).
+Duration? clipboardClear(BuildContext context) {
+  final s = context.vault.settings.clipboardSeconds;
+  return s > 0 ? Duration(seconds: s) : null;
+}
+
+String clipboardLabel(int seconds) => switch (seconds) {
+  <= 0 => 'Не очищать',
+  < 60 => 'Через $seconds с',
+  _ => 'Через ${seconds ~/ 60} мин',
+};
+
+/// The end of the "copied" message for a secret.
+String clipboardNote(BuildContext context) {
+  final s = context.vault.settings.clipboardSeconds;
+  return s > 0 ? 'буфер очистится ${clipboardLabel(s).toLowerCase()}' : '';
+}
 
 class AccountBody extends StatefulWidget {
   final Node node;
@@ -82,16 +97,15 @@ class _AccountBodyState extends State<AccountBody> {
 
   Future<void> _copy(String value, String what, {bool secret = false}) async {
     if (value.isEmpty) return;
+    final note = secret ? clipboardNote(context) : '';
     await context.services.copy(
       value,
-      clearAfter: secret ? clipboardClear : null,
+      clearAfter: secret ? clipboardClear(context) : null,
     );
     if (mounted) {
       showSnack(
         context,
-        secret
-            ? '$what скопирован. Буфер очистится через 30 с'
-            : '$what скопирован',
+        note.isEmpty ? '$what скопирован' : '$what скопирован, $note',
       );
     }
   }
