@@ -45,6 +45,11 @@ class AppSettings {
   /// null = the default menu.
   final List<String>? drawerItems;
 
+  /// "+" menu: templates shown right away, and those under "Ещё", each in
+  /// order (CreateOption keys); null = default.
+  final List<String>? createItems;
+  final List<String>? createMore;
+
   const AppSettings({
     this.autoLockSeconds = 60,
     this.biometrics = false,
@@ -64,6 +69,8 @@ class AppSettings {
     this.history = true,
     this.clipboardSeconds = 60,
     this.drawerItems,
+    this.createItems,
+    this.createMore,
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -88,6 +95,9 @@ class AppSettings {
     int? clipboardSeconds,
     List<String>? drawerItems,
     bool resetDrawer = false,
+    List<String>? createItems,
+    List<String>? createMore,
+    bool resetCreate = false,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -107,6 +117,8 @@ class AppSettings {
     history: history ?? this.history,
     clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
     drawerItems: resetDrawer ? null : (drawerItems ?? this.drawerItems),
+    createItems: resetCreate ? null : (createItems ?? this.createItems),
+    createMore: resetCreate ? null : (createMore ?? this.createMore),
   );
 
   Map<String, dynamic> toJson() => {
@@ -128,6 +140,8 @@ class AppSettings {
     'history': history,
     'clipboardSeconds': clipboardSeconds,
     'drawerItems': ?drawerItems,
+    'createItems': ?createItems,
+    'createMore': ?createMore,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -163,6 +177,8 @@ class AppSettings {
       history: (j['history'] as bool?) ?? d.history,
       clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,
       drawerItems: (j['drawerItems'] as List?)?.whereType<String>().toList(),
+      createItems: (j['createItems'] as List?)?.whereType<String>().toList(),
+      createMore: (j['createMore'] as List?)?.whereType<String>().toList(),
     );
   }
 }

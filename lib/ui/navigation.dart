@@ -4,6 +4,7 @@ import '../data/models.dart';
 import '../data/vault.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
 import 'screens/editor_screen.dart';
 import 'screens/folder_screen.dart';
 import 'theme.dart';
@@ -214,42 +215,135 @@ const createOptions = <CreateOption>[
   ),
 ];
 
+/// Shown in "+" right away until the user chooses otherwise.
+const defaultCreateKeys = [
+  'folder',
+  'note',
+  'checklist',
+  'account',
+  'card',
+  'person',
+  'title',
+  'character',
+];
+
+CreateOption? createOptionByKey(String key) {
+  for (final o in createOptions) {
+    if (o.key == key) return o;
+  }
+  return null;
+}
+
+/// The "+" menu: (shown right away, under "Ещё"), each in the saved order.
+/// Options the settings don't know yet (added in a later version) go to
+/// the end of "Ещё".
+(List<CreateOption>, List<CreateOption>) arrangeCreateOptions(
+  List<String>? shownKeys,
+  List<String>? moreKeys,
+) {
+  final shown = [
+    for (final k in shownKeys ?? defaultCreateKeys) ?createOptionByKey(k),
+  ];
+  final more = [
+    for (final k in moreKeys ?? const <String>[])
+      if (!(shownKeys ?? defaultCreateKeys).contains(k)) ?createOptionByKey(k),
+  ];
+  for (final o in createOptions) {
+    if (!shown.contains(o) && !more.contains(o)) more.add(o);
+  }
+  return (shown, more);
+}
+
+/// Whether "Ещё" in the "+" menu was left open (for this run of the app).
+bool _createMoreOpen = false;
+
+@visibleForTesting
+void resetCreateMenu() => _createMoreOpen = false;
+
 Future<void> showCreateSheet(BuildContext context, String? parentId) async {
-  final opt = await showModalBottomSheet<CreateOption>(
+  final s = context.vault.settings;
+  final (shown, more) = arrangeCreateOptions(s.createItems, s.createMore);
+  Widget tile(BuildContext c, CreateOption o) => InkWell(
+    key: Key('create_${o.key}'),
+    onTap: () => Navigator.pop(c, o),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(o.icon, size: 34, color: o.color),
+        const SizedBox(height: 4),
+        Text(
+          o.label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ],
+    ),
+  );
+  Widget grid(BuildContext c, List<CreateOption> list) => GridView.count(
+    physics: const NeverScrollableScrollPhysics(),
+    crossAxisCount: 4,
+    shrinkWrap: true,
+    childAspectRatio: 0.95,
+    children: [for (final o in list) tile(c, o)],
+  );
+  final opt = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
     builder: (c) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: GridView.count(
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          childAspectRatio: 0.95,
-          children: [
-            for (final o in createOptions)
-              InkWell(
-                key: Key('create_${o.key}'),
-                onTap: () => Navigator.pop(c, o),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(o.icon, size: 34, color: o.color),
-                    const SizedBox(height: 4),
-                    Text(
-                      o.label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12),
+      child: StatefulBuilder(
+        builder: (c, set) => SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              grid(c, shown),
+              if (more.isNotEmpty)
+                InkWell(
+                  key: const Key('createMore'),
+                  onTap: () => set(() => _createMoreOpen = !_createMoreOpen),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        Icon(
+                          _createMoreOpen
+                              ? Icons.expand_less
+                              : Icons.expand_more,
+                          color: NColors.textDim,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _createMoreOpen ? 'Свернуть' : 'Ещё (${more.length})',
+                          style: const TextStyle(color: NColors.textDim),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          key: const Key('createSettings'),
+                          onPressed: () => Navigator.pop(c, 'settings'),
+                          child: const Text('Настроить'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-          ],
+              if (_createMoreOpen) grid(c, more),
+            ],
+          ),
         ),
       ),
     ),
   );
-  if (opt != null && context.mounted) {
+  if (opt == 'settings' && context.mounted) {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const CreateSettingsScreen()),
+    );
+    return;
+  }
+  if (opt is CreateOption && context.mounted) {
     await createAndOpen(
       context,
       opt.type,

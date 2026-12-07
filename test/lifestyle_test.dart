@@ -32,6 +32,10 @@ Future<void> create(WidgetTester tester, String template) async {
   await tester.tap(find.byKey(const Key('fab')));
   await tester.pumpAndSettle();
   final opt = find.byKey(Key('create_$template'));
+  if (opt.evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('createMore')));
+    await tester.pumpAndSettle();
+  }
   await tester.ensureVisible(opt);
   await tester.pumpAndSettle();
   await tester.tap(opt);

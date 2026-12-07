@@ -12,6 +12,7 @@ import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../../app_state.dart';
 import '../app_scope.dart';
+import '../navigation.dart' show arrangeCreateOptions;
 import '../drawer_items.dart';
 import 'drawer_settings_screen.dart';
 import '../widgets/update_section.dart';
@@ -125,6 +126,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: _pickClipboard,
       ),
       const _Header('Внешний вид'),
+      ListTile(
+        key: const Key('createMenuSettings'),
+        title: const Text('Меню «+»'),
+        subtitle: Text(
+          'Сразу видно: ${arrangeCreateOptions(s.createItems, s.createMore).$1.length}'
+          ' · остальное под «Ещё»',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CreateSettingsScreen()),
+        ),
+      ),
       ListTile(
         key: const Key('drawerSettings'),
         title: const Text('Боковое меню'),

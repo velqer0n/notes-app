@@ -744,6 +744,46 @@ void main() {
     final all = tester.getTopLeft(find.byKey(const Key('drawer_all'))).dy;
     expect(top < all, isTrue);
   });
+
+  testWidgets('"+" menu: hidden templates go under "Ещё", order is kept', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const CreateSettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Hide "Учётка", show "Рецепт".
+    await tester.tap(find.byKey(const Key('createOn_account')));
+    await pumpIo(tester);
+    final recipe = find.byKey(const Key('createOn_recipe'));
+    await tester.scrollUntilVisible(recipe, 200);
+    await tester.tap(recipe);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final s = app.vault.settings;
+    expect(s.createItems, isNot(contains('account')));
+    expect(s.createItems!.last, 'recipe');
+    expect(s.createMore, contains('account'));
+    await goBackFrom(tester);
+
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('create_recipe')), findsOneWidget);
+    expect(find.byKey(const Key('create_account')), findsNothing);
+    expect(find.text('Ещё (${s.createMore!.length})'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('createMore')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('create_account')), findsOneWidget);
+    // Collapses again.
+    await tester.tap(find.byKey(const Key('createMore')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('create_account')), findsNothing);
+  });
 }
 
 Future<void> goBackFrom(WidgetTester tester) async {
