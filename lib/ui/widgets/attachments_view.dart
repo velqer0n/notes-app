@@ -13,6 +13,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
 
 String formatSize(int bytes) {
@@ -55,8 +56,10 @@ class EncryptedImage extends StatefulWidget {
 
   /// Decode width for thumbnails; null = full size (viewer).
   final int? cacheWidth;
+  final Alignment alignment;
   const EncryptedImage({
     super.key,
+    this.alignment = Alignment.center,
     required this.attachmentId,
     this.fit = BoxFit.cover,
     this.cacheWidth = 400,
@@ -95,6 +98,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
         return Image.memory(
           s.data!,
           fit: widget.fit,
+          alignment: widget.alignment,
           gaplessPlayback: true,
           cacheWidth: widget.cacheWidth,
         );
@@ -114,10 +118,11 @@ class AttachmentsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photoId = node.type == NodeType.person ? node.data['photoId'] : null;
+    // Gallery photos are shown at the top of the note already.
+    final inGallery = hasGallery(node) ? node.gallery.toSet() : <String>{};
     final inSections = {for (final s in node.sections) ...s.images};
     final all = node.attachments
-        .where((a) => a.id != photoId && !inSections.contains(a.id))
+        .where((a) => !inGallery.contains(a.id) && !inSections.contains(a.id))
         .toList();
     if (all.isEmpty) return const SizedBox.shrink();
     final images = all.where((a) => a.kind == AttachmentKind.image).toList();
@@ -182,7 +187,7 @@ class AttachmentsView extends StatelessWidget {
             ListTile(
               title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
-            if (a.kind == AttachmentKind.image && node.type != NodeType.person)
+            if (a.kind == AttachmentKind.image && !hasGallery(node))
               ListTile(
                 leading: const Icon(Icons.wallpaper),
                 title: Text(

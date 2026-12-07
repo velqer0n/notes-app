@@ -1052,6 +1052,102 @@ void main() {
     expect(parent.title, 'Героини');
     expect(parent.parentId, deep.id);
   });
+
+  testWidgets('photo gallery on characters and people', (tester) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final dir = services.root.path;
+    for (final (i, c) in [0xE57373, 0x64B5F6, 0x81C784, 0xFFD54F].indexed) {
+      services.images.add(
+        await io(tester, () => writeImage('$dir/p$i.bmp', c)),
+      );
+    }
+    final hero = await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        null,
+        title: 'Сильфия',
+        template: 'character',
+      ),
+    );
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), hero));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+
+    Future<void> pick(Key button) async {
+      await tester.ensureVisible(find.byKey(button));
+      await tester.tap(find.byKey(button));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Из галереи'));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await pick(const Key('galleryAdd'));
+    expect(find.byKey(const Key('galleryMain')), findsOneWidget);
+    await pick(const Key('galleryMore'));
+    await pick(const Key('galleryMore'));
+    var ids = v.get(hero.id)!.gallery;
+    expect(ids, hasLength(3));
+    expect(v.get(hero.id)!.data['photoId'], ids.first);
+
+    // The third becomes the main photo (and the note's icon).
+    await tester.longPress(find.byKey(const Key('galleryThumb_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('photoMain')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final third = ids[2];
+    ids = v.get(hero.id)!.gallery;
+    expect(ids.first, third);
+    expect(v.get(hero.id)!.data['photoId'], third);
+
+    // A tap opens them full screen, swipeable.
+    await tester.tap(find.byKey(const Key('galleryThumb_1')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 3'), findsOneWidget);
+    await goBackFrom(tester);
+
+    // Deleting one keeps the rest.
+    await tester.longPress(find.byKey(const Key('galleryThumb_0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('photoDelete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('УДАЛИТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(hero.id)!.gallery, hasLength(2));
+    expect(v.get(hero.id)!.attachments, hasLength(2));
+    expect(v.get(hero.id)!.data['photoId'], v.get(hero.id)!.gallery.first);
+    await goBackFrom(tester);
+
+    // Survives locking.
+    await relock(tester, app);
+    expect(app.vault.get(hero.id)!.gallery, hasLength(2));
+
+    // A person: the avatar adds the first photo, the strip more.
+    final p = await io(
+      tester,
+      () => app.vault.createNode(NodeType.person, null, title: 'Рудеус'),
+    );
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), p));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('personAvatar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Из галереи'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(app.vault.get(p.id)!.gallery, hasLength(1));
+    // Now a tap on the avatar shows the photo.
+    await tester.tap(find.byKey(const Key('personAvatar')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 1'), findsOneWidget);
+  });
 }
 
 Future<void> goBackFrom(WidgetTester tester) async {
