@@ -73,7 +73,9 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Notty 1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          # A full release on the default branch, so it shows on the repo page.
+          prerelease: ${{ github.ref_name != github.event.repository.default_branch }}
+          make_latest: ${{ github.ref_name == github.event.repository.default_branch }}
           files: notty-1.0.${{ github.run_number }}.apk
           body: |
             Сборка из ветки `${{ github.ref_name }}`.
