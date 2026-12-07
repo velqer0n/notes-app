@@ -13,6 +13,12 @@ enum FieldKind {
   link,
   progress,
   tiers,
+
+  /// Recipe ingredients: name, amount, unit.
+  ingredients,
+
+  /// Recipe steps with time, temperature and mode.
+  cookSteps,
 }
 
 class TemplateField {
@@ -301,6 +307,9 @@ const templates = <NoteTemplate>[
           'Десерт',
           'Напиток',
           'Соус',
+          'Закуска',
+          'Заготовка',
+          'Гарнир',
         ],
       ),
       TemplateField(
@@ -309,11 +318,49 @@ const templates = <NoteTemplate>[
         FieldKind.choice,
         options: ['Легко', 'Средне', 'Сложно'],
       ),
+      TemplateField(
+        'cuisine',
+        'Кухня',
+        FieldKind.choice,
+        options: [
+          'Домашняя',
+          'Казахская',
+          'Узбекская',
+          'Русская',
+          'Кавказская',
+          'Итальянская',
+          'Японская',
+          'Корейская',
+          'Китайская',
+          'Турецкая',
+          'Мексиканская',
+          'Французская',
+        ],
+      ),
+      TemplateField(
+        'methods',
+        'Как готовится',
+        FieldKind.tags,
+        options: [
+          'Варка',
+          'Жарка',
+          'Духовка',
+          'Тушение',
+          'Гриль',
+          'Мультиварка',
+          'Аэрогриль',
+          'Микроволновка',
+          'На пару',
+          'Без готовки',
+        ],
+      ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
-      TemplateField('time', 'Время, мин', FieldKind.number),
+      TemplateField('prep', 'Подготовка, мин', FieldKind.number),
+      TemplateField('time', 'Готовка, мин', FieldKind.number),
       TemplateField('servings', 'Порций', FieldKind.number),
-      TemplateField('ingredients', 'Ингредиенты', FieldKind.checklist),
-      TemplateField('steps', 'Как готовить', FieldKind.steps),
+      TemplateField('kcal', 'Ккал на порцию', FieldKind.number),
+      TemplateField('ingredients', 'Ингредиенты', FieldKind.ingredients),
+      TemplateField('steps', 'Как готовить', FieldKind.cookSteps),
     ],
   ),
 ];
@@ -362,6 +409,7 @@ extension TemplateNode on Node {
           if (e is String) b.writeln(e);
           if (e is Map && e['text'] is String) b.writeln(e['text']);
           if (e is Map && e['comment'] is String) b.writeln(e['comment']);
+          if (e is Map && e['note'] is String) b.writeln(e['note']);
         }
       }
     }

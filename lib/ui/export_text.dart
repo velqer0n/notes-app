@@ -1,3 +1,5 @@
+import '../data/recipe.dart';
+
 import 'package:intl/intl.dart';
 
 import '../core/card_utils.dart';
@@ -66,6 +68,27 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
                 line('${f.label}:');
                 for (final e in v.whereType<Map>()) {
                   line('• ${e['text']}');
+                }
+              }
+            case FieldKind.ingredients:
+              final items = ingredientsOf(n);
+              if (items.isNotEmpty) {
+                final serv = n.str('servings');
+                line(
+                  serv.isEmpty ? '${f.label}:' : '${f.label} (на $serv порц.):',
+                );
+                for (final i in items) {
+                  line('• ${i.describe()}');
+                }
+              }
+            case FieldKind.cookSteps:
+              final steps = stepsOf(n, f.key);
+              if (steps.isNotEmpty) {
+                line('${f.label}:');
+                for (final (i, s) in steps.indexed) {
+                  line(
+                    '${i + 1}. ${s.text.trim()}${s.hasParams ? ' [${s.params}]' : ''}',
+                  );
                 }
               }
             case FieldKind.steps:

@@ -11,7 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/templates.dart';
-import 'package:notty/ui/screens/settings_screen.dart' show createLinkedSample;
+import 'package:notty/ui/screens/settings_screen.dart'
+    show createLinkedSample, createSamples;
 
 import '../test/fakes.dart';
 
@@ -385,5 +386,31 @@ void main() {
     await back();
     await drawer('Статистика');
     await shot(tester, '21_stats');
+  });
+
+  testWidgets('recipe', (tester) async {
+    await tester.runAsync(loadFonts);
+    await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final ctx = tester.element(find.byType(Scaffold).first);
+    await io(tester, () => createSamples(ctx));
+    await tester.pumpAndSettle();
+    for (final t in ['Примеры', 'Рецепты']) {
+      await tester.tap(find.text(t).first);
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+    await shot(tester, '22_recipes');
+    await tester.tap(find.text('Плов').first);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await shot(tester, '23_recipe');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await shot(tester, '24_recipe_steps');
   });
 }

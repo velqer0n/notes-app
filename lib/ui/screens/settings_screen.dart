@@ -1,3 +1,5 @@
+import '../../data/recipe.dart';
+
 import 'dart:io';
 
 import 'package:intl/intl.dart';
@@ -562,20 +564,51 @@ Future<void> createSamples(BuildContext context) async {
   r.data.addAll({
     'template': 'recipe',
     'category': 'Второе',
-    'time': '120',
+    'cuisine': 'Узбекская',
+    'methods': ['Жарка', 'Тушение'],
+    'prep': '20',
+    'time': '100',
     'servings': '6',
+    'kcal': '650',
     'difficulty': 'Средне',
     'ingredients': [
-      ChecklistItem(text: 'Рис — 1 кг').toJson(),
-      ChecklistItem(text: 'Мясо — 1 кг').toJson(),
-      ChecklistItem(text: 'Морковь — 1 кг').toJson(),
-      ChecklistItem(text: 'Лук — 3 шт').toJson(),
+      Ingredient(name: 'Рис девзира', amount: 1, unit: 'кг').toJson(),
+      Ingredient(name: 'Баранина', amount: 1, unit: 'кг').toJson(),
+      Ingredient(
+        name: 'Морковь',
+        amount: 1,
+        unit: 'кг',
+        note: 'соломкой',
+      ).toJson(),
+      Ingredient(name: 'Лук', amount: 3, unit: 'шт').toJson(),
+      Ingredient(name: 'Масло', amount: 200, unit: 'мл').toJson(),
+      Ingredient(
+        name: 'Чеснок',
+        amount: 2,
+        unit: 'шт',
+        note: 'головки',
+      ).toJson(),
+      Ingredient(name: 'Зира', amount: 1, unit: 'ст. л.').toJson(),
+      Ingredient(name: 'Соль', unit: 'по вкусу').toJson(),
     ],
     'steps': [
-      'Обжарить мясо',
-      'Добавить лук и морковь',
-      'Засыпать рис, залить водой',
-      'Томить 40 минут',
+      CookStep(
+        text: 'Раскалить масло, обжарить мясо до корочки',
+        minutes: 10,
+        mode: 'Сковорода: сильный огонь',
+      ).toJson(),
+      CookStep(text: 'Добавить лук, затем морковь', minutes: 10).toJson(),
+      CookStep(
+        text: 'Залить водой, добавить зиру и чеснок — зирвак',
+        minutes: 40,
+        mode: 'Кастрюля: слабый огонь',
+      ).toJson(),
+      CookStep(
+        text: 'Засыпать рис, залить водой на 1,5 см, выпарить',
+        minutes: 15,
+        mode: 'Кастрюля: кипение',
+      ).toJson(),
+      CookStep(text: 'Собрать горкой, накрыть и томить', minutes: 25).toJson(),
     ],
     'rating': 8,
   });

@@ -172,6 +172,32 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Running cooking timers (key = note id + step), until they ring.
+  final Map<String, CookTimer> cookTimers = {};
+
+  Future<void> startCookTimer(
+    String key, {
+    required String noteId,
+    required String title,
+    required String body,
+    required Duration duration,
+  }) async {
+    cookTimers[key] = CookTimer(
+      at: clock().add(duration),
+      noteId: noteId,
+      title: title,
+      body: body,
+    );
+    notifyListeners();
+    await rescheduleReminders();
+  }
+
+  Future<void> stopCookTimer(String key) async {
+    if (cookTimers.remove(key) == null) return;
+    notifyListeners();
+    await rescheduleReminders();
+  }
+
   /// What should be scheduled right now.
   List<ScheduledNote> plannedNotifications() {
     final v = _vault;
@@ -180,6 +206,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final now = clock();
     final out = <ScheduledNote>[];
     var id = 1;
+    cookTimers.removeWhere((_, t) => !t.at.isAfter(now));
+    for (final t in cookTimers.values) {
+      out.add(
+        ScheduledNote(
+          id: id++,
+          at: t.at,
+          title: s.notificationTitles ? '⏱ ${t.title}' : 'Таймер',
+          body: s.notificationTitles ? t.body : 'Время вышло',
+          payload: t.noteId,
+        ),
+      );
+    }
     for (final (n, at) in v.upcomingReminders(from: now)) {
       final r = n.reminder!;
       out.add(
@@ -406,4 +444,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (limit < 0) return;
     if (away.inSeconds >= limit) unawaited(lock());
   }
+}
+
+class CookTimer {
+  final DateTime at;
+  final String noteId;
+  final String title;
+  final String body;
+  const CookTimer({
+    required this.at,
+    required this.noteId,
+    required this.title,
+    required this.body,
+  });
 }
