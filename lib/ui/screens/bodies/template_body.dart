@@ -7,6 +7,7 @@ import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/attachments_view.dart' show NotePickerDialog;
+import '../../widgets/recipe_view.dart';
 import '../../widgets/tier_list.dart';
 
 /// Structured fields of a template note (title / character / recipe).
@@ -95,6 +96,19 @@ class _TemplateBodyState extends State<TemplateBody> {
       FieldKind.progress => _progress(),
       FieldKind.tiers => TierListView(
         node: node,
+        viewMode: widget.viewMode,
+        onChanged: widget.onChanged,
+      ),
+      FieldKind.ingredients => IngredientsView(
+        node: node,
+        viewMode: widget.viewMode,
+        onChanged: () {
+          widget.onChanged();
+        },
+      ),
+      FieldKind.cookSteps => CookStepsView(
+        node: node,
+        fieldKey: f.key,
         viewMode: widget.viewMode,
         onChanged: widget.onChanged,
       ),

@@ -1,3 +1,5 @@
+import '../../data/recipe.dart';
+
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -261,7 +263,8 @@ String nodeSummary(Vault v, Node n) {
         case 'recipe':
           return join([
             n.str('category'),
-            if (n.str('time').isNotEmpty) '${n.str('time')} мин',
+            if (totalMinutes(n) > 0) formatMinutes(totalMinutes(n)),
+            if (n.str('servings').isNotEmpty) '${n.str('servings')} порц.',
           ]);
         case 'top' || 'tier':
           return n.str('category');
