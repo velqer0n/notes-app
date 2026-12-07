@@ -847,6 +847,77 @@ void main() {
     expect(Theme.of(ctx).brightness, Brightness.dark);
     expect(MediaQuery.textScalerOf(ctx).scale(10), closeTo(10, 0.01));
   });
+
+  testWidgets('move dialog opens in the item\'s folder, path is tappable', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final anime = await io(
+      tester,
+      () => v.createNode(NodeType.folder, null, title: 'Аниме'),
+    );
+    final naruto = await io(
+      tester,
+      () => v.createNode(NodeType.folder, anime.id, title: 'Наруто'),
+    );
+    await io(
+      tester,
+      () => v.createNode(NodeType.folder, anime.id, title: 'Реинкарнация'),
+    );
+    final sylphy = await io(
+      tester,
+      () => v.createNode(NodeType.note, naruto.id, title: 'Сильфия'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Аниме'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Наруто'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Сильфия'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action_move')));
+    await tester.pumpAndSettle();
+
+    // Starts in "Наруто", where the note already is.
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.text('Нет вложенных папок')),
+      findsOneWidget,
+    );
+    expect(find.text('УЖЕ ЗДЕСЬ'), findsOneWidget);
+    expect(find.byKey(Key('crumb_${anime.id}')), findsOneWidget);
+    // One tap on "Аниме" in the path, then the sibling folder.
+    await tester.tap(find.byKey(Key('crumb_${anime.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Реинкарнация')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('folderHere')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(v.get(sylphy.id)!.parentId)!.title, 'Реинкарнация');
+
+    // The root is one tap away too.
+    await goBackFrom(tester);
+    await tester.tap(find.text('Реинкарнация').first);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Сильфия'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action_move')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('crumb_root')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('folderHere')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(sylphy.id)!.parentId, isNull);
+  });
 }
 
 Future<void> goBackFrom(WidgetTester tester) async {

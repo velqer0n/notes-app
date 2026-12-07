@@ -367,16 +367,20 @@ class _FolderDialogState extends State<_FolderDialog> {
 }
 
 /// Lets the user browse folders and pick a target. Returns
-/// `(true, folderId)`; `folderId == null` means the root.
+/// `(true, folderId)`; `folderId == null` means the root. Opens at
+/// [start] (by default the folder the moved items are in).
 Future<(bool, String?)?> pickFolder(
   BuildContext context,
   Vault vault, {
   Set<String> moving = const {},
   String title = 'Переместить в…',
+  String? start,
 }) {
+  start ??= moving.isEmpty ? null : vault.get(moving.first)?.parentId;
   return showDialog<(bool, String?)>(
     context: context,
-    builder: (_) => _FolderPicker(vault: vault, moving: moving, title: title),
+    builder: (_) =>
+        _FolderPicker(vault: vault, moving: moving, title: title, start: start),
   );
 }
 
@@ -384,10 +388,12 @@ class _FolderPicker extends StatefulWidget {
   final Vault vault;
   final Set<String> moving;
   final String title;
+  final String? start;
   const _FolderPicker({
     required this.vault,
     required this.moving,
     required this.title,
+    this.start,
   });
   @override
   State<_FolderPicker> createState() => _FolderPickerState();
@@ -396,8 +402,53 @@ class _FolderPicker extends StatefulWidget {
 class _FolderPickerState extends State<_FolderPicker> {
   String? _current;
 
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.vault;
+    final f = v.get(widget.start);
+    // Only a folder the user can already see (unlocked, not in the trash).
+    if (f != null &&
+        f.isFolder &&
+        !v.isHidden(f) &&
+        !v.path(f.id).any(v.needsUnlock)) {
+      _current = f.id;
+    }
+  }
+
   bool _allowed(String? target) =>
       widget.moving.every((id) => widget.vault.canMove(id, target));
+
+  /// Everything moved is already in [target].
+  bool _alreadyThere(String? target) =>
+      widget.moving.isNotEmpty &&
+      widget.moving.every((id) => widget.vault.get(id)?.parentId == target);
+
+  Widget _crumb(String label, String? id, {required bool last}) => last
+      ? Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: NColors.text,
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+        )
+      : TextButton(
+          key: id == null ? null : Key('crumb_$id'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            foregroundColor: last ? NColors.text : NColors.textDim,
+          ),
+          onPressed: last ? null : () => setState(() => _current = id),
+          child: Text(
+            label,
+            style: TextStyle(fontWeight: last ? FontWeight.bold : null),
+          ),
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -412,17 +463,58 @@ class _FolderPickerState extends State<_FolderPicker> {
         height: 400,
         child: Column(
           children: [
-            ListTile(
-              dense: true,
-              leading: Icon(_current == null ? Icons.home : Icons.arrow_upward),
-              title: Text(
-                path.isEmpty
-                    ? 'Главная'
-                    : path.map((n) => n.displayTitle).join(' / '),
-              ),
-              onTap: _current == null
-                  ? null
-                  : () => setState(() => _current = v.get(_current)?.parentId),
+            Row(
+              children: [
+                IconButton(
+                  key: const Key('folderUp'),
+                  tooltip: 'Выше',
+                  icon: const Icon(Icons.arrow_upward),
+                  onPressed: _current == null
+                      ? null
+                      : () => setState(
+                          () => _current = v.get(_current)?.parentId,
+                        ),
+                ),
+                IconButton(
+                  key: const Key('crumb_root'),
+                  tooltip: 'Главная',
+                  icon: const Icon(Icons.home),
+                  color: _current == null ? context.accent : null,
+                  onPressed: _current == null
+                      ? null
+                      : () => setState(() => _current = null),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, c) => SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true, // keep the current folder in sight
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: c.maxWidth),
+                        child: Row(
+                          children: [
+                            if (path.isEmpty)
+                              _crumb('Главная', null, last: true),
+                            for (final (i, n) in path.indexed) ...[
+                              if (i > 0)
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: 18,
+                                  color: NColors.textDim,
+                                ),
+                              _crumb(
+                                n.displayTitle,
+                                n.id,
+                                last: i == path.length - 1,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const Divider(height: 1),
             Expanded(
@@ -461,10 +553,11 @@ class _FolderPickerState extends State<_FolderPicker> {
           child: const Text('ОТМЕНА'),
         ),
         TextButton(
-          onPressed: _allowed(_current)
+          key: const Key('folderHere'),
+          onPressed: _allowed(_current) && !_alreadyThere(_current)
               ? () => Navigator.pop(context, (true, _current))
               : null,
-          child: const Text('СЮДА'),
+          child: Text(_alreadyThere(_current) ? 'УЖЕ ЗДЕСЬ' : 'СЮДА'),
         ),
       ],
     );
