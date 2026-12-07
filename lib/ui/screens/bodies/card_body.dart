@@ -6,7 +6,7 @@ import '../../../data/models.dart';
 import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
 import '../../theme.dart';
-import 'account_body.dart' show clipboardClear;
+import 'account_body.dart' show clipboardClear, clipboardNote;
 
 /// Bank card: a picture of the card plus fields with copy buttons.
 /// The number, CVV and PIN stay hidden until the eye is tapped.
@@ -65,13 +65,15 @@ class _CardBodyState extends State<CardBody> {
     if (key == 'number') v = digitsOnly(v);
     if (v.isEmpty) return;
     final secret = const {'number', 'cvv', 'pin'}.contains(key);
-    await context.services.copy(v, clearAfter: secret ? clipboardClear : null);
+    final note = secret ? clipboardNote(context) : '';
+    await context.services.copy(
+      v,
+      clearAfter: secret ? clipboardClear(context) : null,
+    );
     if (mounted) {
       showSnack(
         context,
-        secret
-            ? '$what: скопировано, буфер очистится через 30 с'
-            : '$what: скопировано',
+        note.isEmpty ? '$what: скопировано' : '$what: скопировано, $note',
       );
     }
   }

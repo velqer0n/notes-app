@@ -37,6 +37,10 @@ class AppSettings {
   /// Keep earlier versions of notes.
   final bool history;
 
+  /// Copied passwords and card data are wiped from the clipboard after this
+  /// many seconds; 0 = never.
+  final int clipboardSeconds;
+
   const AppSettings({
     this.autoLockSeconds = 60,
     this.biometrics = false,
@@ -54,6 +58,7 @@ class AppSettings {
     this.notificationTitles = true,
     this.birthdayReminders = true,
     this.history = true,
+    this.clipboardSeconds = 60,
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -75,6 +80,7 @@ class AppSettings {
     bool? notificationTitles,
     bool? birthdayReminders,
     bool? history,
+    int? clipboardSeconds,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -92,6 +98,7 @@ class AppSettings {
     notificationTitles: notificationTitles ?? this.notificationTitles,
     birthdayReminders: birthdayReminders ?? this.birthdayReminders,
     history: history ?? this.history,
+    clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
   );
 
   Map<String, dynamic> toJson() => {
@@ -111,6 +118,7 @@ class AppSettings {
     'notificationTitles': notificationTitles,
     'birthdayReminders': birthdayReminders,
     'history': history,
+    'clipboardSeconds': clipboardSeconds,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -144,6 +152,7 @@ class AppSettings {
       birthdayReminders:
           (j['birthdayReminders'] as bool?) ?? d.birthdayReminders,
       history: (j['history'] as bool?) ?? d.history,
+      clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,
     );
   }
 }

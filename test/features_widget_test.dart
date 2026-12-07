@@ -190,8 +190,18 @@ void main() {
     await settle(tester);
     expect(services.copied.last, (
       '4111111111111111',
-      const Duration(seconds: 30),
+      const Duration(seconds: 60),
     ));
+
+    // "Не очищать" in settings: the copy stays.
+    await io(
+      tester,
+      () =>
+          app.updateSettings(app.vault.settings.copyWith(clipboardSeconds: 0)),
+    );
+    await tester.tap(find.byKey(const Key('copy_number')));
+    await settle(tester);
+    expect(services.copied.last.$2, isNull);
 
     await goBack(tester);
     await pumpIo(tester);

@@ -164,7 +164,7 @@ void main() {
     await tester.tap(find.byKey(const Key('copy_password')));
     await tester.pump();
     expect(services.copied.last.$1, 'Secret#2026');
-    expect(services.copied.last.$2, const Duration(seconds: 30));
+    expect(services.copied.last.$2, const Duration(seconds: 60));
 
     await tester.tap(find.byKey(const Key('generate')));
     await tester.pumpAndSettle();

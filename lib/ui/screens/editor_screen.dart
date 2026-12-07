@@ -866,7 +866,7 @@ class _PlainView extends StatelessWidget {
                     node.template?.id == 'card';
                 await context.services.copy(
                   text,
-                  clearAfter: secret ? clipboardClear : null,
+                  clearAfter: secret ? clipboardClear(context) : null,
                 );
                 if (context.mounted) showSnack(context, 'Скопировано');
               },
