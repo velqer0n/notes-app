@@ -6,7 +6,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
-import 'attachments_view.dart' show NotePickerDialog;
+import 'note_multi_picker.dart';
 import 'item_tile.dart' show CoverIcon;
 
 /// Tier list: rows S/A/B/C/D with items; drag an item onto a row to move it.
@@ -89,13 +89,23 @@ class _TierListViewState extends State<TierListView> {
     if (how == null || !mounted) return;
     RankEntry? e;
     if (how == 'note') {
-      final picked = await showDialog<Node>(
-        context: context,
-        builder: (_) => NotePickerDialog(vault: vault, exclude: widget.node.id),
+      final already = {
+        for (final x in [..._pool, for (final r in _rows) ...r.items])
+          ?x.targetId,
+      };
+      final picked = await pickNotes(
+        context,
+        vault,
+        exclude: widget.node.id,
+        already: already,
+        kind: pickKindFor(widget.node.str('category')),
       );
-      if (picked != null) {
-        e = RankEntry(text: picked.displayTitle, targetId: picked.id);
-      }
+      if (picked == null || picked.isEmpty) return;
+      _list(rowId).addAll([
+        for (final n in picked) RankEntry(text: n.displayTitle, targetId: n.id),
+      ]);
+      _commit();
+      return;
     } else {
       final t = await promptText(context, 'Название');
       if (t != null && t.trim().isNotEmpty) e = RankEntry(text: t.trim());

@@ -1,6 +1,7 @@
 // ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
 // Renders real screenshots with real fonts (not part of the normal test run):
 //   flutter test test_screens/screens_test.dart
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -11,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/templates.dart';
+import 'package:notty/ui/navigation.dart' show openNode;
 import 'package:notty/ui/screens/settings_screen.dart'
     show createLinkedSample, createSamples;
 
@@ -372,6 +374,30 @@ void main() {
     await tester.tap(find.text(tier.title));
     await settle();
     await shot(tester, '16_tier');
+    await back();
+    final top = await io(
+      tester,
+      () =>
+          v.createNode(NodeType.note, null, title: 'Мой топ', template: 'top'),
+    );
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), top));
+    await settle();
+    await tester.ensureVisible(find.byKey(const Key('addPlaceFromNote')));
+    await tester.tap(find.byKey(const Key('addPlaceFromNote')));
+    await tester.pumpAndSettle();
+    final rows = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(ListTile),
+    );
+    await tester.tap(rows.at(2));
+    await tester.tap(rows.at(0));
+    await tester.tap(rows.at(3));
+    await tester.pumpAndSettle();
+    await shot(tester, '21_picker');
+    await tester.tap(find.byKey(const Key('pickManyOk')));
+    await settle();
+    await shot(tester, '22_top');
     await back();
     await tester.tap(find.byKey(const Key('sort')));
     await tester.pumpAndSettle();

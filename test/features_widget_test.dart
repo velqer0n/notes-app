@@ -487,6 +487,60 @@ void main() {
     expect(app.vault.settings.openInViewMode, isTrue);
     expect(app.vault.settings.autoLockSeconds, 300);
   });
+
+  testWidgets('own role is offered again; new anime opens with keyboard', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final ids = <String>[];
+    await io(tester, () async {
+      for (final t in ['Наруто', 'Саске']) {
+        ids.add(
+          (await v.createNode(
+            NodeType.note,
+            null,
+            title: t,
+            template: 'character',
+          )).id,
+        );
+      }
+    });
+    await tester.pumpAndSettle();
+    Future<void> open(String id) async {
+      final ctx = tester.element(find.byType(Scaffold).first);
+      unawaited(openNode(ctx, v.get(id)!));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await open(ids[0]);
+    await tester.ensureVisible(find.byKey(const Key('own_role')));
+    await tester.tap(find.byKey(const Key('own_role')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Шиноби');
+    await tester.tap(find.text('СОХРАНИТЬ').last);
+    await tester.pumpAndSettle();
+    await goBackFrom(tester);
+    expect(v.get(ids[0])!.str('role'), 'Шиноби');
+
+    await open(ids[1]);
+    final chip = find.byKey(const Key('choice_role_Шиноби'));
+    await tester.ensureVisible(chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await goBackFrom(tester);
+    expect(v.get(ids[1])!.str('role'), 'Шиноби');
+
+    // A new note from a template: the title has the keyboard right away.
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_title')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
 }
 
 Future<void> goBackFrom(WidgetTester tester) async {

@@ -6,6 +6,7 @@ import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
+import '../../widgets/note_multi_picker.dart';
 import '../../widgets/attachments_view.dart' show NotePickerDialog;
 import '../../widgets/lifestyle_view.dart';
 import '../../widgets/recipe_view.dart';
@@ -240,10 +241,19 @@ class _TemplateBodyState extends State<TemplateBody> {
 
   Widget _choice(TemplateField f) {
     final cur = node.data[f.key] as String?;
-    final options = [
-      ...f.options,
-      if (cur != null && !f.options.contains(cur)) cur,
-    ];
+    // Own values typed in other notes of this kind come back as chips
+    // (e.g. a role "Шиноби" added once is offered for every character).
+    final used = <String, int>{};
+    for (final n in context.vault.all) {
+      if (n.isTrashed || n.template?.id != widget.template.id) continue;
+      final v = n.data[f.key];
+      if (v is String && v.isNotEmpty && !f.options.contains(v)) {
+        used[v] = (used[v] ?? 0) + 1;
+      }
+    }
+    if (cur != null && !f.options.contains(cur)) used.putIfAbsent(cur, () => 1);
+    final own = used.keys.toList()..sort();
+    final options = [...f.options, ...own];
     return Wrap(
       spacing: 6,
       runSpacing: 4,
@@ -251,6 +261,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         for (final o in options)
           if (!widget.viewMode || o == cur)
             ChoiceChip(
+              key: Key('choice_${f.key}_$o'),
               label: Text(o),
               selected: o == cur,
               onSelected: widget.viewMode
@@ -262,6 +273,7 @@ class _TemplateBodyState extends State<TemplateBody> {
             ),
         if (!widget.viewMode)
           ActionChip(
+            key: Key('own_${f.key}'),
             avatar: const Icon(Icons.add, size: 16),
             label: const Text('Своё'),
             onPressed: () async {
@@ -824,15 +836,18 @@ class _TemplateBodyState extends State<TemplateBody> {
                 icon: const Icon(Icons.link),
                 label: const Text('Из заметок'),
                 onPressed: () async {
-                  final picked = await showDialog<Node>(
-                    context: context,
-                    builder: (_) =>
-                        NotePickerDialog(vault: vault, exclude: node.id),
+                  final picked = await pickNotes(
+                    context,
+                    vault,
+                    exclude: node.id,
+                    already: {for (final e in entries) ?e.targetId},
+                    kind: pickKindFor(node.str('category')),
                   );
-                  if (picked == null) return;
-                  entries.add(
-                    RankEntry(text: picked.displayTitle, targetId: picked.id),
-                  );
+                  if (picked == null || picked.isEmpty) return;
+                  entries.addAll([
+                    for (final n in picked)
+                      RankEntry(text: n.displayTitle, targetId: n.id),
+                  ]);
                   commit();
                 },
               ),
@@ -842,7 +857,7 @@ class _TemplateBodyState extends State<TemplateBody> {
           const Padding(
             padding: EdgeInsets.only(left: 8, bottom: 4),
             child: Text(
-              'Перетаскивайте за ☰ справа, чтобы менять места',
+              'Перетаскивайте за полоски справа, чтобы менять места',
               style: TextStyle(fontSize: 11, color: NColors.textDim),
             ),
           ),

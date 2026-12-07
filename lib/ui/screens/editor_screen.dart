@@ -234,7 +234,12 @@ class _EditorScreenState extends State<EditorScreen> {
                           key: const Key('titleField'),
                           controller: _title,
                           readOnly: _viewMode,
-                          autofocus: widget.isNew && node.type != NodeType.note,
+                          // A plain note starts in its text, everything else (templates
+                          // too: аниме, персонаж…) in the title.
+                          autofocus:
+                              widget.isNew &&
+                              (node.type != NodeType.note ||
+                                  node.template != null),
                           style: const TextStyle(fontSize: 18),
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(hintText: _titleHint),
