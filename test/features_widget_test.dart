@@ -8,6 +8,7 @@ import 'package:notty/data/stats.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/ui/navigation.dart' show deleteItems, openNode;
 import 'package:notty/ui/widgets/item_icon.dart' show SheetGlyph;
+import 'package:notty/ui/screens/drawer_settings_screen.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
     show SettingsScreen, createLinkedSample;
 import 'package:notty/ui/widgets/item_tile.dart' show ItemRow;
@@ -675,6 +676,73 @@ void main() {
     // The second login is searchable, its password is not.
     expect(app.vault.search('me.work').single.id, acc.id);
     expect(app.vault.search('secret2'), isEmpty);
+  });
+
+  testWidgets('side menu: hide, add and reorder items', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const DrawerSettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Settings can't be switched off.
+    expect(
+      tester
+          .widget<Switch>(find.byKey(const Key('drawerOn_settings')))
+          .onChanged,
+      isNull,
+    );
+    await tester.tap(find.byKey(const Key('drawerOn_trash')));
+    await pumpIo(tester);
+    final titles = find.byKey(const Key('drawerOn_titles'));
+    await tester.scrollUntilVisible(titles, 200);
+    await tester.tap(titles);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    var ids = app.vault.settings.drawerItems!;
+    expect(ids, isNot(contains('trash')));
+    expect(ids.last, 'titles');
+
+    // Drag "Тайтлы" to the top of the list.
+    await tester.scrollUntilVisible(
+      find.text('Все заметки'),
+      -200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    final handle = find.descendant(
+      of: find.byKey(const ValueKey('titles')),
+      matching: find.byIcon(Icons.drag_handle),
+    );
+    await tester.scrollUntilVisible(
+      handle,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    final from = tester.getCenter(handle);
+    final g = await tester.startGesture(from);
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var k = 0; k < 40; k++) {
+      await g.moveBy(const Offset(0, -60));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    ids = app.vault.settings.drawerItems!;
+    expect(ids.first, 'titles');
+
+    // The menu shows exactly that.
+    await goBackFrom(tester);
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('drawer_titles')), findsOneWidget);
+    expect(find.byKey(const Key('drawer_trash')), findsNothing);
+    final top = tester.getTopLeft(find.byKey(const Key('drawer_titles'))).dy;
+    final all = tester.getTopLeft(find.byKey(const Key('drawer_all'))).dy;
+    expect(top < all, isTrue);
   });
 }
 

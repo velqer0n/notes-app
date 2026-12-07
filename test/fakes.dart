@@ -36,6 +36,15 @@ class FakeServices extends PlatformServices {
   Future<List<int>?> readBiometricKey() async => bioKey;
   @override
   Future<void> clearBiometricKey() async => bioKey = null;
+
+  List<int>? sessionKey;
+  @override
+  Future<void> storeSessionKey(List<int> key) async =>
+      sessionKey = List.of(key);
+  @override
+  Future<List<int>?> readSessionKey() async => sessionKey;
+  @override
+  Future<void> clearSessionKey() async => sessionKey = null;
   @override
   Future<File?> pickImage({required bool camera, bool compress = true}) async =>
       null;

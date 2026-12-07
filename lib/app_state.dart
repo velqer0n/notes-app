@@ -75,6 +75,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           await services.biometricsAvailable() &&
           await services.readBiometricKey() != null;
       status = LockStatus.locked;
+      // Auto-lock "Никогда": open straight away, even after a restart.
+      if (settings.autoLockSeconds < 0) {
+        final key = await services.readSessionKey();
+        if (key != null) {
+          try {
+            await _open(key);
+            return;
+          } catch (_) {
+            await services.clearSessionKey();
+          }
+        }
+      }
     } else {
       status = LockStatus.needsSetup;
     }
@@ -118,6 +130,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     status = LockStatus.unlocked;
     v.addListener(_onVaultChanged);
     notifyListeners();
+    await _syncSessionKey();
     await _applySecure();
     await rescheduleReminders();
     unawaited(maybeAutoBackup());
@@ -423,9 +436,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Keeps the key in the keystore only while auto-lock is "Никогда".
+  Future<void> _syncSessionKey() async {
+    final v = _vault;
+    if (v == null) return;
+    if (v.settings.autoLockSeconds < 0) {
+      await services.storeSessionKey(v.rawKey);
+    } else {
+      await services.clearSessionKey();
+    }
+  }
+
+  /// Locking by hand (or for any reason) always asks for the password next
+  /// time, also with "Никогда".
   Future<void> lock() async {
     final v = _vault;
     if (v == null) return;
+    await services.clearSessionKey();
     _flushEditors();
     onLock?.call();
     await v.flush();
@@ -449,6 +476,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> updateSettings(AppSettings s) async {
     await vault.saveSettings(s);
+    await _syncSessionKey();
     await _applySecure();
     notifyListeners(); // accent colour, etc.
     await rescheduleReminders();

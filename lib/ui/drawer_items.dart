@@ -1,0 +1,210 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import 'screens/calendar_screen.dart';
+import 'screens/list_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/stats_screen.dart';
+import 'screens/trash_screen.dart';
+import 'theme.dart';
+import 'widgets/relations_view.dart' show openGraph;
+
+/// One line of the side menu. [open] is called after the menu has closed.
+class DrawerItem {
+  final String id;
+  final IconData icon;
+  final Color color;
+  final String label;
+  final void Function(BuildContext context) open;
+
+  /// Can't be hidden (the way back to this very setting).
+  final bool required;
+  const DrawerItem(
+    this.id,
+    this.icon,
+    this.color,
+    this.label,
+    this.open, {
+    this.required = false,
+  });
+}
+
+void _push(BuildContext context, Widget screen) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
+void _list(BuildContext context, String template) =>
+    _push(context, ListScreen(kind: ListKind.template, template: template));
+
+/// Everything the menu can show, in the default order.
+final drawerItems = <DrawerItem>[
+  DrawerItem(
+    'all',
+    Icons.description,
+    const Color(0xFFF5F5F5),
+    'Все заметки',
+    (c) => _push(c, const ListScreen(kind: ListKind.allNotes)),
+  ),
+  DrawerItem('folders', Icons.folder, NColors.yellow, 'Папки', (_) {}),
+  DrawerItem(
+    'favorites',
+    Icons.star,
+    NColors.yellow,
+    'Избранное',
+    (c) => _push(c, const ListScreen(kind: ListKind.favorites)),
+  ),
+  DrawerItem(
+    'accounts',
+    Icons.vpn_key,
+    const Color(0xFFB8860B),
+    'Учётки',
+    (c) =>
+        _push(c, const ListScreen(kind: ListKind.type, type: NodeType.account)),
+  ),
+  DrawerItem(
+    'cards',
+    Icons.credit_card,
+    const Color(0xFF81C784),
+    'Карты',
+    (c) => _list(c, 'card'),
+  ),
+  DrawerItem(
+    'docs',
+    Icons.badge,
+    const Color(0xFFBCAAA4),
+    'Документы',
+    (c) => _list(c, 'doc'),
+  ),
+  DrawerItem(
+    'meds',
+    Icons.medication,
+    const Color(0xFFE57373),
+    'Лекарства',
+    (c) => _list(c, 'med'),
+  ),
+  DrawerItem(
+    'people',
+    Icons.person,
+    const Color(0xFF7986CB),
+    'Люди',
+    (c) =>
+        _push(c, const ListScreen(kind: ListKind.type, type: NodeType.person)),
+  ),
+  DrawerItem(
+    'calendar',
+    Icons.calendar_month,
+    const Color(0xFF80CBC4),
+    'Календарь',
+    (c) => _push(c, const CalendarScreen()),
+  ),
+  DrawerItem(
+    'graph',
+    Icons.hub,
+    const Color(0xFF90CAF9),
+    'Граф связей',
+    (c) => openGraph(c, null),
+  ),
+  DrawerItem(
+    'stats',
+    Icons.insights,
+    const Color(0xFFFFB74D),
+    'Статистика',
+    (c) => _push(c, const StatsScreen()),
+  ),
+  DrawerItem(
+    'trash',
+    Icons.delete,
+    const Color(0xFF7986CB),
+    'Корзина',
+    (c) => _push(c, const TrashScreen()),
+  ),
+  DrawerItem(
+    'settings',
+    Icons.settings,
+    const Color(0xFFCE93D8),
+    'Настройки',
+    (c) => _push(c, const SettingsScreen()),
+    required: true,
+  ),
+  // Not shown until switched on in "Боковое меню".
+  DrawerItem(
+    'titles',
+    Icons.movie,
+    const Color(0xFFE57373),
+    'Тайтлы (аниме, фильмы…)',
+    (c) => _list(c, 'title'),
+  ),
+  DrawerItem(
+    'characters',
+    Icons.face,
+    const Color(0xFFBA68C8),
+    'Персонажи',
+    (c) => _list(c, 'character'),
+  ),
+  DrawerItem(
+    'recipes',
+    Icons.restaurant,
+    const Color(0xFFFFB74D),
+    'Рецепты',
+    (c) => _list(c, 'recipe'),
+  ),
+  DrawerItem(
+    'places',
+    Icons.place,
+    const Color(0xFF4DB6AC),
+    'Места',
+    (c) => _list(c, 'place'),
+  ),
+  DrawerItem(
+    'tops',
+    Icons.emoji_events,
+    NColors.yellow,
+    'Топы',
+    (c) => _list(c, 'top'),
+  ),
+  DrawerItem(
+    'wifi',
+    Icons.wifi,
+    const Color(0xFF64B5F6),
+    'Wi‑Fi',
+    (c) => _list(c, 'wifi'),
+  ),
+  DrawerItem(
+    'cars',
+    Icons.directions_car,
+    const Color(0xFF90A4AE),
+    'Авто',
+    (c) => _list(c, 'car'),
+  ),
+  DrawerItem(
+    'workouts',
+    Icons.fitness_center,
+    const Color(0xFFFF8A65),
+    'Тренировки',
+    (c) => _list(c, 'workout'),
+  ),
+];
+
+/// Shown by default: everything up to "Настройки".
+final defaultDrawerIds = [
+  for (final i in drawerItems.take(
+    drawerItems.indexWhere((e) => e.id == 'settings') + 1,
+  ))
+    i.id,
+];
+
+DrawerItem? drawerItemById(String id) {
+  for (final i in drawerItems) {
+    if (i.id == id) return i;
+  }
+  return null;
+}
+
+/// What the menu shows, in order. [saved] is the setting (null = default).
+/// Unknown ids are dropped; "Настройки" is always there.
+List<DrawerItem> visibleDrawerItems(List<String>? saved) {
+  final out = [for (final id in saved ?? defaultDrawerIds) ?drawerItemById(id)];
+  for (final i in drawerItems) {
+    if (i.required && !out.contains(i)) out.add(i);
+  }
+  return out;
+}

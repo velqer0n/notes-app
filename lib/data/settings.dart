@@ -41,6 +41,10 @@ class AppSettings {
   /// many seconds; 0 = never.
   final int clipboardSeconds;
 
+  /// Side menu: shown items in order (ids from drawer_items.dart);
+  /// null = the default menu.
+  final List<String>? drawerItems;
+
   const AppSettings({
     this.autoLockSeconds = 60,
     this.biometrics = false,
@@ -59,6 +63,7 @@ class AppSettings {
     this.birthdayReminders = true,
     this.history = true,
     this.clipboardSeconds = 60,
+    this.drawerItems,
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -81,6 +86,8 @@ class AppSettings {
     bool? birthdayReminders,
     bool? history,
     int? clipboardSeconds,
+    List<String>? drawerItems,
+    bool resetDrawer = false,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -99,6 +106,7 @@ class AppSettings {
     birthdayReminders: birthdayReminders ?? this.birthdayReminders,
     history: history ?? this.history,
     clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
+    drawerItems: resetDrawer ? null : (drawerItems ?? this.drawerItems),
   );
 
   Map<String, dynamic> toJson() => {
@@ -119,6 +127,7 @@ class AppSettings {
     'birthdayReminders': birthdayReminders,
     'history': history,
     'clipboardSeconds': clipboardSeconds,
+    'drawerItems': ?drawerItems,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -153,6 +162,7 @@ class AppSettings {
           (j['birthdayReminders'] as bool?) ?? d.birthdayReminders,
       history: (j['history'] as bool?) ?? d.history,
       clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,
+      drawerItems: (j['drawerItems'] as List?)?.whereType<String>().toList(),
     );
   }
 }
