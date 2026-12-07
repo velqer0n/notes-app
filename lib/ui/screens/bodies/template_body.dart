@@ -546,76 +546,164 @@ class _TemplateBodyState extends State<TemplateBody> {
   }
 
   Widget _progress() {
+    final u = progressUnits(node.str('kind'));
     final p = progressOf(node);
-    void set(int v) {
-      setProgress(node, v);
+    final parts = partsOf(node);
+    void done() {
       widget.onChanged();
       setState(() {});
     }
 
-    final unit = switch (node.str('kind')) {
-      'Манга' || 'Манхва' || 'Книга' => 'гл.',
-      _ => 'эп.',
-    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _counter(
+          id: 'parts',
+          label: u.parts,
+          short: u.partsShort,
+          done: parts.done,
+          total: parts.total,
+          setDone: (v) {
+            setPartsDone(node, v);
+            done();
+          },
+          setTotal: (v) {
+            setPartsTotal(node, v);
+            done();
+          },
+        ),
+        const SizedBox(height: 6),
+        _counter(
+          id: 'progress',
+          label: u.items,
+          short: u.itemsShort,
+          done: p.done,
+          total: p.total,
+          setDone: (v) {
+            setProgress(node, v);
+            done();
+          },
+          setTotal: (v) {
+            setProgressTotal(node, v);
+            done();
+          },
+        ),
+      ],
+    );
+  }
+
+  /// "Серии  135 / 220 · осталось 85   − +1": the first number is how many
+  /// were watched/read, the second how many are out; both are tappable.
+  Widget _counter({
+    required String id,
+    required String label,
+    required String short,
+    required int done,
+    required int total,
+    required ValueChanged<int> setDone,
+    required ValueChanged<int> setTotal,
+  }) {
+    final view = widget.viewMode;
+    if (view && done == 0 && total == 0) return const SizedBox.shrink();
+    final left = total - done;
+    Future<void> ask(String title, int cur, ValueChanged<int> set) async {
+      final t = await promptText(
+        context,
+        title,
+        initial: cur == 0 ? '' : '$cur',
+        keyboard: TextInputType.number,
+      );
+      if (t == null) return;
+      set(int.tryParse(t.trim()) ?? 0);
+    }
+
+    final lower = label.toLowerCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
+            SizedBox(
+              width: 64,
+              child: Text(label, style: TextStyle(color: NColors.textDim)),
+            ),
             InkWell(
-              key: const Key('progressValue'),
-              onTap: widget.viewMode
+              key: Key('${id}Value'),
+              onTap: view
                   ? null
-                  : () async {
-                      final t = await promptText(
-                        context,
-                        'Сколько уже (${unit.replaceAll('.', '')})',
-                        initial: p.done == 0 ? '' : '${p.done}',
-                        keyboard: TextInputType.number,
-                      );
-                      final v = int.tryParse(t ?? '');
-                      if (v != null) set(v);
-                    },
+                  : () => ask('$label: сколько уже', done, setDone),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text('$done', style: const TextStyle(fontSize: 20)),
+              ),
+            ),
+            Text(' / ', style: TextStyle(color: NColors.textDim)),
+            InkWell(
+              key: Key('${id}Total'),
+              onTap: view
+                  ? null
+                  : () => ask('$label: сколько вышло', total, setTotal),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text(
-                  p.total > 0
-                      ? '${p.done} / ${p.total} $unit'
-                      : '${p.done} $unit',
-                  style: const TextStyle(fontSize: 20),
+                  total == 0 ? '?' : '$total',
+                  style: TextStyle(
+                    fontSize: 20,
+                    color: total == 0 ? NColors.textDim : null,
+                  ),
                 ),
               ),
             ),
-            const Spacer(),
-            if (!widget.viewMode) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                total == 0
+                    ? (view ? '' : 'вышло?')
+                    : left > 0
+                    ? 'осталось $left $short'
+                    : 'всё',
+                key: Key('${id}Left'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: total > 0 && left <= 0 ? NColors.ok : NColors.textDim,
+                ),
+              ),
+            ),
+            if (!view) ...[
               IconButton(
-                key: const Key('progressMinus'),
+                key: Key('${id}Minus'),
+                visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.remove),
-                onPressed: p.done > 0 ? () => set(p.done - 1) : null,
+                onPressed: done > 0 ? () => setDone(done - 1) : null,
               ),
               FilledButton.tonal(
-                key: const Key('progressPlus'),
-                onPressed: p.total > 0 && p.done >= p.total
+                key: Key('${id}Plus'),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: total > 0 && done >= total
                     ? null
-                    : () => set(p.done + 1),
+                    : () => setDone(done + 1),
                 child: const Text('+1'),
               ),
             ],
           ],
         ),
-        if (p.total > 0)
+        if (total > 0)
           Padding(
             padding: const EdgeInsets.only(right: 6, bottom: 2),
             child: LinearProgressIndicator(
-              value: (p.done / p.total).clamp(0.0, 1.0),
-              minHeight: 6,
+              value: (done / total).clamp(0.0, 1.0),
+              minHeight: 5,
               borderRadius: BorderRadius.circular(3),
               backgroundColor: NColors.panelLight,
             ),
           )
-        else if (!widget.viewMode)
+        else if (!view && id == 'progress')
           Text(
-            'Укажите «Серий / глав», чтобы видеть полосу прогресса',
+            'Нажмите «?», чтобы указать, сколько $lower вышло',
             style: TextStyle(fontSize: 11, color: NColors.textDim),
           ),
       ],

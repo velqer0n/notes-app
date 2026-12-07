@@ -466,6 +466,11 @@ void main() {
     await tester.tap(find.text('Граф связей'));
     await settle();
     await shot(tester, '13_graph');
+    await tester.tap(find.byKey(const Key('graphFilter')));
+    await tester.pumpAndSettle();
+    await shot(tester, '13b_graph_filter');
+    await tester.tap(find.byKey(const Key('gOk')));
+    await settle();
     await tester.tap(find.byKey(const Key('treeToggle')));
     await settle();
     await shot(tester, '14_tree');
@@ -500,6 +505,11 @@ void main() {
     await tester.tap(rows.at(3));
     await tester.pumpAndSettle();
     await shot(tester, '21_picker');
+    await tester.tap(find.byKey(const Key('pickKind_titles')));
+    await tester.pumpAndSettle();
+    await shot(tester, '21b_picker_titles');
+    await tester.tap(find.byKey(const Key('pickKind_all')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pickManyOk')));
     await settle();
     await shot(tester, '22_top');

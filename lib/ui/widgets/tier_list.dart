@@ -122,6 +122,7 @@ class _TierListViewState extends State<TierListView> {
         exclude: widget.node.id,
         already: already,
         kind: pickKindFor(widget.node.str('category')),
+        category: widget.node.str('category'),
       );
       if (picked == null || picked.isEmpty) return;
       _list(rowId).addAll([

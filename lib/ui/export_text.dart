@@ -57,6 +57,11 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
             case FieldKind.link:
               field(f.label, titleOf(v as String?));
             case FieldKind.progress:
+              final u = progressUnits(n.str('kind'));
+              final parts = partsOf(n);
+              if (parts.done > 0 || parts.total > 0) {
+                field(u.parts, '${parts.done} из ${parts.total}');
+              }
               final p = progressOf(n);
               if (p.done > 0) {
                 field(

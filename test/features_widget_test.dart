@@ -12,6 +12,7 @@ import 'package:notty/ui/theme.dart' show NColors;
 import 'package:notty/ui/widgets/criteria_ratings.dart';
 import 'package:notty/ui/widgets/item_icon.dart' show SheetGlyph;
 import 'package:notty/ui/screens/drawer_settings_screen.dart';
+import 'package:notty/ui/screens/graph_screen.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
     show SettingsScreen, createLinkedSample;
 import 'package:notty/ui/widgets/item_tile.dart' show ItemRow;
@@ -360,9 +361,33 @@ void main() {
     final t = v.all.firstWhere((n) => n.title == 'Наруто');
     expect(t.data['progress'], 1);
     expect(t.data['status'], 'В процессе');
-    expect(find.text('1 / 12 эп.'), findsOneWidget);
+    expect(find.text('осталось 11 эп.'), findsOneWidget);
+    // Seasons: 3 out, 1 watched.
+    await tester.ensureVisible(find.byKey(const Key('partsTotal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('partsTotal')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '3');
+    await tester.tap(find.text('СОХРАНИТЬ'));
+    await settle(tester);
+    await tester.ensureVisible(find.byKey(const Key('partsPlus')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('partsPlus')));
+    await settle(tester);
+    expect(partsOf(t), (done: 1, total: 3));
+    expect(find.text('осталось 2 сез.'), findsOneWidget);
     // Game fields are not shown for anime.
     expect(find.text('Наиграно часов'), findsNothing);
+
+    // A light novel counts volumes and chapters.
+    t.data['kind'] = 'Ранобэ';
+    await io(tester, () => v.save(t));
+    await goBack(tester);
+    await tester.tap(find.text('Наруто'));
+    await settle(tester);
+    await scrollTo(tester, const Key('partsValue'));
+    expect(find.text('Тома'), findsOneWidget);
+    expect(find.text('Главы'), findsOneWidget);
   });
 
   testWidgets('reminder: set from the menu, scheduled, shown', (tester) async {
@@ -461,7 +486,10 @@ void main() {
     await tester.tapAt(const Offset(10, 10)); // close the sheet
     await tester.pumpAndSettle();
     expect(find.byType(ItemRow), findsWidgets);
-    expect(find.textContaining('Аниме · В процессе · 135/220'), findsOneWidget);
+    expect(
+      find.textContaining('Аниме · В процессе · 135/220 эп.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('favourites first; "Удалено" goes away by itself', (
@@ -1395,6 +1423,77 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(v.get(ch.id)!.data['sourceId'], boruto.id);
+  });
+
+  testWidgets('graph filter: only one title, kept after re-entering', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    Future<Node> make(String t, String tpl, [Map<String, dynamic>? d]) async {
+      final n = (await tester.runAsync(
+        () => v.createNode(NodeType.note, null, title: t, template: tpl),
+      ))!;
+      if (d != null) {
+        n.data.addAll(d);
+        await tester.runAsync(() => v.save(n));
+      }
+      return n;
+    }
+
+    final naruto = await make('Наруто', 'title', {'kind': 'Аниме'});
+    final berserk = await make('Берсерк', 'title', {'kind': 'Манга'});
+    await make('Итачи', 'character', {'sourceId': naruto.id});
+    await make('Саске', 'character', {'sourceId': naruto.id});
+    await make('Гатс', 'character', {'sourceId': berserk.id});
+    await tester.pumpAndSettle();
+
+    Future<void> open() async {
+      final nav = Navigator.of(tester.element(find.byType(Scaffold).first));
+      unawaited(
+        nav.push(MaterialPageRoute<void>(builder: (_) => const GraphScreen())),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.byKey(const Key('gnode_Гатс')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('graphFilter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('gRoot_${naruto.id}')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('gOk')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('gnode_Гатс')), findsNothing);
+    expect(find.byKey(const Key('gnode_Итачи')), findsOneWidget);
+    expect(app.settings.graph.roots, {naruto.id});
+
+    await goBackFrom(tester);
+    await open();
+    expect(find.byKey(const Key('gnode_Гатс')), findsNothing);
+    expect(find.byKey(const Key('gnode_Саске')), findsOneWidget);
+
+    // Hide characters: only titles are left, too few → hint.
+    await tester.tap(find.byKey(const Key('graphFilter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('gKind_character')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('gOk')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('По фильтру ничего'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('graphFilter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('gReset')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('gOk')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('gnode_Гатс')), findsOneWidget);
+    expect(app.settings.graph.active, isFalse);
   });
 }
 

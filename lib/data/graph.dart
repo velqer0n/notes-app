@@ -3,6 +3,7 @@ import 'dart:ui' show Offset;
 
 import 'models.dart';
 import 'relations.dart';
+import 'templates.dart';
 import 'vault.dart';
 
 enum EdgeKind { family, org, social, hostile, other, source, link }
@@ -36,6 +37,68 @@ class RelGraph {
   bool get hasFamily => edges.any((e) => e.kind == EdgeKind.family);
 }
 
+/// What the graph shows; saved so it stays after leaving the screen.
+class GraphFilter {
+  /// Titles (or any notes) the whole graph is built around; empty = all.
+  final Set<String> roots;
+
+  /// Hidden kinds of notes (see [graphKind]).
+  final Set<String> hide;
+  final int depth;
+  final bool links;
+  const GraphFilter({
+    this.roots = const {},
+    this.hide = const {},
+    this.depth = 2,
+    this.links = true,
+  });
+
+  bool get active => roots.isNotEmpty || hide.isNotEmpty;
+
+  GraphFilter copyWith({
+    Set<String>? roots,
+    Set<String>? hide,
+    int? depth,
+    bool? links,
+  }) => GraphFilter(
+    roots: roots ?? this.roots,
+    hide: hide ?? this.hide,
+    depth: depth ?? this.depth,
+    links: links ?? this.links,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'roots': roots.toList(),
+    'hide': hide.toList(),
+    'depth': depth,
+    'links': links,
+  };
+
+  factory GraphFilter.fromJson(Map<String, dynamic>? j) => j == null
+      ? const GraphFilter()
+      : GraphFilter(
+          roots: {...?(j['roots'] as List?)?.whereType<String>()},
+          hide: {...?(j['hide'] as List?)?.whereType<String>()},
+          depth: ((j['depth'] as int?) ?? 2).clamp(1, 3),
+          links: (j['links'] as bool?) ?? true,
+        );
+}
+
+/// Kinds the graph filter can hide.
+const graphKinds = {
+  'character': 'Персонажи',
+  'title': 'Тайтлы',
+  'group': 'Группы',
+  'other': 'Прочее',
+};
+
+String graphKind(Node n) => switch (n.template?.id) {
+  'character' => 'character',
+  'title' => 'title',
+  'group' => 'group',
+  _ => 'other',
+};
+
 /// Builds the graph around [centerId] up to [depth] steps away, or the whole
 /// vault's linked notes when [centerId] is null. [maxNodes] keeps it light.
 RelGraph buildGraph(
@@ -44,6 +107,8 @@ RelGraph buildGraph(
   int depth = 2,
   bool includeLinks = true,
   int maxNodes = 250,
+  Set<String> roots = const {},
+  Set<String> hide = const {},
 }) {
   final all = <String, List<GEdge>>{};
   final edges = <GEdge>[];
@@ -53,7 +118,13 @@ RelGraph buildGraph(
     all.putIfAbsent(e.to, () => []).add(e);
   }
 
-  bool ok(Node? n) => n != null && !v.isHidden(n) && !v.isBehindLock(n);
+  bool ok(Node? n) =>
+      n != null &&
+      !v.isHidden(n) &&
+      !v.isBehindLock(n) &&
+      (n.id == centerId ||
+          roots.contains(n.id) ||
+          !hide.contains(graphKind(n)));
 
   for (final n in v.all) {
     if (!ok(n) || n.isFolder) continue;
@@ -89,14 +160,20 @@ RelGraph buildGraph(
   }
 
   final picked = <String>{};
-  if (centerId == null) {
+  final starts = centerId != null
+      ? {centerId}
+      : {
+          for (final r in roots)
+            if (ok(v.get(r))) r,
+        };
+  if (starts.isEmpty) {
     // Whole vault: the most connected notes first.
     final ids = all.keys.toList()
       ..sort((a, b) => all[b]!.length.compareTo(all[a]!.length));
     picked.addAll(ids.take(maxNodes));
   } else {
-    picked.add(centerId);
-    var frontier = {centerId};
+    picked.addAll(starts);
+    var frontier = starts;
     for (var d = 0; d < depth && picked.length < maxNodes; d++) {
       final next = <String>{};
       for (final id in frontier) {

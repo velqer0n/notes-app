@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/graph.dart';
 import '../../data/models.dart';
 import '../../data/relations.dart';
+import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/relations_view.dart' show relColor, addRelationFlow;
+import '../widgets/title_picker.dart' show titleGroup;
 
 Color edgeColor(EdgeKind k) => switch (k) {
   EdgeKind.family => relColor(RelGroup.family),
@@ -44,8 +46,9 @@ class GraphScreen extends StatefulWidget {
 class _GraphScreenState extends State<GraphScreen> {
   late String? _center = widget.centerId;
   bool _tree = false;
-  int _depth = 2;
-  bool _links = true;
+  late GraphFilter _f = context.app.settings.graph;
+  int get _depth => _f.depth;
+  bool get _links => _f.links;
   final _transform = TransformationController();
   String? _centeredFor;
 
@@ -69,6 +72,8 @@ class _GraphScreenState extends State<GraphScreen> {
           centerId: center == null ? null : _center,
           depth: _depth,
           includeLinks: _links,
+          roots: center == null ? _f.roots : const {},
+          hide: _f.hide,
         );
         final tree = _tree && g.hasFamily && center != null;
         final FamilyTree? fam = tree ? familyLayout(g) : null;
@@ -81,6 +86,15 @@ class _GraphScreenState extends State<GraphScreen> {
               overflow: TextOverflow.ellipsis,
             ),
             actions: [
+              IconButton(
+                key: const Key('graphFilter'),
+                tooltip: 'Фильтр',
+                icon: Icon(
+                  _f.active ? Icons.filter_alt : Icons.filter_alt_outlined,
+                  color: _f.active ? NColors.yellow : null,
+                ),
+                onPressed: _editFilter,
+              ),
               if (center != null && (g.hasFamily || _tree))
                 IconButton(
                   key: const Key('treeToggle'),
@@ -92,19 +106,21 @@ class _GraphScreenState extends State<GraphScreen> {
                   }),
                 ),
               PopupMenuButton<String>(
-                onSelected: (v) => setState(() {
-                  _centeredFor = null;
+                onSelected: (v) {
                   if (v == 'links') {
-                    _links = !_links;
+                    _save(_f.copyWith(links: !_links));
                   } else if (v == 'all') {
-                    _center = null;
-                    _tree = false;
+                    setState(() {
+                      _centeredFor = null;
+                      _center = null;
+                      _tree = false;
+                    });
                   } else {
-                    _depth = int.parse(v);
+                    _save(_f.copyWith(depth: int.parse(v)));
                   }
-                }),
+                },
                 itemBuilder: (c) => [
-                  if (center != null)
+                  if (center != null || _f.roots.isNotEmpty)
                     for (final d in const [1, 2, 3])
                       CheckedPopupMenuItem(
                         value: '$d',
@@ -220,9 +236,30 @@ class _GraphScreenState extends State<GraphScreen> {
     );
   }
 
+  void _save(GraphFilter f) {
+    setState(() {
+      _f = f;
+      _centeredFor = null;
+    });
+    final app = context.app;
+    app.updateSettings(app.vault.settings.copyWith(graph: f));
+  }
+
+  Future<void> _editFilter() async {
+    final f = await showDialog<GraphFilter>(
+      context: context,
+      builder: (_) => GraphFilterDialog(
+        vault: context.vault,
+        filter: _f,
+        centered: context.vault.get(_center) != null,
+      ),
+    );
+    if (f != null && mounted) _save(f);
+  }
+
   /// Puts the centre note in the middle of the screen once per layout.
   void _centerView(String id, Map<String, Offset> pos, Size view) {
-    final key = '$id|$_tree|$_depth|$_links|${pos.length}';
+    final key = '$id|$_tree|$_depth|$_links|${pos.length}|${_f.hashCode}';
     if (_centeredFor == key) return;
     _centeredFor = key;
     final p = pos[id] ?? Offset.zero;
@@ -240,7 +277,10 @@ class _GraphScreenState extends State<GraphScreen> {
             Icon(Icons.hub, size: 64, color: NColors.textDim),
             const SizedBox(height: 12),
             Text(
-              center == null
+              center == null && _f.active
+                  ? 'По фильтру ничего не нашлось. Нажмите на воронку '
+                        'вверху, чтобы изменить или сбросить его.'
+                  : center == null
                   ? 'Пока нет связей. Откройте персонажа и нажмите «Связь» — '
                         'например, «Состоит в: Акацуки» или «Брат: Саске».'
                   : 'У «${center.displayTitle}» пока нет связей.',
@@ -543,4 +583,195 @@ class _TreePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TreePainter old) => true;
+}
+
+/// Which titles the whole graph is built around, and which kinds of notes
+/// to hide.
+class GraphFilterDialog extends StatefulWidget {
+  final Vault vault;
+  final GraphFilter filter;
+
+  /// Built around one note: title choice only works in the whole graph.
+  final bool centered;
+  const GraphFilterDialog({
+    super.key,
+    required this.vault,
+    required this.filter,
+    this.centered = false,
+  });
+
+  @override
+  State<GraphFilterDialog> createState() => _GraphFilterDialogState();
+}
+
+class _GraphFilterDialogState extends State<GraphFilterDialog> {
+  late final Set<String> _roots = {...widget.filter.roots};
+  late final Set<String> _hide = {...widget.filter.hide};
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.vault;
+    final titles =
+        v.all
+            .where(
+              (n) =>
+                  n.template?.id == 'title' &&
+                  !v.isHidden(n) &&
+                  !v.isBehindLock(n),
+            )
+            .toList()
+          ..sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+    final groups = <String, List<Node>>{};
+    for (final t in titles) {
+      final g = titleGroup(t);
+      if (g.isNotEmpty) groups.putIfAbsent(g, () => []).add(t);
+    }
+    final q = _q.trim().toLowerCase();
+    final shown =
+        titles
+            .where(
+              (t) =>
+                  q.isEmpty ||
+                  t.displayTitle.toLowerCase().contains(q) ||
+                  titleGroup(t).toLowerCase().contains(q),
+            )
+            .toList()
+          // Chosen ones on top.
+          ..sort(
+            (a, b) => (_roots.contains(a.id) ? 0 : 1).compareTo(
+              _roots.contains(b.id) ? 0 : 1,
+            ),
+          );
+    final dim = TextStyle(fontSize: 12, color: NColors.textDim);
+    return AlertDialog(
+      title: const Text('Что показывать'),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      content: SizedBox(
+        width: 420,
+        height: 520,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final MapEntry(:key, :value) in graphKinds.entries)
+                  FilterChip(
+                    key: Key('gKind_$key'),
+                    label: Text(value),
+                    selected: !_hide.contains(key),
+                    onSelected: (on) =>
+                        setState(() => on ? _hide.remove(key) : _hide.add(key)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              (_roots.isEmpty
+                      ? 'Тайтлы: все. Отметьте, чтобы видеть только их связи.'
+                      : 'Только связи отмеченных: ${_roots.length}') +
+                  (widget.centered ? ' Действует в «Весь граф» (меню ⋮).' : ''),
+              style: dim,
+            ),
+            if (groups.isNotEmpty)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final MapEntry(:key, :value) in groups.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6, top: 6),
+                        child: ActionChip(
+                          key: Key('gGroup_$key'),
+                          avatar: Icon(
+                            value.every((t) => _roots.contains(t.id))
+                                ? Icons.check_box
+                                : Icons.folder_special_outlined,
+                            size: 18,
+                          ),
+                          label: Text('$key ${value.length}'),
+                          onPressed: () => setState(() {
+                            final all = value.every(
+                              (t) => _roots.contains(t.id),
+                            );
+                            for (final t in value) {
+                              all ? _roots.remove(t.id) : _roots.add(t.id);
+                            }
+                          }),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 6),
+            TextField(
+              key: const Key('gSearch'),
+              decoration: const InputDecoration(
+                hintText: 'Поиск тайтла',
+                prefixIcon: Icon(Icons.search),
+                isDense: true,
+              ),
+              onChanged: (s) => setState(() => _q = s),
+            ),
+            Expanded(
+              child: shown.isEmpty
+                  ? Center(
+                      child: Text(
+                        titles.isEmpty ? 'Тайтлов пока нет' : 'Не найдено',
+                        style: dim,
+                      ),
+                    )
+                  : ListView(
+                      children: [
+                        for (final t in shown)
+                          CheckboxListTile(
+                            key: Key('gRoot_${t.id}'),
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: _roots.contains(t.id),
+                            title: Text(
+                              t.displayTitle,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              [
+                                t.str('kind'),
+                                titleGroup(t),
+                              ].where((s) => s.isNotEmpty).join(' · '),
+                              style: dim,
+                            ),
+                            onChanged: (on) => setState(
+                              () => on == true
+                                  ? _roots.add(t.id)
+                                  : _roots.remove(t.id),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('gReset'),
+          onPressed: () => setState(() {
+            _roots.clear();
+            _hide.clear();
+          }),
+          child: const Text('Сбросить'),
+        ),
+        FilledButton(
+          key: const Key('gOk'),
+          onPressed: () => Navigator.pop(
+            context,
+            widget.filter.copyWith(roots: {..._roots}, hide: {..._hide}),
+          ),
+          child: const Text('Показать'),
+        ),
+      ],
+    );
+  }
 }

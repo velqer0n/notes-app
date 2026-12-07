@@ -6,6 +6,7 @@ import 'package:notty/app_state.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/data/vault.dart';
+import 'package:notty/ui/widgets/note_multi_picker.dart';
 
 import 'fakes.dart';
 
@@ -303,25 +304,23 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
 
-    await tester.dragUntilVisible(
+    await tester.scrollUntilVisible(
       find.byKey(const Key('hubAddCharacter')),
-      find.byType(ListView).first,
-      const Offset(0, -300),
+      300,
+      scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('hubAddCharacter')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('titleField')), 'Сильфиетта');
     await goBack(tester);
 
-    expect(find.text('Персонажи (1)'), findsOneWidget);
-    await tester.dragUntilVisible(
+    await tester.scrollUntilVisible(
       find.byKey(const Key('hubTop')),
-      find.byType(ListView).first,
-      const Offset(0, -300),
+      300,
+      scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    expect(find.text('Персонажи (1)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('hubTop')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
@@ -434,5 +433,63 @@ void main() {
     ];
     Vault.sortNodes(nodes, SortSpec.defaultSpec);
     expect(nodes.map((n) => n.title), ['9', '10', 'A', 'a', 'b']);
+  });
+
+  testWidgets('multi picker: titles by kind, characters by group', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    Future<Node> make(String t, String tpl, Map<String, dynamic> d) async {
+      final n = (await tester.runAsync(
+        () => v.createNode(NodeType.note, null, title: t, template: tpl),
+      ))!;
+      n.data.addAll(d);
+      await tester.runAsync(() => v.save(n));
+      return n;
+    }
+
+    Finder item(Node n) => find.byKey(Key('pickItem_${n.id}'));
+    final naruto = await make('Наруто', 'title', {
+      'kind': 'Аниме',
+      'franchise': 'Наруто',
+    });
+    final boruto = await make('Боруто', 'title', {
+      'kind': 'Аниме',
+      'franchise': 'Наруто',
+    });
+    final berserk = await make('Берсерк', 'title', {'kind': 'Манга'});
+    final mt = await make('Реинкарнация безработного', 'title', {
+      'kind': 'Ранобэ',
+    });
+    final itachi = await make('Итачи', 'character', {'sourceId': naruto.id});
+    final rudeus = await make('Рудеус', 'character', {'sourceId': mt.id});
+
+    final ctx = tester.element(find.byType(Scaffold).first);
+    final res = pickNotes(ctx, v, exclude: '', kind: PickKind.titles);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pickSub_Аниме')), findsOneWidget);
+    expect(find.text('Аниме 2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pickSub_Манга')));
+    await tester.pumpAndSettle();
+    expect(item(berserk), findsOneWidget);
+    expect(item(boruto), findsNothing);
+
+    await tester.tap(find.byKey(const Key('pickKind_characters')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pickSub_Наруто')), findsOneWidget);
+    await tester.tap(
+      find.byKey(const Key('pickSub_Реинкарнация безработного')),
+    );
+    await tester.pumpAndSettle();
+    expect(item(itachi), findsNothing);
+    await tester.tap(item(rudeus));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('pickManyOk')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pickManyOk')), findsNothing);
+    expect((await res)!.single.title, 'Рудеус');
+    expect(subKindFor('Аниме'), 'Аниме');
   });
 }

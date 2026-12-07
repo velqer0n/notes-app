@@ -46,6 +46,7 @@ Future<List<Node>?> pickNotes(
   required String exclude,
   Set<String> already = const {},
   PickKind kind = PickKind.all,
+  String? category,
 }) => showDialog<List<Node>>(
   context: context,
   builder: (_) => _MultiPicker(
@@ -53,19 +54,46 @@ Future<List<Node>?> pickNotes(
     exclude: exclude,
     already: already,
     kind: kind,
+    sub: subKindFor(category),
   ),
 );
+
+/// Title kind preselected for a top's "Что ранжируем".
+String? subKindFor(String? category) => switch (category) {
+  'Аниме' => 'Аниме',
+  'Игры' => 'Игра',
+  'Фильмы' => 'Фильм',
+  'Сериалы' => 'Сериал',
+  'Книги' => 'Книга',
+  'Манга' => 'Манга',
+  _ => null,
+};
+
+/// Second filter row: a title's kind (Аниме, Манга…), or where a
+/// character is from (the group of its title, or the title itself).
+String _subOf(Vault v, Node n) {
+  if (n.template?.id == 'title') return n.str('kind');
+  if (n.template?.id == 'character') {
+    final src = v.get(n.data['sourceId'] as String?);
+    if (src == null || v.isHidden(src)) return '';
+    final g = src.str('franchise').trim();
+    return g.isNotEmpty ? g : src.displayTitle;
+  }
+  return '';
+}
 
 class _MultiPicker extends StatefulWidget {
   final Vault vault;
   final String exclude;
   final Set<String> already;
   final PickKind kind;
+  final String? sub;
   const _MultiPicker({
     required this.vault,
     required this.exclude,
     required this.already,
     required this.kind,
+    this.sub,
   });
 
   @override
@@ -76,10 +104,13 @@ class _MultiPickerState extends State<_MultiPicker> {
   String _q = '';
   late PickKind _kind = widget.kind;
 
+  /// Selected chip of the second row; null = all.
+  late String? _sub = widget.kind == PickKind.titles ? widget.sub : null;
+
   /// Picked in the order of tapping: that is the order they are added in.
   final List<Node> _picked = [];
 
-  List<Node> _list() {
+  List<Node> _base() {
     final v = widget.vault;
     final base = _q.trim().isEmpty ? v.allNotes() : v.search(_q);
     return base
@@ -105,7 +136,22 @@ class _MultiPickerState extends State<_MultiPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final list = _list();
+    final v = widget.vault;
+    final base = _base();
+    final hasSub = _kind == PickKind.titles || _kind == PickKind.characters;
+    final counts = <String, int>{};
+    if (hasSub) {
+      for (final n in base) {
+        final k = _subOf(v, n);
+        if (k.isNotEmpty) counts[k] = (counts[k] ?? 0) + 1;
+      }
+    }
+    final subs = counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    if (_sub != null && !counts.containsKey(_sub)) _sub = null;
+    final list = _sub == null
+        ? base
+        : base.where((n) => _subOf(v, n) == _sub).toList();
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       title: Column(
@@ -128,10 +174,34 @@ class _MultiPickerState extends State<_MultiPicker> {
                   key: Key('pickKind_${k.name}'),
                   label: Text(_kindLabels[k]!),
                   selected: _kind == k,
-                  onSelected: (_) => setState(() => _kind = k),
+                  onSelected: (_) => setState(() {
+                    _kind = k;
+                    _sub = null;
+                  }),
                 ),
             ],
           ),
+          if (subs.length > 1)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                child: Wrap(
+                  children: [
+                    for (final k in [null, ...subs])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6, top: 6),
+                        child: ChoiceChip(
+                          key: Key('pickSub_${k ?? 'all'}'),
+                          visualDensity: VisualDensity.compact,
+                          label: Text(k == null ? 'Все' : '$k ${counts[k]}'),
+                          selected: _sub == k,
+                          onSelected: (_) => setState(() => _sub = k),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
       contentPadding: const EdgeInsets.only(top: 8),

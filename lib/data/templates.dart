@@ -111,6 +111,7 @@ const titleKinds = [
   'Мультфильм',
   'Манга',
   'Манхва',
+  'Ранобэ',
   'Книга',
   'Игра',
   'Другое',
@@ -196,12 +197,6 @@ const templates = <NoteTemplate>[
         hideKinds: ['Игра', 'Фильм', 'Мультфильм'],
       ),
       TemplateField('year', 'Год', FieldKind.number),
-      TemplateField(
-        'count',
-        'Серий / глав',
-        FieldKind.number,
-        hideKinds: ['Игра', 'Фильм', 'Мультфильм'],
-      ),
       TemplateField('author', 'Студия / автор', FieldKind.text),
       TemplateField(
         'platform',
@@ -891,6 +886,57 @@ void setTiers(Node n, List<TierRow> rows, List<RankEntry> pool) {
 }
 
 // -------------------------------------------------------------- progress
+
+/// What is counted for a kind of title: seasons and episodes, or volumes
+/// and chapters.
+({String parts, String items, String partsShort, String itemsShort})
+progressUnits(String kind) => switch (kind) {
+  'Книга' || 'Ранобэ' || 'Манга' || 'Манхва' => (
+    parts: 'Тома',
+    items: 'Главы',
+    partsShort: 'т.',
+    itemsShort: 'гл.',
+  ),
+  'Другое' => (
+    parts: 'Части',
+    items: 'Эпизоды',
+    partsShort: 'ч.',
+    itemsShort: 'эп.',
+  ),
+  _ => (parts: 'Сезоны', items: 'Серии', partsShort: 'сез.', itemsShort: 'эп.'),
+};
+
+/// Seasons / volumes: how many done and how many are out (0 = unknown).
+({int done, int total}) partsOf(Node n) => (
+  done: int.tryParse('${n.data['partsDone'] ?? ''}') ?? 0,
+  total: int.tryParse('${n.data['parts'] ?? ''}') ?? 0,
+);
+
+void _setInt(Node n, String key, int v) {
+  if (v <= 0) {
+    n.data.remove(key);
+  } else {
+    n.data[key] = v;
+  }
+}
+
+void setPartsDone(Node n, int v) {
+  final t = partsOf(n).total;
+  _setInt(n, 'partsDone', t > 0 && v > t ? t : v);
+}
+
+void setPartsTotal(Node n, int v) {
+  _setInt(n, 'parts', v);
+  final d = partsOf(n).done;
+  if (v > 0 && d > v) _setInt(n, 'partsDone', v);
+}
+
+/// Episodes / chapters out so far.
+void setProgressTotal(Node n, int v) {
+  _setInt(n, 'count', v);
+  final d = progressOf(n).done;
+  if (v > 0 && d > v) setProgress(n, v);
+}
 
 /// Watched/read so far and the total ("Серий / глав"), 0 = unknown.
 ({int done, int total}) progressOf(Node n) {
