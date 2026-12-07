@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -129,6 +130,34 @@ Future<void> pumpIo(WidgetTester tester, {int rounds = 60}) async {
     await tester.pump();
   }
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+/// Keeps letting IO run until [finder] shows up (slow CI machines need
+/// more rounds than a laptop). Fails after ~10 s.
+Future<void> pumpUntil(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 200; i++) {
+    if (finder.evaluate().isNotEmpty) return;
+    await pumpIo(tester, rounds: 10);
+  }
+  expect(finder, findsWidgets);
+}
+
+/// Locks the app and unlocks it again with [pw], waiting for each screen.
+Future<void> relock(
+  WidgetTester tester,
+  AppState app, {
+  String pw = 'master',
+}) async {
+  unawaited(app.lock());
+  await pumpUntil(tester, find.byKey(const Key('masterPw')));
+  await tester.enterText(find.byKey(const Key('masterPw')), pw);
+  await tester.tap(find.byKey(const Key('unlockBtn')));
+  for (var i = 0; i < 200 && !app.isUnlocked; i++) {
+    await pumpIo(tester, rounds: 10);
+  }
+  await pumpIo(tester);
+  await tester.pumpAndSettle();
+  expect(app.isUnlocked, isTrue);
 }
 
 /// Starts the real app with a fresh empty vault directory.

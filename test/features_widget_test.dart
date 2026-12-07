@@ -442,12 +442,7 @@ void main() {
       await tester.pump();
       await goBackFrom(tester);
     }
-    unawaited(app.lock());
-    await pumpIo(tester);
-    await tester.enterText(find.byKey(const Key('masterPw')), 'master');
-    await tester.tap(find.byKey(const Key('unlockBtn')));
-    await pumpIo(tester);
-    await tester.pumpAndSettle();
+    await relock(tester, app);
     for (final (i, id) in ids.indexed) {
       final n = app.vault.get(id)!;
       expect(n.title, 'Note $i');
@@ -666,12 +661,7 @@ void main() {
     await tester.pumpAndSettle();
     await goBackFrom(tester);
 
-    unawaited(app.lock());
-    await pumpIo(tester);
-    await tester.enterText(find.byKey(const Key('masterPw')), 'master');
-    await tester.tap(find.byKey(const Key('unlockBtn')));
-    await pumpIo(tester);
-    await tester.pumpAndSettle();
+    await relock(tester, app);
 
     final acc = app.vault.byType(NodeType.account).single;
     expect(acc.title, isEmpty);
