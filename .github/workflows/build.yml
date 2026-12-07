@@ -58,16 +58,47 @@ jobs:
             echo "::warning::No signing secrets: APK is debug-signed"
           fi
 
+      # One APK for every phone (manual download) and one per processor
+      # (about a third of the size; the in-app update takes the right one).
+      # All of them carry the same version code, so any can replace any.
       - name: Build APK
-        run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+        env:
+          FLAGS: >-
+            --release
+            --build-number=${{ github.run_number }}
+            --build-name=1.0.${{ github.run_number }}
+            --dart-define=APP_BUILD=${{ github.run_number }}
+            --android-project-arg=force-version-code-ignoring-abi=true
+        run: |
+          flutter build apk $FLAGS
+          flutter build apk $FLAGS --split-per-abi
 
       - name: Rename
-        run: cp build/app/outputs/flutter-apk/app-release.apk notty-1.0.${{ github.run_number }}.apk
+        run: |
+          v=1.0.${{ github.run_number }}
+          out=build/app/outputs/flutter-apk
+          cp $out/app-release.apk notty-$v.apk
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp $out/app-$abi-release.apk notty-$v-$abi.apk
+          done
+          ls -l notty-*.apk
+
+      - name: Check version codes
+        run: |
+          aapt2=$(ls $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -1)
+          for f in notty-*.apk; do
+            code=$("$aapt2" dump badging "$f" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+            echo "$f versionCode=$code"
+            if [ "$code" != "${{ github.run_number }}" ]; then
+              echo "::error::$f has versionCode $code"
+              exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: notty-apk
-          path: notty-1.0.${{ github.run_number }}.apk
+          path: notty-*.apk
 
       # A release is the easiest way to download the APK on the phone.
       - uses: softprops/action-gh-release@v2
@@ -99,5 +130,5 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Notty 1.0.${{ github.run_number }}
           make_latest: true
-          files: notty-1.0.${{ github.run_number }}.apk
+          files: notty-*.apk
           body_path: notes.md

@@ -32,6 +32,39 @@ void main() {
     expect(parseRelease('nonsense'), isNull);
   });
 
+  test('takes the APK for this processor, else the universal one', () {
+    Map<String, Object?> a(String name, int mb) => {
+      'name': name,
+      'size': mb * 1024 * 1024,
+      'browser_download_url': 'https://x/$name',
+    };
+    final json = {
+      'tag_name': 'v1.0.20',
+      'assets': [
+        a('notty-1.0.20.apk', 62),
+        a('notty-1.0.20-arm64-v8a.apk', 22),
+        a('notty-1.0.20-armeabi-v7a.apk', 20),
+        a('notty-1.0.20-x86_64.apk', 23),
+      ],
+    };
+    expect(
+      parseRelease(json, abi: 'arm64-v8a')!.apkName,
+      'notty-1.0.20-arm64-v8a.apk',
+    );
+    expect(
+      parseRelease(json, abi: 'armeabi-v7a')!.apkName,
+      'notty-1.0.20-armeabi-v7a.apk',
+    );
+    expect(parseRelease(json)!.apkName, 'notty-1.0.20.apk');
+    expect(parseRelease(json, abi: 'mips')!.apkName, 'notty-1.0.20.apk');
+    // Only splits, unknown processor: nothing safe to install.
+    final splitsOnly = {
+      'tag_name': 'v1.0.21',
+      'assets': [a('notty-1.0.21-arm64-v8a.apk', 22)],
+    };
+    expect(parseRelease(splitsOnly, abi: 'x86_64'), isNull);
+  });
+
   Future<FakeServices> pumpSection(WidgetTester tester, int build) async {
     final (app, services) = await startApp(tester);
     await setupVault(tester);
