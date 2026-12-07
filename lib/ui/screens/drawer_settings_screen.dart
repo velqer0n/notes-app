@@ -2,134 +2,93 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
 import '../drawer_items.dart';
-import '../theme.dart';
+import '../navigation.dart';
+import 'items_order_screen.dart';
 
 /// "Боковое меню": which items the side menu shows, and in what order.
-class DrawerSettingsScreen extends StatefulWidget {
+class DrawerSettingsScreen extends StatelessWidget {
   const DrawerSettingsScreen({super.key});
 
   @override
-  State<DrawerSettingsScreen> createState() => _DrawerSettingsScreenState();
+  Widget build(BuildContext context) => ItemsOrderScreen(
+    title: 'Боковое меню',
+    hint:
+        'Переключатель — показывать в меню. Перетащите за полоски справа, '
+        'чтобы поменять порядок.',
+    keyPrefix: 'drawerOn',
+    requiredNote: 'Всегда в меню',
+    load: (c) {
+      final shown = visibleDrawerItems(c.vault.settings.drawerItems);
+      final ids = {for (final i in shown) i.id};
+      OrderItem item(DrawerItem d) =>
+          OrderItem(d.id, d.icon, d.color, d.label, required: d.required);
+      return (
+        items: [
+          for (final d in shown) item(d),
+          for (final d in drawerItems)
+            if (!ids.contains(d.id)) item(d),
+        ],
+        shown: ids,
+      );
+    },
+    save: (c, order, shown) {
+      final app = c.app;
+      return app.updateSettings(
+        app.vault.settings.copyWith(
+          drawerItems: [
+            for (final id in order)
+              if (shown.contains(id)) id,
+          ],
+        ),
+      );
+    },
+    reset: (c) {
+      final app = c.app;
+      return app.updateSettings(app.vault.settings.copyWith(resetDrawer: true));
+    },
+  );
 }
 
-class _DrawerSettingsScreenState extends State<DrawerSettingsScreen> {
-  /// Every item: the shown ones first, in menu order, then the hidden ones.
-  late List<DrawerItem> _all;
-  late Set<String> _on;
+/// "Меню «+»": which templates are shown right away, the rest go under
+/// "Ещё"; both in the chosen order.
+class CreateSettingsScreen extends StatelessWidget {
+  const CreateSettingsScreen({super.key});
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _load(context.vault.settings.drawerItems);
-  }
-
-  void _load(List<String>? saved) {
-    final shown = visibleDrawerItems(saved);
-    _on = {for (final i in shown) i.id};
-    _all = [
-      ...shown,
-      for (final i in drawerItems)
-        if (!_on.contains(i.id)) i,
-    ];
-  }
-
-  Future<void> _save() async {
-    final app = context.app;
-    final ids = [
-      for (final i in _all)
-        if (_on.contains(i.id)) i.id,
-    ];
-    await app.updateSettings(app.vault.settings.copyWith(drawerItems: ids));
-  }
-
-  Future<void> _reset() async {
-    final app = context.app;
-    await app.updateSettings(app.vault.settings.copyWith(resetDrawer: true));
-    setState(() => _load(null));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Боковое меню'),
-        actions: [
-          TextButton(
-            key: const Key('drawerReset'),
-            onPressed: _reset,
-            child: const Text('СБРОСИТЬ'),
-          ),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(
-              'Переключатель — показывать в меню. Перетащите за полоски '
-              'справа, чтобы поменять порядок.',
-              style: TextStyle(color: NColors.textDim, fontSize: 13),
-            ),
-          ),
-          Expanded(
-            child: ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              padding: const EdgeInsets.only(bottom: 24),
-              itemCount: _all.length,
-              onReorderItem: (a, b) {
-                setState(() => _all.insert(b, _all.removeAt(a)));
-                _save();
-              },
-              itemBuilder: (context, i) {
-                final item = _all[i];
-                final on = _on.contains(item.id);
-                return ListTile(
-                  key: ValueKey(item.id),
-                  leading: Icon(
-                    item.icon,
-                    color: on ? item.color : NColors.textDim,
-                  ),
-                  title: Text(
-                    item.label,
-                    style: TextStyle(color: on ? null : NColors.textDim),
-                  ),
-                  subtitle: item.required ? const Text('Всегда в меню') : null,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Switch(
-                        key: Key('drawerOn_${item.id}'),
-                        value: on,
-                        onChanged: item.required
-                            ? null
-                            : (v) {
-                                setState(
-                                  () => v
-                                      ? _on.add(item.id)
-                                      : _on.remove(item.id),
-                                );
-                                _save();
-                              },
-                      ),
-                      ReorderableDragStartListener(
-                        index: i,
-                        child: const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Icon(
-                            Icons.drag_handle,
-                            color: NColors.textDim,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ItemsOrderScreen(
+    title: 'Меню «+»',
+    hint:
+        'Включённые видны сразу, выключенные — под «Ещё». Перетащите за '
+        'полоски справа, чтобы поменять порядок.',
+    keyPrefix: 'createOn',
+    load: (c) {
+      final s = c.vault.settings;
+      final (shown, more) = arrangeCreateOptions(s.createItems, s.createMore);
+      OrderItem item(CreateOption o) =>
+          OrderItem(o.key, o.icon, o.color, o.label);
+      return (
+        items: [for (final o in shown) item(o), for (final o in more) item(o)],
+        shown: {for (final o in shown) o.key},
+      );
+    },
+    save: (c, order, shown) {
+      final app = c.app;
+      return app.updateSettings(
+        app.vault.settings.copyWith(
+          createItems: [
+            for (final id in order)
+              if (shown.contains(id)) id,
+          ],
+          createMore: [
+            for (final id in order)
+              if (!shown.contains(id)) id,
+          ],
+        ),
+      );
+    },
+    reset: (c) {
+      final app = c.app;
+      return app.updateSettings(app.vault.settings.copyWith(resetCreate: true));
+    },
+  );
 }

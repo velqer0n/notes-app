@@ -103,6 +103,8 @@ void main() {
     await setupVault(tester);
     await tester.tap(find.byKey(const Key('fab')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('createMore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('create_Игра')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
@@ -246,6 +248,10 @@ void main() {
     ))!;
 
     await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    // "Топ" is under "Ещё" by default.
+    expect(find.byKey(const Key('create_top')), findsNothing);
+    await tester.tap(find.byKey(const Key('createMore')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('create_top')));
     await pumpIo(tester);

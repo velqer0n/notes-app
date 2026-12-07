@@ -260,6 +260,11 @@ void main() {
     await tester.tap(find.byKey(const Key('fab')));
     await tester.pumpAndSettle();
     await shot(tester, '03_create');
+    await tester.tap(find.byKey(const Key('createMore')));
+    await tester.pumpAndSettle();
+    await shot(tester, '03_create_more');
+    await tester.tap(find.byKey(const Key('createMore')));
+    await tester.pumpAndSettle();
     await tester.tapAt(const Offset(10, 100));
     await tester.pumpAndSettle();
 

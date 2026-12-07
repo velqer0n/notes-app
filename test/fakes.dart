@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/platform_services.dart';
+import 'package:notty/ui/navigation.dart' show resetCreateMenu;
 
 import 'helpers.dart';
 
@@ -175,6 +176,7 @@ Future<(AppState, FakeServices)> startApp(
   Directory? dir,
 }) async {
   await initializeDateFormatting('ru');
+  resetCreateMenu();
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);
   final app = AppState(
