@@ -29,7 +29,7 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
             children: [
               SizedBox(width: 48, child: ItemIcon(node: preview, size: 44)),
               const SizedBox(width: 12),
-              const Expanded(child: Text('Значок')),
+              const Expanded(child: Text('Значок и цвет')),
             ],
           ),
           content: SizedBox(
@@ -69,8 +69,9 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
                           style: TextStyle(fontSize: 10),
                         ),
                       ),
-                      for (final col in NColors.folderColors)
+                      for (final (i, col) in NColors.folderColors.indexed)
                         _choice(
+                          key: Key('color_$i'),
                           selected: color == col.toARGB32(),
                           onTap: () => set(() => color = col.toARGB32()),
                           child: CircleAvatar(radius: 12, backgroundColor: col),

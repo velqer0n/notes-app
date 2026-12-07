@@ -7,6 +7,7 @@ import 'package:notty/data/relations.dart';
 import 'package:notty/data/stats.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/ui/navigation.dart' show deleteItems, openNode;
+import 'package:notty/ui/widgets/item_icon.dart' show SheetGlyph;
 import 'package:notty/ui/screens/settings_screen.dart'
     show SettingsScreen, createLinkedSample;
 import 'package:notty/ui/widgets/item_tile.dart' show ItemRow;
@@ -540,6 +541,150 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets('a note and a template note get their own icon and colour', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () async {
+      await v.createNode(NodeType.note, null, title: 'Простая');
+      await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Наруто',
+        template: 'title',
+      );
+    });
+    await tester.pumpAndSettle();
+    for (final name in ['Простая', 'Наруто']) {
+      await tester.longPress(find.text(name));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('action_icon')));
+      await tester.pumpAndSettle();
+      if (name == 'Простая') {
+        await tester.tap(find.byKey(const Key('icon_heart')));
+      }
+      await tester.tap(find.byKey(const Key('color_2')));
+      await tester.tap(find.byKey(const Key('iconOk')));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+    final plain = v.all.firstWhere((n) => n.title == 'Простая');
+    final anime = v.all.firstWhere((n) => n.title == 'Наруто');
+    expect(plain.emblem, 'heart');
+    expect(plain.color, isNotNull);
+    expect(anime.emblem, isNull);
+    expect(anime.color, isNotNull);
+    // The colour reaches the drawn sheet even without a picture.
+    final sheet = tester.widget<SheetGlyph>(
+      find.descendant(
+        of: find
+            .ancestor(of: find.text('Наруто'), matching: find.byType(InkWell))
+            .first,
+        matching: find.byType(SheetGlyph),
+      ),
+    );
+    expect(sheet.tint, Color(anime.color!));
+  });
+
+  testWidgets('view mode is remembered; an untitled new note with fields '
+      'is kept', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final n = await io(
+      tester,
+      () => v.createNode(NodeType.note, null, title: 'Смотрю'),
+    );
+    final at = n.updatedAt;
+    await tester.pumpAndSettle();
+    Future<void> open(Node x) async {
+      unawaited(openNode(tester.element(find.byType(Scaffold).first), x));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await open(n);
+    await tester.tap(find.byKey(const Key('viewToggle')));
+    await pumpIo(tester);
+    await goBackFrom(tester);
+    await open(n);
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('titleField'))).readOnly,
+      isTrue,
+    );
+    expect(n.updatedAt, at); // looking is not editing
+    await goBackFrom(tester);
+
+    // A new anime: only a rating, no title — must not vanish.
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_title')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final stars = find.byKey(const Key('rate_8'));
+    await tester.ensureVisible(stars);
+    await tester.pumpAndSettle();
+    await tester.tap(stars);
+    await tester.pump();
+    await goBackFrom(tester);
+    expect(v.all.where((x) => x.rating == 8), hasLength(1));
+  });
+
+  testWidgets('account without a title, with two logins, is kept', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    await tester.tap(find.byKey(const Key('fab')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create_account')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    // No title: only the fields.
+    await tester.enterText(
+      find.byKey(const Key('acc_url')),
+      'https://www.google.com/',
+    );
+    await tester.enterText(find.byKey(const Key('acc_login')), 'me.personal');
+    await tester.enterText(find.byKey(const Key('acc_password')), 'secret1');
+    FocusManager.instance.primaryFocus?.unfocus();
+    final add = find.byKey(const Key('addSubAccount'));
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('sub_label_0')), 'Рабочий');
+    await tester.enterText(find.byKey(const Key('sub_login_0')), 'me.work');
+    await tester.enterText(find.byKey(const Key('sub_password_0')), 'secret2');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await goBackFrom(tester);
+
+    unawaited(app.lock());
+    await pumpIo(tester);
+    await tester.enterText(find.byKey(const Key('masterPw')), 'master');
+    await tester.tap(find.byKey(const Key('unlockBtn')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+
+    final acc = app.vault.byType(NodeType.account).single;
+    expect(acc.title, isEmpty);
+    expect(acc.displayTitle, 'google.com');
+    expect(acc.str('password'), 'secret1');
+    final subs = acc.subAccounts;
+    expect(subs.single.label, 'Рабочий');
+    expect(subs.single.login, 'me.work');
+    expect(subs.single.password, 'secret2');
+    expect(find.text('google.com'), findsOneWidget);
+    // The second login is searchable, its password is not.
+    expect(app.vault.search('me.work').single.id, acc.id);
+    expect(app.vault.search('secret2'), isEmpty);
   });
 }
 

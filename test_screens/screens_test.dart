@@ -16,6 +16,8 @@ import 'package:notty/ui/navigation.dart' show openNode;
 import 'package:notty/ui/screens/settings_screen.dart'
     show createLinkedSample, createSamples;
 
+import 'package:notty/ui/theme.dart';
+
 import '../test/fakes.dart';
 
 const out = String.fromEnvironment('OUT', defaultValue: 'build/screens');
@@ -398,6 +400,36 @@ void main() {
     await tester.tap(find.byKey(const Key('pickManyOk')));
     await settle();
     await shot(tester, '22_top');
+    await back();
+    final colours = NColors.folderColors;
+    await io(tester, () async {
+      for (final (i, t) in ['Итачи Учиха', 'Наруто', 'Страна Огня'].indexed) {
+        final n = v.all.firstWhere((x) => x.title == t);
+        n.data['color'] = colours[(i * 3 + 1) % colours.length].toARGB32();
+        if (i == 2) n.data['emblem'] = 'heart';
+        await v.save(n);
+      }
+      final p = await v.createNode(NodeType.note, null, title: 'Розовая');
+      p.data['color'] = colours.last.toARGB32();
+      await v.save(p);
+    });
+    await settle();
+    await shot(tester, '23_colours');
+    final acc = await io(tester, () => v.createNode(NodeType.account, null));
+    acc.data.addAll({
+      'url': 'https://google.com',
+      'login': 'ivan.petrov',
+      'password': 'Qw7!pLm2',
+    });
+    acc.subAccounts = [
+      SubAccount(label: 'Рабочий', login: 'i.petrov@firm.kz', password: 'x'),
+    ];
+    await io(tester, () => v.save(acc));
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), acc));
+    await settle();
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -350));
+    await settle();
+    await shot(tester, '24_accounts');
     await back();
     await tester.tap(find.byKey(const Key('sort')));
     await tester.pumpAndSettle();

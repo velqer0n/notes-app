@@ -138,6 +138,19 @@ class Node {
   set extraFields(List<ExtraField> v) =>
       data['extra'] = v.map((e) => e.toJson()).toList();
 
+  /// Further logins in the same account note.
+  List<SubAccount> get subAccounts => ((data['accounts'] as List?) ?? [])
+      .whereType<Map>()
+      .map((e) => SubAccount.fromJson(e.cast<String, dynamic>()))
+      .toList();
+  set subAccounts(List<SubAccount> v) {
+    if (v.isEmpty) {
+      data.remove('accounts');
+    } else {
+      data['accounts'] = v.map((e) => e.toJson()).toList();
+    }
+  }
+
   String str(String key) => (data[key] as String?) ?? '';
 
   // ---- sections (any note: "Характер", "История", "Способности"…) ----
@@ -211,6 +224,18 @@ class Node {
       final firstLine = text.trim().split('\n').first.trim();
       if (firstLine.isNotEmpty) return firstLine;
     }
+    if (type == NodeType.account) {
+      // An untitled account is named after its site, else its login.
+      final url = str('url')
+          .trim()
+          .replaceFirst(RegExp(r'^[a-z]+://', caseSensitive: false), '')
+          .replaceFirst(RegExp(r'^www\.'), '')
+          .split('/')
+          .first;
+      for (final v in [url, str('login').trim(), str('email').trim()]) {
+        if (v.isNotEmpty) return v;
+      }
+    }
     return 'без заголовка';
   }
 
@@ -244,6 +269,13 @@ class Node {
         for (final f in extraFields) {
           b.writeln(f.label);
           if (!f.secret) b.writeln(f.value);
+        }
+        for (final a in subAccounts) {
+          b
+            ..writeln(a.label)
+            ..writeln(a.login)
+            ..writeln(a.email)
+            ..writeln(a.note);
         }
       case NodeType.person:
         for (final k in const ['relation', 'phone', 'about', 'birthday']) {
@@ -361,6 +393,56 @@ class ExtraField {
     label: (j['label'] as String?) ?? '',
     value: (j['value'] as String?) ?? '',
     secret: (j['secret'] as bool?) ?? false,
+  );
+}
+
+/// One more login stored in the same account note (e.g. two Google
+/// accounts, a work and a personal one).
+class SubAccount {
+  final String id;
+  String label;
+  String login;
+  String email;
+  String password;
+  String note;
+  SubAccount({
+    String? id,
+    this.label = '',
+    this.login = '',
+    this.email = '',
+    this.password = '',
+    this.note = '',
+  }) : id = id ?? newId();
+
+  bool get isEmpty =>
+      label.isEmpty &&
+      login.isEmpty &&
+      email.isEmpty &&
+      password.isEmpty &&
+      note.isEmpty;
+
+  /// What to call it: the label, else the login or e-mail.
+  String get name => [
+    label,
+    login,
+    email,
+  ].firstWhere((s) => s.trim().isNotEmpty, orElse: () => '');
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    if (label.isNotEmpty) 'label': label,
+    if (login.isNotEmpty) 'login': login,
+    if (email.isNotEmpty) 'email': email,
+    if (password.isNotEmpty) 'password': password,
+    if (note.isNotEmpty) 'note': note,
+  };
+  factory SubAccount.fromJson(Map<String, dynamic> j) => SubAccount(
+    id: j['id'] as String?,
+    label: (j['label'] as String?) ?? '',
+    login: (j['login'] as String?) ?? '',
+    email: (j['email'] as String?) ?? '',
+    password: (j['password'] as String?) ?? '',
+    note: (j['note'] as String?) ?? '',
   );
 }
 

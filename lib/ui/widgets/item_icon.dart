@@ -104,53 +104,35 @@ class ItemIcon extends StatelessWidget {
           color: Color(node.color ?? NColors.yellow.toARGB32()),
           emblem: emblemById(node.emblem),
         );
-      case NodeType.note:
-        final t = node.template;
-        final custom = emblemById(node.emblem);
-        base = custom != null
-            ? SheetGlyph(
-                size: size,
-                overlay: Icon(
-                  custom.icon,
-                  size: size * 0.46,
-                  color: Color(node.color ?? custom.color.toARGB32()),
-                ),
-              )
-            : t == null
-            ? SheetGlyph(size: size)
-            : SheetGlyph(
-                size: size,
-                overlay: Icon(
-                  templateIcon(node),
-                  size: size * 0.46,
-                  color: templateColor(node),
-                ),
-              );
-      case NodeType.checklist:
-        base = SheetGlyph(
-          size: size,
-          overlay: _ChecklistMarks(size: size),
-        );
-      case NodeType.account:
-        base = SheetGlyph(
-          size: size,
-          overlay: Icon(
-            Icons.vpn_key,
-            size: size * 0.42,
-            color: const Color(0xFFB8860B),
-          ),
-        );
-      case NodeType.person:
-        base = SheetGlyph(
-          size: size,
-          overlay: Icon(
-            Icons.person,
-            size: size * 0.5,
-            color: const Color(0xFF5C6BC0),
-          ),
-        );
+      default:
+        base = _sheet();
     }
     return base;
+  }
+
+  /// Any non-folder: a sheet with the type's mark, or the picture and
+  /// colour chosen in "Значок и цвет".
+  Widget _sheet() {
+    final tint = node.color == null ? null : Color(node.color!);
+    Icon icon(IconData i, Color c, [double k = 0.46]) =>
+        Icon(i, size: size * k, color: tint ?? c);
+    final custom = emblemById(node.emblem);
+    final Widget? overlay;
+    if (custom != null) {
+      overlay = icon(custom.icon, custom.color);
+    } else {
+      overlay = switch (node.type) {
+        NodeType.note when node.template != null => icon(
+          templateIcon(node),
+          templateColor(node),
+        ),
+        NodeType.checklist => _ChecklistMarks(size: size),
+        NodeType.account => icon(Icons.vpn_key, const Color(0xFFB8860B), 0.42),
+        NodeType.person => icon(Icons.person, const Color(0xFF5C6BC0), 0.5),
+        _ => null,
+      };
+    }
+    return SheetGlyph(size: size, overlay: overlay, tint: tint);
   }
 
   Widget _decorated(Widget base) {
@@ -332,7 +314,10 @@ class _FolderPainter extends CustomPainter {
 class SheetGlyph extends StatelessWidget {
   final double size;
   final Widget? overlay;
-  const SheetGlyph({super.key, required this.size, this.overlay});
+
+  /// Colour chosen for the note: tints the paper and the folded corner.
+  final Color? tint;
+  const SheetGlyph({super.key, required this.size, this.overlay, this.tint});
 
   @override
   Widget build(BuildContext context) {
@@ -340,7 +325,7 @@ class SheetGlyph extends StatelessWidget {
       width: size * 0.82,
       height: size,
       child: CustomPaint(
-        painter: _SheetPainter(lines: overlay == null),
+        painter: _SheetPainter(lines: overlay == null, tint: tint),
         child: overlay == null
             ? null
             : Padding(
@@ -354,7 +339,8 @@ class SheetGlyph extends StatelessWidget {
 
 class _SheetPainter extends CustomPainter {
   final bool lines;
-  _SheetPainter({required this.lines});
+  final Color? tint;
+  _SheetPainter({required this.lines, this.tint});
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -367,7 +353,13 @@ class _SheetPainter extends CustomPainter {
       ..lineTo(w * 0.94, h * 0.96)
       ..lineTo(w * 0.06, h * 0.96)
       ..close();
-    canvas.drawPath(sheet, Paint()..color = NColors.paper);
+    canvas.drawPath(
+      sheet,
+      Paint()
+        ..color = tint == null
+            ? NColors.paper
+            : Color.lerp(NColors.paper, tint, 0.3)!,
+    );
     canvas.drawPath(
       sheet,
       Paint()
@@ -379,7 +371,7 @@ class _SheetPainter extends CustomPainter {
       ..lineTo(w * 0.94 - fold, h * 0.04 + fold)
       ..lineTo(w * 0.94, h * 0.04 + fold)
       ..close();
-    canvas.drawPath(corner, Paint()..color = const Color(0xFFD9D4C3));
+    canvas.drawPath(corner, Paint()..color = tint ?? const Color(0xFFD9D4C3));
     if (lines) {
       final p = Paint()
         ..color = const Color(0xFF9E9E9E)
@@ -392,7 +384,8 @@ class _SheetPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SheetPainter old) => old.lines != lines;
+  bool shouldRepaint(_SheetPainter old) =>
+      old.lines != lines || old.tint != tint;
 }
 
 class _ChecklistMarks extends StatelessWidget {
