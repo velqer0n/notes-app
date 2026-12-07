@@ -230,6 +230,11 @@ class _RelChip extends StatelessWidget {
 /// What to create when the other note does not exist yet.
 (NodeType, String?) _createKind(Node owner, String type) {
   if (const {'member', 'leads'}.contains(type)) return (NodeType.note, 'group');
+  if (type == 'technique') return (NodeType.note, 'technique');
+  if (type == 'livesIn') return (NodeType.note, 'location');
+  if (type == 'usedBy' || type == 'resident') {
+    return (NodeType.note, 'character');
+  }
   if (owner.type == NodeType.person) return (NodeType.person, null);
   if (owner.data['template'] == 'character' ||
       owner.data['template'] == 'group') {
@@ -360,6 +365,7 @@ Future<String?> _pickType(BuildContext context) {
               'ally',
             ]),
             group(c, 'Противники', ['rival', 'enemy']),
+            group(c, 'Мир', ['technique', 'usedBy', 'livesIn', 'resident']),
             group(c, 'Другое', ['custom']),
           ],
         ),
@@ -386,6 +392,10 @@ String _typeLabel(String id) => switch (id) {
   'ally' => 'Союзник',
   'rival' => 'Соперник',
   'enemy' => 'Враг',
+  'technique' => 'Владеет техникой…',
+  'usedBy' => 'Владелец (для техники)',
+  'livesIn' => 'Живёт в… (локация)',
+  'resident' => 'Житель (для локации)',
   _ => 'Своя связь…',
 };
 
@@ -500,5 +510,10 @@ Future<void> openGraph(BuildContext context, Node? node) => Navigator.push(
 );
 
 /// Is [n] (one of the template kinds) a "story" note the graph is about?
-bool isStoryNote(Node n) =>
-    const {'title', 'character', 'group'}.contains(n.template?.id);
+bool isStoryNote(Node n) => const {
+  'title',
+  'character',
+  'group',
+  'technique',
+  'location',
+}.contains(n.template?.id);

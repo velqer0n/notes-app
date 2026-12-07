@@ -58,6 +58,10 @@ const relTypes = <RelType>[
   RelType('ally', 'союзник', 'Союзники', 'ally', RelGroup.social),
   RelType('rival', 'соперник', 'Соперники', 'rival', RelGroup.hostile),
   RelType('enemy', 'враг', 'Враги', 'enemy', RelGroup.hostile),
+  RelType('technique', 'техника', 'Техники', 'usedBy', RelGroup.other),
+  RelType('usedBy', 'владелец', 'Владельцы', 'technique', RelGroup.other),
+  RelType('livesIn', 'живёт в', 'Живёт в', 'resident', RelGroup.other),
+  RelType('resident', 'житель', 'Жители', 'livesIn', RelGroup.other),
   RelType('custom', 'связь', 'Другое', 'custom', RelGroup.other),
 ];
 

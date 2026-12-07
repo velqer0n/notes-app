@@ -161,6 +161,8 @@ class Node {
     }
     final src = data['sourceId'];
     if (src is String) out.add(src);
+    final part = data['partOf'];
+    if (part is String) out.add(part);
     void scan(Object? list) {
       if (list is! List) return;
       for (final e in list) {

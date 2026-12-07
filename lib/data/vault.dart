@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'lifestyle.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -517,6 +520,13 @@ class Vault extends ChangeNotifier {
           out.add(CalendarEvent(n, d, CalendarEventKind.reminder));
         }
       }
+      for (final d in deadlinesOf(n)) {
+        if (!d.day.isBefore(DateUtils.dateOnly(from)) && d.day.isBefore(to)) {
+          out.add(
+            CalendarEvent(n, d.day, CalendarEventKind.deadline, d.field.label),
+          );
+        }
+      }
       if (n.type == NodeType.person) {
         final b = DateTime.tryParse(n.str('birthday'));
         if (b != null) {
@@ -979,13 +989,16 @@ class Vault extends ChangeNotifier {
   }
 }
 
-enum CalendarEventKind { reminder, birthday }
+enum CalendarEventKind { reminder, birthday, deadline }
 
 class CalendarEvent {
   final Node node;
   final DateTime at;
   final CalendarEventKind kind;
-  const CalendarEvent(this.node, this.at, this.kind);
+
+  /// What is due (deadlines): "Действует до".
+  final String label;
+  const CalendarEvent(this.node, this.at, this.kind, [this.label = '']);
 }
 
 /// One saved earlier state of a note.

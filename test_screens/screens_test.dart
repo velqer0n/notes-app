@@ -413,4 +413,142 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, '24_recipe_steps');
   });
+
+  testWidgets('lifestyle', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, _) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final now = DateTime.now();
+    String day(int add) {
+      final d = now.add(Duration(days: add));
+      return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    }
+
+    Future<Node> make(String title, String t, Map<String, Object> data) =>
+        io(tester, () async {
+          final n = await v.createNode(
+            NodeType.note,
+            null,
+            title: title,
+            template: t,
+          );
+          n.data.addAll(data);
+          await v.save(n);
+          return n;
+        });
+    await make('Дом', 'wifi', {
+      'ssid': 'Home_5G',
+      'password': 'kot-v-sapogah-42',
+      'security': 'WPA/WPA2',
+    });
+    await make('Удостоверение', 'doc', {
+      'kind': 'Удостоверение',
+      'owner': 'Иван',
+      'number': '012345678',
+      'issuer': 'МВД РК',
+      'issued': '2019-03-14',
+      'expiry': day(40),
+    });
+    await make('Амоксиклав', 'med', {
+      'whom': 'Я',
+      'form': 'Таблетки',
+      'dose': '1 таб.',
+      'when': 'После еды',
+      'times': ['08:00', '20:00'],
+      'start': day(-2),
+      'end': day(5),
+      'left': '10',
+      'expiry': day(300),
+    });
+    await make('Грудь прошлая', 'workout', {
+      'date': day(-7),
+      'exercises': [
+        {'name': 'Жим лёжа', 'sets': 3, 'reps': 10, 'weight': 60},
+      ],
+    });
+    await make('Грудь и трицепс', 'workout', {
+      'kind': 'Силовая',
+      'date': day(0),
+      'duration': '70',
+      'exercises': [
+        {'name': 'Жим лёжа', 'sets': 4, 'reps': 8, 'weight': 65, 'done': true},
+        {'name': 'Брусья', 'sets': 3, 'reps': 12, 'done': true},
+        {'name': 'Французский жим', 'sets': 3, 'reps': 10, 'weight': 25},
+      ],
+    });
+    await make('Camry 70', 'car', {
+      'year': '2019',
+      'plate': '123 ABC 02',
+      'mileage': '120500',
+      'oilAt': '112000',
+      'oilEvery': '10000',
+      'insurance': day(9),
+      'inspection': day(200),
+      'service': [
+        {
+          'id': 'a',
+          'day': day(-60),
+          'text': 'Замена масла и фильтров',
+          'mileage': 112000,
+          'cost': 32000,
+        },
+        {
+          'id': 'b',
+          'day': day(-20),
+          'text': 'Передние колодки',
+          'mileage': 118900,
+          'cost': 18000,
+        },
+      ],
+    });
+    await io(tester, () => createLinkedSample(v, null));
+    await tester.pumpAndSettle();
+
+    Future<void> open(String t, String name, {double scroll = 0}) async {
+      await tester.tap(find.text(t).first);
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+      if (scroll > 0) {
+        await tester.drag(find.byType(ListView).first, Offset(0, -scroll));
+        await tester.pumpAndSettle();
+      }
+      await shot(tester, name);
+    }
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await shot(tester, '30_home');
+    await open('Дом', '31_wifi');
+    await tester.tap(find.byKey(const Key('wifiQr')));
+    await tester.pumpAndSettle();
+    await shot(tester, '31_wifi_qr');
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await back();
+    await open('Удостоверение', '32_doc');
+    await back();
+    await open('Амоксиклав', '33_med', scroll: 300);
+    await back();
+    await open('Грудь и трицепс', '34_workout');
+    await tester.tap(find.byKey(const Key('viewToggle')));
+    await tester.pumpAndSettle();
+    await shot(tester, '34_workout_view');
+    await back();
+    await open('Camry 70', '35_car');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await shot(tester, '35_car_more');
+    await back();
+    await open('Наруто', '36_folder');
+    await open('Сусаноо', '37_technique', scroll: 500);
+    await back();
+    await open('Деревня Листа', '38_location', scroll: 500);
+  });
 }

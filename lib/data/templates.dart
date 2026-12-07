@@ -19,6 +19,18 @@ enum FieldKind {
 
   /// Recipe steps with time, temperature and mode.
   cookSteps,
+
+  /// A day ("yyyy-MM-dd"); may warn [TemplateField.remindDays] before.
+  date,
+
+  /// Times of day ("08:30"), e.g. when to take a medicine.
+  times,
+
+  /// Workout: exercise, sets × reps × weight.
+  exercises,
+
+  /// Dated records with mileage and cost (car service…).
+  log,
 }
 
 class TemplateField {
@@ -36,6 +48,15 @@ class TemplateField {
 
   /// Never searchable, hidden until revealed (CVV, PIN…).
   final bool secret;
+
+  /// A copy button next to the field (secrets always have one).
+  final bool copyable;
+
+  /// Date fields: warn this many days before (0 = no reminder).
+  final int remindDays;
+
+  /// Link fields: which template the linked note has.
+  final String linkTemplate;
   const TemplateField(
     this.key,
     this.label,
@@ -45,6 +66,9 @@ class TemplateField {
     this.onlyKinds = const [],
     this.hideKinds = const [],
     this.secret = false,
+    this.copyable = false,
+    this.remindDays = 0,
+    this.linkTemplate = 'title',
   });
 
   /// Whether the field applies to a note of this [kind] ('' = not chosen).
@@ -363,6 +387,254 @@ const templates = <NoteTemplate>[
       TemplateField('steps', 'Как готовить', FieldKind.cookSteps),
     ],
   ),
+  NoteTemplate(
+    id: 'wifi',
+    name: 'Wi-Fi',
+    titleHint: 'Где (Дом, Работа, У бабушки…)',
+    contentHint: 'Заметки: роутер, админка, где стоит…',
+    fields: [
+      TemplateField('ssid', 'Имя сети', FieldKind.text, copyable: true),
+      TemplateField('password', 'Пароль', FieldKind.text, secret: true),
+      TemplateField(
+        'security',
+        'Защита',
+        FieldKind.choice,
+        options: ['WPA/WPA2', 'WPA3', 'WEP', 'Открытая'],
+      ),
+    ],
+  ),
+  NoteTemplate(
+    id: 'doc',
+    name: 'Документ',
+    titleHint: 'Например: Паспорт — Иван',
+    contentHint: 'Заметки: где лежит оригинал, кому выдан…',
+    fields: [
+      TemplateField(
+        'kind',
+        'Документ',
+        FieldKind.choice,
+        options: [
+          'Удостоверение',
+          'Паспорт',
+          'Загранпаспорт',
+          'Водительские права',
+          'ИИН / ИНН',
+          'СНИЛС',
+          'Полис',
+          'Свидетельство',
+          'Диплом',
+          'Виза',
+          'Техпаспорт',
+        ],
+      ),
+      TemplateField('owner', 'Чей', FieldKind.text),
+      TemplateField('number', 'Номер', FieldKind.text, secret: true),
+      TemplateField('extra', 'ИИН / доп. номер', FieldKind.text, secret: true),
+      TemplateField('issuer', 'Кем выдан', FieldKind.text),
+      TemplateField('issued', 'Дата выдачи', FieldKind.date),
+      TemplateField('expiry', 'Действует до', FieldKind.date, remindDays: 60),
+    ],
+  ),
+  NoteTemplate(
+    id: 'med',
+    name: 'Лекарство',
+    titleHint: 'Название лекарства',
+    contentHint: 'Заметки: от чего, побочки, что сказал врач…',
+    fields: [
+      TemplateField('whom', 'Для кого', FieldKind.text),
+      TemplateField(
+        'form',
+        'Форма',
+        FieldKind.choice,
+        options: [
+          'Таблетки',
+          'Капсулы',
+          'Сироп',
+          'Капли',
+          'Спрей',
+          'Мазь',
+          'Укол',
+          'Порошок',
+        ],
+      ),
+      TemplateField('dose', 'Доза', FieldKind.text, hint: '1 таб., 5 мл…'),
+      TemplateField(
+        'when',
+        'Как принимать',
+        FieldKind.choice,
+        options: ['До еды', 'Во время еды', 'После еды', 'Натощак', 'На ночь'],
+      ),
+      TemplateField('times', 'Время приёма (напомню)', FieldKind.times),
+      TemplateField('start', 'Курс с', FieldKind.date),
+      TemplateField('end', 'Курс до', FieldKind.date),
+      TemplateField('left', 'Осталось, шт', FieldKind.number),
+      TemplateField('expiry', 'Годен до', FieldKind.date, remindDays: 30),
+    ],
+  ),
+  NoteTemplate(
+    id: 'workout',
+    name: 'Тренировка',
+    titleHint: 'Например: Грудь и трицепс',
+    contentHint: 'Самочувствие, что поменять в следующий раз…',
+    fields: [
+      TemplateField(
+        'kind',
+        'Тип',
+        FieldKind.choice,
+        options: [
+          'Силовая',
+          'Кардио',
+          'Бег',
+          'Плавание',
+          'Растяжка',
+          'Йога',
+          'Единоборства',
+          'Дома',
+        ],
+      ),
+      TemplateField('date', 'Дата', FieldKind.date),
+      TemplateField('duration', 'Длительность, мин', FieldKind.number),
+      TemplateField('exercises', 'Упражнения', FieldKind.exercises),
+    ],
+  ),
+  NoteTemplate(
+    id: 'place',
+    name: 'Место',
+    titleHint: 'Название места',
+    contentHint: 'Впечатления, с кем ходили, что не понравилось…',
+    fields: [
+      TemplateField(
+        'kind',
+        'Что это',
+        FieldKind.choice,
+        options: [
+          'Ресторан',
+          'Кафе',
+          'Кофейня',
+          'Фастфуд',
+          'Бар',
+          'Парк',
+          'Музей',
+          'Магазин',
+          'Отель',
+          'Развлечения',
+        ],
+      ),
+      TemplateField(
+        'status',
+        'Статус',
+        FieldKind.choice,
+        options: ['Хочу сходить', 'Был(а)', 'Любимое', 'Не понравилось'],
+      ),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+      TemplateField('address', 'Адрес', FieldKind.text, copyable: true),
+      TemplateField(
+        'price',
+        'Цены',
+        FieldKind.choice,
+        options: ['Дёшево', 'Средне', 'Дорого'],
+      ),
+      TemplateField('hours', 'Часы работы', FieldKind.text),
+      TemplateField('phone', 'Телефон', FieldKind.text, copyable: true),
+      TemplateField('order', 'Что брать', FieldKind.checklist),
+    ],
+  ),
+  NoteTemplate(
+    id: 'car',
+    name: 'Авто',
+    titleHint: 'Марка и модель',
+    contentHint: 'Заметки: шины, размеры, что барахлит…',
+    fields: [
+      TemplateField('year', 'Год', FieldKind.number),
+      TemplateField('plate', 'Госномер', FieldKind.text, copyable: true),
+      TemplateField('vin', 'VIN', FieldKind.text, copyable: true),
+      TemplateField('mileage', 'Пробег сейчас, км', FieldKind.number),
+      TemplateField('oilAt', 'Масло меняли на, км', FieldKind.number),
+      TemplateField('oilEvery', 'Менять масло каждые, км', FieldKind.number),
+      TemplateField(
+        'insurance',
+        'Страховка до',
+        FieldKind.date,
+        remindDays: 14,
+      ),
+      TemplateField(
+        'inspection',
+        'Техосмотр до',
+        FieldKind.date,
+        remindDays: 14,
+      ),
+      TemplateField('service', 'Журнал: ремонт и ТО', FieldKind.log),
+    ],
+  ),
+  NoteTemplate(
+    id: 'technique',
+    name: 'Техника',
+    titleHint: 'Название (Сусаноо, Расенган…)',
+    contentHint: 'Коротко о технике…',
+    fields: [
+      TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField(
+        'kind',
+        'Тип',
+        FieldKind.choice,
+        options: [
+          'Ниндзюцу',
+          'Гендзюцу',
+          'Тайдзюцу',
+          'Додзюцу',
+          'Кеккей генкай',
+          'Магия',
+          'Навык',
+          'Оружие',
+          'Форма / трансформация',
+        ],
+      ),
+      TemplateField(
+        'rank',
+        'Ранг',
+        FieldKind.choice,
+        options: ['S', 'A', 'B', 'C', 'D', 'Запретная'],
+      ),
+      TemplateField(
+        'element',
+        'Стихия',
+        FieldKind.choice,
+        options: ['Огонь', 'Вода', 'Ветер', 'Земля', 'Молния', 'Свет', 'Тьма'],
+      ),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+    ],
+    defaultSections: ['Описание', 'Как работает', 'Слабости'],
+  ),
+  NoteTemplate(
+    id: 'location',
+    name: 'Локация',
+    titleHint: 'Название (Деревня Листа, Хогвартс…)',
+    contentHint: 'Коротко о месте…',
+    fields: [
+      TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField(
+        'kind',
+        'Что это',
+        FieldKind.choice,
+        options: [
+          'Мир',
+          'Страна',
+          'Город / деревня',
+          'Место',
+          'Здание',
+          'Измерение',
+        ],
+      ),
+      TemplateField(
+        'partOf',
+        'Находится в',
+        FieldKind.link,
+        linkTemplate: 'location',
+      ),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+    ],
+    defaultSections: ['Описание', 'История'],
+  ),
 ];
 
 NoteTemplate? templateById(String? id) {
@@ -410,6 +682,7 @@ extension TemplateNode on Node {
           if (e is Map && e['text'] is String) b.writeln(e['text']);
           if (e is Map && e['comment'] is String) b.writeln(e['comment']);
           if (e is Map && e['note'] is String) b.writeln(e['note']);
+          if (e is Map && e['name'] is String) b.writeln(e['name']);
         }
       }
     }

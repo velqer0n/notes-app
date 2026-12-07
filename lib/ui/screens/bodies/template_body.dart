@@ -7,7 +7,9 @@ import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/attachments_view.dart' show NotePickerDialog;
+import '../../widgets/lifestyle_view.dart';
 import '../../widgets/recipe_view.dart';
+import 'account_body.dart' show clipboardClear, clipboardNote;
 import '../../widgets/tier_list.dart';
 
 /// Structured fields of a template note (title / character / recipe).
@@ -112,11 +114,36 @@ class _TemplateBodyState extends State<TemplateBody> {
         viewMode: widget.viewMode,
         onChanged: widget.onChanged,
       ),
+      FieldKind.date => DateFieldView(
+        node: node,
+        field: f,
+        viewMode: widget.viewMode,
+        onChanged: _changed,
+      ),
+      FieldKind.times => TimesView(
+        node: node,
+        field: f,
+        viewMode: widget.viewMode,
+        onChanged: _changed,
+      ),
+      FieldKind.exercises => ExercisesView(
+        node: node,
+        field: f,
+        viewMode: widget.viewMode,
+        onChanged: widget.onChanged,
+      ),
+      FieldKind.log => LogView(
+        node: node,
+        field: f,
+        viewMode: widget.viewMode,
+        onChanged: _changed,
+      ),
     };
     final inline =
         f.kind == FieldKind.text ||
         f.kind == FieldKind.number ||
-        f.kind == FieldKind.longText;
+        f.kind == FieldKind.longText ||
+        f.kind == FieldKind.date;
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: EdgeInsets.fromLTRB(10, inline ? 0 : 6, 6, inline ? 0 : 6),
@@ -140,21 +167,74 @@ class _TemplateBodyState extends State<TemplateBody> {
     );
   }
 
+  void _changed() {
+    widget.onChanged();
+    setState(() {});
+  }
+
+  /// Secret fields that are shown right now.
+  final Set<String> _revealed = {};
+
   Widget _textField(TemplateField f) {
     final number = f.kind == FieldKind.number;
-    return TextField(
+    final hidden = f.secret && !_revealed.contains(f.key);
+    final value = node.str(f.key);
+    final field = TextField(
       key: Key('tf_${f.key}'),
       controller: _ctl(f.key),
       readOnly: widget.viewMode,
+      obscureText: hidden,
+      enableSuggestions: !f.secret,
+      autocorrect: !f.secret,
       keyboardType: number ? TextInputType.number : TextInputType.text,
       maxLines: f.kind == FieldKind.longText ? null : 1,
-      textCapitalization: TextCapitalization.sentences,
+      textCapitalization: f.secret
+          ? TextCapitalization.none
+          : TextCapitalization.sentences,
       decoration: InputDecoration(
         labelText: f.label,
+        hintText: f.hint.isEmpty ? null : f.hint,
         fillColor: Colors.transparent,
         contentPadding: const EdgeInsets.symmetric(vertical: 8),
       ),
-      onChanged: (v) => _set(f.key, v.trim()),
+      onChanged: (v) {
+        final hadValue = value.isNotEmpty;
+        _set(f.key, v.trim());
+        // Show / hide the copy button as the field fills.
+        if (hadValue != v.trim().isNotEmpty) setState(() {});
+      },
+    );
+    if (!f.secret && !f.copyable) return field;
+    return Row(
+      children: [
+        Expanded(child: field),
+        if (f.secret && value.isNotEmpty)
+          IconButton(
+            key: Key('reveal_${f.key}'),
+            tooltip: hidden ? 'Показать' : 'Скрыть',
+            icon: Icon(
+              hidden ? Icons.visibility : Icons.visibility_off,
+              size: 20,
+            ),
+            onPressed: () => setState(
+              () => hidden ? _revealed.add(f.key) : _revealed.remove(f.key),
+            ),
+          ),
+        if (value.isNotEmpty)
+          IconButton(
+            key: Key('copy_${f.key}'),
+            tooltip: 'Скопировать',
+            icon: const Icon(Icons.copy, size: 20),
+            onPressed: () => copyField(
+              context,
+              value,
+              f.label,
+              secret: f.secret,
+              clearAfter: clipboardClear(context),
+              note: f.secret ? clipboardNote(context) : '',
+            ),
+          ),
+      ],
     );
   }
 
@@ -543,15 +623,26 @@ class _TemplateBodyState extends State<TemplateBody> {
           ActionChip(
             key: Key('pick_${f.key}'),
             avatar: const Icon(Icons.link, size: 16),
-            label: Text(ok ? 'Сменить' : 'Выбрать тайтл'),
+            label: Text(
+              ok
+                  ? 'Сменить'
+                  : f.linkTemplate == 'title'
+                  ? 'Выбрать тайтл'
+                  : 'Выбрать',
+            ),
             onPressed: () async {
               final picked = await showDialog<Node>(
                 context: context,
                 builder: (_) => NotePickerDialog(
                   vault: vault,
                   exclude: node.id,
-                  hint: 'Новелла, аниме, игра…',
-                  filter: (n) => n.data['template'] == 'title',
+                  hint: f.linkTemplate == 'title'
+                      ? 'Новелла, аниме, игра…'
+                      : 'Начните вводить название',
+                  filter: (n) => n.data['template'] == f.linkTemplate,
+                  allowCreate: f.linkTemplate != 'title',
+                  createTemplate: f.linkTemplate,
+                  createIn: node.parentId,
                 ),
               );
               if (picked != null) {

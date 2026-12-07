@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/item_icon.dart';
 
 const _birthdayColor = Color(0xFFF48FB1);
+const _deadlineColor = Color(0xFFFFB74D);
 const _reminderColor = Color(0xFF80CBC4);
 
 /// Month view of reminders and birthdays, with the chosen day's list.
@@ -41,7 +42,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             .events(now, now.add(const Duration(days: 30)))
             .where(
               (e) =>
-                  !e.at.isBefore(now) || e.kind == CalendarEventKind.birthday,
+                  !e.at.isBefore(now) || e.kind != CalendarEventKind.reminder,
             )
             .take(20)
             .toList();
@@ -202,6 +203,11 @@ class _MonthGrid extends StatelessWidget {
                                           e.kind == CalendarEventKind.birthday,
                                     ))
                                       _dot(_birthdayColor),
+                                    if (ev.any(
+                                      (e) =>
+                                          e.kind == CalendarEventKind.deadline,
+                                    ))
+                                      _dot(_deadlineColor),
                                   ],
                                 ),
                               ],
@@ -234,6 +240,21 @@ class _EventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final birthday = e.kind == CalendarEventKind.birthday;
+    if (e.kind == CalendarEventKind.deadline) {
+      return ListTile(
+        dense: true,
+        leading: SizedBox(width: 34, child: ItemIcon(node: e.node, size: 30)),
+        title: Text(e.node.displayTitle),
+        subtitle: Text(
+          [
+            if (showDate) DateFormat('d MMMM', 'ru').format(e.at),
+            e.label,
+          ].join(' · '),
+        ),
+        trailing: const Icon(Icons.event_busy, color: _deadlineColor),
+        onTap: () => openNode(context, e.node),
+      );
+    }
     final r = e.node.reminder;
     final when = birthday
         ? (showDate ? DateFormat('d MMMM', 'ru').format(e.at) : '')
