@@ -1,3 +1,4 @@
+import 'graph.dart';
 import 'models.dart';
 
 /// Dark or light colours; system follows the phone's setting.
@@ -58,6 +59,9 @@ class AppSettings {
   /// Text size multiplier on top of the phone's own setting.
   final double textScale;
 
+  /// What the graph of links shows.
+  final GraphFilter graph;
+
   static const textScales = [0.85, 1.0, 1.15, 1.3, 1.5];
 
   const AppSettings({
@@ -83,6 +87,7 @@ class AppSettings {
     this.createMore,
     this.theme = ThemeChoice.dark,
     this.textScale = 1.0,
+    this.graph = const GraphFilter(),
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -112,6 +117,7 @@ class AppSettings {
     bool resetCreate = false,
     ThemeChoice? theme,
     double? textScale,
+    GraphFilter? graph,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -135,6 +141,7 @@ class AppSettings {
     createMore: resetCreate ? null : (createMore ?? this.createMore),
     theme: theme ?? this.theme,
     textScale: textScale ?? this.textScale,
+    graph: graph ?? this.graph,
   );
 
   Map<String, dynamic> toJson() => {
@@ -160,6 +167,7 @@ class AppSettings {
     'createMore': ?createMore,
     'theme': theme.name,
     'textScale': textScale,
+    'graph': graph.toJson(),
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -204,6 +212,9 @@ class AppSettings {
       textScale: ((j['textScale'] as num?)?.toDouble() ?? d.textScale).clamp(
         0.7,
         2.0,
+      ),
+      graph: GraphFilter.fromJson(
+        (j['graph'] as Map?)?.cast<String, dynamic>(),
       ),
     );
   }

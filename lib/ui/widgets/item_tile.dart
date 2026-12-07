@@ -246,7 +246,12 @@ String nodeSummary(Vault v, Node n) {
           return join([
             n.str('kind'),
             n.str('status'),
-            if (p.done > 0) p.total > 0 ? '${p.done}/${p.total}' : '${p.done}',
+            if (partsOf(n).done > 0)
+              '${partsOf(n).done}${partsOf(n).total > 0 ? '/${partsOf(n).total}' : ''} '
+                  '${progressUnits(n.str('kind')).partsShort}',
+            if (p.done > 0)
+              '${p.total > 0 ? '${p.done}/${p.total}' : p.done} '
+                  '${progressUnits(n.str('kind')).itemsShort}',
             ...((n.data['genres'] as List?) ?? []).whereType<String>().take(3),
           ]);
         case 'character':
