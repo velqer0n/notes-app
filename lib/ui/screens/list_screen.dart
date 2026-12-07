@@ -21,6 +21,8 @@ class ListScreen extends StatelessWidget {
     ListKind.type => type == NodeType.account ? 'Учётки' : 'Люди',
     ListKind.template => switch (template) {
       'card' => 'Карты',
+      'doc' => 'Документы',
+      'med' => 'Лекарства',
       _ => templateById(template)?.name ?? '',
     },
   };
@@ -43,7 +45,10 @@ class ListScreen extends StatelessWidget {
                   .where((n) => n.data['template'] == template)
                   .toList(),
           };
-          final secret = type == NodeType.account || template == 'card';
+          final secret =
+              type == NodeType.account ||
+              template == 'card' ||
+              template == 'doc';
           return SecureZone(
             active: secret,
             child: NodeGrid(

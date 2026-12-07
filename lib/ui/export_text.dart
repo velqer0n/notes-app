@@ -1,3 +1,4 @@
+import '../data/lifestyle.dart';
 import '../data/recipe.dart';
 
 import 'package:intl/intl.dart';
@@ -126,8 +127,42 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
                   'Не распределены: ${pool.map((e) => titleOf(e.targetId).isNotEmpty ? titleOf(e.targetId) : e.text).join(', ')}',
                 );
               }
+            case FieldKind.date:
+              if (parseDay(v) case final d?) field(f.label, showDay(d));
+            case FieldKind.times:
+              final times = timesOf(n, f.key);
+              if (times.isNotEmpty) field(f.label, times.join(', '));
+            case FieldKind.exercises:
+              final ex = exercisesOf(n, f.key);
+              if (ex.isNotEmpty) {
+                line('${f.label}:');
+                for (final e in ex) {
+                  line(
+                    '• ${e.name.trim()}${e.summary.isEmpty ? '' : ' — ${e.summary}'}',
+                  );
+                }
+              }
+            case FieldKind.log:
+              final items = logOf(n, f.key);
+              if (items.isNotEmpty) {
+                line('${f.label}:');
+                for (final e in items) {
+                  line(
+                    [
+                      if (parseDay(e.day) case final d?) showDay(d),
+                      e.text,
+                      if (e.mileage > 0) '${groupDigits(e.mileage)} км',
+                      if (e.cost > 0) '${groupDigits(e.cost)} ₸',
+                    ].join(' — '),
+                  );
+                }
+              }
             default:
-              field(f.label, v);
+              if (f.secret && !secrets) {
+                if (v is String && v.isNotEmpty) field(f.label, '••••••');
+              } else {
+                field(f.label, v);
+              }
           }
         }
       } else if (n.rating > 0) {

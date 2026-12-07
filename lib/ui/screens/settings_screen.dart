@@ -696,6 +696,35 @@ Future<void> createLinkedSample(Vault v, String? parentId) async {
   await v.addRelation(itachi, 'member', akatsuki);
   await v.addRelation(itachi, 'member', anbu, note: 'бывший капитан');
   await v.addRelation(sasuke, 'rival', itachi);
+  // Techniques and places.
+  final susanoo = await make('Сусаноо', 'technique', {
+    'kind': 'Додзюцу',
+    'rank': 'S',
+  });
+  susanoo.sections = [
+    Section(
+      title: 'Описание',
+      text: 'Огромный воин из чакры. Нужен Вечный или Мангекё Шаринган.',
+    ),
+    Section(title: 'Слабости', text: 'Сильно истощает тело и глаза.'),
+  ];
+  await v.save(susanoo);
+  final amaterasu = await make('Аматэрасу', 'technique', {
+    'kind': 'Додзюцу',
+    'rank': 'S',
+    'element': 'Огонь',
+  });
+  await v.addRelation(itachi, 'technique', susanoo);
+  await v.addRelation(itachi, 'technique', amaterasu);
+  await v.addRelation(sasuke, 'technique', susanoo);
+  final fire = await make('Страна Огня', 'location', {'kind': 'Страна'});
+  final leaf = await make('Деревня Листа', 'location', {
+    'kind': 'Город / деревня',
+    'partOf': fire.id,
+  });
+  for (final c in [itachi, sasuke, fugaku, mikoto]) {
+    await v.addRelation(c, 'livesIn', leaf);
+  }
   final tier = await v.createNode(
     NodeType.note,
     dir.id,

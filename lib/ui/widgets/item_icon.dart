@@ -466,6 +466,22 @@ IconData templateIcon(Node n) {
       return Icons.groups;
     case 'card':
       return Icons.credit_card;
+    case 'wifi':
+      return Icons.wifi;
+    case 'doc':
+      return Icons.badge;
+    case 'med':
+      return Icons.medication;
+    case 'workout':
+      return Icons.fitness_center;
+    case 'place':
+      return Icons.place;
+    case 'car':
+      return Icons.directions_car;
+    case 'technique':
+      return Icons.auto_fix_high;
+    case 'location':
+      return Icons.castle;
     case 'title':
       return switch (n.str('kind')) {
         'Аниме' => Icons.auto_awesome,
@@ -486,5 +502,13 @@ Color templateColor(Node n) => switch (n.template?.id) {
   'top' || 'tier' => const Color(0xFFFFA000),
   'group' => const Color(0xFF3949AB),
   'card' => const Color(0xFF2E7D32),
+  'wifi' => const Color(0xFF0288D1),
+  'doc' => const Color(0xFF5D4037),
+  'med' => const Color(0xFFD32F2F),
+  'workout' => const Color(0xFF455A64),
+  'place' => const Color(0xFF00897B),
+  'car' => const Color(0xFF37474F),
+  'technique' => const Color(0xFF6A1B9A),
+  'location' => const Color(0xFF558B2F),
   _ => const Color(0xFFD81B60),
 };

@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'data/lifestyle.dart';
+
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -8,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'core/crypto.dart';
 import 'data/models.dart';
 import 'data/settings.dart';
+import 'data/templates.dart';
 import 'data/vault.dart';
 import 'data/vault_store.dart';
 import 'services/platform_services.dart';
@@ -234,6 +238,68 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       );
       if (out.length >= 60) break;
     }
+    // Medicines: each time of day, for the length of the course.
+    for (final n in v.all) {
+      if (n.template?.id != 'med' || v.isHidden(n)) continue;
+      final plan = medSchedule(n, now);
+      final body = s.notificationTitles
+          ? [
+              n.str('dose'),
+              n.str('when'),
+            ].where((x) => x.isNotEmpty).join(' · ')
+          : 'Откройте Notty';
+      final title = s.notificationTitles
+          ? '💊 ${n.displayTitle}'
+          : 'Напоминание';
+      for (final at in plan.daily) {
+        out.add(
+          ScheduledNote(
+            id: id++,
+            at: at,
+            repeat: Repeat.day,
+            title: title,
+            body: body.isEmpty ? 'Пора принять' : body,
+            payload: n.id,
+          ),
+        );
+      }
+      for (final at in plan.once) {
+        out.add(
+          ScheduledNote(
+            id: id++,
+            at: at,
+            title: title,
+            body: body.isEmpty ? 'Пора принять' : body,
+            payload: n.id,
+          ),
+        );
+      }
+      if (out.length >= 300) break;
+    }
+    // Deadlines: documents, insurance, expiry dates — in advance and on
+    // the day, at 10:00.
+    for (final n in v.all) {
+      if (v.isHidden(n)) continue;
+      for (final d in deadlinesOf(n)) {
+        final before = d.day.subtract(Duration(days: d.field.remindDays));
+        for (final (day, soon) in [(before, true), (d.day, false)]) {
+          final at = DateTime(day.year, day.month, day.day, 10);
+          if (!at.isAfter(now)) continue;
+          out.add(
+            ScheduledNote(
+              id: id++,
+              at: at,
+              title: s.notificationTitles ? n.displayTitle : 'Напоминание',
+              body: s.notificationTitles
+                  ? '${d.text}${soon ? ' — осталось ${d.field.remindDays} дн.' : ' — сегодня'}'
+                  : 'Откройте Notty',
+              payload: n.id,
+            ),
+          );
+        }
+      }
+      if (out.length >= 400) break;
+    }
     if (s.birthdayReminders) {
       for (final (n, day) in v.upcomingBirthdays(days: 366)) {
         var at = DateTime(day.year, day.month, day.day, 9);
@@ -253,7 +319,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             payload: n.id,
           ),
         );
-        if (out.length >= 120) break;
+        if (out.length >= 450) break;
       }
     }
     return out;

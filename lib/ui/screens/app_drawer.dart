@@ -84,6 +84,22 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
             _item(
+              Icons.badge,
+              const Color(0xFFBCAAA4),
+              'Документы',
+              () => go(
+                const ListScreen(kind: ListKind.template, template: 'doc'),
+              ),
+            ),
+            _item(
+              Icons.medication,
+              const Color(0xFFE57373),
+              'Лекарства',
+              () => go(
+                const ListScreen(kind: ListKind.template, template: 'med'),
+              ),
+            ),
+            _item(
               Icons.person,
               const Color(0xFF7986CB),
               'Люди',

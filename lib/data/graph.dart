@@ -69,6 +69,10 @@ RelGraph buildGraph(
     if (ok(src) && src!.id != n.id) {
       add(GEdge(n.id, src.id, 'из', EdgeKind.source));
     }
+    final part = v.get(n.data['partOf'] as String?);
+    if (ok(part) && part!.id != n.id) {
+      add(GEdge(n.id, part.id, 'в', EdgeKind.other));
+    }
     if (includeLinks) {
       final linked = <String>{
         for (final a in n.attachments)

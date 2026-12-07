@@ -24,6 +24,7 @@ dependencies:
   open_filex: ^5.0.0
   path: ^1.9.1
   path_provider: ^2.1.6
+  qr: ^4.0.1
   record: ^7.2.0
   share_plus: ^13.3.1
   timezone: ^0.11.2

@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../widgets/lifestyle_view.dart';
+
 import 'dart:convert';
 
 import 'package:intl/intl.dart';
@@ -162,6 +165,7 @@ class _EditorScreenState extends State<EditorScreen> {
         final secret =
             node.type == NodeType.account ||
             node.template?.id == 'card' ||
+            (node.template?.fields.any((f) => f.secret) ?? false) ||
             _vault.path(node.parentId).any((f) => f.isLocked);
         return SecureZone(
           active: secret,
@@ -271,14 +275,21 @@ class _EditorScreenState extends State<EditorScreen> {
                       if (node.template?.id == 'title') _TitleHub(title: node),
                       if (node.template?.id == 'group')
                         GroupHub(group: node, viewMode: _viewMode),
+                      if (node.template?.id == 'technique')
+                        TechniqueHub(node: node, viewMode: _viewMode),
+                      if (node.template?.id == 'location')
+                        LocationHub(node: node, viewMode: _viewMode),
                       if (node.type != NodeType.account &&
-                          node.template?.id != 'card')
+                          !_noRelations.contains(node.template?.id))
                         RelationsView(
                           node: node,
                           viewMode: _viewMode,
-                          hideKinds: node.template?.id == 'group'
-                              ? const {'hasMember', 'leader'}
-                              : const {},
+                          hideKinds: switch (node.template?.id) {
+                            'group' => const {'hasMember', 'leader'},
+                            'technique' => const {'usedBy'},
+                            'location' => const {'resident'},
+                            _ => const {},
+                          },
                         ),
                       SectionsView(
                         node: node,
@@ -341,12 +352,15 @@ class _EditorScreenState extends State<EditorScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (t.id == 'car') CarSummary(node: node),
             TemplateBody(
               node: node,
               template: t,
               viewMode: _viewMode,
               onChanged: changed,
             ),
+            if (t.id == 'wifi') WifiActions(node: node),
+            if (t.id == 'place') PlaceActions(node: node),
             content,
           ],
         );
@@ -863,7 +877,8 @@ class _PlainView extends StatelessWidget {
               onPressed: () async {
                 final secret =
                     node.type == NodeType.account ||
-                    node.template?.id == 'card';
+                    node.template?.id == 'card' ||
+                    (node.template?.fields.any((f) => f.secret) ?? false);
                 await context.services.copy(
                   text,
                   clearAfter: secret ? clipboardClear(context) : null,
@@ -916,3 +931,6 @@ class _ReminderChip extends StatelessWidget {
     );
   }
 }
+
+/// Templates where links to characters and organisations make no sense.
+const _noRelations = {'card', 'wifi', 'doc', 'med', 'car', 'workout'};

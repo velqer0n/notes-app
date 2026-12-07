@@ -1,3 +1,4 @@
+import '../../data/lifestyle.dart';
 import '../../data/recipe.dart';
 
 import 'dart:typed_data';
@@ -268,6 +269,53 @@ String nodeSummary(Vault v, Node n) {
           ]);
         case 'top' || 'tier':
           return n.str('category');
+        case 'wifi':
+          return join([n.str('ssid'), n.str('security')]);
+        case 'doc':
+          final exp = parseDay(n.data['expiry']);
+          return join([
+            n.str('kind'),
+            n.str('owner'),
+            if (exp != null) 'до ${showDay(exp)}',
+          ]);
+        case 'med':
+          return join([
+            n.str('whom'),
+            n.str('dose'),
+            timesOf(n, 'times').join(', '),
+          ]);
+        case 'workout':
+          final ex = exercisesOf(n);
+          return join([
+            showDay(workoutDay(n)),
+            n.str('kind'),
+            if (ex.isNotEmpty) '${ex.length} упр.',
+          ]);
+        case 'place':
+          return join([n.str('kind'), n.str('status'), n.str('address')]);
+        case 'car':
+          final left = oilLeft(n);
+          return join([
+            n.str('plate'),
+            if (n.str('mileage').isNotEmpty) '${n.str('mileage')} км',
+            if (left != null)
+              left > 0
+                  ? 'масло через ${groupDigits(left)} км'
+                  : 'пора менять масло',
+          ]);
+        case 'technique':
+          return join([
+            v.get(n.data['sourceId'] as String?)?.displayTitle ?? '',
+            n.str('kind'),
+            if (n.str('rank').isNotEmpty) 'ранг ${n.str('rank')}',
+          ]);
+        case 'location':
+          return join([
+            n.str('kind'),
+            v.get(n.data['partOf'] as String?)?.displayTitle ??
+                v.get(n.data['sourceId'] as String?)?.displayTitle ??
+                '',
+          ]);
       }
       return n.text.trim().split('\n').first;
   }
