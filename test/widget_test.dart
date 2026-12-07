@@ -82,15 +82,13 @@ void main() {
 
     // lock and unlock with the wrong, then the right password
     unawaited(app.lock());
-    await pumpIo(tester);
-    expect(find.byKey(const Key('masterPw')), findsOneWidget);
+    await pumpUntil(tester, find.byKey(const Key('masterPw')));
     await tester.enterText(find.byKey(const Key('masterPw')), 'wrong');
     await tester.tap(find.byKey(const Key('unlockBtn')));
-    await pumpIo(tester);
-    expect(find.text('Неверный пароль'), findsOneWidget);
+    await pumpUntil(tester, find.text('Неверный пароль'));
     await tester.enterText(find.byKey(const Key('masterPw')), 'master');
     await tester.tap(find.byKey(const Key('unlockBtn')));
-    await pumpIo(tester);
+    await pumpUntil(tester, find.text('Games'));
     await tester.pumpAndSettle();
 
     expect(find.text('Games'), findsOneWidget);
@@ -409,9 +407,8 @@ void main() {
     // A failed scan leaves the password screen.
     services.bioSucceeds = false;
     unawaited(app.lock());
-    await pumpIo(tester);
+    await pumpUntil(tester, find.byIcon(Icons.fingerprint));
     expect(app.status, LockStatus.locked);
-    expect(find.byIcon(Icons.fingerprint), findsOneWidget);
 
     // Tapping the fingerprint with a good scan opens the vault.
     services.bioSucceeds = true;
