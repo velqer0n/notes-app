@@ -93,6 +93,16 @@ abstract class PlatformServices {
 
   /// Where automatic backups go: Documents/Notty when the phone allows it.
   Future<Directory> backupDir();
+
+  /// GET a JSON document (only used to look for app updates).
+  Future<Object?> fetchJson(String url);
+
+  /// Downloads [url] into [target], reporting bytes received / total.
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+  });
 }
 
 class RealPlatformServices extends PlatformServices {
@@ -326,6 +336,65 @@ class RealPlatformServices extends PlatformServices {
         );
       }
     } catch (_) {}
+  }
+
+  static const _agent = 'Notty-app';
+
+  @override
+  Future<Object?> fetchJson(String url) async {
+    final client = HttpClient()..userAgent = _agent;
+    try {
+      final req = await client
+          .getUrl(Uri.parse(url))
+          .timeout(const Duration(seconds: 15));
+      req.headers.set('Accept', 'application/vnd.github+json');
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode != 200) {
+        throw HttpException('HTTP ${res.statusCode}');
+      }
+      return jsonDecode(body);
+    } finally {
+      client.close();
+    }
+  }
+
+  @override
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+  }) async {
+    final client = HttpClient()..userAgent = _agent;
+    final part = File('${target.path}.part');
+    try {
+      final req = await client
+          .getUrl(Uri.parse(url))
+          .timeout(const Duration(seconds: 20));
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        throw HttpException('HTTP ${res.statusCode}');
+      }
+      final total = res.contentLength;
+      var got = 0;
+      final sink = part.openWrite();
+      try {
+        await for (final chunk in res.timeout(const Duration(seconds: 30))) {
+          sink.add(chunk);
+          got += chunk.length;
+          onProgress?.call(got, total);
+        }
+      } finally {
+        await sink.close();
+      }
+      if (total > 0 && got != total) {
+        throw const HttpException('Загрузка прервалась');
+      }
+      await part.rename(target.path);
+    } finally {
+      client.close();
+      if (await part.exists()) await part.delete();
+    }
   }
 
   @override

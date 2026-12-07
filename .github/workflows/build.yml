@@ -10,6 +10,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +59,7 @@ jobs:
           fi
 
       - name: Build APK
-        run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+        run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
 
       - name: Rename
         run: cp build/app/outputs/flutter-apk/app-release.apk notty-1.0.${{ github.run_number }}.apk
@@ -80,3 +82,22 @@ jobs:
           body: |
             Сборка из ветки `${{ github.ref_name }}`.
             Скачайте APK на телефон и установите (разрешите установку из этого источника).
+
+      # What changed: the latest commit's subject and body (shown in the app).
+      - name: Release notes
+        run: git log -1 --format='%B' | grep -v -E '^(Co-Authored-By|Claude-Session):' > notes.md
+
+      # The app checks this public repository for updates (the code stays
+      # private). Needs the RELEASES_TOKEN secret: a token that may write
+      # to velqer0n/notty-releases.
+      - name: Publish for in-app updates
+        if: ${{ env.HAS_RELEASES_TOKEN == 'true' && github.ref_name == github.event.repository.default_branch }}
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: velqer0n/notty-releases
+          token: ${{ secrets.RELEASES_TOKEN }}
+          tag_name: v1.0.${{ github.run_number }}
+          name: Notty 1.0.${{ github.run_number }}
+          make_latest: true
+          files: notty-1.0.${{ github.run_number }}.apk
+          body_path: notes.md
