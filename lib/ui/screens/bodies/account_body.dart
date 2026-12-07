@@ -145,6 +145,12 @@ class _AccountBodyState extends State<AccountBody> {
                 },
               ),
             ),
+          _SubAccounts(
+            node: widget.node,
+            viewMode: widget.viewMode,
+            onChanged: widget.onChanged,
+            copy: _copy,
+          ),
           const SizedBox(height: 8),
           TextField(
             controller: _c['notes'],
@@ -370,6 +376,257 @@ class _AccountBodyState extends State<AccountBody> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Ещё аккаунт": several logins in one note (personal and work…).
+class _SubAccounts extends StatefulWidget {
+  final Node node;
+  final bool viewMode;
+  final VoidCallback onChanged;
+  final Future<void> Function(String value, String what, {bool secret}) copy;
+  const _SubAccounts({
+    required this.node,
+    required this.viewMode,
+    required this.onChanged,
+    required this.copy,
+  });
+
+  @override
+  State<_SubAccounts> createState() => _SubAccountsState();
+}
+
+class _SubAccountsState extends State<_SubAccounts> {
+  late final List<SubAccount> _items = widget.node.subAccounts;
+
+  /// Controllers by account id and field ("id/login").
+  final Map<String, TextEditingController> _c = {};
+  final Set<String> _shown = {};
+
+  TextEditingController _ctl(SubAccount a, String field, String value) => _c
+      .putIfAbsent('${a.id}/$field', () => TextEditingController(text: value));
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _commit({bool rebuild = false}) {
+    widget.node.subAccounts = _items;
+    widget.onChanged();
+    if (rebuild) setState(() {});
+  }
+
+  Future<void> _generate(SubAccount a) async {
+    final p = await showDialog<String>(
+      context: context,
+      builder: (_) => const GeneratorDialog(),
+    );
+    if (p == null || !mounted) return;
+    a.password = p;
+    _ctl(a, 'password', '').text = p;
+    _shown.add(a.id);
+    _commit(rebuild: true);
+  }
+
+  Future<void> _remove(int i) async {
+    final a = _items[i];
+    if (!a.isEmpty &&
+        !await confirm(
+          context,
+          'Удалить «${a.name.isEmpty ? 'аккаунт' : a.name}»?',
+          ok: 'УДАЛИТЬ',
+          danger: true,
+        )) {
+      return;
+    }
+    _items.removeAt(i);
+    _commit(rebuild: true);
+  }
+
+  Widget _text(
+    SubAccount a,
+    int i,
+    String field,
+    String label,
+    String value,
+    ValueChanged<String> set, {
+    TextInputType? keyboard,
+    bool multi = false,
+  }) {
+    if (widget.viewMode && value.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(
+        key: Key('sub_${field}_$i'),
+        controller: _ctl(a, field, value),
+        readOnly: widget.viewMode,
+        keyboardType: keyboard,
+        maxLines: multi ? null : 1,
+        decoration: InputDecoration(
+          labelText: label,
+          fillColor: NColors.panelLight,
+          suffixIcon: multi
+              ? null
+              : IconButton(
+                  tooltip: 'Копировать',
+                  icon: const Icon(Icons.copy, size: 20),
+                  onPressed: () => widget.copy(value, label),
+                ),
+        ),
+        onChanged: (v) {
+          set(v);
+          _commit();
+        },
+      ),
+    );
+  }
+
+  Widget _card(int i) {
+    final a = _items[i];
+    final shown = _shown.contains(a.id);
+    return Container(
+      key: ValueKey(a.id),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      decoration: BoxDecoration(
+        border: Border.all(color: NColors.panelLight),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.person_outline,
+                size: 18,
+                color: NColors.textDim,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  key: Key('sub_label_$i'),
+                  controller: _ctl(a, 'label', a.label),
+                  readOnly: widget.viewMode,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  decoration: InputDecoration(
+                    hintText: 'Аккаунт ${i + 2} (например: рабочий)',
+                    fillColor: Colors.transparent,
+                    isDense: true,
+                  ),
+                  onChanged: (v) {
+                    a.label = v;
+                    _commit();
+                  },
+                ),
+              ),
+              if (!widget.viewMode)
+                IconButton(
+                  key: Key('sub_delete_$i'),
+                  tooltip: 'Удалить аккаунт',
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () => _remove(i),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _text(a, i, 'login', 'Логин', a.login, (v) => a.login = v),
+          _text(
+            a,
+            i,
+            'email',
+            'Почта',
+            a.email,
+            (v) => a.email = v,
+            keyboard: TextInputType.emailAddress,
+          ),
+          if (!widget.viewMode || a.password.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TextField(
+                key: Key('sub_password_$i'),
+                controller: _ctl(a, 'password', a.password),
+                readOnly: widget.viewMode,
+                obscureText: !shown,
+                enableSuggestions: false,
+                autocorrect: false,
+                style: const TextStyle(fontFamily: 'monospace'),
+                decoration: InputDecoration(
+                  labelText: 'Пароль',
+                  fillColor: NColors.panelLight,
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: shown ? 'Скрыть' : 'Показать',
+                        icon: Icon(
+                          shown ? Icons.visibility_off : Icons.visibility,
+                        ),
+                        onPressed: () => setState(
+                          () => shown ? _shown.remove(a.id) : _shown.add(a.id),
+                        ),
+                      ),
+                      if (!widget.viewMode)
+                        IconButton(
+                          tooltip: 'Сгенерировать',
+                          icon: const Icon(Icons.casino),
+                          onPressed: () => _generate(a),
+                        ),
+                      IconButton(
+                        key: Key('sub_copyPassword_$i'),
+                        tooltip: 'Копировать',
+                        icon: const Icon(Icons.copy, size: 20),
+                        onPressed: () =>
+                            widget.copy(a.password, 'Пароль', secret: true),
+                      ),
+                    ],
+                  ),
+                ),
+                onChanged: (v) {
+                  a.password = v;
+                  _commit();
+                },
+              ),
+            ),
+          _text(
+            a,
+            i,
+            'note',
+            'Заметка',
+            a.note,
+            (v) => a.note = v,
+            multi: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < _items.length; i++) _card(i),
+        if (!widget.viewMode)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('addSubAccount'),
+              icon: const Icon(Icons.person_add_alt),
+              label: const Text('Ещё аккаунт'),
+              onPressed: () {
+                _items.add(SubAccount());
+                _commit(rebuild: true);
+              },
+            ),
+          ),
+      ],
     );
   }
 }

@@ -47,9 +47,16 @@ class _EditorScreenState extends State<EditorScreen> {
   late final Node node = _vault.get(widget.nodeId)!;
   late final _title = TextEditingController(text: node.title);
   final _undo = UndoHistoryController();
-  late bool _viewMode = !widget.isNew && _vault.settings.openInViewMode;
+
+  /// Each note remembers how it was left: viewing or editing.
+  late bool _viewMode =
+      !widget.isNew &&
+      ((node.data['viewMode'] as bool?) ?? _vault.settings.openInViewMode);
   late bool _showRating = node.rating > 0;
-  late final String _initialData = jsonEncode(node.data);
+
+  /// The note's fields as created; must be taken when the editor opens
+  /// (a lazy value would only be read on close and always match).
+  String? _initialData;
 
   /// The note as it was when opened: kept as a version on the first edit.
   /// The note as it was when opened (the version saved on the first edit).
@@ -60,6 +67,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _beforeCopy ??= node.clone();
+    _initialData ??= jsonEncode(node.data);
   }
 
   bool _versioned = false;
@@ -110,6 +118,17 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() {});
   }
 
+  /// Stored with the note, but it is not an edit: no new date or version.
+  void _rememberViewMode() {
+    if (_viewMode == _vault.settings.openInViewMode) {
+      node.data.remove('viewMode');
+    } else {
+      node.data['viewMode'] = _viewMode;
+    }
+    if (_dirty) return; // goes to disk with the pending edit
+    _vault.save(node, touch: false);
+  }
+
   Future<void> _saveNow() async {
     if (!_dirty) return;
     _dirty = false;
@@ -138,7 +157,7 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     // A just-created note that still holds only what it was created with
     // (template, preset type) is considered empty.
-    return jsonEncode(node.data) == _initialData;
+    return jsonEncode({...node.data}..remove('viewMode')) == _initialData;
   }
 
   String get _titleHint =>
@@ -200,6 +219,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     onPressed: () {
                       FocusScope.of(context).unfocus();
                       setState(() => _viewMode = !_viewMode);
+                      _rememberViewMode();
                     },
                   ),
                 if (node.type == NodeType.note && !_viewMode && !_plain)
@@ -494,7 +514,7 @@ class _EditorScreenState extends State<EditorScreen> {
             value: 'image',
             child: Text('Поделиться картинкой'),
           ),
-        const PopupMenuItem(value: 'icon', child: Text('Значок')),
+        const PopupMenuItem(value: 'icon', child: Text('Значок и цвет')),
         const PopupMenuItem(value: 'history', child: Text('История версий')),
         const PopupMenuItem(
           value: 'copyText',

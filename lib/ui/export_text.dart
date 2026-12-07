@@ -189,6 +189,14 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
         line();
         line(n.str('notes'));
       }
+      for (final a in n.subAccounts) {
+        line();
+        line(a.name.isEmpty ? 'Ещё аккаунт' : a.name);
+        if (a.label.isNotEmpty) field('Логин', a.login);
+        field('Почта', a.email);
+        if (secrets) field('Пароль', a.password);
+        if (a.note.isNotEmpty) line(a.note);
+      }
     case NodeType.person:
       field('Кто', n.str('relation'));
       field('День рождения', n.str('birthday'));

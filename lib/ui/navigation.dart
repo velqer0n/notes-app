@@ -7,6 +7,7 @@ import 'dialogs/dialogs.dart';
 import 'screens/editor_screen.dart';
 import 'screens/folder_screen.dart';
 import 'theme.dart';
+import 'widgets/icon_picker.dart';
 
 Future<void> openNode(BuildContext context, Node node) async {
   final vault = context.vault;
@@ -289,6 +290,8 @@ Future<void> showItemActions(
               Icons.edit,
               node.isFolder ? 'Изменить папку' : 'Переименовать',
             ),
+            if (!node.isFolder)
+              _action(c, 'icon', Icons.palette, 'Значок и цвет'),
             _action(
               c,
               'star',
@@ -328,6 +331,8 @@ Future<void> showItemActions(
         final t = await promptText(context, 'Название', initial: node.title);
         if (t != null) await vault.rename(node.id, t);
       }
+    case 'icon':
+      if (await pickNoteIcon(context, node)) await vault.save(node);
     case 'star':
       await vault.toggleStar(node.id);
     case 'pin':
