@@ -169,7 +169,7 @@ class _UpdateSectionState extends State<UpdateSection> {
             Text(
               'Что нового в ${r.version}'
               '${r.size > 0 ? ' (${formatSize(r.size)})' : ''}:',
-              style: const TextStyle(color: NColors.textDim, fontSize: 12),
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
             ),
             if (r.notes.isNotEmpty)
               Text(
@@ -179,7 +179,7 @@ class _UpdateSectionState extends State<UpdateSection> {
                 style: const TextStyle(fontSize: 13),
               ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Заметки не пропадут: новая версия ставится поверх. '
               'В первый раз Android попросит разрешить установку из Notty.',
               style: TextStyle(color: NColors.textDim, fontSize: 11),

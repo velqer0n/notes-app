@@ -273,7 +273,7 @@ class _EditorScreenState extends State<EditorScreen> {
                         padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
                         child: Text(
                           'Изменено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(node.updatedAt)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             color: NColors.textDim,
                           ),
@@ -565,7 +565,7 @@ class _FolderChip extends StatelessWidget {
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14, color: NColors.textDim),
+                style: TextStyle(fontSize: 14, color: NColors.textDim),
               ),
             ),
           ],
@@ -770,13 +770,13 @@ class _TitleHub extends StatelessWidget {
         children: [
           Text(
             'Персонажи (${chars.length})',
-            style: const TextStyle(color: NColors.textDim, fontSize: 12),
+            style: TextStyle(color: NColors.textDim, fontSize: 12),
           ),
           if (chars.isNotEmpty) _strip(context, chars),
           if (groups.isNotEmpty) ...[
             Text(
               'Организации и кланы (${groups.length})',
-              style: const TextStyle(color: NColors.textDim, fontSize: 12),
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
             ),
             _strip(context, groups),
           ],
@@ -850,7 +850,7 @@ class _Backlinks extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Text(
                 'Связано',
@@ -889,7 +889,7 @@ class _PlainView extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'Всё одним текстом — можно выделить и скопировать целиком',
                 style: TextStyle(fontSize: 12, color: NColors.textDim),

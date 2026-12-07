@@ -104,9 +104,9 @@ class _IngredientsViewState extends State<IngredientsView> {
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         children: [
-          const Icon(Icons.people_outline, size: 18, color: NColors.textDim),
+          Icon(Icons.people_outline, size: 18, color: NColors.textDim),
           const SizedBox(width: 6),
-          const Expanded(
+          Expanded(
             child: Text(
               'Пересчитать на порций',
               style: TextStyle(color: NColors.textDim, fontSize: 13),
@@ -177,10 +177,7 @@ class _IngredientsViewState extends State<IngredientsView> {
                     if (it.note.trim().isNotEmpty)
                       TextSpan(
                         text: '  ${it.note.trim()}',
-                        style: const TextStyle(
-                          color: NColors.textDim,
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: NColors.textDim, fontSize: 13),
                       ),
                   ],
                 ),
@@ -236,7 +233,7 @@ class _IngredientsViewState extends State<IngredientsView> {
                   key: Key('ingNote_$i'),
                   initialValue: it.note,
                   autofocus: it.note.isEmpty,
-                  style: const TextStyle(fontSize: 13, color: NColors.textDim),
+                  style: TextStyle(fontSize: 13, color: NColors.textDim),
                   decoration: const InputDecoration(
                     isDense: true,
                     fillColor: Colors.transparent,
@@ -414,7 +411,7 @@ class _CookStepsViewState extends State<CookStepsView> {
                 padding: const EdgeInsets.only(top: 4, left: 2),
                 child: Text(
                   'По шагам: ${formatMinutes(sum)}',
-                  style: const TextStyle(color: NColors.textDim, fontSize: 12),
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
                 ),
               ),
             if (!widget.viewMode)
@@ -667,7 +664,7 @@ Future<({int minutes, int temp, String mode})?> editStepParams(
                 ],
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Режим',
                 style: TextStyle(color: NColors.textDim, fontSize: 12),
               ),

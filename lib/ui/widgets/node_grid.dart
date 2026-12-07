@@ -39,7 +39,7 @@ class NodeGrid extends StatelessWidget {
           child: Text(
             empty,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: NColors.textDim),
+            style: TextStyle(color: NColors.textDim),
           ),
         ),
       );

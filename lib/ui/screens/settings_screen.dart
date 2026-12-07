@@ -127,6 +127,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       const _Header('Внешний вид'),
       ListTile(
+        title: const Text('Тема'),
+        subtitle: Wrap(
+          spacing: 8,
+          children: [
+            for (final (t, label) in const [
+              (ThemeChoice.dark, 'Тёмная'),
+              (ThemeChoice.light, 'Светлая'),
+              (ThemeChoice.system, 'Как в телефоне'),
+            ])
+              ChoiceChip(
+                key: Key('theme_${t.name}'),
+                label: Text(label),
+                selected: s.theme == t,
+                onSelected: (_) =>
+                    app.updateSettings(vault.settings.copyWith(theme: t)),
+              ),
+          ],
+        ),
+      ),
+      ListTile(
+        title: const Text('Размер текста'),
+        subtitle: Wrap(
+          spacing: 8,
+          children: [
+            for (final f in AppSettings.textScales)
+              ChoiceChip(
+                key: Key('textScale_$f'),
+                label: Text('${(f * 100).round()}%'),
+                selected: s.textScale == f,
+                onSelected: (_) =>
+                    app.updateSettings(vault.settings.copyWith(textScale: f)),
+              ),
+          ],
+        ),
+      ),
+      ListTile(
         key: const Key('createMenuSettings'),
         title: const Text('Меню «+»'),
         subtitle: Text(
@@ -785,7 +821,7 @@ class _Header extends StatelessWidget {
     child: Text(
       text,
       textAlign: TextAlign.center,
-      style: const TextStyle(color: NColors.textDim),
+      style: TextStyle(color: NColors.textDim),
     ),
   );
 }
@@ -804,7 +840,7 @@ class _Tile extends StatelessWidget {
     margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     child: ListTile(
       title: Text(title),
-      subtitle: Text(subtitle, style: const TextStyle(color: NColors.textDim)),
+      subtitle: Text(subtitle, style: TextStyle(color: NColors.textDim)),
       onTap: onTap,
     ),
   );

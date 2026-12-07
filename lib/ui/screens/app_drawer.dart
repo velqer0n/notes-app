@@ -19,7 +19,7 @@ class AppDrawer extends StatelessWidget {
               margin: const EdgeInsets.all(8),
               padding: const EdgeInsets.all(16),
               color: NColors.panel,
-              child: const Row(
+              child: Row(
                 children: [
                   SheetGlyph(size: 52),
                   SizedBox(width: 16),

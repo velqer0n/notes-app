@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/relations.dart';
+import 'package:notty/data/settings.dart';
 import 'package:notty/data/stats.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/ui/navigation.dart' show deleteItems, openNode;
+import 'package:notty/ui/theme.dart' show NColors;
 import 'package:notty/ui/widgets/item_icon.dart' show SheetGlyph;
 import 'package:notty/ui/screens/drawer_settings_screen.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
@@ -783,6 +785,67 @@ void main() {
     await tester.tap(find.byKey(const Key('createMore')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('create_account')), findsNothing);
+  });
+
+  testWidgets('light theme and text size apply and survive locking', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+    );
+    await tester.pumpAndSettle();
+    final light = find.byKey(const Key('theme_light'));
+    await tester.scrollUntilVisible(light, 200);
+    await tester.ensureVisible(light);
+    await tester.pumpAndSettle();
+    await tester.tap(light);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final big = find.byKey(const Key('textScale_1.3'));
+    await tester.scrollUntilVisible(big, 200);
+    await tester.ensureVisible(big);
+    await tester.pumpAndSettle();
+    await tester.tap(big);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(app.vault.settings.theme, ThemeChoice.light);
+    expect(app.vault.settings.textScale, 1.3);
+
+    void expectApplied() {
+      final ctx = tester.element(find.byType(Scaffold).last);
+      expect(NColors.light, isTrue);
+      expect(Theme.of(ctx).brightness, Brightness.light);
+      expect(Theme.of(ctx).scaffoldBackgroundColor, NColors.background);
+      expect(MediaQuery.textScalerOf(ctx).scale(10), closeTo(13, 0.01));
+    }
+
+    expectApplied();
+    // Also on the lock screen and after unlocking.
+    unawaited(app.lock());
+    await pumpUntil(tester, find.byKey(const Key('masterPw')));
+    expect(
+      Theme.of(tester.element(find.byKey(const Key('masterPw')))).brightness,
+      Brightness.light,
+    );
+    await relock(tester, app);
+    expectApplied();
+
+    // Back to dark.
+    await io(
+      tester,
+      () => app.updateSettings(
+        app.vault.settings.copyWith(theme: ThemeChoice.dark, textScale: 1.0),
+      ),
+    );
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(NColors.light, isFalse);
+    final ctx = tester.element(find.byType(Scaffold).last);
+    expect(Theme.of(ctx).brightness, Brightness.dark);
+    expect(MediaQuery.textScalerOf(ctx).scale(10), closeTo(10, 0.01));
   });
 }
 

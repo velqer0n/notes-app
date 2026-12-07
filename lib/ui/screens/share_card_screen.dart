@@ -96,7 +96,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                       if (n.str('category').isNotEmpty)
                         Text(
                           n.str('category'),
-                          style: const TextStyle(color: NColors.textDim),
+                          style: TextStyle(color: NColors.textDim),
                         ),
                       const SizedBox(height: 12),
                       if (n.template?.id == 'tier')
@@ -109,7 +109,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                       else
                         ..._places(context, n),
                       const SizedBox(height: 12),
-                      const Align(
+                      Align(
                         alignment: Alignment.centerRight,
                         child: Text(
                           'Notty',
@@ -173,10 +173,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                     if (e.comment.isNotEmpty)
                       Text(
                         e.comment,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: NColors.textDim,
-                        ),
+                        style: TextStyle(fontSize: 12, color: NColors.textDim),
                       ),
                   ],
                 ),

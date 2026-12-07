@@ -8,6 +8,7 @@ import 'package:notty/app_state.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/navigation.dart' show resetCreateMenu;
+import 'package:notty/ui/theme.dart' show NColors;
 
 import 'helpers.dart';
 
@@ -177,6 +178,7 @@ Future<(AppState, FakeServices)> startApp(
 }) async {
   await initializeDateFormatting('ru');
   resetCreateMenu();
+  NColors.light = false;
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);
   final app = AppState(

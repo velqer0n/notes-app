@@ -1,5 +1,8 @@
 import 'models.dart';
 
+/// Dark or light colours; system follows the phone's setting.
+enum ThemeChoice { dark, light, system }
+
 /// When screenshots are blocked: always, only on secret screens, never.
 enum SecureMode { sensitive, always, off }
 
@@ -50,6 +53,13 @@ class AppSettings {
   final List<String>? createItems;
   final List<String>? createMore;
 
+  final ThemeChoice theme;
+
+  /// Text size multiplier on top of the phone's own setting.
+  final double textScale;
+
+  static const textScales = [0.85, 1.0, 1.15, 1.3, 1.5];
+
   const AppSettings({
     this.autoLockSeconds = 60,
     this.biometrics = false,
@@ -71,6 +81,8 @@ class AppSettings {
     this.drawerItems,
     this.createItems,
     this.createMore,
+    this.theme = ThemeChoice.dark,
+    this.textScale = 1.0,
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -98,6 +110,8 @@ class AppSettings {
     List<String>? createItems,
     List<String>? createMore,
     bool resetCreate = false,
+    ThemeChoice? theme,
+    double? textScale,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -119,6 +133,8 @@ class AppSettings {
     drawerItems: resetDrawer ? null : (drawerItems ?? this.drawerItems),
     createItems: resetCreate ? null : (createItems ?? this.createItems),
     createMore: resetCreate ? null : (createMore ?? this.createMore),
+    theme: theme ?? this.theme,
+    textScale: textScale ?? this.textScale,
   );
 
   Map<String, dynamic> toJson() => {
@@ -142,6 +158,8 @@ class AppSettings {
     'drawerItems': ?drawerItems,
     'createItems': ?createItems,
     'createMore': ?createMore,
+    'theme': theme.name,
+    'textScale': textScale,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -179,6 +197,14 @@ class AppSettings {
       drawerItems: (j['drawerItems'] as List?)?.whereType<String>().toList(),
       createItems: (j['createItems'] as List?)?.whereType<String>().toList(),
       createMore: (j['createMore'] as List?)?.whereType<String>().toList(),
+      theme: ThemeChoice.values.firstWhere(
+        (t) => t.name == j['theme'],
+        orElse: () => d.theme,
+      ),
+      textScale: ((j['textScale'] as num?)?.toDouble() ?? d.textScale).clamp(
+        0.7,
+        2.0,
+      ),
     );
   }
 }

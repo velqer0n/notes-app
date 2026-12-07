@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/settings.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/data/updates.dart';
 import 'package:notty/ui/navigation.dart' show openNode;
@@ -474,6 +475,46 @@ void main() {
     await back();
     await drawer('Статистика');
     await shot(tester, '21_stats');
+    await back();
+    await back();
+
+    // Light theme.
+    await io(
+      tester,
+      () => app.updateSettings(v.settings.copyWith(theme: ThemeChoice.light)),
+    );
+    await settle();
+    await shot(tester, '40_light_home');
+    await tester.tap(find.text('Наруто'));
+    await settle();
+    await shot(tester, '41_light_folder');
+    await tester.tap(find.text('Итачи Учиха'));
+    await settle();
+    await shot(tester, '42_light_note');
+    await back();
+    await back();
+    await tester.tap(find.text('Зарплатная'));
+    await settle();
+    await shot(tester, '43_light_card');
+    await back();
+    await drawer('Статистика');
+    await shot(tester, '44_light_stats');
+    await back();
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+          ),
+    );
+    await settle();
+    await tester.ensureVisible(find.byKey(const Key('theme_light')));
+    await io(
+      tester,
+      () => app.updateSettings(v.settings.copyWith(textScale: 1.3)),
+    );
+    await settle();
+    await shot(tester, '45_light_settings_big_text');
   });
 
   testWidgets('recipe', (tester) async {

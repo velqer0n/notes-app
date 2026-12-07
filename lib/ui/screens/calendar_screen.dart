@@ -88,11 +88,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                 child: Text(
                   DateFormat('d MMMM, EEEE', 'ru').format(_day),
-                  style: const TextStyle(color: NColors.textDim),
+                  style: TextStyle(color: NColors.textDim),
                 ),
               ),
               if (dayEvents.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   child: Text(
                     'Ничего. Напоминание ставится в меню ⋮ любой заметки.',
@@ -101,7 +101,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
               for (final e in dayEvents) _EventTile(e),
               if (soon.isNotEmpty) ...[
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(16, 20, 16, 4),
                   child: Text(
                     'Ближайшие 30 дней',
@@ -148,10 +148,7 @@ class _MonthGrid extends StatelessWidget {
                   child: Text(
                     n,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: NColors.textDim,
-                    ),
+                    style: TextStyle(fontSize: 12, color: NColors.textDim),
                   ),
                 ),
             ],

@@ -42,7 +42,7 @@ class TrashScreen extends StatelessWidget {
                   child: Text(
                     'Корзина пуста.\nУдалённое хранится ${vault.settings.trashDays} дней.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: NColors.textDim),
+                    style: TextStyle(color: NColors.textDim),
                   ),
                 )
               : ListView.builder(

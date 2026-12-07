@@ -104,7 +104,7 @@ class _FolderScreenState extends State<FolderScreen> {
                           : asList
                           ? ListTile(
                               key: const Key('backTile'),
-                              leading: const Icon(
+                              leading: Icon(
                                 Icons.reply,
                                 color: NColors.textDim,
                               ),
@@ -251,7 +251,7 @@ class _FolderScreenState extends State<FolderScreen> {
                   padding: const EdgeInsets.only(top: 10, bottom: 4),
                   child: Text(
                     e.key.label,
-                    style: const TextStyle(color: NColors.textDim),
+                    style: TextStyle(color: NColors.textDim),
                   ),
                 ),
                 Wrap(
@@ -343,7 +343,7 @@ class BackTile extends StatelessWidget {
     return InkWell(
       key: const Key('backTile'),
       onTap: onTap,
-      child: const Padding(
+      child: Padding(
         padding: EdgeInsets.fromLTRB(2, 6, 2, 2),
         child: Column(
           children: [

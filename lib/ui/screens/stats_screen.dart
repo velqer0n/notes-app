@@ -91,7 +91,7 @@ class StatsScreen extends StatelessWidget {
           ),
       ],
       if (s.titles == 0)
-        const Padding(
+        Padding(
           padding: EdgeInsets.all(24),
           child: Text(
             'Добавьте аниме, фильмы, книги или игры через ＋ — '
@@ -134,10 +134,7 @@ class _Tile extends StatelessWidget {
             '$value',
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
           ),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 12, color: NColors.textDim),
-          ),
+          Text(label, style: TextStyle(fontSize: 12, color: NColors.textDim)),
         ],
       ),
     );
@@ -212,7 +209,7 @@ class _Bars extends StatelessWidget {
                   child: Text(
                     text,
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 13, color: NColors.text),
+                    style: TextStyle(fontSize: 13, color: NColors.text),
                   ),
                 ),
               ],

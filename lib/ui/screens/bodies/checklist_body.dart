@@ -74,7 +74,7 @@ class _ChecklistBodyState extends State<ChecklistBody> {
                 const SizedBox(width: 12),
                 Text(
                   'Готово $done из ${_items.length}',
-                  style: const TextStyle(color: NColors.textDim),
+                  style: TextStyle(color: NColors.textDim),
                 ),
                 const Spacer(),
                 TextButton(
@@ -150,7 +150,7 @@ class _ChecklistBodyState extends State<ChecklistBody> {
         ),
         if (!widget.viewMode)
           IconButton(
-            icon: const Icon(Icons.close, size: 18, color: NColors.textDim),
+            icon: Icon(Icons.close, size: 18, color: NColors.textDim),
             onPressed: () {
               setState(() => _items.remove(item));
               _commit();
