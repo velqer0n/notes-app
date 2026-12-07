@@ -918,6 +918,140 @@ void main() {
     await tester.pumpAndSettle();
     expect(v.get(sylphy.id)!.parentId, isNull);
   });
+
+  testWidgets('drag and drop: into folders, up, merge and link notes', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    Future<Node> make(NodeType t, String? parent, String title) =>
+        io(tester, () => v.createNode(t, parent, title: title));
+    final anime = await make(NodeType.folder, null, 'Аниме');
+    final mushoku = await make(NodeType.folder, anime.id, 'Реинкарнация');
+    final rudeus = await make(NodeType.note, anime.id, 'Рудеус');
+    final sylphy = await make(NodeType.note, anime.id, 'Сильфия');
+    final roxy = await make(NodeType.note, anime.id, 'Рокси');
+    final eris = await make(NodeType.note, anime.id, 'Эрис');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Аниме'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    // Path above the grid.
+    expect(find.byKey(const Key('path_root')), findsOneWidget);
+
+    Future<void> drag(Finder from, Finder to) async {
+      final g = await tester.startGesture(tester.getCenter(from));
+      await tester.pump(const Duration(milliseconds: 700));
+      final end = tester.getCenter(to);
+      final start = tester.getCenter(from);
+      for (var k = 1; k <= 10; k++) {
+        await g.moveTo(Offset.lerp(start, end, k / 10)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    // A note onto a folder: moved there.
+    await drag(find.text('Эрис'), find.text('Реинкарнация'));
+    expect(v.get(eris.id)!.parentId, mushoku.id);
+    // A note onto "home" in the path: moved to the root.
+    await drag(find.text('Рокси'), find.byKey(const Key('path_root')));
+    expect(v.get(roxy.id)!.parentId, isNull);
+
+    // A note onto a note: link them.
+    await drag(find.text('Рудеус'), find.text('Сильфия'));
+    expect(find.textContaining('Сложить вместе'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('action_link')));
+    await tester.pumpAndSettle();
+    expect(find.text('Кем «Рудеус» приходится «Сильфия»?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('relType_spouse')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final rel = v.relationsOf(v.get(sylphy.id)!).single;
+    expect(rel.other.id, rudeus.id);
+    expect(rel.kind.id, 'spouse');
+    // Seen from Рудеус too.
+    expect(v.relationsOf(v.get(rudeus.id)!).single.other.id, sylphy.id);
+
+    // ...or put them together into a new folder.
+    await drag(find.text('Рудеус'), find.text('Сильфия'));
+    await tester.tap(find.byKey(const Key('action_folder')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('folderName')), 'Семья');
+    await tester.tap(find.text('СОХРАНИТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final family = v.get(v.get(rudeus.id)!.parentId)!;
+    expect(family.title, 'Семья');
+    expect(family.parentId, anime.id);
+    expect(v.get(sylphy.id)!.parentId, family.id);
+
+    // Holding without moving still opens the menu.
+    await tester.longPress(find.text('Семья'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('action_move')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // Inside "Семья": drag onto "назад" moves one level up, the path
+    // leads back to "Аниме".
+    await tester.tap(find.text('Семья'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await drag(find.text('Сильфия'), find.byKey(const Key('backTile')));
+    expect(v.get(sylphy.id)!.parentId, anime.id);
+    await tester.tap(find.byKey(Key('path_${anime.id}')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Сильфия'), findsOneWidget);
+    expect(find.text('Рудеус'), findsNothing);
+  });
+
+  testWidgets('move dialog: search folders and create one on the spot', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final a = await io(
+      tester,
+      () => v.createNode(NodeType.folder, null, title: 'Аниме'),
+    );
+    final deep = await io(
+      tester,
+      () => v.createNode(NodeType.folder, a.id, title: 'Реинкарнация'),
+    );
+    final n = await io(
+      tester,
+      () => v.createNode(NodeType.note, null, title: 'Сильфия'),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Сильфия'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action_move')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('folderSearch')), 'реинк');
+    await tester.pumpAndSettle();
+    expect(find.text('Аниме'), findsWidgets); // shown as its path
+    await tester.tap(find.byKey(Key('pick_${deep.id}')));
+    await tester.pumpAndSettle();
+    // New folder inside "Реинкарнация", and the note goes there.
+    await tester.tap(find.byKey(const Key('newFolderHere')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('folderName')), 'Героини');
+    await tester.tap(find.text('СОХРАНИТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('folderHere')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final parent = v.get(v.get(n.id)!.parentId)!;
+    expect(parent.title, 'Героини');
+    expect(parent.parentId, deep.id);
+  });
 }
 
 Future<void> goBackFrom(WidgetTester tester) async {

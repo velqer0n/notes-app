@@ -359,8 +359,27 @@ void main() {
     await tester.tap(find.byKey(const Key('action_move')));
     await tester.pumpAndSettle();
     await shot(tester, '26_move');
+    await tester.enterText(find.byKey(const Key('folderSearch')), 'а');
+    await tester.pumpAndSettle();
+    await shot(tester, '26_move_search');
     await tester.tap(find.text('ОТМЕНА'));
     await tester.pumpAndSettle();
+    {
+      final from = tester.getCenter(find.text('Итачи Учиха'));
+      final to = tester.getCenter(find.text('Саске Учиха'));
+      final g = await tester.startGesture(from);
+      await tester.pump(const Duration(milliseconds: 700));
+      for (var k = 1; k <= 10; k++) {
+        await g.moveTo(Offset.lerp(from, to, k / 10)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await shot(tester, '27_dragging');
+      await g.up();
+      await settle();
+      await shot(tester, '27_drop');
+      await tester.tap(find.byKey(const Key('action_cancel')));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Итачи Учиха'));
     await settle();
     await shot(tester, '12_itachi');
