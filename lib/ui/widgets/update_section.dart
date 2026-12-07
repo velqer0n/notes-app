@@ -34,7 +34,10 @@ class _UpdateSectionState extends State<UpdateSection> {
     final services = context.services;
     setState(() => _stage = _Stage.checking);
     try {
-      final r = parseRelease(await services.fetchJson(releasesApi));
+      final r = parseRelease(
+        await services.fetchJson(releasesApi),
+        abi: currentAbi(),
+      );
       if (!mounted) return;
       if (r == null) {
         setState(() {

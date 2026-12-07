@@ -2,6 +2,8 @@
 /// published in the public `notty-releases` repository.
 library;
 
+import 'dart:ffi' show Abi;
+
 /// Set by CI (`--dart-define=APP_BUILD=<run number>`); 0 in local builds.
 const appBuild = int.fromEnvironment('APP_BUILD');
 
@@ -31,9 +33,10 @@ class Release {
   String get version => versionName(build);
 }
 
-/// Reads GitHub's "latest release" answer. Null when it has no APK or the
-/// tag is not like "v1.0.12".
-Release? parseRelease(Object? json) {
+/// Reads GitHub's "latest release" answer. Takes the APK built for [abi]
+/// ("arm64-v8a"…, about a third of the size), else the one for every phone.
+/// Null when there is no APK or the tag is not like "v1.0.12".
+Release? parseRelease(Object? json, {String? abi}) {
   if (json is! Map) return null;
   final tag = json['tag_name'];
   if (tag is! String) return null;
@@ -41,25 +44,43 @@ Release? parseRelease(Object? json) {
   if (m == null) return null;
   final assets = json['assets'];
   if (assets is! List) return null;
+  Map? universal, forAbi;
   for (final a in assets) {
     if (a is! Map) continue;
     final name = a['name'];
     final url = a['browser_download_url'];
-    if (name is String &&
-        url is String &&
-        name.toLowerCase().endsWith('.apk') &&
-        url.startsWith('https://')) {
-      return Release(
-        build: int.parse(m.group(1)!),
-        apkUrl: url,
-        apkName: name,
-        size: (a['size'] as num?)?.toInt() ?? 0,
-        notes: (json['body'] as String? ?? '').trim(),
-      );
+    if (name is! String ||
+        url is! String ||
+        !name.toLowerCase().endsWith('.apk') ||
+        !url.startsWith('https://')) {
+      continue;
+    }
+    final split = RegExp(r'-(arm64-v8a|armeabi-v7a|x86_64)\.apk$');
+    final sm = split.firstMatch(name);
+    if (sm == null) {
+      universal ??= a;
+    } else if (sm.group(1) == abi) {
+      forAbi = a;
     }
   }
-  return null;
+  final a = forAbi ?? universal;
+  if (a == null) return null;
+  return Release(
+    build: int.parse(m.group(1)!),
+    apkUrl: a['browser_download_url'] as String,
+    apkName: a['name'] as String,
+    size: (a['size'] as num?)?.toInt() ?? 0,
+    notes: (json['body'] as String? ?? '').trim(),
+  );
 }
+
+/// The processor this app runs on, named like the APK files.
+String? currentAbi() => switch (Abi.current()) {
+  Abi.androidArm64 => 'arm64-v8a',
+  Abi.androidArm => 'armeabi-v7a',
+  Abi.androidX64 => 'x86_64',
+  _ => null,
+};
 
 /// "4,7 МБ".
 String formatSize(int bytes) {
