@@ -74,7 +74,10 @@ class _FolderScreenState extends State<FolderScreen> {
               if (!didPop) setState(_selected.clear);
             },
             child: Scaffold(
-              drawer: isRoot ? const AppDrawer() : null,
+              // Swipe right from anywhere opens the side menu (the very
+              // edge belongs to the phone's back gesture).
+              drawer: const AppDrawer(),
+              drawerEdgeDragWidth: MediaQuery.sizeOf(context).width * 0.6,
               appBar: _selecting
                   ? _selectionBar(items)
                   : _normalBar(
@@ -204,7 +207,7 @@ class _FolderScreenState extends State<FolderScreen> {
                 onPressed: () => Scaffold.of(c).openDrawer(),
               ),
             )
-          : null,
+          : const BackButton(),
       title: Text(title),
       actions: [
         if (!isRoot)

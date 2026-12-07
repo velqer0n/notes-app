@@ -209,6 +209,35 @@ Map<String, Offset> forceLayout(
     }
     temp = math.max(2, temp * 0.97);
   }
+  // Crowds (hundreds of notes around one title) can still squeeze
+  // together: push apart any two closer than a circle with its label.
+  final minGap = spacing * 0.7;
+  for (var pass = 0; pass < 40; pass++) {
+    var moved = false;
+    for (var i = 0; i < n; i++) {
+      for (var j = i + 1; j < n; j++) {
+        var ddx = xs[j] - xs[i], ddy = ys[j] - ys[i];
+        final d2 = ddx * ddx + ddy * ddy;
+        if (d2 >= minGap * minGap) continue;
+        var d = math.sqrt(d2);
+        if (d < 1e-6) {
+          ddx = 1;
+          ddy = 0.5;
+          d = 1.118;
+        }
+        final push = (minGap - d) / 2;
+        final px = ddx / d * push, py = ddy / d * push;
+        final fixedI = g.centerId != null && i == 0;
+        // The centre stays put: the other one moves the whole way.
+        xs[i] -= fixedI ? 0 : px;
+        ys[i] -= fixedI ? 0 : py;
+        xs[j] += fixedI ? 2 * px : px;
+        ys[j] += fixedI ? 2 * py : py;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
   for (var i = 0; i < n; i++) {
     pos[ids[i]] = Offset(xs[i], ys[i]);
   }

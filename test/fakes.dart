@@ -87,6 +87,16 @@ class FakeServices extends PlatformServices {
   Future<File?> pickImage({required bool camera, bool compress = true}) async =>
       images.isEmpty ? null : images.removeAt(0);
 
+  @override
+  Future<List<File>> pickImages({bool compress = true}) async {
+    final all = List.of(images.take(pickMany));
+    images.removeRange(0, all.length);
+    return all;
+  }
+
+  /// How many images one multi-pick returns.
+  int pickMany = 1;
+
   /// Files the next image picks return, in order.
   final images = <File>[];
   @override

@@ -4,6 +4,7 @@ import '../data/models.dart';
 import '../data/vault.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'dialogs/note_info.dart';
 import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
 import 'screens/editor_screen.dart';
 import 'screens/folder_screen.dart';
@@ -492,6 +493,8 @@ Future<void> showItemActions(
             ),
             if (!node.isFolder)
               _action(c, 'icon', Icons.palette, 'Значок и цвет'),
+            if (!node.isFolder)
+              _action(c, 'info', Icons.info_outline, 'Сведения'),
             _action(
               c,
               'star',
@@ -533,6 +536,8 @@ Future<void> showItemActions(
       }
     case 'icon':
       if (await pickNoteIcon(context, node)) await vault.save(node);
+    case 'info':
+      await showNoteInfo(context, node);
     case 'star':
       await vault.toggleStar(node.id);
     case 'pin':

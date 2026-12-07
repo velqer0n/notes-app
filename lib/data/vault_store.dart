@@ -92,6 +92,7 @@ class VaultStore {
 
   // ---------------- nodes ----------------
 
+  File nodeFile(String id) => _nodeFile(id);
   File _nodeFile(String id) => File(p.join(nodesDir.path, '$id.bin'));
 
   Future<void> writeNode(Cipher c, Node n) async {
@@ -138,6 +139,7 @@ class VaultStore {
 
   // ---------------- history ----------------
 
+  File historyFile(String id) => _historyFile(id);
   File _historyFile(String id) => File(p.join(historyDir.path, '$id.bin'));
 
   Future<List<Map<String, dynamic>>> readHistory(Cipher c, String id) async {

@@ -17,6 +17,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import '../widgets/photo_gallery.dart';
+import '../dialogs/note_info.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/item_icon.dart';
 import '../widgets/item_tile.dart';
@@ -474,6 +475,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 builder: (_) => ShareCardScreen(nodeId: node.id),
               ),
             );
+          case 'info':
+            await _saveNow();
+            if (mounted) await showNoteInfo(context, node);
           case 'move':
             await moveItems(context, [node.id]);
           case 'duplicate':
@@ -523,6 +527,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         const PopupMenuItem(value: 'icon', child: Text('Значок и цвет')),
         const PopupMenuItem(value: 'history', child: Text('История версий')),
+        const PopupMenuItem(value: 'info', child: Text('Сведения')),
         const PopupMenuItem(
           value: 'copyText',
           child: Text('Скопировать как текст'),
