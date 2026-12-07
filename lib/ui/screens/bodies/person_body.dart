@@ -142,7 +142,7 @@ class _PersonBodyState extends State<PersonBody> {
                       key: const Key('person_relation'),
                       controller: _relation,
                       readOnly: view,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'Кто это (друг, коллега, брат…)',
                         fillColor: NColors.panelLight,
                         isDense: true,
@@ -254,7 +254,7 @@ class _PersonBodyState extends State<PersonBody> {
           ],
         ),
         if (_entries.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(8),
             child: Text(
               'Что произошло, что сказал, что обещали — с датой.',
@@ -306,7 +306,7 @@ class _PersonBodyState extends State<PersonBody> {
               const Spacer(),
               if (!widget.viewMode)
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline,
                     size: 20,
                     color: NColors.textDim,
@@ -360,11 +360,11 @@ class _Avatar extends StatelessWidget {
       return Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: NColors.panelLight,
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.add_a_photo, color: NColors.textDim, size: 32),
+        child: Icon(Icons.add_a_photo, color: NColors.textDim, size: 32),
       );
     }
     return ClipOval(

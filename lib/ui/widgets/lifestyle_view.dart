@@ -50,7 +50,7 @@ class DateFieldView extends StatelessWidget {
             children: [
               Text(
                 field.label,
-                style: const TextStyle(color: NColors.textDim, fontSize: 12),
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
               ),
               const SizedBox(height: 2),
               InkWell(
@@ -175,7 +175,7 @@ class TimesView extends StatelessWidget {
             },
           ),
         if (times.isEmpty && viewMode)
-          const Text('—', style: TextStyle(color: NColors.textDim)),
+          Text('—', style: TextStyle(color: NColors.textDim)),
       ],
     );
   }
@@ -355,7 +355,7 @@ class _ExercisesViewState extends State<ExercisesView> {
         e.sets = int.tryParse(v) ?? 0;
         _commit(rebuild: false);
       }),
-      const Text('×', style: TextStyle(color: NColors.textDim)),
+      Text('×', style: TextStyle(color: NColors.textDim)),
       _num('exReps_$i', 'повт', e.reps > 0 ? '${e.reps}' : '', 46, (v) {
         e.reps = int.tryParse(v) ?? 0;
         _commit(rebuild: false);
@@ -414,7 +414,7 @@ Future<void> showExerciseHistory(BuildContext context, String name) {
               best > 0
                   ? 'Лучший вес: ${formatWeight(best)} кг · раз: ${hist.length}'
                   : 'Раз: ${hist.length}',
-              style: const TextStyle(color: NColors.textDim),
+              style: TextStyle(color: NColors.textDim),
             ),
             const SizedBox(height: 8),
             for (final (w, e) in hist.reversed)
@@ -500,7 +500,7 @@ class LogView extends StatelessWidget {
                             if (parseDay(e.day) case final d?) showDay(d),
                             if (e.mileage > 0) '${groupDigits(e.mileage)} км',
                           ].join(' · '),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: NColors.textDim,
                             fontSize: 12,
                           ),
@@ -524,7 +524,7 @@ class LogView extends StatelessWidget {
             child: Text(
               'Всего: ${groupDigits(total)} ₸',
               key: const Key('logTotal'),
-              style: const TextStyle(color: NColors.textDim),
+              style: TextStyle(color: NColors.textDim),
             ),
           ),
         if (!viewMode)
@@ -730,7 +730,7 @@ class WifiActions extends StatelessWidget {
               children: [
                 QrView(key: const Key('wifiQrCode'), data: _qr),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Наведите камеру другого телефона — он подключится сам',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: NColors.textDim, fontSize: 13),
@@ -888,7 +888,7 @@ class NodeStrip extends StatelessWidget {
         children: [
           Text(
             '$label (${nodes.length})',
-            style: const TextStyle(color: NColors.textDim, fontSize: 12),
+            style: TextStyle(color: NColors.textDim, fontSize: 12),
           ),
           if (nodes.isNotEmpty)
             SizedBox(
@@ -920,7 +920,7 @@ class NodeStrip extends StatelessWidget {
                                 note,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10,
                                   color: NColors.textDim,
                                 ),

@@ -159,7 +159,7 @@ class _TemplateBodyState extends State<TemplateBody> {
               children: [
                 Text(
                   f.label,
-                  style: const TextStyle(color: NColors.textDim, fontSize: 12),
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
                 ),
                 const SizedBox(height: 4),
                 child,
@@ -599,7 +599,7 @@ class _TemplateBodyState extends State<TemplateBody> {
             ),
           )
         else if (!widget.viewMode)
-          const Text(
+          Text(
             'Укажите «Серий / глав», чтобы видеть полосу прогресса',
             style: TextStyle(fontSize: 11, color: NColors.textDim),
           ),
@@ -767,10 +767,7 @@ class _TemplateBodyState extends State<TemplateBody> {
                       initialValue: e.comment,
                       readOnly: widget.viewMode,
                       maxLines: null,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: NColors.textDim,
-                      ),
+                      style: TextStyle(fontSize: 13, color: NColors.textDim),
                       decoration: const InputDecoration(
                         isDense: true,
                         fillColor: Colors.transparent,
@@ -795,7 +792,7 @@ class _TemplateBodyState extends State<TemplateBody> {
             if (!widget.viewMode)
               ReorderableDragStartListener(
                 index: i,
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.fromLTRB(4, 10, 8, 10),
                   child: Icon(Icons.drag_handle, color: NColors.textDim),
                 ),
@@ -854,7 +851,7 @@ class _TemplateBodyState extends State<TemplateBody> {
             ],
           ),
         if (entries.length > 1 && !widget.viewMode)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(left: 8, bottom: 4),
             child: Text(
               'Перетаскивайте за полоски справа, чтобы менять места',
@@ -903,7 +900,7 @@ class RatingStars extends StatelessWidget {
           child: Text(
             value == 0 ? '—' : '$value/10',
             textAlign: TextAlign.right,
-            style: const TextStyle(color: NColors.textDim),
+            style: TextStyle(color: NColors.textDim),
           ),
         ),
       ],

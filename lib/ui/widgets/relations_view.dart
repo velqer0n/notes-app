@@ -66,7 +66,7 @@ class RelationsView extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Связи',
                   style: TextStyle(color: NColors.textDim, fontSize: 12),
@@ -153,7 +153,7 @@ class _RelChip extends StatelessWidget {
                       if (view.note.isNotEmpty)
                         TextSpan(
                           text: '  ${view.note}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: NColors.textDim,
                             fontSize: 12,
                           ),
@@ -314,7 +314,7 @@ Future<String?> _pickType(BuildContext context) {
     children: [
       Padding(
         padding: const EdgeInsets.only(top: 10, bottom: 4),
-        child: Text(title, style: const TextStyle(color: NColors.textDim)),
+        child: Text(title, style: TextStyle(color: NColors.textDim)),
       ),
       Wrap(
         spacing: 6,
@@ -430,7 +430,7 @@ class GroupHub extends StatelessWidget {
         children: [
           Text(
             'Участники (${members.length})',
-            style: const TextStyle(color: NColors.textDim, fontSize: 12),
+            style: TextStyle(color: NColors.textDim, fontSize: 12),
           ),
           if (members.isNotEmpty)
             SizedBox(

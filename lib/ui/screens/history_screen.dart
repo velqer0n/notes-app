@@ -35,7 +35,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 }
                 final list = s.data!;
                 if (list.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Padding(
                       padding: EdgeInsets.all(32),
                       child: Text(

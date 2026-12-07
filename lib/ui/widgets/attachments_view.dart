@@ -445,10 +445,7 @@ class _AudioTileState extends State<AudioTile> {
                   else
                     Text(
                       formatSize(widget.attachment.size),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.textDim,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.textDim),
                     ),
                 ],
               ),

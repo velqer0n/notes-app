@@ -45,7 +45,7 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
                       _choice(
                         selected: emblem == null,
                         onTap: () => set(() => emblem = null),
-                        child: const Icon(Icons.block, color: NColors.textDim),
+                        child: Icon(Icons.block, color: NColors.textDim),
                       ),
                       for (final e in emblems)
                         _choice(

@@ -49,7 +49,7 @@ class _SearchScreenState extends State<SearchScreen> {
         builder: (context, _) {
           final results = vault.search(_q.text);
           if (_q.text.trim().isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(

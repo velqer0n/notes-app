@@ -104,7 +104,7 @@ class _LockScreenState extends State<LockScreen> {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Им шифруются все заметки, учётки и файлы. Восстановить его нельзя — '
                       'если забудете, данные не открыть никак. Запишите его в надёжное место.',
                       textAlign: TextAlign.center,

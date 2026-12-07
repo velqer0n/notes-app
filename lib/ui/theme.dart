@@ -2,13 +2,22 @@ import 'package:material_ui/material_ui.dart';
 
 /// Colours picked to feel like E-notty's dark theme.
 class NColors {
-  static const background = Color(0xFF2F363C);
-  static const bar = Color(0xFF363E45);
-  static const panel = Color(0xFF3B444C);
-  static const panelLight = Color(0xFF46505A);
-  static const border = Color(0xFF8C96A0);
-  static const text = Color(0xFFE9ECEF);
-  static const textDim = Color(0xFF9AA4AE);
+  /// Light palette in use (set by the app root from the settings).
+  static bool light = false;
+
+  static Color get background =>
+      light ? const Color(0xFFEDEFF2) : const Color(0xFF2F363C);
+  static Color get bar =>
+      light ? const Color(0xFFF9FAFB) : const Color(0xFF363E45);
+  static Color get panel => light ? Colors.white : const Color(0xFF3B444C);
+  static Color get panelLight =>
+      light ? const Color(0xFFE1E5EA) : const Color(0xFF46505A);
+  static Color get border =>
+      light ? const Color(0xFF9AA4AE) : const Color(0xFF8C96A0);
+  static Color get text =>
+      light ? const Color(0xFF1E252B) : const Color(0xFFE9ECEF);
+  static Color get textDim =>
+      light ? const Color(0xFF5E6974) : const Color(0xFF9AA4AE);
   static const yellow = Color(0xFFF6D23E);
   static const yellowDark = Color(0xFFD7A92A);
   static const paper = Color(0xFFF4F1E6);
@@ -43,18 +52,24 @@ const accentChoices = <int>[
   0xFF81C784,
 ];
 
+/// Builds the theme for the palette currently in [NColors].
 ThemeData buildTheme([Color accent = NColors.yellow]) {
+  final light = NColors.light;
+  // Bright accents are unreadable as text on a light background.
+  final ink = light && accent.computeLuminance() > 0.35
+      ? Color.lerp(accent, Colors.black, 0.45)!
+      : accent;
   final onAccent = accent.computeLuminance() > 0.4
       ? Colors.black
       : Colors.white;
   final scheme =
       ColorScheme.fromSeed(
         seedColor: accent,
-        brightness: Brightness.dark,
+        brightness: light ? Brightness.light : Brightness.dark,
       ).copyWith(
-        primary: accent,
-        onPrimary: onAccent,
-        secondary: accent,
+        primary: ink,
+        onPrimary: ink.computeLuminance() > 0.4 ? Colors.black : Colors.white,
+        secondary: ink,
         surface: NColors.background,
         onSurface: NColors.text,
         surfaceContainerHighest: NColors.panel,
@@ -64,28 +79,28 @@ ThemeData buildTheme([Color accent = NColors.yellow]) {
     colorScheme: scheme,
     scaffoldBackgroundColor: NColors.background,
     canvasColor: NColors.background,
-    dialogTheme: const DialogThemeData(backgroundColor: NColors.bar),
-    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: NColors.bar),
-    drawerTheme: const DrawerThemeData(backgroundColor: NColors.bar),
-    appBarTheme: const AppBarTheme(
+    dialogTheme: DialogThemeData(backgroundColor: NColors.bar),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: NColors.bar),
+    drawerTheme: DrawerThemeData(backgroundColor: NColors.bar),
+    appBarTheme: AppBarTheme(
       backgroundColor: NColors.bar,
       foregroundColor: NColors.text,
       centerTitle: true,
       elevation: 0,
     ),
-    inputDecorationTheme: const InputDecorationTheme(
+    inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: NColors.panel,
       border: OutlineInputBorder(borderSide: BorderSide.none),
       hintStyle: TextStyle(color: NColors.textDim),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: NColors.bar,
-      foregroundColor: accent,
+      backgroundColor: light ? accent : NColors.bar,
+      foregroundColor: light ? onAccent : accent,
       shape: const CircleBorder(),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    textSelectionTheme: TextSelectionThemeData(cursorColor: accent),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: ink),
   );
 }
 
@@ -94,4 +109,5 @@ extension AccentContext on BuildContext {
 }
 
 /// Colour of links to other notes.
-const linkColor = Color(0xFF90CAF9);
+Color get linkColor =>
+    NColors.light ? const Color(0xFF1565C0) : const Color(0xFF90CAF9);

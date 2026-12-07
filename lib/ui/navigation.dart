@@ -317,7 +317,7 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
                         const SizedBox(width: 8),
                         Text(
                           _createMoreOpen ? 'Свернуть' : 'Ещё (${more.length})',
-                          style: const TextStyle(color: NColors.textDim),
+                          style: TextStyle(color: NColors.textDim),
                         ),
                         const Spacer(),
                         TextButton(

@@ -204,7 +204,7 @@ class _GraphScreenState extends State<GraphScreen> {
                                 const SizedBox(width: 4),
                                 Text(
                                   label,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     color: NColors.textDim,
                                   ),
@@ -237,7 +237,7 @@ class _GraphScreenState extends State<GraphScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.hub, size: 64, color: NColors.textDim),
+            Icon(Icons.hub, size: 64, color: NColors.textDim),
             const SizedBox(height: 12),
             Text(
               center == null
@@ -245,7 +245,7 @@ class _GraphScreenState extends State<GraphScreen> {
                         'например, «Состоит в: Акацуки» или «Брат: Саске».'
                   : 'У «${center.displayTitle}» пока нет связей.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: NColors.textDim),
+              style: TextStyle(color: NColors.textDim),
             ),
             if (center != null) ...[
               const SizedBox(height: 12),

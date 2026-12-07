@@ -139,7 +139,7 @@ class _TierListViewState extends State<TierListView> {
                 ),
               if (!widget.viewMode) ...[
                 const Divider(height: 1),
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: Text(
                     'Переместить в',
@@ -318,7 +318,7 @@ class _TierListViewState extends State<TierListView> {
         if (_pool.isNotEmpty || _editable) _poolArea(),
         if (_editable &&
             (_pool.isNotEmpty || _rows.any((r) => r.items.isNotEmpty)))
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 4, left: 4),
             child: Text(
               'Перетащите элемент на нужный уровень или нажмите на него',
@@ -375,7 +375,7 @@ class _TierListViewState extends State<TierListView> {
                         IconButton(
                           key: Key('tierAdd_${row.name}'),
                           tooltip: 'Добавить',
-                          icon: const Icon(Icons.add, color: NColors.textDim),
+                          icon: Icon(Icons.add, color: NColors.textDim),
                           onPressed: () => _add(row.id),
                         ),
                     ],
@@ -407,7 +407,7 @@ class _TierListViewState extends State<TierListView> {
           children: [
             Text(
               'Не распределены (${_pool.length})',
-              style: const TextStyle(fontSize: 12, color: NColors.textDim),
+              style: TextStyle(fontSize: 12, color: NColors.textDim),
             ),
             const SizedBox(height: 4),
             Wrap(

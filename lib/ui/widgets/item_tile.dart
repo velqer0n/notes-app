@@ -83,7 +83,7 @@ class TileLabel extends StatelessWidget {
         textAlign: TextAlign.center,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12, height: 1.15, color: NColors.text),
+        style: TextStyle(fontSize: 12, height: 1.15, color: NColors.text),
       ),
     );
   }
@@ -174,7 +174,7 @@ class ItemRow extends StatelessWidget {
         onLongPress: onLongPress,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: NColors.panel)),
           ),
           child: Row(
@@ -202,10 +202,7 @@ class ItemRow extends StatelessWidget {
                         sub,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: NColors.textDim,
-                        ),
+                        style: TextStyle(fontSize: 12, color: NColors.textDim),
                       ),
                   ],
                 ),

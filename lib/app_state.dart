@@ -140,6 +140,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   AppSettings get _settings =>
       _vault?.settings ?? _settingsBeforeUnlock ?? const AppSettings();
 
+  /// Settings readable even while locked (theme, text size).
+  AppSettings get settings => _settings;
+
   // ------------------------------------------------------------ secrets
 
   /// A screen with secrets is shown: block screenshots while it is open.

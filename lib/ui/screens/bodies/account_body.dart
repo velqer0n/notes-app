@@ -157,7 +157,7 @@ class _AccountBodyState extends State<AccountBody> {
             readOnly: widget.viewMode,
             maxLines: null,
             minLines: 3,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Заметка',
               fillColor: NColors.panelLight,
             ),
@@ -301,7 +301,7 @@ class _AccountBodyState extends State<AccountBody> {
             child: TextField(
               controller: labelC,
               readOnly: widget.viewMode,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Название',
                 fillColor: NColors.panelLight,
               ),
@@ -502,11 +502,7 @@ class _SubAccountsState extends State<_SubAccounts> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.person_outline,
-                size: 18,
-                color: NColors.textDim,
-              ),
+              Icon(Icons.person_outline, size: 18, color: NColors.textDim),
               const SizedBox(width: 6),
               Expanded(
                 child: TextField(

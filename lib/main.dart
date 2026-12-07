@@ -2,6 +2,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'data/settings.dart';
 import 'services/platform_services.dart';
 import 'ui/app_scope.dart';
 import 'ui/navigation.dart';
@@ -27,7 +28,7 @@ class NottyApp extends StatefulWidget {
   State<NottyApp> createState() => _NottyAppState();
 }
 
-class _NottyAppState extends State<NottyApp> {
+class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
   // Recreated per session (see the MaterialApp key below): a reused
   // GlobalKey would carry the old navigator, with its routes, over.
   var _navigator = GlobalKey<NavigatorState>();
@@ -42,6 +43,41 @@ class _NottyAppState extends State<NottyApp> {
       _messenger.currentState?.clearSnackBars();
     };
     widget.app.onOpenRequest = _openById;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (widget.app.settings.theme == ThemeChoice.system) setState(() {});
+  }
+
+  /// Switches [NColors] to the chosen palette. Many widgets read it
+  /// directly (some are const), so on a change every element rebuilds.
+  void _applyPalette(AppSettings s) {
+    final light = switch (s.theme) {
+      ThemeChoice.dark => false,
+      ThemeChoice.light => true,
+      ThemeChoice.system =>
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.light,
+    };
+    if (light == NColors.light) return;
+    NColors.light = light;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      void rebuild(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+
+      (context as Element).visitChildren(rebuild);
+    });
   }
 
   /// Opens the note of a tapped reminder.
@@ -76,6 +112,8 @@ class _NottyAppState extends State<NottyApp> {
             _messenger = GlobalKey<ScaffoldMessengerState>();
           }
           _openPending();
+          final s = app.settings;
+          _applyPalette(s);
           return MaterialApp(
             // A new navigator per session: nothing opened while unlocked can
             // survive (or even rebuild) after locking.
@@ -89,6 +127,16 @@ class _NottyAppState extends State<NottyApp> {
                   ? Color(app.vault.settings.accent)
                   : NColors.yellow,
             ),
+            builder: (context, child) {
+              final mq = MediaQuery.of(context);
+              if (s.textScale == 1.0) return child!;
+              return MediaQuery(
+                data: mq.copyWith(
+                  textScaler: _Scaled(mq.textScaler, s.textScale),
+                ),
+                child: child!,
+              );
+            },
             locale: const Locale('ru'),
             supportedLocales: const [Locale('ru'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -105,4 +153,25 @@ class _NottyAppState extends State<NottyApp> {
       ),
     );
   }
+}
+
+/// The phone's text size times the app's own.
+class _Scaled extends TextScaler {
+  final TextScaler base;
+  final double factor;
+  const _Scaled(this.base, this.factor);
+
+  @override
+  double scale(double fontSize) => base.scale(fontSize) * factor;
+
+  @override
+  // ignore: deprecated_member_use
+  double get textScaleFactor => base.scale(14) / 14 * factor;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Scaled && other.base == base && other.factor == factor;
+
+  @override
+  int get hashCode => Object.hash(base, factor);
 }

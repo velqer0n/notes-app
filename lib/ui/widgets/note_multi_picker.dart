@@ -139,7 +139,7 @@ class _MultiPickerState extends State<_MultiPicker> {
         width: 360,
         height: 400,
         child: list.isEmpty
-            ? const Center(
+            ? Center(
                 child: Text(
                   'Ничего не найдено',
                   style: TextStyle(color: NColors.textDim),
@@ -169,7 +169,7 @@ class _MultiPickerState extends State<_MultiPicker> {
                       maxLines: 1,
                     ),
                     trailing: added
-                        ? const Icon(Icons.check, color: NColors.textDim)
+                        ? Icon(Icons.check, color: NColors.textDim)
                         : on
                         ? CircleAvatar(
                             radius: 13,
@@ -182,7 +182,7 @@ class _MultiPickerState extends State<_MultiPicker> {
                               ),
                             ),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.radio_button_unchecked,
                             color: NColors.textDim,
                           ),

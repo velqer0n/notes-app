@@ -102,7 +102,7 @@ class _ItemsOrderScreenState extends State<ItemsOrderScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
               widget.hint,
-              style: const TextStyle(color: NColors.textDim, fontSize: 13),
+              style: TextStyle(color: NColors.textDim, fontSize: 13),
             ),
           ),
           Expanded(
@@ -147,7 +147,7 @@ class _ItemsOrderScreenState extends State<ItemsOrderScreen> {
                       ),
                       ReorderableDragStartListener(
                         index: i,
-                        child: const Padding(
+                        child: Padding(
                           padding: EdgeInsets.all(8),
                           child: Icon(
                             Icons.drag_handle,
