@@ -238,6 +238,14 @@ void main() {
         template: 'title',
       ),
     ))!;
+    final hero = (await tester.runAsync(
+      () => v.createNode(
+        NodeType.note,
+        null,
+        title: 'Итачи',
+        template: 'character',
+      ),
+    ))!;
 
     await tester.tap(find.byKey(const Key('fab')));
     await tester.pumpAndSettle();
@@ -251,7 +259,11 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('addPlaceFromNote')));
     await tester.tap(find.byKey(const Key('addPlaceFromNote')));
     await tester.pumpAndSettle();
+    // Anime and characters in one top, picked together.
     await tester.tap(find.text('Divinity Original Sin 2').last);
+    await tester.tap(find.text('Итачи').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pickManyOk')));
     await tester.pumpAndSettle();
     await goBack(tester);
 
@@ -260,8 +272,10 @@ void main() {
     expect(entries.map((e) => e.text), [
       'Warcraft III',
       'Divinity Original Sin 2',
+      'Итачи',
     ]);
-    expect(entries.last.targetId, game.id);
+    expect(entries[1].targetId, game.id);
+    expect(entries.last.targetId, hero.id);
     expect(v.search('warcraft').single.id, top.id);
   });
 

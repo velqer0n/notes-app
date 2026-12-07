@@ -142,6 +142,7 @@ const genreSuggestions = [
 ];
 
 const topCategories = [
+  'Разное',
   'Персонажи',
   'Способности',
   'Аниме',
