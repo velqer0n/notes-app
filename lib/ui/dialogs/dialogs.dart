@@ -8,7 +8,15 @@ import '../widgets/item_icon.dart';
 void showSnack(BuildContext context, String message, {SnackBarAction? action}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message), action: action));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: action,
+        // With an action Flutter would keep it on screen until tapped.
+        persist: false,
+        duration: Duration(seconds: action == null ? 3 : 5),
+      ),
+    );
 }
 
 Future<bool> confirm(

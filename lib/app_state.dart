@@ -426,9 +426,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> lock() async {
     final v = _vault;
     if (v == null) return;
-    for (final f in beforeLock.toList()) {
-      f();
-    }
+    _flushEditors();
     onLock?.call();
     await v.flush();
     v.removeListener(_onVaultChanged);
@@ -491,6 +489,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
         _backgroundSince ??= clock();
+        // Android may kill the app while it is in background: write what
+        // open editors have not saved yet.
+        _flushEditors();
       case AppLifecycleState.resumed:
         final since = _backgroundSince;
         if (since != null && isUnlocked) unawaited(maybeAutoBackup());
@@ -499,6 +500,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.inactive:
       case AppLifecycleState.detached:
         break;
+    }
+  }
+
+  void _flushEditors() {
+    if (_vault == null) return;
+    for (final f in beforeLock.toList()) {
+      f();
     }
   }
 

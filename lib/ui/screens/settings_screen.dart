@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../data/settings.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
+import '../../app_state.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -56,244 +57,245 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final app = context.app;
     final vault = app.vault;
-    final s = vault.settings;
     return Scaffold(
       appBar: AppBar(title: const Text('Настройки')),
       body: ListenableBuilder(
         listenable: Listenable.merge([vault, app]),
-        builder: (context, _) => ListView(
-          children: [
-            const _Header('Безопасность'),
-            _Tile(
-              title: 'Сменить мастер-пароль',
-              subtitle: 'Заметки перешифровывать не нужно — это мгновенно',
-              onTap: _changePassword,
-            ),
-            SwitchListTile(
-              title: const Text('Вход по отпечатку'),
-              subtitle: Text(
-                _bioAvailable == false ? 'На телефоне не настроен отпечаток' : 'Пароль всё равно нужно помнить: он понадобится после восстановления из копии',
-              ),
-              value: s.biometrics && app.biometricsReady,
-              onChanged: _bioAvailable == false
-                  ? null
-                  : (v) async {
-                      final ok = await app.setBiometrics(v);
-                      if (!ok && context.mounted) {
-                        showSnack(context, 'Отпечаток не подтверждён');
-                      }
-                      setState(() {});
-                    },
-            ),
-            ListTile(
-              title: const Text('Автоблокировка'),
-              subtitle: Text(_lockLabel(s.autoLockSeconds)),
-              onTap: _pickAutoLock,
-            ),
-            ListTile(
-              key: const Key('secureMode'),
-              title: const Text('Запрет скриншотов'),
-              subtitle: Text(switch (s.secureMode) {
-                SecureMode.sensitive => 'Только на экранах с секретами: учётки, карты, папки с паролем, экран входа',
-                SecureMode.always => 'Везде',
-                SecureMode.off => 'Нигде',
-              }),
-              onTap: _pickSecureMode,
-            ),
-            ListTile(
-              key: const Key('clipboardClear'),
-              title: const Text('Очищать буфер после копирования пароля'),
-              subtitle: Text(
-                '${clipboardLabel(s.clipboardSeconds)} · пароли, PIN, CVV, номер карты',
-              ),
-              onTap: _pickClipboard,
-            ),
-            const _Header('Внешний вид'),
-            ListTile(
-              title: const Text('Цвет акцента'),
-              subtitle: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final c in accentChoices)
-                    InkWell(
-                      key: Key('accent_$c'),
-                      onTap: () => app.updateSettings(s.copyWith(accent: c)),
-                      child: CircleAvatar(
-                        radius: 15,
-                        backgroundColor: Color(c),
-                        child: s.accent == c
-                            ? const Icon(
-                                Icons.check,
-                                color: Colors.black,
-                                size: 18,
-                              )
-                            : null,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            SwitchListTile(
-              title: const Text('Главная списком'),
-              subtitle: const Text(
-                'В каждой папке можно выбрать отдельно — кнопка сортировки внизу',
-              ),
-              value: s.rootList,
-              onChanged: (v) => app.updateSettings(s.copyWith(rootList: v)),
-            ),
-            SwitchListTile(
-              title: const Text('Открывать заметки в режиме просмотра'),
-              subtitle: const Text('Изменить можно после нажатия на карандаш'),
-              value: s.openInViewMode,
-              onChanged: (v) =>
-                  app.updateSettings(s.copyWith(openInViewMode: v)),
-            ),
-            ListTile(
-              title: const Text('Колонок в сетке'),
-              trailing: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 3, label: Text('3')),
-                  ButtonSegment(value: 4, label: Text('4')),
-                  ButtonSegment(value: 5, label: Text('5')),
-                ],
-                selected: {s.gridColumns.clamp(3, 5)},
-                onSelectionChanged: (v) =>
-                    app.updateSettings(s.copyWith(gridColumns: v.first)),
-              ),
-            ),
-            SwitchListTile(
-              title: const Text('Сжимать фото'),
-              subtitle: const Text(
-                '≈ в 10 раз меньше места, качество для экрана телефона то же',
-              ),
-              value: s.compressImages,
-              onChanged: (v) =>
-                  app.updateSettings(s.copyWith(compressImages: v)),
-            ),
-            ListTile(
-              title: const Text('Хранить удалённое в корзине'),
-              subtitle: Text('${s.trashDays} дней'),
-              onTap: () async {
-                final r = await promptText(
-                  context,
-                  'Сколько дней хранить',
-                  initial: '${s.trashDays}',
-                  keyboard: TextInputType.number,
-                );
-                final d = int.tryParse(r ?? '');
-                if (d != null && d > 0) {
-                  await app.updateSettings(s.copyWith(trashDays: d));
-                }
-              },
-            ),
-            const _Header('Напоминания'),
-            SwitchListTile(
-              title: const Text('Дни рождения'),
-              subtitle: const Text(
-                'Уведомление в 9:00 в день рождения человека',
-              ),
-              value: s.birthdayReminders,
-              onChanged: (v) =>
-                  app.updateSettings(s.copyWith(birthdayReminders: v)),
-            ),
-            SwitchListTile(
-              title: const Text('Название заметки в уведомлении'),
-              subtitle: const Text(
-                'Если выключить — будет просто «Напоминание». '
-                'На экране блокировки текст и так скрыт',
-              ),
-              value: s.notificationTitles,
-              onChanged: (v) =>
-                  app.updateSettings(s.copyWith(notificationTitles: v)),
-            ),
-            const _Header('История'),
-            SwitchListTile(
-              title: const Text('Хранить прошлые версии заметок'),
-              subtitle: const Text(
-                'До 30 версий на заметку, зашифрованы. Меню ⋮ → «История версий»',
-              ),
-              value: s.history,
-              onChanged: (v) => app.updateSettings(s.copyWith(history: v)),
-            ),
-            const _Header('Резервная копия'),
-            ListTile(
-              key: const Key('autoBackup'),
-              title: const Text('Автоматическая копия'),
-              subtitle: Text(_autoBackupLabel(s)),
-              onTap: _pickAutoBackup,
-            ),
-            if (s.autoBackupDays > 0)
-              ListTile(
-                title: const Text('Сколько копий хранить'),
-                trailing: SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 1, label: Text('1')),
-                    ButtonSegment(value: 3, label: Text('3')),
-                    ButtonSegment(value: 5, label: Text('5')),
-                  ],
-                  selected: {
-                    s.autoBackupKeep <= 1 ? 1 : (s.autoBackupKeep <= 3 ? 3 : 5),
-                  },
-                  onSelectionChanged: (v) =>
-                      app.updateSettings(s.copyWith(autoBackupKeep: v.first)),
-                ),
-              ),
-            _Tile(
-              title: app.backupRunning
-                  ? 'Делаю копию…'
-                  : 'Сделать автокопию сейчас',
-              subtitle: _backupDir == null
-                  ? 'Папка для копий'
-                  : 'Папка: $_backupDir',
-              onTap: () async {
-                final f = await app.maybeAutoBackup(force: true);
-                if (!context.mounted) return;
-                showSnack(
-                  context,
-                  f != null
-                      ? 'Готово: ${f.uri.pathSegments.last}'
-                      : 'Не удалось: ${app.lastBackupError ?? 'неизвестно'}',
-                );
-              },
-            ),
-            _Tile(
-              title: 'Создать резервную копию',
-              subtitle:
-                  'Один зашифрованный файл. Сохраните его на Google Диск или в Telegram. '
-                  'Открыть его можно только текущим мастер-паролем.',
-              onTap: _export,
-            ),
-            _Tile(
-              title: 'Восстановить из копии',
-              subtitle: 'Текущие данные будут заменены данными из файла',
-              onTap: _import,
-            ),
-            const _Header('О приложении'),
-            ListTile(
-              title: const Text('Notty'),
-              subtitle: Text(
-                'Записей: ${vault.all.where((n) => !n.isFolder).length}, '
-                'папок: ${vault.all.where((n) => n.isFolder).length}'
-                '${_storageBytes == null ? '' : ', занято ${formatSize(_storageBytes!)}'}'
-                '${vault.broken.isEmpty ? '' : '\nПовреждённых файлов: ${vault.broken.length}'}',
-              ),
-            ),
-            _Tile(
-              title: 'Создать примеры шаблонов',
-              subtitle: 'Папка «Примеры»: аниме, персонажи, рецепт и семья Учиха со связями',
-              onTap: () async {
-                await createSamples(context);
-                if (context.mounted) {
-                  showSnack(context, 'Готово: папка «Примеры» на главной');
-                }
-              },
-            ),
-          ],
-        ),
+        builder: (context, _) => _list(context, app, vault, vault.settings),
       ),
     );
   }
+
+  Widget _list(
+    BuildContext context,
+    AppState app,
+    Vault vault,
+    AppSettings s,
+  ) => ListView(
+    children: [
+      const _Header('Безопасность'),
+      _Tile(
+        title: 'Сменить мастер-пароль',
+        subtitle: 'Заметки перешифровывать не нужно — это мгновенно',
+        onTap: _changePassword,
+      ),
+      SwitchListTile(
+        title: const Text('Вход по отпечатку'),
+        subtitle: Text(
+          _bioAvailable == false ? 'На телефоне не настроен отпечаток' : 'Пароль всё равно нужно помнить: он понадобится после восстановления из копии',
+        ),
+        value: s.biometrics && app.biometricsReady,
+        onChanged: _bioAvailable == false
+            ? null
+            : (v) async {
+                final ok = await app.setBiometrics(v);
+                if (!ok && context.mounted) {
+                  showSnack(context, 'Отпечаток не подтверждён');
+                }
+                setState(() {});
+              },
+      ),
+      ListTile(
+        key: const Key('autoLock'),
+        title: const Text('Автоблокировка'),
+        subtitle: Text(_lockLabel(s.autoLockSeconds)),
+        onTap: _pickAutoLock,
+      ),
+      ListTile(
+        key: const Key('secureMode'),
+        title: const Text('Запрет скриншотов'),
+        subtitle: Text(switch (s.secureMode) {
+          SecureMode.sensitive => 'Только на экранах с секретами: учётки, карты, папки с паролем, экран входа',
+          SecureMode.always => 'Везде',
+          SecureMode.off => 'Нигде',
+        }),
+        onTap: _pickSecureMode,
+      ),
+      ListTile(
+        key: const Key('clipboardClear'),
+        title: const Text('Очищать буфер после копирования пароля'),
+        subtitle: Text(
+          '${clipboardLabel(s.clipboardSeconds)} · пароли, PIN, CVV, номер карты',
+        ),
+        onTap: _pickClipboard,
+      ),
+      const _Header('Внешний вид'),
+      ListTile(
+        title: const Text('Цвет акцента'),
+        subtitle: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final c in accentChoices)
+              InkWell(
+                key: Key('accent_$c'),
+                onTap: () =>
+                    app.updateSettings(vault.settings.copyWith(accent: c)),
+                child: CircleAvatar(
+                  radius: 15,
+                  backgroundColor: Color(c),
+                  child: s.accent == c
+                      ? const Icon(Icons.check, color: Colors.black, size: 18)
+                      : null,
+                ),
+              ),
+          ],
+        ),
+      ),
+      SwitchListTile(
+        title: const Text('Главная списком'),
+        subtitle: const Text(
+          'В каждой папке можно выбрать отдельно — кнопка сортировки внизу',
+        ),
+        value: s.rootList,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(rootList: v)),
+      ),
+      SwitchListTile(
+        title: const Text('Открывать заметки в режиме просмотра'),
+        subtitle: const Text('Изменить можно после нажатия на карандаш'),
+        value: s.openInViewMode,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(openInViewMode: v)),
+      ),
+      ListTile(
+        title: const Text('Колонок в сетке'),
+        trailing: SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 3, label: Text('3')),
+            ButtonSegment(value: 4, label: Text('4')),
+            ButtonSegment(value: 5, label: Text('5')),
+          ],
+          selected: {s.gridColumns.clamp(3, 5)},
+          onSelectionChanged: (v) =>
+              app.updateSettings(vault.settings.copyWith(gridColumns: v.first)),
+        ),
+      ),
+      SwitchListTile(
+        title: const Text('Сжимать фото'),
+        subtitle: const Text(
+          '≈ в 10 раз меньше места, качество для экрана телефона то же',
+        ),
+        value: s.compressImages,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(compressImages: v)),
+      ),
+      ListTile(
+        title: const Text('Хранить удалённое в корзине'),
+        subtitle: Text('${s.trashDays} дней'),
+        onTap: () async {
+          final r = await promptText(
+            context,
+            'Сколько дней хранить',
+            initial: '${s.trashDays}',
+            keyboard: TextInputType.number,
+          );
+          final d = int.tryParse(r ?? '');
+          if (d != null && d > 0) {
+            await app.updateSettings(vault.settings.copyWith(trashDays: d));
+          }
+        },
+      ),
+      const _Header('Напоминания'),
+      SwitchListTile(
+        title: const Text('Дни рождения'),
+        subtitle: const Text('Уведомление в 9:00 в день рождения человека'),
+        value: s.birthdayReminders,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(birthdayReminders: v)),
+      ),
+      SwitchListTile(
+        title: const Text('Название заметки в уведомлении'),
+        subtitle: const Text(
+          'Если выключить — будет просто «Напоминание». '
+          'На экране блокировки текст и так скрыт',
+        ),
+        value: s.notificationTitles,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(notificationTitles: v)),
+      ),
+      const _Header('История'),
+      SwitchListTile(
+        title: const Text('Хранить прошлые версии заметок'),
+        subtitle: const Text(
+          'До 30 версий на заметку, зашифрованы. Меню ⋮ → «История версий»',
+        ),
+        value: s.history,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(history: v)),
+      ),
+      const _Header('Резервная копия'),
+      ListTile(
+        key: const Key('autoBackup'),
+        title: const Text('Автоматическая копия'),
+        subtitle: Text(_autoBackupLabel(s)),
+        onTap: _pickAutoBackup,
+      ),
+      if (s.autoBackupDays > 0)
+        ListTile(
+          title: const Text('Сколько копий хранить'),
+          trailing: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 1, label: Text('1')),
+              ButtonSegment(value: 3, label: Text('3')),
+              ButtonSegment(value: 5, label: Text('5')),
+            ],
+            selected: {
+              s.autoBackupKeep <= 1 ? 1 : (s.autoBackupKeep <= 3 ? 3 : 5),
+            },
+            onSelectionChanged: (v) => app.updateSettings(
+              vault.settings.copyWith(autoBackupKeep: v.first),
+            ),
+          ),
+        ),
+      _Tile(
+        title: app.backupRunning ? 'Делаю копию…' : 'Сделать автокопию сейчас',
+        subtitle: _backupDir == null ? 'Папка для копий' : 'Папка: $_backupDir',
+        onTap: () async {
+          final f = await app.maybeAutoBackup(force: true);
+          if (!context.mounted) return;
+          showSnack(
+            context,
+            f != null
+                ? 'Готово: ${f.uri.pathSegments.last}'
+                : 'Не удалось: ${app.lastBackupError ?? 'неизвестно'}',
+          );
+        },
+      ),
+      _Tile(
+        title: 'Создать резервную копию',
+        subtitle:
+            'Один зашифрованный файл. Сохраните его на Google Диск или в Telegram. '
+            'Открыть его можно только текущим мастер-паролем.',
+        onTap: _export,
+      ),
+      _Tile(
+        title: 'Восстановить из копии',
+        subtitle: 'Текущие данные будут заменены данными из файла',
+        onTap: _import,
+      ),
+      const _Header('О приложении'),
+      ListTile(
+        title: const Text('Notty'),
+        subtitle: Text(
+          'Записей: ${vault.all.where((n) => !n.isFolder).length}, '
+          'папок: ${vault.all.where((n) => n.isFolder).length}'
+          '${_storageBytes == null ? '' : ', занято ${formatSize(_storageBytes!)}'}'
+          '${vault.broken.isEmpty ? '' : '\nПовреждённых файлов: ${vault.broken.length}'}',
+        ),
+      ),
+      _Tile(
+        title: 'Создать примеры шаблонов',
+        subtitle: 'Папка «Примеры»: аниме, персонажи, рецепт и семья Учиха со связями',
+        onTap: () async {
+          await createSamples(context);
+          if (context.mounted) {
+            showSnack(context, 'Готово: папка «Примеры» на главной');
+          }
+        },
+      ),
+    ],
+  );
 
   String? _backupDir;
 
@@ -407,6 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           for (final o in options)
             SimpleDialogOption(
+              key: Key('lock_$o'),
               onPressed: () => Navigator.pop(c, o),
               child: Text(_lockLabel(o)),
             ),
