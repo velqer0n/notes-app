@@ -514,9 +514,19 @@ void main() {
       final (_, v) = await newVault();
       final itachi = await note(v, 'Итачи');
       final tier = await note(v, 'Сила', template: 'tier');
-      expect(tierRows(tier).map((r) => r.name), ['S', 'A', 'B', 'C', 'D']);
+      expect(tierRows(tier).map((r) => r.name), [
+        'S+',
+        'S',
+        'A',
+        'B',
+        'C',
+        'D',
+      ]);
       final rows = tierRows(tier);
-      rows.first.items.add(RankEntry(text: 'Итачи', targetId: itachi.id));
+      rows
+          .firstWhere((r) => r.name == 'S')
+          .items
+          .add(RankEntry(text: 'Итачи', targetId: itachi.id));
       setTiers(tier, rows, [RankEntry(text: 'Какаши')]);
       await v.save(tier);
       expect(tier.referencedIds, contains(itachi.id));

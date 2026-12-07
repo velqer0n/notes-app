@@ -262,8 +262,79 @@ void main() {
     await tester.tap(find.byKey(const Key('moveTo_S')));
     await settle(tester);
     final t = v.all.firstWhere((n) => n.title == 'Сила');
-    expect(tierRows(t).first.items.single.text, 'Какаши');
+    expect(
+      tierRows(t).firstWhere((r) => r.name == 'S').items.single.text,
+      'Какаши',
+    );
     expect(tierPool(t), isEmpty);
+  });
+
+  testWidgets('tier list: order inside a tier, a level above', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () async {
+      final t = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Сила',
+        template: 'tier',
+      );
+      // An older list: S…D, three in B.
+      final rows = [
+        for (final n in ['S', 'A', 'B']) TierRow(name: n, color: 0xFFFF7F7F),
+      ];
+      rows[2].items.addAll([
+        RankEntry(text: 'Какаши'),
+        RankEntry(text: 'Гай'),
+        RankEntry(text: 'Асума'),
+      ]);
+      setTiers(t, rows, []);
+      await v.save(t);
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сила'));
+    await settle(tester);
+    List<String> b() =>
+        tierRows(v.all.firstWhere((n) => n.title == 'Сила'))
+            .firstWhere((r) => r.name == 'B')
+            .items
+            .map((e) => e.text)
+            .toList();
+
+    // Drag "Асума" onto "Какаши": it goes before him, inside B.
+    await scrollTo(tester, const Key('tierItem_Асума'));
+    final from = tester.getCenter(find.byKey(const Key('tierItem_Асума')));
+    final to = tester.getCenter(find.byKey(const Key('tierItem_Какаши')));
+    final g = await tester.startGesture(from);
+    await tester.pump(const Duration(milliseconds: 700));
+    for (var k = 1; k <= 10; k++) {
+      await g.moveTo(Offset.lerp(from, to, k / 10)!);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await settle(tester);
+    expect(b(), ['Асума', 'Какаши', 'Гай']);
+
+    // And with the menu: "Гай" one place left.
+    await tester.tap(find.byKey(const Key('tierItem_Гай')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tierLeft')));
+    await settle(tester);
+    expect(b(), ['Асума', 'Гай', 'Какаши']);
+
+    // S+ above S.
+    await scrollTo(tester, const Key('tier_S'));
+    await tester.tap(find.text('S').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tierAbove')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('СОХРАНИТЬ'));
+    await settle(tester);
+    expect(
+      tierRows(v.all.firstWhere((n) => n.title == 'Сила')).map((r) => r.name),
+      ['S+', 'S', 'A', 'B'],
+    );
   });
 
   testWidgets('progress: +1 starts watching', (tester) async {
@@ -1259,6 +1330,71 @@ void main() {
       criteriaFor(app.vault.get(a.id)!, app.vault.all),
       containsAll(['Сила', 'Озвучка']),
     );
+  });
+
+  testWidgets('titles in groups: a character picks its title by group', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final anime = await io(
+      tester,
+      () => v.createNode(NodeType.folder, null, title: 'Аниме'),
+    );
+    Future<Node> title(String t, String? group, {String? parent}) =>
+        io(tester, () async {
+          final n = await v.createNode(
+            NodeType.note,
+            parent,
+            title: t,
+            template: 'title',
+          );
+          if (group != null) n.data['franchise'] = group;
+          await v.save(n);
+          return n;
+        });
+    await title('Naruto', 'Наруто');
+    final boruto = await title('Boruto', 'Наруто');
+    await title('Mushoku Tensei', 'Реинкарнация', parent: anime.id);
+    await title('Ведьмак 3', null);
+    final ch = await io(
+      tester,
+      () => v.createNode(
+        NodeType.note,
+        anime.id,
+        title: 'Химавари',
+        template: 'character',
+      ),
+    );
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), ch));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pick_sourceId')));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    // Sections: next to the note, then groups, then the rest.
+    expect(
+      find.descendant(of: dialog, matching: find.text('Рядом (1)')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dialog, matching: find.text('Наруто (2)')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dialog, matching: find.text('Без группы (1)')),
+      findsOneWidget,
+    );
+    // One group only.
+    await tester.tap(find.byKey(const Key('titleGroup_Наруто')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ведьмак 3'), findsNothing);
+    await tester.tap(find.byKey(Key('titlePick_${boruto.id}')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(ch.id)!.data['sourceId'], boruto.id);
   });
 }
 
