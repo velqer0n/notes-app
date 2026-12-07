@@ -6,6 +6,7 @@ import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
+import '../../widgets/criteria_ratings.dart';
 import '../../widgets/note_multi_picker.dart';
 import '../../widgets/attachments_view.dart' show NotePickerDialog;
 import '../../widgets/lifestyle_view.dart';
@@ -71,6 +72,9 @@ class _TemplateBodyState extends State<TemplateBody> {
   }
 
   bool _isEmpty(TemplateField f) {
+    if (f.kind == FieldKind.rating && node.criteria.values.any((v) => v > 0)) {
+      return false;
+    }
     final v = node.data[f.key];
     return v == null || v == '' || (v is List && v.isEmpty) || v == 0;
   }
@@ -84,13 +88,23 @@ class _TemplateBodyState extends State<TemplateBody> {
       FieldKind.text || FieldKind.number || FieldKind.longText => _textField(f),
       FieldKind.choice => _choice(f),
       FieldKind.tags => _tags(f),
-      FieldKind.rating => RatingStars(
-        value: node.rating,
-        readOnly: widget.viewMode,
-        onChanged: (v) {
-          _set('rating', v);
-          setState(() {});
-        },
+      FieldKind.rating => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RatingStars(
+            value: node.rating,
+            readOnly: widget.viewMode,
+            onChanged: (v) {
+              _set('rating', v);
+              setState(() {});
+            },
+          ),
+          CriteriaRatings(
+            node: node,
+            readOnly: widget.viewMode,
+            onChanged: widget.onChanged,
+          ),
+        ],
       ),
       FieldKind.checklist => _checklist(f),
       FieldKind.steps => _steps(f),

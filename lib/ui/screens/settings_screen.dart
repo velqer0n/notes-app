@@ -725,6 +725,7 @@ Future<void> createLinkedSample(Vault v, String? parentId) async {
 
   final itachi = await make('Итачи Учиха', 'character', {
     'rating': 10,
+    'ratings': {'Внешность': 10, 'Характер': 10, 'История': 10, 'Сила': 9},
     'role': 'Антигерой',
   });
   final sasuke = await make('Саске Учиха', 'character', {

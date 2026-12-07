@@ -9,6 +9,7 @@ import 'package:notty/data/stats.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/ui/navigation.dart' show deleteItems, openNode;
 import 'package:notty/ui/theme.dart' show NColors;
+import 'package:notty/ui/widgets/criteria_ratings.dart';
 import 'package:notty/ui/widgets/item_icon.dart' show SheetGlyph;
 import 'package:notty/ui/screens/drawer_settings_screen.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
@@ -373,6 +374,11 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Акацуки'));
     await settle(tester);
+    await tester.scrollUntilVisible(
+      find.text('Участники (1)'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Участники (1)'), findsOneWidget);
     await goBack(tester);
 
@@ -1081,14 +1087,16 @@ void main() {
       await tester.ensureVisible(find.byKey(button));
       await tester.tap(find.byKey(button));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Из галереи'));
+      await tester.tap(find.text('Из галереи (можно несколько)'));
       await pumpIo(tester);
       await tester.pumpAndSettle();
     }
 
+    // Two at once from the gallery, then one more.
+    services.pickMany = 2;
     await pick(const Key('galleryAdd'));
-    expect(find.byKey(const Key('galleryMain')), findsOneWidget);
-    await pick(const Key('galleryMore'));
+    expect(find.byKey(const Key('galleryThumb_1')), findsOneWidget);
+    services.pickMany = 1;
     await pick(const Key('galleryMore'));
     var ids = v.get(hero.id)!.gallery;
     expect(ids, hasLength(3));
@@ -1122,6 +1130,19 @@ void main() {
     expect(v.get(hero.id)!.gallery, hasLength(2));
     expect(v.get(hero.id)!.attachments, hasLength(2));
     expect(v.get(hero.id)!.data['photoId'], v.get(hero.id)!.gallery.first);
+
+    // Facts about the note, with its size on the phone.
+    await tester.tap(find.byKey(const Key('editorMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сведения'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('noteInfo')), findsOneWidget);
+    expect(find.text('Персонаж'), findsWidgets);
+    expect(find.text('фото 2'), findsOneWidget);
+    expect(find.byKey(const Key('infoTotal')), findsOneWidget);
+    await tester.tap(find.text('ЗАКРЫТЬ'));
+    await tester.pumpAndSettle();
     await goBackFrom(tester);
 
     // Survives locking.
@@ -1139,7 +1160,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('personAvatar')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Из галереи'));
+    await tester.tap(find.text('Из галереи (можно несколько)'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(app.vault.get(p.id)!.gallery, hasLength(1));
@@ -1147,6 +1168,97 @@ void main() {
     await tester.tap(find.byKey(const Key('personAvatar')));
     await tester.pumpAndSettle();
     expect(find.text('1 / 1'), findsOneWidget);
+  });
+
+  testWidgets('side menu opens with a swipe, also inside folders', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    await io(
+      tester,
+      () => app.vault.createNode(NodeType.folder, null, title: 'Аниме'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Аниме'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('drawer_stats')), findsNothing);
+    await tester.dragFrom(const Offset(60, 500), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('drawer_stats')), findsOneWidget);
+    // Back still goes up a level.
+    await tester.tapAt(const Offset(380, 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsOneWidget);
+  });
+
+  testWidgets('ratings by criteria, own criteria are remembered', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    Future<Node> hero(String t) => io(
+      tester,
+      () => v.createNode(NodeType.note, null, title: t, template: 'character'),
+    );
+    final a = await hero('Сильфия');
+    final b = await hero('Рокси');
+    await tester.pumpAndSettle();
+
+    Future<void> open(Node n) async {
+      unawaited(openNode(tester.element(find.byType(Scaffold).first), n));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapKey(Key k) async {
+      await tester.ensureVisible(find.byKey(k));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(k));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await open(a);
+    await tapKey(const Key('criteriaToggle'));
+    await tapKey(const Key('crit_Внешность_9'));
+    await tapKey(const Key('crit_Характер_10'));
+    await tapKey(const Key('criteriaAdd'));
+    await tester.enterText(find.byType(TextField).last, 'Озвучка');
+    await tester.tap(find.text('СОХРАНИТЬ'));
+    await tester.pumpAndSettle();
+    await tapKey(const Key('crit_Озвучка_8'));
+    expect(v.get(a.id)!.criteria, {
+      'Внешность': 9,
+      'Характер': 10,
+      'Озвучка': 8,
+    });
+    expect(find.text('среднее 9,0'), findsOneWidget);
+    await goBackFrom(tester);
+
+    // Another character: the own criterion is offered, "Сила" removed here.
+    await open(b);
+    await tapKey(const Key('criteriaToggle'));
+    expect(find.byKey(const Key('crit_Озвучка_1')), findsOneWidget);
+    await tester.ensureVisible(find.text('Сила'));
+    await tester.longPress(find.text('Сила'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('УБРАТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('crit_Сила_1')), findsNothing);
+    await goBackFrom(tester);
+
+    await relock(tester, app);
+    expect(app.vault.get(a.id)!.criteria['Озвучка'], 8);
+    expect(app.vault.get(b.id)!.criteriaOff, {'Сила'});
+    // The first one still has "Сила".
+    expect(
+      criteriaFor(app.vault.get(a.id)!, app.vault.all),
+      containsAll(['Сила', 'Озвучка']),
+    );
   });
 }
 

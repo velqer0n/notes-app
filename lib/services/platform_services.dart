@@ -74,6 +74,8 @@ abstract class PlatformServices {
 
   /// Deletes a picker's temporary copy after it was encrypted into the vault,
   /// so no unencrypted duplicate stays on the phone. Never touches originals.
+  /// Several photos from the gallery at once.
+  Future<List<File>> pickImages({bool compress = true});
   Future<void> discardPicked(File f);
   Future<List<File>> pickFiles();
   Future<File?> pickBackup();
@@ -203,6 +205,16 @@ class RealPlatformServices extends PlatformServices {
       imageQuality: compress ? 85 : null,
     );
     return x == null ? null : File(x.path);
+  });
+
+  @override
+  Future<List<File>> pickImages({bool compress = true}) => whileBusy(() async {
+    final xs = await _picker.pickMultiImage(
+      maxWidth: compress ? 2048 : null,
+      maxHeight: compress ? 2048 : null,
+      imageQuality: compress ? 85 : null,
+    );
+    return [for (final x in xs) File(x.path)];
   });
 
   @override

@@ -317,8 +317,8 @@ void main() {
         final f = await writeImage(
           '${services.root.path}/itachi$i.bmp',
           c,
-          width: 240,
-          height: 320,
+          width: i == 1 ? 420 : 240,
+          height: i == 1 ? 260 : 320,
         );
         return v.addFileAttachment(itachi, f, kind: AttachmentKind.image);
       });
@@ -399,6 +399,18 @@ void main() {
     await tester.tap(find.text('Итачи Учиха'));
     await settle();
     await shot(tester, '12_itachi');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, '12_itachi_rating');
+    await tester.tap(find.byKey(const Key('editorMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сведения'));
+    await settle();
+    await shot(tester, '12_itachi_info');
+    await tester.tap(find.text('ЗАКРЫТЬ'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, -900));
     await tester.pumpAndSettle();
     await shot(tester, '12_itachi_more');

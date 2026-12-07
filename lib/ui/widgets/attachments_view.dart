@@ -35,7 +35,7 @@ Future<bool?> chooseImageSource(BuildContext context) {
         children: [
           ListTile(
             leading: const Icon(Icons.photo_library),
-            title: const Text('Из галереи'),
+            title: const Text('Из галереи (можно несколько)'),
             onTap: () => Navigator.pop(c, false),
           ),
           ListTile(
@@ -57,9 +57,13 @@ class EncryptedImage extends StatefulWidget {
   /// Decode width for thumbnails; null = full size (viewer).
   final int? cacheWidth;
   final Alignment alignment;
+
+  /// Shown this tall, as wide as its own proportions (nothing cropped).
+  final double? height;
   const EncryptedImage({
     super.key,
     this.alignment = Alignment.center,
+    this.height,
     required this.attachmentId,
     this.fit = BoxFit.cover,
     this.cacheWidth = 400,
@@ -91,9 +95,23 @@ class _EncryptedImageState extends State<EncryptedImage> {
     return FutureBuilder<Uint8List>(
       future: _f,
       builder: (c, s) {
-        if (s.hasError) return const Center(child: Icon(Icons.broken_image));
+        final h = widget.height;
+        if (s.hasError) {
+          final icon = const Center(child: Icon(Icons.broken_image));
+          return h == null ? icon : SizedBox(width: h * 0.75, child: icon);
+        }
         if (!s.hasData) {
-          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+          const wait = Center(child: CircularProgressIndicator(strokeWidth: 2));
+          return h == null ? wait : SizedBox(width: h * 0.75, child: wait);
+        }
+        if (h != null) {
+          return Image.memory(
+            s.data!,
+            height: h,
+            fit: BoxFit.fitHeight,
+            gaplessPlayback: true,
+            cacheHeight: (h * 3).round(),
+          );
         }
         return Image.memory(
           s.data!,
@@ -628,14 +646,16 @@ class AttachmentBar extends StatelessWidget {
     final services = context.services;
     final camera = await chooseImageSource(context);
     if (camera == null) return;
-    final f = await services.pickImage(
-      camera: camera,
-      compress: vault.settings.compressImages,
-    );
-    if (f == null || !context.mounted) return;
+    final compress = vault.settings.compressImages;
+    final files = camera
+        ? [?await services.pickImage(camera: true, compress: compress)]
+        : await services.pickImages(compress: compress);
+    if (files.isEmpty || !context.mounted) return;
     await _withProgress(context, () async {
-      await vault.addFileAttachment(node, f, kind: AttachmentKind.image);
-      await services.discardPicked(f);
+      for (final f in files) {
+        await vault.addFileAttachment(node, f, kind: AttachmentKind.image);
+        await services.discardPicked(f);
+      }
     });
   }
 

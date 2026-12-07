@@ -838,6 +838,23 @@ class Vault extends ChangeNotifier {
 
   static const historyLimit = 30;
 
+  /// Bytes [n] takes on the phone: the note itself, its files, its history.
+  Future<({int note, int files, int history})> storageOf(Node n) async {
+    await flush();
+    return _enqueue(() async {
+      Future<int> len(File f) async => await f.exists() ? await f.length() : 0;
+      var files = 0;
+      for (final a in n.attachments) {
+        if (a.hasBlob) files += await len(store.attachmentFile(a.id));
+      }
+      return (
+        note: await len(store.nodeFile(n.id)),
+        files: files,
+        history: await len(store.historyFile(n.id)),
+      );
+    });
+  }
+
   /// Earlier versions of [id], newest first.
   Future<List<NoteVersion>> versions(String id) async {
     await flush();
