@@ -354,6 +354,13 @@ void main() {
     await tester.tap(find.text('Наруто'));
     await settle();
     await shot(tester, '11_naruto_folder');
+    await tester.longPress(find.text('Итачи Учиха'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action_move')));
+    await tester.pumpAndSettle();
+    await shot(tester, '26_move');
+    await tester.tap(find.text('ОТМЕНА'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Итачи Учиха'));
     await settle();
     await shot(tester, '12_itachi');
