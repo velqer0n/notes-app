@@ -12,6 +12,8 @@ import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../../app_state.dart';
 import '../app_scope.dart';
+import '../drawer_items.dart';
+import 'drawer_settings_screen.dart';
 import '../widgets/update_section.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -123,6 +125,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: _pickClipboard,
       ),
       const _Header('Внешний вид'),
+      ListTile(
+        key: const Key('drawerSettings'),
+        title: const Text('Боковое меню'),
+        subtitle: Text(
+          'Пунктов: ${visibleDrawerItems(s.drawerItems).length} · '
+          'убрать, добавить, поменять порядок',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const DrawerSettingsScreen()),
+        ),
+      ),
       ListTile(
         title: const Text('Цвет акцента'),
         subtitle: Wrap(
@@ -373,7 +388,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _lockLabel(int sec) => switch (sec) {
-    -1 => 'Никогда',
+    -1 => 'Никогда — без пароля, даже после перезапуска',
     0 => 'Сразу при сворачивании',
     < 60 => 'Через $sec с',
     _ => 'Через ${sec ~/ 60} мин',

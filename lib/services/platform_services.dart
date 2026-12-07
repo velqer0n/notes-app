@@ -64,6 +64,12 @@ abstract class PlatformServices {
   Future<List<int>?> readBiometricKey();
   Future<void> clearBiometricKey();
 
+  /// The vault key kept in Android's keystore while auto-lock is "Никогда",
+  /// so the app opens without a password even after Android closed it.
+  Future<void> storeSessionKey(List<int> key);
+  Future<List<int>?> readSessionKey();
+  Future<void> clearSessionKey();
+
   Future<File?> pickImage({required bool camera, bool compress = true});
 
   /// Deletes a picker's temporary copy after it was encrypted into the vault,
@@ -160,6 +166,29 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<void> clearBiometricKey() => _secure.delete(key: _bioKey);
+
+  static const _sessionKey = 'notty_session_key';
+
+  @override
+  Future<void> storeSessionKey(List<int> key) =>
+      _secure.write(key: _sessionKey, value: base64Encode(key));
+
+  @override
+  Future<List<int>?> readSessionKey() async {
+    try {
+      final v = await _secure.read(key: _sessionKey);
+      return v == null ? null : base64Decode(v);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> clearSessionKey() async {
+    try {
+      await _secure.delete(key: _sessionKey);
+    } catch (_) {}
+  }
 
   @override
   Future<File?> pickImage({

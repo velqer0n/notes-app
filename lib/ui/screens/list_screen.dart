@@ -23,6 +23,14 @@ class ListScreen extends StatelessWidget {
       'card' => 'Карты',
       'doc' => 'Документы',
       'med' => 'Лекарства',
+      'title' => 'Тайтлы',
+      'character' => 'Персонажи',
+      'recipe' => 'Рецепты',
+      'place' => 'Места',
+      'top' => 'Топы',
+      'wifi' => 'Wi‑Fi',
+      'car' => 'Авто',
+      'workout' => 'Тренировки',
       _ => templateById(template)?.name ?? '',
     },
   };
@@ -48,7 +56,8 @@ class ListScreen extends StatelessWidget {
           final secret =
               type == NodeType.account ||
               template == 'card' ||
-              template == 'doc';
+              template == 'doc' ||
+              template == 'wifi';
           return SecureZone(
             active: secret,
             child: NodeGrid(
