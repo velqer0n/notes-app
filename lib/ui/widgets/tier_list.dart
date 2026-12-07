@@ -62,6 +62,29 @@ class _TierListViewState extends State<TierListView> {
     _commit();
   }
 
+  /// Puts the dragged item right before [beforeId] (also within one row).
+  void _moveBefore(_Drag d, String? toRow, String beforeId) {
+    if (d.itemId == beforeId) return;
+    final from = _list(d.fromRow);
+    final i = from.indexWhere((e) => e.id == d.itemId);
+    if (i < 0) return;
+    final e = from.removeAt(i);
+    final to = _list(toRow);
+    final at = to.indexWhere((x) => x.id == beforeId);
+    to.insert(at < 0 ? to.length : at, e);
+    _commit();
+  }
+
+  /// Moves an item one place left (-1) or right (1) in its row.
+  void _shift(RankEntry e, String? rowId, int by) {
+    final l = _list(rowId);
+    final i = l.indexWhere((x) => x.id == e.id);
+    final j = i + by;
+    if (i < 0 || j < 0 || j >= l.length) return;
+    l.insert(j, l.removeAt(i));
+    _commit();
+  }
+
   Future<void> _add(String? rowId) async {
     final vault = context.vault;
     final how = await showModalBottomSheet<String>(
@@ -119,6 +142,8 @@ class _TierListViewState extends State<TierListView> {
     final vault = context.vault;
     final target = vault.get(e.targetId);
     final linked = target != null && !vault.isHidden(target);
+    final inRow = _list(rowId);
+    final pos = inRow.indexWhere((x) => x.id == e.id);
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -171,6 +196,29 @@ class _TierListViewState extends State<TierListView> {
                     ],
                   ),
                 ),
+                if (inRow.length > 1)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ListTile(
+                          key: const Key('tierLeft'),
+                          enabled: pos > 0,
+                          leading: const Icon(Icons.arrow_back),
+                          title: const Text('Левее'),
+                          onTap: () => Navigator.pop(c, 'left'),
+                        ),
+                      ),
+                      Expanded(
+                        child: ListTile(
+                          key: const Key('tierRight'),
+                          enabled: pos < inRow.length - 1,
+                          leading: const Icon(Icons.arrow_forward),
+                          title: const Text('Правее'),
+                          onTap: () => Navigator.pop(c, 'right'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ListTile(
                   leading: const Icon(Icons.comment),
                   title: const Text('Комментарий'),
@@ -196,6 +244,8 @@ class _TierListViewState extends State<TierListView> {
     } else if (r.startsWith('to:')) {
       final to = r.substring(3);
       _move((itemId: e.id, fromRow: rowId), to.isEmpty ? null : to);
+    } else if (r == 'left' || r == 'right') {
+      _shift(e, rowId, r == 'left' ? -1 : 1);
     } else if (r == 'comment') {
       final t = await promptText(context, 'Комментарий', initial: e.comment);
       if (t != null) {
@@ -242,6 +292,12 @@ class _TierListViewState extends State<TierListView> {
                 ),
               ),
               ListTile(
+                key: const Key('tierAbove'),
+                leading: const Icon(Icons.add),
+                title: const Text('Добавить уровень выше'),
+                onTap: () => Navigator.pop(c, 'above'),
+              ),
+              ListTile(
                 leading: const Icon(Icons.add),
                 title: const Text('Добавить уровень ниже'),
                 onTap: () => Navigator.pop(c, 'below'),
@@ -282,6 +338,26 @@ class _TierListViewState extends State<TierListView> {
     } else if (r.startsWith('color:')) {
       row.color = int.parse(r.substring(6));
       _commit();
+    } else if (r == 'above') {
+      // Above "S" the natural next one is "S+" (above "S+" — "S++").
+      final suggested = '${row.name}+';
+      final t = await promptText(
+        context,
+        'Название уровня',
+        initial: suggested,
+      );
+      if (t != null && t.trim().isNotEmpty) {
+        _rows.insert(
+          i,
+          TierRow(
+            name: t.trim(),
+            color: row.name == 'S' || t.trim() == 'S+'
+                ? sPlusColor
+                : tierColors[(i + tierColors.length - 1) % tierColors.length],
+          ),
+        );
+        _commit();
+      }
     } else if (r == 'below') {
       final t = await promptText(context, 'Название уровня', initial: '?');
       if (t != null && t.trim().isNotEmpty) {
@@ -321,7 +397,7 @@ class _TierListViewState extends State<TierListView> {
           Padding(
             padding: EdgeInsets.only(top: 4, left: 4),
             child: Text(
-              'Перетащите элемент на нужный уровень или нажмите на него',
+              'Перетащите на уровень (в конец) или на другой элемент (встанет перед ним); нажмите — меню',
               style: TextStyle(fontSize: 11, color: NColors.textDim),
             ),
           ),
@@ -477,11 +553,27 @@ class _TierListViewState extends State<TierListView> {
     if (widget.forImage) return chip;
     final tappable = InkWell(onTap: () => _itemMenu(e, rowId), child: chip);
     if (!_editable) return tappable;
+    // Dropping another item here puts it before this one.
+    final dropHere = DragTarget<_Drag>(
+      onWillAcceptWithDetails: (d) => d.data.itemId != e.id,
+      onAcceptWithDetails: (d) => _moveBefore(d.data, rowId, e.id),
+      builder: (c, cand, _) => Container(
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: cand.isEmpty ? Colors.transparent : context.accent,
+              width: 3,
+            ),
+          ),
+        ),
+        child: tappable,
+      ),
+    );
     return LongPressDraggable<_Drag>(
       data: (itemId: e.id, fromRow: rowId),
       feedback: Material(color: Colors.transparent, child: chip),
       childWhenDragging: Opacity(opacity: 0.3, child: chip),
-      child: tappable,
+      child: dropHere,
     );
   }
 }

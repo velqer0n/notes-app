@@ -7,6 +7,7 @@ import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/criteria_ratings.dart';
+import '../../widgets/title_picker.dart';
 import '../../widgets/note_multi_picker.dart';
 import '../../widgets/attachments_view.dart' show NotePickerDialog;
 import '../../widgets/lifestyle_view.dart';
@@ -289,7 +290,7 @@ class _TemplateBodyState extends State<TemplateBody> {
           ActionChip(
             key: Key('own_${f.key}'),
             avatar: const Icon(Icons.add, size: 16),
-            label: const Text('Своё'),
+            label: Text(f.key == 'franchise' ? 'Новая группа' : 'Своё'),
             onPressed: () async {
               final t = await promptText(context, f.label);
               if (t != null && t.trim().isNotEmpty) {
@@ -659,17 +660,19 @@ class _TemplateBodyState extends State<TemplateBody> {
             onPressed: () async {
               final picked = await showDialog<Node>(
                 context: context,
-                builder: (_) => NotePickerDialog(
-                  vault: vault,
-                  exclude: node.id,
-                  hint: f.linkTemplate == 'title'
-                      ? 'Новелла, аниме, игра…'
-                      : 'Начните вводить название',
-                  filter: (n) => n.data['template'] == f.linkTemplate,
-                  allowCreate: f.linkTemplate != 'title',
-                  createTemplate: f.linkTemplate,
-                  createIn: node.parentId,
-                ),
+                builder: (_) => f.linkTemplate == 'title'
+                    ? TitlePickerDialog(vault: vault, near: node)
+                    : NotePickerDialog(
+                        vault: vault,
+                        exclude: node.id,
+                        hint: f.linkTemplate == 'title'
+                            ? 'Новелла, аниме, игра…'
+                            : 'Начните вводить название',
+                        filter: (n) => n.data['template'] == f.linkTemplate,
+                        allowCreate: f.linkTemplate != 'title',
+                        createTemplate: f.linkTemplate,
+                        createIn: node.parentId,
+                      ),
               );
               if (picked != null) {
                 _set(f.key, picked.id);

@@ -409,6 +409,48 @@ void main() {
     await shot(tester, '12_itachi_info');
     await tester.tap(find.text('ЗАКРЫТЬ'));
     await tester.pumpAndSettle();
+    await io(tester, () async {
+      final naruto = v.all.firstWhere(
+        (n) => n.title == 'Наруто' && n.template?.id == 'title',
+      );
+      naruto.data['franchise'] = 'Наруто';
+      await v.save(naruto);
+      for (final (t, g, k) in [
+        ('Боруто', 'Наруто', 'Аниме'),
+        ('Наруто: Ураганные хроники', 'Наруто', 'Аниме'),
+        ('Реинкарнация безработного', 'Mushoku Tensei', 'Аниме'),
+        ('Mushoku Tensei (ранобэ)', 'Mushoku Tensei', 'Книга'),
+        ('Ведьмак 3', 'Ведьмак', 'Игра'),
+        ('Ведьмак (сериал)', 'Ведьмак', 'Сериал'),
+        ('Hollow Knight', '', 'Игра'),
+      ]) {
+        final n = await v.createNode(
+          NodeType.note,
+          null,
+          title: t,
+          template: 'title',
+        );
+        n.data['kind'] = k;
+        if (g.isNotEmpty) n.data['franchise'] = g;
+        await v.save(n);
+      }
+    });
+    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('pick_sourceId')));
+    await tester.tap(find.byKey(const Key('pick_sourceId')));
+    await tester.pumpAndSettle();
+    await shot(tester, '12_itachi_titles');
+    await tester.drag(
+      find.byKey(const Key('titleGroup_all')),
+      const Offset(-400, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('titleGroup_Наруто')));
+    await tester.pumpAndSettle();
+    await shot(tester, '12_itachi_titles_group');
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, 500));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, -900));

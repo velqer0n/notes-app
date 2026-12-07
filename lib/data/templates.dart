@@ -174,6 +174,8 @@ const templates = <NoteTemplate>[
     contentHint: 'Впечатления, отзыв, любимые моменты…',
     fields: [
       TemplateField('kind', 'Тип', FieldKind.choice, options: titleKinds),
+      // Own values (Наруто, Mushoku Tensei…) are remembered like own roles.
+      TemplateField('franchise', 'Группа / франшиза', FieldKind.choice),
       TemplateField(
         'status',
         'Статус',
@@ -854,7 +856,11 @@ const tierColors = [
   0xFFBF7FBF,
 ];
 
+/// Colour of the S+ tier (above the classic ones).
+const sPlusColor = 0xFFFF5C8A;
+
 List<TierRow> defaultTiers() => [
+  TierRow(name: 'S+', color: sPlusColor),
   for (final (i, n) in const ['S', 'A', 'B', 'C', 'D'].indexed)
     TierRow(name: n, color: tierColors[i]),
 ];
