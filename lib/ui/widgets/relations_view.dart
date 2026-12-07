@@ -244,13 +244,21 @@ class _RelChip extends StatelessWidget {
 }
 
 /// Asks what kind of relation, with whom, and an optional note.
+/// Adds a relation on [node]. With [other] given (a note dropped onto
+/// another), only the kind is asked.
 Future<void> addRelationFlow(
   BuildContext context,
   Node node, {
   String? type,
+  Node? other,
 }) async {
   final vault = context.vault;
-  type ??= await _pickType(context);
+  type ??= await _pickType(
+    context,
+    other == null
+        ? 'Кто это для этой заметки?'
+        : 'Кем «${other.displayTitle}» приходится «${node.displayTitle}»?',
+  );
   if (type == null || !context.mounted) return;
   var label = '', inverse = '';
   if (type == 'custom') {
@@ -271,7 +279,7 @@ Future<void> addRelationFlow(
     if (!context.mounted) return;
   }
   final (createType, createTemplate) = _createKind(node, type);
-  final other = await showDialog<Node>(
+  other ??= await showDialog<Node>(
     context: context,
     builder: (_) => NotePickerDialog(
       vault: vault,
@@ -308,7 +316,7 @@ Future<void> addRelationFlow(
   }
 }
 
-Future<String?> _pickType(BuildContext context) {
+Future<String?> _pickType(BuildContext context, String question) {
   Widget group(BuildContext c, String title, List<String> ids) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -340,10 +348,7 @@ Future<String?> _pickType(BuildContext context) {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Кто это для этой заметки?',
-              style: TextStyle(fontSize: 16),
-            ),
+            Text(question, style: const TextStyle(fontSize: 16)),
             group(c, 'Семья', [
               'parent',
               'child',

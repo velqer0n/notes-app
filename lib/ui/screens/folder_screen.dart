@@ -7,6 +7,7 @@ import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/item_tile.dart';
+import '../widgets/drag_drop.dart';
 import '../widgets/node_grid.dart';
 import 'app_drawer.dart';
 import 'search_screen.dart';
@@ -24,6 +25,11 @@ class _FolderScreenState extends State<FolderScreen> {
   final Set<String> _selected = {};
   FieldFilter? _filter;
   bool get _selecting => _selected.isNotEmpty;
+
+  Future<void> _drop(List<String> ids, String? folderId) async {
+    await dropInto(context, ids, folderId);
+    if (mounted) setState(_selected.clear);
+  }
 
   void _toggle(String id) => setState(() {
     if (!_selected.remove(id)) _selected.add(id);
@@ -79,6 +85,12 @@ class _FolderScreenState extends State<FolderScreen> {
               body: Column(
                 children: [
                   if (isRoot) const _BirthdayBanner(),
+                  if (!isRoot)
+                    FolderPathBar(
+                      folderId: widget.folderId!,
+                      onOpen: (id) => goToFolder(context, id),
+                      onDrop: _drop,
+                    ),
                   if (_filter != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -101,17 +113,32 @@ class _FolderScreenState extends State<FolderScreen> {
                       asList: asList,
                       leading: isRoot
                           ? null
-                          : asList
-                          ? ListTile(
-                              key: const Key('backTile'),
-                              leading: Icon(
-                                Icons.reply,
-                                color: NColors.textDim,
-                              ),
-                              title: const Text('назад'),
-                              onTap: () => Navigator.maybePop(context),
-                            )
-                          : BackTile(onTap: () => Navigator.maybePop(context)),
+                          : FolderDropTarget(
+                              folderId: folder?.parentId,
+                              onDrop: _drop,
+                              radius: asList ? 0 : 6,
+                              child: asList
+                                  ? ListTile(
+                                      key: const Key('backTile'),
+                                      leading: Icon(
+                                        Icons.reply,
+                                        color: NColors.textDim,
+                                      ),
+                                      title: const Text('назад'),
+                                      onTap: () => Navigator.maybePop(context),
+                                    )
+                                  : BackTile(
+                                      onTap: () => Navigator.maybePop(context),
+                                    ),
+                            ),
+                      onDropInto: _drop,
+                      onDropOnNote: (ids, note) async {
+                        await dropOnNote(context, ids, note);
+                        if (mounted) setState(_selected.clear);
+                      },
+                      dragIds: (n) => _selected.contains(n.id)
+                          ? _selected.toList()
+                          : [n.id],
                       selected: _selected,
                       onTap: (n) =>
                           _selecting ? _toggle(n.id) : openNode(context, n),

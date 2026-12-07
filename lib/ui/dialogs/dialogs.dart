@@ -401,6 +401,64 @@ class _FolderPicker extends StatefulWidget {
 
 class _FolderPickerState extends State<_FolderPicker> {
   String? _current;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Folders whose name contains the search text, anywhere in the vault,
+  /// except inside locked folders (their names stay private).
+  List<Node> _found(String q) {
+    final v = widget.vault;
+    final needle = q.toLowerCase();
+    final out = v.all.where((f) {
+      if (!f.isFolder || v.isHidden(f)) return false;
+      if (!f.displayTitle.toLowerCase().contains(needle)) return false;
+      return !v.path(f.parentId).any(v.needsUnlock);
+    }).toList();
+    out.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+    return out;
+  }
+
+  Future<void> _newFolder() async {
+    final r = await showFolderDialog(context);
+    if (r == null || !mounted) return;
+    final f = await widget.vault.createFolder(
+      _current,
+      r.name,
+      color: r.color,
+      emblem: r.emblem,
+      password: (r.password?.isEmpty ?? true) ? null : r.password,
+    );
+    if (!mounted) return;
+    _search.clear();
+    setState(() => _current = f.id);
+  }
+
+  Widget _folderTile(Node f, {bool withPath = false}) {
+    final v = widget.vault;
+    final where = v.path(f.parentId).map((n) => n.displayTitle).join(' › ');
+    return ListTile(
+      key: Key('pick_${f.id}'),
+      enabled: !widget.moving.contains(f.id),
+      leading: FolderGlyph(
+        size: 28,
+        color: Color(f.color ?? NColors.yellow.toARGB32()),
+      ),
+      title: Text(f.displayTitle),
+      subtitle: withPath ? Text(where.isEmpty ? 'Главная' : where) : null,
+      trailing: v.needsUnlock(f) ? const Icon(Icons.lock, size: 18) : null,
+      onTap: () async {
+        if (await ensureFolderOpen(context, v, f)) {
+          _search.clear();
+          setState(() => _current = f.id);
+        }
+      },
+    );
+  }
 
   @override
   void initState() {
@@ -516,33 +574,59 @@ class _FolderPickerState extends State<_FolderPicker> {
                 ),
               ],
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 4, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('folderSearch'),
+                      controller: _search,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: 'Найти папку',
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () =>
+                                    setState(() => _search.clear()),
+                              ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('newFolderHere'),
+                    tooltip: 'Новая папка здесь',
+                    icon: const Icon(Icons.create_new_folder),
+                    onPressed: _newFolder,
+                  ),
+                ],
+              ),
+            ),
             const Divider(height: 1),
             Expanded(
-              child: folders.isEmpty
-                  ? const Center(child: Text('Нет вложенных папок'))
-                  : ListView(
-                      children: [
-                        for (final f in folders)
-                          ListTile(
-                            enabled: !widget.moving.contains(f.id),
-                            leading: FolderGlyph(
-                              size: 28,
-                              color: Color(
-                                f.color ?? NColors.yellow.toARGB32(),
-                              ),
-                            ),
-                            title: Text(f.displayTitle),
-                            trailing: v.needsUnlock(f)
-                                ? const Icon(Icons.lock, size: 18)
-                                : null,
-                            onTap: () async {
-                              if (await ensureFolderOpen(context, v, f)) {
-                                setState(() => _current = f.id);
-                              }
-                            },
-                          ),
-                      ],
-                    ),
+              child: Builder(
+                builder: (context) {
+                  final q = _search.text.trim();
+                  final list = q.isEmpty ? folders : _found(q);
+                  if (list.isEmpty) {
+                    return Center(
+                      child: Text(
+                        q.isEmpty ? 'Нет вложенных папок' : 'Не найдено',
+                      ),
+                    );
+                  }
+                  return ListView(
+                    children: [
+                      for (final f in list)
+                        _folderTile(f, withPath: q.isNotEmpty),
+                    ],
+                  );
+                },
+              ),
             ),
           ],
         ),

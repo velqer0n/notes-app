@@ -9,6 +9,7 @@ import 'screens/editor_screen.dart';
 import 'screens/folder_screen.dart';
 import 'theme.dart';
 import 'widgets/icon_picker.dart';
+import 'widgets/relations_view.dart' show addRelationFlow;
 
 Future<void> openNode(BuildContext context, Node node) async {
   final vault = context.vault;
@@ -16,15 +17,120 @@ Future<void> openNode(BuildContext context, Node node) async {
   if (target != null && !await ensureFolderOpen(context, vault, target)) return;
   if (!context.mounted) return;
   if (node.isFolder) {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => FolderScreen(folderId: node.id)),
-    );
+    await Navigator.push(context, folderRoute(node.id));
   } else {
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
     );
+  }
+}
+
+MaterialPageRoute<void> folderRoute(String id) => MaterialPageRoute(
+  settings: RouteSettings(name: 'folder:$id'),
+  builder: (_) => FolderScreen(folderId: id),
+);
+
+/// Goes to folder [id] (null = home): back to it if it is open below,
+/// otherwise via home.
+void goToFolder(BuildContext context, String? id) {
+  final nav = Navigator.of(context);
+  var found = false;
+  nav.popUntil((r) {
+    if (id != null && r.settings.name == 'folder:$id') return found = true;
+    return r.isFirst;
+  });
+  if (id != null && !found) nav.push(folderRoute(id));
+}
+
+/// Items dropped on a folder (or on "назад", or the path above).
+Future<void> dropInto(
+  BuildContext context,
+  List<String> ids,
+  String? folderId,
+) async {
+  final vault = context.vault;
+  final target = vault.get(folderId);
+  if (target != null && !await ensureFolderOpen(context, vault, target)) {
+    return;
+  }
+  try {
+    await vault.move(ids, folderId);
+    if (context.mounted) {
+      showSnack(
+        context,
+        ids.length == 1
+            ? 'Перемещено в «${target?.displayTitle ?? 'Главная'}»'
+            : 'Перемещено (${ids.length}) в «${target?.displayTitle ?? 'Главная'}»',
+      );
+    }
+  } on VaultException catch (e) {
+    if (context.mounted) showSnack(context, e.message);
+  }
+}
+
+/// A note (or several) dropped on another note: put them together into a
+/// new folder, or link them ("Рудеус — муж Сильфии").
+Future<void> dropOnNote(
+  BuildContext context,
+  List<String> ids,
+  Node target,
+) async {
+  final vault = context.vault;
+  final dragged = ids.map(vault.get).whereType<Node>().toList();
+  if (dragged.isEmpty) return;
+  final first = dragged.first;
+  final names = dragged.length == 1
+      ? '«${first.displayTitle}»'
+      : '${dragged.length} заметки';
+  final r = await showModalBottomSheet<String>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Text(
+              '$names и «${target.displayTitle}»',
+              style: const TextStyle(fontSize: 16),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          _action(
+            c,
+            'folder',
+            Icons.create_new_folder,
+            'Сложить вместе в новую папку',
+          ),
+          if (dragged.length == 1)
+            _action(
+              c,
+              'link',
+              Icons.hub,
+              'Связать: кем «${first.displayTitle}» приходится '
+                  '«${target.displayTitle}»…',
+            ),
+          _action(c, 'cancel', Icons.close, 'Отмена'),
+        ],
+      ),
+    ),
+  );
+  if (!context.mounted) return;
+  if (r == 'link') {
+    await addRelationFlow(context, target, other: first);
+  } else if (r == 'folder') {
+    final f = await showFolderDialog(context);
+    if (f == null || !context.mounted) return;
+    final folder = await vault.createFolder(
+      target.parentId,
+      f.name,
+      color: f.color,
+      emblem: f.emblem,
+      password: (f.password?.isEmpty ?? true) ? null : f.password,
+    );
+    await vault.move([target.id, ...ids], folder.id);
+    if (context.mounted) showSnack(context, 'Папка «${folder.displayTitle}»');
   }
 }
 
