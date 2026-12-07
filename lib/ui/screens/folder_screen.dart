@@ -398,7 +398,9 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
                 ),
                 const ListTile(
                   title: Text('Сортировка в этой папке'),
-                  subtitle: Text('Папки всегда сверху, закреплённые — первыми'),
+                  subtitle: Text(
+                    'Сверху закреплённые, затем избранное, затем папки',
+                  ),
                 ),
                 RadioGroup<SortMode>(
                   groupValue: spec.mode,

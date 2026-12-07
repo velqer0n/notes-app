@@ -210,16 +210,19 @@ class Vault extends ChangeNotifier {
     NodeType.note: 4,
   };
 
-  /// Folders always come first, then pinned items, then the chosen order.
+  /// Pinned items first, then favourites, then everything else; inside
+  /// each group folders come before notes, then the chosen order.
   /// "Descending" only flips the chosen order, never these groups.
   static void sortNodes(List<Node> list, SortSpec spec) {
     int byName(Node a, Node b) =>
         naturalCompare(a.displayTitle, b.displayTitle);
     list.sort((a, b) {
-      final f = (a.isFolder ? 0 : 1).compareTo(b.isFolder ? 0 : 1);
-      if (f != 0) return f;
       final p = (a.pinned ? 0 : 1).compareTo(b.pinned ? 0 : 1);
       if (p != 0) return p;
+      final s = (a.starred ? 0 : 1).compareTo(b.starred ? 0 : 1);
+      if (s != 0) return s;
+      final f = (a.isFolder ? 0 : 1).compareTo(b.isFolder ? 0 : 1);
+      if (f != 0) return f;
       int c;
       switch (spec.mode) {
         case SortMode.name:

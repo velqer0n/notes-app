@@ -152,7 +152,7 @@ void main() {
   });
 
   group('sorting', () {
-    test('folders first, pinned first, natural names', () async {
+    test('pinned, then favourites, then folders, natural names', () async {
       final (_, v) = await newVault();
       await v.createNode(NodeType.note, null, title: 'a note');
       await v.createFolder(null, 'Hobby');
@@ -161,12 +161,18 @@ void main() {
       await v.createFolder(null, '2 Self');
       final z = await v.createNode(NodeType.note, null, title: 'z pinned');
       await v.togglePin(z.id);
+      final y = await v.createNode(NodeType.note, null, title: 'y starred');
+      await v.toggleStar(y.id);
+      final x = await v.createNode(NodeType.note, null, title: 'x starred');
+      await v.toggleStar(x.id);
       expect(v.children(null).map((n) => n.title), [
+        'z pinned',
+        'x starred',
+        'y starred',
         '1 Games',
         '2 Self',
         '10 Later',
         'Hobby',
-        'z pinned',
         'a note',
       ]);
     });

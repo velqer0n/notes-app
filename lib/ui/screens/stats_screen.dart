@@ -11,95 +11,97 @@ class StatsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = computeStats(context.vault);
+    final vault = context.vault;
     return Scaffold(
       appBar: AppBar(title: const Text('Статистика')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 32),
-        children: [
-          // Headline numbers are tiles, not charts.
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _Tile('Тайтлов', s.titles),
-              _Tile('Персонажей', s.characters),
-              _Tile('Организаций', s.groups),
-              _Tile('Связей', s.relations),
-              _Tile('Серий / глав', s.episodes),
-              _Tile('Часов в играх', s.gameHours),
-              _Tile('Рецептов', s.recipes),
-              _Tile('Топов', s.tops),
-              _Tile('Учёток', s.accounts),
-              _Tile('Людей', s.people),
-              _Tile('Всего записей', s.notes),
-            ],
-          ),
-          if (s.byKind.isNotEmpty)
-            _Bars(title: 'Тайтлы по типам', rows: _sorted(s.byKind)),
-          if (s.byStatus.isNotEmpty)
-            _Bars(title: 'По статусу', rows: _sorted(s.byStatus)),
-          if (s.genres.isNotEmpty)
-            _Bars(
-              title: 'Любимые жанры',
-              rows: [
-                for (final e in s.genres.take(10))
-                  (e.key, e.value.toDouble(), '${e.value}'),
-              ],
-            ),
-          if (s.avgRating.isNotEmpty)
-            _Bars(
-              title: 'Средняя оценка по типам',
-              max: 10,
-              rows: [
-                for (final e
-                    in (s.avgRating.entries.toList()
-                      ..sort((a, b) => b.value.compareTo(a.value))))
-                  (e.key, e.value, e.value.toStringAsFixed(1)),
-              ],
-            ),
-          if (s.ratingSpread.isNotEmpty)
-            _Bars(
-              title: 'Сколько каких оценок',
-              rows: [
-                for (var r = 10; r >= 1; r--)
-                  if (s.ratingSpread[r] != null)
-                    (
-                      '★ $r',
-                      s.ratingSpread[r]!.toDouble(),
-                      '${s.ratingSpread[r]}',
-                    ),
-              ],
-            ),
-          if (s.best.isNotEmpty) ...[
-            const _Header('Лучшее по оценке'),
-            for (final n in s.best)
-              ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                title: Text(n.displayTitle),
-                subtitle: Text(n.str('kind')),
-                trailing: Text(
-                  '★ ${n.rating}',
-                  style: const TextStyle(color: NColors.yellow, fontSize: 16),
-                ),
-                onTap: () => openNode(context, n),
-              ),
-          ],
-          if (s.titles == 0)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Добавьте аниме, фильмы, книги или игры через ＋ — '
-                'здесь появятся жанры, оценки и прогресс.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: NColors.textDim),
-              ),
-            ),
-        ],
+      // Rebuilt when a note opened from here is edited.
+      body: ListenableBuilder(
+        listenable: vault,
+        builder: (context, _) => _body(context, computeStats(vault)),
       ),
     );
   }
+
+  Widget _body(BuildContext context, Stats s) => ListView(
+    padding: const EdgeInsets.fromLTRB(10, 10, 10, 32),
+    children: [
+      // Headline numbers are tiles, not charts.
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _Tile('Тайтлов', s.titles),
+          _Tile('Персонажей', s.characters),
+          _Tile('Организаций', s.groups),
+          _Tile('Связей', s.relations),
+          _Tile('Серий / глав', s.episodes),
+          _Tile('Часов в играх', s.gameHours),
+          _Tile('Рецептов', s.recipes),
+          _Tile('Топов', s.tops),
+          _Tile('Учёток', s.accounts),
+          _Tile('Людей', s.people),
+          _Tile('Всего записей', s.notes),
+        ],
+      ),
+      if (s.byKind.isNotEmpty)
+        _Bars(title: 'Тайтлы по типам', rows: _sorted(s.byKind)),
+      if (s.byStatus.isNotEmpty)
+        _Bars(title: 'По статусу', rows: _sorted(s.byStatus)),
+      if (s.genres.isNotEmpty)
+        _Bars(
+          title: 'Любимые жанры',
+          rows: [
+            for (final e in s.genres.take(10))
+              (e.key, e.value.toDouble(), '${e.value}'),
+          ],
+        ),
+      if (s.avgRating.isNotEmpty)
+        _Bars(
+          title: 'Средняя оценка',
+          max: 10,
+          rows: [
+            for (final e
+                in (s.avgRating.entries.toList()
+                  ..sort((a, b) => b.value.compareTo(a.value))))
+              (e.key, e.value, e.value.toStringAsFixed(1)),
+          ],
+        ),
+      if (s.ratingSpread.isNotEmpty)
+        _Bars(
+          title: 'Сколько каких оценок',
+          rows: [
+            for (var r = 10; r >= 1; r--)
+              if (s.ratingSpread[r] != null)
+                ('★ $r', s.ratingSpread[r]!.toDouble(), '${s.ratingSpread[r]}'),
+          ],
+        ),
+      if (s.best.isNotEmpty) ...[
+        const _Header('Лучшее по оценке'),
+        for (final n in s.best)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: Text(n.displayTitle),
+            subtitle: Text(ratingGroup(n)),
+            trailing: Text(
+              '★ ${n.rating}',
+              style: const TextStyle(color: NColors.yellow, fontSize: 16),
+            ),
+            onTap: () => openNode(context, n),
+          ),
+      ],
+      if (s.titles == 0)
+        const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Добавьте аниме, фильмы, книги или игры через ＋ — '
+            'здесь появятся жанры, оценки и прогресс.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: NColors.textDim),
+          ),
+        ),
+    ],
+  );
 
   static List<(String, double, String)> _sorted(Map<String, int> m) {
     final l = m.entries.toList()

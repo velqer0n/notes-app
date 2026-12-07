@@ -20,13 +20,13 @@ class Stats {
   /// Titles by status.
   final Map<String, int> byStatus = {};
 
-  /// Average rating by kind (only rated titles count).
+  /// Average rating by group ("Аниме", "Персонаж"…; only rated notes count).
   final Map<String, double> avgRating = {};
 
   /// Most frequent genres, most common first.
   List<MapEntry<String, int>> genres = [];
 
-  /// Rating 1..10 → how many titles have it.
+  /// Rating 1..10 → how many notes of any kind have it.
   final Map<int, int> ratingSpread = {};
   int episodes = 0;
   int gameHours = 0;
@@ -40,7 +40,7 @@ Stats computeStats(Vault v) {
   final ratingSum = <String, int>{};
   final ratingCount = <String, int>{};
   final genres = <String, int>{};
-  final titles = <Node>[];
+  final rated = <Node>[];
   for (final n in v.all) {
     if (v.isHidden(n) || v.isBehindLock(n)) continue;
     s.relations += n.relationTargetIds.length;
@@ -56,6 +56,14 @@ Stats computeStats(Vault v) {
         break;
     }
     s.notes++;
+    // Every rated note counts: titles, characters, recipes, places…
+    if (n.rating > 0) {
+      rated.add(n);
+      final g = ratingGroup(n);
+      ratingSum[g] = (ratingSum[g] ?? 0) + n.rating;
+      ratingCount[g] = (ratingCount[g] ?? 0) + 1;
+      s.ratingSpread[n.rating] = (s.ratingSpread[n.rating] ?? 0) + 1;
+    }
     switch (n.template?.id) {
       case 'character':
         s.characters++;
@@ -66,17 +74,11 @@ Stats computeStats(Vault v) {
       case 'top' || 'tier':
         s.tops++;
       case 'title':
-        titles.add(n);
         final kind = n.str('kind').isEmpty ? 'Без типа' : n.str('kind');
         s.byKind[kind] = (s.byKind[kind] ?? 0) + 1;
         final status = n.str('status');
         if (status.isNotEmpty) {
           s.byStatus[status] = (s.byStatus[status] ?? 0) + 1;
-        }
-        if (n.rating > 0) {
-          ratingSum[kind] = (ratingSum[kind] ?? 0) + n.rating;
-          ratingCount[kind] = (ratingCount[kind] ?? 0) + 1;
-          s.ratingSpread[n.rating] = (s.ratingSpread[n.rating] ?? 0) + 1;
         }
         for (final g in n.fieldValues(
           const TemplateField('genres', '', FieldKind.tags),
@@ -101,10 +103,19 @@ Stats computeStats(Vault v) {
       final c = b.value.compareTo(a.value);
       return c != 0 ? c : a.key.compareTo(b.key);
     });
-  titles.sort((a, b) {
+  rated.sort((a, b) {
     final c = b.rating.compareTo(a.rating);
     return c != 0 ? c : b.updatedAt.compareTo(a.updatedAt);
   });
-  s.best = titles.where((t) => t.rating > 0).take(5).toList();
+  s.best = rated.take(10).toList();
   return s;
+}
+
+/// What a rated note is grouped under: a title's type ("Аниме"), otherwise
+/// its template ("Персонаж", "Рецепт"…).
+String ratingGroup(Node n) {
+  final t = n.template;
+  if (t == null) return 'Заметки';
+  if (t.id == 'title') return n.str('kind').isEmpty ? 'Тайтл' : n.str('kind');
+  return t.name;
 }

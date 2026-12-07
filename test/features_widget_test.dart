@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/relations.dart';
+import 'package:notty/data/stats.dart';
 import 'package:notty/data/templates.dart';
-import 'package:notty/ui/screens/settings_screen.dart' show createLinkedSample;
+import 'package:notty/ui/navigation.dart' show deleteItems, openNode;
+import 'package:notty/ui/screens/settings_screen.dart'
+    show SettingsScreen, createLinkedSample;
 import 'package:notty/ui/widgets/item_tile.dart' show ItemRow;
 
 import 'fakes.dart';
@@ -377,4 +382,115 @@ void main() {
     expect(find.byType(ItemRow), findsWidgets);
     expect(find.textContaining('Аниме · В процессе · 135/220'), findsOneWidget);
   });
+
+  testWidgets('favourites first; "Удалено" goes away by itself', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () async {
+      await v.createFolder(null, 'Папка');
+      await v.createNode(NodeType.note, null, title: 'Арбуз');
+      final z = await v.createNode(NodeType.note, null, title: 'Яблоко');
+      await v.toggleStar(z.id);
+    });
+    await tester.pumpAndSettle();
+    final ya = tester.getTopLeft(find.text('Яблоко'));
+    final folder = tester.getTopLeft(find.text('Папка'));
+    final ar = tester.getTopLeft(find.text('Арбуз'));
+    // The grid fills rows left to right: favourite first, then the folder.
+    expect(ya.dx < folder.dx && folder.dx < ar.dx, isTrue);
+
+    final arbuz = v.all.firstWhere((n) => n.title == 'Арбуз');
+    final ctx = tester.element(find.byType(Scaffold).first);
+    await io(tester, () => deleteItems(ctx, [arbuz.id]));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Удалено'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Удалено'), findsNothing);
+  });
+
+  testWidgets('template fields and ratings survive lock/unlock', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final ids = <String>[];
+    await io(tester, () async {
+      for (final t in ['title', 'character', 'recipe', 'place']) {
+        ids.add(
+          (await app.vault.createNode(NodeType.note, null, template: t)).id,
+        );
+      }
+    });
+    await tester.pumpAndSettle();
+    for (final (i, id) in ids.indexed) {
+      final ctx = tester.element(find.byType(Scaffold).first);
+      unawaited(openNode(ctx, app.vault.get(id)!));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('titleField')), 'Note $i');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final stars = find.byKey(const Key('rate_10'));
+      await tester.ensureVisible(stars);
+      await tester.pumpAndSettle();
+      await tester.tap(stars);
+      await tester.pump();
+      await goBackFrom(tester);
+    }
+    unawaited(app.lock());
+    await pumpIo(tester);
+    await tester.enterText(find.byKey(const Key('masterPw')), 'master');
+    await tester.tap(find.byKey(const Key('unlockBtn')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    for (final (i, id) in ids.indexed) {
+      final n = app.vault.get(id)!;
+      expect(n.title, 'Note $i');
+      expect(n.rating, 10, reason: n.template?.id);
+    }
+    final st = computeStats(app.vault);
+    expect(st.ratingSpread[10], 4);
+    expect(st.best.length, 4);
+  });
+
+  testWidgets('settings: auto-lock shows the new value and is not reverted', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('autoLock')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lock_300')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Через 5 мин'), findsOneWidget);
+    // Another switch on the same screen must not bring 1 minute back.
+    final sw = find.text('Открывать заметки в режиме просмотра');
+    await tester.scrollUntilVisible(
+      sw,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(sw);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(app.vault.settings.openInViewMode, isTrue);
+    expect(app.vault.settings.autoLockSeconds, 300);
+  });
+}
+
+Future<void> goBackFrom(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await pumpIo(tester);
+  await tester.pumpAndSettle();
 }
