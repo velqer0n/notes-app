@@ -5,6 +5,7 @@ import 'app_state.dart';
 import 'data/settings.dart';
 import 'services/platform_services.dart';
 import 'ui/app_scope.dart';
+import 'ui/share_in.dart';
 import 'ui/navigation.dart';
 import 'ui/screens/folder_screen.dart';
 import 'ui/screens/lock_screen.dart';
@@ -98,6 +99,22 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _openById(id));
   }
 
+  /// Shows "Сохранить в Notty" for something shared from another app.
+  void _sharePending() {
+    final app = widget.app;
+    final d = app.pendingShare;
+    if (d == null || !app.isUnlocked) return;
+    app.pendingShare = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _navigator.currentContext;
+      if (ctx == null) {
+        app.pendingShare = d;
+        return;
+      }
+      receiveShared(ctx, d);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppScope(
@@ -112,6 +129,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             _messenger = GlobalKey<ScaffoldMessengerState>();
           }
           _openPending();
+          _sharePending();
           final s = app.settings;
           _applyPalette(s);
           return MaterialApp(

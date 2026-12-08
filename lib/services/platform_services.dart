@@ -40,6 +40,35 @@ class ScheduledNote {
 
 /// Everything that talks to the phone. Kept behind an interface so the UI
 /// can be tested without a device.
+/// What another app shared into Notty ("Поделиться → Notty").
+class SharedData {
+  final String text;
+  final String subject;
+  final List<SharedFile> files;
+  const SharedData({this.text = '', this.subject = '', this.files = const []});
+
+  bool get isEmpty => text.trim().isEmpty && files.isEmpty;
+
+  /// Removes the unencrypted copies made for the import.
+  Future<void> discard() async {
+    for (final f in files) {
+      try {
+        final file = File(f.path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
+  }
+}
+
+class SharedFile {
+  final String path;
+  final String name;
+  final String mime;
+  const SharedFile(this.path, this.name, this.mime);
+  bool get isImage => mime.startsWith('image/');
+  bool get isAudio => mime.startsWith('audio/');
+}
+
 abstract class PlatformServices {
   /// Pickers and other apps put us into background; while this is > 0
   /// auto-lock is suspended.
@@ -86,6 +115,16 @@ abstract class PlatformServices {
 
   Future<void> setSecureScreen(bool on);
   Future<void> shareFile(File f, {String? text});
+
+  /// Called when something is shared while the app is running.
+  void Function()? onSharedArrived;
+
+  /// Takes what was shared into the app (once), null if nothing.
+  Future<SharedData?> takeShared() async => null;
+
+  /// Copies [f] into the phone's public Pictures/Notty ([image]) or
+  /// Download/Notty folder as [name]. Returns where it went, null on error.
+  Future<String?> saveToDevice(File f, String name, {required bool image});
   Future<void> shareText(String text);
   Future<bool> openUrl(String url);
   Future<String?> openFile(File f);
@@ -268,6 +307,52 @@ class RealPlatformServices extends PlatformServices {
       ShareParams(files: [XFile(f.path)], text: text),
     ),
   );
+
+  RealPlatformServices() {
+    _window.setMethodCallHandler((call) async {
+      if (call.method == 'sharedArrived') onSharedArrived?.call();
+      return null;
+    });
+  }
+
+  @override
+  Future<SharedData?> takeShared() async {
+    try {
+      final m = await _window.invokeMapMethod<String, Object?>('takeShared');
+      if (m == null) return null;
+      final d = SharedData(
+        text: (m['text'] as String?) ?? '',
+        subject: (m['subject'] as String?) ?? '',
+        files: [
+          for (final f in (m['files'] as List?) ?? const [])
+            if (f is Map)
+              SharedFile(
+                '${f['path']}',
+                '${f['name']}',
+                '${f['mime'] ?? 'application/octet-stream'}',
+              ),
+        ],
+      );
+      return d.isEmpty ? null : d;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> saveToDevice(File f, String name, {required bool image}) =>
+      whileBusy(() async {
+        try {
+          return await _window.invokeMethod<String>('saveToPublic', {
+            'path': f.path,
+            'name': name,
+            'mime': _mimeOf(name),
+            'image': image,
+          });
+        } catch (_) {
+          return null;
+        }
+      });
 
   @override
   Future<void> shareText(String text) =>
@@ -470,4 +555,28 @@ class RealPlatformServices extends PlatformServices {
       });
     }
   }
+}
+
+/// MIME type by file extension, for saving into public folders.
+String _mimeOf(String name) {
+  final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+  return switch (ext) {
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+    'webp' => 'image/webp',
+    'gif' => 'image/gif',
+    'bmp' => 'image/bmp',
+    'heic' => 'image/heic',
+    'mp4' => 'video/mp4',
+    'm4a' || 'aac' => 'audio/mp4',
+    'mp3' => 'audio/mpeg',
+    'ogg' => 'audio/ogg',
+    'pdf' => 'application/pdf',
+    'txt' => 'text/plain',
+    'zip' => 'application/zip',
+    'doc' => 'application/msword',
+    'docx' =>
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    _ => 'application/octet-stream',
+  };
 }

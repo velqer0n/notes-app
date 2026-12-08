@@ -115,6 +115,19 @@ class PhotoGallery extends StatelessWidget {
                 onTap: () => Navigator.pop(c, 'right'),
               ),
             ListTile(
+              key: const Key('photoDownload'),
+              leading: const Icon(Icons.download),
+              title: const Text('Скачать на телефон'),
+              onTap: () => Navigator.pop(c, 'download'),
+            ),
+            if (ids.length > 1)
+              ListTile(
+                key: const Key('photoDownloadAll'),
+                leading: const Icon(Icons.download_for_offline),
+                title: Text('Скачать все фото (${ids.length})'),
+                onTap: () => Navigator.pop(c, 'downloadAll'),
+              ),
+            ListTile(
               key: const Key('photoDelete'),
               leading: const Icon(Icons.delete, color: NColors.danger),
               title: const Text(
@@ -128,6 +141,14 @@ class PhotoGallery extends StatelessWidget {
       ),
     );
     if (r == null || !context.mounted) return;
+    if (r == 'download' || r == 'downloadAll') {
+      final want = r == 'download' ? [id] : ids;
+      await downloadAttachments(context, [
+        for (final x in want)
+          ?node.attachments.where((a) => a.id == x).firstOrNull,
+      ]);
+      return;
+    }
     final i = ids.indexOf(id);
     switch (r) {
       case 'main':

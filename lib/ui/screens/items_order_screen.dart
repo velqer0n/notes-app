@@ -61,6 +61,9 @@ class _ItemsOrderScreenState extends State<ItemsOrderScreen> {
   late Set<String> _on;
   bool _loaded = false;
 
+  /// Where the switched-off items started when the screen opened.
+  int _firstOff = -1;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -71,6 +74,7 @@ class _ItemsOrderScreenState extends State<ItemsOrderScreen> {
     final s = widget.load(context);
     _all = List.of(s.items);
     _on = Set.of(s.shown);
+    _firstOff = _all.indexWhere((i) => !_on.contains(i.id));
     _loaded = true;
   }
 
@@ -117,8 +121,7 @@ class _ItemsOrderScreenState extends State<ItemsOrderScreen> {
               itemBuilder: (context, i) {
                 final item = _all[i];
                 final on = _on.contains(item.id);
-                return ListTile(
-                  key: ValueKey(item.id),
+                final tile = ListTile(
                   leading: Icon(
                     item.icon,
                     color: on ? item.color : NColors.textDim,
@@ -157,6 +160,26 @@ class _ItemsOrderScreenState extends State<ItemsOrderScreen> {
                       ),
                     ],
                   ),
+                );
+                return Column(
+                  key: ValueKey(item.id),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (i == _firstOff)
+                      Padding(
+                        key: const Key('canAddHeader'),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                        child: Text(
+                          'МОЖНО ДОБАВИТЬ — включите переключателем',
+                          style: TextStyle(
+                            color: context.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    tile,
+                  ],
                 );
               },
             ),

@@ -1,0 +1,150 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../services/platform_services.dart';
+import 'app_scope.dart';
+import 'dialogs/dialogs.dart';
+import 'navigation.dart';
+import 'theme.dart';
+import 'widgets/note_multi_picker.dart';
+import 'widgets/photo_gallery.dart' show hasGallery;
+
+final _url = RegExp(r'^https?://\S+$');
+
+/// "Поделиться → Notty": asks where to put what another app shared, then
+/// imports it (encrypted) and removes the temporary copies.
+Future<void> receiveShared(BuildContext context, SharedData d) async {
+  final vault = context.vault;
+  final text = d.text.trim();
+  final images = d.files.where((f) => f.isImage).length;
+  final others = d.files.length - images;
+  final what = [
+    if (text.isNotEmpty) _url.hasMatch(text) ? 'ссылка' : 'текст',
+    if (images > 0) '$images фото',
+    if (others > 0) '$others ${others == 1 ? 'файл' : 'файла(ов)'}',
+  ].join(', ');
+  final r = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              title: const Text('Сохранить в Notty'),
+              subtitle: Text(what),
+            ),
+            if (text.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  text,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: NColors.textDim),
+                ),
+              ),
+            ListTile(
+              key: const Key('shareNew'),
+              leading: const Icon(Icons.note_add),
+              title: const Text('Новая заметка на Главной'),
+              onTap: () => Navigator.pop(c, 'new'),
+            ),
+            ListTile(
+              key: const Key('shareFolder'),
+              leading: const Icon(Icons.create_new_folder),
+              title: const Text('Новая заметка в папке…'),
+              onTap: () => Navigator.pop(c, 'folder'),
+            ),
+            ListTile(
+              key: const Key('shareExisting'),
+              leading: const Icon(Icons.playlist_add),
+              title: Text(
+                images > 0
+                    ? 'Добавить в заметку… (фото — в галерею персонажа)'
+                    : 'Добавить в заметку…',
+              ),
+              onTap: () => Navigator.pop(c, 'existing'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (!context.mounted || r == null) {
+    await d.discard();
+    return;
+  }
+  Node? target;
+  var isNew = false;
+  if (r == 'existing') {
+    final picked = await pickNotes(context, vault, exclude: '');
+    target = picked == null || picked.isEmpty ? null : picked.first;
+  } else {
+    String? parent;
+    if (r == 'folder') {
+      final p = await pickFolder(context, vault, title: 'В какую папку?');
+      if (p == null || !p.$1) {
+        await d.discard();
+        return;
+      }
+      parent = p.$2;
+    }
+    target = await vault.createNode(NodeType.note, parent, title: _titleFor(d));
+    isNew = true;
+  }
+  if (target == null || !context.mounted) {
+    await d.discard();
+    return;
+  }
+  final n = target;
+  await context.services.whileBusy(() async {
+    if (text.isNotEmpty) {
+      if (_url.hasMatch(text)) {
+        await vault.addLink(n, text);
+      } else if (!(isNew && text == n.title)) {
+        final old = n.text.trimRight();
+        n.data['text'] = old.isEmpty ? text : '$old\n\n$text';
+      }
+    }
+    final toGallery = hasGallery(n);
+    final gallery = n.gallery;
+    for (final f in d.files) {
+      final a = await vault.addFileAttachment(
+        n,
+        File(f.path),
+        kind: f.isImage
+            ? AttachmentKind.image
+            : f.isAudio
+            ? AttachmentKind.audio
+            : AttachmentKind.file,
+        name: f.name,
+      );
+      if (f.isImage && toGallery) gallery.add(a.id);
+    }
+    if (toGallery) n.gallery = gallery;
+    await vault.save(n);
+  });
+  await d.discard();
+  if (context.mounted) await openNode(context, n);
+}
+
+/// Subject, the first line of the text, a link's site or "Фото".
+String _titleFor(SharedData d) {
+  if (d.subject.trim().isNotEmpty) return _cut(d.subject.trim());
+  final text = d.text.trim();
+  if (_url.hasMatch(text)) {
+    final u = Uri.tryParse(text);
+    return u?.host.replaceFirst('www.', '') ?? 'Ссылка';
+  }
+  if (text.isNotEmpty) return _cut(text.split('\n').first.trim());
+  final images = d.files.where((f) => f.isImage).length;
+  if (images == d.files.length) return images == 1 ? 'Фото' : 'Фото ($images)';
+  return _cut(d.files.first.name);
+}
+
+String _cut(String s) => s.length <= 60 ? s : '${s.substring(0, 60)}…';

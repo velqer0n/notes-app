@@ -200,6 +200,17 @@ class Vault extends ChangeNotifier {
     return list;
   }
 
+  /// Notes (not folders) anywhere inside [folderId] (null = everywhere),
+  /// skipping locked folders that are not open; sorted like that folder.
+  List<Node> notesUnder(String? folderId) {
+    final list = _nodes.values.where((n) {
+      if (n.isFolder || isHidden(n) || isBehindLock(n)) return false;
+      return folderId == null || path(n.parentId).any((a) => a.id == folderId);
+    }).toList();
+    sortNodes(list, sortFor(folderId), settings);
+    return list;
+  }
+
   int childCount(String id) =>
       _nodes.values.where((n) => n.parentId == id && !n.isTrashed).length;
 
@@ -267,6 +278,18 @@ class Vault extends ChangeNotifier {
     final l = _reachable().where((n) => n.starred).toList();
     sortNodes(l, SortSpec.defaultSpec);
     return l;
+  }
+
+  /// Notes matching [test] that sit in locked folders not opened yet,
+  /// grouped by the outermost such folder.
+  Map<Node, List<Node>> lockedMatches(bool Function(Node) test) {
+    final out = <Node, List<Node>>{};
+    for (final n in _nodes.values) {
+      if (n.isFolder || isHidden(n) || !isBehindLock(n) || !test(n)) continue;
+      final outer = path(n.parentId).firstWhere(needsUnlock);
+      out.putIfAbsent(outer, () => []).add(n);
+    }
+    return out;
   }
 
   List<Node> byType(NodeType t) {

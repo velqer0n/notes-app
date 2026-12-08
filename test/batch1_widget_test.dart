@@ -1,0 +1,306 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/vault.dart';
+import 'package:notty/services/platform_services.dart';
+import 'package:notty/ui/screens/drawer_settings_screen.dart';
+import 'package:notty/ui/share_in.dart';
+
+import 'fakes.dart';
+
+Future<Node> _make(
+  WidgetTester tester,
+  Vault v,
+  String title, {
+  String? template,
+  String? parent,
+  NodeType type = NodeType.note,
+  Map<String, dynamic> data = const {},
+}) async {
+  final n = (await tester.runAsync(
+    () => v.createNode(type, parent, title: title, template: template),
+  ))!;
+  if (data.isNotEmpty) {
+    n.data.addAll(data);
+    await tester.runAsync(() => v.save(n));
+  }
+  return n;
+}
+
+Future<void> _back(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await pumpIo(tester);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('home filter finds marks in every subfolder; mass edit', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final anime = await _make(tester, v, 'Аниме', type: NodeType.folder);
+    final naruto = await _make(
+      tester,
+      v,
+      'Наруто',
+      type: NodeType.folder,
+      parent: anime.id,
+    );
+    final hinata = await _make(
+      tester,
+      v,
+      'Хината',
+      template: 'character',
+      parent: naruto.id,
+      data: {
+        'traits': ['Вайфу'],
+      },
+    );
+    final sakura = await _make(
+      tester,
+      v,
+      'Сакура',
+      template: 'character',
+      parent: naruto.id,
+    );
+    await _make(tester, v, 'Итачи', template: 'character', parent: anime.id);
+    await tester.pumpAndSettle();
+
+    // Home: the filter looks into subfolders by default.
+    await tester.tap(find.byKey(const Key('filter')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('facet_Вайфу')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('facet_Вайфу')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterDone')));
+    await tester.pumpAndSettle();
+    expect(find.text('Хината'), findsOneWidget);
+    expect(find.text('Аниме'), findsNothing);
+    expect(find.text('Итачи'), findsNothing);
+
+    // Reset, then mass edit: Сакура and Итачи become waifus too.
+    await tester.tap(find.byKey(const Key('filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('facet_Вайфу')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterDone')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter')));
+    await tester.pumpAndSettle();
+    // Two fields at once: role "Главный герой" isn't there, but marks are.
+    expect(find.byKey(const Key('facet_Вайфу')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filterDone')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Аниме'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Наруто'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Сакура'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('action_select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action_select')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 из 2'), findsOneWidget);
+    expect(find.text('ВЫБРАТЬ ВСЁ НА ЭКРАНЕ (2)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('selectAll')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 из 2'), findsOneWidget);
+    expect(find.text('СНЯТЬ ВСЁ'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('massEdit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mass_role')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('mass_traits')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('massValue_Любимый')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('massApply')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(sakura.id)!.data['traits'], ['Любимый']);
+    expect(v.get(hinata.id)!.data['traits'], ['Вайфу', 'Любимый']);
+    // Undo.
+    await tester.tap(find.text('ОТМЕНИТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(sakura.id)!.data['traits'], isNull);
+    expect(v.get(hinata.id)!.data['traits'], ['Вайфу']);
+
+    // A role for both.
+    await tester.tap(find.byKey(const Key('massEdit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mass_role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('massValue_Второстепенный')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(sakura.id)!.str('role'), 'Второстепенный');
+    expect(v.get(hinata.id)!.str('role'), 'Второстепенный');
+  });
+
+  testWidgets('drawer: waifu list, locked folders asked one by one', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await _make(
+      tester,
+      v,
+      'Хината',
+      template: 'character',
+      data: {
+        'traits': ['Вайфу'],
+      },
+    );
+    final secret = await _make(tester, v, 'Секреты', type: NodeType.folder);
+    final inner = await _make(
+      tester,
+      v,
+      'Личное',
+      type: NodeType.folder,
+      parent: secret.id,
+    );
+    await _make(
+      tester,
+      v,
+      'Тайная',
+      template: 'character',
+      parent: inner.id,
+      data: {
+        'traits': ['Вайфу'],
+      },
+    );
+    await tester.runAsync(() async {
+      await v.setFolderPassword(secret.id, 'one');
+      await v.setFolderPassword(inner.id, 'two');
+      v.relockFolders();
+    });
+    await tester.pumpAndSettle();
+
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const DrawerSettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('canAddHeader')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('drawerOn_waifu')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('drawerOn_waifu')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(app.vault.settings.drawerItems, contains('waifu'));
+    await _back(tester);
+
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('drawer_waifu')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.byKey(const Key('drawer_waifu')));
+    await tester.pumpAndSettle();
+    expect(find.text('Хината'), findsOneWidget);
+    // The name stays hidden: only the outer folder shows.
+    expect(find.text('Тайная'), findsNothing);
+    expect(find.text('Секреты (1)'), findsOneWidget);
+
+    await tester.tap(find.byKey(Key('lockedIn_${secret.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('Папка «Секреты» под паролем'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'one');
+    await tester.tap(find.text('ОТКРЫТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    // The inner one is asked right away.
+    expect(find.text('Папка «Личное» под паролем'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'two');
+    await tester.tap(find.text('ОТКРЫТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Тайная'), findsOneWidget);
+    expect(find.byKey(Key('lockedIn_${secret.id}')), findsNothing);
+  });
+
+  testWidgets('shared into Notty: new note with a link, photos to gallery', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final sylphie = await _make(tester, v, 'Сильфи', template: 'character');
+    await tester.pumpAndSettle();
+    Future<SharedFile> image(String name) async {
+      final f = File('${services.root.path}/shared_$name');
+      await tester.runAsync(() => writeImage(f.path, 0xFF3366));
+      return SharedFile(f.path, name, 'image/bmp');
+    }
+
+    // A link from the browser → a new note on the home screen.
+    final ctx = tester.element(find.byType(Scaffold).first);
+    unawaited(
+      receiveShared(
+        ctx,
+        const SharedData(text: 'https://ranobes.example/mushoku/12'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Сохранить в Notty'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('shareNew')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final note = v.all.firstWhere((n) => n.title == 'ranobes.example');
+    expect(note.attachments.single.url, 'https://ranobes.example/mushoku/12');
+    await _back(tester);
+
+    // Two photos from the gallery → into Сильфи's photo gallery.
+    final shot1 = await image('1.bmp');
+    final shot2 = await image('2.bmp');
+    unawaited(
+      receiveShared(
+        tester.element(find.byType(Scaffold).first),
+        SharedData(files: [shot1, shot2]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shareExisting')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('pickItem_${sylphie.id}')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('pickManyOk')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(sylphie.id)!.gallery, hasLength(2));
+    // The unencrypted copies are gone.
+    expect(File(shot1.path).existsSync(), isFalse);
+
+    // And back out: "Скачать на телефон" from the gallery.
+    await tester.longPress(find.byKey(const Key('galleryThumb_0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('photoDownloadAll')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(services.saved.keys, containsAll(['1.bmp', '2.bmp']));
+    expect(find.textContaining('Сохранено файлов: 2'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
+}
