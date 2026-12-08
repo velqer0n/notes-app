@@ -41,6 +41,27 @@ class ScheduledNote {
 /// Everything that talks to the phone. Kept behind an interface so the UI
 /// can be tested without a device.
 /// What another app shared into Notty ("Поделиться → Notty").
+/// Where [PlatformServices.saveToDevice] put a file.
+class SavedFile {
+  final String place;
+  final String uri;
+  final String mime;
+  final String name;
+  const SavedFile({
+    required this.place,
+    required this.uri,
+    required this.mime,
+    required this.name,
+  });
+}
+
+class SaveError implements Exception {
+  final String message;
+  const SaveError(this.message);
+  @override
+  String toString() => message;
+}
+
 class SharedData {
   final String text;
   final String subject;
@@ -124,7 +145,12 @@ abstract class PlatformServices {
 
   /// Copies [f] into the phone's public Pictures/Notty ([image]) or
   /// Download/Notty folder as [name]. Returns where it went, null on error.
-  Future<String?> saveToDevice(File f, String name, {required bool image});
+  /// Copies [f] into the phone's public Pictures/Notty or Download/Notty.
+  /// Throws [SaveError] with the reason when the phone refuses.
+  Future<SavedFile> saveToDevice(File f, String name, {required bool image});
+
+  /// Opens a file saved by [saveToDevice] in the phone's own viewer.
+  Future<bool> openSaved(SavedFile f) async => false;
   Future<void> shareText(String text);
   Future<bool> openUrl(String url);
   Future<String?> openFile(File f);
@@ -340,19 +366,41 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
-  Future<String?> saveToDevice(File f, String name, {required bool image}) =>
+  Future<SavedFile> saveToDevice(File f, String name, {required bool image}) =>
       whileBusy(() async {
         try {
-          return await _window.invokeMethod<String>('saveToPublic', {
+          final r = await _window.invokeMethod<String>('saveToPublic', {
             'path': f.path,
             'name': name,
             'mime': _mimeOf(name),
             'image': image,
           });
-        } catch (_) {
-          return null;
+          final parts = (r ?? '').split('\n');
+          return SavedFile(
+            place: parts[0],
+            uri: parts.length > 1 ? parts[1] : '',
+            mime: parts.length > 2 ? parts[2] : _mimeOf(name),
+            name: parts.length > 3 ? parts[3] : name,
+          );
+        } on PlatformException catch (e) {
+          throw SaveError(e.message ?? e.code);
+        } on MissingPluginException {
+          throw const SaveError('нужна новая версия приложения');
         }
       });
+
+  @override
+  Future<bool> openSaved(SavedFile f) async {
+    try {
+      return await _window.invokeMethod<bool>('openSaved', {
+            'uri': f.uri,
+            'mime': f.mime,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Future<void> shareText(String text) =>

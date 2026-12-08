@@ -235,6 +235,17 @@ extension NodeCriteria on Node {
     }
   }
 
+  /// Criteria the user added to this note by hand ("Свой критерий").
+  Set<String> get criteriaOwn =>
+      ((data['ratingsOwn'] as List?) ?? []).whereType<String>().toSet();
+  set criteriaOwn(Set<String> v) {
+    if (v.isEmpty) {
+      data.remove('ratingsOwn');
+    } else {
+      data['ratingsOwn'] = v.toList();
+    }
+  }
+
   /// Ready-made criteria the user removed from this note.
   Set<String> get criteriaOff =>
       ((data['ratingsOff'] as List?) ?? []).whereType<String>().toSet();
@@ -250,8 +261,29 @@ extension NodeCriteria on Node {
 /// Criteria shown on [n]: its set, its types' extras, those used in other
 /// notes with the same set (own criteria are remembered that way) and its
 /// own ones.
+/// Every criterion of every set (ready-made or edited in settings).
+Set<String> knownCriteria(AppSettings s) => {
+  for (final c in criteriaSets) ...[...setItems(c.id, s), ...c.optional],
+  for (final l in s.criteriaSets.values) ...l,
+};
+
+/// Whether a rating stored in [n] belongs to its current set. Ratings left
+/// from another set (the note was a plain character, now it's a waifu)
+/// stay stored — switching back brings them back — but are neither shown
+/// nor counted.
+bool criterionShown(Node n, String c, AppSettings s, [Set<String>? known]) {
+  final set = setIdOf(n);
+  if (setItems(set, s).contains(c) || archetypeItems(n, s).contains(c)) {
+    return true;
+  }
+  if (criteriaSet(set)?.optional.contains(c) ?? false) return true;
+  if (n.criteriaOwn.contains(c)) return true;
+  return !(known ?? knownCriteria(s)).contains(c);
+}
+
 List<String> criteriaFor(Node n, Iterable<Node> all, AppSettings s) {
-  final own = n.criteria.keys;
+  final known = knownCriteria(s);
+  final own = n.criteria.keys.where((c) => criterionShown(n, c, s, known));
   final set = setIdOf(n);
   final defaults = [...setItems(set, s), ...archetypeItems(n, s)];
   final used = <String>{};
@@ -260,23 +292,24 @@ List<String> criteriaFor(Node n, Iterable<Node> all, AppSettings s) {
       if (o.id == n.id || o.isTrashed || o.template?.id != n.template?.id) {
         continue;
       }
-      if (setIdOf(o) == set) used.addAll(o.criteria.keys);
+      if (setIdOf(o) == set) {
+        final theirs = o.criteriaOwn;
+        used.addAll(
+          o.criteria.keys.where(
+            (c) => !known.contains(c) || theirs.contains(c),
+          ),
+        );
+      }
     }
   }
-  // Extras of types the note doesn't have are not "remembered" here.
-  final typeExtras = {
-    for (final a in archetypes.keys) ...setItems('arch:$a', s),
-  }.difference(defaults.toSet());
   final off = n.criteriaOff;
-  final extra = {
-    ...used.difference(typeExtras),
-    ...own,
-  }.difference(defaults.toSet()).toList()..sort();
+  final extra = {...used, ...own}.difference(defaults.toSet()).toList()..sort();
+  final ownSet = own.toSet();
   return [
     for (final c in {...defaults})
-      if (!off.contains(c) || own.contains(c)) c,
+      if (!off.contains(c) || ownSet.contains(c)) c,
     for (final c in extra)
-      if (!off.contains(c) || own.contains(c)) c,
+      if (!off.contains(c) || ownSet.contains(c)) c,
   ];
 }
 
@@ -284,9 +317,13 @@ List<String> criteriaFor(Node n, Iterable<Node> all, AppSettings s) {
 /// extras, so waifus of different types compare fairly. 0 = none rated.
 double criteriaAvg(Node n, AppSettings s, {bool withTypes = false}) {
   final skip = withTypes ? const <String>{} : archetypeItems(n, s).toSet();
+  final known = knownCriteria(s);
   final r = [
     for (final e in n.criteria.entries)
-      if (e.value > 0 && !skip.contains(e.key)) e.value,
+      if (e.value > 0 &&
+          !skip.contains(e.key) &&
+          criterionShown(n, e.key, s, known))
+        e.value,
   ];
   return r.isEmpty ? 0 : r.reduce((a, b) => a + b) / r.length;
 }
