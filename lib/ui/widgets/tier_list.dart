@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/criteria.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
@@ -37,10 +38,33 @@ class _TierListViewState extends State<TierListView> {
   late List<RankEntry> _pool = tierPool(widget.node);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
   void didUpdateWidget(TierListView old) {
     super.didUpdateWidget(old);
     _rows = tierRows(widget.node);
     _pool = tierPool(widget.node);
+    _sync();
+  }
+
+  /// Automatic part: new notes with the mark, placement by score.
+  void _sync({bool relayout = false}) {
+    if (widget.forImage) return;
+    if (!syncTier(widget.node, context.vault, relayout: relayout)) return;
+    _rows = tierRows(widget.node);
+    _pool = tierPool(widget.node);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onChanged();
+    });
+  }
+
+  bool get _hasAuto {
+    final a = tierAuto(widget.node);
+    return a.mark.isNotEmpty || _rows.any((r) => r.min != null);
   }
 
   void _commit() {
@@ -57,6 +81,7 @@ class _TierListViewState extends State<TierListView> {
     final i = from.indexWhere((e) => e.id == d.itemId);
     if (i < 0) return;
     final e = from.removeAt(i);
+    if (d.fromRow != toRow) e.pinned = true;
     final to = _list(toRow);
     to.insert((index ?? to.length).clamp(0, to.length), e);
     _commit();
@@ -69,6 +94,7 @@ class _TierListViewState extends State<TierListView> {
     final i = from.indexWhere((e) => e.id == d.itemId);
     if (i < 0) return;
     final e = from.removeAt(i);
+    if (d.fromRow != toRow) e.pinned = true;
     final to = _list(toRow);
     final at = to.indexWhere((x) => x.id == beforeId);
     to.insert(at < 0 ? to.length : at, e);
@@ -220,6 +246,13 @@ class _TierListViewState extends State<TierListView> {
                       ),
                     ],
                   ),
+                if (e.pinned)
+                  ListTile(
+                    key: const Key('tierUnpin'),
+                    leading: const Icon(Icons.push_pin_outlined),
+                    title: const Text('Открепить (пусть встанет по оценке)'),
+                    onTap: () => Navigator.pop(c, 'unpin'),
+                  ),
                 ListTile(
                   leading: const Icon(Icons.comment),
                   title: const Text('Комментарий'),
@@ -247,6 +280,11 @@ class _TierListViewState extends State<TierListView> {
       _move((itemId: e.id, fromRow: rowId), to.isEmpty ? null : to);
     } else if (r == 'left' || r == 'right') {
       _shift(e, rowId, r == 'left' ? -1 : 1);
+    } else if (r == 'unpin') {
+      e.pinned = false;
+      setTiers(widget.node, _rows, _pool);
+      _sync();
+      _commit();
     } else if (r == 'comment') {
       final t = await promptText(context, 'Комментарий', initial: e.comment);
       if (t != null) {
@@ -391,6 +429,7 @@ class _TierListViewState extends State<TierListView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_editable || (_hasAuto && !widget.forImage)) _autoBar(),
         for (final row in _rows) _row(row),
         if (_pool.isNotEmpty || _editable) _poolArea(),
         if (_editable &&
@@ -428,14 +467,28 @@ class _TierListViewState extends State<TierListView> {
                   color: Color(row.color),
                   alignment: Alignment.center,
                   padding: const EdgeInsets.all(4),
-                  child: Text(
-                    row.name,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.black,
-                      fontWeight: FontWeight.bold,
-                      fontSize: row.name.length <= 2 ? 24 : 13,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        row.name,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                          fontSize: row.name.length <= 2 ? 24 : 13,
+                        ),
+                      ),
+                      if (row.min != null && !widget.forImage)
+                        Text(
+                          '≥ ${scoreText(row.min!)}',
+                          key: Key('tierMinLabel_${row.name}'),
+                          style: const TextStyle(
+                            color: Colors.black87,
+                            fontSize: 10,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -522,24 +575,22 @@ class _TierListViewState extends State<TierListView> {
         children: [
           SizedBox(
             height: 40,
-            child: linked
-                ? FittedBox(
-                    child: CoverIcon(node: target, vault: vault),
-                  )
-                : Container(
-                    width: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: NColors.panel,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      label.isEmpty
-                          ? '?'
-                          : label.characters.first.toUpperCase(),
-                      style: const TextStyle(fontSize: 20),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(child: _cover(linked, target, label)),
+                if (e.pinned && _hasAuto && !widget.forImage)
+                  const Positioned(
+                    right: 0,
+                    top: -2,
+                    child: Icon(
+                      Icons.push_pin,
+                      size: 13,
+                      color: NColors.yellow,
                     ),
                   ),
+              ],
+            ),
           ),
           Text(
             label,
@@ -576,5 +627,277 @@ class _TierListViewState extends State<TierListView> {
       childWhenDragging: Opacity(opacity: 0.3, child: chip),
       child: dropHere,
     );
+  }
+
+  Widget _cover(bool linked, Node? target, String label) => linked
+      ? FittedBox(
+          child: CoverIcon(node: target!, vault: context.vault),
+        )
+      : Container(
+          width: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: NColors.panel,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            label.isEmpty ? '?' : label.characters.first.toUpperCase(),
+            style: const TextStyle(fontSize: 20),
+          ),
+        );
+
+  Widget _autoBar() {
+    final a = tierAuto(widget.node);
+    final steps = _rows.where((r) => r.min != null).length;
+    final parts = [
+      if (a.mark.isNotEmpty)
+        a.type.isEmpty ? 'все с меткой «${a.mark}»' : '«${a.mark}» · ${a.type}',
+      if (steps > 0)
+        'по ${a.score == ScoreKind.personal ? 'личной оценке' : 'критериям'}',
+    ];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        key: const Key('tierAuto'),
+        onTap: _editable ? _autoDialog : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                Icons.auto_awesome,
+                size: 20,
+                color: parts.isEmpty ? NColors.textDim : NColors.yellow,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  parts.isEmpty
+                      ? 'Раскладывать само: по метке и оценкам'
+                      : 'Авто: ${parts.join(' · ')}',
+                  style: TextStyle(
+                    color: parts.isEmpty ? NColors.textDim : NColors.text,
+                  ),
+                ),
+              ),
+              if (_editable) Icon(Icons.tune, color: NColors.textDim),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Usual thresholds for the classic tier names.
+  static const _usualMin = {
+    'S+': 9.5,
+    'S': 9.0,
+    'A': 8.2,
+    'B': 7.0,
+    'C': 5.5,
+    'D': 1.0,
+  };
+
+  Future<void> _autoDialog() async {
+    final v = context.vault;
+    final cur = tierAuto(widget.node);
+    var mark = cur.mark;
+    var type = cur.type;
+    var score = cur.score;
+    final ctrls = {
+      for (final r in _rows)
+        r.id: TextEditingController(
+          text: r.min == null ? '' : scoreText(r.min!),
+        ),
+    };
+    final marks = <String>{waifuMark};
+    for (final n in v.all) {
+      if (n.isTrashed) continue;
+      for (final m in [...((n.data['traits'] as List?) ?? []), ...n.tags]) {
+        if (m is String && m.trim().isNotEmpty) marks.add(m.trim());
+      }
+    }
+    final markList = marks.toList()..sort();
+    final r = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final dim = TextStyle(color: NColors.textDim, fontSize: 12);
+          return AlertDialog(
+            title: const Text('Раскладывать само'),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Все с меткой попадут в «Не распределены»',
+                      style: dim,
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        ChoiceChip(
+                          key: const Key('tierMark_none'),
+                          label: const Text('Без метки'),
+                          selected: mark.isEmpty,
+                          onSelected: (_) => set(() {
+                            mark = '';
+                            type = '';
+                          }),
+                        ),
+                        for (final m in markList)
+                          ChoiceChip(
+                            key: Key('tierMark_$m'),
+                            label: Text(m),
+                            selected: mark.toLowerCase() == m.toLowerCase(),
+                            onSelected: (_) => set(() {
+                              mark = m;
+                              if (m.toLowerCase() != waifuMark.toLowerCase()) {
+                                type = '';
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                    if (mark.toLowerCase() == waifuMark.toLowerCase()) ...[
+                      const SizedBox(height: 8),
+                      Text('Типаж', style: dim),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final t in ['', ...archetypes.keys])
+                            ChoiceChip(
+                              key: Key('tierType_${t.isEmpty ? 'all' : t}'),
+                              label: Text(t.isEmpty ? 'Все' : t),
+                              selected: type == t,
+                              onSelected: (_) => set(() => type = t),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text('По какой оценке', style: dim),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final (k, label) in const [
+                          (ScoreKind.personal, 'Личная'),
+                          (ScoreKind.criteria, 'По критериям'),
+                        ])
+                          ChoiceChip(
+                            key: Key('tierScore_${k.name}'),
+                            label: Text(label),
+                            selected: score == k,
+                            onSelected: (_) => set(() => score = k),
+                          ),
+                      ],
+                    ),
+                    Text(
+                      'Нет одной — берётся другая. Без оценки элемент '
+                      'остаётся на месте.',
+                      style: dim,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text('С какой оценки уровень', style: dim),
+                        ),
+                        TextButton(
+                          key: const Key('tierMinUsual'),
+                          onPressed: () => set(() {
+                            for (final r in _rows) {
+                              final m = _usualMin[r.name];
+                              if (m != null) ctrls[r.id]!.text = scoreText(m);
+                            }
+                          }),
+                          child: const Text('Обычные'),
+                        ),
+                      ],
+                    ),
+                    for (final r in _rows)
+                      Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            margin: const EdgeInsets.only(right: 10, top: 4),
+                            alignment: Alignment.center,
+                            color: Color(r.color),
+                            child: Text(
+                              r.name,
+                              style: const TextStyle(
+                                color: Colors.black,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const Text('от '),
+                          SizedBox(
+                            width: 80,
+                            child: TextField(
+                              key: Key('tierMin_${r.name}'),
+                              controller: ctrls[r.id],
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: const InputDecoration(
+                                hintText: '—',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Перетащенные вручную закрепляются 📌 и стоят, где '
+                      'поставили. «Разложить заново» снимает закрепления.',
+                      style: dim,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                key: const Key('tierRelayout'),
+                onPressed: () => Navigator.pop(c, 'relayout'),
+                child: const Text('Разложить заново'),
+              ),
+              FilledButton(
+                key: const Key('tierAutoOk'),
+                onPressed: () => Navigator.pop(c, 'ok'),
+                child: const Text('Готово'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    // Controllers are left to the GC: the closing dialog still uses them.
+    if (r == null || !mounted) return;
+    final n = widget.node;
+    void put(String key, String value) =>
+        value.isEmpty ? n.data.remove(key) : n.data[key] = value;
+    put('tierTag', mark);
+    put('tierType', type);
+    put('tierScore', score == ScoreKind.criteria ? 'criteria' : '');
+    for (final row in _rows) {
+      final t = ctrls[row.id]!.text.trim().replaceAll(',', '.');
+      final m = double.tryParse(t);
+      row.min = m?.clamp(0, 10).toDouble();
+    }
+    setTiers(n, _rows, _pool);
+    syncTier(n, context.vault, relayout: r == 'relayout');
+    _rows = tierRows(n);
+    _pool = tierPool(n);
+    _commit();
   }
 }

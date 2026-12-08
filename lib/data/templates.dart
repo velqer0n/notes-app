@@ -735,14 +735,23 @@ class RankEntry {
   String text;
   String comment;
   String? targetId;
-  RankEntry({String? id, this.text = '', this.comment = '', this.targetId})
-    : id = id ?? newId();
+
+  /// Placed by hand in a tier list: automatic placement leaves it alone.
+  bool pinned;
+  RankEntry({
+    String? id,
+    this.text = '',
+    this.comment = '',
+    this.targetId,
+    this.pinned = false,
+  }) : id = id ?? newId();
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'text': text,
     if (comment.isNotEmpty) 'comment': comment,
     'targetId': ?targetId,
+    if (pinned) 'pin': true,
   };
 
   factory RankEntry.fromJson(Map<String, dynamic> j) => RankEntry(
@@ -750,6 +759,7 @@ class RankEntry {
     text: (j['text'] as String?) ?? '',
     comment: (j['comment'] as String?) ?? '',
     targetId: j['targetId'] as String?,
+    pinned: j['pin'] == true,
   );
 }
 
@@ -813,11 +823,15 @@ class TierRow {
   String name;
   int color;
   List<RankEntry> items;
+
+  /// Lowest score that lands here automatically (S ≥ 9.0); null = none.
+  double? min;
   TierRow({
     String? id,
     required this.name,
     required this.color,
     List<RankEntry>? items,
+    this.min,
   }) : id = id ?? newId(),
        items = items ?? [];
 
@@ -826,12 +840,14 @@ class TierRow {
     'name': name,
     'color': color,
     'items': items.map((e) => e.toJson()).toList(),
+    'min': ?min,
   };
 
   factory TierRow.fromJson(Map<String, dynamic> j) => TierRow(
     id: j['id'] as String?,
     name: (j['name'] as String?) ?? '?',
     color: (j['color'] as int?) ?? 0xFFBDBDBD,
+    min: (j['min'] as num?)?.toDouble(),
     items: ((j['items'] as List?) ?? [])
         .whereType<Map>()
         .map((e) => RankEntry.fromJson(e.cast<String, dynamic>()))

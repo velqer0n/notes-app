@@ -59,6 +59,9 @@ class AppSettings {
   /// Text size multiplier on top of the phone's own setting.
   final double textScale;
 
+  /// Criteria sets changed by the user (set id → items).
+  final Map<String, List<String>> criteriaSets;
+
   /// What the graph of links shows.
   final GraphFilter graph;
 
@@ -88,6 +91,7 @@ class AppSettings {
     this.theme = ThemeChoice.dark,
     this.textScale = 1.0,
     this.graph = const GraphFilter(),
+    this.criteriaSets = const {},
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -118,6 +122,7 @@ class AppSettings {
     ThemeChoice? theme,
     double? textScale,
     GraphFilter? graph,
+    Map<String, List<String>>? criteriaSets,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -142,6 +147,7 @@ class AppSettings {
     theme: theme ?? this.theme,
     textScale: textScale ?? this.textScale,
     graph: graph ?? this.graph,
+    criteriaSets: criteriaSets ?? this.criteriaSets,
   );
 
   Map<String, dynamic> toJson() => {
@@ -168,6 +174,7 @@ class AppSettings {
     'theme': theme.name,
     'textScale': textScale,
     'graph': graph.toJson(),
+    if (criteriaSets.isNotEmpty) 'criteriaSets': criteriaSets,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -216,6 +223,11 @@ class AppSettings {
       graph: GraphFilter.fromJson(
         (j['graph'] as Map?)?.cast<String, dynamic>(),
       ),
+      criteriaSets: {
+        for (final e in ((j['criteriaSets'] as Map?) ?? {}).entries)
+          if (e.key is String && e.value is List)
+            e.key as String: (e.value as List).whereType<String>().toList(),
+      },
     );
   }
 }

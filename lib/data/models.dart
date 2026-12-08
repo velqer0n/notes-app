@@ -473,13 +473,34 @@ class SubAccount {
 
 enum SortMode { name, created, updated, type, rating }
 
+/// Which rating counts: your own stars or the criteria average.
+enum ScoreKind { personal, criteria }
+
 class SortSpec {
   final SortMode mode;
   final bool descending;
-  const SortSpec(this.mode, {this.descending = false});
+
+  /// Rating shown and sorted by in this folder.
+  final ScoreKind score;
+  const SortSpec(
+    this.mode, {
+    this.descending = false,
+    this.score = ScoreKind.personal,
+  });
   static const defaultSpec = SortSpec(SortMode.name);
 
-  Map<String, dynamic> toJson() => {'mode': mode.name, 'desc': descending};
+  SortSpec copyWith({SortMode? mode, bool? descending, ScoreKind? score}) =>
+      SortSpec(
+        mode ?? this.mode,
+        descending: descending ?? this.descending,
+        score: score ?? this.score,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'mode': mode.name,
+    'desc': descending,
+    if (score != ScoreKind.personal) 'score': score.name,
+  };
   factory SortSpec.fromJson(Map<String, dynamic>? j) {
     if (j == null) return defaultSpec;
     return SortSpec(
@@ -488,14 +509,21 @@ class SortSpec {
         orElse: () => SortMode.name,
       ),
       descending: (j['desc'] as bool?) ?? false,
+      score: ScoreKind.values.firstWhere(
+        (k) => k.name == j['score'],
+        orElse: () => ScoreKind.personal,
+      ),
     );
   }
 
   @override
   bool operator ==(Object other) =>
-      other is SortSpec && other.mode == mode && other.descending == descending;
+      other is SortSpec &&
+      other.mode == mode &&
+      other.descending == descending &&
+      other.score == score;
   @override
-  int get hashCode => Object.hash(mode, descending);
+  int get hashCode => Object.hash(mode, descending, score);
 }
 
 /// A titled block inside a note, with its own text and photos.

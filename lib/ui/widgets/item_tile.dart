@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/card_utils.dart';
+import '../../data/criteria.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
@@ -31,6 +32,10 @@ class ItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final spec = vault.sortFor(node.parentId);
+    final score = spec.mode == SortMode.rating && !node.isFolder
+        ? scoreOf(node, spec.score, vault.settings)
+        : 0.0;
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -46,7 +51,38 @@ class ItemTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(2, 6, 2, 2),
         child: Column(
           children: [
-            Expanded(child: FittedBox(child: _icon())),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: FittedBox(child: _icon())),
+                  if (score > 0)
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: Container(
+                        key: Key('tileScore_${node.id}'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: NColors.background.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: NColors.yellow, width: 1),
+                        ),
+                        child: Text(
+                          scoreText(score),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: NColors.yellow,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: 3),
             TileLabel(node.displayTitle),
           ],
@@ -165,6 +201,14 @@ class ItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sub = nodeSummary(vault, node);
+    final byCriteria =
+        vault.sortFor(node.parentId).score == ScoreKind.criteria &&
+        criteriaAvg(node, vault.settings) > 0;
+    final score = scoreOf(
+      node,
+      vault.sortFor(node.parentId).score,
+      vault.settings,
+    );
     return Material(
       color: selected
           ? NColors.yellow.withValues(alpha: 0.15)
@@ -207,10 +251,15 @@ class ItemRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (node.rating > 0) ...[
-                const Icon(Icons.star, size: 16, color: NColors.yellow),
+              if (score > 0) ...[
+                Icon(
+                  byCriteria ? Icons.insights : Icons.star,
+                  size: 16,
+                  color: NColors.yellow,
+                ),
                 Text(
-                  '${node.rating}',
+                  scoreText(score),
+                  key: Key('score_${node.id}'),
                   style: const TextStyle(color: NColors.yellow),
                 ),
               ],
