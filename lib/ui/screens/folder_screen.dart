@@ -434,8 +434,7 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
                 ),
                 RadioGroup<SortMode>(
                   groupValue: spec.mode,
-                  onChanged: (m) =>
-                      apply(SortSpec(m!, descending: spec.descending)),
+                  onChanged: (m) => apply(spec.copyWith(mode: m)),
                   child: Column(
                     children: [
                       for (final m in SortMode.values)
@@ -455,7 +454,28 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
                     SortMode.rating => 'Сначала низкие',
                     _ => 'Сначала новые',
                   }),
-                  onChanged: (d) => apply(SortSpec(spec.mode, descending: d)),
+                  onChanged: (d) => apply(spec.copyWith(descending: d)),
+                ),
+                ListTile(
+                  title: const Text('Какую оценку показывать'),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (k, label) in const [
+                          (ScoreKind.personal, 'Личную'),
+                          (ScoreKind.criteria, 'По критериям'),
+                        ])
+                          ChoiceChip(
+                            key: Key('score_${k.name}'),
+                            label: Text(label),
+                            selected: spec.score == k,
+                            onSelected: (_) => apply(spec.copyWith(score: k)),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/crypto.dart';
 import '../core/natural_sort.dart';
+import 'criteria.dart';
 import 'models.dart';
 import 'relations.dart';
 import 'settings.dart';
@@ -195,7 +196,7 @@ class Vault extends ChangeNotifier {
     final list = _nodes.values
         .where((n) => n.parentId == parentId && !n.isTrashed)
         .toList();
-    sortNodes(list, sortFor(parentId));
+    sortNodes(list, sortFor(parentId), settings);
     return list;
   }
 
@@ -213,7 +214,11 @@ class Vault extends ChangeNotifier {
   /// Pinned items first, then favourites, then everything else; inside
   /// each group folders come before notes, then the chosen order.
   /// "Descending" only flips the chosen order, never these groups.
-  static void sortNodes(List<Node> list, SortSpec spec) {
+  static void sortNodes(
+    List<Node> list,
+    SortSpec spec, [
+    AppSettings settings = const AppSettings(),
+  ]) {
     int byName(Node a, Node b) =>
         naturalCompare(a.displayTitle, b.displayTitle);
     list.sort((a, b) {
@@ -235,7 +240,11 @@ class Vault extends ChangeNotifier {
           c = _typeOrder[a.type]!.compareTo(_typeOrder[b.type]!);
           if (c == 0) c = byName(a, b);
         case SortMode.rating:
-          c = b.rating.compareTo(a.rating); // best first
+          c = scoreOf(
+            b,
+            spec.score,
+            settings,
+          ).compareTo(scoreOf(a, spec.score, settings)); // best first
       }
       if (spec.descending) c = -c;
       if (c == 0) c = byName(a, b);
@@ -467,7 +476,7 @@ class Vault extends ChangeNotifier {
       }
     }
     final l = ids.map(get).whereType<Node>().toList();
-    sortNodes(l, const SortSpec(SortMode.rating));
+    sortNodes(l, const SortSpec(SortMode.rating), settings);
     return l;
   }
 
@@ -487,7 +496,7 @@ class Vault extends ChangeNotifier {
           (n) => n.data['template'] == 'character' && n.data['sourceId'] == id,
         )
         .toList();
-    sortNodes(l, const SortSpec(SortMode.rating));
+    sortNodes(l, const SortSpec(SortMode.rating), settings);
     return l;
   }
 

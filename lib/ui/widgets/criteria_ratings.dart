@@ -1,81 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/criteria.dart';
 import '../../data/models.dart';
-import '../../data/templates.dart';
+
+export '../../data/criteria.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
-
-/// Ready-made criteria per template (titles also per kind).
-List<String> defaultCriteria(Node n) {
-  final t = n.template?.id;
-  if (t == 'title') {
-    return switch (n.str('kind')) {
-      'Игра' => ['Геймплей', 'Сюжет', 'Графика', 'Музыка'],
-      'Книга' || 'Ранобэ' => ['Сюжет', 'Персонажи', 'Мир', 'Концовка'],
-      'Манга' || 'Манхва' => ['Сюжет', 'Персонажи', 'Рисовка', 'Концовка'],
-      'Фильм' ||
-      'Сериал' => ['Сюжет', 'Персонажи', 'Актёры', 'Музыка', 'Концовка'],
-      _ => ['Сюжет', 'Персонажи', 'Рисовка', 'Музыка', 'Концовка'],
-    };
-  }
-  return switch (t) {
-    'character' => ['Внешность', 'Характер', 'История', 'Сила'],
-    'group' => ['Участники', 'История'],
-    'recipe' => ['Вкус', 'Простота'],
-    'place' => ['Еда', 'Атмосфера', 'Сервис', 'Цены'],
-    'technique' => ['Сила', 'Зрелищность'],
-    'location' => ['Атмосфера', 'История'],
-    _ => const [],
-  };
-}
-
-extension NodeCriteria on Node {
-  /// Ratings by criterion ("Внешность" → 9). 0 = added but not rated yet.
-  Map<String, int> get criteria => {
-    for (final e in ((data['ratings'] as Map?) ?? {}).entries)
-      if (e.key is String && e.value is int) e.key as String: e.value as int,
-  };
-  set criteria(Map<String, int> v) {
-    if (v.isEmpty) {
-      data.remove('ratings');
-    } else {
-      data['ratings'] = v;
-    }
-  }
-
-  /// Ready-made criteria the user removed from this note.
-  Set<String> get criteriaOff =>
-      ((data['ratingsOff'] as List?) ?? []).whereType<String>().toSet();
-  set criteriaOff(Set<String> v) {
-    if (v.isEmpty) {
-      data.remove('ratingsOff');
-    } else {
-      data['ratingsOff'] = v.toList()..sort();
-    }
-  }
-}
-
-/// Criteria offered on [n]: ready-made ones, those used in other notes of
-/// the same template (own criteria are remembered that way) and its own.
-List<String> criteriaFor(Node n, Iterable<Node> all) {
-  final own = n.criteria.keys;
-  final defaults = defaultCriteria(n);
-  final used = <String>{};
-  final t = n.template?.id;
-  for (final o in all) {
-    if (o.id == n.id || o.isTrashed || o.template?.id != t) continue;
-    used.addAll(o.criteria.keys);
-  }
-  final off = n.criteriaOff;
-  final extra = {...used, ...own}.difference(defaults.toSet()).toList()..sort();
-  return [
-    for (final c in defaults)
-      if (!off.contains(c) || own.contains(c)) c,
-    for (final c in extra)
-      if (!off.contains(c) || own.contains(c)) c,
-  ];
-}
 
 /// "Внешность ★★★★★★★★★☆ 9" rows under the overall rating.
 class CriteriaRatings extends StatefulWidget {
@@ -94,6 +25,8 @@ class CriteriaRatings extends StatefulWidget {
 }
 
 class _CriteriaRatingsState extends State<CriteriaRatings> {
+  static String _one(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+
   late bool _open = widget.node.criteria.values.any((v) => v > 0);
 
   Node get node => widget.node;
@@ -130,17 +63,91 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
     setState(() {});
   }
 
+  Future<void> _pickSet() async {
+    final auto = criteriaSet(autoSetId(node));
+    final cur = node.data['critSet'] as String?;
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Набор критериев')),
+              ListTile(
+                key: const Key('critSet_auto'),
+                leading: Icon(
+                  cur == null
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                ),
+                title: Text('Сам по меткам и роли (${auto?.name ?? '—'})'),
+                onTap: () => Navigator.pop(c, ''),
+              ),
+              for (final set in setsFor(node))
+                ListTile(
+                  key: Key('critSet_${set.id}'),
+                  leading: Icon(
+                    cur == set.id
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                  ),
+                  title: Text(set.name),
+                  subtitle: Text(
+                    setItems(set.id, context.vault.settings).join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.pop(c, set.id),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    if (r.isEmpty) {
+      node.data.remove('critSet');
+    } else {
+      node.data['critSet'] = r;
+    }
+    widget.onChanged();
+    setState(() {});
+  }
+
+  void _toggleType(String a) {
+    final cur = archetypesOf(node);
+    final next = cur.contains(a) ? (cur..remove(a)) : [...cur, a];
+    if (next.isEmpty) {
+      node.data.remove('archetype');
+    } else {
+      node.data['archetype'] = next;
+    }
+    widget.onChanged();
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
+    final settings = context.vault.settings;
     final values = node.criteria;
     final rated = values.entries.where((e) => e.value > 0).toList();
     final list = widget.readOnly
         ? [for (final e in rated) e.key]
-        : criteriaFor(node, context.vault.all);
-    if (list.isEmpty && widget.readOnly) return const SizedBox.shrink();
-    final avg = rated.isEmpty
-        ? null
-        : rated.map((e) => e.value).reduce((a, b) => a + b) / rated.length;
+        : criteriaFor(node, context.vault.all, settings);
+    final setId = setIdOf(node);
+    final set = criteriaSet(setId);
+    final waifu = setId == 'waifu';
+    final types = archetypesOf(node);
+    if (list.isEmpty && widget.readOnly && types.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final avg = criteriaAvg(node, settings);
+    final avgAll = criteriaAvg(node, settings, withTypes: true);
+    final typeItems = archetypeItems(node, settings).toSet();
+    final hasTypeScore =
+        avgAll != avg && rated.any((e) => typeItems.contains(e.key));
+    final dim = TextStyle(color: NColors.textDim);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -157,19 +164,69 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
                   color: NColors.textDim,
                 ),
                 const SizedBox(width: 4),
-                Text('По критериям', style: TextStyle(color: NColors.textDim)),
-                const Spacer(),
-                if (avg != null)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('По критериям', style: dim),
+                      if (set != null)
+                        Text(
+                          set.name,
+                          key: const Key('critSetName'),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 11,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (avg > 0)
                   Text(
-                    'среднее ${avg.toStringAsFixed(1).replaceAll('.', ',')}',
+                    hasTypeScore
+                        ? '${_one(avg)} · в типаже ${_one(avgAll)}'
+                        : 'среднее ${_one(avg)}',
                     key: const Key('criteriaAvg'),
-                    style: TextStyle(color: NColors.textDim),
+                    style: dim,
                   ),
               ],
             ),
           ),
         ),
         if (_open) ...[
+          if (!widget.readOnly && setsFor(node).length > 1)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('critSetPick'),
+                icon: const Icon(Icons.tune, size: 18),
+                label: Text('Набор: ${set?.name ?? '—'}'),
+                onPressed: _pickSet,
+              ),
+            ),
+          if (waifu && (!widget.readOnly || types.isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Типаж:', style: dim),
+                  for (final a in widget.readOnly ? types : archetypes.keys)
+                    FilterChip(
+                      key: Key('arch_$a'),
+                      visualDensity: VisualDensity.compact,
+                      label: Text(a),
+                      selected: types.contains(a),
+                      onSelected: widget.readOnly
+                          ? null
+                          : (_) => _toggleType(a),
+                    ),
+                ],
+              ),
+            ),
           for (final c in list)
             Row(
               children: [
@@ -213,6 +270,23 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
                     style: TextStyle(color: NColors.textDim, fontSize: 13),
                   ),
                 ),
+              ],
+            ),
+          if (!widget.readOnly)
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final c in set?.optional ?? const <String>[])
+                  if (!list.contains(c))
+                    ActionChip(
+                      key: Key('critOpt_$c'),
+                      avatar: const Icon(Icons.add, size: 16),
+                      label: Text(c),
+                      onPressed: () {
+                        node.criteriaOff = node.criteriaOff..remove(c);
+                        _rate(c, 0);
+                      },
+                    ),
               ],
             ),
           if (!widget.readOnly)

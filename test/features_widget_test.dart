@@ -11,6 +11,7 @@ import 'package:notty/ui/navigation.dart' show deleteItems, openNode;
 import 'package:notty/ui/theme.dart' show NColors;
 import 'package:notty/ui/widgets/criteria_ratings.dart';
 import 'package:notty/ui/widgets/item_icon.dart' show SheetGlyph;
+import 'package:notty/ui/screens/criteria_settings_screen.dart';
 import 'package:notty/ui/screens/drawer_settings_screen.dart';
 import 'package:notty/ui/screens/graph_screen.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
@@ -1337,12 +1338,12 @@ void main() {
     expect(find.text('среднее 9,0'), findsOneWidget);
     await goBackFrom(tester);
 
-    // Another character: the own criterion is offered, "Сила" removed here.
+    // Another character: the own criterion is offered, "Харизма" removed here.
     await open(b);
     await tapKey(const Key('criteriaToggle'));
     expect(find.byKey(const Key('crit_Озвучка_1')), findsOneWidget);
-    await tester.ensureVisible(find.text('Сила'));
-    await tester.longPress(find.text('Сила'));
+    await tester.ensureVisible(find.text('Харизма'));
+    await tester.longPress(find.text('Харизма'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('УБРАТЬ'));
     await pumpIo(tester);
@@ -1352,11 +1353,11 @@ void main() {
 
     await relock(tester, app);
     expect(app.vault.get(a.id)!.criteria['Озвучка'], 8);
-    expect(app.vault.get(b.id)!.criteriaOff, {'Сила'});
-    // The first one still has "Сила".
+    expect(app.vault.get(b.id)!.criteriaOff, {'Харизма'});
+    // The first one still has "Харизма".
     expect(
-      criteriaFor(app.vault.get(a.id)!, app.vault.all),
-      containsAll(['Сила', 'Озвучка']),
+      criteriaFor(app.vault.get(a.id)!, app.vault.all, app.vault.settings),
+      containsAll(['Харизма', 'Озвучка']),
     );
   });
 
@@ -1494,6 +1495,152 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('gnode_Гатс')), findsOneWidget);
     expect(app.settings.graph.active, isFalse);
+  });
+
+  testWidgets('tier list by mark and thresholds; folder by criteria', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    Future<Node> make(String t, String tpl, Map<String, dynamic> d) async {
+      final n = (await tester.runAsync(
+        () => v.createNode(NodeType.note, null, title: t, template: tpl),
+      ))!;
+      n.data.addAll(d);
+      await tester.runAsync(() => v.save(n));
+      return n;
+    }
+
+    final hinata = await make('Хината', 'character', {
+      'traits': ['Вайфу'],
+      'rating': 10,
+      'ratings': {'Лицо': 9, 'Характер': 8},
+    });
+    final eris = await make('Эрис', 'character', {
+      'traits': ['Вайфу'],
+      'rating': 7,
+      'ratings': {'Лицо': 10, 'Характер': 10},
+    });
+    final tier = await make('Лучшие вайфу', 'tier', {});
+    await tester.pumpAndSettle();
+
+    // Folder: rating badge, personal → criteria.
+    await tester.tap(find.byKey(const Key('sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sort_rating')));
+    await pumpIo(tester);
+    await tester.ensureVisible(find.byKey(const Key('score_criteria')));
+    await tester.tap(find.byKey(const Key('score_criteria')));
+    await pumpIo(tester);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(v.sortFor(null).score, ScoreKind.criteria);
+    expect(
+      find.descendant(
+        of: find.byKey(Key('tileScore_${eris.id}')),
+        matching: find.text('10'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(Key('tileScore_${hinata.id}')),
+        matching: find.text('8,5'),
+      ),
+      findsOneWidget,
+    );
+    // Best by criteria first.
+    final e = tester.getTopLeft(find.text('Эрис'));
+    final h = tester.getTopLeft(find.text('Хината'));
+    expect(e.dx < h.dx || e.dy < h.dy, isTrue);
+
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), tier));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('tierAuto')));
+    await tester.tap(find.byKey(const Key('tierAuto')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tierMark_Вайфу')));
+    await tester.pump();
+    expect(find.byKey(const Key('tierType_Уютная')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('tierMinUsual')));
+    await tester.tap(find.byKey(const Key('tierMinUsual')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tierAutoOk')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+
+    String? where(Node n) {
+      final t = v.get(tier.id)!;
+      for (final r in tierRows(t)) {
+        if (r.items.any((x) => x.targetId == n.id)) return r.name;
+      }
+      return null;
+    }
+
+    expect(where(hinata), 'S+'); // personal 10
+    expect(where(eris), 'B'); // personal 7
+    expect(find.byKey(const Key('tierMinLabel_S')), findsOneWidget);
+    expect(find.textContaining('Авто: все с меткой «Вайфу»'), findsOneWidget);
+
+    // Moved by hand → pinned 📌, stays put after a change of rating.
+    await tester.ensureVisible(find.byKey(const Key('tierItem_Эрис')));
+    await tester.tap(find.byKey(const Key('tierItem_Эрис')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('moveTo_S')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(where(eris), 'S');
+    expect(
+      tierRows(v.get(tier.id)!)
+          .expand((r) => r.items)
+          .firstWhere((x) => x.targetId == eris.id)
+          .pinned,
+      isTrue,
+    );
+    await tester.ensureVisible(find.byKey(const Key('tierItem_Эрис')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tierItem_Эрис')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('tierUnpin')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tierUnpin')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(where(eris), 'B');
+  });
+
+  testWidgets('criteria sets are edited in settings', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const CriteriaSettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('critEdit_waifu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('critItemDel_Голос')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('critItemAdd')));
+    await tester.tap(find.byKey(const Key('critItemAdd')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Улыбка');
+    await tester.tap(find.text('СОХРАНИТЬ'));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final items = app.vault.settings.criteriaSets['waifu']!;
+    expect(items, isNot(contains('Голос')));
+    expect(items.last, 'Улыбка');
+    await tester.tap(find.byKey(const Key('critSetReset')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(app.vault.settings.criteriaSets, isEmpty);
+    expect(find.byKey(const Key('critItem_Голос')), findsOneWidget);
   });
 }
 

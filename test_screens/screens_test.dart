@@ -15,6 +15,7 @@ import 'package:notty/data/settings.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/data/updates.dart';
 import 'package:notty/ui/navigation.dart' show openNode;
+import 'package:notty/ui/screens/criteria_settings_screen.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
     show SettingsScreen, createLinkedSample, createSamples;
 
@@ -484,6 +485,91 @@ void main() {
     await tester.tap(find.text(tier.title));
     await settle();
     await shot(tester, '16_tier');
+    await back();
+    // Waifus: criteria by type, tier list by mark and thresholds.
+    await io(tester, () async {
+      Future<Node> w(String t, Map<String, dynamic> d) async {
+        final n = await v.createNode(
+          NodeType.note,
+          null,
+          title: t,
+          template: 'character',
+        );
+        n.data.addAll({
+          'traits': ['Вайфу'],
+          ...d,
+        });
+        await v.save(n);
+        return n;
+      }
+
+      await w('Хината', {
+        'rating': 10,
+        'archetype': ['Кудэрэ'],
+        'ratings': {'Лицо': 9, 'Фигура': 9, 'Характер': 10, 'Голос': 9},
+      });
+      await w('Сильфи', {
+        'archetype': ['Уютная'],
+        'ratings': {
+          'Лицо': 8,
+          'Фигура': 7,
+          'Стиль': 8,
+          'Характер': 10,
+          'Голос': 9,
+          'Обаяние': 9,
+          'Отношения': 10,
+          'Уют': 10,
+          'Забота': 10,
+        },
+      });
+      await w('Эрис', {
+        'rating': 8,
+        'archetype': ['Боевая подруга'],
+      });
+      final t = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Лучшие вайфу',
+        template: 'tier',
+      );
+      t.data['tierTag'] = 'Вайфу';
+      final rows = tierRows(t);
+      const mins = {'S+': 9.5, 'S': 9.0, 'A': 8.2, 'B': 7.0};
+      for (final r in rows) {
+        r.min = mins[r.name];
+      }
+      setTiers(t, rows, const []);
+      await v.save(t);
+    });
+    await settle();
+    final sylphie = v.all.firstWhere((n) => n.title == 'Сильфи');
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), sylphie));
+    await settle();
+    await tester.ensureVisible(find.byKey(const Key('criteriaToggle')));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -60));
+    await tester.pumpAndSettle();
+    await shot(tester, '30_waifu');
+    await back();
+    final wt = v.all.firstWhere((n) => n.title == 'Лучшие вайфу');
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), wt));
+    await settle();
+    await tester.ensureVisible(find.byKey(const Key('tierAuto')));
+    await tester.pumpAndSettle();
+    await shot(tester, '31_tier_auto');
+    await tester.tap(find.byKey(const Key('tierAuto')));
+    await tester.pumpAndSettle();
+    await shot(tester, '32_tier_dialog');
+    await tester.tap(find.byKey(const Key('tierAutoOk')));
+    await settle();
+    await back();
+    unawaited(
+      Navigator.of(tester.element(find.byType(Scaffold).first)).push(
+        MaterialPageRoute<void>(builder: (_) => const CriteriaSettingsScreen()),
+      ),
+    );
+    await settle();
+    await shot(tester, '33_criteria_settings');
     await back();
     final top = await io(
       tester,

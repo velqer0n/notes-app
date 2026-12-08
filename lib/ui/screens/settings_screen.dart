@@ -14,6 +14,7 @@ import '../../app_state.dart';
 import '../app_scope.dart';
 import '../navigation.dart' show arrangeCreateOptions;
 import '../drawer_items.dart';
+import 'criteria_settings_screen.dart';
 import 'drawer_settings_screen.dart';
 import '../widgets/update_section.dart';
 import '../dialogs/dialogs.dart';
@@ -186,6 +187,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const DrawerSettingsScreen()),
+        ),
+      ),
+      ListTile(
+        key: const Key('criteriaSettings'),
+        title: const Text('Критерии оценок'),
+        subtitle: const Text(
+          'Что оценивать у вайфу, злодеев, героев, аниме, манги…',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CriteriaSettingsScreen()),
         ),
       ),
       ListTile(
