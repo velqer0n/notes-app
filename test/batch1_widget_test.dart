@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/criteria.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/screens/drawer_settings_screen.dart';
+import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/widgets/toasts.dart';
 
@@ -362,5 +364,56 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
     expect(t.items, isEmpty);
+  });
+
+  testWidgets('"Отменить" undoes any edit of a note, step by step', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final ch = await _make(tester, v, 'Рокси', template: 'character');
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), ch));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final undo = find.byKey(const Key('noteUndo'));
+    if (undo.evaluate().isEmpty) {
+      await tester.tap(find.byKey(const Key('viewToggle')));
+      await tester.pumpAndSettle();
+    }
+    IconButton btn() => tester.widget<IconButton>(undo);
+    expect(btn().onPressed, isNull);
+
+    Future<void> tapKey(Key k) async {
+      await tester.ensureVisible(find.byKey(k));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(k));
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    // Two separate edits: criteria stars, then the text.
+    await tapKey(const Key('criteriaToggle'));
+    await tapKey(const Key('crit_Характер_9'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byKey(const Key('contentField')), 'Маг воды');
+    await tester.pump(const Duration(seconds: 1));
+    await pumpIo(tester);
+    expect(btn().onPressed, isNotNull);
+    expect(v.get(ch.id)!.text, 'Маг воды');
+
+    await tester.tap(undo);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(ch.id)!.text, '');
+    expect(v.get(ch.id)!.criteria['Характер'], 9);
+    await tester.tap(undo);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(ch.id)!.criteria['Характер'], isNull);
+    expect(btn().onPressed, isNull);
+    await tester.pump(const Duration(seconds: 2));
+    await pumpIo(tester);
   });
 }

@@ -648,16 +648,29 @@ void main() {
     await tester.pumpAndSettle();
     final rows = find.descendant(
       of: find.byType(AlertDialog),
-      matching: find.byType(ListTile),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is ListTile &&
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('pickItem_'),
+      ),
     );
     await tester.tap(rows.at(2));
     await tester.tap(rows.at(0));
     await tester.tap(rows.at(3));
     await tester.pumpAndSettle();
     await shot(tester, '21_picker');
+    await tester.tap(find.byKey(const Key('pickKindMenu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pickKind_titles')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pickSubMenu')));
+    await tester.pumpAndSettle();
     await shot(tester, '21b_picker_titles');
+    await tester.tap(find.byKey(const Key('pickSub_all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pickKindMenu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pickKind_all')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pickManyOk')));

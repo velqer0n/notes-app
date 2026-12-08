@@ -152,6 +152,13 @@ class _MultiPickerState extends State<_MultiPicker> {
     final list = _sub == null
         ? base
         : base.where((n) => _subOf(v, n) == _sub).toList();
+    final selectable = [
+      for (final n in list)
+        if (!widget.already.contains(n.id)) n,
+    ];
+    final allOn =
+        selectable.isNotEmpty &&
+        selectable.every((n) => _picked.any((p) => p.id == n.id));
     return AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       title: Column(
@@ -166,106 +173,147 @@ class _MultiPickerState extends State<_MultiPicker> {
             onChanged: (v) => setState(() => _q = v),
           ),
           const SizedBox(height: 6),
+          // Kind and title as two compact drop-downs on one line.
           Wrap(
             spacing: 6,
+            runSpacing: 4,
             children: [
-              for (final k in PickKind.values)
-                ChoiceChip(
-                  key: Key('pickKind_${k.name}'),
-                  label: Text(_kindLabels[k]!),
-                  selected: _kind == k,
-                  onSelected: (_) => setState(() {
-                    _kind = k;
-                    _sub = null;
-                  }),
+              PopupMenuButton<PickKind>(
+                key: const Key('pickKindMenu'),
+                tooltip: 'Что показать',
+                onSelected: (k) => setState(() {
+                  _kind = k;
+                  _sub = null;
+                }),
+                itemBuilder: (c) => [
+                  for (final k in PickKind.values)
+                    CheckedPopupMenuItem(
+                      key: Key('pickKind_${k.name}'),
+                      value: k,
+                      checked: _kind == k,
+                      child: Text(_kindLabels[k]!),
+                    ),
+                ],
+                child: _DropChip(_kindLabels[_kind]!),
+              ),
+              if (subs.length > 1)
+                PopupMenuButton<String>(
+                  key: const Key('pickSubMenu'),
+                  tooltip: _kind == PickKind.titles ? 'Тип тайтла' : 'Тайтл',
+                  onSelected: (k) =>
+                      setState(() => _sub = k.isEmpty ? null : k),
+                  itemBuilder: (c) => [
+                    for (final k in [null, ...subs])
+                      CheckedPopupMenuItem(
+                        key: Key('pickSub_${k ?? 'all'}'),
+                        value: k ?? '',
+                        checked: _sub == k,
+                        child: Text(k == null ? 'Все' : '$k  ${counts[k]}'),
+                      ),
+                  ],
+                  child: _DropChip(
+                    _sub ??
+                        (_kind == PickKind.titles ? 'Любой тип' : 'Все тайтлы'),
+                    active: _sub != null,
+                  ),
                 ),
             ],
           ),
-          if (subs.length > 1)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 120),
-              child: SingleChildScrollView(
-                child: Wrap(
-                  children: [
-                    for (final k in [null, ...subs])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6, top: 6),
-                        child: ChoiceChip(
-                          key: Key('pickSub_${k ?? 'all'}'),
-                          visualDensity: VisualDensity.compact,
-                          label: Text(k == null ? 'Все' : '$k ${counts[k]}'),
-                          selected: _sub == k,
-                          onSelected: (_) => setState(() => _sub = k),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
         ],
       ),
       contentPadding: const EdgeInsets.only(top: 8),
       content: SizedBox(
         width: 360,
         height: 400,
-        child: list.isEmpty
-            ? Center(
-                child: Text(
-                  'Ничего не найдено',
-                  style: TextStyle(color: NColors.textDim),
+        child: Column(
+          children: [
+            if (selectable.isNotEmpty)
+              ListTile(
+                key: const Key('pickAll'),
+                dense: true,
+                leading: Icon(
+                  allOn ? Icons.check_box : Icons.check_box_outline_blank,
+                  color: allOn ? NColors.yellow : NColors.textDim,
                 ),
-              )
-            : ListView.builder(
-                itemCount: list.length,
-                itemBuilder: (context, i) {
-                  final n = list[i];
-                  final added = widget.already.contains(n.id);
-                  final on = _picked.any((p) => p.id == n.id);
-                  final pos = _picked.indexWhere((p) => p.id == n.id) + 1;
-                  return ListTile(
-                    key: Key('pickItem_${n.id}'),
-                    enabled: !added,
-                    leading: SizedBox(
-                      width: 36,
-                      child: ItemIcon(node: n, size: 30),
-                    ),
-                    title: Text(
-                      n.displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      added ? 'Уже в списке' : _subtitle(n),
-                      maxLines: 1,
-                    ),
-                    trailing: added
-                        ? Icon(Icons.check, color: NColors.textDim)
-                        : on
-                        ? CircleAvatar(
-                            radius: 13,
-                            backgroundColor: NColors.yellow,
-                            child: Text(
-                              '$pos',
-                              style: const TextStyle(
-                                color: Colors.black,
-                                fontSize: 12,
-                              ),
-                            ),
-                          )
-                        : Icon(
-                            Icons.radio_button_unchecked,
-                            color: NColors.textDim,
-                          ),
-                    onTap: () => setState(() {
-                      if (on) {
-                        _picked.removeWhere((p) => p.id == n.id);
-                      } else {
-                        _picked.add(n);
-                      }
-                    }),
-                  );
-                },
+                title: Text(
+                  allOn
+                      ? 'Снять выбор'
+                      : 'Выбрать все показанные (${selectable.length})',
+                ),
+                onTap: () => setState(() {
+                  if (allOn) {
+                    _picked.removeWhere(
+                      (p) => selectable.any((n) => n.id == p.id),
+                    );
+                  } else {
+                    for (final n in selectable) {
+                      if (!_picked.any((p) => p.id == n.id)) _picked.add(n);
+                    }
+                  }
+                }),
               ),
+            Expanded(
+              child: list.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Ничего не найдено',
+                        style: TextStyle(color: NColors.textDim),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (context, i) {
+                        final n = list[i];
+                        final added = widget.already.contains(n.id);
+                        final on = _picked.any((p) => p.id == n.id);
+                        final pos = _picked.indexWhere((p) => p.id == n.id) + 1;
+                        return ListTile(
+                          key: Key('pickItem_${n.id}'),
+                          enabled: !added,
+                          leading: SizedBox(
+                            width: 36,
+                            child: ItemIcon(node: n, size: 30),
+                          ),
+                          title: Text(
+                            n.displayTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            added ? 'Уже в списке' : _subtitle(n),
+                            maxLines: 1,
+                          ),
+                          trailing: added
+                              ? Icon(Icons.check, color: NColors.textDim)
+                              : on
+                              ? CircleAvatar(
+                                  radius: 13,
+                                  backgroundColor: NColors.yellow,
+                                  child: Text(
+                                    '$pos',
+                                    style: const TextStyle(
+                                      color: Colors.black,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.radio_button_unchecked,
+                                  color: NColors.textDim,
+                                ),
+                          onTap: () => setState(() {
+                            if (on) {
+                              _picked.removeWhere((p) => p.id == n.id);
+                            } else {
+                              _picked.add(n);
+                            }
+                          }),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -284,4 +332,36 @@ class _MultiPickerState extends State<_MultiPicker> {
       ],
     );
   }
+}
+
+/// A chip-looking button that opens a menu.
+class _DropChip extends StatelessWidget {
+  final String label;
+  final bool active;
+  const _DropChip(this.label, {this.active = true});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+    decoration: BoxDecoration(
+      color: active ? NColors.yellow.withValues(alpha: 0.18) : null,
+      border: Border.all(color: NColors.textDim.withValues(alpha: 0.5)),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 150),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14),
+          ),
+        ),
+        const Icon(Icons.arrow_drop_down, size: 20),
+      ],
+    ),
+  );
 }

@@ -70,6 +70,56 @@ class _EditorScreenState extends State<EditorScreen> {
     super.didChangeDependencies();
     _beforeCopy ??= node.clone();
     _initialData ??= jsonEncode(node.data);
+    _last ??= _state();
+  }
+
+  // ---- "Отменить" for the whole note: text, fields, stars, marks.
+  // Edits close together (typing a word) make one step.
+  final _history = <String>[];
+  String? _last;
+  bool _histPending = false;
+  Timer? _histTimer;
+
+  /// Rebuilds the body after an undo, so fields re-read the note.
+  int _rev = 0;
+
+  String _state() => jsonEncode({
+    't': node.title,
+    'd': {
+      for (final e in node.data.entries)
+        if (e.key != 'viewMode') e.key: e.value,
+    },
+    'g': node.tags,
+  });
+
+  void _commitHistory() {
+    _histTimer?.cancel();
+    _histPending = false;
+    final now = _state();
+    if (now == _last) return;
+    _history.add(_last!);
+    if (_history.length > 100) _history.removeAt(0);
+    _last = now;
+  }
+
+  bool get _canUndo => _history.isNotEmpty || _histPending;
+
+  void _undoStep() {
+    _commitHistory();
+    if (_history.isEmpty) return;
+    final prev = jsonDecode(_history.removeLast()) as Map<String, dynamic>;
+    final viewMode = node.data['viewMode'];
+    node.title = prev['t'] as String;
+    node.data = Map<String, dynamic>.from(prev['d'] as Map);
+    if (viewMode != null) node.data['viewMode'] = viewMode;
+    node.tags = List<String>.from(prev['g'] as List);
+    _last = _state();
+    if (_title.text != node.title) _title.text = node.title;
+    _rev++;
+    _dirty = true;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 600), _saveNow);
+    setState(() {});
   }
 
   bool _versioned = false;
@@ -102,6 +152,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void dispose() {
     _app.beforeLock.remove(_flushNow);
     _debounce?.cancel();
+    _histTimer?.cancel();
     // Notifying listeners while the tree is being torn down is not allowed.
     Future.microtask(_finish);
     _title.dispose();
@@ -117,6 +168,15 @@ class _EditorScreenState extends State<EditorScreen> {
     _dirty = true;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), _saveNow);
+    _histPending = true;
+    _histTimer?.cancel();
+    _histTimer = Timer(const Duration(milliseconds: 800), () {
+      final could = _canUndo;
+      _commitHistory();
+      // Only when the button changes: a rebuild here would reset widgets
+      // that keep their own copy of the note (a tier list's open menu).
+      if (mounted && could != _canUndo) setState(() {});
+    });
     setState(() {});
   }
 
@@ -224,14 +284,12 @@ class _EditorScreenState extends State<EditorScreen> {
                       _rememberViewMode();
                     },
                   ),
-                if (node.type == NodeType.note && !_viewMode && !_plain)
-                  ValueListenableBuilder<UndoHistoryValue>(
-                    valueListenable: _undo,
-                    builder: (c, v, _) => IconButton(
-                      tooltip: 'Отменить',
-                      icon: const Icon(Icons.undo),
-                      onPressed: v.canUndo ? _undo.undo : null,
-                    ),
+                if (!_viewMode && !_plain)
+                  IconButton(
+                    key: const Key('noteUndo'),
+                    tooltip: 'Отменить',
+                    icon: const Icon(Icons.undo),
+                    onPressed: _canUndo ? _undoStep : null,
                   ),
                 IconButton(
                   tooltip: node.starred
@@ -298,7 +356,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           readOnly: _viewMode,
                           onChanged: changed,
                         ),
-                      _body(),
+                      KeyedSubtree(key: ValueKey(_rev), child: _body()),
                       if (node.template?.id == 'title') _TitleHub(title: node),
                       if (node.template?.id == 'group')
                         GroupHub(group: node, viewMode: _viewMode),
