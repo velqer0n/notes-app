@@ -18,6 +18,7 @@ import 'package:notty/ui/navigation.dart' show openNode;
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/screens/criteria_settings_screen.dart';
 import 'package:notty/ui/share_in.dart';
+import 'package:notty/ui/widgets/toasts.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
     show SettingsScreen, createLinkedSample, createSamples;
 
@@ -622,6 +623,18 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, '54_share_in');
     await back();
+    Toasts.instance.show(
+      'Сохранено «sylphie.jpg»\nГде: Галерея, альбом «Notty»',
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    Toasts.instance.show('Перемещено');
+    await tester.pump(const Duration(milliseconds: 600));
+    Toasts.instance.show('Изменено: 2', action: ToastAction('ОТМЕНИТЬ', () {}));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await shot(tester, '55_toasts');
+    Toasts.instance.clear();
+    await tester.pumpAndSettle();
     final top = await io(
       tester,
       () =>
