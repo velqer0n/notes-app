@@ -832,9 +832,13 @@ void main() {
     final from = tester.getCenter(handle);
     final g = await tester.startGesture(from);
     await tester.pump(const Duration(milliseconds: 100));
+    // Up to the top edge, then hold while the list scrolls itself.
     for (var k = 0; k < 40; k++) {
       await g.moveBy(const Offset(0, -60));
       await tester.pump(const Duration(milliseconds: 16));
+    }
+    for (var k = 0; k < 60; k++) {
+      await tester.pump(const Duration(milliseconds: 50));
     }
     await g.up();
     await pumpIo(tester);

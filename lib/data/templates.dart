@@ -705,8 +705,28 @@ Map<TemplateField, Map<String, int>> facets(Iterable<Node> nodes) {
         m[v] = (m[v] ?? 0) + 1;
       }
     }
+    if (t.id == 'character') {
+      for (final v in n.fieldValues(archetypeField)) {
+        final m = out.putIfAbsent(archetypeField, () => {});
+        m[v] = (m[v] ?? 0) + 1;
+      }
+    }
   }
   return out;
+}
+
+/// Waifu type: not shown as a field (it lives in the criteria block), but
+/// filterable.
+const archetypeField = TemplateField('archetype', 'Типаж', FieldKind.tags);
+
+/// Several filters: different fields must all match, values of one field
+/// are alternatives (Аниме или Манга).
+bool matchesAll(Node n, Iterable<FieldFilter> filters) {
+  final byKey = <String, List<FieldFilter>>{};
+  for (final f in filters) {
+    byKey.putIfAbsent(f.key, () => []).add(f);
+  }
+  return byKey.values.every((l) => l.any((f) => f.matches(n)));
 }
 
 class FieldFilter {

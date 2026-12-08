@@ -217,8 +217,15 @@ class AttachmentsView extends StatelessWidget {
               ),
             if (a.hasBlob)
               ListTile(
+                key: const Key('attDownload'),
+                leading: const Icon(Icons.download),
+                title: const Text('Скачать на телефон'),
+                onTap: () => Navigator.pop(c, 'download'),
+              ),
+            if (a.hasBlob)
+              ListTile(
                 leading: const Icon(Icons.share),
-                title: const Text('Поделиться / сохранить'),
+                title: const Text('Поделиться'),
                 onTap: () => Navigator.pop(c, 'share'),
               ),
             ListTile(
@@ -247,6 +254,8 @@ class AttachmentsView extends StatelessWidget {
           node.data['photoId'] = a.id;
         }
         await vault.save(node);
+      case 'download':
+        await downloadAttachments(context, [a]);
       case 'share':
         await shareAttachment(context, a);
       case 'rename':
@@ -276,6 +285,42 @@ Future<File> decryptToTemp(BuildContext context, Attachment a) async {
   final f = File('${dir.path}/${a.id.substring(0, 8)}_$safe');
   if (await f.exists() && await f.length() == a.size) return f;
   return vault.exportAttachment(a.id, f);
+}
+
+/// Saves attachments into the phone's Pictures/Notty or Download/Notty.
+Future<void> downloadAttachments(
+  BuildContext context,
+  List<Attachment> list,
+) async {
+  final services = context.services;
+  final messenger = ScaffoldMessenger.of(context);
+  final files = list.where((a) => a.hasBlob).toList();
+  var ok = 0;
+  String? where;
+  for (final a in files) {
+    if (!context.mounted) return;
+    final f = await decryptToTemp(context, a);
+    final r = await services.saveToDevice(
+      f,
+      a.name,
+      image: a.kind == AttachmentKind.image,
+    );
+    if (r != null) {
+      ok++;
+      where ??= r;
+    }
+  }
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        ok == 0
+            ? 'Не удалось сохранить'
+            : ok == 1
+            ? 'Сохранено: $where'
+            : 'Сохранено файлов: $ok ($where)',
+      ),
+    ),
+  );
 }
 
 Future<void> shareAttachment(BuildContext context, Attachment a) async {
@@ -524,6 +569,12 @@ class _ImageViewerState extends State<ImageViewer> {
         backgroundColor: Colors.black,
         title: Text('${_index + 1} / ${widget.images.length}'),
         actions: [
+          IconButton(
+            key: const Key('viewerDownload'),
+            tooltip: 'Скачать на телефон',
+            icon: const Icon(Icons.download),
+            onPressed: () => downloadAttachments(context, [a]),
+          ),
           IconButton(
             icon: const Icon(Icons.share),
             onPressed: () => shareAttachment(context, a),

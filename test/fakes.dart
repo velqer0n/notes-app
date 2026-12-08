@@ -115,6 +115,20 @@ class FakeServices extends PlatformServices {
   Future<void> setSecureScreen(bool on) async => secure = on;
   @override
   Future<void> shareFile(File f, {String? text}) async {}
+
+  /// Files "saved to the phone": name → bytes.
+  final saved = <String, List<int>>{};
+
+  @override
+  Future<String?> saveToDevice(
+    File f,
+    String name, {
+    required bool image,
+  }) async {
+    saved[name] = await f.readAsBytes();
+    return image ? 'Галерея › Notty' : 'Загрузки › Notty';
+  }
+
   @override
   Future<void> shareText(String text) async {}
   @override

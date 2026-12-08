@@ -211,6 +211,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('facet_Сёнэн')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterDone')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('activeFilter')), findsOneWidget);
     expect(find.text('Тетрадь смерти'), findsNothing);
     expect(find.text('Наруто'), findsOneWidget);

@@ -15,7 +15,9 @@ import 'package:notty/data/settings.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/data/updates.dart';
 import 'package:notty/ui/navigation.dart' show openNode;
+import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/screens/criteria_settings_screen.dart';
+import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
     show SettingsScreen, createLinkedSample, createSamples;
 
@@ -570,6 +572,55 @@ void main() {
     );
     await settle();
     await shot(tester, '33_criteria_settings');
+    await back();
+    // Batch 1: home filter by mark, mass edit, share sheet.
+    Navigator.of(tester.element(find.byType(Scaffold).first))
+        .popUntil((r) => r.isFirst);
+    await settle();
+    await tester.tap(find.byKey(const Key('filter')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('facet_Вайфу')),
+      150,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('facet_Вайфу')));
+    await tester.pumpAndSettle();
+    await shot(tester, '50_filter_sheet');
+    await tester.tap(find.byKey(const Key('filterDone')));
+    await tester.pumpAndSettle();
+    await shot(tester, '51_home_waifus');
+    await tester.longPress(find.text('Хината'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('action_select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('action_select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Эрис'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('massEdit')));
+    await tester.pumpAndSettle();
+    await shot(tester, '52_mass_edit');
+    await tester.tap(find.byKey(const Key('mass_archetype')));
+    await tester.pumpAndSettle();
+    await shot(tester, '53_mass_tags');
+    await back();
+    await back();
+    await tester.tap(find.byKey(const Key('filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterReset')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filterDone')));
+    await tester.pumpAndSettle();
+    unawaited(
+      receiveShared(
+        tester.element(find.byType(Scaffold).first),
+        const SharedData(text: 'https://ranobes.example/mushoku/12'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await shot(tester, '54_share_in');
     await back();
     final top = await io(
       tester,

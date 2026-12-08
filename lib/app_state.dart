@@ -41,6 +41,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Note to open once unlocked (a tapped reminder).
   String? pendingOpenId;
 
+  /// Shared from another app, waiting for the vault to be opened.
+  SharedData? pendingShare;
+
   /// Called when a reminder is tapped while the app is unlocked.
   void Function(String id)? onOpenRequest;
 
@@ -69,6 +72,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _settingsBeforeUnlock = settings;
     await _applySecure();
     pendingOpenId = await services.initNotifications(_onNotificationTap);
+    pendingShare = await services.takeShared();
+    services.onSharedArrived = () async {
+      final d = await services.takeShared();
+      if (d == null) return;
+      await pendingShare?.discard();
+      pendingShare = d;
+      notifyListeners();
+    };
     if (await store.exists()) {
       biometricsReady =
           settings.biometrics &&

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
+import '../dialogs/mass_edit.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/item_tile.dart';
@@ -23,7 +24,10 @@ class FolderScreen extends StatefulWidget {
 
 class _FolderScreenState extends State<FolderScreen> {
   final Set<String> _selected = {};
-  FieldFilter? _filter;
+  final List<FieldFilter> _filters = [];
+
+  /// Filter inside subfolders too; null = default (yes on the home screen).
+  bool? _deep;
   bool get _selecting => _selected.isNotEmpty;
 
   Future<void> _drop(List<String> ids, String? folderId) async {
@@ -51,18 +55,17 @@ class _FolderScreenState extends State<FolderScreen> {
           return const Scaffold();
         }
         final all = vault.children(widget.folderId);
-        final available = facets(all);
-        if (_filter != null &&
-            !available.entries.any(
-              (e) =>
-                  e.key.key == _filter!.key &&
-                  e.value.containsKey(_filter!.value),
-            )) {
-          _filter = null;
-        }
-        final items = _filter == null
+        final deep = _deep ?? widget.folderId == null;
+        final scope = deep ? vault.notesUnder(widget.folderId) : all;
+        final available = facets(scope);
+        _filters.removeWhere(
+          (f) => !available.entries.any(
+            (e) => e.key.key == f.key && e.value.containsKey(f.value),
+          ),
+        );
+        final items = _filters.isEmpty
             ? all
-            : all.where(_filter!.matches).toList();
+            : scope.where((n) => matchesAll(n, _filters)).toList();
         _selected.removeWhere((id) => !items.any((n) => n.id == id));
         final isRoot = widget.folderId == null;
         final asList = vault.listViewFor(widget.folderId);
@@ -94,7 +97,7 @@ class _FolderScreenState extends State<FolderScreen> {
                       onOpen: (id) => goToFolder(context, id),
                       onDrop: _drop,
                     ),
-                  if (_filter != null)
+                  if (_filters.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
                       child: Align(
@@ -103,10 +106,12 @@ class _FolderScreenState extends State<FolderScreen> {
                           key: const Key('activeFilter'),
                           avatar: const Icon(Icons.filter_alt, size: 18),
                           label: Text(
-                            '${_filter!.label}: '
-                            '${vault.get(_filter!.value)?.displayTitle ?? _filter!.value} (${items.length})',
+                            '${_filters.map((f) => vault.get(f.value)?.displayTitle ?? f.value).join(', ')}'
+                            '${deep ? ' · во всех папках' : ''} (${items.length})',
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          onDeleted: () => setState(() => _filter = null),
+                          onPressed: () => _pickFilter(),
+                          onDeleted: () => setState(_filters.clear),
                         ),
                       ),
                     ),
@@ -223,15 +228,17 @@ class _FolderScreenState extends State<FolderScreen> {
             onPressed: () =>
                 editFolder(context, context.vault.get(widget.folderId)!),
           ),
-        if (available.isNotEmpty)
+        if (available.isNotEmpty ||
+            context.vault.childCount(widget.folderId ?? '') > 0 ||
+            isRoot)
           IconButton(
             key: const Key('filter'),
             tooltip: 'Фильтр',
             icon: Icon(
               Icons.filter_alt,
-              color: _filter == null ? null : NColors.yellow,
+              color: _filters.isEmpty ? null : NColors.yellow,
             ),
-            onPressed: () => _pickFilter(available),
+            onPressed: _pickFilter,
           ),
         IconButton(
           tooltip: 'Поиск',
@@ -249,67 +256,135 @@ class _FolderScreenState extends State<FolderScreen> {
       ? (context.vault.get(v)?.displayTitle ?? '—')
       : v;
 
-  Future<void> _pickFilter(
-    Map<TemplateField, Map<String, int>> available,
-  ) async {
-    final r = await showModalBottomSheet<FieldFilter?>(
+  /// Filter sheet: changes apply at once; several values can be chosen.
+  Future<void> _pickFilter() async {
+    final vault = context.vault;
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(c).size.height * 0.7,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(12),
-            children: [
-              Row(
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final deep = _deep ?? widget.folderId == null;
+          final scope = deep
+              ? vault.notesUnder(widget.folderId)
+              : vault.children(widget.folderId);
+          final available = facets(scope);
+          void apply(VoidCallback f) {
+            setState(f);
+            set(() {});
+          }
+
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(c).size.height * 0.75,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Показать только', style: TextStyle(fontSize: 16)),
-                  const Spacer(),
-                  if (_filter != null)
-                    TextButton(
-                      onPressed: () =>
-                          Navigator.pop(c, const FieldFilter('', '', '')),
-                      child: const Text('СБРОСИТЬ'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Показать только',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 16),
+                          ),
+                        ),
+                        if (_filters.isNotEmpty)
+                          TextButton(
+                            key: const Key('filterReset'),
+                            onPressed: () => apply(_filters.clear),
+                            child: const Text('СБРОСИТЬ'),
+                          ),
+                        TextButton(
+                          key: const Key('filterDone'),
+                          onPressed: () => Navigator.pop(c),
+                          child: const Text('ГОТОВО'),
+                        ),
+                      ],
                     ),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      children: [
+                        SwitchListTile(
+                          key: const Key('filterDeep'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Во всех вложенных папках'),
+                          subtitle: const Text(
+                            'Например, все с меткой «Вайфу», где бы они ни лежали',
+                          ),
+                          value: deep,
+                          onChanged: (v) => apply(() => _deep = v),
+                        ),
+                        if (available.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              'Здесь нечего фильтровать: нет меток, типов, ролей.',
+                              style: TextStyle(color: NColors.textDim),
+                            ),
+                          ),
+                        for (final e in available.entries) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10, bottom: 4),
+                            child: Text(
+                              e.key.label,
+                              style: TextStyle(color: NColors.textDim),
+                            ),
+                          ),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final v in (e.value.keys.toList()..sort()))
+                                FilterChip(
+                                  key: Key('facet_$v'),
+                                  label: Text(
+                                    '${_valueLabel(e.key, v)}  ${e.value[v]}',
+                                  ),
+                                  selected: _filters.contains(
+                                    FieldFilter(e.key.key, e.key.label, v),
+                                  ),
+                                  onSelected: (on) => apply(() {
+                                    final f = FieldFilter(
+                                      e.key.key,
+                                      e.key.label,
+                                      v,
+                                    );
+                                    on ? _filters.add(f) : _filters.remove(f);
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ],
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            'Разные поля — все сразу (Вайфу и Наруто), '
+                            'внутри одного — любое (Аниме или Манга).',
+                            style: TextStyle(
+                              color: NColors.textDim,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              for (final e in available.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 4),
-                  child: Text(
-                    e.key.label,
-                    style: TextStyle(color: NColors.textDim),
-                  ),
-                ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final v in (e.value.keys.toList()..sort()))
-                      ChoiceChip(
-                        key: Key('facet_$v'),
-                        label: Text('${_valueLabel(e.key, v)}  ${e.value[v]}'),
-                        selected:
-                            _filter == FieldFilter(e.key.key, e.key.label, v),
-                        onSelected: (_) => Navigator.pop(
-                          c,
-                          FieldFilter(e.key.key, e.key.label, v),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
-    // null = sheet dismissed: keep the current filter. Empty key = reset.
-    if (!mounted || r == null) return;
-    setState(() => _filter = r.key.isEmpty ? null : r);
   }
 
   PreferredSizeWidget _selectionBar(List<Node> items) {
@@ -319,14 +394,43 @@ class _FolderScreenState extends State<FolderScreen> {
         icon: const Icon(Icons.close),
         onPressed: () => setState(_selected.clear),
       ),
-      title: Text('Выбрано: ${_selected.length}'),
-      actions: [
-        IconButton(
-          tooltip: 'Выбрать всё',
-          icon: const Icon(Icons.select_all),
-          onPressed: () =>
-              setState(() => _selected.addAll(items.map((n) => n.id))),
+      title: Text(
+        '${_selected.length} из ${items.length}',
+        key: const Key('selectedCount'),
+      ),
+      // Everything shown on screen: with a filter — only what it found.
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(40),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 8, bottom: 4),
+            child: TextButton.icon(
+              key: const Key('selectAll'),
+              icon: Icon(
+                _selected.length == items.length
+                    ? Icons.deselect
+                    : Icons.select_all,
+              ),
+              label: Text(
+                _selected.length == items.length
+                    ? 'СНЯТЬ ВСЁ'
+                    : _filters.isNotEmpty
+                    ? 'ВЫБРАТЬ ВСЁ НАЙДЕННОЕ (${items.length})'
+                    : 'ВЫБРАТЬ ВСЁ НА ЭКРАНЕ (${items.length})',
+              ),
+              onPressed: () => setState(() {
+                if (_selected.length == items.length) {
+                  _selected.clear();
+                } else {
+                  _selected.addAll(items.map((n) => n.id));
+                }
+              }),
+            ),
+          ),
         ),
+      ),
+      actions: [
         IconButton(
           tooltip: 'В избранное',
           icon: const Icon(Icons.star),
@@ -342,6 +446,13 @@ class _FolderScreenState extends State<FolderScreen> {
               }
             }
           },
+        ),
+        IconButton(
+          key: const Key('massEdit'),
+          tooltip: 'Изменить',
+          icon: const Icon(Icons.edit_note),
+          onPressed: () =>
+              massEdit(context, [for (final id in _selected) ?vault.get(id)]),
         ),
         IconButton(
           tooltip: 'Переместить',
