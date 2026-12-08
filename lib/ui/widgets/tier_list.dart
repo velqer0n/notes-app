@@ -281,6 +281,10 @@ class _TierListViewState extends State<TierListView> {
     } else if (r == 'left' || r == 'right') {
       _shift(e, rowId, r == 'left' ? -1 : 1);
     } else if (r == 'unpin') {
+      // The rows may have been re-read while the menu was open.
+      for (final x in [..._rows.expand((row) => row.items), ..._pool]) {
+        if (x.targetId == e.targetId) x.pinned = false;
+      }
       e.pinned = false;
       setTiers(widget.node, _rows, _pool);
       _sync();

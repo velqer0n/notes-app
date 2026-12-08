@@ -471,14 +471,34 @@ void main() {
     final ctx = tester.element(find.byType(Scaffold).first);
     final res = pickNotes(ctx, v, exclude: '', kind: PickKind.titles);
     await tester.pumpAndSettle();
+    Future<void> menu(String opener, String item) async {
+      await tester.tap(find.byKey(Key(opener)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(item)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const Key('pickSubMenu')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('pickSub_Аниме')), findsOneWidget);
-    expect(find.text('Аниме 2'), findsOneWidget);
+    expect(find.text('Аниме  2'), findsOneWidget);
     await tester.tap(find.byKey(const Key('pickSub_Манга')));
     await tester.pumpAndSettle();
     expect(item(berserk), findsOneWidget);
     expect(item(boruto), findsNothing);
 
-    await tester.tap(find.byKey(const Key('pickKind_characters')));
+    // "Выбрать все" takes everything shown, and only that.
+    await menu('pickSubMenu', 'pickSub_all');
+    await tester.tap(find.byKey(const Key('pickAll')));
+    await tester.pump();
+    expect(find.text('ДОБАВИТЬ (4)'), findsOneWidget);
+    expect(find.text('Снять выбор'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pickAll')));
+    await tester.pump();
+    expect(find.text('ДОБАВИТЬ'), findsOneWidget);
+
+    await menu('pickKindMenu', 'pickKind_characters');
+    await tester.tap(find.byKey(const Key('pickSubMenu')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pickSub_Наруто')), findsOneWidget);
     await tester.tap(
