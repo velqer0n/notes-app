@@ -6,6 +6,7 @@ import 'data/settings.dart';
 import 'services/platform_services.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
+import 'ui/widgets/toasts.dart';
 import 'ui/navigation.dart';
 import 'ui/screens/folder_screen.dart';
 import 'ui/screens/lock_screen.dart';
@@ -34,6 +35,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
   // GlobalKey would carry the old navigator, with its routes, over.
   var _navigator = GlobalKey<NavigatorState>();
   var _messenger = GlobalKey<ScaffoldMessengerState>();
+  final _toastsObserver = ToastsObserver();
   bool? _session;
 
   @override
@@ -42,6 +44,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
     widget.app.onLock = () {
       _navigator.currentState?.popUntil((r) => r.isFirst);
       _messenger.currentState?.clearSnackBars();
+      Toasts.instance.clear();
     };
     widget.app.onOpenRequest = _openById;
     WidgetsBinding.instance.addObserver(this);
@@ -139,6 +142,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             title: 'Notty',
             debugShowCheckedModeBanner: false,
             navigatorKey: _navigator,
+            navigatorObservers: [_toastsObserver],
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(
               app.isUnlocked
@@ -147,12 +151,12 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             ),
             builder: (context, child) {
               final mq = MediaQuery.of(context);
-              if (s.textScale == 1.0) return child!;
+              if (s.textScale == 1.0) return ToastHost(child: child!);
               return MediaQuery(
                 data: mq.copyWith(
                   textScaler: _Scaled(mq.textScaler, s.textScale),
                 ),
-                child: child!,
+                child: ToastHost(child: child!),
               );
             },
             locale: const Locale('ru'),

@@ -626,28 +626,15 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
     await vault.trash(n.id);
   }
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        backgroundColor: NColors.danger,
-        // Goes away by itself; "ОТМЕНА" stays available for 5 seconds.
-        persist: false,
-        duration: const Duration(seconds: 5),
-        content: Text(
-          nodes.length == 1
-              ? 'Удалено: ${nodes.first.displayTitle}'
-              : 'Удалено: ${nodes.length} шт.',
-        ),
-        action: SnackBarAction(
-          label: 'ОТМЕНА',
-          textColor: Colors.white,
-          onPressed: () async {
-            for (final n in nodes) {
-              await vault.restore(n.id);
-            }
-          },
-        ),
-      ),
-    );
+  Toasts.instance.show(
+    nodes.length == 1
+        ? 'Удалено: ${nodes.first.displayTitle}'
+        : 'Удалено: ${nodes.length} шт.',
+    color: NColors.danger,
+    action: ToastAction('ОТМЕНА', () async {
+      for (final n in nodes) {
+        await vault.restore(n.id);
+      }
+    }),
+  );
 }

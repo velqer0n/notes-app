@@ -294,7 +294,6 @@ Future<void> downloadAttachments(
   List<Attachment> list,
 ) async {
   final services = context.services;
-  final messenger = ScaffoldMessenger.of(context);
   final files = list.where((a) => a.hasBlob).toList();
   final done = <SavedFile>[];
   String? error;
@@ -315,30 +314,20 @@ Future<void> downloadAttachments(
   }
   final first = done.isEmpty ? null : done.first;
   final failed = files.length - done.length;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 8),
-        content: Text(
-          first == null
-              ? 'Не удалось сохранить: ${error ?? 'нет файла'}'
-              : [
-                  done.length == 1
-                      ? 'Сохранено «${first.name}»'
-                      : 'Сохранено файлов: ${done.length}',
-                  'Где: ${first.place}',
-                  if (failed > 0) 'Не сохранилось: $failed ($error)',
-                ].join('\n'),
-        ),
-        action: first == null || first.uri.isEmpty
-            ? null
-            : SnackBarAction(
-                label: 'ОТКРЫТЬ',
-                onPressed: () => services.openSaved(first),
-              ),
-      ),
-    );
+  Toasts.instance.show(
+    first == null
+        ? 'Не удалось сохранить: ${error ?? 'нет файла'}'
+        : [
+            done.length == 1
+                ? 'Сохранено «${first.name}»'
+                : 'Сохранено файлов: ${done.length}',
+            'Где: ${first.place}',
+            if (failed > 0) 'Не сохранилось: $failed ($error)',
+          ].join('\n'),
+    action: first == null || first.uri.isEmpty
+        ? null
+        : ToastAction('ОТКРЫТЬ', () => services.openSaved(first)),
+  );
 }
 
 Future<void> shareAttachment(BuildContext context, Attachment a) async {

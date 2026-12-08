@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/ui/widgets/toasts.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/platform_services.dart';
@@ -255,6 +256,7 @@ Future<(AppState, FakeServices)> startApp(
 }) async {
   await initializeDateFormatting('ru');
   resetCreateMenu();
+  Toasts.instance.clear();
   NColors.light = false;
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);

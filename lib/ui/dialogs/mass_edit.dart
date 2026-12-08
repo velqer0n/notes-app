@@ -152,24 +152,17 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
     await vault.save(n);
   }
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text('Изменено: ${notes.length}'),
-        action: SnackBarAction(
-          label: 'ОТМЕНИТЬ',
-          onPressed: () async {
-            for (final n in notes) {
-              final b = before[n.id]!;
-              n.data = b.data;
-              n.tags = b.tags;
-              await vault.save(n);
-            }
-          },
-        ),
-      ),
-    );
+  Toasts.instance.show(
+    'Изменено: ${notes.length}',
+    action: ToastAction('ОТМЕНИТЬ', () async {
+      for (final n in notes) {
+        final b = before[n.id]!;
+        n.data = b.data;
+        n.tags = b.tags;
+        await vault.save(n);
+      }
+    }),
+  );
 }
 
 Future<String?> _pickChoice(

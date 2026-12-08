@@ -4,20 +4,17 @@ import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
+import '../widgets/toasts.dart';
 
-void showSnack(BuildContext context, String message, {SnackBarAction? action}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: action,
-        // With an action Flutter would keep it on screen until tapped.
-        persist: false,
-        duration: Duration(seconds: action == null ? 3 : 5),
-      ),
-    );
-}
+export '../widgets/toasts.dart' show ToastAction, Toasts;
+
+/// A short message at the bottom; several stack (see [Toasts]).
+void showSnack(
+  BuildContext context,
+  String message, {
+  ToastAction? action,
+  Color? color,
+}) => Toasts.instance.show(message, action: action, color: color);
 
 Future<bool> confirm(
   BuildContext context,

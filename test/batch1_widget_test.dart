@@ -8,6 +8,7 @@ import 'package:notty/data/vault.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/screens/drawer_settings_screen.dart';
 import 'package:notty/ui/share_in.dart';
+import 'package:notty/ui/widgets/toasts.dart';
 
 import 'fakes.dart';
 
@@ -317,5 +318,49 @@ void main() {
     expect(find.text('Не удалось сохранить: нет места'), findsOneWidget);
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('messages stack: newest below, each leaves by itself', (
+    tester,
+  ) async {
+    await startApp(tester);
+    await setupVault(tester);
+    final t = Toasts.instance;
+    t.show('Первое');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    t.show('Второе', action: ToastAction('ОТКРЫТЬ', () {}));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Первое'), findsOneWidget);
+    expect(find.text('Второе'), findsOneWidget);
+    // Older above the newer one.
+    expect(
+      tester.getCenter(find.text('Первое')).dy,
+      lessThan(tester.getCenter(find.text('Второе')).dy),
+    );
+    // The first leaves after 5 seconds; the one with a button stays longer.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Первое'), findsNothing);
+    expect(find.text('Второе'), findsOneWidget);
+    // No more than five: the oldest makes room.
+    for (var i = 1; i <= 6; i++) {
+      t.show('Сообщение $i');
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Второе'), findsNothing);
+    expect(find.text('Сообщение 1'), findsNothing);
+    expect(find.text('Сообщение 6'), findsOneWidget);
+    expect(t.items, hasLength(5));
+    // Tap closes one at once.
+    await tester.tap(find.text('Сообщение 6'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Сообщение 6'), findsNothing);
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(t.items, isEmpty);
   });
 }

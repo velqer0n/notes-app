@@ -517,7 +517,7 @@ void main() {
     await io(tester, () => deleteItems(ctx, [arbuz.id]));
     await tester.pumpAndSettle();
     expect(find.textContaining('Удалено'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pumpAndSettle();
     expect(find.textContaining('Удалено'), findsNothing);
   });
