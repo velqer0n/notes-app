@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
+import '../../services/platform_services.dart' show SavedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
@@ -295,32 +296,49 @@ Future<void> downloadAttachments(
   final services = context.services;
   final messenger = ScaffoldMessenger.of(context);
   final files = list.where((a) => a.hasBlob).toList();
-  var ok = 0;
-  String? where;
+  final done = <SavedFile>[];
+  String? error;
   for (final a in files) {
     if (!context.mounted) return;
-    final f = await decryptToTemp(context, a);
-    final r = await services.saveToDevice(
-      f,
-      a.name,
-      image: a.kind == AttachmentKind.image,
-    );
-    if (r != null) {
-      ok++;
-      where ??= r;
+    try {
+      final f = await decryptToTemp(context, a);
+      done.add(
+        await services.saveToDevice(
+          f,
+          a.name,
+          image: a.kind == AttachmentKind.image,
+        ),
+      );
+    } catch (e) {
+      error ??= '$e';
     }
   }
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        ok == 0
-            ? 'Не удалось сохранить'
-            : ok == 1
-            ? 'Сохранено: $where'
-            : 'Сохранено файлов: $ok ($where)',
+  final first = done.isEmpty ? null : done.first;
+  final failed = files.length - done.length;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text(
+          first == null
+              ? 'Не удалось сохранить: ${error ?? 'нет файла'}'
+              : [
+                  done.length == 1
+                      ? 'Сохранено «${first.name}»'
+                      : 'Сохранено файлов: ${done.length}',
+                  'Где: ${first.place}',
+                  if (failed > 0) 'Не сохранилось: $failed ($error)',
+                ].join('\n'),
+        ),
+        action: first == null || first.uri.isEmpty
+            ? null
+            : SnackBarAction(
+                label: 'ОТКРЫТЬ',
+                onPressed: () => services.openSaved(first),
+              ),
       ),
-    ),
-  );
+    );
 }
 
 Future<void> shareAttachment(BuildContext context, Attachment a) async {

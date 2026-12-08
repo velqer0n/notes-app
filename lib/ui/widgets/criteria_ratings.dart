@@ -46,7 +46,13 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
     final c = name?.trim() ?? '';
     if (c.isEmpty || !mounted) return;
     node.criteriaOff = node.criteriaOff..remove(c);
-    if (!node.criteria.containsKey(c)) _rate(c, 0);
+    node.criteriaOwn = node.criteriaOwn..add(c);
+    if (!node.criteria.containsKey(c)) {
+      _rate(c, 0);
+    } else {
+      widget.onChanged();
+      setState(() {});
+    }
   }
 
   Future<void> _remove(String c) async {
@@ -58,6 +64,7 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
     );
     if (!ok || !mounted) return;
     node.criteria = node.criteria..remove(c);
+    node.criteriaOwn = node.criteriaOwn..remove(c);
     node.criteriaOff = node.criteriaOff..add(c);
     widget.onChanged();
     setState(() {});

@@ -120,13 +120,27 @@ class FakeServices extends PlatformServices {
   final saved = <String, List<int>>{};
 
   @override
-  Future<String?> saveToDevice(
+  Future<SavedFile> saveToDevice(
     File f,
     String name, {
     required bool image,
   }) async {
+    if (failSave != null) throw SaveError(failSave!);
     saved[name] = await f.readAsBytes();
-    return image ? 'Галерея › Notty' : 'Загрузки › Notty';
+    return SavedFile(
+      place: image ? 'Галерея, альбом «Notty»' : 'Загрузки › Notty',
+      uri: 'content://media/$name',
+      mime: image ? 'image/jpeg' : 'application/octet-stream',
+      name: name,
+    );
+  }
+
+  String? failSave;
+  final openedSaved = <String>[];
+  @override
+  Future<bool> openSaved(SavedFile f) async {
+    openedSaved.add(f.name);
+    return true;
   }
 
   @override

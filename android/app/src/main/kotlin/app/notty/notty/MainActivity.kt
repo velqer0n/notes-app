@@ -98,7 +98,20 @@ class MainActivity : FlutterFragmentActivity() {
                             )
                         )
                     } catch (e: Exception) {
-                        result.error("save", e.message, null)
+                        result.error("save", e.toString(), null)
+                    }
+                } else if (call.method == "openSaved") {
+                    try {
+                        val uri = Uri.parse(call.argument<String>("uri")!!)
+                        val mime = call.argument<String>("mime")
+                        val view = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, mime)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(Intent.createChooser(view, null))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
                     }
                 } else {
                     result.notImplemented()
@@ -106,42 +119,100 @@ class MainActivity : FlutterFragmentActivity() {
             }
     }
 
-    /** Copies a file into Pictures/Notty or Download/Notty; returns the place. */
-    private fun saveToPublic(path: String, name: String, mime: String, image: Boolean): String {
+    /** What the file really is, by its first bytes (names may lack an extension). */
+    private fun sniffImage(f: File): Pair<String, String>? {
+        val b = ByteArray(12)
+        val n = f.inputStream().use { it.read(b) }
+        if (n < 4) return null
+        fun at(i: Int, vararg v: Int) = v.withIndex().all { (k, x) -> (b[i + k].toInt() and 0xFF) == x }
+        return when {
+            at(0, 0xFF, 0xD8, 0xFF) -> "image/jpeg" to "jpg"
+            at(0, 0x89, 0x50, 0x4E, 0x47) -> "image/png" to "png"
+            at(0, 0x47, 0x49, 0x46) -> "image/gif" to "gif"
+            n >= 12 && at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50) -> "image/webp" to "webp"
+            at(0, 0x42, 0x4D) -> "image/bmp" to "bmp"
+            n >= 12 && at(4, 0x66, 0x74, 0x79, 0x70) -> "image/heic" to "heic"
+            else -> null
+        }
+    }
+
+    /**
+     * Copies a file into Pictures/Notty (pictures) or Download/Notty.
+     * Returns "place\nuri\nmime\nname".
+     */
+    private fun saveToPublic(path: String, name0: String, mime0: String, image0: Boolean): String {
         val src = File(path)
-        val top = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
-        val label = if (image) "Галерея › Notty" else "Загрузки › Notty"
+        if (!src.exists() || src.length() == 0L) throw IllegalStateException("файл пуст")
+        var name = name0.ifBlank { "notty" }
+        var mime = mime0
+        var image = image0
+        if (image || mime.startsWith("image/") || mime == "application/octet-stream") {
+            val sniffed = sniffImage(src)
+            if (sniffed != null) {
+                mime = sniffed.first
+                image = true
+                if (!name.lowercase().endsWith(".${sniffed.second}") &&
+                    !(sniffed.second == "jpg" && name.lowercase().endsWith(".jpeg"))) {
+                    name = "${name.substringBeforeLast('.', name)}.${sniffed.second}"
+                }
+            } else if (!mime.startsWith("image/")) {
+                image = false
+            }
+        }
         if (Build.VERSION.SDK_INT >= 29) {
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$top/Notty")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            return try {
+                insertMedia(src, name, mime, image)
+            } catch (e: Exception) {
+                if (!image) throw e
+                insertMedia(src, name, mime, false)
             }
-            val collection = if (image)
-                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            else
-                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            val uri = contentResolver.insert(collection, values)
-                ?: throw IllegalStateException("insert failed")
-            contentResolver.openOutputStream(uri).use { out ->
-                src.inputStream().use { it.copyTo(out!!) }
-            }
+        }
+        val top = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
+        @Suppress("DEPRECATION")
+        val dir = File(Environment.getExternalStoragePublicDirectory(top), "Notty")
+        dir.mkdirs()
+        var out = File(dir, name)
+        var i = 1
+        while (out.exists()) {
+            out = File(dir, "${File(name).nameWithoutExtension} ($i).${File(name).extension}")
+            i++
+        }
+        src.copyTo(out)
+        MediaScannerConnection.scanFile(this, arrayOf(out.path), arrayOf(mime), null)
+        val place = if (image) "Галерея, альбом «Notty» (Pictures/Notty)" else "Файлы › Загрузки › Notty (Download/Notty)"
+        return "$place\n${Uri.fromFile(out)}\n$mime\n${out.name}"
+    }
+
+    private fun insertMedia(src: File, name: String, mime: String, image: Boolean): String {
+        val top = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$top/Notty")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val collection = if (image)
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else
+            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = contentResolver.insert(collection, values)
+            ?: throw IllegalStateException("MediaStore insert failed")
+        try {
+            val out = contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("no output stream")
+            out.use { o -> src.inputStream().use { it.copyTo(o) } }
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
-        } else {
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(top), "Notty")
-            dir.mkdirs()
-            var out = File(dir, name)
-            var i = 1
-            while (out.exists()) {
-                out = File(dir, "${out.nameWithoutExtension.substringBeforeLast(" (")} (${i++}).${out.extension}")
-            }
-            src.copyTo(out)
-            MediaScannerConnection.scanFile(this, arrayOf(out.path), arrayOf(mime), null)
+        } catch (e: Exception) {
+            contentResolver.delete(uri, null, null)
+            throw e
         }
-        return label
+        var shown = name
+        contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) shown = c.getString(0) ?: name
+        }
+        val place = if (image) "Галерея, альбом «Notty» (Pictures/Notty)" else "Файлы › Загрузки › Notty (Download/Notty)"
+        return "$place\n$uri\n$mime\n$shown"
     }
 }

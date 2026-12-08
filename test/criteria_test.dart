@@ -187,4 +187,35 @@ void main() {
     syncTier(tier, v);
     expect(where(sylphie), 'S'); // 9.0 with "Уют"
   });
+
+  test('ratings left from another set are hidden and not counted', () async {
+    final (_, v) = await newVault();
+    const s = AppSettings();
+    // Was a plain character, rated, then became a waifu.
+    final eris = await char(v, 'Эрис', {
+      'traits': ['Вайфу'],
+      'ratings': {
+        'Лицо': 10,
+        'Фигура': 8,
+        'Внешность': 10,
+        'История': 3,
+        'Сила': 5,
+        'Улыбка': 9,
+      },
+    });
+    final list = criteriaFor(eris, v.all, s);
+    expect(list, containsAll(setItems('waifu', s)));
+    expect(list, isNot(contains('Внешность')));
+    expect(list, isNot(contains('История')));
+    expect(list, isNot(contains('Сила')));
+    // A criterion no set knows is the user's own: it stays.
+    expect(list, contains('Улыбка'));
+    expect(criteriaAvg(eris, s), closeTo((10 + 8 + 9) / 3, 0.001));
+    // Added by hand: shown even though another set has it.
+    eris.criteriaOwn = {'История'};
+    expect(criteriaFor(eris, v.all, s), contains('История'));
+    // Back to the plain set: the old ratings come back.
+    eris.data['critSet'] = 'character';
+    expect(criteriaFor(eris, v.all, s), contains('Внешность'));
+  });
 }

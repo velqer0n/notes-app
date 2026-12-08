@@ -300,7 +300,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(services.saved.keys, containsAll(['1.bmp', '2.bmp']));
     expect(find.textContaining('Сохранено файлов: 2'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 6));
+    expect(find.textContaining('альбом «Notty»'), findsOneWidget);
+    await tester.tap(find.text('ОТКРЫТЬ'));
+    await tester.pumpAndSettle();
+    expect(services.openedSaved, ['1.bmp']);
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+
+    // When the phone refuses, the reason is shown.
+    services.failSave = 'нет места';
+    await tester.longPress(find.byKey(const Key('galleryThumb_0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('photoDownload')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось сохранить: нет места'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
   });
 }
