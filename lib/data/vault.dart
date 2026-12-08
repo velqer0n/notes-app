@@ -962,6 +962,35 @@ class Vault extends ChangeNotifier {
     return a;
   }
 
+  /// Puts a new file in place of an attachment's (a smaller copy of a
+  /// photo). The id stays, so galleries and links keep pointing at it; the
+  /// old file is replaced only once the new one is fully written.
+  Future<void> replaceAttachmentFile(
+    Node n,
+    String id,
+    File source, {
+    String? name,
+  }) async {
+    final i = n.attachments.indexWhere((a) => a.id == id);
+    if (i < 0) return;
+    final old = n.attachments[i];
+    final tmp = '${id}_new';
+    final size = await _enqueue(() async {
+      final s = await store.importAttachment(cipher, source, tmp);
+      await store.attachmentFile(tmp).rename(store.attachmentFile(id).path);
+      return s;
+    });
+    _imageCache.remove(id);
+    n.attachments[i] = Attachment(
+      id: id,
+      kind: old.kind,
+      name: name ?? old.name,
+      size: size,
+      createdAt: old.createdAt,
+    );
+    await save(n, touch: false);
+  }
+
   Future<Attachment> addLink(Node n, String url, {String? name}) async {
     var u = url.trim();
     if (!u.contains('://') &&

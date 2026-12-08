@@ -136,6 +136,24 @@ class FakeServices extends PlatformServices {
     );
   }
 
+  /// Pretends to compress: a tiny picture named .webp.
+  /// Files whose name contains "small" are left as they are.
+  @override
+  Future<File> compressImage(File f) async {
+    if (f.path.contains('small')) return f;
+    final base = f.uri.pathSegments.last.split('.').first;
+    final dir = await Directory(
+      '${root.path}/compressed_${DateTime.now().microsecondsSinceEpoch}',
+    ).create(recursive: true);
+    final out = File('${dir.path}/$base.webp');
+    // A real (tiny) picture, so it still shows.
+    await writeImage(out.path, 0x445566, width: 8, height: 8);
+    compressed.add(base);
+    return out;
+  }
+
+  final compressed = <String>[];
+
   String? failSave;
   final openedSaved = <String>[];
   @override

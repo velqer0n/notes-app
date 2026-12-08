@@ -102,7 +102,8 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     return;
   }
   final n = target;
-  await context.services.whileBusy(() async {
+  final services = context.services;
+  await services.whileBusy(() async {
     if (text.isNotEmpty) {
       if (_url.hasMatch(text)) {
         await vault.addLink(n, text);
@@ -113,17 +114,29 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     }
     final toGallery = hasGallery(n);
     final gallery = n.gallery;
+    final compress = vault.settings.compressImages;
     for (final f in d.files) {
+      var file = File(f.path);
+      var name = f.name;
+      if (f.isImage && compress) {
+        final c = await services.compressImage(file);
+        if (c.path != file.path) {
+          file = c;
+          final dot = name.lastIndexOf('.');
+          name = '${dot > 0 ? name.substring(0, dot) : name}.webp';
+        }
+      }
       final a = await vault.addFileAttachment(
         n,
-        File(f.path),
+        file,
         kind: f.isImage
             ? AttachmentKind.image
             : f.isAudio
             ? AttachmentKind.audio
             : AttachmentKind.file,
-        name: f.name,
+        name: name,
       );
+      if (file.path != f.path) await services.discardPicked(file);
       if (f.isImage && toGallery) gallery.add(a.id);
     }
     if (toGallery) n.gallery = gallery;

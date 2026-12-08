@@ -1,6 +1,10 @@
 package app.notty.notty
 
 import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -100,6 +104,19 @@ class MainActivity : FlutterFragmentActivity() {
                     } catch (e: Exception) {
                         result.error("save", e.toString(), null)
                     }
+                } else if (call.method == "compressImage") {
+                    val path = call.argument<String>("path")!!
+                    val maxSide = call.argument<Int>("maxSide") ?: 2048
+                    val quality = call.argument<Int>("quality") ?: 80
+                    // Decoding a big photo takes a moment: not on the UI thread.
+                    Thread {
+                        val r = try {
+                            compressImage(path, maxSide, quality)
+                        } catch (e: Throwable) {
+                            path
+                        }
+                        runOnUiThread { result.success(r) }
+                    }.start()
                 } else if (call.method == "openSaved") {
                     try {
                         val uri = Uri.parse(call.argument<String>("uri")!!)
@@ -214,5 +231,59 @@ class MainActivity : FlutterFragmentActivity() {
         }
         val place = if (image) "Галерея, альбом «Notty» (Pictures/Notty)" else "Файлы › Загрузки › Notty (Download/Notty)"
         return "$place\n$uri\n$mime\n$shown"
+    }
+
+    /**
+     * Makes a picture smaller: at most [maxSide] px on the long side, saved
+     * as WebP. Returns the new file, or [path] itself when that wouldn't
+     * save anything (already small and well packed) or can't be read.
+     */
+    private fun compressImage(path: String, maxSide: Int, quality: Int): String {
+        val src = File(path)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return path
+        if (bounds.outMimeType == "image/gif") return path // keep the animation
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxSide || bounds.outHeight / (sample * 2) >= maxSide) {
+            sample *= 2
+        }
+        val decoded = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return path
+        var bmp = decoded
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(bmp.width, bmp.height))
+        if (scale < 1f) {
+            bmp = Bitmap.createScaledBitmap(
+                bmp, Math.round(bmp.width * scale), Math.round(bmp.height * scale), true
+            )
+        }
+        val rotation = try {
+            when (ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } catch (e: Exception) {
+            0f
+        }
+        if (rotation != 0f) {
+            val m = Matrix().apply { postRotate(rotation) }
+            bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        }
+        val base = src.nameWithoutExtension.ifBlank { "photo" }
+        val dir = File(cacheDir, "c_${System.nanoTime()}").apply { mkdirs() }
+        val out = File(dir, "$base.webp")
+        @Suppress("DEPRECATION")
+        val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+        out.outputStream().use { bmp.compress(format, quality, it) }
+        val resized = sample > 1 || scale < 1f
+        // Not worth it: keep the original as it is.
+        if (out.length() == 0L || (!resized && out.length() > src.length() * 0.9)) {
+            out.delete()
+            dir.delete()
+            return path
+        }
+        return out.path
     }
 }
