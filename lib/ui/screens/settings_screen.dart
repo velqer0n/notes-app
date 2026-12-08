@@ -17,6 +17,7 @@ import '../drawer_items.dart';
 import 'criteria_settings_screen.dart';
 import 'drawer_settings_screen.dart';
 import '../widgets/update_section.dart';
+import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
@@ -255,11 +256,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SwitchListTile(
         title: const Text('Сжимать фото'),
         subtitle: const Text(
-          '≈ в 10 раз меньше места, качество для экрана телефона то же',
+          'WebP до 2048 px: обычно в 3–10 раз меньше места, на экране '
+          'телефона разницы не видно. Уже маленькие фото остаются как есть.',
         ),
         value: s.compressImages,
         onChanged: (v) =>
             app.updateSettings(vault.settings.copyWith(compressImages: v)),
+      ),
+      ListTile(
+        key: const Key('compressExisting'),
+        leading: const Icon(Icons.compress),
+        title: const Text('Сжать уже добавленные фото'),
+        subtitle: const Text('Освободить место, которое занимают старые фото'),
+        onTap: () => compressExistingPhotos(context),
       ),
       ListTile(
         title: const Text('Хранить удалённое в корзине'),

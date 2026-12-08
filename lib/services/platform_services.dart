@@ -126,6 +126,10 @@ abstract class PlatformServices {
   /// so no unencrypted duplicate stays on the phone. Never touches originals.
   /// Several photos from the gallery at once.
   Future<List<File>> pickImages({bool compress = true});
+
+  /// A smaller copy of a picture (WebP, at most 2048 px), or [f] itself when
+  /// that would save nothing.
+  Future<File> compressImage(File f) async => f;
   Future<void> discardPicked(File f);
   Future<List<File>> pickFiles();
   Future<File?> pickBackup();
@@ -258,29 +262,44 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
-  Future<File?> pickImage({
-    required bool camera,
-    bool compress = true,
-  }) => whileBusy(() async {
-    // Phone photos are 3–10 MB; 2048 px at 85% is ~300–600 KB and still sharp.
-    final x = await _picker.pickImage(
-      source: camera ? ImageSource.camera : ImageSource.gallery,
-      maxWidth: compress ? 2048 : null,
-      maxHeight: compress ? 2048 : null,
-      imageQuality: compress ? 85 : null,
-    );
-    return x == null ? null : File(x.path);
-  });
+  Future<File?> pickImage({required bool camera, bool compress = true}) =>
+      whileBusy(() async {
+        final x = await _picker.pickImage(
+          source: camera ? ImageSource.camera : ImageSource.gallery,
+        );
+        if (x == null) return null;
+        return compress ? _compressPicked(File(x.path)) : File(x.path);
+      });
 
   @override
   Future<List<File>> pickImages({bool compress = true}) => whileBusy(() async {
-    final xs = await _picker.pickMultiImage(
-      maxWidth: compress ? 2048 : null,
-      maxHeight: compress ? 2048 : null,
-      imageQuality: compress ? 85 : null,
-    );
-    return [for (final x in xs) File(x.path)];
+    final xs = await _picker.pickMultiImage();
+    return [
+      for (final x in xs)
+        compress ? await _compressPicked(File(x.path)) : File(x.path),
+    ];
   });
+
+  /// Compresses a picked copy and drops that copy when a smaller one is made.
+  Future<File> _compressPicked(File f) async {
+    final c = await compressImage(f);
+    if (c.path != f.path) await discardPicked(f);
+    return c;
+  }
+
+  @override
+  Future<File> compressImage(File f) async {
+    try {
+      final r = await _window.invokeMethod<String>('compressImage', {
+        'path': f.path,
+        'maxSide': 2048,
+        'quality': 80,
+      });
+      return r == null ? f : File(r);
+    } catch (_) {
+      return f;
+    }
+  }
 
   @override
   Future<void> discardPicked(File f) async {
