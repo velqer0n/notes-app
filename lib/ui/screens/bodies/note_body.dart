@@ -41,6 +41,13 @@ class _NoteBodyState extends State<NoteBody> {
 
   @override
   Widget build(BuildContext context) {
+    // Text added from outside (e.g. "Текст с фото"): show it.
+    if (_c.text != widget.node.text) {
+      _c.value = TextEditingValue(
+        text: widget.node.text,
+        selection: TextSelection.collapsed(offset: widget.node.text.length),
+      );
+    }
     final plain = widget.hint == 'Содержимое';
     return Container(
       constraints: BoxConstraints(minHeight: plain ? 220 : 0),

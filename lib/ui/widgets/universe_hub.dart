@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/family.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../data/world_map.dart';
+import 'world_map.dart' show openMap;
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
@@ -92,6 +94,10 @@ class _UniverseHubState extends State<UniverseHub> {
     final bestiary = [
       for (final n in all)
         if (n.template?.id == 'creature' || n.template?.id == 'item') n,
+    ];
+    final maps = [
+      for (final n in all)
+        if (n.template?.id == 'map' && n.mapImage != null) n,
     ];
     final titles = universeTitles(vault, widget.folder);
     final titleCount = titles.fold(0, (a, e) => a + e.$2.length);
@@ -196,6 +202,13 @@ class _UniverseHubState extends State<UniverseHub> {
                       icon: Icons.pets,
                       label: 'Бестиарий',
                       onTap: () => showBestiary(context, bestiary),
+                    ),
+                  for (final m in maps)
+                    _HubButton(
+                      key: Key('universeMap_${m.id}'),
+                      icon: Icons.map,
+                      label: maps.length == 1 ? 'Карта' : m.displayTitle,
+                      onTap: () => openMap(context, m),
                     ),
                   _HubButton(
                     key: const Key('universeTimeline'),

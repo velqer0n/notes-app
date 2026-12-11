@@ -1,0 +1,438 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart' show BuildContext;
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+
+import '../data/models.dart';
+import '../data/relations.dart' show wikiLinkRe;
+import '../data/templates.dart';
+import '../data/vault.dart';
+import 'app_scope.dart';
+import 'dialogs/dialogs.dart';
+import 'export_text.dart';
+import 'widgets/item_icon.dart' show templateColor;
+
+/// Fonts with Cyrillic; tests may hand their own.
+class PdfFonts {
+  final pw.Font regular, bold, italic;
+  const PdfFonts(this.regular, this.bold, this.italic);
+
+  static Future<PdfFonts> load() async {
+    Future<pw.Font> f(String name) async =>
+        pw.Font.ttf(await rootBundle.load('assets/fonts/$name'));
+    return PdfFonts(
+      await f('Roboto-Regular.ttf'),
+      await f('Roboto-Bold.ttf'),
+      await f('Roboto-Italic.ttf'),
+    );
+  }
+}
+
+const _dim = PdfColor.fromInt(0xFF777777);
+const _line = PdfColor.fromInt(0xFFDDDDDD);
+
+PdfColor _pdfColor(int argb) => PdfColor.fromInt(argb | 0xFF000000);
+
+/// Notes of [folder] for the PDF, in reading order: the folder's own notes
+/// first, then each subfolder (locked ones are left out). Pairs of
+/// (folder path, note).
+List<(String, Node)> pdfContents(Vault v, Node folder) {
+  final out = <(String, Node)>[];
+  void walk(Node f, String path) {
+    final kids = v.children(f.id).where((n) => !n.isTrashed).toList();
+    for (final n in kids.where((n) => !n.isFolder)) {
+      out.add((path, n));
+    }
+    for (final sub in kids.where((n) => n.isFolder)) {
+      if (v.needsUnlock(sub)) continue;
+      walk(
+        sub,
+        path.isEmpty ? sub.displayTitle : '$path / ${sub.displayTitle}',
+      );
+    }
+  }
+
+  walk(folder, '');
+  return out;
+}
+
+/// Builds the PDF: one note, or a whole folder with a contents page.
+/// Passwords, CVV and PIN never go in.
+Future<File> buildPdf(
+  Vault v,
+  List<(String, Node)> notes,
+  File target, {
+  required String title,
+  required PdfFonts fonts,
+  bool cover = false,
+}) async {
+  final theme = pw.ThemeData.withFont(
+    base: fonts.regular,
+    bold: fonts.bold,
+    italic: fonts.italic,
+  );
+  final doc = pw.Document(title: title, creator: 'Notty', theme: theme);
+  Future<pw.ImageProvider?> image(String? id) async {
+    if (id == null) return null;
+    try {
+      return pw.MemoryImage(await v.readAttachment(id));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  final body = <pw.Widget>[];
+  if (cover) {
+    body.add(
+      pw.Container(
+        padding: const pw.EdgeInsets.only(bottom: 12),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(bottom: pw.BorderSide(color: _line, width: 2)),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(title, style: pw.TextStyle(fontSize: 30, font: fonts.bold)),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              'Записей: ${notes.length} · '
+              '${DateFormat('d MMMM yyyy', 'ru').format(DateTime.now())}',
+              style: const pw.TextStyle(color: _dim),
+            ),
+          ],
+        ),
+      ),
+    );
+    body.add(pw.SizedBox(height: 10));
+    body.add(
+      pw.Text(
+        'Содержание',
+        style: pw.TextStyle(font: fonts.bold, fontSize: 14),
+      ),
+    );
+    body.add(pw.SizedBox(height: 4));
+    String? lastPath;
+    for (final (path, n) in notes) {
+      if (path != lastPath && path.isNotEmpty) {
+        body.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 6, bottom: 2),
+            child: pw.Text(
+              path,
+              style: pw.TextStyle(font: fonts.bold, color: _dim),
+            ),
+          ),
+        );
+      }
+      lastPath = path;
+      body.add(
+        pw.Bullet(
+          text:
+              n.displayTitle +
+              (n.template == null ? '' : ' — ${n.template!.name}'),
+          style: const pw.TextStyle(fontSize: 10),
+        ),
+      );
+    }
+    body.add(pw.NewPage());
+  }
+
+  String? lastPath;
+  for (final (i, (path, n)) in notes.indexed) {
+    if (cover && path != lastPath && path.isNotEmpty) {
+      body.add(
+        pw.Header(
+          level: 0,
+          text: path,
+          textStyle: pw.TextStyle(font: fonts.bold, fontSize: 18, color: _dim),
+        ),
+      );
+    }
+    lastPath = path;
+    body.addAll(await _note(v, n, fonts, image));
+    if (i < notes.length - 1) {
+      body.add(pw.SizedBox(height: 18));
+      body.add(pw.Divider(color: _line));
+      body.add(pw.SizedBox(height: 6));
+    }
+  }
+
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.fromLTRB(40, 36, 40, 36),
+      footer: (c) => pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(title, style: const pw.TextStyle(fontSize: 8, color: _dim)),
+          pw.Text(
+            '${c.pageNumber} / ${c.pagesCount}',
+            style: const pw.TextStyle(fontSize: 8, color: _dim),
+          ),
+        ],
+      ),
+      build: (_) => body,
+    ),
+  );
+  await target.writeAsBytes(await doc.save());
+  return target;
+}
+
+Future<List<pw.Widget>> _note(
+  Vault v,
+  Node n,
+  PdfFonts fonts,
+  Future<pw.ImageProvider?> Function(String?) image,
+) async {
+  final t = n.template;
+  final accent = t == null
+      ? const PdfColor.fromInt(0xFFF6D23E)
+      : _pdfColor(templateColor(n).toARGB32());
+  final out = <pw.Widget>[];
+  final sub = [
+    if (t != null) t.name,
+    if (n.str('kind').isNotEmpty && n.str('kind') != t?.name) n.str('kind'),
+    if (n.rating > 0 &&
+        !(t?.fields.any((f) => f.kind == FieldKind.rating) ?? false))
+      'оценка ${n.rating}/10',
+  ].join(' · ');
+  final header = pw.Container(
+    padding: const pw.EdgeInsets.only(left: 10),
+    decoration: pw.BoxDecoration(
+      border: pw.Border(left: pw.BorderSide(color: accent, width: 4)),
+    ),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          n.displayTitle,
+          style: pw.TextStyle(font: fonts.bold, fontSize: 20),
+        ),
+        if (sub.isNotEmpty)
+          pw.Text(sub, style: const pw.TextStyle(color: _dim, fontSize: 10)),
+      ],
+    ),
+  );
+
+  // Everything but the sections, as the text export has it (secrets off).
+  final core = n.clone()..sections = [];
+  final lines = _glyphs(exportText(core, vault: v, secrets: false)).split('\n');
+  if (lines.isNotEmpty && lines.first.trim() == n.title.trim()) {
+    lines.removeAt(0);
+  }
+  final rows = <pw.TableRow>[];
+  final rest = <pw.Widget>[];
+  final field = RegExp(r'^([^:\n]{1,40}):\s+(.+)$');
+  for (final raw in lines) {
+    final l = raw.trimRight();
+    if (l.isEmpty) {
+      if (rest.isNotEmpty) rest.add(pw.SizedBox(height: 4));
+      continue;
+    }
+    final m = field.firstMatch(l);
+    if (m != null && !l.startsWith('•') && rest.isEmpty) {
+      rows.add(
+        pw.TableRow(
+          children: [
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(right: 10, bottom: 3),
+              child: pw.Text(
+                m.group(1)!,
+                style: const pw.TextStyle(color: _dim),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 3),
+              child: pw.Text(m.group(2)!),
+            ),
+          ],
+        ),
+      );
+    } else if (l.startsWith('• ')) {
+      rest.add(pw.Bullet(text: l.substring(2)));
+    } else if (l.endsWith(':') && l.length < 50) {
+      rest.add(
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 4, bottom: 2),
+          child: pw.Text(l, style: pw.TextStyle(font: fonts.bold)),
+        ),
+      );
+    } else if (m != null) {
+      rest.add(
+        pw.RichText(
+          text: pw.TextSpan(
+            children: [
+              pw.TextSpan(
+                text: '${m.group(1)}: ',
+                style: const pw.TextStyle(color: _dim),
+              ),
+              pw.TextSpan(text: m.group(2)),
+            ],
+          ),
+        ),
+      );
+    } else {
+      rest.add(
+        pw.Paragraph(text: l, margin: const pw.EdgeInsets.only(bottom: 2)),
+      );
+    }
+  }
+  final photo = await image(n.gallery.firstOrNull);
+  final table = rows.isEmpty
+      ? null
+      : pw.Table(
+          columnWidths: const {
+            0: pw.IntrinsicColumnWidth(),
+            1: pw.FlexColumnWidth(),
+          },
+          children: rows,
+        );
+  // The title stays on the page with what follows it.
+  void first(pw.Widget w) => out.add(
+    pw.Inseparable(
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [header, pw.SizedBox(height: 10), w],
+      ),
+    ),
+  );
+  if (photo != null) {
+    first(
+      pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.ClipRRect(
+            horizontalRadius: 6,
+            verticalRadius: 6,
+            child: pw.Image(photo, width: 140, fit: pw.BoxFit.contain),
+          ),
+          pw.SizedBox(width: 14),
+          pw.Expanded(child: table ?? pw.SizedBox()),
+        ],
+      ),
+    );
+  } else if (table != null) {
+    first(table);
+  } else {
+    out.add(header);
+  }
+  if (rest.isNotEmpty) {
+    out.add(pw.SizedBox(height: 8));
+    out.addAll(rest);
+  }
+
+  for (final s in n.sections) {
+    final blocks = s.blocks;
+    final hasText = blocks.any(
+      (b) => b.text.trim().isNotEmpty || b.kind == BlockKind.image,
+    );
+    if (!hasText) continue;
+    out.add(pw.SizedBox(height: 10));
+    out.add(
+      pw.Text(
+        s.title.isEmpty ? 'Раздел' : s.title,
+        style: pw.TextStyle(font: fonts.bold, fontSize: 13, color: accent),
+      ),
+    );
+    out.add(pw.SizedBox(height: 4));
+    for (final b in blocks) {
+      switch (b.kind) {
+        case BlockKind.text:
+          if (b.text.trim().isNotEmpty) {
+            out.add(pw.Paragraph(text: _plain(b.text.trim())));
+          }
+        case BlockKind.toggle:
+          if (b.ref.trim().isNotEmpty) {
+            out.add(
+              pw.Text(b.ref.trim(), style: pw.TextStyle(font: fonts.bold)),
+            );
+          }
+          if (b.text.trim().isNotEmpty) {
+            out.add(
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(left: 12),
+                child: pw.Paragraph(text: _plain(b.text.trim())),
+              ),
+            );
+          }
+        case BlockKind.image:
+          final img = await image(b.ref);
+          if (img == null) continue;
+          final align = switch (b.align) {
+            'left' => pw.Alignment.centerLeft,
+            'right' => pw.Alignment.centerRight,
+            _ => pw.Alignment.center,
+          };
+          out.add(
+            pw.Align(
+              alignment: align,
+              child: pw.Column(
+                children: [
+                  pw.Image(img, width: 515 * b.width, fit: pw.BoxFit.contain),
+                  if (b.text.trim().isNotEmpty)
+                    pw.Text(
+                      b.text.trim(),
+                      style: pw.TextStyle(
+                        font: fonts.italic,
+                        fontSize: 9,
+                        color: _dim,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+          out.add(pw.SizedBox(height: 6));
+      }
+    }
+  }
+  return out;
+}
+
+/// Signs the embedded font lacks, in words.
+String _glyphs(String s) => s
+    .replaceAll('☑ ', '[x] ')
+    .replaceAll('☐ ', '[  ] ')
+    .replaceAll('₸', 'тг')
+    .replaceAll('★', '*');
+
+String _plain(String s) =>
+    _glyphs(s.replaceAllMapped(wikiLinkRe, (m) => m.group(1)!));
+
+String _fileName(String title) {
+  final clean = title
+      .replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), '_');
+  return '${clean.isEmpty ? 'notty' : clean}.pdf';
+}
+
+/// "PDF": makes the file and opens the share sheet (save, send, print).
+Future<void> sharePdf(BuildContext context, Node node) async {
+  final vault = context.vault;
+  final services = context.services;
+  try {
+    final dir = await services.tempDir();
+    final fonts = await PdfFonts.load();
+    final isFolder = node.isFolder;
+    final notes = isFolder ? pdfContents(vault, node) : [('', node)];
+    if (notes.isEmpty) {
+      if (context.mounted) showSnack(context, 'В папке нет записей');
+      return;
+    }
+    final f = await buildPdf(
+      vault,
+      notes,
+      File('${dir.path}/${_fileName(node.displayTitle)}'),
+      title: node.displayTitle,
+      fonts: fonts,
+      cover: isFolder,
+    );
+    await services.shareFile(f, text: node.displayTitle);
+  } catch (e) {
+    if (context.mounted) showSnack(context, 'Не удалось сделать PDF: $e');
+  }
+}

@@ -667,7 +667,9 @@ class QrView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final img = QrImage(QrCode(payload: QrPayload.fromString(data)));
+    final img = QrImage(
+      QrCode.fromData(data: data, errorCorrectLevel: QrErrorCorrectLevel.M),
+    );
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.all(14),

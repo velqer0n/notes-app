@@ -787,6 +787,7 @@ class Vault extends ChangeNotifier {
         });
       }
       if (copy.data['photoId'] == a.id) copy.data['photoId'] = na.id;
+      if (copy.data['mapImage'] == a.id) copy.data['mapImage'] = na.id;
       if (copy.data['gallery'] is List) {
         copy.data['gallery'] = [
           for (final g in copy.data['gallery'] as List) g == a.id ? na.id : g,

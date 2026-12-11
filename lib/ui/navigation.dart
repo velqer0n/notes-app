@@ -6,6 +6,7 @@ import '../data/templates.dart' show TemplateNode, customTemplates;
 import '../data/vault.dart';
 import 'app_scope.dart';
 import 'folder_pack_ui.dart';
+import 'pdf_export.dart' show sharePdf;
 import 'dialogs/dialogs.dart';
 import 'dialogs/note_info.dart';
 import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
@@ -334,6 +335,7 @@ const createOptions = <CreateOption>[
     Color(0xFFFFD54F),
     'Умная папка',
   ),
+  CreateOption(NodeType.note, 'map', Icons.map, Color(0xFF4DB6AC), 'Карта'),
   CreateOption(
     NodeType.note,
     'recipe',
@@ -590,6 +592,8 @@ Future<void> showItemActions(
                 'Выгрузить в файл (с паролем)',
               ),
             if (node.isFolder)
+              _action(c, 'pdf', Icons.picture_as_pdf, 'Сохранить всё в PDF'),
+            if (node.isFolder)
               _action(
                 c,
                 'packIn',
@@ -644,6 +648,8 @@ Future<void> showItemActions(
       await exportFolderFlow(context, node);
     case 'packIn':
       await importFolderFlow(context, node.id);
+    case 'pdf':
+      await sharePdf(context, node);
     case 'compare':
       await compareWith(context, node);
     case 'move':

@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:tesseract_ocr/ocr_engine_config.dart';
+import 'package:tesseract_ocr/tesseract_ocr.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -131,6 +134,9 @@ abstract class PlatformServices {
   /// that would save nothing.
   Future<File> compressImage(File f) async => f;
   Future<void> discardPicked(File f);
+
+  /// Text in a picture (Russian and English), recognised on the phone.
+  Future<String> recognizeText(File image);
   Future<List<File>> pickFiles();
   Future<File?> pickBackup();
 
@@ -300,6 +306,16 @@ class RealPlatformServices extends PlatformServices {
       return f;
     }
   }
+
+  @override
+  Future<String> recognizeText(File image) => TesseractOcr.extractText(
+    image.path,
+    config: const OCRConfig(
+      language: 'rus+eng',
+      engine: OCREngine.tesseract,
+      options: {TesseractConfig.preserveInterwordSpaces: '1'},
+    ),
+  );
 
   @override
   Future<void> discardPicked(File f) async {

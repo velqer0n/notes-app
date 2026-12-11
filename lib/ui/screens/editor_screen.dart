@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../widgets/world_map.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../export_text.dart';
+import '../pdf_export.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
@@ -443,6 +445,16 @@ class _EditorScreenState extends State<EditorScreen> {
           onChanged: changed,
         );
         if (t == null) return content;
+        if (t.id == 'map') {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MapBody(node: node, viewMode: _viewMode, onChanged: changed),
+              const SizedBox(height: 8),
+              content,
+            ],
+          );
+        }
         if (t.id == 'card') {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -462,6 +474,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 readOnly: _viewMode,
                 onChanged: () => setState(() {}),
               ),
+            OnMapsChips(node: node),
             if (t.id == 'car') CarSummary(node: node),
             TemplateBody(
               node: node,
@@ -518,6 +531,9 @@ class _EditorScreenState extends State<EditorScreen> {
             if (mounted) showSnack(context, 'Текст скопирован');
           case 'share':
             await context.services.shareText(exportText(node, vault: _vault));
+          case 'pdf':
+            await _saveNow();
+            if (mounted) await sharePdf(context, node);
           case 'reminder':
             await _editReminder();
           case 'relation':
@@ -610,6 +626,7 @@ class _EditorScreenState extends State<EditorScreen> {
           child: Text('Скопировать как текст'),
         ),
         const PopupMenuItem(value: 'share', child: Text('Поделиться текстом')),
+        const PopupMenuItem(value: 'pdf', child: Text('Сохранить в PDF')),
         const PopupMenuItem(value: 'move', child: Text('Переместить')),
         const PopupMenuItem(value: 'duplicate', child: Text('Создать копию')),
         const PopupMenuItem(

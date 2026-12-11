@@ -108,6 +108,17 @@ class FakeServices extends PlatformServices {
   final images = <File>[];
   @override
   Future<void> discardPicked(File f) async {}
+
+  /// What "text from photo" finds; null = recognition fails.
+  String? ocrText = 'Распознанный текст';
+  final ocrFiles = <String>[];
+  @override
+  Future<String> recognizeText(File image) async {
+    ocrFiles.add(image.path);
+    if (ocrText == null) throw Exception('не вышло');
+    return ocrText!;
+  }
+
   @override
   Future<List<File>> pickFiles() async => [];
   @override

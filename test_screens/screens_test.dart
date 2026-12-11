@@ -2,6 +2,8 @@
 // Renders real screenshots with real fonts (not part of the normal test run):
 //   flutter test test_screens/screens_test.dart
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -22,6 +24,8 @@ import 'package:notty/ui/screens/tree_screen.dart';
 import 'package:notty/data/events.dart';
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/smart.dart';
+import 'package:notty/data/world_map.dart';
+import 'package:notty/ui/widgets/world_map.dart';
 import 'package:notty/ui/screens/compare_screen.dart';
 import 'package:notty/ui/screens/own_templates_screen.dart';
 import 'package:notty/ui/screens/timeline_screen.dart';
@@ -892,6 +896,63 @@ void main() {
     await shot(tester, '79_card_colors');
   });
 
+  testWidgets('world map', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, services) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final map = await io(tester, () async {
+      final f = await _mapPicture('${services.root.path}/map.bmp');
+      final w = await v.createNode(NodeType.folder, null, title: 'Мир');
+      final map = await v.createNode(
+        NodeType.note,
+        w.id,
+        title: 'Континент',
+        template: 'map',
+      );
+      final a = await v.addFileAttachment(map, f, kind: AttachmentKind.image);
+      map.data['mapImage'] = a.id;
+      map.data['mapRatio'] = 360 / 260;
+      final pins = <MapPin>[];
+      for (final (name, tpl, x, y) in [
+        ('Столица', 'location', 0.30, 0.42),
+        ('Северная крепость', 'location', 0.36, 0.17),
+        ('Лес духов', 'location', 0.22, 0.66),
+        ('Порт', 'location', 0.72, 0.58),
+        ('Битва у реки', 'event', 0.50, 0.40),
+      ]) {
+        final n = await v.createNode(
+          NodeType.note,
+          w.id,
+          title: name,
+          template: tpl,
+        );
+        pins.add(MapPin(x: x, y: y, target: n.id));
+      }
+      pins.add(MapPin(x: 0.84, y: 0.25, label: 'Драконьи горы'));
+      map.pins = pins;
+      await v.save(map);
+      return map;
+    });
+    await tester.pumpAndSettle();
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    final ctx = tester.element(find.byType(Scaffold).first);
+    unawaited(openNode(ctx, map));
+    await settle();
+    await shot(tester, '80_map_note');
+    unawaited(openMap(ctx, map));
+    await settle();
+    await tester.tap(find.byKey(const Key('mapEdit')));
+    await settle();
+    await shot(tester, '81_map_screen');
+  });
+
   testWidgets('linked universe', (tester) async {
     await tester.runAsync(loadFonts);
     final (app, services) = await startApp(tester);
@@ -1535,4 +1596,72 @@ void main() {
     await back();
     await open('Деревня Листа', '38_location', scroll: 500);
   });
+}
+
+/// A made-up map: sea, two islands, a river.
+Future<File> _mapPicture(String path) async {
+  const w = 360, h = 260;
+  const row = (w * 3 + 3) & ~3;
+  final b = ByteData(54 + row * h);
+  b.setUint8(0, 0x42);
+  b.setUint8(1, 0x4D);
+  b.setUint32(2, 54 + row * h, Endian.little);
+  b.setUint32(10, 54, Endian.little);
+  b.setUint32(14, 40, Endian.little);
+  b.setInt32(18, w, Endian.little);
+  b.setInt32(22, -h, Endian.little);
+  b.setUint16(26, 1, Endian.little);
+  b.setUint16(28, 24, Endian.little);
+  double land(double x, double y) {
+    double blob(double cx, double cy, double rx, double ry) {
+      final dx = (x - cx) / rx, dy = (y - cy) / ry;
+      return 1 - (dx * dx + dy * dy);
+    }
+
+    final wobble = 0.08 * (math.sin(x * 23) + math.cos(y * 19));
+    return math.max(
+          blob(0.33, 0.45, 0.27, 0.40),
+          math.max(blob(0.74, 0.50, 0.17, 0.33), blob(0.85, 0.22, 0.12, 0.15)),
+        ) +
+        wobble;
+  }
+
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final fx = x / w, fy = y / h;
+      final l = land(fx, fy);
+      int r, g, bl;
+      final river =
+          (fy - (0.2 + fx * 0.6 + 0.04 * math.sin(fx * 30))).abs() < 0.012 &&
+          fx > 0.15 &&
+          fx < 0.55;
+      if (l < 0) {
+        final d = (-l).clamp(0.0, 1.0);
+        r = (40 - 20 * d).round();
+        g = (110 - 40 * d).round();
+        bl = (170 - 30 * d).round();
+      } else if (river) {
+        r = 60;
+        g = 130;
+        bl = 190;
+      } else if (l < 0.06) {
+        r = 214;
+        g = 196;
+        bl = 140;
+      } else if (l > 0.55) {
+        r = 130;
+        g = 120;
+        bl = 110;
+      } else {
+        r = (70 + 60 * l).round();
+        g = (140 - 30 * l).round();
+        bl = 70;
+      }
+      final o = 54 + y * row + x * 3;
+      b.setUint8(o, bl);
+      b.setUint8(o + 1, g);
+      b.setUint8(o + 2, r);
+    }
+  }
+  return File(path).writeAsBytes(b.buffer.asUint8List());
 }
