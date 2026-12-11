@@ -19,6 +19,7 @@ import 'drawer_settings_screen.dart';
 import '../widgets/update_section.dart';
 import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
+import '../folder_pack_ui.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'bodies/account_body.dart' show clipboardLabel;
@@ -344,6 +345,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
       const _Header('Резервная копия'),
+      ListTile(
+        key: const Key('packImport'),
+        leading: const Icon(Icons.download),
+        title: const Text('Загрузить папку из файла'),
+        subtitle: const Text(
+          'Файл .notty, выгруженный из папки (удержание папки → «Выгрузить»)',
+        ),
+        onTap: () => importFolderFlow(context, null),
+      ),
       ListTile(
         key: const Key('autoBackup'),
         title: const Text('Автоматическая копия'),

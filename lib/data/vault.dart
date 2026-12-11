@@ -1077,6 +1077,21 @@ class Vault extends ChangeNotifier {
     return bytes;
   }
 
+  /// Stores a plain file as attachment blob [id] (folder import).
+  Future<int> storePlainAttachment(File plain, String id) =>
+      _enqueue(() => store.importAttachment(cipher, plain, id));
+
+  /// Adds nodes made elsewhere (folder import); parents first.
+  Future<void> insertNodes(List<Node> nodes) async {
+    for (final n in nodes) {
+      _nodes[n.id] = n;
+    }
+    notifyListeners();
+    for (final n in nodes) {
+      await _persist(n);
+    }
+  }
+
   /// Decrypts an attachment into [target] (e.g. a temp file to play/open).
   Future<File> exportAttachment(String id, File target) async {
     await flush();

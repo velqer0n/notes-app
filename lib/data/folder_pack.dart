@@ -1,0 +1,272 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive_io.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/crypto.dart';
+import 'models.dart';
+import 'vault.dart';
+
+/// A folder packed into one file to move to another phone or give to a
+/// friend: its notes, subfolders and photos, encrypted with a password of
+/// its own (not the vault's).
+///
+/// Inside the zip: `pack.json` (salt, iterations, check), `nodes.bin`
+/// (the nodes, encrypted) and `files/<id>.bin` (attachments, encrypted
+/// with the pack key).
+const packExtension = 'notty';
+const _format = 'notty-folder';
+
+/// Key-derivation rounds for new packs (tests lower it).
+int packIterations = 150000;
+
+class PackInfo {
+  final String title;
+  final int notes;
+  final int files;
+  const PackInfo(this.title, this.notes, this.files);
+}
+
+/// Everything under [folder] that goes into the pack: the folder itself,
+/// open subfolders and their notes (not trashed, not behind a lock).
+List<Node> packContents(Vault v, Node folder) {
+  final out = <Node>[folder];
+  void walk(String id) {
+    for (final n in v.all) {
+      if (n.parentId != id || n.isTrashed) continue;
+      if (n.isFolder && v.needsUnlock(n)) continue;
+      out.add(n);
+      if (n.isFolder) walk(n.id);
+    }
+  }
+
+  walk(folder.id);
+  return out;
+}
+
+Future<File> exportFolder(
+  Vault v,
+  Node folder,
+  String password,
+  File target,
+  Directory temp, {
+  int? iterations,
+}) async {
+  iterations ??= packIterations;
+  final nodes = packContents(v, folder);
+  final salt = randomBytes(16);
+  final cipher = await Cipher.fromBytes(
+    await Cipher.deriveKey(password, salt, iterations),
+  );
+  final work = Directory(
+    p.join(temp.path, 'pack_${DateTime.now().microsecondsSinceEpoch}'),
+  );
+  await work.create(recursive: true);
+  try {
+    await Directory(p.join(work.path, 'files')).create();
+    var files = 0;
+    for (final n in nodes) {
+      for (final a in n.attachments) {
+        if (!a.hasBlob) continue;
+        final plain = File(p.join(work.path, 'plain.tmp'));
+        try {
+          await v.exportAttachment(a.id, plain);
+          await cipher.encryptFile(
+            plain,
+            File(p.join(work.path, 'files', '${a.id}.bin')),
+          );
+          files++;
+        } catch (_) {
+          // A missing blob is left out; the note keeps its other content.
+        } finally {
+          if (await plain.exists()) await plain.delete();
+        }
+      }
+    }
+    final body = jsonEncode({
+      'root': folder.id,
+      'nodes': [for (final n in nodes) n.toJson()],
+    });
+    await File(p.join(work.path, 'nodes.bin'))
+        .writeAsBytes(await cipher.encryptString(body));
+    await File(p.join(work.path, 'pack.json')).writeAsString(
+      jsonEncode({
+        'format': _format,
+        'version': 1,
+        'title': folder.displayTitle,
+        'notes': nodes.length - 1,
+        'files': files,
+        'salt': base64Encode(salt),
+        'iterations': iterations,
+      }),
+    );
+    if (await target.exists()) await target.delete();
+    final enc = ZipFileEncoder();
+    enc.create(target.path, level: ZipFileEncoder.store);
+    await enc.addFile(File(p.join(work.path, 'pack.json')), 'pack.json');
+    await enc.addFile(File(p.join(work.path, 'nodes.bin')), 'nodes.bin');
+    await for (final f in Directory(p.join(work.path, 'files')).list()) {
+      if (f is File) await enc.addFile(f, 'files/${p.basename(f.path)}');
+    }
+    await enc.close();
+    return target;
+  } finally {
+    await work.delete(recursive: true);
+  }
+}
+
+class NotAPackException implements Exception {
+  const NotAPackException();
+  @override
+  String toString() => 'Это не файл папки Notty';
+}
+
+Future<Directory> _unpack(File pack, Directory temp) async {
+  final dir = Directory(
+    p.join(temp.path, 'unpack_${DateTime.now().microsecondsSinceEpoch}'),
+  );
+  await dir.create(recursive: true);
+  try {
+    final bytes = await pack.readAsBytes();
+    final zip = ZipDecoder().decodeBytes(bytes);
+    for (final f in zip.files) {
+      if (!f.isFile) continue;
+      final name = p.normalize(f.name);
+      if (name.startsWith('..') || p.isAbsolute(name)) continue;
+      final out = File(p.join(dir.path, name));
+      await out.parent.create(recursive: true);
+      await out.writeAsBytes(f.content as List<int>);
+    }
+  } catch (_) {
+    await dir.delete(recursive: true);
+    throw const NotAPackException();
+  }
+  return dir;
+}
+
+Future<Map<String, dynamic>> _meta(Directory dir) async {
+  try {
+    final m = jsonDecode(
+      await File(p.join(dir.path, 'pack.json')).readAsString(),
+    );
+    if (m is Map<String, dynamic> && m['format'] == _format) return m;
+  } catch (_) {}
+  throw const NotAPackException();
+}
+
+/// Title and counts, without the password (for the confirmation).
+Future<PackInfo> readPackInfo(File pack, Directory temp) async {
+  final dir = await _unpack(pack, temp);
+  try {
+    final m = await _meta(dir);
+    return PackInfo(
+      '${m['title'] ?? ''}',
+      (m['notes'] as num?)?.toInt() ?? 0,
+      (m['files'] as num?)?.toInt() ?? 0,
+    );
+  } finally {
+    await dir.delete(recursive: true);
+  }
+}
+
+/// Puts the packed folder into [parentId] as new notes (new ids, so the
+/// same pack can be imported twice). Links between the packed notes are
+/// kept; links to notes that were not in the pack are dropped.
+/// Throws [WrongPasswordException] / [NotAPackException].
+Future<Node> importFolder(
+  Vault v,
+  File pack,
+  String password,
+  String? parentId,
+  Directory temp,
+) async {
+  final dir = await _unpack(pack, temp);
+  try {
+    final m = await _meta(dir);
+    final cipher = await Cipher.fromBytes(
+      await Cipher.deriveKey(
+        password,
+        base64Decode('${m['salt']}'),
+        (m['iterations'] as num).toInt(),
+      ),
+    );
+    final body = jsonDecode(
+      await cipher.decryptString(
+        await File(p.join(dir.path, 'nodes.bin')).readAsBytes(),
+      ),
+    ) as Map<String, dynamic>;
+    final raw = [
+      for (final n in body['nodes'] as List) (n as Map).cast<String, dynamic>(),
+    ];
+    // New ids for every node and attachment.
+    final ids = <String, String>{};
+    for (final j in raw) {
+      ids['${j['id']}'] = newId();
+      for (final a in (j['attachments'] as List?) ?? const []) {
+        if (a is Map && a['id'] != null) ids['${a['id']}'] = newId();
+      }
+    }
+    final nodeIds = {for (final j in raw) ids['${j['id']}']!};
+    Object? remap(Object? x) => switch (x) {
+      String s => ids[s] ?? s,
+      List l => [for (final e in l) remap(e)],
+      Map mm => {for (final e in mm.entries) '${e.key}': remap(e.value)},
+      _ => x,
+    };
+    final rootOld = '${body['root']}';
+    final nodes = <Node>[];
+    for (final j in raw) {
+      final isRoot = j['id'] == rootOld;
+      final r = (remap(j) as Map).cast<String, dynamic>();
+      if (isRoot) r['parentId'] = parentId;
+      final n = Node.fromJson(r);
+      // Relations to notes that stayed behind are dropped.
+      final rels = n.data['relations'];
+      if (rels is List) {
+        final kept = [
+          for (final e in rels)
+            if (e is Map && nodeIds.contains(e['targetId'])) e,
+        ];
+        if (kept.isEmpty) {
+          n.data.remove('relations');
+        } else {
+          n.data['relations'] = kept;
+        }
+      }
+      if (isRoot) {
+        n.starred = false;
+        n.pinned = false;
+      }
+      nodes.add(n);
+    }
+    // Attachment blobs first, so no note points at a missing file.
+    for (final e in ids.entries) {
+      final f = File(p.join(dir.path, 'files', '${e.key}.bin'));
+      if (!await f.exists()) continue;
+      final plain = File(p.join(dir.path, 'plain.tmp'));
+      try {
+        await cipher.decryptFile(f, plain);
+        await v.storePlainAttachment(plain, e.value);
+      } finally {
+        if (await plain.exists()) await plain.delete();
+      }
+    }
+    // Parents before children.
+    final byId = {for (final n in nodes) n.id: n};
+    final ordered = <Node>[];
+    final done = <String>{};
+    void add(Node n) {
+      if (!done.add(n.id)) return;
+      final par = byId[n.parentId];
+      if (par != null) add(par);
+      ordered.add(n);
+    }
+
+    nodes.forEach(add);
+    await v.insertNodes(ordered);
+    return byId[ids[rootOld]]!;
+  } finally {
+    await dir.delete(recursive: true);
+  }
+}

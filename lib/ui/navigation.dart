@@ -5,6 +5,7 @@ import '../data/smart.dart';
 import '../data/templates.dart' show TemplateNode;
 import '../data/vault.dart';
 import 'app_scope.dart';
+import 'folder_pack_ui.dart';
 import 'dialogs/dialogs.dart';
 import 'dialogs/note_info.dart';
 import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
@@ -565,6 +566,20 @@ Future<void> showItemActions(
                     ? 'Обычная папка (не вселенная)'
                     : 'Сделать вселенной (тайтлы, древа…)',
               ),
+            if (node.isFolder)
+              _action(
+                c,
+                'packOut',
+                Icons.ios_share,
+                'Выгрузить в файл (с паролем)',
+              ),
+            if (node.isFolder)
+              _action(
+                c,
+                'packIn',
+                Icons.download,
+                'Загрузить папку из файла сюда',
+              ),
             if (!node.isFolder && !node.isSmart && node.template != null)
               _action(c, 'compare', Icons.compare_arrows, 'Сравнить с…'),
             _action(c, 'move', Icons.drive_file_move, 'Переместить'),
@@ -609,6 +624,10 @@ Future<void> showItemActions(
         node.data['universe'] = true;
       }
       await vault.save(node);
+    case 'packOut':
+      await exportFolderFlow(context, node);
+    case 'packIn':
+      await importFolderFlow(context, node.id);
     case 'compare':
       await compareWith(context, node);
     case 'move':
