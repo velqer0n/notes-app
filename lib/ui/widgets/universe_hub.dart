@@ -7,6 +7,7 @@ import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../screens/tree_screen.dart' show openTree;
+import '../screens/timeline_screen.dart' show openTimeline;
 import '../theme.dart';
 import 'relations_view.dart' show openGraph;
 
@@ -184,6 +185,12 @@ class _UniverseHubState extends State<UniverseHub> {
                       label: 'Организации',
                       onTap: () => showOrgTree(context, groups),
                     ),
+                  _HubButton(
+                    key: const Key('universeTimeline'),
+                    icon: Icons.timeline,
+                    label: 'Хронология',
+                    onTap: () => openTimeline(context, widget.folder),
+                  ),
                   _HubButton(
                     key: const Key('universeGraph'),
                     icon: Icons.hub,

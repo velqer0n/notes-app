@@ -7,6 +7,7 @@ import 'screens/list_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/tree_screen.dart' show openTree;
+import 'screens/timeline_screen.dart';
 import 'screens/trash_screen.dart';
 import 'theme.dart';
 import 'widgets/relations_view.dart' show openGraph;
@@ -113,6 +114,13 @@ final drawerItems = <DrawerItem>[
     const Color(0xFFF48FB1),
     'Семейные древа',
     (c) => openTree(c, null),
+  ),
+  DrawerItem(
+    'timeline',
+    Icons.timeline,
+    const Color(0xFFFF8A65),
+    'Хронология',
+    (c) => _push(c, const TimelineScreen()),
   ),
   DrawerItem(
     'stats',

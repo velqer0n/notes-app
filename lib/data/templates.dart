@@ -639,6 +639,63 @@ const templates = <NoteTemplate>[
     ],
     defaultSections: ['Описание', 'История'],
   ),
+  NoteTemplate(
+    id: 'event',
+    name: 'Событие',
+    titleHint: 'Название (Наруто против Пейна, Экзамен на чунина…)',
+    contentHint: 'Коротко о том, что случилось…',
+    fields: [
+      TemplateField('kind', 'Что это', FieldKind.choice, options: eventKinds),
+      TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField(
+        'arcId',
+        'Арка',
+        FieldKind.link,
+        linkTemplate: 'event',
+        hideKinds: ['Арка'],
+      ),
+      TemplateField(
+        'when',
+        'Когда',
+        FieldKind.text,
+        hint: 'серия 167, глава 420, 12 лет после войны…',
+      ),
+      TemplateField(
+        'order',
+        'Место на хронологии',
+        FieldKind.number,
+        hint: 'год, номер серии — по нему события идут по порядку',
+      ),
+      TemplateField(
+        'episodes',
+        'Серии / главы',
+        FieldKind.text,
+        onlyKinds: ['Арка'],
+        hint: '152–175',
+      ),
+      TemplateField(
+        'mvp',
+        'MVP арки',
+        FieldKind.link,
+        linkTemplate: 'character',
+        onlyKinds: ['Арка'],
+      ),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
+    ],
+    defaultSections: ['Ход событий', 'Итог'],
+  ),
+];
+
+/// Kinds of events in a story.
+const eventKinds = [
+  'Битва',
+  'Смерть',
+  'Экзамен / турнир',
+  'Война',
+  'Миссия',
+  'Арка',
+  'Важный момент',
+  'Другое',
 ];
 
 NoteTemplate? templateById(String? id) {

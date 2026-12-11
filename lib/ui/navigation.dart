@@ -285,6 +285,13 @@ const createOptions = <CreateOption>[
   ),
   CreateOption(
     NodeType.note,
+    'event',
+    Icons.flash_on,
+    Color(0xFFFF8A65),
+    'Событие / бой',
+  ),
+  CreateOption(
+    NodeType.note,
     'recipe',
     Icons.restaurant,
     Color(0xFFFF8A65),

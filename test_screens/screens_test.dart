@@ -19,6 +19,8 @@ import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/screens/criteria_settings_screen.dart';
 import 'package:notty/data/family.dart';
 import 'package:notty/ui/screens/tree_screen.dart';
+import 'package:notty/data/events.dart';
+import 'package:notty/ui/screens/timeline_screen.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/widgets/toasts.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
@@ -464,6 +466,115 @@ void main() {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
     await settle();
     await shot(tester, '66_org_hub');
+  });
+
+  testWidgets('events and timeline', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, services) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final folder = await io(
+      tester,
+      () => v.createNode(NodeType.folder, null, title: 'Мир'),
+    );
+    var color = 0x5D4037;
+    Future<Node> make(String t, String tpl, [Map<String, dynamic>? d]) => io(
+      tester,
+      () async {
+        final n = await v.createNode(
+          NodeType.note,
+          folder.id,
+          title: t,
+          template: tpl,
+        );
+        if (d != null) n.data.addAll(d);
+        if (tpl == 'character') {
+          color = (color * 7 + 0x2F4F1F) & 0xFFFFFF;
+          final f = await writeImage('${services.root.path}/$t.bmp', color);
+          final a = await v.addFileAttachment(n, f, kind: AttachmentKind.image);
+          n.data['photoId'] = a.id;
+        }
+        await v.save(n);
+        return n;
+      },
+    );
+    Future<void> join(Node e, Node c, int side, [String role = '']) =>
+        io(tester, () async {
+          final r = await v.addRelation(e, 'participant', c);
+          await v.updateRelation(e.id, r!.id, (x) {
+            x.side = side;
+            x.role = role;
+          });
+        });
+    final hero = await make('Рэн', 'character');
+    final rival = await make('Кайто', 'character');
+    final boss = await make('Тёмный лорд', 'character');
+    final ally = await make('Мия', 'character');
+    final exam = await make('Вступительный экзамен', 'event', {
+      'kind': 'Экзамен / турнир',
+      'when': 'серия 2',
+      'order': '2',
+    });
+    final duel = await make('Дуэль на крыше', 'event', {
+      'kind': 'Битва',
+      'when': 'серия 7',
+      'order': '7',
+      'outcome': 'side2',
+    });
+    final war = await make('Битва за столицу', 'event', {
+      'kind': 'Война',
+      'when': 'серия 24',
+      'order': '24',
+      'outcome': 'side1',
+    });
+    final death = await make('Гибель Мии', 'event', {
+      'kind': 'Смерть',
+      'when': 'серия 23',
+      'order': '23',
+    });
+    await join(exam, hero, 1, 'прошёл');
+    await join(exam, rival, 1, 'победитель');
+    await join(duel, hero, 1, 'ранен');
+    await join(duel, rival, 2);
+    await join(war, hero, 1, 'MVP');
+    await join(war, rival, 1);
+    await join(war, ally, 1);
+    await join(war, boss, 2, 'погиб');
+    await join(death, ally, 1);
+    await join(death, boss, 2);
+    hero.milestones = [
+      Milestone(when: '12 лет', text: 'начал обучение'),
+      Milestone(when: '16 лет', text: 'пробудил силу'),
+    ];
+    await io(tester, () => v.save(hero));
+    await tester.pumpAndSettle();
+
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), war));
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+    await settle();
+    await shot(tester, '67_event_battle');
+    await tester.binding.handlePopRoute();
+    await settle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), hero));
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    await settle();
+    await shot(tester, '68_character_events');
+    await tester.binding.handlePopRoute();
+    await settle();
+    unawaited(
+      openTimeline(tester.element(find.byType(Scaffold).first), folder),
+    );
+    await settle();
+    await shot(tester, '69_timeline');
   });
 
   testWidgets('linked universe', (tester) async {

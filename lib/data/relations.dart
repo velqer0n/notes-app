@@ -79,6 +79,14 @@ const relTypes = <RelType>[
   RelType('summoner', 'хозяин', 'Хозяева', 'summon', RelGroup.other),
   RelType('livesIn', 'живёт в', 'Живёт в', 'resident', RelGroup.other),
   RelType('resident', 'житель', 'Жители', 'livesIn', RelGroup.other),
+  RelType(
+    'participant',
+    'участник',
+    'Участники события',
+    'tookPart',
+    RelGroup.other,
+  ),
+  RelType('tookPart', 'событие', 'События', 'participant', RelGroup.other),
   RelType('custom', 'связь', 'Другое', 'custom', RelGroup.other),
 ];
 
@@ -142,6 +150,9 @@ class Relation {
   /// Hidden until tapped: up to which arc / episode it is a spoiler.
   String spoiler;
 
+  /// Side in a battle (1 or 2); 0 = none.
+  int side;
+
   Relation({
     String? id,
     required this.type,
@@ -153,6 +164,7 @@ class Relation {
     this.role = '',
     this.source = '',
     this.spoiler = '',
+    this.side = 0,
   }) : id = id ?? newId();
 
   RelType get kind => relType(type);
@@ -168,6 +180,7 @@ class Relation {
     if (role.isNotEmpty) 'role': role,
     if (source.isNotEmpty) 'source': source,
     if (spoiler.isNotEmpty) 'spoiler': spoiler,
+    if (side != 0) 'side': side,
   };
 
   factory Relation.fromJson(Map<String, dynamic> j) => Relation(
@@ -181,6 +194,7 @@ class Relation {
     role: (j['role'] as String?) ?? '',
     source: (j['source'] as String?) ?? '',
     spoiler: (j['spoiler'] as String?) ?? '',
+    side: (j['side'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -234,6 +248,7 @@ class RelView {
   String get role => rel.role;
   String get source => rel.source;
   String get spoiler => rel.spoiler;
+  int get side => rel.side;
 
   /// Header the line is grouped under.
   String get header => kind.id == 'custom'
