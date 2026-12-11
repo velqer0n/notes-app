@@ -1136,6 +1136,7 @@ class Vault extends ChangeNotifier {
     _disposed = true;
     _imageCache.clear();
     unlockedFolders.clear();
+    customTemplates.clear();
     super.dispose();
   }
 }

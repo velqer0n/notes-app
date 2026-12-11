@@ -603,6 +603,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) showSnack(context, 'Мастер-пароль изменён');
     } on WrongPasswordException {
       if (mounted) showSnack(context, 'Текущий пароль неверный');
+    } on VaultException catch (e) {
+      if (mounted) showSnack(context, e.message);
     }
   }
 
