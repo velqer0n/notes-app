@@ -486,6 +486,8 @@ IconData templateIcon(Node n) {
       return Icons.shield;
     case 'smart':
       return Icons.auto_awesome;
+    case 'map':
+      return Icons.map;
     case 'title':
       return switch (n.str('kind')) {
         'Аниме' => Icons.auto_awesome,
@@ -523,5 +525,6 @@ Color templateColor(Node n) => n.template?.color != null
         'creature' => const Color(0xFF6D4C41),
         'item' => const Color(0xFF1565C0),
         'smart' => const Color(0xFFF9A825),
+        'map' => const Color(0xFF26A69A),
         _ => const Color(0xFFD81B60),
       };

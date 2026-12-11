@@ -24,9 +24,11 @@ dependencies:
   open_filex: ^5.0.0
   path: ^1.9.1
   path_provider: ^2.1.6
-  qr: ^4.0.1
+  pdf: ^3.13.1
+  qr: ^3.0.2
   record: ^7.2.0
   share_plus: ^13.3.1
+  tesseract_ocr: ^0.6.0
   timezone: ^0.11.2
   url_launcher: ^6.3.3
   uuid: ^4.6.0
@@ -39,3 +41,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Text recognition models (Tesseract, on the phone; no internet).
+  assets:
+    - assets/tessdata_config.json
+    - assets/tessdata/
+    # Fonts for PDF export (Cyrillic).
+    - assets/fonts/

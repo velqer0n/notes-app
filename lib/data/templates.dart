@@ -787,6 +787,13 @@ const templates = <NoteTemplate>[
     contentHint: '',
     fields: [],
   ),
+  NoteTemplate(
+    id: 'map',
+    name: 'Карта',
+    titleHint: 'Карта (мир, город, школа…)',
+    contentHint: 'Заметки о карте',
+    fields: [],
+  ),
 ];
 
 /// Kinds of events in a story.

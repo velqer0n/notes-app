@@ -14,6 +14,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../ocr.dart';
 import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
 
@@ -173,7 +174,10 @@ class AttachmentsView extends StatelessWidget {
   Widget build(BuildContext context) {
     // Gallery photos are shown at the top of the note already.
     final inGallery = hasGallery(node) ? node.gallery.toSet() : <String>{};
-    final inSections = {for (final s in node.sections) ...s.images};
+    final inSections = {
+      for (final s in node.sections) ...s.images,
+      ?node.data['mapImage'] as String?,
+    };
     final all = node.attachments
         .where((a) => !inGallery.contains(a.id) && !inSections.contains(a.id))
         .toList();
@@ -611,6 +615,12 @@ class _ImageViewerState extends State<ImageViewer> {
         title: Text('${_index + 1} / ${widget.images.length}'),
         actions: [
           IconButton(
+            key: const Key('viewerOcr'),
+            tooltip: 'Текст с фото',
+            icon: const Icon(Icons.document_scanner),
+            onPressed: () => ocrAttachment(context, widget.node, a),
+          ),
+          IconButton(
             key: const Key('viewerDownload'),
             tooltip: 'Скачать на телефон',
             icon: const Icon(Icons.download),
@@ -682,6 +692,13 @@ class AttachmentBar extends StatelessWidget {
                 const Color(0xFF81C784),
                 'Фото',
                 () => _image(context),
+              ),
+              btn(
+                'bar_ocr',
+                Icons.document_scanner,
+                const Color(0xFFBA68C8),
+                'Текст с фото',
+                () => ocrNewPhoto(context, node),
               ),
               btn(
                 'bar_file',
