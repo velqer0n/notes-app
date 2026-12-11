@@ -507,6 +507,15 @@ Future<void> showItemActions(
               Icons.push_pin,
               node.pinned ? 'Открепить' : 'Закрепить сверху',
             ),
+            if (node.isFolder)
+              _action(
+                c,
+                'universe',
+                Icons.public,
+                node.data['universe'] == true
+                    ? 'Обычная папка (не вселенная)'
+                    : 'Сделать вселенной (тайтлы, древа…)',
+              ),
             _action(c, 'move', Icons.drive_file_move, 'Переместить'),
             _action(c, 'copy', Icons.copy, 'Создать копию'),
             if (onSelect != null)
@@ -542,6 +551,13 @@ Future<void> showItemActions(
       await vault.toggleStar(node.id);
     case 'pin':
       await vault.togglePin(node.id);
+    case 'universe':
+      if (node.data['universe'] == true) {
+        node.data.remove('universe');
+      } else {
+        node.data['universe'] = true;
+      }
+      await vault.save(node);
     case 'move':
       await moveItems(context, [node.id]);
     case 'copy':

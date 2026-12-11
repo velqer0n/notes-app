@@ -24,8 +24,11 @@ bool fitsRelation(Node owner, String type, Node n) {
     'hasMember' ||
     'leader' ||
     'usedBy' ||
-    'resident' => person(),
-    'member' || 'leads' => t == 'group',
+    'resident' ||
+    'teammate' ||
+    'summon' ||
+    'summoner' => person(),
+    'member' || 'leads' || 'partOf' || 'subOrg' => t == 'group',
     // Characters and organisations can both be allies or enemies.
     'ally' || 'rival' || 'enemy' => person() || t == 'group',
     'technique' => t == 'technique',

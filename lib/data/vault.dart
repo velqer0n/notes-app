@@ -411,6 +411,7 @@ class Vault extends ChangeNotifier {
           ownerId: n.id,
           relationId: r.id,
           own: true,
+          rel: r,
         ),
       );
     }
@@ -429,6 +430,7 @@ class Vault extends ChangeNotifier {
             ownerId: o.id,
             relationId: r.id,
             own: false,
+            rel: r,
           ),
         );
       }
@@ -485,6 +487,22 @@ class Vault extends ChangeNotifier {
     final rels = o.relations;
     for (final r in rels) {
       if (r.id == relationId) r.note = note.trim();
+    }
+    o.relations = rels;
+    await save(o, touch: false);
+  }
+
+  /// Changes the stored relation [relationId] of [ownerId] with [f].
+  Future<void> updateRelation(
+    String ownerId,
+    String relationId,
+    void Function(Relation r) f,
+  ) async {
+    final o = get(ownerId);
+    if (o == null) return;
+    final rels = o.relations;
+    for (final r in rels) {
+      if (r.id == relationId) f(r);
     }
     o.relations = rels;
     await save(o, touch: false);

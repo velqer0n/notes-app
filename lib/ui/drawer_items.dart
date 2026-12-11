@@ -6,6 +6,7 @@ import 'screens/calendar_screen.dart';
 import 'screens/list_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
+import 'screens/tree_screen.dart' show openTree;
 import 'screens/trash_screen.dart';
 import 'theme.dart';
 import 'widgets/relations_view.dart' show openGraph;
@@ -105,6 +106,13 @@ final drawerItems = <DrawerItem>[
     const Color(0xFF90CAF9),
     'Граф связей',
     (c) => openGraph(c, null),
+  ),
+  DrawerItem(
+    'trees',
+    Icons.account_tree,
+    const Color(0xFFF48FB1),
+    'Семейные древа',
+    (c) => openTree(c, null),
   ),
   DrawerItem(
     'stats',

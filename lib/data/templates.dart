@@ -264,6 +264,12 @@ const templates = <NoteTemplate>[
           'Наставник',
         ],
       ),
+      TemplateField(
+        'gender',
+        'Пол',
+        FieldKind.choice,
+        options: ['Мужской', 'Женский'],
+      ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
       TemplateField(
         'traits',

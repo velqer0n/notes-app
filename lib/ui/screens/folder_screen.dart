@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/suggest.dart';
+import '../widgets/universe_hub.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../dialogs/mass_edit.dart';
@@ -100,6 +101,11 @@ class _FolderScreenState extends State<FolderScreen> {
                       onOpen: (id) => goToFolder(context, id),
                       onDrop: _drop,
                     ),
+                  if (folder != null &&
+                      folder.isUniverse &&
+                      !_selecting &&
+                      _filters.isEmpty)
+                    UniverseHub(folder: folder),
                   if (_filters.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),

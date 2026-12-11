@@ -45,6 +45,8 @@ const relTypes = <RelType>[
   RelType('hasMember', 'участник', 'Участники', 'member', RelGroup.org),
   RelType('leader', 'лидер', 'Лидер', 'leads', RelGroup.org),
   RelType('leads', 'возглавляет', 'Возглавляет', 'leader', RelGroup.org),
+  RelType('partOf', 'входит в', 'Входит в', 'subOrg', RelGroup.org),
+  RelType('subOrg', 'подразделение', 'Подразделения', 'partOf', RelGroup.org),
   RelType('mentor', 'учитель', 'Учителя', 'student', RelGroup.social),
   RelType('student', 'ученик', 'Ученики', 'mentor', RelGroup.social),
   RelType('friend', 'друг', 'Друзья', 'friend', RelGroup.social),
@@ -55,11 +57,26 @@ const relTypes = <RelType>[
     'partner',
     RelGroup.social,
   ),
+  RelType(
+    'teammate',
+    'напарник',
+    'Команда и напарники',
+    'teammate',
+    RelGroup.social,
+  ),
   RelType('ally', 'союзник', 'Союзники', 'ally', RelGroup.social),
   RelType('rival', 'соперник', 'Соперники', 'rival', RelGroup.hostile),
   RelType('enemy', 'враг', 'Враги', 'enemy', RelGroup.hostile),
   RelType('technique', 'техника', 'Техники', 'usedBy', RelGroup.other),
   RelType('usedBy', 'владелец', 'Владельцы', 'technique', RelGroup.other),
+  RelType(
+    'summon',
+    'призыв / питомец',
+    'Призывы и питомцы',
+    'summoner',
+    RelGroup.other,
+  ),
+  RelType('summoner', 'хозяин', 'Хозяева', 'summon', RelGroup.other),
   RelType('livesIn', 'живёт в', 'Живёт в', 'resident', RelGroup.other),
   RelType('resident', 'житель', 'Жители', 'livesIn', RelGroup.other),
   RelType('custom', 'связь', 'Другое', 'custom', RelGroup.other),
@@ -71,6 +88,33 @@ RelType relType(String id) =>
     relTypes.firstWhere((t) => t.id == id, orElse: () => relTypes.last);
 
 const familyTypes = {'parent', 'child', 'sibling', 'spouse'};
+
+/// Where a relation comes from when it is not the main story.
+const relSources = [
+  'аниме',
+  'филлер',
+  'фильм',
+  'ранобэ',
+  'игра',
+  'продолжение',
+  'неканон',
+  'фан-теория',
+];
+
+/// Usual roles in an organisation, offered as chips.
+const orgRoles = [
+  'основатель',
+  'заместитель',
+  'капитан',
+  'советник',
+  'казначей',
+  'медик',
+  'разведчик',
+  'новичок',
+];
+
+/// Kinds of teachers, offered as chips.
+const mentorRoles = ['командный', 'личный', 'научил технике', 'наставник'];
 
 class Relation {
   final String id;
@@ -84,6 +128,20 @@ class Relation {
   String label;
   String inverseLabel;
 
+  /// In the past: ex-spouse, former member, former teacher.
+  bool former;
+
+  /// Role in an organisation ("заместитель", "медик"), kind of teacher
+  /// ("командный"), or "приёмный" for a parent.
+  String role;
+
+  /// Where it comes from when not the main story: "аниме", "филлер"…
+  /// (see [relSources]). Empty = canon.
+  String source;
+
+  /// Hidden until tapped: up to which arc / episode it is a spoiler.
+  String spoiler;
+
   Relation({
     String? id,
     required this.type,
@@ -91,6 +149,10 @@ class Relation {
     this.note = '',
     this.label = '',
     this.inverseLabel = '',
+    this.former = false,
+    this.role = '',
+    this.source = '',
+    this.spoiler = '',
   }) : id = id ?? newId();
 
   RelType get kind => relType(type);
@@ -102,6 +164,10 @@ class Relation {
     if (note.isNotEmpty) 'note': note,
     if (label.isNotEmpty) 'label': label,
     if (inverseLabel.isNotEmpty) 'inverseLabel': inverseLabel,
+    if (former) 'former': true,
+    if (role.isNotEmpty) 'role': role,
+    if (source.isNotEmpty) 'source': source,
+    if (spoiler.isNotEmpty) 'spoiler': spoiler,
   };
 
   factory Relation.fromJson(Map<String, dynamic> j) => Relation(
@@ -111,6 +177,10 @@ class Relation {
     note: (j['note'] as String?) ?? '',
     label: (j['label'] as String?) ?? '',
     inverseLabel: (j['inverseLabel'] as String?) ?? '',
+    former: j['former'] == true,
+    role: (j['role'] as String?) ?? '',
+    source: (j['source'] as String?) ?? '',
+    spoiler: (j['spoiler'] as String?) ?? '',
   );
 }
 
@@ -146,6 +216,9 @@ class RelView {
   /// True when the relation is stored on the viewing note.
   final bool own;
 
+  /// The stored relation (former, role, source, spoiler).
+  final Relation rel;
+
   const RelView({
     required this.other,
     required this.kind,
@@ -154,7 +227,13 @@ class RelView {
     required this.ownerId,
     required this.relationId,
     required this.own,
+    required this.rel,
   });
+
+  bool get former => rel.former;
+  String get role => rel.role;
+  String get source => rel.source;
+  String get spoiler => rel.spoiler;
 
   /// Header the line is grouped under.
   String get header => kind.id == 'custom'

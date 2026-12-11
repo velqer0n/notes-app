@@ -1,0 +1,375 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/family.dart';
+import '../../data/models.dart';
+import '../../data/templates.dart';
+import '../../data/vault.dart';
+import '../app_scope.dart';
+import '../navigation.dart';
+import '../screens/tree_screen.dart' show openTree;
+import '../theme.dart';
+import 'relations_view.dart' show openGraph;
+
+/// A folder marked as a universe (Наруто, Mushoku Tensei…).
+extension UniverseNode on Node {
+  bool get isUniverse => isFolder && data['universe'] == true;
+}
+
+/// The order titles of one universe are usually read / watched in.
+const _kindOrder = [
+  'Ранобэ',
+  'Книга',
+  'Манга',
+  'Манхва',
+  'Аниме',
+  'Сериал',
+  'Мультфильм',
+  'Фильм',
+  'Игра',
+  'Другое',
+];
+
+IconData _kindIcon(String k) => switch (k) {
+  'Ранобэ' || 'Книга' => Icons.menu_book,
+  'Манга' || 'Манхва' => Icons.auto_stories,
+  'Аниме' || 'Сериал' || 'Мультфильм' => Icons.live_tv,
+  'Фильм' => Icons.movie,
+  'Игра' => Icons.sports_esports,
+  _ => Icons.bookmark,
+};
+
+/// Titles of a universe, grouped by kind in reading order.
+List<(String, List<Node>)> universeTitles(Vault v, Node folder) {
+  final by = <String, List<Node>>{};
+  for (final n in v.notesUnder(folder.id)) {
+    if (n.template?.id != 'title') continue;
+    by
+        .putIfAbsent(n.str('kind').isEmpty ? 'Другое' : n.str('kind'), () => [])
+        .add(n);
+  }
+  for (final l in by.values) {
+    l.sort((a, b) {
+      final ya = int.tryParse(a.str('year')) ?? 9999;
+      final yb = int.tryParse(b.str('year')) ?? 9999;
+      return ya != yb
+          ? ya.compareTo(yb)
+          : a.displayTitle.compareTo(b.displayTitle);
+    });
+  }
+  return [
+    for (final k in _kindOrder)
+      if (by.containsKey(k)) (k, by[k]!),
+  ];
+}
+
+/// The top of a universe folder: its titles in order, how many characters
+/// and organisations, and the trees.
+class UniverseHub extends StatefulWidget {
+  final Node folder;
+  const UniverseHub({super.key, required this.folder});
+
+  @override
+  State<UniverseHub> createState() => _UniverseHubState();
+}
+
+class _UniverseHubState extends State<UniverseHub> {
+  bool _open = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    final all = vault.notesUnder(widget.folder.id);
+    final chars = [
+      for (final n in all)
+        if (n.template?.id == 'character') n,
+    ];
+    final groups = [
+      for (final n in all)
+        if (n.template?.id == 'group') n,
+    ];
+    final titles = universeTitles(vault, widget.folder);
+    final titleCount = titles.fold(0, (a, e) => a + e.$2.length);
+    final kin = KinGraph.of(vault);
+    final inTree = chars.where((c) => kin.has(c.id)).toList();
+    final mentors = KinGraph.of(vault, kind: TreeKind.mentor);
+    final inMentors = chars.where((c) => mentors.has(c.id)).toList();
+    final dim = TextStyle(color: NColors.textDim, fontSize: 12);
+    return Container(
+      key: const Key('universeHub'),
+      margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(
+          colors: [
+            Color.lerp(NColors.panel, context.accent, 0.12)!,
+            NColors.panel,
+          ],
+        ),
+        border: Border.all(color: context.accent.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: const Key('universeToggle'),
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.public, color: context.accent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Вселенная · тайтлов $titleCount · персонажей '
+                      '${chars.length} · организаций ${groups.length}',
+                      style: dim,
+                      maxLines: 2,
+                    ),
+                  ),
+                  Icon(
+                    _open ? Icons.expand_less : Icons.expand_more,
+                    color: NColors.textDim,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_open) ...[
+            if (titles.isNotEmpty)
+              SizedBox(
+                height: 56,
+                child: ListView(
+                  key: const Key('universeTitles'),
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  children: [
+                    for (final (kind, list) in titles)
+                      for (final t in list)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: _TitleChip(kind: kind, title: t),
+                        ),
+                  ],
+                ),
+              ),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                children: [
+                  if (inTree.isNotEmpty)
+                    _HubButton(
+                      key: const Key('universeTree'),
+                      icon: Icons.account_tree,
+                      label: 'Древа',
+                      onTap: () => openTree(context, inTree.first),
+                    ),
+                  if (inMentors.isNotEmpty)
+                    _HubButton(
+                      key: const Key('universeMentors'),
+                      icon: Icons.school,
+                      label: 'Учителя',
+                      onTap: () => openTree(
+                        context,
+                        inMentors.first,
+                        kind: TreeKind.mentor,
+                      ),
+                    ),
+                  if (groups.isNotEmpty)
+                    _HubButton(
+                      key: const Key('universeOrgs'),
+                      icon: Icons.groups,
+                      label: 'Организации',
+                      onTap: () => showOrgTree(context, groups),
+                    ),
+                  _HubButton(
+                    key: const Key('universeGraph'),
+                    icon: Icons.hub,
+                    label: 'Граф',
+                    onTap: () => openGraph(
+                      context,
+                      chars.isNotEmpty ? chars.first : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _HubButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _HubButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 6),
+    child: ActionChip(
+      visualDensity: VisualDensity.compact,
+      avatar: Icon(icon, size: 16, color: context.accent),
+      label: Text(label, style: const TextStyle(fontSize: 13)),
+      onPressed: onTap,
+    ),
+  );
+}
+
+class _TitleChip extends StatelessWidget {
+  final String kind;
+  final Node title;
+  const _TitleChip({required this.kind, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    final status = title.str('status');
+    final done =
+        status == 'Завершено' ||
+        status == 'Прочитано' ||
+        status == 'Просмотрено';
+    return Material(
+      color: NColors.panelLight,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        key: Key('universeTitle_${title.id}'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => openNode(context, title),
+        child: Container(
+          width: 150,
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+          child: Row(
+            children: [
+              Icon(
+                _kindIcon(kind),
+                size: 22,
+                color: done ? const Color(0xFF81C784) : context.accent,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    Text(
+                      [
+                        kind,
+                        if (title.str('year').isNotEmpty) title.str('year'),
+                        if (status.isNotEmpty) status,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: NColors.textDim),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Organisations nested by "входит в": Коноха ⊃ АНБУ, Корень…
+Future<void> showOrgTree(BuildContext context, List<Node> groups) {
+  final vault = context.vault;
+  final parentOf = <String, String>{};
+  final ids = {for (final g in groups) g.id};
+  for (final g in groups) {
+    for (final r in vault.relationsOf(g)) {
+      if (r.kind.id == 'partOf' && ids.contains(r.other.id)) {
+        parentOf[g.id] = r.other.id;
+      }
+    }
+  }
+  final kids = <String?, List<Node>>{};
+  for (final g in groups) {
+    var p = parentOf[g.id];
+    // A loop (A in B, B in A) shows both at the top.
+    final seen = {g.id};
+    var q = p;
+    while (q != null && seen.add(q)) {
+      q = parentOf[q];
+    }
+    if (q != null) p = null;
+    kids.putIfAbsent(p, () => []).add(g);
+  }
+  for (final l in kids.values) {
+    l.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+  }
+  Iterable<Widget> rows(BuildContext c, String? parent, int depth) sync* {
+    for (final g in kids[parent] ?? const <Node>[]) {
+      final members = vault.membersOf(g).length;
+      var inside = 0;
+      void deep(String id) {
+        for (final k in kids[id] ?? const <Node>[]) {
+          inside += vault.membersOf(k).length;
+          deep(k.id);
+        }
+      }
+
+      deep(g.id);
+      yield ListTile(
+        key: Key('orgTree_${g.id}'),
+        contentPadding: EdgeInsets.only(left: 16.0 + depth * 22, right: 12),
+        leading: Icon(
+          depth == 0 ? Icons.groups : Icons.subdirectory_arrow_right,
+          color: depth == 0 ? context.accent : NColors.textDim,
+        ),
+        title: Text(g.displayTitle),
+        subtitle: Text(
+          [
+            if (g.str('kind').isNotEmpty) g.str('kind'),
+            'участников: $members',
+            if (inside > 0) 'в подразделениях: $inside',
+          ].join(' · '),
+        ),
+        onTap: () {
+          Navigator.pop(c);
+          openNode(context, g);
+        },
+      );
+      yield* rows(c, g.id, depth + 1);
+    }
+  }
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(c).height * 0.75,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text('Организации'),
+              subtitle: Text('Вложенные — через «Входит в…» у организации'),
+            ),
+            ...rows(c, null, 0),
+          ],
+        ),
+      ),
+    ),
+  );
+}

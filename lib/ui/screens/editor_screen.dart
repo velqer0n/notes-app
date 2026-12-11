@@ -370,7 +370,12 @@ class _EditorScreenState extends State<EditorScreen> {
                           node: node,
                           viewMode: _viewMode,
                           hideKinds: switch (node.template?.id) {
-                            'group' => const {'hasMember', 'leader'},
+                            'group' => const {
+                              'hasMember',
+                              'leader',
+                              'partOf',
+                              'subOrg',
+                            },
                             'technique' => const {'usedBy'},
                             'location' => const {'resident'},
                             _ => const {},
