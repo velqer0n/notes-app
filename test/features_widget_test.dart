@@ -440,7 +440,8 @@ void main() {
     await settle(tester);
     final n = app.vault.all.firstWhere((x) => x.title == 'План');
     expect(n.text, 'первый вариант');
-    // The editor was reopened with the restored text.
+    // The editor was reopened with the restored text (slow CI: wait).
+    await pumpUntil(tester, find.text('первый вариант'));
     expect(find.text('первый вариант'), findsOneWidget);
   });
 
