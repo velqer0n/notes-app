@@ -24,6 +24,7 @@ bool fitsRelation(Node owner, String type, Node n) {
     'hasMember' ||
     'leader' ||
     'usedBy' ||
+    'ownedBy' ||
     'resident' ||
     'teammate' ||
     'summon' ||
@@ -35,6 +36,7 @@ bool fitsRelation(Node owner, String type, Node n) {
     'participant' =>
       t == 'character' || t == 'group' || n.type == NodeType.person,
     'tookPart' => t == 'event',
+    'owns' => t == 'item',
     'livesIn' => t == 'location',
     _ => true,
   };

@@ -568,7 +568,7 @@ class CharacterEvents extends StatelessWidget {
               child: TextButton.icon(
                 key: const Key('addMilestone'),
                 icon: const Icon(Icons.flag),
-                label: const Text('Веха («в 12 лет стал чунином»)'),
+                label: const Text('Веха («в 12 лет начал обучение»)'),
                 onPressed: () => _editMilestone(context, -1),
               ),
             ),

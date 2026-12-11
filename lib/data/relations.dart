@@ -87,6 +87,8 @@ const relTypes = <RelType>[
     RelGroup.other,
   ),
   RelType('tookPart', 'событие', 'События', 'participant', RelGroup.other),
+  RelType('owns', 'предмет', 'Предметы и оружие', 'ownedBy', RelGroup.other),
+  RelType('ownedBy', 'владелец', 'Владельцы предмета', 'owns', RelGroup.other),
   RelType('custom', 'связь', 'Другое', 'custom', RelGroup.other),
 ];
 

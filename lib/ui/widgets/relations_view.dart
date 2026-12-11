@@ -461,8 +461,9 @@ class _RelDetailsDialogState extends State<_RelDetailsDialog> {
     return (NodeType.note, 'group');
   }
   if (type == 'technique') return (NodeType.note, 'technique');
+  if (type == 'owns') return (NodeType.note, 'item');
   if (type == 'livesIn') return (NodeType.note, 'location');
-  if (type == 'usedBy' || type == 'resident') {
+  if (type == 'usedBy' || type == 'resident' || type == 'ownedBy') {
     return (NodeType.note, 'character');
   }
   if (owner.type == NodeType.person) return (NodeType.person, null);
@@ -607,6 +608,8 @@ Future<String?> _pickType(BuildContext context, String question) {
             group(c, 'Мир', [
               'technique',
               'usedBy',
+              'owns',
+              'ownedBy',
               'summon',
               'summoner',
               'livesIn',
@@ -645,6 +648,8 @@ String _typeLabel(String id) => switch (id) {
   'enemy' => 'Враг',
   'technique' => 'Владеет техникой…',
   'usedBy' => 'Владелец (для техники)',
+  'owns' => 'Владеет предметом / оружием…',
+  'ownedBy' => 'Владелец (для предмета)',
   'livesIn' => 'Живёт в… (локация)',
   'resident' => 'Житель (для локации)',
   _ => 'Своя связь…',
@@ -1131,4 +1136,7 @@ bool isStoryNote(Node n) => const {
   'group',
   'technique',
   'location',
+  'event',
+  'creature',
+  'item',
 }.contains(n.template?.id);

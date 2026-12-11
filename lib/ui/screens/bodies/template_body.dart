@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models.dart';
+import '../../../data/episodes.dart';
 import '../../../data/templates.dart';
 import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
@@ -580,7 +581,7 @@ class _TemplateBodyState extends State<TemplateBody> {
           done: p.done,
           total: p.total,
           setDone: (v) {
-            setProgress(node, v);
+            advanceProgress(node, v);
             done();
           },
           setTotal: (v) {

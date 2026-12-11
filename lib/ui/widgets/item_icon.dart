@@ -475,6 +475,12 @@ IconData templateIcon(Node n) {
       return Icons.auto_fix_high;
     case 'location':
       return Icons.castle;
+    case 'event':
+      return Icons.flash_on;
+    case 'creature':
+      return Icons.pets;
+    case 'item':
+      return Icons.shield;
     case 'title':
       return switch (n.str('kind')) {
         'Аниме' => Icons.auto_awesome,
@@ -503,5 +509,8 @@ Color templateColor(Node n) => switch (n.template?.id) {
   'car' => const Color(0xFF37474F),
   'technique' => const Color(0xFF6A1B9A),
   'location' => const Color(0xFF558B2F),
+  'event' => const Color(0xFFE64A19),
+  'creature' => const Color(0xFF6D4C41),
+  'item' => const Color(0xFF1565C0),
   _ => const Color(0xFFD81B60),
 };
