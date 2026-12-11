@@ -102,6 +102,19 @@ void main() {
     },
   );
 
+  test('number fields written as numbers read as text', () {
+    final n = Node(id: 'x', type: NodeType.note);
+    n.data.addAll({
+      'year': 2019,
+      'order': 1.5,
+      'genres': ['a'],
+    });
+    expect(n.str('year'), '2019');
+    expect(n.str('order'), '1.5');
+    expect(n.str('genres'), '');
+    expect(n.str('none'), '');
+  });
+
   test('card colours: chosen, guessed from the bank, or none', () {
     expect(cardStyleColors('', 'Kaspi Gold'), isNotNull);
     expect(cardStyleColors('', 'Kaspi Gold'), cardStyleColors('red', ''));

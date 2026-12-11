@@ -385,7 +385,10 @@ class EventRow extends StatelessWidget {
     };
     final sub = [
       event.eventKind,
-      if (event.str('when').isNotEmpty) event.str('when'),
+      if (event.str('when').isNotEmpty)
+        event.str('when')
+      else if (event.str('episodes').isNotEmpty)
+        'серии ${event.str('episodes')}',
       if (of != null && of!.role.isNotEmpty) of!.role,
     ].where((x) => x.isNotEmpty).join(' · ');
     return InkWell(
