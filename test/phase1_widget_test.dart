@@ -203,6 +203,8 @@ void main() {
 
     final add = find.byTooltip('Фото в раздел');
     await _show(tester, add);
+    unawaited(Scrollable.ensureVisible(tester.element(add), alignment: 0.4));
+    await tester.pumpAndSettle();
     await tester.tap(add);
     await tester.pumpAndSettle();
     // Compression starts at the setting; switched off for this add.

@@ -17,6 +17,8 @@ import 'package:notty/data/updates.dart';
 import 'package:notty/ui/navigation.dart' show openNode;
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/screens/criteria_settings_screen.dart';
+import 'package:notty/data/family.dart';
+import 'package:notty/ui/screens/tree_screen.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/widgets/toasts.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
@@ -304,6 +306,164 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     await shot(tester, '10_drawer');
+  });
+
+  testWidgets('family tree', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, services) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final folder = await io(
+      tester,
+      () => v.createNode(NodeType.folder, null, title: 'Наруто'),
+    );
+    var color = 0x5D4037;
+    Future<Node> ch(String t, String g, {bool photo = true}) => io(
+      tester,
+      () async {
+        final n = await v.createNode(
+          NodeType.note,
+          folder.id,
+          title: t,
+          template: 'character',
+        );
+        n.data['gender'] = g == 'm' ? 'Мужской' : 'Женский';
+        if (photo) {
+          color = (color * 7 + 0x2F4F1F) & 0xFFFFFF;
+          final f = await writeImage('${services.root.path}/$t.bmp', color);
+          final a = await v.addFileAttachment(n, f, kind: AttachmentKind.image);
+          n.data['photoId'] = a.id;
+        }
+        await v.save(n);
+        return n;
+      },
+    );
+    Future<Node> clan(String t) => io(tester, () async {
+      final n = await v.createNode(
+        NodeType.note,
+        folder.id,
+        title: t,
+        template: 'group',
+      );
+      n.data['kind'] = 'Клан';
+      await v.save(n);
+      return n;
+    });
+    Future<void> rel(Node a, String type, Node b) =>
+        io(tester, () => v.addRelation(a, type, b));
+    final uzumaki = await clan('Узумаки');
+    final hyuga = await clan('Хьюга');
+    final minato = await ch('Минато Намиказе', 'm');
+    final kushina = await ch('Кушина Узумаки', 'f');
+    final naruto = await ch('Наруто Узумаки', 'm');
+    final hinata = await ch('Хината Хьюга', 'f');
+    final hiashi = await ch('Хиаши Хьюга', 'm');
+    final hizashi = await ch('Хизаши Хьюга', 'm', photo: false);
+    final neji = await ch('Неджи Хьюга', 'm');
+    final hanabi = await ch('Ханаби Хьюга', 'f');
+    final boruto = await ch('Боруто Узумаки', 'm');
+    final himawari = await ch('Химавари Узумаки', 'f');
+    final jiraiya = await ch('Джирайя', 'm');
+    final kakashi = await ch('Какаши Хатаке', 'm');
+    for (final n in [kushina, naruto, boruto, himawari]) {
+      await rel(n, 'member', uzumaki);
+    }
+    for (final n in [hinata, hiashi, hizashi, neji, hanabi]) {
+      await rel(n, 'member', hyuga);
+    }
+    await rel(minato, 'spouse', kushina);
+    await rel(naruto, 'parent', minato);
+    await rel(naruto, 'parent', kushina);
+    await rel(naruto, 'spouse', hinata);
+    await rel(hinata, 'parent', hiashi);
+    await rel(hanabi, 'parent', hiashi);
+    await rel(hiashi, 'sibling', hizashi);
+    await rel(neji, 'parent', hizashi);
+    for (final c in [boruto, himawari]) {
+      await rel(c, 'parent', naruto);
+      await rel(c, 'parent', hinata);
+    }
+    await rel(minato, 'mentor', jiraiya);
+    await rel(naruto, 'mentor', jiraiya);
+    await rel(minato, 'student', kakashi);
+    await rel(naruto, 'mentor', kakashi);
+    await rel(boruto, 'mentor', naruto);
+    await tester.pumpAndSettle();
+
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    unawaited(openTree(tester.element(find.byType(Scaffold).first), boruto));
+    await settle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle();
+    await shot(tester, '60_tree_family');
+    await tester.tap(find.byKey(Key('tree_${hinata.id}')));
+    await settle();
+    await shot(tester, '61_tree_menu');
+    await settle();
+    await tester.tap(find.byKey(const Key('treeOwnFamily')));
+    await settle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle();
+    await shot(tester, '62_tree_hyuga');
+    await tester.tap(find.byKey(const Key('treeKind')));
+    await settle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle();
+    await shot(tester, '63_tree_mentors');
+    expect(TreeKind.values, hasLength(2));
+    await tester.binding.handlePopRoute();
+    await settle();
+
+    // The folder as a universe.
+    folder.data['universe'] = true;
+    await io(tester, () => v.save(folder));
+    Future<Node> title(String t, String kind, String year, String status) =>
+        io(tester, () async {
+          final n = await v.createNode(
+            NodeType.note,
+            folder.id,
+            title: t,
+            template: 'title',
+          );
+          n.data.addAll({'kind': kind, 'year': year, 'status': status});
+          await v.save(n);
+          return n;
+        });
+    await title('Наруто', 'Манга', '1999', 'Завершено');
+    await title('Наруто', 'Аниме', '2002', 'Завершено');
+    await title('Наруто: Ураганные хроники', 'Аниме', '2007', 'Смотрю');
+    await title('Последний: Наруто', 'Фильм', '2014', '');
+    await title('Боруто', 'Аниме', '2017', '');
+    final konoha = await clan('Коноха');
+    konoha.data['kind'] = 'Деревня / страна';
+    await io(tester, () => v.save(konoha));
+    final anbu = await clan('АНБУ');
+    anbu.data['kind'] = 'Организация';
+    await io(tester, () => v.save(anbu));
+    await rel(anbu, 'partOf', konoha);
+    await rel(uzumaki, 'partOf', konoha);
+    await rel(hyuga, 'partOf', konoha);
+    await rel(anbu, 'hasMember', kakashi);
+    await rel(anbu, 'leader', kakashi);
+    await tester.tap(find.text('Наруто').first);
+    await settle();
+    await shot(tester, '64_universe');
+    await tester.tap(find.byKey(const Key('universeOrgs')));
+    await settle();
+    await shot(tester, '65_universe_orgs');
+    await tester.binding.handlePopRoute();
+    await settle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), anbu));
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await settle();
+    await shot(tester, '66_org_hub');
   });
 
   testWidgets('linked universe', (tester) async {

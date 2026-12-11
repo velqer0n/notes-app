@@ -796,6 +796,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('drawerOn_settings')),
+      200,
+    );
     // Settings can't be switched off.
     expect(
       tester
@@ -803,6 +807,8 @@ void main() {
           .onChanged,
       isNull,
     );
+    await tester.ensureVisible(find.byKey(const Key('drawerOn_trash')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('drawerOn_trash')));
     await pumpIo(tester);
     final titles = find.byKey(const Key('drawerOn_titles'));
