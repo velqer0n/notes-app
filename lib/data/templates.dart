@@ -892,11 +892,11 @@ const sPlusColor = 0xFFFF5C8A;
 
 List<TierRow> defaultTiers() => [
   TierRow(name: 'S+', color: sPlusColor),
-  for (final (i, n) in const ['S', 'A', 'B', 'C', 'D'].indexed)
+  for (final (i, n) in const ['S', 'A', 'B', 'C', 'D', 'E', 'F'].indexed)
     TierRow(name: n, color: tierColors[i]),
 ];
 
-/// Rows of a tier list; a new list gets S…D.
+/// Rows of a tier list; a new list gets S+, S…F.
 List<TierRow> tierRows(Node n) {
   final v = n.data['tiers'];
   if (v is! List) return defaultTiers();

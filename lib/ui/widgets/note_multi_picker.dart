@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../data/suggest.dart';
 import '../../data/vault.dart';
 import '../theme.dart';
 import 'item_icon.dart';
@@ -47,12 +48,14 @@ Future<List<Node>?> pickNotes(
   Set<String> already = const {},
   PickKind kind = PickKind.all,
   String? category,
+  Node? near,
 }) => showDialog<List<Node>>(
   context: context,
   builder: (_) => _MultiPicker(
     vault: vault,
     exclude: exclude,
     already: already,
+    near: near,
     kind: kind,
     sub: subKindFor(category),
   ),
@@ -88,10 +91,14 @@ class _MultiPicker extends StatefulWidget {
   final Set<String> already;
   final PickKind kind;
   final String? sub;
+
+  /// Notes close to this one (same surname, title, folder) come first.
+  final Node? near;
   const _MultiPicker({
     required this.vault,
     required this.exclude,
     required this.already,
+    this.near,
     required this.kind,
     this.sub,
   });
@@ -113,7 +120,7 @@ class _MultiPickerState extends State<_MultiPicker> {
   List<Node> _base() {
     final v = widget.vault;
     final base = _q.trim().isEmpty ? v.allNotes() : v.search(_q);
-    return base
+    final list = base
         .where(
           (n) =>
               !n.isFolder &&
@@ -124,6 +131,14 @@ class _MultiPickerState extends State<_MultiPicker> {
               _isKind(n, _kind),
         )
         .toList();
+    final near = widget.near;
+    if (near == null) return list;
+    final score = {for (final n in list) n.id: suggestScore(v, near, n)};
+    final order = {for (var i = 0; i < list.length; i++) list[i].id: i};
+    return list..sort((a, b) {
+      final c = score[b.id]!.compareTo(score[a.id]!);
+      return c != 0 ? c : order[a.id]!.compareTo(order[b.id]!);
+    });
   }
 
   String _subtitle(Node n) {

@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/suggest.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../dialogs/mass_edit.dart';
@@ -10,6 +11,8 @@ import '../theme.dart';
 import '../widgets/item_tile.dart';
 import '../widgets/drag_drop.dart';
 import '../widgets/node_grid.dart';
+import '../widgets/attachments_view.dart' show NotePickerDialog;
+import '../widgets/relations_view.dart' show addToGroup;
 import 'app_drawer.dart';
 import 'search_screen.dart';
 
@@ -245,7 +248,9 @@ class _FolderScreenState extends State<FolderScreen> {
           icon: const Icon(Icons.search, color: Color(0xFF64B5F6)),
           onPressed: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const SearchScreen()),
+            MaterialPageRoute(
+              builder: (_) => SearchScreen(folderId: widget.folderId),
+            ),
           ),
         ),
       ],
@@ -453,6 +458,34 @@ class _FolderScreenState extends State<FolderScreen> {
           icon: const Icon(Icons.edit_note),
           onPressed: () =>
               massEdit(context, [for (final id in _selected) ?vault.get(id)]),
+        ),
+        IconButton(
+          key: const Key('toGroup'),
+          tooltip: 'В организацию / клан',
+          icon: const Icon(Icons.groups),
+          onPressed: () async {
+            final nodes = [
+              for (final id in _selected)
+                if (vault.get(id) case final n? when !n.isFolder) n,
+            ];
+            if (nodes.isEmpty) return;
+            final g = await showDialog<Node>(
+              context: context,
+              builder: (_) => NotePickerDialog(
+                vault: vault,
+                exclude: '',
+                hint: 'В какую организацию или клан?',
+                filter: (n) => n.template?.id == 'group',
+                rank: (n) => suggestScore(vault, nodes.first, n),
+                allowCreate: true,
+                createTemplate: 'group',
+                createIn: widget.folderId,
+              ),
+            );
+            if (g == null || !mounted) return;
+            await addToGroup(context, g, nodes);
+            setState(_selected.clear);
+          },
         ),
         IconButton(
           tooltip: 'Переместить',

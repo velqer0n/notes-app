@@ -868,6 +868,7 @@ class Vault extends ChangeNotifier {
 
   // ------------------------------------------------------------- history
 
+  /// Versions kept per note unless the settings say otherwise.
   static const historyLimit = 30;
 
   /// Bytes [n] takes on the phone: the note itself, its files, its history.
@@ -910,7 +911,7 @@ class Vault extends ChangeNotifier {
         if (v.at.difference(last.at) < minGap) return;
       }
       list.add(v.toJson());
-      while (list.length > historyLimit) {
+      while (list.length > settings.historyKeep) {
         list.removeAt(0);
       }
       await store.writeHistory(cipher, before.id, list);

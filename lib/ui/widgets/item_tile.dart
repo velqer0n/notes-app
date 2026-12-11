@@ -203,7 +203,7 @@ class ItemRow extends StatelessWidget {
     final sub = nodeSummary(vault, node);
     final byCriteria =
         vault.sortFor(node.parentId).score == ScoreKind.criteria &&
-        criteriaAvg(node, vault.settings) > 0;
+        criteriaScore(node, vault.settings) > 0;
     final score = scoreOf(
       node,
       vault.sortFor(node.parentId).score,

@@ -86,21 +86,22 @@ class _SectionsViewState extends State<SectionsView> {
   Future<void> _addPhoto(Section s) async {
     final vault = context.vault;
     final services = context.services;
-    final camera = await chooseImageSource(context);
-    if (camera == null) return;
-    final f = await services.pickImage(
-      camera: camera,
-      compress: vault.settings.compressImages,
-    );
-    if (f == null) return;
-    final a = await vault.addFileAttachment(
-      widget.node,
-      f,
-      kind: AttachmentKind.image,
-    );
-    await services.discardPicked(f);
+    final pick = await chooseImageSource(context);
+    if (pick == null) return;
+    final files = await pickImagesFor(services, pick);
+    if (files.isEmpty) return;
+    final ids = <String>[];
+    for (final f in files) {
+      final a = await vault.addFileAttachment(
+        widget.node,
+        f,
+        kind: AttachmentKind.image,
+      );
+      await services.discardPicked(f);
+      ids.add(a.id);
+    }
     _sections = widget.node.sections; // addFileAttachment saved the node
-    _sections.firstWhere((x) => x.id == s.id).images.add(a.id);
+    _sections.firstWhere((x) => x.id == s.id).images.addAll(ids);
     _commit();
   }
 

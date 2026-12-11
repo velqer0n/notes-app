@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/relations.dart';
+import '../../data/suggest.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -10,6 +11,7 @@ import '../navigation.dart';
 import '../screens/graph_screen.dart';
 import '../theme.dart';
 import 'attachments_view.dart' show NotePickerDialog;
+import 'note_multi_picker.dart';
 import 'item_tile.dart' show CoverIcon;
 
 Color relColor(RelGroup g) => switch (g) {
@@ -285,7 +287,8 @@ Future<void> addRelationFlow(
       vault: vault,
       exclude: node.id,
       hint: 'Кто / что? Начните вводить имя',
-      filter: (n) => !n.isFolder,
+      filter: (n) => fitsRelation(node, type!, n),
+      rank: (n) => suggestScore(vault, node, n),
       allowCreate: true,
       createType: createType,
       createTemplate: createTemplate,
@@ -447,7 +450,15 @@ class GroupHub extends StatelessWidget {
                     SizedBox(
                       width: 84,
                       child: InkWell(
+                        key: Key('member_${m.id}'),
                         onTap: () => openNode(context, m),
+                        onLongPress: viewMode
+                            ? null
+                            : () => _memberMenu(
+                                context,
+                                m,
+                                leaders.contains(m.id),
+                              ),
                         child: Column(
                           children: [
                             Expanded(
@@ -488,10 +499,9 @@ class GroupHub extends StatelessWidget {
               children: [
                 TextButton.icon(
                   key: const Key('addMember'),
-                  icon: const Icon(Icons.person_add),
-                  label: const Text('Участник'),
-                  onPressed: () =>
-                      addRelationFlow(context, group, type: 'hasMember'),
+                  icon: const Icon(Icons.group_add),
+                  label: const Text('Участники'),
+                  onPressed: () => addMembers(context, group),
                 ),
                 TextButton.icon(
                   key: const Key('addLeader'),
@@ -504,6 +514,127 @@ class GroupHub extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+extension on GroupHub {
+  Future<void> _memberMenu(BuildContext context, Node m, bool leader) async {
+    final vault = context.vault;
+    final rel = vault
+        .relationsOf(group)
+        .where((r) => r.other.id == m.id && r.kind.id == 'hasMember')
+        .firstOrNull;
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(m.displayTitle)),
+            ListTile(
+              leading: const Icon(Icons.open_in_new),
+              title: const Text('Открыть'),
+              onTap: () => Navigator.pop(c, 'open'),
+            ),
+            if (rel != null)
+              ListTile(
+                key: const Key('memberNote'),
+                leading: const Icon(Icons.badge),
+                title: const Text('Роль / уточнение'),
+                subtitle: rel.note.isEmpty ? null : Text(rel.note),
+                onTap: () => Navigator.pop(c, 'note'),
+              ),
+            if (!leader)
+              ListTile(
+                key: const Key('memberLeader'),
+                leading: const Icon(Icons.military_tech),
+                title: const Text('Сделать лидером'),
+                onTap: () => Navigator.pop(c, 'leader'),
+              ),
+            ListTile(
+              key: const Key('memberRemove'),
+              leading: const Icon(Icons.person_remove, color: NColors.danger),
+              title: Text(
+                'Убрать из «${group.displayTitle}»',
+                style: const TextStyle(color: NColors.danger),
+              ),
+              onTap: () => Navigator.pop(c, 'remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    switch (r) {
+      case 'open':
+        await openNode(context, m);
+      case 'note':
+        final t = await promptText(
+          context,
+          'Роль в «${group.displayTitle}»',
+          initial: rel!.note,
+          hint: 'например: заместитель, врач, бывший участник',
+        );
+        if (t != null) {
+          await vault.setRelationNote(rel.ownerId, rel.relationId, t);
+        }
+      case 'leader':
+        await vault.addRelation(group, 'leader', m);
+      case 'remove':
+        // Both "участник" and "лидер" go: they are no longer in it.
+        for (final x in vault.relationsOf(group)) {
+          if (x.other.id == m.id &&
+              const {'hasMember', 'leader'}.contains(x.kind.id)) {
+            await vault.removeRelation(x.ownerId, x.relationId);
+          }
+        }
+        if (context.mounted) {
+          showSnack(
+            context,
+            '${m.displayTitle} — больше не в «${group.displayTitle}»',
+          );
+        }
+    }
+  }
+}
+
+/// Adds several members to [group] at once (characters / people).
+Future<void> addMembers(BuildContext context, Node group) async {
+  final vault = context.vault;
+  final already = vault.membersOf(group).map((m) => m.id).toSet();
+  final picked = await pickNotes(
+    context,
+    vault,
+    exclude: group.id,
+    already: already,
+    kind: PickKind.characters,
+    near: group,
+  );
+  if (picked == null || picked.isEmpty || !context.mounted) return;
+  await addToGroup(context, group, picked);
+}
+
+/// Makes every one of [nodes] a member of [group].
+Future<void> addToGroup(
+  BuildContext context,
+  Node group,
+  List<Node> nodes,
+) async {
+  final vault = context.vault;
+  var added = 0;
+  for (final n in nodes) {
+    if (n.id == group.id) continue;
+    try {
+      if (await vault.addRelation(group, 'hasMember', n) != null) added++;
+    } on VaultException catch (_) {}
+  }
+  if (context.mounted) {
+    showSnack(
+      context,
+      added == 0
+          ? 'Все уже в «${group.displayTitle}»'
+          : 'В «${group.displayTitle}» добавлено: $added',
     );
   }
 }

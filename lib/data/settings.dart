@@ -41,6 +41,10 @@ class AppSettings {
   /// Keep earlier versions of notes.
   final bool history;
 
+  /// How many versions of each note to keep.
+  final int historyKeep;
+  static const historyKeeps = [5, 10, 20, 30, 50, 100];
+
   /// Copied passwords and card data are wiped from the clipboard after this
   /// many seconds; 0 = never.
   final int clipboardSeconds;
@@ -84,6 +88,7 @@ class AppSettings {
     this.notificationTitles = true,
     this.birthdayReminders = true,
     this.history = true,
+    this.historyKeep = 30,
     this.clipboardSeconds = 60,
     this.drawerItems,
     this.createItems,
@@ -113,6 +118,7 @@ class AppSettings {
     bool? notificationTitles,
     bool? birthdayReminders,
     bool? history,
+    int? historyKeep,
     int? clipboardSeconds,
     List<String>? drawerItems,
     bool resetDrawer = false,
@@ -140,6 +146,7 @@ class AppSettings {
     notificationTitles: notificationTitles ?? this.notificationTitles,
     birthdayReminders: birthdayReminders ?? this.birthdayReminders,
     history: history ?? this.history,
+    historyKeep: historyKeep ?? this.historyKeep,
     clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
     drawerItems: resetDrawer ? null : (drawerItems ?? this.drawerItems),
     createItems: resetCreate ? null : (createItems ?? this.createItems),
@@ -167,6 +174,7 @@ class AppSettings {
     'notificationTitles': notificationTitles,
     'birthdayReminders': birthdayReminders,
     'history': history,
+    'historyKeep': historyKeep,
     'clipboardSeconds': clipboardSeconds,
     'drawerItems': ?drawerItems,
     'createItems': ?createItems,
@@ -208,6 +216,7 @@ class AppSettings {
       birthdayReminders:
           (j['birthdayReminders'] as bool?) ?? d.birthdayReminders,
       history: (j['history'] as bool?) ?? d.history,
+      historyKeep: ((j['historyKeep'] as int?) ?? d.historyKeep).clamp(1, 500),
       clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,
       drawerItems: (j['drawerItems'] as List?)?.whereType<String>().toList(),
       createItems: (j['createItems'] as List?)?.whereType<String>().toList(),
