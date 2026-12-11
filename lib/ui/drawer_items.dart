@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import 'screens/app_drawer.dart' show WithDrawer;
 import 'screens/calendar_screen.dart';
 import 'screens/list_screen.dart';
 import 'screens/settings_screen.dart';
@@ -29,8 +30,10 @@ class DrawerItem {
   });
 }
 
-void _push(BuildContext context, Widget screen) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+void _push(BuildContext context, Widget screen) => Navigator.push(
+  context,
+  MaterialPageRoute(builder: (_) => WithDrawer(child: screen)),
+);
 
 void _list(BuildContext context, String template) =>
     _push(context, ListScreen(kind: ListKind.template, template: template));

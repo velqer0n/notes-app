@@ -253,6 +253,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               app.updateSettings(vault.settings.copyWith(gridColumns: v.first)),
         ),
       ),
+      const _Header('Фото и место'),
       SwitchListTile(
         title: const Text('Сжимать фото'),
         subtitle: const Text(
@@ -307,12 +308,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       const _Header('История'),
       SwitchListTile(
         title: const Text('Хранить прошлые версии заметок'),
-        subtitle: const Text(
-          'До 30 версий на заметку, зашифрованы. Меню ⋮ → «История версий»',
-        ),
+        subtitle: const Text('Зашифрованы. Меню ⋮ → «История версий»'),
         value: s.history,
         onChanged: (v) =>
             app.updateSettings(vault.settings.copyWith(history: v)),
+      ),
+      ListTile(
+        key: const Key('historyKeep'),
+        enabled: s.history,
+        title: const Text('Сколько версий хранить'),
+        subtitle: const Text(
+          'На каждую заметку. Лишние старые версии удалятся при следующем '
+          'изменении заметки',
+        ),
+        trailing: PopupMenuButton<int>(
+          enabled: s.history,
+          initialValue: s.historyKeep,
+          onSelected: (v) =>
+              app.updateSettings(vault.settings.copyWith(historyKeep: v)),
+          itemBuilder: (_) => [
+            for (final k in AppSettings.historyKeeps)
+              PopupMenuItem(
+                key: Key('historyKeep_$k'),
+                value: k,
+                child: Text('$k'),
+              ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              '${s.historyKeep} ▾',
+              style: const TextStyle(fontSize: 16),
+            ),
+          ),
+        ),
       ),
       const _Header('Резервная копия'),
       ListTile(

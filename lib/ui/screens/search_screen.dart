@@ -7,13 +7,18 @@ import '../theme.dart';
 import '../widgets/item_icon.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  /// Opened from inside this folder: the search can stay within it.
+  final String? folderId;
+  const SearchScreen({super.key, this.folderId});
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
   final _q = TextEditingController();
+
+  /// Search everywhere instead of only in [SearchScreen.folderId].
+  bool _everywhere = false;
 
   @override
   void dispose() {
@@ -30,10 +35,7 @@ class _SearchScreenState extends State<SearchScreen> {
           key: const Key('searchField'),
           controller: _q,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Поиск по всем заметкам',
-            filled: false,
-          ),
+          decoration: const InputDecoration(hintText: 'Поиск', filled: false),
           onChanged: (_) => setState(() {}),
         ),
         actions: [
@@ -47,49 +49,102 @@ class _SearchScreenState extends State<SearchScreen> {
       body: ListenableBuilder(
         listenable: vault,
         builder: (context, _) {
-          final results = vault.search(_q.text);
+          final folder = vault.get(widget.folderId);
+          final inFolder = folder != null && !_everywhere;
+          final results = [
+            for (final n in vault.search(_q.text))
+              if (!inFolder ||
+                  (n.id != folder.id &&
+                      vault.isDescendantOrSelf(n.id, folder.id)))
+                n,
+          ];
+          final scope = folder == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        key: const Key('searchHere'),
+                        label: Text(
+                          'В «${folder.displayTitle}»',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        selected: !_everywhere,
+                        onSelected: (_) => setState(() => _everywhere = false),
+                      ),
+                      ChoiceChip(
+                        key: const Key('searchEverywhere'),
+                        label: const Text('Во всех папках'),
+                        selected: _everywhere,
+                        onSelected: (_) => setState(() => _everywhere = true),
+                      ),
+                    ],
+                  ),
+                );
+          Widget withScope(Widget body) => scope == null
+              ? body
+              : Column(
+                  children: [
+                    scope,
+                    Expanded(child: body),
+                  ],
+                );
           if (_q.text.trim().isEmpty) {
-            return Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Ищет в названиях, тексте, списках, логинах, записях о людях и тегах.\n'
-                  'Пароли и содержимое закрытых папок в поиск не попадают.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: NColors.textDim),
+            return withScope(
+              Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Ищет в названиях, тексте, списках, логинах, записях о людях и тегах.\n'
+                    'Пароли и содержимое закрытых папок в поиск не попадают.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: NColors.textDim),
+                  ),
                 ),
               ),
             );
           }
           if (results.isEmpty) {
-            return const Center(child: Text('Ничего не найдено'));
+            return withScope(
+              Center(
+                child: Text(
+                  inFolder
+                      ? 'В этой папке ничего не найдено'
+                      : 'Ничего не найдено',
+                ),
+              ),
+            );
           }
-          return ListView.builder(
-            itemCount: results.length,
-            itemBuilder: (c, i) {
-              final n = results[i];
-              return ListTile(
-                leading: SizedBox(
-                  width: 40,
-                  child: ItemIcon(node: n, size: 34),
-                ),
-                title: Text(
-                  n.displayTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  [
-                    pathLabel(vault, n),
-                    if (!n.isFolder) _snippet(n, _q.text),
-                  ].where((s) => s.isNotEmpty).join('\n'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () => openNode(context, n),
-                onLongPress: () => showItemActions(context, n),
-              );
-            },
+          return withScope(
+            ListView.builder(
+              itemCount: results.length,
+              itemBuilder: (c, i) {
+                final n = results[i];
+                return ListTile(
+                  leading: SizedBox(
+                    width: 40,
+                    child: ItemIcon(node: n, size: 34),
+                  ),
+                  title: Text(
+                    n.displayTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    [
+                      pathLabel(vault, n),
+                      if (!n.isFolder) _snippet(n, _q.text),
+                    ].where((s) => s.isNotEmpty).join('\n'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => openNode(context, n),
+                  onLongPress: () => showItemActions(context, n),
+                );
+              },
+            ),
           );
         },
       ),

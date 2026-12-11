@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
-import '../../services/platform_services.dart' show SavedFile;
+import '../../services/platform_services.dart' show PlatformServices, SavedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
@@ -27,28 +27,62 @@ String formatSize(int bytes) {
 }
 
 /// Returns true for camera, false for gallery, null if cancelled.
-Future<bool?> chooseImageSource(BuildContext context) {
-  return showModalBottomSheet<bool>(
+/// Where photos come from, and whether they are compressed on the way in.
+class ImagePick {
+  final bool camera;
+  final bool compress;
+  const ImagePick(this.camera, this.compress);
+}
+
+/// Asks for the source of new photos. The «Сжать» switch starts at the
+/// setting and applies to this add only.
+Future<ImagePick?> chooseImageSource(BuildContext context) {
+  var compress = context.vault.settings.compressImages;
+  return showModalBottomSheet<ImagePick>(
     context: context,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_library),
-            title: const Text('Из галереи (можно несколько)'),
-            onTap: () => Navigator.pop(c, false),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_camera),
-            title: const Text('Сделать фото'),
-            onTap: () => Navigator.pop(c, true),
-          ),
-        ],
+      child: StatefulBuilder(
+        builder: (c, set) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Из галереи (можно несколько)'),
+              onTap: () => Navigator.pop(c, ImagePick(false, compress)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Сделать фото'),
+              onTap: () => Navigator.pop(c, ImagePick(true, compress)),
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              key: const Key('pickCompress'),
+              secondary: const Icon(Icons.compress),
+              title: Text(compress ? 'Сжать (WebP)' : 'Оригинал'),
+              subtitle: Text(
+                compress
+                    ? 'Меньше места, качество почти то же'
+                    : 'Без изменений, как в галерее',
+              ),
+              value: compress,
+              onChanged: (v) => set(() => compress = v),
+            ),
+          ],
+        ),
       ),
     ),
   );
 }
+
+/// The photos [pick] asks for: one from the camera or several from the
+/// gallery.
+Future<List<File>> pickImagesFor(
+  PlatformServices services,
+  ImagePick pick,
+) async => pick.camera
+    ? [?await services.pickImage(camera: true, compress: pick.compress)]
+    : await services.pickImages(compress: pick.compress);
 
 /// Decrypts an image attachment once and keeps showing it across rebuilds.
 class EncryptedImage extends StatefulWidget {
@@ -702,12 +736,9 @@ class AttachmentBar extends StatelessWidget {
   Future<void> _image(BuildContext context) async {
     final vault = context.vault;
     final services = context.services;
-    final camera = await chooseImageSource(context);
-    if (camera == null) return;
-    final compress = vault.settings.compressImages;
-    final files = camera
-        ? [?await services.pickImage(camera: true, compress: compress)]
-        : await services.pickImages(compress: compress);
+    final pick = await chooseImageSource(context);
+    if (pick == null) return;
+    final files = await pickImagesFor(services, pick);
     if (files.isEmpty || !context.mounted) return;
     await _withProgress(context, () async {
       for (final f in files) {
@@ -930,11 +961,15 @@ class NotePickerDialog extends StatefulWidget {
   final String? createTemplate;
   final NodeType createType;
   final String? createIn;
+
+  /// Puts likely picks first (higher = earlier); they are marked "похоже".
+  final int Function(Node)? rank;
   const NotePickerDialog({
     super.key,
     required this.vault,
     required this.exclude,
     this.filter,
+    this.rank,
     this.hint = 'Найти заметку или папку',
     this.allowCreate = false,
     this.createTemplate,
@@ -955,8 +990,21 @@ class _NotePickerState extends State<NotePickerDialog> {
             .where(
               (n) => n.id != widget.exclude && (widget.filter?.call(n) ?? true),
             )
-            .take(100)
             .toList();
+    final rank = widget.rank;
+    final scores = <String, int>{};
+    if (rank != null) {
+      for (final n in list) {
+        scores[n.id] = rank(n);
+      }
+      // Stable: within the same score, search order / title order stays.
+      final order = {for (var i = 0; i < list.length; i++) list[i].id: i};
+      list.sort((a, b) {
+        final c = scores[b.id]!.compareTo(scores[a.id]!);
+        return c != 0 ? c : order[a.id]!.compareTo(order[b.id]!);
+      });
+    }
+    if (list.length > 100) list.removeRange(100, list.length);
     final q = _q.trim();
     final exact = list.any(
       (n) => n.displayTitle.toLowerCase() == q.toLowerCase(),
@@ -1008,6 +1056,9 @@ class _NotePickerState extends State<NotePickerDialog> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(pathLabel(widget.vault, n), maxLines: 1),
+                trailing: (scores[n.id] ?? 0) >= 3
+                    ? Icon(Icons.auto_awesome, size: 18, color: NColors.yellow)
+                    : null,
                 onTap: () => Navigator.pop(context, n),
               ),
           ],

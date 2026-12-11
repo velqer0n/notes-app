@@ -51,6 +51,27 @@ void main() {
     // A set of another kind of note is ignored.
     naruto.data['critSet'] = 'anime';
     expect(setIdOf(naruto), 'main');
+    chooseSet(naruto, null);
+
+    // Side character chosen by hand, then marked as a waifu: the waifu set
+    // wins (it was chosen over «Второстепенный», not over «Вайфу»).
+    final mei = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Мэй Тэруми',
+      template: 'character',
+    );
+    mei.data['role'] = 'Второстепенный';
+    chooseSet(mei, 'side');
+    expect(setIdOf(mei), 'side');
+    mei.data['traits'] = ['Вайфу'];
+    expect(setIdOf(mei), 'waifu');
+    // Chosen over the waifu set: kept.
+    chooseSet(mei, 'side');
+    expect(setIdOf(mei), 'side');
+    // Old notes (no record of what it was chosen over): a waifu stays one.
+    mei.data.remove('critSetFor');
+    expect(setIdOf(mei), 'waifu');
 
     final s = v.settings;
     expect(criteriaFor(hinata, v.all, s), contains('Фигура'));
@@ -62,12 +83,19 @@ void main() {
     final sylphie = await char(v, 'Сильфи', {
       'traits': ['Вайфу'],
       'archetype': ['Уютная'],
-      'ratings': {'Лицо': 8, 'Характер': 10, 'Уют': 10, 'Забота': 10},
+      'ratings': {
+        'Лицо': 8,
+        'Характер': 10,
+        'Фигура': 8,
+        'Стиль': 10,
+        'Уют': 10,
+        'Забота': 10,
+      },
     });
     final s = v.settings;
     expect(criteriaFor(sylphie, v.all, s), containsAll(['Уют', 'Забота']));
     expect(criteriaAvg(sylphie, s), 9);
-    expect(criteriaAvg(sylphie, s, withTypes: true), 9.5);
+    expect(criteriaAvg(sylphie, s, withTypes: true), closeTo(56 / 6, 0.001));
     // Another waifu without that type doesn't get "Уют" offered.
     final eris = await char(v, 'Эрис', {
       'traits': ['вайфу'],
@@ -115,7 +143,8 @@ void main() {
     final sylphie = await char(v, 'Сильфи', {
       'traits': ['Вайфу'],
       'archetype': ['Уютная'],
-      'ratings': {'Лицо': 8, 'Характер': 9},
+      // Four of seven rated: enough for tiers.
+      'ratings': {'Лицо': 8, 'Характер': 9, 'Фигура': 8, 'Стиль': 9},
     });
     final eris = await char(v, 'Эрис', {
       'traits': ['Вайфу'],
@@ -183,9 +212,15 @@ void main() {
     // Only one type, scored with the type's own criteria too.
     tier.data['tierType'] = 'Уютная';
     tier.data['tierScore'] = 'criteria';
-    sylphie.data['ratings'] = {'Лицо': 8, 'Характер': 9, 'Уют': 10};
+    sylphie.data['ratings'] = {
+      'Лицо': 8,
+      'Характер': 9,
+      'Фигура': 9,
+      'Стиль': 10,
+      'Уют': 10,
+    };
     syncTier(tier, v);
-    expect(where(sylphie), 'S'); // 9.0 with "Уют"
+    expect(where(sylphie), 'S'); // 9.2 with "Уют"
   });
 
   test('ratings left from another set are hidden and not counted', () async {
@@ -215,7 +250,7 @@ void main() {
     eris.criteriaOwn = {'История'};
     expect(criteriaFor(eris, v.all, s), contains('История'));
     // Back to the plain set: the old ratings come back.
-    eris.data['critSet'] = 'character';
+    chooseSet(eris, 'character');
     expect(criteriaFor(eris, v.all, s), contains('Внешность'));
   });
 }

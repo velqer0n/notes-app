@@ -699,7 +699,9 @@ class _TierListViewState extends State<TierListView> {
     'A': 8.2,
     'B': 7.0,
     'C': 5.5,
-    'D': 1.0,
+    'D': 4.0,
+    'E': 2.5,
+    'F': 0.5,
   };
 
   Future<void> _autoDialog() async {

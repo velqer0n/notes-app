@@ -5,6 +5,20 @@ import '../drawer_items.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
 
+/// A screen opened from the side menu keeps the menu: a swipe right from
+/// the left part of the screen opens it, as on the folder screens.
+class WithDrawer extends StatelessWidget {
+  final Widget child;
+  const WithDrawer({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    drawer: const AppDrawer(),
+    drawerEdgeDragWidth: MediaQuery.sizeOf(context).width * 0.4,
+    body: child,
+  );
+}
+
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
 

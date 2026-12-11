@@ -72,7 +72,8 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
 
   Future<void> _pickSet() async {
     final auto = criteriaSet(autoSetId(node));
-    final cur = node.data['critSet'] as String?;
+    final own = node.data['critSet'] as String?;
+    final cur = own != null && setIdOf(node) == own ? own : null;
     final r = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => SafeArea(
@@ -113,11 +114,7 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
       ),
     );
     if (r == null || !mounted) return;
-    if (r.isEmpty) {
-      node.data.remove('critSet');
-    } else {
-      node.data['critSet'] = r;
-    }
+    chooseSet(node, r.isEmpty ? null : r);
     widget.onChanged();
     setState(() {});
   }
@@ -151,6 +148,10 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
     }
     final avg = criteriaAvg(node, settings);
     final avgAll = criteriaAvg(node, settings, withTypes: true);
+    final count = criteriaCount(node, settings);
+    final partial = count.rated < count.total
+        ? ' · ${count.rated} из ${count.total}'
+        : '';
     final typeItems = archetypeItems(node, settings).toSet();
     final hasTypeScore =
         avgAll != avg && rated.any((e) => typeItems.contains(e.key));
@@ -192,8 +193,8 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
                 if (avg > 0)
                   Text(
                     hasTypeScore
-                        ? '${_one(avg)} · в типаже ${_one(avgAll)}'
-                        : 'среднее ${_one(avg)}',
+                        ? '${_one(avg)} · в типаже ${_one(avgAll)}$partial'
+                        : 'среднее ${_one(avg)}$partial',
                     key: const Key('criteriaAvg'),
                     style: dim,
                   ),
@@ -202,6 +203,17 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
           ),
         ),
         if (_open) ...[
+          if (count.rated > 0 && count.rated * 2 < count.total)
+            Padding(
+              key: const Key('criteriaPartial'),
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                'Оценено ${count.rated} из ${count.total}: в сортировку и '
+                'тир-листы среднее попадёт, когда будет оценена хотя бы '
+                'половина',
+                style: dim.copyWith(fontSize: 12),
+              ),
+            ),
           if (!widget.readOnly && setsFor(node).length > 1)
             Align(
               alignment: Alignment.centerLeft,

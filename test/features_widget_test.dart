@@ -1339,7 +1339,7 @@ void main() {
       'Характер': 10,
       'Озвучка': 8,
     });
-    expect(find.text('среднее 9,0'), findsOneWidget);
+    expect(find.textContaining('среднее 9,0'), findsOneWidget);
     await goBackFrom(tester);
 
     // Another character: the own criterion is offered, "Харизма" removed here.
@@ -1519,12 +1519,12 @@ void main() {
     final hinata = await make('Хината', 'character', {
       'traits': ['Вайфу'],
       'rating': 10,
-      'ratings': {'Лицо': 9, 'Характер': 8},
+      'ratings': {'Лицо': 9, 'Характер': 8, 'Фигура': 8, 'Стиль': 9},
     });
     final eris = await make('Эрис', 'character', {
       'traits': ['Вайфу'],
       'rating': 7,
-      'ratings': {'Лицо': 10, 'Характер': 10},
+      'ratings': {'Лицо': 10, 'Характер': 10, 'Фигура': 10, 'Стиль': 10},
     });
     final tier = await make('Лучшие вайфу', 'tier', {});
     await tester.pumpAndSettle();

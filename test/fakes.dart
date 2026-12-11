@@ -85,11 +85,17 @@ class FakeServices extends PlatformServices {
   @override
   Future<void> clearSessionKey() async => sessionKey = null;
   @override
-  Future<File?> pickImage({required bool camera, bool compress = true}) async =>
-      images.isEmpty ? null : images.removeAt(0);
+  Future<File?> pickImage({required bool camera, bool compress = true}) async {
+    pickCompress.add(compress);
+    return images.isEmpty ? null : images.removeAt(0);
+  }
+
+  /// The compress flag of each pick, in order.
+  final pickCompress = <bool>[];
 
   @override
   Future<List<File>> pickImages({bool compress = true}) async {
+    pickCompress.add(compress);
     final all = List.of(images.take(pickMany));
     images.removeRange(0, all.length);
     return all;

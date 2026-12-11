@@ -404,6 +404,13 @@ void main() {
         await v.snapshot(n.clone());
       }
       expect(await v.versions(n.id), hasLength(Vault.historyLimit));
+      // Fewer kept once the setting says so: the oldest go.
+      v.settings = v.settings.copyWith(historyKeep: 5);
+      now = now.add(const Duration(hours: 1));
+      n.text = 'последняя';
+      await v.snapshot(n.clone());
+      expect(await v.versions(n.id), hasLength(5));
+      expect((await v.versions(n.id)).first.data['text'], 'последняя');
 
       // Encrypted on disk, removed with the note.
       await v.flush();
@@ -521,6 +528,8 @@ void main() {
         'B',
         'C',
         'D',
+        'E',
+        'F',
       ]);
       final rows = tierRows(tier);
       rows

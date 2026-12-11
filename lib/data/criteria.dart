@@ -203,11 +203,30 @@ String? autoSetId(Node n) {
   }
 }
 
-/// The set used for [n]: chosen by hand ("critSet") or automatic.
+/// The set used for [n]: chosen by hand ("critSet") or automatic. A set
+/// chosen by hand replaces the automatic one it was chosen over
+/// ("critSetFor"); once the marks or role change the automatic set (a side
+/// character becomes a waifu), the new automatic set wins again.
 String? setIdOf(Node n) {
+  final auto = autoSetId(n);
   final own = n.data['critSet'];
-  if (own is String && setsFor(n).any((s) => s.id == own)) return own;
-  return autoSetId(n);
+  if (own is String && setsFor(n).any((s) => s.id == own)) {
+    final over = n.data['critSetFor'];
+    // Chosen before "critSetFor" was kept: a waifu mark still wins.
+    if (over is String ? over == auto : auto != 'waifu') return own;
+  }
+  return auto;
+}
+
+/// Chooses [id] by hand for [n]; null goes back to the automatic set.
+void chooseSet(Node n, String? id) {
+  if (id == null) {
+    n.data.remove('critSet');
+    n.data.remove('critSetFor');
+  } else {
+    n.data['critSet'] = id;
+    n.data['critSetFor'] = autoSetId(n);
+  }
 }
 
 /// Items of a set, as changed in settings.
@@ -328,11 +347,42 @@ double criteriaAvg(Node n, AppSettings s, {bool withTypes = false}) {
   return r.isEmpty ? 0 : r.reduce((a, b) => a + b) / r.length;
 }
 
+/// How many of [n]'s criteria are rated, out of those it has (its set's,
+/// less the ones taken out, plus its own and any rated). Waifu-type extras
+/// are not counted.
+({int rated, int total}) criteriaCount(Node n, AppSettings s) {
+  final skip = archetypeItems(n, s).toSet();
+  final known = knownCriteria(s);
+  final off = n.criteriaOff;
+  final rated = {
+    for (final e in n.criteria.entries)
+      if (e.value > 0 &&
+          !skip.contains(e.key) &&
+          criterionShown(n, e.key, s, known))
+        e.key,
+  };
+  final all = {
+    for (final c in setItems(setIdOf(n), s))
+      if (!off.contains(c)) c,
+    ...n.criteriaOwn.difference(skip),
+    ...rated,
+  };
+  return (rated: rated.length, total: all.length);
+}
+
+/// The criteria average for sorting and tiers: only once at least half of
+/// the criteria are rated (one 10 out of five criteria says little).
+double criteriaScore(Node n, AppSettings s, {bool withTypes = false}) {
+  final c = criteriaCount(n, s);
+  if (c.rated == 0 || c.rated * 2 < c.total) return 0;
+  return criteriaAvg(n, s, withTypes: withTypes);
+}
+
 /// The score used for sorting and tiers: personal stars or criteria
 /// average, each falling back to the other when missing.
 double scoreOf(Node n, ScoreKind k, AppSettings s, {bool withTypes = false}) {
   final personal = n.rating.toDouble();
-  final crit = criteriaAvg(n, s, withTypes: withTypes);
+  final crit = criteriaScore(n, s, withTypes: withTypes);
   return switch (k) {
     ScoreKind.personal => personal > 0 ? personal : crit,
     ScoreKind.criteria => crit > 0 ? crit : personal,

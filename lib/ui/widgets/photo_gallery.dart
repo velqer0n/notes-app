@@ -40,12 +40,9 @@ void openGallery(BuildContext context, Node node, int index) {
 Future<bool> addGalleryPhoto(BuildContext context, Node node) async {
   final vault = context.vault;
   final services = context.services;
-  final camera = await chooseImageSource(context);
-  if (camera == null) return false;
-  final compress = vault.settings.compressImages;
-  final files = camera
-      ? [?await services.pickImage(camera: true, compress: compress)]
-      : await services.pickImages(compress: compress);
+  final pick = await chooseImageSource(context);
+  if (pick == null) return false;
+  final files = await pickImagesFor(services, pick);
   if (files.isEmpty) return false;
   final ids = node.gallery;
   for (final f in files) {
