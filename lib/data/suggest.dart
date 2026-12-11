@@ -32,6 +32,9 @@ bool fitsRelation(Node owner, String type, Node n) {
     // Characters and organisations can both be allies or enemies.
     'ally' || 'rival' || 'enemy' => person() || t == 'group',
     'technique' => t == 'technique',
+    'participant' =>
+      t == 'character' || t == 'group' || n.type == NodeType.person,
+    'tookPart' => t == 'event',
     'livesIn' => t == 'location',
     _ => true,
   };

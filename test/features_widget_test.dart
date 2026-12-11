@@ -835,6 +835,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    unawaited(Scrollable.ensureVisible(tester.element(handle), alignment: 0.5));
+    await tester.pumpAndSettle();
     final from = tester.getCenter(handle);
     final g = await tester.startGesture(from);
     await tester.pump(const Duration(milliseconds: 100));
@@ -843,7 +845,7 @@ void main() {
       await g.moveBy(const Offset(0, -60));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    for (var k = 0; k < 60; k++) {
+    for (var k = 0; k < 140; k++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     await g.up();

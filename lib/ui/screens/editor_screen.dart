@@ -28,6 +28,7 @@ import 'bodies/account_body.dart';
 import 'bodies/card_body.dart';
 import 'bodies/checklist_body.dart';
 import 'history_screen.dart';
+import '../widgets/event_view.dart';
 import 'share_card_screen.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
@@ -364,6 +365,10 @@ class _EditorScreenState extends State<EditorScreen> {
                         TechniqueHub(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'location')
                         LocationHub(node: node, viewMode: _viewMode),
+                      if (node.template?.id == 'event')
+                        EventHub(event: node, viewMode: _viewMode),
+                      if (node.template?.id == 'character')
+                        CharacterEvents(node: node, viewMode: _viewMode),
                       if (node.type != NodeType.account &&
                           !_noRelations.contains(node.template?.id))
                         RelationsView(
@@ -378,6 +383,8 @@ class _EditorScreenState extends State<EditorScreen> {
                             },
                             'technique' => const {'usedBy'},
                             'location' => const {'resident'},
+                            'event' => const {'participant'},
+                            'character' => const {'tookPart'},
                             _ => const {},
                           },
                         ),
