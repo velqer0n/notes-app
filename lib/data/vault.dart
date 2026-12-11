@@ -770,7 +770,7 @@ class Vault extends ChangeNotifier {
       final secs = copy.sections;
       if (secs.any((s) => s.images.contains(a.id))) {
         for (final s in secs) {
-          s.images = [for (final i in s.images) i == a.id ? na.id : i];
+          s.remapImage(a.id, na.id);
         }
         copy.sections = secs;
       }
