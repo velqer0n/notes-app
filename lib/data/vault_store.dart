@@ -171,6 +171,23 @@ class VaultStore {
     if (await f.exists()) await f.delete();
   }
 
+  // ---------------- own templates ----------------
+
+  File get templatesFile => File(p.join(root.path, 'templates.bin'));
+
+  Future<List<dynamic>> readTemplates(Cipher c) async {
+    try {
+      if (await templatesFile.exists()) {
+        final s = await c.decryptString(await templatesFile.readAsBytes());
+        return (jsonDecode(s) as List?) ?? const [];
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<void> writeTemplates(Cipher c, List<Map<String, dynamic>> t) async =>
+      writeAtomic(templatesFile, await c.encryptString(jsonEncode(t)));
+
   // ---------------- settings ----------------
 
   Future<Map<String, dynamic>> readSettings() async {
@@ -194,7 +211,7 @@ class VaultStore {
     final enc = ZipFileEncoder();
     // Contents are encrypted, compressing them only costs time.
     enc.create(target.path, level: ZipFileEncoder.store);
-    for (final name in ['meta.json', 'settings.json']) {
+    for (final name in ['meta.json', 'settings.json', 'templates.bin']) {
       final f = File(p.join(root.path, name));
       if (await f.exists()) await enc.addFile(f, name);
     }

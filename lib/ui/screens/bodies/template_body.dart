@@ -757,8 +757,10 @@ class _TemplateBodyState extends State<TemplateBody> {
                         hint: f.linkTemplate == 'title'
                             ? 'Новелла, аниме, игра…'
                             : 'Начните вводить название',
-                        filter: (n) => n.data['template'] == f.linkTemplate,
-                        allowCreate: f.linkTemplate != 'title',
+                        filter: f.linkTemplate.isEmpty
+                            ? (n) => !n.isFolder
+                            : (n) => n.data['template'] == f.linkTemplate,
+                        allowCreate: f.linkTemplate.isNotEmpty,
                         createTemplate: f.linkTemplate,
                         createIn: node.parentId,
                       ),

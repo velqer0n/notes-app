@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import '../core/crypto.dart';
 import '../core/natural_sort.dart';
 import 'criteria.dart';
+import 'custom_templates.dart';
 import 'models.dart';
 import 'relations.dart';
 import 'settings.dart';
@@ -64,6 +65,10 @@ class Vault extends ChangeNotifier {
     final cipher = await Cipher.fromBytes(rawKey);
     final r = await store.readAll(cipher);
     final settings = AppSettings.fromJson(await store.readSettings());
+    final own = await store.readTemplates(cipher);
+    customTemplates
+      ..clear()
+      ..addAll(own.map(customTemplateFromJson).whereType<NoteTemplate>());
     final v = Vault._(
       store,
       cipher,
@@ -99,6 +104,26 @@ class Vault extends ChangeNotifier {
   Future<void> _persist(Node n) {
     final snapshot = n.clone();
     return _enqueue(() => store.writeNode(cipher, snapshot));
+  }
+
+  /// Own templates (Settings → Свои шаблоны), in menu order.
+  List<NoteTemplate> get ownTemplates => List.unmodifiable(customTemplates);
+
+  Future<void> saveOwnTemplates(List<NoteTemplate> list) async {
+    customTemplates
+      ..clear()
+      ..addAll(list);
+    notifyListeners();
+    final json = [for (final t in list) t.toJson()];
+    await _enqueue(() => store.writeTemplates(cipher, json));
+  }
+
+  /// Adds templates brought by an imported folder that this vault lacks.
+  Future<void> mergeOwnTemplates(Iterable<NoteTemplate> list) async {
+    final known = {for (final t in customTemplates) t.id};
+    final add = list.where((t) => !known.contains(t.id)).toList();
+    if (add.isEmpty) return;
+    await saveOwnTemplates([...customTemplates, ...add]);
   }
 
   Future<void> saveSettings(AppSettings s) async {

@@ -25,7 +25,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Tests switch the automatic backup off unless they test it.
   bool autoBackupAllowed;
-  late VaultStore store;
+  late VaultStore _main;
+
+  /// The decoy notebook: another password opens it instead of the real one.
+  late VaultStore decoyStore;
+  bool _decoy = false;
+
+  /// The decoy notebook is open (nothing on screen may hint at it).
+  bool get isDecoy => _decoy;
+  VaultStore get store => _decoy ? decoyStore : _main;
   Vault? _vault;
   LockStatus status = LockStatus.loading;
   bool biometricsReady = false;
@@ -67,7 +75,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> init({Directory? root}) async {
     final base = root ?? await services.appDir();
-    store = VaultStore(Directory('${base.path}/vault'));
+    _main = VaultStore(Directory('${base.path}/vault'));
+    decoyStore = VaultStore(Directory('${base.path}/spare'));
     final settings = AppSettings.fromJson(await store.readSettings());
     _settingsBeforeUnlock = settings;
     await _applySecure();
@@ -111,12 +120,61 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Throws [WrongPasswordException].
   Future<void> unlock(String password) async {
-    final key = await store.unlock(password);
-    await _open(key);
+    _decoy = false;
+    List<int> key;
+    try {
+      key = await _main.unlock(password);
+    } on WrongPasswordException {
+      if (!await decoyStore.exists()) rethrow;
+      key = await decoyStore.unlock(password); // throws if wrong too
+      _decoy = true;
+    }
+    try {
+      await _open(key);
+    } catch (_) {
+      _decoy = false;
+      rethrow;
+    }
+  }
+
+  Future<bool> hasDecoy() => decoyStore.exists();
+
+  /// Sets (or replaces) the decoy password; its notebook starts empty and
+  /// looks like the real one (same theme and colours).
+  Future<void> setDecoy(String password) async {
+    if (_decoy) return;
+    try {
+      await _main.unlock(password);
+      throw const VaultException('Это пароль от настоящего блокнота');
+    } on WrongPasswordException {
+      // As it must be.
+    }
+    await removeDecoy();
+    await decoyStore.create(password, iterations: iterations);
+    await decoyStore.writeSettings(
+      vault.settings
+          .copyWith(
+            biometrics: false,
+            autoBackupDays: 0,
+            lastAutoBackup: 0,
+            resetDrawer: true,
+            resetCreate: true,
+            criteriaSets: const {},
+          )
+          .toJson(),
+    );
+  }
+
+  Future<void> removeDecoy() async {
+    if (_decoy) return;
+    if (await decoyStore.root.exists()) {
+      await decoyStore.root.delete(recursive: true);
+    }
   }
 
   Future<bool> unlockWithBiometrics() async {
     if (!biometricsReady) return false;
+    _decoy = false;
     if (!await services.authenticate('Вход в Notty')) return false;
     final key = await services.readBiometricKey();
     if (key == null) return false;
@@ -353,7 +411,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> rescheduleReminders() async {
-    if (_vault == null) return;
+    // The decoy notebook leaves the real reminders as they are.
+    if (_vault == null || _decoy) return;
     final plan = plannedNotifications();
     final sig = plan
         .map(
@@ -373,7 +432,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Makes a backup in the backup folder if the last one is old enough.
   Future<File?> maybeAutoBackup({bool force = false}) async {
     final v = _vault;
-    if (v == null || backupRunning) return null;
+    if (v == null || backupRunning || _decoy) return null;
     final s = v.settings;
     if (!force) {
       if (!autoBackupAllowed) return null;
@@ -453,7 +512,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Keeps the key in the keystore only while auto-lock is "Никогда".
   Future<void> _syncSessionKey() async {
     final v = _vault;
-    if (v == null) return;
+    if (v == null || _decoy) return;
     if (v.settings.autoLockSeconds < 0) {
       await services.storeSessionKey(v.rawKey);
     } else {
@@ -471,7 +530,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     onLock?.call();
     await v.flush();
     v.removeListener(_onVaultChanged);
-    _settingsBeforeUnlock = v.settings;
+    _settingsBeforeUnlock = _decoy
+        ? AppSettings.fromJson(await _main.readSettings())
+        : v.settings;
+    _decoy = false;
     _vault = null;
     status = LockStatus.locked;
     _secureHolds = 0;
@@ -498,6 +560,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Turns fingerprint unlock on (needs a successful scan) or off.
   Future<bool> setBiometrics(bool on) async {
+    if (_decoy) {
+      // Looks the same, but the real key stays in the keystore.
+      await updateSettings(vault.settings.copyWith(biometrics: on));
+      return true;
+    }
     if (on) {
       if (!await services.biometricsAvailable()) return false;
       if (!await services.authenticate('Подтвердите отпечаток')) return false;

@@ -9,6 +9,7 @@ import '../../core/crypto.dart';
 import '../../data/models.dart';
 import '../../data/settings.dart';
 import '../../data/templates.dart';
+import 'own_templates_screen.dart';
 import '../../data/vault.dart';
 import '../../app_state.dart';
 import '../app_scope.dart';
@@ -88,6 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: 'Заметки перешифровывать не нужно — это мгновенно',
         onTap: _changePassword,
       ),
+      if (!app.isDecoy) const _DecoyTile(),
       SwitchListTile(
         title: const Text('Вход по отпечатку'),
         subtitle: Text(
@@ -176,6 +178,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const CreateSettingsScreen()),
+        ),
+      ),
+      ListTile(
+        key: const Key('ownTemplates'),
+        title: const Text('Свои шаблоны'),
+        subtitle: Text(
+          vault.ownTemplates.isEmpty
+              ? 'Свои виды карточек со своими полями'
+              : vault.ownTemplates.map((t) => t.name).join(', '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const OwnTemplatesScreen()),
         ),
       ),
       ListTile(
@@ -904,6 +922,117 @@ class _Tile extends StatelessWidget {
       title: Text(title),
       subtitle: Text(subtitle, style: TextStyle(color: NColors.textDim)),
       onTap: onTap,
+    ),
+  );
+}
+
+/// "Ложный пароль": another password that opens an empty notebook instead
+/// of the real one (when someone makes you unlock the phone).
+class _DecoyTile extends StatefulWidget {
+  const _DecoyTile();
+  @override
+  State<_DecoyTile> createState() => _DecoyTileState();
+}
+
+class _DecoyTileState extends State<_DecoyTile> {
+  bool? _set;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_set == null) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final v = await context.app.hasDecoy();
+    if (mounted) setState(() => _set = v);
+  }
+
+  Future<void> _tap() async {
+    final app = context.app;
+    if (_set == true) {
+      final r = await showModalBottomSheet<String>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('decoyChange'),
+                leading: const Icon(Icons.password),
+                title: const Text('Задать другой ложный пароль'),
+                subtitle: const Text('Ложный блокнот начнётся заново, пустым'),
+                onTap: () => Navigator.pop(c, 'change'),
+              ),
+              ListTile(
+                key: const Key('decoyRemove'),
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Убрать ложный пароль'),
+                subtitle: const Text('Ложный блокнот будет удалён'),
+                onTap: () => Navigator.pop(c, 'remove'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || r == null) return;
+      if (r == 'remove') {
+        await app.removeDecoy();
+        await _refresh();
+        if (mounted) showSnack(context, 'Ложный пароль убран');
+        return;
+      }
+    }
+    if (!mounted) return;
+    final p1 = await promptText(
+      context,
+      'Ложный пароль',
+      hint: 'не такой, как настоящий',
+      obscure: true,
+      ok: 'ДАЛЕЕ',
+    );
+    if (p1 == null || !mounted) return;
+    if (p1.length < 4) {
+      showSnack(context, 'Минимум 4 символа');
+      return;
+    }
+    final p2 = await promptText(
+      context,
+      'Повторите ложный пароль',
+      obscure: true,
+      ok: 'СОХРАНИТЬ',
+    );
+    if (p2 == null || !mounted) return;
+    if (p1 != p2) {
+      showSnack(context, 'Пароли не совпадают');
+      return;
+    }
+    try {
+      await app.setDecoy(p1);
+      await _refresh();
+      if (mounted) {
+        showSnack(context, 'Готово: этот пароль откроет пустой блокнот');
+      }
+    } on VaultException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: NColors.panel,
+    margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    child: ListTile(
+      key: const Key('decoyPassword'),
+      title: const Text('Ложный пароль'),
+      subtitle: Text(
+        _set == true
+            ? 'Задан: при входе с ним откроется отдельный пустой блокнот, '
+                  'настоящих заметок там не видно'
+            : 'Если заставят открыть: другой пароль покажет пустой блокнот',
+        style: TextStyle(color: NColors.textDim),
+      ),
+      onTap: _tap,
     ),
   );
 }

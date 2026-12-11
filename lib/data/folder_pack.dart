@@ -5,7 +5,9 @@ import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/crypto.dart';
+import 'custom_templates.dart';
 import 'models.dart';
+import 'templates.dart';
 import 'vault.dart';
 
 /// A folder packed into one file to move to another phone or give to a
@@ -87,6 +89,11 @@ Future<File> exportFolder(
     final body = jsonEncode({
       'root': folder.id,
       'nodes': [for (final n in nodes) n.toJson()],
+      // Own templates the notes use, so they look the same elsewhere.
+      'templates': [
+        for (final t in customTemplates)
+          if (nodes.any((n) => n.data['template'] == t.id)) t.toJson(),
+      ],
     });
     await File(p.join(work.path, 'nodes.bin'))
         .writeAsBytes(await cipher.encryptString(body));
@@ -240,6 +247,11 @@ Future<Node> importFolder(
       }
       nodes.add(n);
     }
+    await v.mergeOwnTemplates(
+      ((body['templates'] as List?) ?? const [])
+          .map(customTemplateFromJson)
+          .whereType<NoteTemplate>(),
+    );
     // Attachment blobs first, so no note points at a missing file.
     for (final e in ids.entries) {
       final f = File(p.join(dir.path, 'files', '${e.key}.bin'));

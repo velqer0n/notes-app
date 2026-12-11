@@ -94,8 +94,14 @@ class NoteTemplate {
 
   /// Sections a new note of this kind starts with.
   final List<String> defaultSections;
+
+  /// Own templates (made in Settings): picture (an emblem id) and colour.
+  final String? emblem;
+  final int? color;
   const NoteTemplate({
     this.defaultSections = const [],
+    this.emblem,
+    this.color,
     required this.id,
     required this.name,
     required this.titleHint,
@@ -795,8 +801,15 @@ const eventKinds = [
   'Другое',
 ];
 
+/// Templates the user made (Settings → Свои шаблоны); kept in sync by the
+/// open vault.
+final customTemplates = <NoteTemplate>[];
+
 NoteTemplate? templateById(String? id) {
   for (final t in templates) {
+    if (t.id == id) return t;
+  }
+  for (final t in customTemplates) {
     if (t.id == id) return t;
   }
   return null;
