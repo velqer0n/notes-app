@@ -60,6 +60,61 @@ class _CardBodyState extends State<CardBody> {
     widget.onChanged();
   }
 
+  /// Card colours: "Авто" (by bank or payment system) or a chosen one.
+  Widget _stylePicker() {
+    final chosen = node.str('cardStyle');
+    Widget dot(String id, String label, Gradient? g) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          key: Key('cardStyle_${id.isEmpty ? 'auto' : id}'),
+          customBorder: const CircleBorder(),
+          onTap: () {
+            _set('cardStyle', id);
+            setState(() {});
+          },
+          child: Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: g,
+              color: g == null ? NColors.panel : null,
+              border: Border.all(
+                color: chosen == id ? Colors.white : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: g == null ? const Icon(Icons.auto_awesome, size: 16) : null,
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: SizedBox(
+        height: 32,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            dot('', 'Авто: по банку или платёжной системе', null),
+            for (final (id, label, a, b) in cardStyles)
+              dot(
+                id,
+                label,
+                LinearGradient(
+                  colors: [Color(a), Color(b)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _copy(String key, String what) async {
     var v = node.str(key);
     if (key == 'number') v = digitsOnly(v);
@@ -92,6 +147,7 @@ class _CardBodyState extends State<CardBody> {
                 : _shown.add('number'),
           ),
         ),
+        if (!widget.viewMode) _stylePicker(),
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
@@ -276,6 +332,7 @@ class _CardPicture extends StatelessWidget {
   Widget build(BuildContext context) {
     final number = node.str('number');
     final sys = cardSystem(number);
+    final style = cardStyleColors(node.str('cardStyle'), node.str('bank'));
     final title = node.str('bank').isNotEmpty
         ? node.str('bank')
         : (node.title.isEmpty ? 'Карта' : node.title);
@@ -286,7 +343,9 @@ class _CardPicture extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           gradient: LinearGradient(
-            colors: _colors(sys),
+            colors: style == null
+                ? _colors(sys)
+                : [Color(style.$1), Color(style.$2)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),

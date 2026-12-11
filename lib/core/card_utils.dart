@@ -89,3 +89,74 @@ ExpiryState expiryState(String raw, DateTime now) {
   if (end.difference(now).inDays <= 60) return ExpiryState.soon;
   return ExpiryState.valid;
 }
+
+/// Card designs to choose from: id, name, two gradient colours (ARGB).
+const cardStyles = <(String, String, int, int)>[
+  ('green', 'Зелёная', 0xFF0B6E3D, 0xFF21A366),
+  ('red', 'Красная', 0xFFB71C1C, 0xFFEF3B36),
+  ('yellow', 'Жёлтая', 0xFF2B2B2B, 0xFFFFD43B),
+  ('blue', 'Синяя', 0xFF0D2A6B, 0xFF1E63D6),
+  ('sky', 'Голубая', 0xFF0277BD, 0xFF4FC3F7),
+  ('violet', 'Фиолетовая', 0xFF311B92, 0xFF7E57C2),
+  ('pink', 'Розовая', 0xFF880E4F, 0xFFF06292),
+  ('orange', 'Оранжевая', 0xFFBF360C, 0xFFFF8F00),
+  ('black', 'Чёрная', 0xFF0E0E0E, 0xFF3C3C3C),
+  ('gold', 'Золотая', 0xFF7A5C12, 0xFFE0C068),
+  ('silver', 'Серебряная', 0xFF5F6B73, 0xFFC9D1D6),
+  ('teal', 'Бирюзовая', 0xFF00544F, 0xFF26A69A),
+];
+
+/// Usual colours of well-known banks, guessed from the bank's name.
+const _bankStyles = <String, String>{
+  'kaspi': 'red',
+  'каспи': 'red',
+  'halyk': 'green',
+  'халык': 'green',
+  'народный': 'green',
+  'jusan': 'orange',
+  'жусан': 'orange',
+  'freedom': 'green',
+  'фридом': 'green',
+  'forte': 'violet',
+  'форте': 'violet',
+  'bcc': 'teal',
+  'центркредит': 'teal',
+  'сбер': 'green',
+  'sber': 'green',
+  'тинькофф': 'yellow',
+  'т-банк': 'yellow',
+  'tinkoff': 'yellow',
+  'альфа': 'red',
+  'alfa': 'red',
+  'втб': 'blue',
+  'vtb': 'blue',
+  'газпромбанк': 'blue',
+  'райффайзен': 'yellow',
+  'raiffeisen': 'yellow',
+  'озон': 'sky',
+  'ozon': 'sky',
+  'яндекс': 'black',
+  'yandex': 'black',
+  'home credit': 'red',
+  'хоум': 'red',
+  'revolut': 'black',
+};
+
+/// The card's design: chosen by hand ('cardStyle'), guessed from the bank,
+/// or by payment system. Null = by payment system.
+(int, int)? cardStyleColors(String chosen, String bank) {
+  var id = chosen;
+  if (id.isEmpty) {
+    final b = bank.toLowerCase();
+    for (final e in _bankStyles.entries) {
+      if (b.contains(e.key)) {
+        id = e.value;
+        break;
+      }
+    }
+  }
+  for (final s in cardStyles) {
+    if (s.$1 == id) return (s.$3, s.$4);
+  }
+  return null;
+}

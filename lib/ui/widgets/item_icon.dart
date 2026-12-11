@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/card_utils.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../theme.dart';
@@ -446,6 +447,8 @@ class _PhotoGlyph extends StatelessWidget {
 }
 
 IconData templateIcon(Node n) {
+  final own = n.template?.emblem;
+  if (own != null) return emblemById(own)?.icon ?? Icons.description;
   switch (n.template?.id) {
     case 'character':
       return Icons.face;
@@ -497,23 +500,28 @@ IconData templateIcon(Node n) {
   return Icons.description;
 }
 
-Color templateColor(Node n) => switch (n.template?.id) {
-  'character' => const Color(0xFF8E24AA),
-  'recipe' => const Color(0xFFE64A19),
-  'top' || 'tier' => const Color(0xFFFFA000),
-  'group' => const Color(0xFF3949AB),
-  'card' => const Color(0xFF2E7D32),
-  'wifi' => const Color(0xFF0288D1),
-  'doc' => const Color(0xFF5D4037),
-  'med' => const Color(0xFFD32F2F),
-  'workout' => const Color(0xFF455A64),
-  'place' => const Color(0xFF00897B),
-  'car' => const Color(0xFF37474F),
-  'technique' => const Color(0xFF6A1B9A),
-  'location' => const Color(0xFF558B2F),
-  'event' => const Color(0xFFE64A19),
-  'creature' => const Color(0xFF6D4C41),
-  'item' => const Color(0xFF1565C0),
-  'smart' => const Color(0xFFF9A825),
-  _ => const Color(0xFFD81B60),
-};
+Color templateColor(Node n) => n.template?.color != null
+    ? Color(n.template!.color!)
+    : n.template?.id == 'card' &&
+          cardStyleColors(n.str('cardStyle'), n.str('bank')) != null
+    ? Color(cardStyleColors(n.str('cardStyle'), n.str('bank'))!.$2)
+    : switch (n.template?.id) {
+        'character' => const Color(0xFF8E24AA),
+        'recipe' => const Color(0xFFE64A19),
+        'top' || 'tier' => const Color(0xFFFFA000),
+        'group' => const Color(0xFF3949AB),
+        'card' => const Color(0xFF2E7D32),
+        'wifi' => const Color(0xFF0288D1),
+        'doc' => const Color(0xFF5D4037),
+        'med' => const Color(0xFFD32F2F),
+        'workout' => const Color(0xFF455A64),
+        'place' => const Color(0xFF00897B),
+        'car' => const Color(0xFF37474F),
+        'technique' => const Color(0xFF6A1B9A),
+        'location' => const Color(0xFF558B2F),
+        'event' => const Color(0xFFE64A19),
+        'creature' => const Color(0xFF6D4C41),
+        'item' => const Color(0xFF1565C0),
+        'smart' => const Color(0xFFF9A825),
+        _ => const Color(0xFFD81B60),
+      };

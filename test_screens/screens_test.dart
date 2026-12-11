@@ -23,6 +23,7 @@ import 'package:notty/data/events.dart';
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/smart.dart';
 import 'package:notty/ui/screens/compare_screen.dart';
+import 'package:notty/ui/screens/own_templates_screen.dart';
 import 'package:notty/ui/screens/timeline_screen.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/widgets/toasts.dart';
@@ -810,6 +811,85 @@ void main() {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -1500));
     await settle();
     await shot(tester, '76_blocks_edit');
+  });
+
+  testWidgets('own templates and cards', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, _) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    const wine = NoteTemplate(
+      id: 'u_wine',
+      name: 'Вино',
+      titleHint: 'Вино',
+      contentHint: 'Заметки',
+      emblem: 'heart',
+      color: 0xFFEF5350,
+      fields: [
+        TemplateField('f1', 'Страна', FieldKind.text),
+        TemplateField(
+          'f2',
+          'Цвет',
+          FieldKind.choice,
+          options: ['Красное', 'Белое', 'Розовое'],
+        ),
+        TemplateField('f3', 'Оценка', FieldKind.rating),
+        TemplateField('f4', 'К чему подходит', FieldKind.tags),
+      ],
+    );
+    final card = await io(tester, () async {
+      await v.saveOwnTemplates([wine]);
+      final w = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Кьянти',
+        template: 'u_wine',
+      );
+      w.data.addAll({
+        'f1': 'Италия',
+        'f2': 'Красное',
+        'rating': 8,
+        'f3': 8,
+        'f4': ['Паста', 'Сыр'],
+      });
+      await v.save(w);
+      final c = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Kaspi Gold',
+        template: 'card',
+      );
+      c.data.addAll({
+        'bank': 'Kaspi',
+        'number': '4400430212345679',
+        'expiry': '08/29',
+        'holder': 'ALI KHAN',
+      });
+      await v.save(c);
+      return c;
+    });
+    await tester.pumpAndSettle();
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    final ctx = tester.element(find.byType(Scaffold).first);
+    unawaited(editOwnTemplate(ctx, wine));
+    await settle();
+    await shot(tester, '77_own_template');
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await settle();
+    unawaited(openNode(ctx, v.all.firstWhere((n) => n.title == 'Кьянти')));
+    await settle();
+    await shot(tester, '78_own_template_note');
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await settle();
+    unawaited(openNode(ctx, card));
+    await settle();
+    await shot(tester, '79_card_colors');
   });
 
   testWidgets('linked universe', (tester) async {

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/smart.dart';
-import '../data/templates.dart' show TemplateNode;
+import '../data/templates.dart' show TemplateNode, customTemplates;
 import '../data/vault.dart';
 import 'app_scope.dart';
 import 'folder_pack_ui.dart';
@@ -15,6 +15,7 @@ import 'screens/folder_screen.dart';
 import 'screens/smart_folder_screen.dart';
 import 'theme.dart';
 import 'widgets/icon_picker.dart';
+import 'widgets/item_icon.dart' show emblemById;
 import 'widgets/relations_view.dart' show addRelationFlow;
 
 Future<void> openNode(BuildContext context, Node node) async {
@@ -384,8 +385,21 @@ const defaultCreateKeys = [
   'character',
 ];
 
+/// Built-in options and the user's own templates.
+List<CreateOption> allCreateOptions() => [
+  ...createOptions,
+  for (final t in customTemplates)
+    CreateOption(
+      NodeType.note,
+      t.id,
+      emblemById(t.emblem)?.icon ?? Icons.description,
+      Color(t.color ?? 0xFFF5F5F5),
+      t.name,
+    ),
+];
+
 CreateOption? createOptionByKey(String key) {
-  for (final o in createOptions) {
+  for (final o in allCreateOptions()) {
     if (o.key == key) return o;
   }
   return null;
@@ -405,8 +419,10 @@ CreateOption? createOptionByKey(String key) {
     for (final k in moreKeys ?? const <String>[])
       if (!(shownKeys ?? defaultCreateKeys).contains(k)) ?createOptionByKey(k),
   ];
-  for (final o in createOptions) {
-    if (!shown.contains(o) && !more.contains(o)) more.add(o);
+  for (final o in allCreateOptions()) {
+    if (!shown.any((x) => x.key == o.key) && !more.any((x) => x.key == o.key)) {
+      more.add(o);
+    }
   }
   return (shown, more);
 }
