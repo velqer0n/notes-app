@@ -87,6 +87,11 @@ void main() {
       expect(app.isDecoy, isFalse);
       expect(app.vault.all.map((n) => n.title), contains('Тайна'));
       expect(app.vault.all.map((n) => n.title), isNot(contains('Покупки')));
+      // The real password may not become the decoy's (it would hide it).
+      await expectLater(
+        app.changePassword('master', '1234'),
+        throwsA(isA<VaultException>()),
+      );
       await app.removeDecoy();
       expect(await app.hasDecoy(), isFalse);
       await app.lock();

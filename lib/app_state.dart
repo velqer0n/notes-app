@@ -579,6 +579,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> changePassword(String oldPassword, String newPassword) async {
     await vault.flush();
+    if (!_decoy && await decoyStore.exists()) {
+      // The main notebook is tried first, so the decoy would be lost.
+      try {
+        await decoyStore.unlock(newPassword);
+        throw const VaultException(
+          'Этот пароль уже стоит как ложный — выберите другой',
+        );
+      } on WrongPasswordException {
+        // As it must be.
+      }
+    }
     await store.changePassword(oldPassword, newPassword);
   }
 
@@ -587,8 +598,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> restoreBackup(File backup, String password) async {
     await vault.flush();
     await store.importBackup(backup, password);
-    await services.clearBiometricKey();
-    biometricsReady = false;
+    if (!_decoy) {
+      // The stored key belongs to the real notebook only.
+      await services.clearBiometricKey();
+      biometricsReady = false;
+    }
     await lock();
   }
 

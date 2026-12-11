@@ -60,8 +60,15 @@ void main() {
     );
     final bytes = await out.readAsBytes();
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
-    final txt = await Process.run('pdftotext', [out.path, '-']);
-    if (txt.exitCode == 0) {
+    expect(bytes.length, greaterThan(10000));
+    // A deeper look where poppler is installed (not on CI).
+    ProcessResult? txt;
+    try {
+      txt = await Process.run('pdftotext', [out.path, '-']);
+    } on ProcessException {
+      txt = null;
+    }
+    if (txt != null && txt.exitCode == 0) {
       final s = txt.stdout as String;
       expect(s, contains('Содержание'));
       expect(s, contains('Итачи Учиха'));
