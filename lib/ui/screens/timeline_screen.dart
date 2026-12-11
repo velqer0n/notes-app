@@ -242,7 +242,11 @@ class _TimelineItem extends StatelessWidget {
     final vault = context.vault;
     final e = entry.event;
     final color = eventColor(e);
-    final when = e.str('when');
+    final when = e.str('when').isNotEmpty
+        ? e.str('when')
+        : e.str('episodes').isEmpty
+        ? ''
+        : 'серии ${e.str('episodes')}';
     final o = e.isBattle ? e.outcome : null;
     final result = switch (o) {
       Outcome.side1 || Outcome.side2 => 'победа: ${winnersOf(vault, e)}',

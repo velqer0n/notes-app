@@ -70,7 +70,7 @@ Future<Node> buildKaguya(Vault v) async {
       'kind': 'Аниме',
       'franchise': franchise,
       'genres': genres,
-      'year': 2019,
+      'year': '2019',
       'author': 'A-1 Pictures',
       'count': '37',
     },
@@ -86,18 +86,18 @@ Future<Node> buildKaguya(Vault v) async {
     'kind': 'Фильм',
     'franchise': franchise,
     'genres': genres,
-    'year': 2022,
+    'year': '2022',
     'author': 'A-1 Pictures',
     'sourceId': anime.id,
   }, text: 'Полнометражный фильм (декабрь 2022), продолжение 3 сезона.');
   await note(
-    'Госпожа Кагуя: в любви как на войне (манга)',
+    'Госпожа Кагуя — манга',
     'title',
     {
       'kind': 'Манга',
       'franchise': franchise,
       'genres': genres,
-      'year': 2015,
+      'year': '2015',
       'author': 'Ака Акасака',
       'count': '281',
     },
@@ -105,6 +105,30 @@ Future<Node> buildKaguya(Vault v) async {
         'Выходила в Weekly Young Jump с 2015 по 2022 год, 28 томов. '
         'Аниме и фильм экранизируют её первую половину и середину.',
   );
+
+  const about = {
+    'Кагуя Синомия':
+        'Вице-президент студсовета, наследница семьи Синомия. Влюблена в '
+        'Миюки, но ни за что не признается первой.',
+    'Миюки Сирогане':
+        'Президент студсовета и лучший ученик года. Влюблён в Кагую и так '
+        'же упрямо ждёт её признания.',
+    'Тика Фудзивара':
+        'Секретарь студсовета и главный источник хаоса. Подруга Кагуи.',
+    'Ю Исигами':
+        'Казначей студсовета, геймер с плохой репутацией и '
+        'добрым сердцем.',
+    'Мико Ино':
+        'Аудитор студсовета из дисциплинарного комитета. '
+        'Борется за порядок.',
+    'Ай Хаясака': 'Служанка Кагуи и её самый близкий человек.',
+    'Кэй Сирогане': 'Младшая сестра Миюки.',
+    'Цубамэ Коясу': 'Старшеклассница, в которую влюблён Исигами.',
+    'Маки Синомия':
+        'Родственница Кагуи, безнадёжно влюблённая в чужого '
+        'парня.',
+    'Нагиса Касиваги': 'Одноклассница Кагуи, лучшая подруга Маки.',
+  };
 
   Future<Node> person(
     String name,
@@ -117,6 +141,7 @@ Future<Node> buildKaguya(Vault v) async {
     {'sourceId': anime.id, ...data},
     sections: sections,
     spoilers: spoilers,
+    text: about[name] ?? '',
   );
 
   // ------------------------------------------------------------ people
@@ -319,7 +344,7 @@ Future<Node> buildKaguya(Vault v) async {
   );
 
   // ------------------------------------------------------------ groups
-  final school = await note(
+  await note(
     'Академия Сютиин',
     'location',
     {'kind': 'Здание', 'sourceId': anime.id},
@@ -399,20 +424,6 @@ Future<Node> buildKaguya(Vault v) async {
   await rel(kaguya, 'member', shinomiya, role: 'дочь главы');
   await rel(maki, 'member', shinomiya);
   await rel(kaguya, 'relative', maki);
-  for (final p in [
-    kaguya,
-    miyuki,
-    chika,
-    yu,
-    miko,
-    hayasaka,
-    kei,
-    tsubame,
-    maki,
-    nagisa,
-  ]) {
-    await rel(p, 'livesIn', school, note: 'учится');
-  }
   await rel(miyuki, 'sibling', kei, note: 'младшая сестра');
   await rel(
     kaguya,
@@ -471,8 +482,8 @@ Future<Node> buildKaguya(Vault v) async {
       {
         'kind': kind,
         'sourceId': (source ?? anime).id,
-        'order': order,
-        if (kind == 'Арка') 'episodes': when else 'when': when,
+        'order': '$order',
+        'when': when,
         if (kind == 'Арка' && mvp != null) 'mvp': mvp.id,
       },
       sections: {'Ход событий': text, if (result.isNotEmpty) 'Итог': result},
@@ -562,9 +573,9 @@ void main() {
     );
     final back = await importFolder(v2, out, packPassword, null, tmp);
     expect(back.data['universe'], true);
-    final kaguya = v2.children(back.id).firstWhere(
-      (n) => n.title == 'Кагуя Синомия',
-    );
+    final kaguya = v2
+        .children(back.id)
+        .firstWhere((n) => n.title == 'Кагуя Синомия');
     expect(v2.relationsOf(kaguya).length, greaterThan(5));
   });
 }

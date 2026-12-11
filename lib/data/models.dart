@@ -176,7 +176,13 @@ class Node {
     }
   }
 
-  String str(String key) => (data[key] as String?) ?? '';
+  /// A field as text; numbers written by older or imported notes too.
+  String str(String key) => switch (data[key]) {
+    null => '',
+    final String s => s,
+    final List _ || final Map _ => '',
+    final x => '$x',
+  };
 
   // ---- sections (any note: "Характер", "История", "Способности"…) ----
   List<Section> get sections => ((data['sections'] as List?) ?? [])

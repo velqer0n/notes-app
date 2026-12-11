@@ -37,6 +37,7 @@ import 'package:notty/ui/screens/settings_screen.dart'
 import 'package:notty/ui/theme.dart';
 
 import '../test/fakes.dart';
+import '../tool/kaguya_pack_test.dart' show buildKaguya;
 
 const out = String.fromEnvironment('OUT', defaultValue: 'build/screens');
 
@@ -1595,6 +1596,40 @@ void main() {
     await open('Сусаноо', '37_technique', scroll: 500);
     await back();
     await open('Деревня Листа', '38_location', scroll: 500);
+  });
+
+  testWidgets('kaguya universe', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, _) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final dir = await io(tester, () => buildKaguya(v));
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    final ctx = tester.element(find.byType(Scaffold).first);
+    unawaited(openNode(ctx, dir));
+    await settle();
+    await shot(tester, '82_kaguya_universe');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
+    await settle();
+    await shot(tester, '83_kaguya_list');
+    final kaguya = v
+        .children(dir.id)
+        .firstWhere((n) => n.title == 'Кагуя Синомия');
+    unawaited(openNode(tester.element(find.byType(Scaffold).last), kaguya));
+    await settle();
+    await shot(tester, '84_kaguya_card');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await settle();
+    await shot(tester, '85_kaguya_relations');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await settle();
+    await shot(tester, '86_kaguya_more');
   });
 }
 
