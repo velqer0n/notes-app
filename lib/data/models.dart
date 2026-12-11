@@ -526,21 +526,135 @@ class SortSpec {
   int get hashCode => Object.hash(mode, descending, score);
 }
 
+enum BlockKind { text, image, toggle }
+
+/// One piece of a section: a paragraph, a photo (with its width as a part
+/// of the line and a caption), or a folded part with a title.
+class Block {
+  final String id;
+  BlockKind kind;
+  String text;
+
+  /// image: attachment id; toggle: its title.
+  String ref;
+
+  /// image: share of the line, 0.25–1.
+  double width;
+
+  /// image: 'left' | 'center' | 'right'.
+  String align;
+  Block({
+    String? id,
+    this.kind = BlockKind.text,
+    this.text = '',
+    this.ref = '',
+    this.width = 1,
+    this.align = 'center',
+  }) : id = id ?? newId();
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'k': kind.name,
+    if (text.isNotEmpty) 't': text,
+    if (ref.isNotEmpty) 'r': ref,
+    if (kind == BlockKind.image && width != 1) 'w': width,
+    if (kind == BlockKind.image && align != 'center') 'a': align,
+  };
+
+  factory Block.fromJson(Map j) => Block(
+    id: j['id'] as String?,
+    kind: BlockKind.values.firstWhere(
+      (k) => k.name == j['k'],
+      orElse: () => BlockKind.text,
+    ),
+    text: (j['t'] as String?) ?? '',
+    ref: (j['r'] as String?) ?? '',
+    width: ((j['w'] as num?) ?? 1).toDouble().clamp(0.25, 1.0),
+    align: (j['a'] as String?) ?? 'center',
+  );
+}
+
 /// A titled block inside a note, with its own text and photos.
+///
+/// Old sections have just [text] and [images]; a section edited with
+/// blocks keeps [blocks] too, and [text] / [images] stay in step with
+/// them (search, export and photo clean-up read those).
 class Section {
   final String id;
   String title;
   String text;
   List<String> images;
-  Section({String? id, this.title = '', this.text = '', List<String>? images})
-    : id = id ?? newId(),
-      images = images ?? [];
+  List<Block>? _blocks;
+  Section({
+    String? id,
+    this.title = '',
+    this.text = '',
+    List<String>? images,
+    List<Block>? blocks,
+  }) : id = id ?? newId(),
+       images = images ?? [],
+       // ignore: prefer_initializing_formals
+       _blocks = blocks;
+
+  bool get hasBlocks => _blocks != null;
+
+  /// The blocks to show: photos that are gone are skipped, photos not
+  /// placed yet go to the end. An old section becomes one text block (with
+  /// the section's id, so it keeps its place) and its photos.
+  List<Block> get blocks {
+    final out = <Block>[];
+    if (_blocks == null) {
+      out.add(Block(id: id, text: text));
+      for (final i in images) {
+        out.add(Block(kind: BlockKind.image, ref: i, width: 0.5));
+      }
+      return out;
+    }
+    final placed = <String>{};
+    for (final b in _blocks!) {
+      if (b.kind == BlockKind.image) {
+        if (!images.contains(b.ref) || !placed.add(b.ref)) continue;
+      }
+      out.add(b);
+    }
+    for (final i in images) {
+      if (!placed.contains(i)) {
+        out.add(Block(kind: BlockKind.image, ref: i, width: 0.5));
+      }
+    }
+    return out;
+  }
+
+  /// Takes [list] as the section's content; [text] and [images] follow.
+  set blocks(List<Block> list) {
+    _blocks = list;
+    text = [
+      for (final b in list)
+        if (b.kind == BlockKind.text && b.text.trim().isNotEmpty)
+          b.text
+        else if (b.kind == BlockKind.toggle)
+          [b.ref, b.text].where((x) => x.trim().isNotEmpty).join('\n'),
+    ].where((x) => x.isNotEmpty).join('\n\n');
+    images = [
+      for (final b in list)
+        if (b.kind == BlockKind.image) b.ref,
+    ];
+  }
+
+  /// A photo was copied under a new id (note copies).
+  void remapImage(String from, String to) {
+    images = [for (final i in images) i == from ? to : i];
+    for (final b in _blocks ?? const <Block>[]) {
+      if (b.kind == BlockKind.image && b.ref == from) b.ref = to;
+    }
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'text': text,
     if (images.isNotEmpty) 'images': images,
+    if (_blocks != null) 'blocks': [for (final b in blocks) b.toJson()],
   };
 
   factory Section.fromJson(Map<String, dynamic> j) => Section(
@@ -548,6 +662,12 @@ class Section {
     title: (j['title'] as String?) ?? '',
     text: (j['text'] as String?) ?? '',
     images: ((j['images'] as List?) ?? []).whereType<String>().toList(),
+    blocks: j['blocks'] is List
+        ? [
+            for (final b in j['blocks'] as List)
+              if (b is Map) Block.fromJson(b),
+          ]
+        : null,
   );
 }
 

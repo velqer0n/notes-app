@@ -752,6 +752,66 @@ void main() {
     await shot(tester, '74_compare');
   });
 
+  testWidgets('section blocks', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, services) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final n = await io(tester, () async {
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Рэн',
+        template: 'character',
+      );
+      final f1 = await writeImage('${services.root.path}/a.bmp', 0x6A1B9A);
+      final f2 = await writeImage('${services.root.path}/b.bmp', 0x00897B);
+      final a1 = await v.addFileAttachment(n, f1, kind: AttachmentKind.image);
+      final a2 = await v.addFileAttachment(n, f2, kind: AttachmentKind.image);
+      final sec = Section(title: 'История');
+      sec.blocks = [
+        Block(text: 'Вырос в горной деревне, рано остался без семьи.'),
+        Block(
+          kind: BlockKind.image,
+          ref: a1.id,
+          width: 0.55,
+          align: 'right',
+          text: 'В детстве',
+        ),
+        Block(text: 'В шестнадцать ушёл учиться у странствующего мастера.'),
+        Block(kind: BlockKind.image, ref: a2.id, width: 1),
+        Block(
+          kind: BlockKind.toggle,
+          ref: 'Спойлер: финал',
+          text: 'Становится главой ордена.',
+        ),
+      ];
+      n.sections = [sec];
+      await v.save(n);
+      return n;
+    });
+    await tester.pumpAndSettle();
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), n));
+    await settle();
+    await tester.tap(find.byIcon(Icons.visibility));
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await settle();
+    await shot(tester, '75_blocks_view');
+    await tester.tap(find.byIcon(Icons.edit).first);
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -1500));
+    await settle();
+    await shot(tester, '76_blocks_edit');
+  });
+
   testWidgets('linked universe', (tester) async {
     await tester.runAsync(loadFonts);
     final (app, services) = await startApp(tester);

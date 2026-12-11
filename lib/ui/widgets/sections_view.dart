@@ -5,8 +5,8 @@ import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
-import '../screens/bodies/note_body.dart' show LinkifiedText, WikiSuggestions;
 import 'attachments_view.dart';
+import 'blocks_view.dart';
 
 /// Titled blocks ("Характер", "История"…) each with text and photos.
 class SectionsView extends StatefulWidget {
@@ -27,18 +27,6 @@ class SectionsView extends StatefulWidget {
 class _SectionsViewState extends State<SectionsView> {
   late List<Section> _sections = widget.node.sections;
   final Set<String> _collapsed = {};
-  final Map<String, TextEditingController> _text = {};
-
-  TextEditingController _ctl(Section s) =>
-      _text.putIfAbsent(s.id, () => TextEditingController(text: s.text));
-
-  @override
-  void dispose() {
-    for (final c in _text.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
 
   void _commit() {
     widget.node.sections = _sections;
@@ -101,8 +89,22 @@ class _SectionsViewState extends State<SectionsView> {
       ids.add(a.id);
     }
     _sections = widget.node.sections; // addFileAttachment saved the node
-    _sections.firstWhere((x) => x.id == s.id).images.addAll(ids);
+    final sec = _sections.firstWhere((x) => x.id == s.id);
+    sec.blocks = [
+      ...sec.blocks,
+      for (final id in ids) Block(kind: BlockKind.image, ref: id, width: 0.5),
+    ];
     _commit();
+  }
+
+  Future<void> _removePhoto(String id) async {
+    if (!await confirm(context, 'Удалить фото?', ok: 'УДАЛИТЬ', danger: true)) {
+      return;
+    }
+    if (!mounted) return;
+    await context.vault.removeAttachment(widget.node, id);
+    _sections = widget.node.sections;
+    if (mounted) setState(() {});
   }
 
   Future<void> _menu(Section s) async {
@@ -267,84 +269,21 @@ class _SectionsViewState extends State<SectionsView> {
               ),
             ),
           ),
-          if (!collapsed) ...[
-            if (s.images.isNotEmpty)
-              SizedBox(
-                height: 110,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  children: [
-                    for (final id in s.images)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: GestureDetector(
-                          onTap: () {
-                            final imgs = widget.node.attachments
-                                .where((a) => s.images.contains(a.id))
-                                .toList();
-                            final idx = imgs.indexWhere((a) => a.id == id);
-                            if (idx < 0) return;
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ImageViewer(
-                                  node: widget.node,
-                                  images: imgs,
-                                  initial: idx,
-                                ),
-                              ),
-                            );
-                          },
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: SizedBox(
-                              width: 110,
-                              child: EncryptedImage(attachmentId: id),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            if (view)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                child: LinkifiedText(
-                  text: s.text,
-                  near: widget.node,
-                  style: const TextStyle(fontSize: 16, height: 1.35),
-                ),
-              )
-            else ...[
-              TextField(
-                key: Key('sectext_${s.id}'),
-                controller: _ctl(s),
-                maxLines: null,
-                minLines: 2,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: 'Текст раздела  ·  [[ — ссылка на заметку',
-                  fillColor: Colors.transparent,
-                ),
-                onChanged: (v) {
-                  s.text = v;
-                  widget.node.sections = _sections;
-                  widget.onChanged();
-                },
-              ),
-              WikiSuggestions(
-                controller: _ctl(s),
-                near: widget.node,
-                onInserted: () {
-                  s.text = _ctl(s).text;
-                  widget.node.sections = _sections;
-                  widget.onChanged();
-                },
-              ),
-            ],
-          ],
+          if (!collapsed)
+            SectionBlocks(
+              key: ValueKey('blocks_${s.id}'),
+              node: widget.node,
+              section: s,
+              viewMode: view,
+              onAddPhoto: () => _addPhoto(s),
+              onRemovePhoto: (id) => _removePhoto(id),
+              onChanged: (blocks, structural) {
+                s.blocks = blocks;
+                widget.node.sections = _sections;
+                widget.onChanged();
+                if (structural) setState(() {});
+              },
+            ),
         ],
       ),
     );
