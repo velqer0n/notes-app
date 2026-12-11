@@ -10,6 +10,7 @@ import '../screens/tree_screen.dart' show openTree;
 import '../screens/timeline_screen.dart' show openTimeline;
 import '../theme.dart';
 import 'relations_view.dart' show openGraph;
+import 'item_tile.dart' show CoverIcon;
 
 /// A folder marked as a universe (Наруто, Mushoku Tensei…).
 extension UniverseNode on Node {
@@ -87,6 +88,10 @@ class _UniverseHubState extends State<UniverseHub> {
     final groups = [
       for (final n in all)
         if (n.template?.id == 'group') n,
+    ];
+    final bestiary = [
+      for (final n in all)
+        if (n.template?.id == 'creature' || n.template?.id == 'item') n,
     ];
     final titles = universeTitles(vault, widget.folder);
     final titleCount = titles.fold(0, (a, e) => a + e.$2.length);
@@ -184,6 +189,13 @@ class _UniverseHubState extends State<UniverseHub> {
                       icon: Icons.groups,
                       label: 'Организации',
                       onTap: () => showOrgTree(context, groups),
+                    ),
+                  if (bestiary.isNotEmpty)
+                    _HubButton(
+                      key: const Key('universeBestiary'),
+                      icon: Icons.pets,
+                      label: 'Бестиарий',
+                      onTap: () => showBestiary(context, bestiary),
                     ),
                   _HubButton(
                     key: const Key('universeTimeline'),
@@ -374,6 +386,66 @@ Future<void> showOrgTree(BuildContext context, List<Node> groups) {
               subtitle: Text('Вложенные — через «Входит в…» у организации'),
             ),
             ...rows(c, null, 0),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Creatures and items of a universe, grouped by kind.
+Future<void> showBestiary(BuildContext context, List<Node> notes) {
+  final vault = context.vault;
+  final groups = <String, List<Node>>{};
+  for (final n in notes) {
+    final head = n.template?.id == 'item' ? 'Предметы' : 'Существа';
+    final kind = n.str('kind');
+    groups.putIfAbsent(kind.isEmpty ? head : '$head · $kind', () => []).add(n);
+  }
+  final keys = groups.keys.toList()..sort();
+  for (final l in groups.values) {
+    l.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(c).height * 0.75,
+        ),
+        child: ListView(
+          key: const Key('bestiary'),
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Бестиарий и предметы')),
+            for (final k in keys) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                child: Text(
+                  '$k (${groups[k]!.length})',
+                  style: TextStyle(color: c.accent, fontSize: 13),
+                ),
+              ),
+              for (final n in groups[k]!)
+                ListTile(
+                  key: Key('best_${n.id}'),
+                  leading: CoverIcon(node: n, vault: vault, size: 40),
+                  title: Text(n.displayTitle),
+                  subtitle: Text(
+                    [
+                      n.str('danger'),
+                      n.str('rarity'),
+                      for (final r in vault.relationsOf(n))
+                        if (r.kind.id == 'ownedBy') r.other.displayTitle,
+                    ].where((x) => x.isNotEmpty).join(' · '),
+                  ),
+                  onTap: () {
+                    Navigator.pop(c);
+                    openNode(context, n);
+                  },
+                ),
+            ],
           ],
         ),
       ),

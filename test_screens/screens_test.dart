@@ -20,6 +20,7 @@ import 'package:notty/ui/screens/criteria_settings_screen.dart';
 import 'package:notty/data/family.dart';
 import 'package:notty/ui/screens/tree_screen.dart';
 import 'package:notty/data/events.dart';
+import 'package:notty/data/episodes.dart';
 import 'package:notty/ui/screens/timeline_screen.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/widgets/toasts.dart';
@@ -575,6 +576,83 @@ void main() {
     );
     await settle();
     await shot(tester, '69_timeline');
+  });
+
+  testWidgets('episodes and forms', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, _) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final t = await io(tester, () async {
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Длинный сериал',
+        template: 'title',
+      );
+      n.data.addAll({'kind': 'Аниме', 'count': 120, 'status': 'В процессе'});
+      var day = DateTime(2026, 12, 1);
+      for (final step in [3, 5, 9, 12, 14, 18, 23, 27]) {
+        episodeClock = () => day;
+        advanceProgress(n, step);
+        day = day.add(const Duration(days: 1));
+      }
+      episodeClock = DateTime.now;
+      const rates = {1: 7, 2: 6, 3: 9, 5: 4, 7: 8, 8: 10, 11: 5, 12: 9, 20: 8};
+      for (final e in rates.entries) {
+        n.setEpisode(e.key, EpisodeMark(rating: e.value));
+      }
+      n.setEpisode(8, EpisodeMark(rating: 10, note: 'лучший бой'));
+      markFillers(n, 15, 17, true);
+      await v.save(n);
+      return n;
+    });
+    final c = await io(tester, () async {
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Герой',
+        template: 'character',
+      );
+      n.data['aliases'] = ['Белый клинок', 'Тень'];
+      n.forms = [
+        PowerForm(name: 'База', level: 3),
+        PowerForm(name: 'Пробуждение', level: 6, when: 'серия 40'),
+        PowerForm(
+          name: 'Истинная форма',
+          level: 9,
+          when: 'серия 110',
+          note: 'скорость и регенерация',
+        ),
+      ];
+      await v.save(n);
+      return n;
+    });
+    await tester.pumpAndSettle();
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), t));
+    await settle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('episodeGrid')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await settle();
+    await shot(tester, '70_episodes');
+    await tester.binding.handlePopRoute();
+    await settle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), c));
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
+    await settle();
+    await shot(tester, '71_forms');
   });
 
   testWidgets('linked universe', (tester) async {

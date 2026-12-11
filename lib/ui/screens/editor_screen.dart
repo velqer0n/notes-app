@@ -29,6 +29,9 @@ import 'bodies/card_body.dart';
 import 'bodies/checklist_body.dart';
 import 'history_screen.dart';
 import '../widgets/event_view.dart';
+import '../widgets/episode_grid.dart';
+import '../widgets/forms_view.dart';
+import '../../data/episodes.dart';
 import 'share_card_screen.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
@@ -358,6 +361,8 @@ class _EditorScreenState extends State<EditorScreen> {
                           onChanged: changed,
                         ),
                       KeyedSubtree(key: ValueKey(_rev), child: _body()),
+                      if (node.hasEpisodes)
+                        EpisodeGrid(title: node, viewMode: _viewMode),
                       if (node.template?.id == 'title') _TitleHub(title: node),
                       if (node.template?.id == 'group')
                         GroupHub(group: node, viewMode: _viewMode),
@@ -367,6 +372,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         LocationHub(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'event')
                         EventHub(event: node, viewMode: _viewMode),
+                      if (node.template?.id == 'character')
+                        FormsView(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'character')
                         CharacterEvents(node: node, viewMode: _viewMode),
                       if (node.type != NodeType.account &&

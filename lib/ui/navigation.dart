@@ -292,6 +292,20 @@ const createOptions = <CreateOption>[
   ),
   CreateOption(
     NodeType.note,
+    'creature',
+    Icons.pets,
+    Color(0xFFA1887F),
+    'Существо',
+  ),
+  CreateOption(
+    NodeType.note,
+    'item',
+    Icons.shield,
+    Color(0xFF90CAF9),
+    'Предмет',
+  ),
+  CreateOption(
+    NodeType.note,
     'recipe',
     Icons.restaurant,
     Color(0xFFFF8A65),
