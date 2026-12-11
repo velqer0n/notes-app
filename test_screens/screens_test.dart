@@ -21,6 +21,8 @@ import 'package:notty/data/family.dart';
 import 'package:notty/ui/screens/tree_screen.dart';
 import 'package:notty/data/events.dart';
 import 'package:notty/data/episodes.dart';
+import 'package:notty/data/smart.dart';
+import 'package:notty/ui/screens/compare_screen.dart';
 import 'package:notty/ui/screens/timeline_screen.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/widgets/toasts.dart';
@@ -653,6 +655,101 @@ void main() {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
     await settle();
     await shot(tester, '71_forms');
+  });
+
+  testWidgets('smart folder and compare', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, services) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    var color = 0x5D4037;
+    Future<Node> make(String t, String tpl, Map<String, dynamic> d) =>
+        io(tester, () async {
+          final n = await v.createNode(
+            NodeType.note,
+            null,
+            title: t,
+            template: tpl,
+          );
+          n.data.addAll(d);
+          color = (color * 7 + 0x2F4F1F) & 0xFFFFFF;
+          final f = await writeImage('${services.root.path}/$t.bmp', color);
+          final a = await v.addFileAttachment(n, f, kind: AttachmentKind.image);
+          n.data['photoId'] = a.id;
+          await v.save(n);
+          return n;
+        });
+    for (final (t, r, g) in [
+      ('Тихий берег', 9, 'Драма'),
+      ('Письма осени', 8, 'Драма'),
+      ('Последний поезд', 10, 'Драма'),
+      ('Смешной клуб', 9, 'Комедия'),
+      ('Серый город', 6, 'Драма'),
+    ]) {
+      await make(t, 'title', {
+        'kind': 'Аниме',
+        'rating': r,
+        'genres': [g],
+      });
+    }
+    final smart = await io(tester, () async {
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Драмы от 8',
+        template: 'smart',
+      );
+      n.rule = SmartRule(
+        template: 'title',
+        fields: {'genres': 'Драма'},
+        minRating: 8,
+      );
+      await v.save(n);
+      return n;
+    });
+    final a = await make('Рэн', 'character', {
+      'rating': 9,
+      'role': 'Главный герой',
+      'age': '17',
+    });
+    final b = await make('Кайто', 'character', {
+      'rating': 7,
+      'role': 'Антигерой',
+      'age': '19',
+    });
+    a.forms = [
+      PowerForm(name: 'База', level: 4),
+      PowerForm(name: 'Пробуждение', level: 8),
+    ];
+    b.forms = [PowerForm(name: 'Тёмная форма', level: 9)];
+    await io(tester, () => v.save(a));
+    await io(tester, () => v.save(b));
+    await tester.pumpAndSettle();
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), smart));
+    await settle();
+    await shot(tester, '72_smart_folder');
+    await tester.tap(find.byKey(const Key('smartEdit')));
+    await settle();
+    await shot(tester, '73_smart_rule');
+    await tester.binding.handlePopRoute();
+    await settle();
+    await tester.binding.handlePopRoute();
+    await settle();
+    unawaited(
+      Navigator.push(
+        tester.element(find.byType(Scaffold).first),
+        MaterialPageRoute(builder: (_) => CompareScreen(ids: [a.id, b.id])),
+      ),
+    );
+    await settle();
+    await shot(tester, '74_compare');
   });
 
   testWidgets('linked universe', (tester) async {

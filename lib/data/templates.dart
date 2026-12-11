@@ -774,6 +774,13 @@ const templates = <NoteTemplate>[
     ],
     defaultSections: ['Описание', 'Свойства', 'История'],
   ),
+  NoteTemplate(
+    id: 'smart',
+    name: 'Умная папка',
+    titleHint: 'Название (Драмы от 8, Вайфу, Недосмотренное…)',
+    contentHint: '',
+    fields: [],
+  ),
 ];
 
 /// Kinds of events in a story.

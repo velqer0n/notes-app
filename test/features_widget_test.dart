@@ -882,6 +882,8 @@ void main() {
     await pumpIo(tester);
     final recipe = find.byKey(const Key('createOn_recipe'));
     await tester.scrollUntilVisible(recipe, 200);
+    unawaited(Scrollable.ensureVisible(tester.element(recipe), alignment: 0.5));
+    await tester.pumpAndSettle();
     await tester.tap(recipe);
     await pumpIo(tester);
     await tester.pumpAndSettle();

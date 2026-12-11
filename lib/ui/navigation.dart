@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/smart.dart';
+import '../data/templates.dart' show TemplateNode;
 import '../data/vault.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'dialogs/note_info.dart';
 import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
+import 'screens/compare_screen.dart' show compareWith;
 import 'screens/editor_screen.dart';
 import 'screens/folder_screen.dart';
+import 'screens/smart_folder_screen.dart';
 import 'theme.dart';
 import 'widgets/icon_picker.dart';
 import 'widgets/relations_view.dart' show addRelationFlow;
@@ -19,6 +23,11 @@ Future<void> openNode(BuildContext context, Node node) async {
   if (!context.mounted) return;
   if (node.isFolder) {
     await Navigator.push(context, folderRoute(node.id));
+  } else if (node.isSmart) {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SmartFolderScreen(nodeId: node.id)),
+    );
   } else {
     await Navigator.push(
       context,
@@ -159,6 +168,18 @@ Future<void> createAndOpen(
   final n = await vault.createNode(type, parentId, template: template);
   if (preset != null) n.data.addAll(preset);
   if (!context.mounted) return;
+  if (n.isSmart) {
+    n.title = 'Умная папка';
+    await vault.save(n);
+    if (!context.mounted) return;
+    if (!await editSmartRule(context, n)) {
+      await vault.purge(n.id);
+      return;
+    }
+    if (!context.mounted) return;
+    await openNode(context, n);
+    return;
+  }
   await Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => EditorScreen(nodeId: n.id, isNew: true)),
@@ -303,6 +324,13 @@ const createOptions = <CreateOption>[
     Icons.shield,
     Color(0xFF90CAF9),
     'Предмет',
+  ),
+  CreateOption(
+    NodeType.note,
+    'smart',
+    Icons.auto_awesome,
+    Color(0xFFFFD54F),
+    'Умная папка',
   ),
   CreateOption(
     NodeType.note,
@@ -537,6 +565,8 @@ Future<void> showItemActions(
                     ? 'Обычная папка (не вселенная)'
                     : 'Сделать вселенной (тайтлы, древа…)',
               ),
+            if (!node.isFolder && !node.isSmart && node.template != null)
+              _action(c, 'compare', Icons.compare_arrows, 'Сравнить с…'),
             _action(c, 'move', Icons.drive_file_move, 'Переместить'),
             _action(c, 'copy', Icons.copy, 'Создать копию'),
             if (onSelect != null)
@@ -579,6 +609,8 @@ Future<void> showItemActions(
         node.data['universe'] = true;
       }
       await vault.save(node);
+    case 'compare':
+      await compareWith(context, node);
     case 'move':
       await moveItems(context, [node.id]);
     case 'copy':
