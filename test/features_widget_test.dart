@@ -1198,21 +1198,30 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
 
-    Future<void> pick(Key button) async {
+    Future<void> pick(Key button, Key appears) async {
       await tester.ensureVisible(find.byKey(button));
       await tester.tap(find.byKey(button));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Из галереи (можно несколько)'));
+      // Photos are compressed first; slow machines show a spinner longer.
+      await pumpUntil(tester, find.byKey(appears));
+      for (
+        var i = 0;
+        i < 100 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+        i++
+      ) {
+        await pumpIo(tester, rounds: 10);
+      }
       await pumpIo(tester);
       await tester.pumpAndSettle();
     }
 
     // Two at once from the gallery, then one more.
     services.pickMany = 2;
-    await pick(const Key('galleryAdd'));
+    await pick(const Key('galleryAdd'), const Key('galleryThumb_1'));
     expect(find.byKey(const Key('galleryThumb_1')), findsOneWidget);
     services.pickMany = 1;
-    await pick(const Key('galleryMore'));
+    await pick(const Key('galleryMore'), const Key('galleryThumb_2'));
     var ids = v.get(hero.id)!.gallery;
     expect(ids, hasLength(3));
     expect(v.get(hero.id)!.data['photoId'], ids.first);
