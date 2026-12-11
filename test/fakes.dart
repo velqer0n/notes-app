@@ -111,7 +111,13 @@ class FakeServices extends PlatformServices {
   @override
   Future<List<File>> pickFiles() async => [];
   @override
-  Future<File?> pickBackup() async => null;
+  Future<File?> pickBackup() async => backupFile;
+
+  /// What the next "pick a file" returns.
+  File? backupFile;
+
+  /// Files handed to "share", in order.
+  final shared = <File>[];
   @override
   Future<bool> startRecording(String path) async => false;
   @override
@@ -121,7 +127,7 @@ class FakeServices extends PlatformServices {
   @override
   Future<void> setSecureScreen(bool on) async => secure = on;
   @override
-  Future<void> shareFile(File f, {String? text}) async {}
+  Future<void> shareFile(File f, {String? text}) async => shared.add(f);
 
   /// Files "saved to the phone": name → bytes.
   final saved = <String, List<int>>{};

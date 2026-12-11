@@ -1,0 +1,127 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/crypto.dart';
+import '../data/folder_pack.dart';
+import '../data/models.dart';
+import 'app_scope.dart';
+import 'dialogs/dialogs.dart';
+
+Future<T> _busy<T>(
+  BuildContext context,
+  String text,
+  Future<T> Function() f,
+) async {
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AlertDialog(
+      content: Row(
+        children: [
+          const CircularProgressIndicator(),
+          const SizedBox(width: 16),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    ),
+  );
+  try {
+    return await f();
+  } finally {
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+  }
+}
+
+String _fileName(String title) {
+  final clean = title
+      .replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), '_');
+  return '${clean.isEmpty ? 'folder' : clean}.$packExtension';
+}
+
+/// "Выгрузить в файл": asks a password (twice) and shares the file.
+Future<void> exportFolderFlow(BuildContext context, Node folder) async {
+  final vault = context.vault;
+  final services = context.services;
+  final count = packContents(vault, folder).length - 1;
+  final pw = await promptText(
+    context,
+    'Пароль для файла',
+    hint: 'его спросят при загрузке ($count зап.)',
+    obscure: true,
+    ok: 'ДАЛЕЕ',
+  );
+  if (pw == null || pw.isEmpty || !context.mounted) return;
+  final again = await promptText(
+    context,
+    'Повторите пароль',
+    obscure: true,
+    ok: 'ВЫГРУЗИТЬ',
+  );
+  if (again == null || !context.mounted) return;
+  if (again != pw) {
+    showSnack(context, 'Пароли не совпали');
+    return;
+  }
+  try {
+    final dir = await services.tempDir();
+    if (!context.mounted) return;
+    final f = await _busy(
+      context,
+      'Упаковываю «${folder.displayTitle}»…',
+      () => exportFolder(
+        vault,
+        folder,
+        pw,
+        File('${dir.path}/${_fileName(folder.displayTitle)}'),
+        dir,
+      ),
+    );
+    await services.shareFile(f, text: 'Папка Notty: ${folder.displayTitle}');
+  } catch (e) {
+    if (context.mounted) showSnack(context, 'Не удалось: $e');
+  }
+}
+
+/// "Загрузить папку из файла" into [parentId] (null = home).
+Future<Node?> importFolderFlow(BuildContext context, String? parentId) async {
+  final vault = context.vault;
+  final services = context.services;
+  final f = await services.pickBackup();
+  if (f == null || !context.mounted) return null;
+  final dir = await services.tempDir();
+  PackInfo info;
+  try {
+    info = await readPackInfo(f, dir);
+  } catch (e) {
+    if (context.mounted) showSnack(context, '$e');
+    return null;
+  }
+  if (!context.mounted) return null;
+  final pw = await promptText(
+    context,
+    '«${info.title}»: записей ${info.notes}, файлов ${info.files}',
+    hint: 'Пароль от файла',
+    obscure: true,
+    ok: 'ЗАГРУЗИТЬ',
+  );
+  if (pw == null || !context.mounted) return null;
+  try {
+    final root = await _busy(
+      context,
+      'Загружаю «${info.title}»…',
+      () => importFolder(vault, f, pw, parentId, dir),
+    );
+    if (context.mounted) {
+      showSnack(context, 'Папка «${root.displayTitle}» загружена');
+    }
+    return root;
+  } on WrongPasswordException {
+    if (context.mounted) showSnack(context, 'Неверный пароль от файла');
+  } catch (e) {
+    if (context.mounted) showSnack(context, 'Не удалось: $e');
+  }
+  return null;
+}
