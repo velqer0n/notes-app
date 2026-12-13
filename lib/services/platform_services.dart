@@ -177,7 +177,7 @@ abstract class PlatformServices {
   /// Where automatic backups go: Documents/Notty when the phone allows it.
   Future<Directory> backupDir();
 
-  /// GET a JSON document (only used to look for app updates).
+  /// GET a JSON document (app updates, Shikimori autofill).
   Future<Object?> fetchJson(String url);
 
   /// Downloads [url] into [target], reporting bytes received / total.
@@ -556,7 +556,12 @@ class RealPlatformServices extends PlatformServices {
       final req = await client
           .getUrl(Uri.parse(url))
           .timeout(const Duration(seconds: 15));
-      req.headers.set('Accept', 'application/vnd.github+json');
+      req.headers.set(
+        'Accept',
+        url.contains('api.github.com')
+            ? 'application/vnd.github+json'
+            : 'application/json',
+      );
       final res = await req.close().timeout(const Duration(seconds: 15));
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) {

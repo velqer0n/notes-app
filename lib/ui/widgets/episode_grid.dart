@@ -56,18 +56,17 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     }
     // Parts (seasons, film…) or plain blocks of 50.
     final groups = <({String label, int from, int to})>[
-      if (t.hasParts)
+      if (t.partRanges.any((r) => r.to >= r.from)) ...[
         for (final r in t.partRanges)
           if (r.to >= r.from)
-            (label: partLabel(t, r.part), from: r.from, to: r.to)
-          else
-            for (var b = 0; b * _block < count; b++)
-              (
-                label:
-                    '${b * _block + 1}–${((b + 1) * _block).clamp(0, count)}',
-                from: b * _block + 1,
-                to: ((b + 1) * _block).clamp(0, count),
-              ),
+            (label: partLabel(t, r.part), from: r.from, to: r.to),
+      ] else
+        for (var b = 0; b * _block < count; b++)
+          (
+            label: '${b * _block + 1}–${((b + 1) * _block).clamp(0, count)}',
+            from: b * _block + 1,
+            to: ((b + 1) * _block).clamp(0, count),
+          ),
     ];
     final blocks = groups.length;
     if (!_opened) {
