@@ -415,9 +415,8 @@ class _PartScreenState extends State<PartScreen> {
                   borderRadius: BorderRadius.circular(8),
                   // Tap: look at it full size; long press: change it.
                   onTap: hasPoster
-                      ? () => openImageViewer(context, widget.title, [
-                          _poster,
-                        ], 0)
+                      ? () =>
+                            openImageViewer(context, widget.title, [_poster], 0)
                       : _pickPoster,
                   onLongPress: _posterMenu,
                   child: Stack(

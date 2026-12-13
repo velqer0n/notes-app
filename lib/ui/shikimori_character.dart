@@ -64,31 +64,7 @@ Future<bool> fillCharacterFromShikimori(BuildContext context, Node ch) async {
   await runBusy<bool>(context, 'Заполняю…', (_) async {
     ch.data['shikiChar'] = d.character.id;
     if (ch.title.trim().isEmpty) ch.title = d.character.title;
-    if (o.text && d.description.isNotEmpty) {
-      final now = ch.text.trim();
-      if (!now.contains(d.description)) {
-        ch.text = now.isEmpty ? d.description : '$now\n\n${d.description}';
-      }
-    }
-    if (o.names) {
-      final have = [
-        for (final a in (ch.data['aliases'] as List?) ?? const []) '$a',
-      ];
-      for (final n in d.names) {
-        if (n.toLowerCase() == ch.title.trim().toLowerCase()) continue;
-        if (!have.any((x) => x.toLowerCase() == n.toLowerCase())) have.add(n);
-      }
-      if (have.isNotEmpty) ch.data['aliases'] = have;
-    }
-    final profile = ch.profile;
-    void put(String key, String value) {
-      if (value.isEmpty || profile.any((p) => p.key == key)) return;
-      profile.add(ProfileItem(key, value));
-    }
-
-    if (o.seyu) put(seyuKey, d.seyu.join(', '));
-    if (o.names) put(originalNameKey, d.japanese);
-    ch.profile = profile;
+    putShikiCharInfo(ch, d, o);
     if (o.photo && d.character.image != null) {
       final big = await shikiBigPictures(services, [
         d.character.id,
@@ -355,4 +331,34 @@ class _CharOptionsDialogState extends State<_CharOptionsDialog> {
       ],
     );
   }
+}
+
+/// Description, other names and voice from Shikimori into [ch]; what is
+/// already written stays (only what is missing is added).
+void putShikiCharInfo(Node ch, ShikiCharDetails d, ShikiCharOptions o) {
+  if (o.text && d.description.isNotEmpty) {
+    final now = ch.text.trim();
+    if (!now.contains(d.description)) {
+      ch.text = now.isEmpty ? d.description : '$now\n\n${d.description}';
+    }
+  }
+  if (o.names) {
+    final have = [
+      for (final a in (ch.data['aliases'] as List?) ?? const []) '$a',
+    ];
+    for (final n in d.names) {
+      if (n.toLowerCase() == ch.title.trim().toLowerCase()) continue;
+      if (!have.any((x) => x.toLowerCase() == n.toLowerCase())) have.add(n);
+    }
+    if (have.isNotEmpty) ch.data['aliases'] = have;
+  }
+  final profile = ch.profile;
+  void put(String key, String value) {
+    if (value.isEmpty || profile.any((p) => p.key == key)) return;
+    profile.add(ProfileItem(key, value));
+  }
+
+  if (o.seyu) put(seyuKey, d.seyu.join(', '));
+  if (o.names) put(originalNameKey, d.japanese);
+  ch.profile = profile;
 }

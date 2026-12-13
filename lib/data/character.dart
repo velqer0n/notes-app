@@ -206,3 +206,52 @@ void toggleAppearance(Node ch, Appearance a) {
   set.add(a.on ? '!${a.key}' : a.key);
   ch.appears = set;
 }
+
+/// Genres where techniques and power forms make sense.
+const _powerGenres = {
+  'экшен',
+  'фэнтези',
+  'сёнэн',
+  'сенэн',
+  'боевые искусства',
+  'супер сила',
+  'суперсила',
+  'меха',
+  'сверхъестественное',
+  'магия',
+  'военное',
+  'самураи',
+  'вампиры',
+  'демоны',
+  'исекай',
+  'приключения',
+  'фантастика',
+  'космос',
+  'ужасы',
+  'action',
+  'fantasy',
+  'shounen',
+  'super power',
+  'martial arts',
+  'mecha',
+  'supernatural',
+};
+
+/// Whether «Техники» and «Формы и уровень силы» are shown for [ch]: set by
+/// hand, or there is something in them already, or the title is about
+/// fights (by its genres). Everyday titles (Кагуя) don't show them.
+bool showsPowers(
+  Node ch, {
+  required Node? source,
+  required bool hasTechniques,
+}) {
+  final own = ch.data['powers'];
+  if (own is bool) return own;
+  if (hasTechniques || ch.forms.isNotEmpty) return true;
+  final genres = [
+    for (final g in (source?.data['genres'] as List?) ?? const [])
+      '$g'.toLowerCase(),
+  ];
+  if (source == null || genres.isEmpty) return true;
+  return genres.any(_powerGenres.contains);
+}

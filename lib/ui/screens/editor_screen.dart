@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/character.dart' show showsPowers;
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../widgets/world_map.dart';
@@ -475,10 +476,16 @@ class _EditorScreenState extends State<EditorScreen> {
   int _charTab = 0;
 
   List<Widget> _characterTabs() {
-    final rels = _vault
-        .relationsOf(node)
+    final allRels = _vault.relationsOf(node);
+    final rels = allRels
         .where((r) => r.kind.id != 'tookPart' && r.kind.id != 'technique')
         .length;
+    final hasTechniques = allRels.any((r) => r.kind.id == 'technique');
+    final powers = showsPowers(
+      node,
+      source: _vault.get(node.str('sourceId')),
+      hasTechniques: hasTechniques,
+    );
     final path = pathCount(context, node);
     final photos = node.gallery.length;
     final tabs = [
@@ -563,18 +570,37 @@ class _EditorScreenState extends State<EditorScreen> {
           onChanged: changed,
         ),
         QuotesView(node: node, viewMode: _viewMode, onChanged: changed),
-        RelationsView(
-          node: node,
-          viewMode: _viewMode,
-          cards: true,
-          onlyKinds: const {'technique'},
-          title: 'Техники',
-          addType: 'technique',
-          addLabel: 'Техника',
-          addKey: const Key('addTechnique'),
-        ),
+        if (powers)
+          RelationsView(
+            node: node,
+            viewMode: _viewMode,
+            cards: true,
+            onlyKinds: const {'technique'},
+            title: 'Техники',
+            addType: 'technique',
+            addLabel: 'Техника',
+            addKey: const Key('addTechnique'),
+          ),
         ProfileView(node: node, viewMode: _viewMode),
-        FormsView(node: node, viewMode: _viewMode),
+        if (powers) FormsView(node: node, viewMode: _viewMode),
+        if (!_viewMode && (!powers || (!hasTechniques && node.forms.isEmpty)))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: Key(powers ? 'hidePowers' : 'showPowers'),
+              icon: Icon(
+                powers ? Icons.visibility_off_outlined : Icons.bolt,
+                size: 18,
+              ),
+              label: Text(
+                powers ? 'Скрыть техники и формы' : 'Техники и формы',
+              ),
+              onPressed: () {
+                node.data['powers'] = !powers;
+                changed();
+              },
+            ),
+          ),
         SectionsView(node: node, viewMode: _viewMode, onChanged: changed),
         _Backlinks(node: node),
       ],

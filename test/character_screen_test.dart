@@ -19,6 +19,23 @@ Node _char(String title, Map<String, dynamic> data) =>
       ..data.addAll({'template': 'character', ...data});
 
 void main() {
+  test('techniques and forms only where the title is about fights', () {
+    Node title(List<String> g) =>
+        Node(id: newId(), type: NodeType.note, title: 't')
+          ..data.addAll({'template': 'title', 'genres': g});
+    final ch = _char('Кагуя', {});
+    final kaguya = title(['Комедия', 'Романтика', 'Школа']);
+    final bleach = title(['Экшен', 'Сёнэн']);
+    expect(showsPowers(ch, source: kaguya, hasTechniques: false), isFalse);
+    expect(showsPowers(ch, source: bleach, hasTechniques: false), isTrue);
+    expect(showsPowers(ch, source: null, hasTechniques: false), isTrue);
+    expect(showsPowers(ch, source: kaguya, hasTechniques: true), isTrue);
+    ch.data['powers'] = true;
+    expect(showsPowers(ch, source: kaguya, hasTechniques: false), isTrue);
+    ch.data['powers'] = false;
+    expect(showsPowers(ch, source: bleach, hasTechniques: false), isFalse);
+  });
+
   test('favourites: equal scores share a place, a tier list decides', () {
     final a = _char('Кагуя', {'rating': 10});
     final b = _char('Ай', {'rating': 10});
