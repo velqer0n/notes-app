@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/character.dart' show showsPowers;
 import '../../data/models.dart';
+import '../../data/relations.dart';
 import '../../data/templates.dart';
 import '../widgets/world_map.dart';
 import '../../data/vault.dart';
@@ -476,7 +477,7 @@ class _EditorScreenState extends State<EditorScreen> {
   int _charTab = 0;
 
   List<Widget> _characterTabs() {
-    final allRels = _vault.relationsOf(node);
+    final allRels = withoutRepeats(_vault.relationsOf(node));
     final rels = allRels
         .where((r) => r.kind.id != 'tookPart' && r.kind.id != 'technique')
         .length;

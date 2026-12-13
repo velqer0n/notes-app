@@ -75,8 +75,7 @@ class RelationsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    final rels = vault
-        .relationsOf(node)
+    final rels = withoutRepeats(vault.relationsOf(node))
         .where(
           (r) =>
               !hideKinds.contains(r.kind.id) &&
