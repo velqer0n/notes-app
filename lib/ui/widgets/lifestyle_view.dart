@@ -10,7 +10,7 @@ import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import 'item_tile.dart' show CoverIcon;
-import 'relations_view.dart' show addRelationFlow;
+import 'relations_view.dart' show RelationsView, addRelationFlow;
 
 const _dueSoon = Color(0xFFFFB74D);
 
@@ -948,29 +948,16 @@ class TechniqueHub extends StatelessWidget {
   const TechniqueHub({super.key, required this.node, required this.viewMode});
 
   @override
-  Widget build(BuildContext context) {
-    final rels = context.vault
-        .relationsOf(node)
-        .where((r) => r.kind.id == 'usedBy')
-        .toList();
-    return NodeStrip(
-      label: 'Владельцы',
-      nodes: [for (final r in rels) r.other],
-      notes: {
-        for (final r in rels)
-          if (r.note.isNotEmpty) r.other.id: r.note,
-      },
-      actions: [
-        if (!viewMode)
-          TextButton.icon(
-            key: const Key('addOwner'),
-            icon: const Icon(Icons.person_add),
-            label: const Text('Владелец'),
-            onPressed: () => addRelationFlow(context, node, type: 'usedBy'),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => RelationsView(
+    node: node,
+    viewMode: viewMode,
+    cards: true,
+    onlyKinds: const {'usedBy'},
+    title: 'Владельцы',
+    addType: 'usedBy',
+    addLabel: 'Владелец',
+    addKey: const Key('addOwner'),
+  );
 }
 
 /// Who lives in a location and what lies inside it.

@@ -1646,6 +1646,101 @@ void main() {
     await shot(tester, '86_kaguya_path');
   });
 
+  testWidgets('event, organisation, technique', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, _) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final (battle, guild, tech) = await io(tester, () async {
+      Future<Node> make(String title, String t, Map<String, dynamic> d) async {
+        final n = await v.createNode(
+          NodeType.note,
+          null,
+          title: title,
+          template: t,
+        );
+        n.data.addAll(d);
+        await v.save(n);
+        return n;
+      }
+
+      final show = await make('Клинок пепла', 'title', {'kind': 'Аниме'});
+      applyParts(show, [TitlePart(count: 12), TitlePart(count: 12)]);
+      await v.save(show);
+      final hero = await make('Рэн Акаги', 'character', {
+        'sourceId': show.id,
+        'role': 'Главный герой',
+      });
+      final mia = await make('Мия Сора', 'character', {'sourceId': show.id});
+      final kai = await make('Кайто', 'character', {
+        'sourceId': show.id,
+        'role': 'Злодей',
+      });
+      final shade = await make('Тень', 'character', {'sourceId': show.id});
+      final battle = await make('Битва у моста', 'event', {
+        'kind': 'Битва',
+        'sourceId': show.id,
+        'ep': 17,
+        'outcome': 'side1',
+        'rating': 9,
+      });
+      for (final (n, side, role) in [
+        (hero, 1, 'MVP'),
+        (mia, 1, 'ранен'),
+        (kai, 2, ''),
+        (shade, 2, 'погиб'),
+      ]) {
+        final r = await v.addRelation(battle, 'participant', n);
+        await v.updateRelation(battle.id, r!.id, (x) {
+          x.side = side;
+          x.role = role;
+        });
+      }
+      final guild = await make('Орден рассвета', 'group', {
+        'kind': 'Гильдия',
+        'sourceId': show.id,
+        'rating': 8,
+      });
+      await v.addRelation(guild, 'leader', hero);
+      for (final n in [hero, mia, shade]) {
+        await v.addRelation(guild, 'hasMember', n);
+      }
+      final tech = await make('Пламенный клинок', 'technique', {
+        'kind': 'Магия',
+        'sourceId': show.id,
+        'rank': 'S',
+        'element': 'Огонь',
+        'power': 8,
+        'ep': 3,
+        'rating': 10,
+      });
+      await v.addRelation(tech, 'usedBy', hero);
+      await v.addRelation(tech, 'usedBy', mia);
+      return (battle, guild, tech);
+    });
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (n, name) in [
+      (battle, '92_event'),
+      (guild, '93_group'),
+      (tech, '94_technique'),
+    ]) {
+      unawaited(openNode(tester.element(find.byType(Scaffold).last), n));
+      await settle();
+      await shot(tester, name);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+      await settle();
+      await shot(tester, '${name}_b');
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await settle();
+    }
+  });
+
   testWidgets('title parts and episode card', (tester) async {
     await tester.runAsync(loadFonts);
     final (app, _) = await startApp(tester);

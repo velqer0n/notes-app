@@ -51,7 +51,18 @@ extension EventNode on Node {
   }
 
   /// Place on the timeline (year, episode…); null = not given.
-  num? get order => num.tryParse(str('order').replaceAll(',', '.'));
+  num? get order =>
+      num.tryParse(str('order').replaceAll(',', '.')) ?? eventEpisode;
+
+  /// Episode of its title where it happens (counted through all parts).
+  int? get eventEpisode => data['ep'] is int ? data['ep'] as int : null;
+  set eventEpisode(int? v) {
+    if (v == null || v <= 0) {
+      data.remove('ep');
+    } else {
+      data['ep'] = v;
+    }
+  }
 }
 
 /// What the two sides are called for this kind of event.

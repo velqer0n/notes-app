@@ -420,14 +420,8 @@ class _EditorScreenState extends State<EditorScreen> {
                       if (node.hasEpisodes)
                         EpisodeGrid(title: node, viewMode: _viewMode),
                       if (node.template?.id == 'title') _TitleHub(title: node),
-                      if (node.template?.id == 'group')
-                        GroupHub(group: node, viewMode: _viewMode),
-                      if (node.template?.id == 'technique')
-                        TechniqueHub(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'location')
                         LocationHub(node: node, viewMode: _viewMode),
-                      if (node.template?.id == 'event')
-                        EventHub(event: node, viewMode: _viewMode),
                       if (_isChar) ..._characterTabs(),
                       if (!_isChar &&
                           node.type != NodeType.account &&
@@ -435,6 +429,11 @@ class _EditorScreenState extends State<EditorScreen> {
                         RelationsView(
                           node: node,
                           viewMode: _viewMode,
+                          cards: const {
+                            'group',
+                            'event',
+                            'technique',
+                          }.contains(node.template?.id),
                           hideKinds: switch (node.template?.id) {
                             'group' => const {
                               'hasMember',
@@ -478,7 +477,7 @@ class _EditorScreenState extends State<EditorScreen> {
   List<Widget> _characterTabs() {
     final rels = _vault
         .relationsOf(node)
-        .where((r) => r.kind.id != 'tookPart')
+        .where((r) => r.kind.id != 'tookPart' && r.kind.id != 'technique')
         .length;
     final path = pathCount(context, node);
     final photos = node.gallery.length;
@@ -534,7 +533,7 @@ class _EditorScreenState extends State<EditorScreen> {
           node: node,
           viewMode: _viewMode,
           cards: true,
-          hideKinds: const {'tookPart'},
+          hideKinds: const {'tookPart', 'technique'},
         ),
         const SizedBox(height: 8),
         RelationsMap(node: node),
@@ -564,6 +563,16 @@ class _EditorScreenState extends State<EditorScreen> {
           onChanged: changed,
         ),
         QuotesView(node: node, viewMode: _viewMode, onChanged: changed),
+        RelationsView(
+          node: node,
+          viewMode: _viewMode,
+          cards: true,
+          onlyKinds: const {'technique'},
+          title: 'Техники',
+          addType: 'technique',
+          addLabel: 'Техника',
+          addKey: const Key('addTechnique'),
+        ),
         ProfileView(node: node, viewMode: _viewMode),
         FormsView(node: node, viewMode: _viewMode),
         SectionsView(node: node, viewMode: _viewMode, onChanged: changed),
@@ -636,7 +645,7 @@ class _EditorScreenState extends State<EditorScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // A title shows its poster in the header; more photos below.
-            if (hasGallery(node) && t.id != 'title')
+            if (hasGallery(node) && !_headerPhoto.contains(t.id))
               PhotoGallery(
                 node: node,
                 readOnly: _viewMode,
@@ -650,7 +659,12 @@ class _EditorScreenState extends State<EditorScreen> {
               viewMode: _viewMode,
               onChanged: changed,
             ),
-            if (t.id == 'title' && node.gallery.length > 1)
+            // Who is in it comes right under the header.
+            if (t.id == 'group') GroupHub(group: node, viewMode: _viewMode),
+            if (t.id == 'technique')
+              TechniqueHub(node: node, viewMode: _viewMode),
+            if (t.id == 'event') EventHub(event: node, viewMode: _viewMode),
+            if (_headerPhoto.contains(t.id) && node.gallery.length > 1)
               PhotoGallery(
                 node: node,
                 compact: true,
@@ -1302,4 +1316,7 @@ class _ReminderChip extends StatelessWidget {
 }
 
 /// Templates where links to characters and organisations make no sense.
+/// Templates whose header shows the first photo.
+const _headerPhoto = {'title', 'event', 'group', 'technique'};
+
 const _noRelations = {'card', 'wifi', 'doc', 'med', 'car', 'workout'};
