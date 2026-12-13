@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -150,12 +151,36 @@ class _EncryptedImageState extends State<EncryptedImage> {
             cacheHeight: (h * 3).round(),
           );
         }
-        return Image.memory(
-          s.data!,
-          fit: widget.fit,
-          alignment: widget.alignment,
-          gaplessPlayback: true,
-          cacheWidth: widget.cacheWidth,
+        if (widget.cacheWidth == null) {
+          return Image.memory(
+            s.data!,
+            fit: widget.fit,
+            alignment: widget.alignment,
+            gaplessPlayback: true,
+          );
+        }
+        // Decoded as big as it is shown (a wide picture cropped into a
+        // square needs more width), never below [cacheWidth].
+        return LayoutBuilder(
+          builder: (c, box) {
+            final dpr = MediaQuery.maybeDevicePixelRatioOf(c) ?? 2;
+            double fin(double v) => v.isFinite ? v : 0;
+            final need = math.max(
+              fin(box.maxWidth),
+              fin(box.maxHeight) * 16 / 9,
+            );
+            final w = math
+                .max(widget.cacheWidth!.toDouble(), need * dpr)
+                .clamp(0, 2048)
+                .round();
+            return Image.memory(
+              s.data!,
+              fit: widget.fit,
+              alignment: widget.alignment,
+              gaplessPlayback: true,
+              cacheWidth: w,
+            );
+          },
         );
       },
     );

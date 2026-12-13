@@ -404,12 +404,17 @@ class ShikiCharDetails {
 
   /// Voice actors (сэйю), Russian name if there is one.
   final List<String> seyu;
+
+  /// Other characters its description links to, with the relation guessed
+  /// from the words around the link.
+  final List<ShikiMention> mentions;
   const ShikiCharDetails({
     required this.character,
     this.japanese = '',
     this.altNames = const [],
     this.description = '',
     this.seyu = const [],
+    this.mentions = const [],
   });
 
   /// All its names (Russian, original, Japanese, others), each once.
@@ -440,6 +445,7 @@ class ShikiCharDetails {
           if (a.trim().isNotEmpty) a.trim(),
       ],
       description: cleanShikiText(_str(j['description'])),
+      mentions: shikiMentions(_str(j['description']), self: c.id),
       seyu: [
         if (j['seyu'] is List)
           for (final s in j['seyu'] as List)
@@ -450,6 +456,184 @@ class ShikiCharDetails {
       ].where((s) => s.isNotEmpty).toList(),
     );
   }
+}
+
+// ------------------------------------------------------- relations
+
+/// A character linked from another one's description:
+/// "Младшая сестра [character=123]Кэй[/character]".
+class ShikiMention {
+  final int id;
+  final String name;
+
+  /// What the linked character is to the described one, as a relation
+  /// type ('sibling', 'parent', 'mentor'…); '' when the words say nothing.
+  final String type;
+
+  /// The words it was guessed from ("младшая сестра").
+  final String note;
+  final bool former;
+  const ShikiMention(
+    this.id,
+    this.name, {
+    this.type = '',
+    this.note = '',
+    this.former = false,
+  });
+}
+
+/// Word stem → (relation when "его/её WORD X" or "X — её WORD",
+/// relation when "WORD X" = "the described one is X's WORD").
+const _relWords = <String, (String, String)>{
+  'близнец': ('sibling', 'sibling'),
+  'брат': ('sibling', 'sibling'),
+  'сестр': ('sibling', 'sibling'),
+  'отец': ('parent', 'child'),
+  'отц': ('parent', 'child'),
+  'мать': ('parent', 'child'),
+  'матер': ('parent', 'child'),
+  'мама': ('parent', 'child'),
+  'папа': ('parent', 'child'),
+  'родител': ('parent', 'child'),
+  'сын': ('child', 'parent'),
+  'дочь': ('child', 'parent'),
+  'дочер': ('child', 'parent'),
+  'муж': ('spouse', 'spouse'),
+  'жена': ('spouse', 'spouse'),
+  'жены': ('spouse', 'spouse'),
+  'жене': ('spouse', 'spouse'),
+  'супруг': ('spouse', 'spouse'),
+  'невест': ('partner', 'partner'),
+  'жених': ('partner', 'partner'),
+  'влюбл': ('partner', 'partner'),
+  'возлюбл': ('partner', 'partner'),
+  'встречает': ('partner', 'partner'),
+  'дяд': ('relative', 'relative'),
+  'тёт': ('relative', 'relative'),
+  'тет': ('relative', 'relative'),
+  'племянн': ('relative', 'relative'),
+  'кузен': ('relative', 'relative'),
+  'кузин': ('relative', 'relative'),
+  'двоюродн': ('relative', 'relative'),
+  'дед': ('relative', 'relative'),
+  'бабушк': ('relative', 'relative'),
+  'внук': ('relative', 'relative'),
+  'внучк': ('relative', 'relative'),
+  'учител': ('mentor', 'student'),
+  'наставни': ('mentor', 'student'),
+  'сенсей': ('mentor', 'student'),
+  'сэнсэй': ('mentor', 'student'),
+  'ученик': ('student', 'mentor'),
+  'учениц': ('student', 'mentor'),
+  'друг': ('friend', 'friend'),
+  'друз': ('friend', 'friend'),
+  'подруг': ('friend', 'friend'),
+  'дружит': ('friend', 'friend'),
+  'соперни': ('rival', 'rival'),
+  'конкурент': ('rival', 'rival'),
+  'враг': ('enemy', 'enemy'),
+  'противни': ('enemy', 'enemy'),
+  'напарни': ('teammate', 'teammate'),
+  'одноклассни': ('teammate', 'teammate'),
+  'сокурсни': ('teammate', 'teammate'),
+  'коллег': ('teammate', 'teammate'),
+};
+
+const _relAdj = ['старш', 'младш', 'лучш', 'бывш', 'приёмн', 'приемн', 'родн'];
+const _possessive = {
+  'его',
+  'её',
+  'ее',
+  'их',
+  'свой',
+  'своя',
+  'своего',
+  'своей',
+  'своим',
+  'своему',
+  'своих',
+};
+
+/// Characters linked from a raw Shikimori description, each once, with the
+/// relation guessed from the nearest relation word in the same sentence.
+List<ShikiMention> shikiMentions(String raw, {int self = 0}) {
+  final link = RegExp(
+    r'\[character=(\d+)[^\]]*\](.*?)\[/character\]',
+    dotAll: true,
+  );
+  final all = link.allMatches(raw).toList();
+  final out = <ShikiMention>[];
+  for (var i = 0; i < all.length; i++) {
+    final m = all[i];
+    final id = int.tryParse(m.group(1)!) ?? 0;
+    if (id <= 0 || id == self || out.any((x) => x.id == id)) continue;
+    final name = cleanShikiText(m.group(2) ?? '').trim();
+    // Words before: back to the previous link or sentence end.
+    var from = i > 0 ? all[i - 1].end : 0;
+    final before0 = raw.substring(from, m.start);
+    final cut = before0.lastIndexOf(RegExp(r'[.!?\n;]'));
+    final before = cleanShikiText(
+      cut >= 0 ? before0.substring(cut + 1) : before0,
+    ).toLowerCase();
+    // Words after: up to the next link or sentence end.
+    final to = i + 1 < all.length ? all[i + 1].start : raw.length;
+    var after = raw.substring(m.end, to);
+    final stop = after.indexOf(RegExp(r'[.!?\n;]'));
+    if (stop >= 0) after = after.substring(0, stop);
+    after = cleanShikiText(after).toLowerCase();
+
+    List<String> words(String s) =>
+        s.split(RegExp(r'[^a-zа-яё]+')).where((w) => w.isNotEmpty).toList();
+    (String, int)? find(List<String> ws, {required bool last}) {
+      final range = last
+          ? [for (var k = ws.length - 1; k >= 0; k--) k]
+          : [for (var k = 0; k < ws.length && k < 4; k++) k];
+      for (final k in range) {
+        for (final stem in _relWords.keys) {
+          if (ws[k].startsWith(stem)) return (stem, k);
+        }
+      }
+      return null;
+    }
+
+    final bw = words(before);
+    final aw = words(after);
+    var type = '';
+    var note = '';
+    var former = false;
+    String phrase(List<String> ws, int k) {
+      final p = k > 0 && _relAdj.any(ws[k - 1].startsWith)
+          ? '${ws[k - 1]} '
+          : '';
+      return '$p${ws[k]}';
+    }
+
+    final b = find(bw, last: true);
+    if (b != null) {
+      final (stem, k) = b;
+      final (mine, theirs) = _relWords[stem]!;
+      // "его отец X": X is the father; "отец X": the described one is.
+      final own =
+          (k > 0 && _possessive.contains(bw[k - 1])) ||
+          (k > 1 && _possessive.contains(bw[k - 2])) ||
+          before.contains('—') ||
+          before.contains(':');
+      type = own ? mine : theirs;
+      note = phrase(bw, k);
+      former = k > 0 && bw[k - 1].startsWith('бывш');
+    } else {
+      final a = find(aw, last: false);
+      if (a != null) {
+        // "X — её отец", "X является его учителем".
+        final (stem, k) = a;
+        type = _relWords[stem]!.$1;
+        note = phrase(aw, k);
+        former = k > 0 && aw[k - 1].startsWith('бывш');
+      }
+    }
+    out.add(ShikiMention(id, name, type: type, note: note, former: former));
+  }
+  return out;
 }
 
 // ------------------------------------------------------------- user lists

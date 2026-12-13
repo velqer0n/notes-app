@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/profile.dart';
+import '../data/relations.dart';
+import '../data/vault.dart';
 import '../data/shikimori.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
@@ -21,12 +23,54 @@ class ShikiCharOptions {
   bool photo;
   bool names;
   bool seyu;
+  bool relations;
   ShikiCharOptions({
     this.text = true,
     this.photo = true,
     this.names = true,
     this.seyu = true,
+    this.relations = true,
   });
+}
+
+/// Characters already in the notes, by Shikimori id.
+Map<int, Node> shikiCharNotes(Vault vault) => {
+  for (final n in vault.allNotes())
+    if (n.data['template'] == 'character' && n.data['shikiChar'] is int)
+      n.data['shikiChar'] as int: n,
+};
+
+/// Adds the relations [ch]'s Shikimori description speaks of, to the
+/// characters already in the notes. Pairs that are already related in any
+/// way stay as they are. Returns how many were added.
+Future<int> linkShikiMentions(
+  Vault vault,
+  Node ch,
+  List<ShikiMention> mentions, {
+  Map<int, Node>? known,
+}) async {
+  final by = known ?? shikiCharNotes(vault);
+  var added = 0;
+  for (final m in mentions) {
+    if (m.type.isEmpty) continue;
+    final other = by[m.id];
+    if (other == null || other.id == ch.id) continue;
+    final related =
+        ch.relations.any((r) => r.targetId == other.id) ||
+        other.relations.any((r) => r.targetId == ch.id);
+    if (related) continue;
+    final r = await vault.addRelation(ch, m.type, other, note: m.note);
+    if (r == null) continue;
+    if (m.former) {
+      ch.relations = [
+        for (final x in ch.relations)
+          if (x.id == r.id) (x..former = true) else x,
+      ];
+      await vault.save(ch, touch: false);
+    }
+    added++;
+  }
+  return added;
 }
 
 /// Finds the character on Shikimori (or uses the one already linked) and
@@ -61,6 +105,7 @@ Future<bool> fillCharacterFromShikimori(BuildContext context, Node ch) async {
     builder: (_) => _CharOptionsDialog(node: ch, details: d),
   );
   if (o == null || !context.mounted) return false;
+  var linked = 0;
   await runBusy<bool>(context, 'Заполняю…', (_) async {
     ch.data['shikiChar'] = d.character.id;
     if (ch.title.trim().isEmpty) ch.title = d.character.title;
@@ -79,9 +124,17 @@ Future<bool> fillCharacterFromShikimori(BuildContext context, Node ch) async {
       if (a != null) ch.gallery = [a, ...ch.gallery];
     }
     await vault.save(ch);
+    if (o.relations) linked = await linkShikiMentions(vault, ch, d.mentions);
     return true;
   });
-  if (context.mounted) showSnack(context, 'Заполнено из Shikimori');
+  if (context.mounted) {
+    showSnack(
+      context,
+      linked > 0
+          ? 'Заполнено из Shikimori, связей: $linked'
+          : 'Заполнено из Shikimori',
+    );
+  }
   return true;
 }
 
@@ -235,6 +288,21 @@ class _CharOptionsDialogState extends State<_CharOptionsDialog> {
     seyu: widget.node.profileValue(seyuKey).isEmpty,
   );
 
+  late final Map<int, Node> _known = shikiCharNotes(context.vault);
+
+  List<String> get _rels => [
+    for (final m in widget.details.mentions)
+      if (m.type.isNotEmpty &&
+          _known[m.id] != null &&
+          _known[m.id]!.id != widget.node.id)
+        '${_known[m.id]!.displayTitle} — ${m.note.isEmpty ? relType(m.type).single : m.note}',
+  ];
+
+  List<String> get _missing => [
+    for (final m in widget.details.mentions)
+      if (_known[m.id] == null && m.name.isNotEmpty) m.name,
+  ];
+
   List<String> get _others => [
     for (final n in widget.details.names)
       if (n.toLowerCase() != widget.node.title.trim().toLowerCase()) n,
@@ -314,6 +382,26 @@ class _CharOptionsDialogState extends State<_CharOptionsDialog> {
                 d.seyu.join(', '),
                 _o.seyu,
                 (x) => _o.seyu = x,
+              ),
+            if (_rels.isNotEmpty)
+              opt(
+                'shikiCharRels',
+                'Связи',
+                _rels.join(', '),
+                _o.relations,
+                (x) => _o.relations = x,
+              ),
+            if (_missing.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Упомянуты, но их нет в заметках: '
+                  '${_missing.take(4).join(', ')}'
+                  '${_missing.length > 4 ? '…' : ''}. Добавьте их '
+                  '(например, загрузив персонажей тайтла) — и связи '
+                  'подтянутся при следующем заполнении.',
+                  style: dim,
+                ),
               ),
           ],
         ),

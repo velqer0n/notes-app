@@ -10,7 +10,8 @@ import '../data/title_parts.dart';
 import '../data/vault.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
-import 'shikimori_character.dart' show ShikiCharOptions, putShikiCharInfo;
+import 'shikimori_character.dart'
+    show ShikiCharOptions, linkShikiMentions, putShikiCharInfo, shikiCharNotes;
 import 'dialogs/dialogs.dart' show showSnack;
 import 'theme.dart';
 
@@ -439,6 +440,7 @@ class ShikiOptions {
   bool charText = true;
   bool charNames = true;
   bool charSeyu = true;
+  bool charRels = true;
 
   /// Franchise entries to make parts of (ids); empty = no parts.
   Set<int> parts = {};
@@ -923,6 +925,12 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                   _o.charSeyu,
                   (v) => _o.charSeyu = v,
                 ),
+                _check(
+                  'shikiOptCharRels',
+                  'Связи между ними (семья, друзья, учителя…) — из описаний',
+                  _o.charRels,
+                  (v) => _o.charRels = v,
+                ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
@@ -960,6 +968,7 @@ const _maxSupporting = 40;
 class ShikiReport {
   bool stopped = false;
   int detailed = 0;
+  int relations = 0;
   int parts = 0;
   int created = 0;
   int linked = 0;
@@ -974,6 +983,7 @@ class ShikiReport {
       if (created > 0) 'новых персонажей: $created',
       if (linked > 0) 'привязано существующих: $linked',
       if (detailed > 0) 'с подробностями: $detailed',
+      if (relations > 0) 'связей: $relations',
       if (elsewhere.isNotEmpty)
         'уже у другого тайтла: ${elsewhere.take(3).join(', ')}'
             '${elsewhere.length > 3 ? '…' : ''}',
@@ -1171,12 +1181,13 @@ Future<ShikiReport> applyShiki(
     seyu: o.charSeyu,
     photo: false,
   );
+  final mentions = <(Node, List<ShikiMention>)>[];
   Future<void> details(Node ch, ShikiCharacter c) async {
     if (shikiStopped) return;
     if (o.charDetails == 'none' || (o.charDetails == 'main' && !c.main)) {
       return;
     }
-    if (!o.charText && !o.charNames && !o.charSeyu) return;
+    if (!o.charText && !o.charNames && !o.charSeyu && !o.charRels) return;
     try {
       await Future.delayed(shikiPause);
       final d = ShikiCharDetails.fromJson(
@@ -1184,6 +1195,7 @@ Future<ShikiReport> applyShiki(
       );
       if (d != null) {
         putShikiCharInfo(ch, d, info);
+        if (o.charRels) mentions.add((ch, d.mentions));
         r.detailed++;
       }
     } catch (_) {}
@@ -1250,6 +1262,13 @@ Future<ShikiReport> applyShiki(
     await details(n, c);
     await vault.save(n);
     r.created++;
+  }
+  // Relations once everyone is in: a link may point to one added later.
+  if (mentions.isNotEmpty) {
+    final known = shikiCharNotes(vault);
+    for (final (ch, ms) in mentions) {
+      r.relations += await linkShikiMentions(vault, ch, ms, known: known);
+    }
   }
   r.stopped = shikiStopped;
   return r;
