@@ -187,26 +187,39 @@ class _EncryptedImageState extends State<EncryptedImage> {
   }
 }
 
+/// Pictures that belong to a part of the note (a section, the map, an
+/// episode), not to the note's own photos.
+Set<String> picturesInParts(Node node) => {
+  for (final s in node.sections) ...s.images,
+  ?node.data['mapImage'] as String?,
+  ...episodePhotoIds(node),
+};
+
 class AttachmentsView extends StatelessWidget {
   final Node node;
   final bool readOnly;
+
+  /// Pictures are shown elsewhere (the «Фото» tab): only other files here.
+  final bool noImages;
   const AttachmentsView({
     super.key,
     required this.node,
     required this.readOnly,
+    this.noImages = false,
   });
 
   @override
   Widget build(BuildContext context) {
     // Gallery photos are shown at the top of the note already.
     final inGallery = hasGallery(node) ? node.gallery.toSet() : <String>{};
-    final inSections = {
-      for (final s in node.sections) ...s.images,
-      ?node.data['mapImage'] as String?,
-      ...episodePhotoIds(node),
-    };
+    final inSections = picturesInParts(node);
     final all = node.attachments
-        .where((a) => !inGallery.contains(a.id) && !inSections.contains(a.id))
+        .where(
+          (a) =>
+              !inGallery.contains(a.id) &&
+              !inSections.contains(a.id) &&
+              !(noImages && a.kind == AttachmentKind.image),
+        )
         .toList();
     if (all.isEmpty) return const SizedBox.shrink();
     final images = all.where((a) => a.kind == AttachmentKind.image).toList();
