@@ -45,6 +45,21 @@ void main() {
     expect(old.episodes, 4);
   });
 
+  test('rough dates: a month counts in the month, a year only in the year', () {
+    final a = _title('a', 'Атака титанов', ['Экшен']);
+    applyParts(a, [TitlePart(count: 25)]);
+    markWatched(a, 1, 2, day: '2025-01');
+    markWatched(a, 3, 20, day: '2025-02');
+    markWatched(a, 21, 25, day: '2025');
+    final s = yearSummary([a], 2025);
+    expect(s.episodes, 25);
+    expect(s.byMonth, {1: 2, 2: 18});
+    expect(s.days, isEmpty);
+    expect(s.busiestDay, '');
+    expect(s.finished, [a]);
+    expect(summaryYears([a]), [2025]);
+  });
+
   testWidgets('year screen from statistics', (tester) async {
     final (app, _) = await startApp(tester);
     await setupVault(tester);

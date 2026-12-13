@@ -11,6 +11,7 @@ import '../screens/bodies/template_body.dart' show pickTags;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 import 'star_rating.dart';
+import 'mark_watched.dart';
 import 'watch_day.dart';
 
 const titleStatuses = [
@@ -703,6 +704,24 @@ class ContinueCard extends StatelessWidget {
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(3),
                 backgroundColor: NColors.background,
+              ),
+            ),
+          if (!viewMode)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('markSpans'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.playlist_add_check, size: 18),
+                label: Text(
+                  read ? 'Отметить прочитанное' : 'Отметить просмотренное',
+                ),
+                onPressed: () async {
+                  if (await markWatchedSpans(context, node)) onChanged();
+                },
               ),
             ),
           history,

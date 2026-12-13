@@ -2,6 +2,7 @@ import 'criteria.dart';
 import 'episodes.dart';
 import 'models.dart';
 import 'profile.dart';
+import 'templates.dart';
 import 'title_parts.dart';
 
 /// A line a character said, and where.
@@ -80,12 +81,37 @@ List<Node> favouritesLike(Iterable<Node> all, Node n) {
   return out;
 }
 
-/// Place among favourites: (1-based place, how many), or null.
+/// Place among favourites: (1-based place, how many), or null. With a
+/// tier list for the mark («Мои вайфу») its rows decide first; then the
+/// score. Equal ones share a place (two 10s are both #1), never
+/// alphabetical order.
 (int, int)? favouriteRank(Iterable<Node> all, Node n) {
   if (!n.isFavourite) return null;
   final list = favouritesLike(all, n);
-  final i = list.indexWhere((x) => x.id == n.id);
-  return i < 0 ? null : (i + 1, list.length);
+  if (!list.any((x) => x.id == n.id)) return null;
+  final mark = favMarkFor(n).toLowerCase();
+  final tier = all
+      .where(
+        (t) =>
+            !t.isTrashed &&
+            t.data['template'] == 'tier' &&
+            t.str('tierTag').toLowerCase() == mark,
+      )
+      .firstOrNull;
+  final row = <String, int>{};
+  if (tier != null) {
+    for (final (i, r) in tierRows(tier).indexed) {
+      for (final e in r.items) {
+        if (e.targetId != null) row.putIfAbsent(e.targetId!, () => i);
+      }
+    }
+  }
+  (int, int) key(Node x) => (row[x.id] ?? 1 << 20, -x.rating);
+  int cmp((int, int) a, (int, int) b) =>
+      a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2);
+  final mine = key(n);
+  final better = list.where((x) => cmp(key(x), mine) < 0).length;
+  return (better + 1, list.length);
 }
 
 const _zodiac = [

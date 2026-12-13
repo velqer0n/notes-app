@@ -7,6 +7,7 @@ import 'package:notty/data/episodes.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/profile.dart';
 import 'package:notty/data/shikimori.dart';
+import 'package:notty/data/templates.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/ui/navigation.dart';
 
@@ -18,6 +19,32 @@ Node _char(String title, Map<String, dynamic> data) =>
       ..data.addAll({'template': 'character', ...data});
 
 void main() {
+  test('favourites: equal scores share a place, a tier list decides', () {
+    final a = _char('Кагуя', {'rating': 10});
+    final b = _char('Ай', {'rating': 10});
+    final c = _char('Ито', {'rating': 10});
+    final d = _char('Чика', {'rating': 8});
+    for (final n in [a, b, c, d]) {
+      setFavourite(n, true);
+    }
+    final all = <Node>[a, b, c, d];
+    expect(favouriteRank(all, a), (1, 4));
+    expect(favouriteRank(all, b), (1, 4));
+    expect(favouriteRank(all, d), (4, 4));
+
+    final tier = Node(id: newId(), type: NodeType.note, title: 'Мои вайфу')
+      ..data.addAll({'template': 'tier', 'tierTag': 'Вайфу'});
+    final rows = defaultTiers();
+    rows[0].items = [RankEntry(targetId: a.id)];
+    rows[1].items = [RankEntry(targetId: b.id), RankEntry(targetId: d.id)];
+    setTiers(tier, rows, [RankEntry(targetId: c.id)]);
+    all.add(tier);
+    expect(favouriteRank(all, a), (1, 4));
+    expect(favouriteRank(all, b), (2, 4));
+    expect(favouriteRank(all, d), (3, 4));
+    expect(favouriteRank(all, c), (4, 4));
+  });
+
   test('favourites: mark by gender, place by score', () {
     final a = _char('Кагуя', {'rating': 9});
     final b = _char('Ай', {'rating': 10});
