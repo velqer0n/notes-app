@@ -34,6 +34,9 @@ class _FolderScreenState extends State<FolderScreen> {
 
   /// Filter inside subfolders too; null = default (yes on the home screen).
   bool? _deep;
+
+  /// Only this kind of note shown ('Персонажи', 'Тайтлы'…); null = all.
+  String? _kind;
   bool get _selecting => _selected.isNotEmpty;
 
   Future<void> _drop(List<String> ids, String? folderId) async {
@@ -69,9 +72,20 @@ class _FolderScreenState extends State<FolderScreen> {
             (e) => e.key.key == f.key && e.value.containsKey(f.value),
           ),
         );
-        final items = _filters.isEmpty
+        final unfiltered = _filters.isEmpty
             ? all
             : scope.where((n) => matchesAll(n, _filters)).toList();
+        // Kinds chips when a folder mixes several (a universe: titles,
+        // characters, organisations, events…).
+        final kinds = <String, int>{};
+        for (final n in unfiltered) {
+          kinds[kindGroupOf(n)] = (kinds[kindGroupOf(n)] ?? 0) + 1;
+        }
+        final showKinds = kinds.length > 1 && unfiltered.length >= 8;
+        if (!showKinds || !kinds.containsKey(_kind)) _kind = null;
+        final items = _kind == null
+            ? unfiltered
+            : unfiltered.where((n) => kindGroupOf(n) == _kind).toList();
         _selected.removeWhere((id) => !items.any((n) => n.id == id));
         final isRoot = widget.folderId == null;
         final asList = vault.listViewFor(widget.folderId);
@@ -110,6 +124,32 @@ class _FolderScreenState extends State<FolderScreen> {
                       !_selecting &&
                       _filters.isEmpty)
                     UniverseHub(folder: folder),
+                  if (showKinds && !_selecting)
+                    SizedBox(
+                      height: 44,
+                      child: ListView(
+                        key: const Key('kindChips'),
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                        children: [
+                          for (final (k, label) in [
+                            (null, 'Все ${unfiltered.length}'),
+                            for (final g in kindGroups)
+                              if (kinds.containsKey(g)) (g, '$g ${kinds[g]}'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                key: Key('kind_${k ?? 'all'}'),
+                                label: Text(label),
+                                selected: _kind == k,
+                                visualDensity: VisualDensity.compact,
+                                onSelected: (_) => setState(() => _kind = k),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   if (_filters.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -686,4 +726,29 @@ class _BirthdayBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Groups of notes for the kind chips of a folder, in this order.
+const kindGroups = [
+  'Папки',
+  'Тайтлы',
+  'Персонажи',
+  'Организации',
+  'События',
+  'Техники',
+  'Места',
+  'Другое',
+];
+
+String kindGroupOf(Node n) {
+  if (n.isFolder) return 'Папки';
+  return switch (n.template?.id) {
+    'title' => 'Тайтлы',
+    'character' => 'Персонажи',
+    'group' => 'Организации',
+    'event' => 'События',
+    'technique' => 'Техники',
+    'location' || 'place' => 'Места',
+    _ => 'Другое',
+  };
 }
