@@ -100,6 +100,9 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    // Clear of the bottom bar.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -250));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('hubAddCharacter')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('hubExistingCharacters')));
