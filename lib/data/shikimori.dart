@@ -153,6 +153,56 @@ String shikiEpisodesLabel(ShikiItem f) {
   return '';
 }
 
+/// TV entries that are one season split in cours (Bleach: «Тысячелетняя
+/// кровавая война», «… — Разлад», «… — Конфликт»): id → (season name,
+/// the part's own name, '' for the first one).
+Map<int, ({String season, String name})> shikiSeasonGroups(
+  List<ShikiItem> franchise,
+) {
+  final tv = [
+    for (final f in franchise)
+      if (f.kind == 'tv') f,
+  ];
+  if (tv.length < 2) return const {};
+  String trim(String s) =>
+      s.replaceAll(RegExp(r'^[\s:—–\-.,]+|[\s:—–\-.,]+$'), '');
+  bool continues(String head, String t) =>
+      t.length > head.length &&
+      t.startsWith(head) &&
+      RegExp(r'^[\s:—–\-.,]').hasMatch(t.substring(head.length));
+  // The franchise's own name is a prefix of everything: no season there.
+  var root = tv.first.title;
+  for (final f in tv) {
+    var i = 0;
+    while (i < root.length && i < f.title.length && root[i] == f.title[i]) {
+      i++;
+    }
+    root = root.substring(0, i);
+  }
+  final out = <int, ({String season, String name})>{};
+  for (var i = 0; i < tv.length; i++) {
+    final head = tv[i].title;
+    if (trim(head) == trim(root)) continue;
+    var j = i;
+    while (j + 1 < tv.length && continues(head, tv[j + 1].title)) {
+      j++;
+    }
+    if (j == i) continue;
+    final season = trim(head.substring(root.length)).isEmpty
+        ? head
+        : trim(head.substring(root.length));
+    out[tv[i].ref.id] = (season: season, name: '');
+    for (var k = i + 1; k <= j; k++) {
+      out[tv[k].ref.id] = (
+        season: season,
+        name: trim(tv[k].title.substring(head.length)),
+      );
+    }
+    i = j;
+  }
+  return out;
+}
+
 /// A part's kind for a franchise entry.
 String shikiPartKind(String kind) => switch (kind) {
   'tv' => 'Сезон',

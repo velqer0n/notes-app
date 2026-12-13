@@ -234,7 +234,14 @@ const templates = <NoteTemplate>[
         'status',
         'Статус',
         FieldKind.choice,
-        options: ['Хочу', 'В процессе', 'Завершено', 'Отложено', 'Брошено'],
+        options: [
+          'Может быть',
+          'Хочу',
+          'В процессе',
+          'Завершено',
+          'Отложено',
+          'Брошено',
+        ],
       ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
       TemplateField(
@@ -1227,7 +1234,10 @@ void setProgress(Node n, int value) {
   if (total > 0 && v >= total) {
     n.data['status'] = 'Завершено';
   } else if (v > 0 &&
-      (status == null || status == 'Хочу' || status == 'Завершено')) {
+      (status == null ||
+          status == 'Хочу' ||
+          status == 'Может быть' ||
+          status == 'Завершено')) {
     n.data['status'] = 'В процессе';
   }
 }

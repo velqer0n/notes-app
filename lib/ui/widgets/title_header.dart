@@ -10,8 +10,10 @@ import '../screens/bodies/template_body.dart' show pickTags;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 import 'star_rating.dart';
+import 'watch_day.dart';
 
 const titleStatuses = [
+  'Может быть',
   'Хочу',
   'В процессе',
   'Завершено',
@@ -24,6 +26,12 @@ String statusLabel(String status, String kind) {
   final read = const {'Манга', 'Манхва', 'Ранобэ', 'Книга'}.contains(kind);
   final game = kind == 'Игра';
   return switch (status) {
+    'Может быть' =>
+      game
+          ? 'Может пройду'
+          : read
+          ? 'Может прочитаю'
+          : 'Может посмотрю',
     'Хочу' =>
       game
           ? 'Хочу пройти'
@@ -49,6 +57,7 @@ String statusLabel(String status, String kind) {
 }
 
 IconData statusIcon(String s) => switch (s) {
+  'Может быть' => Icons.lightbulb_outline,
   'Хочу' => Icons.bookmark_border,
   'В процессе' => Icons.play_arrow_rounded,
   'Завершено' => Icons.check_rounded,
@@ -239,14 +248,26 @@ class TitleHeader extends StatelessWidget {
         ),
       ),
     );
-    if (r == null) return;
+    if (r == null || !context.mounted) return;
     if (r.isEmpty) {
       node.data.remove('status');
     } else {
-      node.data['status'] = r;
       final total = progressOf(node).total;
-      if (r == 'Завершено' && total > 0 && progressOf(node).done < total) {
-        advanceProgress(node, total);
+      final left = total - watchedTotal(node);
+      if (r == 'Завершено' && total > 0 && left > 0) {
+        String? day;
+        if (left >= 3) {
+          day = await askWatchDay(
+            context,
+            subtitle: 'Осталось $left — отмечу всё просмотренным',
+          );
+          if (day == null) return;
+        }
+        markWatched(node, 1, total, day: day);
+      }
+      node.data['status'] = r;
+      if (r == 'Брошено') {
+        node.data['dropAt'] = watchedTotal(node);
       }
     }
     onChanged();
@@ -368,7 +389,12 @@ class TitleHeader extends StatelessWidget {
                         color: status.isEmpty ? null : Colors.black87,
                       ),
                       label: Text(
-                        status.isEmpty ? 'Статус' : statusLabel(status, kind),
+                        status.isEmpty
+                            ? 'Статус'
+                            : statusLabel(status, kind) +
+                                  (node.timesWatched > 1
+                                      ? ' ×${node.timesWatched}'
+                                      : ''),
                         style: TextStyle(
                           color: status.isEmpty ? null : Colors.black87,
                           fontWeight: FontWeight.w600,
@@ -473,25 +499,44 @@ class ContinueCard extends StatelessWidget {
     final next = nextEpisode(node);
     final kind = node.str('kind');
     final read = const {'Манга', 'Манхва', 'Ранобэ', 'Книга'}.contains(kind);
+    final history = ViewingsView(
+      node: node,
+      viewMode: viewMode,
+      onChanged: onChanged,
+    );
     if (total > 0 && seen >= total) {
       return Container(
         key: const Key('continueCard'),
         margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
         decoration: BoxDecoration(
           color: NColors.ok.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.check_circle, color: NColors.ok),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '${read ? 'Прочитано' : 'Просмотрено'} всё · $total',
-                style: const TextStyle(fontSize: 15),
-              ),
+            Row(
+              children: [
+                const Icon(Icons.check_circle, color: NColors.ok),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${read ? 'Прочитано' : 'Просмотрено'} всё · $total'
+                    '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
+                    style: const TextStyle(fontSize: 15),
+                  ),
+                ),
+                if (!viewMode)
+                  TextButton.icon(
+                    key: const Key('rewatch'),
+                    icon: const Icon(Icons.replay, size: 18),
+                    label: Text(read ? 'Перечитать' : 'Пересмотреть'),
+                    onPressed: () => _rewatch(context, read),
+                  ),
+              ],
             ),
+            history,
           ],
         ),
       );
@@ -513,7 +558,10 @@ class ContinueCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            seen == 0
+            node.viewNo > 1
+                ? '${read ? 'ПЕРЕЧИТЫВАЮ' : 'ПЕРЕСМАТРИВАЮ'} · '
+                      '${timesLabel(node.viewNo).toUpperCase()}'
+                : seen == 0
                 ? (read ? 'НАЧАТЬ ЧИТАТЬ' : 'НАЧАТЬ СМОТРЕТЬ')
                 : (read ? 'ЧИТАЮ ДАЛЬШЕ' : 'СМОТРЮ ДАЛЬШЕ'),
             style: TextStyle(
@@ -574,9 +622,192 @@ class ContinueCard extends StatelessWidget {
                 backgroundColor: NColors.background,
               ),
             ),
+          history,
         ],
       ),
     );
+  }
+
+  Future<void> _rewatch(BuildContext context, bool read) async {
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('rewatchNow'),
+              leading: const Icon(Icons.replay),
+              title: Text(read ? 'Начать перечитывать' : 'Начать пересмотр'),
+              subtitle: const Text(
+                'отметки начнутся заново, этот раз сохранится в истории '
+                '(даты и оценка); оценки серий останутся',
+              ),
+              onTap: () => Navigator.pop(c, 'now'),
+            ),
+            ListTile(
+              key: const Key('rewatchPast'),
+              leading: const Icon(Icons.history),
+              title: Text(
+                read ? 'Уже перечитывал раньше' : 'Уже пересматривал раньше',
+              ),
+              subtitle: const Text('просто добавлю в историю'),
+              onTap: () => Navigator.pop(c, 'past'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    if (r == 'now') {
+      startRewatch(node);
+      onChanged();
+      return;
+    }
+    final day = await askWatchDay(
+      context,
+      title: read ? 'Когда перечитывал?' : 'Когда пересматривал?',
+    );
+    if (day == null || !context.mounted) return;
+    final rating = await pickRating(
+      context,
+      title: 'Оценка в тот раз',
+      subtitle: 'можно пропустить',
+      value: 0,
+    );
+    addPastViewing(
+      node,
+      Viewing(
+        from: day,
+        to: day,
+        rating: rating ?? 0,
+        count: progressOf(node).total,
+      ),
+    );
+    onChanged();
+  }
+}
+
+/// "1-й раз · янв – мар 2020 · ★ 9" for every earlier time through.
+class ViewingsView extends StatelessWidget {
+  final Node node;
+  final bool viewMode;
+  final VoidCallback onChanged;
+  const ViewingsView({
+    super.key,
+    required this.node,
+    required this.viewMode,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final views = node.pastViews;
+    if (views.isEmpty) return const SizedBox.shrink();
+    final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
+    final cur = currentSpan(node);
+    return Padding(
+      key: const Key('viewsBlock'),
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, v) in views.indexed)
+            InkWell(
+              key: Key('view_$i'),
+              onTap: viewMode ? null : () => _edit(context, i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      child: Text(timesLabel(i + 1), style: dim),
+                    ),
+                    Expanded(child: Text(spanLabel(v.from, v.to))),
+                    if (v.rating > 0) ...[
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 16,
+                        color: NColors.yellow,
+                      ),
+                      Text(' ${v.rating}'),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          Row(
+            children: [
+              SizedBox(
+                width: 64,
+                child: Text(timesLabel(views.length + 1), style: dim),
+              ),
+              Expanded(
+                child: Text(cur == null ? 'сейчас' : spanLabel(cur.$1, cur.$2)),
+              ),
+              if (node.rating > 0) ...[
+                const Icon(Icons.star_rounded, size: 16, color: NColors.yellow),
+                Text(' ${node.rating}'),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _edit(BuildContext context, int i) async {
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('viewDate'),
+              leading: const Icon(Icons.edit_calendar),
+              title: const Text('Когда это было'),
+              onTap: () => Navigator.pop(c, 'date'),
+            ),
+            ListTile(
+              key: const Key('viewRate'),
+              leading: const Icon(Icons.star_border_rounded),
+              title: const Text('Оценка в тот раз'),
+              onTap: () => Navigator.pop(c, 'rate'),
+            ),
+            ListTile(
+              key: const Key('viewDelete'),
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Убрать из истории'),
+              onTap: () => Navigator.pop(c, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    final views = node.pastViews;
+    switch (r) {
+      case 'delete':
+        views.removeAt(i);
+      case 'date':
+        final d = await askWatchDay(context, title: 'Когда это было?');
+        if (d == null) return;
+        views[i]
+          ..from = d
+          ..to = d;
+      case 'rate':
+        final v = await pickRating(
+          context,
+          title: timesLabel(i + 1),
+          value: views[i].rating,
+        );
+        if (v == null) return;
+        views[i].rating = v;
+    }
+    node.pastViews = views;
+    onChanged();
   }
 }
 

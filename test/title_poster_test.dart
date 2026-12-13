@@ -8,7 +8,6 @@ import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/widgets/attachments_view.dart' show ImageViewer;
 
 import 'fakes.dart';
-import 'helpers.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {

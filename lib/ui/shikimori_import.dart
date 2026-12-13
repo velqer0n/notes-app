@@ -568,13 +568,26 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final vault = context.vault;
     final knownMain = _known(main);
     final knownRest = _known(rest);
-    final tv = [
-      for (final f in b.franchise)
-        if (f.kind == 'tv') f.ref.id,
-    ];
-    String label(ShikiItem f) => f.kind == 'tv'
-        ? '${tv.indexOf(f.ref.id) + 1} сезон'
-        : shortPartName(f.title, [d.item.title, d.item.russian]);
+    final groups = shikiSeasonGroups(b.franchise);
+    // Season numbers: a season in cours counts once.
+    final seasonNo = <int, int>{};
+    var no = 0;
+    for (final f in b.franchise) {
+      if (f.kind != 'tv') continue;
+      final g = groups[f.ref.id];
+      if (g == null || g.name.isEmpty) no++;
+      seasonNo[f.ref.id] = no;
+    }
+    String label(ShikiItem f) {
+      if (f.kind != 'tv') {
+        return shortPartName(f.title, [d.item.title, d.item.russian]);
+      }
+      final g = groups[f.ref.id];
+      if (g == null) return '${seasonNo[f.ref.id]} сезон';
+      return '${seasonNo[f.ref.id]} сезон · '
+          '${g.name.isEmpty ? g.season : g.name}';
+    }
+
     String names(List<ShikiItem> l) => l.map(label).join(' · ');
     Widget partRow(ShikiItem f) => _check(
       'shikiPart_${f.ref.id}',
@@ -927,6 +940,7 @@ Future<ShikiReport> applyShiki(
       if (o.parts.contains(f.ref.id)) f,
   ];
   if (chosen.isNotEmpty) {
+    final groups = shikiSeasonGroups(b.franchise);
     final parts = <TitlePart>[];
     final old = t.titleParts;
     final used = <String>{};
@@ -955,6 +969,10 @@ Future<ShikiReport> applyShiki(
       part
         ..src = key
         ..kind = mine?.kind ?? kind;
+      if (groups[f.ref.id] case final g? when part.season.isEmpty) {
+        part.season = g.season;
+        if (part.name.isEmpty) part.name = g.name;
+      }
       final count = info?.count ?? 0;
       if (count > 0) part.count = count;
       final year = (info?.year ?? 0) > 0 ? info!.year : f.year;

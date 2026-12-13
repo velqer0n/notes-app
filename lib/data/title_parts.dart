@@ -21,6 +21,13 @@ class TitlePart {
 
   /// Its own poster: an image attachment of the title.
   String poster;
+
+  /// Days it was watched again on its own (yyyy-MM-dd, '' = don't remember).
+  List<String> rewatches;
+
+  /// The season this part belongs to ("Тысячелетняя кровавая война"):
+  /// parts in a row with the same name are one season split in cours.
+  String season;
   TitlePart({
     String? id,
     this.name = '',
@@ -31,7 +38,10 @@ class TitlePart {
     this.note = '',
     this.src = '',
     this.poster = '',
-  }) : id = id ?? newId();
+    List<String>? rewatches,
+    this.season = '',
+  }) : id = id ?? newId(),
+       rewatches = rewatches ?? [];
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -43,6 +53,8 @@ class TitlePart {
     if (note.isNotEmpty) 't': note,
     if (src.isNotEmpty) 's': src,
     if (poster.isNotEmpty) 'p': poster,
+    if (rewatches.isNotEmpty) 'v': rewatches,
+    if (season.isNotEmpty) 'g': season,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -55,6 +67,8 @@ class TitlePart {
     note: '${j['t'] ?? ''}',
     src: '${j['s'] ?? ''}',
     poster: '${j['p'] ?? ''}',
+    rewatches: [for (final d in (j['v'] as List?) ?? const []) '$d'],
+    season: '${j['g'] ?? ''}',
   );
 }
 
@@ -144,13 +158,57 @@ double partsAverage(Node t) {
   );
 }
 
-/// Name shown for a part: own, else "2 сезон" / "Фильм".
+/// Parts in a row with the same [TitlePart.season]: one season in cours.
+/// Each run is (first index, last index); single parts are runs of one.
+List<(int, int)> seasonRuns(List<TitlePart> parts) {
+  final out = <(int, int)>[];
+  for (var i = 0; i < parts.length; i++) {
+    final g = parts[i].season;
+    var j = i;
+    while (g.isNotEmpty && j + 1 < parts.length && parts[j + 1].season == g) {
+      j++;
+    }
+    out.add((i, j));
+    i = j;
+  }
+  return out;
+}
+
+/// The season number of [p] ("2" in "2 сезон"): a season split in parts
+/// counts once.
+int seasonNumber(List<TitlePart> parts, TitlePart p) {
+  var n = 0;
+  for (final (a, b) in seasonRuns(parts)) {
+    final first = parts[a];
+    if (first.kind == 'Сезон' || first.season.isNotEmpty) n++;
+    for (var i = a; i <= b; i++) {
+      if (parts[i].id == p.id) return n;
+    }
+  }
+  return n;
+}
+
+/// "2 сезон · Тысячелетняя кровавая война" for a season in parts.
+String seasonTitle(List<TitlePart> parts, TitlePart p) =>
+    '${seasonNumber(parts, p)} сезон · ${p.season}';
+
+/// Name shown for a part: own, else "2 сезон" / "Фильм"; inside a season
+/// in parts — "Часть 2".
 String partLabel(Node t, TitlePart p) {
   if (p.name.trim().isNotEmpty) return p.name.trim();
-  final same = t.titleParts.where((x) => x.kind == p.kind).toList();
+  final parts = t.titleParts;
+  if (p.season.isNotEmpty) {
+    final run = seasonRuns(parts).firstWhere(
+      (r) => [for (var i = r.$1; i <= r.$2; i++) parts[i].id].contains(p.id),
+    );
+    if (run.$2 > run.$1) {
+      return 'Часть ${parts.indexWhere((x) => x.id == p.id) - run.$1 + 1}';
+    }
+  }
+  final same = parts.where((x) => x.kind == p.kind).toList();
   final n = same.indexWhere((x) => x.id == p.id) + 1;
   return switch (p.kind) {
-    'Сезон' => '$n сезон',
+    'Сезон' => '${seasonNumber(parts, p)} сезон',
     'Том' => '$n том',
     _ => same.length > 1 ? '${p.kind} $n' : p.kind,
   };

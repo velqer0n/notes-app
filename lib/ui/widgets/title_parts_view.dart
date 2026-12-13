@@ -5,7 +5,10 @@ import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../app_scope.dart';
 import '../theme.dart';
+import '../../data/episodes.dart';
+import 'attachments_view.dart' show EncryptedImage;
 import 'episode_grid.dart' show episodeColor;
+import 'watch_day.dart';
 import 'star_rating.dart';
 
 IconData partIcon(String kind) => switch (kind) {
@@ -190,19 +193,22 @@ class TitlePartsView extends StatelessWidget {
 Future<void> editTitlePart(BuildContext context, Node title, int index) async {
   final vault = context.vault;
   final list = title.titleParts;
-  final r = await showDialog<TitlePart>(
-    context: context,
-    builder: (_) => PartDialog(
-      initial: index >= 0
-          ? list[index]
-          : TitlePart(
-              kind: list.isEmpty ? 'Сезон' : list.last.kind,
-              count: list.isEmpty ? progressOf(title).total : 0,
-              year: list.isEmpty ? title.str('year') : '',
-            ),
-      canDelete: index >= 0,
-      canMoveUp: index > 0,
-      unit: progressUnits(title.str('kind')).items,
+  final r = await Navigator.push<TitlePart>(
+    context,
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => PartScreen(
+        title: title,
+        index: index,
+        initial: index >= 0
+            ? list[index]
+            : TitlePart(
+                kind: list.isEmpty ? 'Сезон' : list.last.kind,
+                count: list.isEmpty ? progressOf(title).total : 0,
+                year: list.isEmpty ? title.str('year') : '',
+              ),
+        canMoveUp: index > 0,
+      ),
     ),
   );
   if (r == null) return;
@@ -215,36 +221,53 @@ Future<void> editTitlePart(BuildContext context, Node title, int index) async {
   } else {
     list.add(r);
   }
+  // "Together with the part before": that one joins the season too.
+  final at = index >= 0 ? index : list.length - 1;
+  if (r.kind.isNotEmpty && r.season.isNotEmpty && at > 0) {
+    final prev = list[at - 1];
+    if (prev.season.isEmpty &&
+        (prev.name == r.season || partLabel(title, prev) == r.season)) {
+      prev.season = r.season;
+      if (prev.name == r.season) prev.name = '';
+    }
+  }
   applyParts(title, list);
   await vault.save(title);
 }
 
-class PartDialog extends StatefulWidget {
+/// One season / film: poster, what it is, its score, when it was watched
+/// and rewatched, a note. Pops the changed part; kind '' = delete.
+class PartScreen extends StatefulWidget {
+  final Node title;
+  final int index;
   final TitlePart initial;
-  final bool canDelete;
   final bool canMoveUp;
-  final String unit;
-  const PartDialog({
+  const PartScreen({
     super.key,
+    required this.title,
+    required this.index,
     required this.initial,
-    required this.canDelete,
     required this.canMoveUp,
-    required this.unit,
   });
 
   @override
-  State<PartDialog> createState() => _PartDialogState();
+  State<PartScreen> createState() => _PartScreenState();
 }
 
-class _PartDialogState extends State<PartDialog> {
+class _PartScreenState extends State<PartScreen> {
   late final _name = TextEditingController(text: widget.initial.name);
   late final _count = TextEditingController(
     text: widget.initial.count > 0 ? '${widget.initial.count}' : '',
   );
   late final _year = TextEditingController(text: widget.initial.year);
   late final _note = TextEditingController(text: widget.initial.note);
+  late final _season = TextEditingController(text: widget.initial.season);
   late String _kind = widget.initial.kind;
   late int _rating = widget.initial.rating;
+  late String _poster = widget.initial.poster;
+  late final List<String> _rewatches = [...widget.initial.rewatches];
+
+  bool get _isNew => widget.index < 0;
 
   @override
   void dispose() {
@@ -252,109 +275,299 @@ class _PartDialogState extends State<PartDialog> {
     _count.dispose();
     _year.dispose();
     _note.dispose();
+    _season.dispose();
     super.dispose();
   }
 
+  /// The part right before this one (to join its season).
+  TitlePart? get _before {
+    final list = widget.title.titleParts;
+    final i = widget.index < 0 ? list.length : widget.index;
+    return i > 0 ? list[i - 1] : null;
+  }
+
+  TitlePart _result() => TitlePart(
+    id: widget.initial.id,
+    name: _name.text.trim(),
+    kind: _kind,
+    count: int.tryParse(_count.text.trim()) ?? 0,
+    year: _year.text.trim(),
+    rating: _rating,
+    note: _note.text.trim(),
+    src: widget.initial.src,
+    poster: _poster,
+    rewatches: _rewatches,
+    season: _season.text.trim(),
+  );
+
+  Future<void> _pickPoster() async {
+    final files = await context.services.pickImages();
+    if (files.isEmpty || !mounted) return;
+    final a = await context.vault.addFileAttachment(
+      widget.title,
+      files.first,
+      kind: AttachmentKind.image,
+    );
+    setState(() => _poster = a.id);
+  }
+
+  /// When this part was watched this time through, from the diary.
+  String? _watched() {
+    if (_isNew) return null;
+    final r = widget.title.partRanges
+        .where((x) => x.part.id == widget.initial.id)
+        .firstOrNull;
+    if (r == null) return null;
+    final view = widget.title.viewNo;
+    final days = [
+      for (final e in widget.title.diary)
+        if (e.view == view && e.to >= r.from && e.from <= r.to) e.day,
+    ]..sort();
+    if (days.isEmpty) return null;
+    return spanLabel(days.first, days.last);
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.canDelete ? 'Часть' : 'Новая часть'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final k in partKinds)
-                ChoiceChip(
-                  key: Key('partKind_$k'),
-                  avatar: Icon(partIcon(k), size: 16),
-                  label: Text(k),
-                  selected: _kind == k,
-                  onSelected: (_) => setState(() {
-                    _kind = k;
-                    if (k == 'Фильм' && _count.text.isEmpty) _count.text = '1';
-                  }),
-                ),
-            ],
-          ),
-          TextField(
-            key: const Key('partName'),
-            controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Название (можно пусто)',
-              hintText: 'Ultra Romantic, «Первый поцелуй…»',
+  Widget build(BuildContext context) {
+    final unit = progressUnits(widget.title.str('kind')).items;
+    final hasPoster =
+        _poster.isNotEmpty &&
+        widget.title.attachments.any((a) => a.id == _poster);
+    final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
+    final watched = _watched();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isNew ? 'Новая часть' : 'Часть'),
+        actions: [
+          if (widget.canMoveUp)
+            IconButton(
+              key: const Key('partUp'),
+              tooltip: 'Выше',
+              icon: const Icon(Icons.arrow_upward),
+              onPressed: () =>
+                  Navigator.pop(context, TitlePart(kind: '\u0000up')),
             ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('partCount'),
-                  controller: _count,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: widget.unit),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  key: const Key('partYear'),
-                  controller: _year,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Год'),
-                ),
-              ),
-            ],
-          ),
-          TextField(
-            key: const Key('partNote'),
-            controller: _note,
-            decoration: const InputDecoration(labelText: 'Заметка'),
-          ),
-          const SizedBox(height: 12),
-          RatingLabel(value: _rating, size: 24, empty: 'Оценка части'),
-          StarBar(
-            value: _rating,
-            keyPrefix: 'partRate_',
-            onChanged: (v) => setState(() => _rating = v),
+          TextButton(
+            key: const Key('partSave'),
+            onPressed: () => Navigator.pop(context, _result()),
+            child: const Text('ГОТОВО'),
           ),
         ],
       ),
-    ),
-    actions: [
-      if (widget.canMoveUp)
-        IconButton(
-          key: const Key('partUp'),
-          tooltip: 'Выше',
-          icon: const Icon(Icons.arrow_upward),
-          onPressed: () => Navigator.pop(context, TitlePart(kind: '\u0000up')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  key: const Key('partPosterPick'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _pickPoster,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      width: 96,
+                      height: 136,
+                      color: NColors.panel,
+                      child: hasPoster
+                          ? EncryptedImage(
+                              attachmentId: _poster,
+                              fit: BoxFit.cover,
+                              cacheWidth: 300,
+                            )
+                          : Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.add_photo_alternate_outlined,
+                                  color: NColors.textDim,
+                                ),
+                                Text('Постер', style: dim),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final k in partKinds)
+                        ChoiceChip(
+                          key: Key('partKind_$k'),
+                          avatar: Icon(partIcon(k), size: 16),
+                          label: Text(k),
+                          visualDensity: VisualDensity.compact,
+                          selected: _kind == k,
+                          onSelected: (_) => setState(() {
+                            _kind = k;
+                            if (k == 'Фильм' && _count.text.isEmpty) {
+                              _count.text = '1';
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('partName'),
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: 'Название (можно пусто)',
+                hintText: 'Ultra Romantic, «Первый поцелуй…»',
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('partCount'),
+                    controller: _count,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(labelText: unit),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    key: const Key('partYear'),
+                    controller: _year,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Год'),
+                  ),
+                ),
+              ],
+            ),
+            TextField(
+              key: const Key('partSeason'),
+              controller: _season,
+              decoration: const InputDecoration(
+                labelText: 'Часть сезона (можно пусто)',
+                hintText: 'Тысячелетняя кровавая война',
+                helperText:
+                    'Части подряд с одним названием — один сезон из частей',
+              ),
+            ),
+            if (_before case final prev?)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('partJoinPrev'),
+                  icon: const Icon(Icons.layers, size: 18),
+                  label: Text(
+                    prev.season.isNotEmpty
+                        ? 'В сезон «${prev.season}»'
+                        : 'Вместе с «${partLabel(widget.title, prev)}» — один сезон',
+                  ),
+                  onPressed: () => setState(() {
+                    _season.text = prev.season.isNotEmpty
+                        ? prev.season
+                        : (prev.name.isNotEmpty
+                              ? prev.name
+                              : partLabel(widget.title, prev));
+                  }),
+                ),
+              ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Text('Оценка', style: dim),
+                const Spacer(),
+                RatingLabel(value: _rating, size: 22, empty: 'нет'),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var i = 1; i <= 10; i++)
+                  ChoiceChip(
+                    key: Key('partRate_$i'),
+                    label: Text('$i'),
+                    showCheckmark: false,
+                    selected: _rating == i,
+                    selectedColor: episodeColor(i).withValues(alpha: 0.35),
+                    onSelected: (_) =>
+                        setState(() => _rating = _rating == i ? 0 : i),
+                  ),
+              ],
+            ),
+            if (!_isNew) ...[
+              const SizedBox(height: 18),
+              Text('Просмотр', style: dim),
+              const SizedBox(height: 4),
+              Text(
+                watched == null ? 'Дат в дневнике нет' : 'Смотрел: $watched',
+                key: const Key('partWatched'),
+              ),
+              for (final (i, d) in _rewatches.indexed)
+                Row(
+                  key: Key('partRewatch_$i'),
+                  children: [
+                    const Icon(Icons.replay, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${timesLabel(i + 2)} · '
+                        '${d.isEmpty ? 'когда-то' : dayLabel(d)}',
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() => _rewatches.removeAt(i)),
+                    ),
+                  ],
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('partRewatch'),
+                  icon: const Icon(Icons.replay),
+                  label: const Text('Пересмотрел ещё раз'),
+                  onPressed: () async {
+                    final d = await askWatchDay(
+                      context,
+                      title: 'Когда пересматривал?',
+                    );
+                    if (d == null) return;
+                    setState(() => _rewatches.add(d));
+                  },
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('partNote'),
+              controller: _note,
+              minLines: 2,
+              maxLines: 6,
+              decoration: const InputDecoration(labelText: 'Заметка'),
+            ),
+            if (!_isNew) ...[
+              const SizedBox(height: 24),
+              OutlinedButton.icon(
+                key: const Key('partDelete'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: NColors.danger,
+                ),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Удалить часть'),
+                onPressed: () => Navigator.pop(context, TitlePart(kind: '')),
+              ),
+            ],
+          ],
         ),
-      if (widget.canDelete)
-        TextButton(
-          key: const Key('partDelete'),
-          onPressed: () => Navigator.pop(context, TitlePart(kind: '')),
-          child: const Text('УДАЛИТЬ', style: TextStyle(color: NColors.danger)),
-        ),
-      TextButton(
-        key: const Key('partSave'),
-        onPressed: () => Navigator.pop(
-          context,
-          TitlePart(
-            id: widget.initial.id,
-            name: _name.text.trim(),
-            kind: _kind,
-            count: int.tryParse(_count.text.trim()) ?? 0,
-            year: _year.text.trim(),
-            rating: _rating,
-            note: _note.text.trim(),
-            src: widget.initial.src,
-          ),
-        ),
-        child: const Text('СОХРАНИТЬ'),
       ),
-    ],
-  );
+    );
+  }
 }
