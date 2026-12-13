@@ -356,7 +356,7 @@ void main() {
       await v.save(t);
     });
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Наруто'));
+    await tester.tap(find.text('Наруто').last);
     await settle(tester);
     // "Начать смотреть: Серия 1" with +1 right at the top.
     expect(find.text('Серия 1'), findsOneWidget);
@@ -393,7 +393,7 @@ void main() {
     t.data['kind'] = 'Ранобэ';
     await io(tester, () => v.save(t));
     await goBack(tester);
-    await tester.tap(find.text('Наруто'));
+    await tester.tap(find.text('Наруто').last);
     await settle(tester);
     await tester.tap(find.byKey(const Key('titleDetails')));
     await settle(tester);
@@ -479,7 +479,7 @@ void main() {
     await goBack(tester);
 
     // Organisation page lists its members.
-    await tester.tap(find.text('Наруто'));
+    await tester.tap(find.text('Наруто').last);
     await settle(tester);
     await tester.tap(find.text('Акацуки'));
     await settle(tester);
@@ -1003,7 +1003,7 @@ void main() {
     await tester.tap(find.text('Аниме'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Наруто'));
+    await tester.tap(find.text('Наруто').last);
     await pumpIo(tester);
     await tester.pumpAndSettle();
     await tester.longPress(find.text('Сильфия'));

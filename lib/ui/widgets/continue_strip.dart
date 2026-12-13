@@ -1,0 +1,159 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/episodes.dart';
+import '../../data/models.dart';
+import '../../data/templates.dart';
+import '../app_scope.dart';
+import '../navigation.dart';
+import '../theme.dart';
+import 'attachments_view.dart' show EncryptedImage;
+import 'episode_grid.dart' show episodeLabel, episodeWord;
+
+/// Titles in progress, most recently touched first.
+List<Node> watchingNow(Iterable<Node> all) {
+  final list = [
+    for (final n in all)
+      if (n.type == NodeType.note &&
+          n.data['template'] == 'title' &&
+          n.str('status') == 'В процессе')
+        n,
+  ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  return list;
+}
+
+/// «Продолжить смотреть» on the home screen: posters of what is being
+/// watched now, with the next episode and a +1 button.
+class ContinueStrip extends StatefulWidget {
+  const ContinueStrip({super.key});
+
+  @override
+  State<ContinueStrip> createState() => _ContinueStripState();
+}
+
+class _ContinueStripState extends State<ContinueStrip> {
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    return ListenableBuilder(
+      listenable: vault,
+      builder: (context, _) => _strip(context),
+    );
+  }
+
+  Widget _strip(BuildContext context) {
+    final vault = context.vault;
+    final list = watchingNow(vault.all.where((n) => !vault.isBehindLock(n)));
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Container(
+      key: const Key('continueStrip'),
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 12, bottom: 6),
+            child: Text(
+              'ПРОДОЛЖИТЬ СМОТРЕТЬ',
+              style: TextStyle(
+                color: NColors.textDim,
+                fontSize: 11.5,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 92,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              itemCount: list.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (c, i) => _card(c, list[i]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, Node n) {
+    final total = progressOf(n).total;
+    final seen = watchedTotal(n);
+    final next = nextEpisode(n);
+    final done = total > 0 && seen >= total;
+    final poster = n.gallery.firstOrNull;
+    return Material(
+      color: NColors.panel,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: Key('continue_${n.id}'),
+        onTap: () async {
+          await openNode(context, n);
+          if (mounted) setState(() {});
+        },
+        child: SizedBox(
+          width: 250,
+          child: Row(
+            children: [
+              Container(
+                width: 62,
+                color: NColors.background,
+                child: poster == null
+                    ? Icon(Icons.movie_outlined, color: NColors.textDim)
+                    : EncryptedImage(
+                        attachmentId: poster,
+                        fit: BoxFit.cover,
+                        cacheWidth: 200,
+                      ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        n.displayTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        done ? 'всё просмотрено' : episodeLabel(n, next),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: NColors.textDim, fontSize: 12),
+                      ),
+                      const SizedBox(height: 6),
+                      if (total > 0)
+                        LinearProgressIndicator(
+                          value: seen / total,
+                          minHeight: 4,
+                          borderRadius: BorderRadius.circular(2),
+                          backgroundColor: NColors.background,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!done)
+                IconButton(
+                  key: Key('continuePlus_${n.id}'),
+                  tooltip: '+1 ${episodeWord(n).toLowerCase()}',
+                  icon: const Icon(Icons.add_circle),
+                  color: context.accent,
+                  onPressed: () async {
+                    toggleWatched(n, next);
+                    await context.vault.save(n);
+                    if (mounted) setState(() {});
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
