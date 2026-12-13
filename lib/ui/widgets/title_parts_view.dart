@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
@@ -268,6 +269,9 @@ class _PartScreenState extends State<PartScreen> {
   late String _poster = widget.initial.poster;
   late final List<String> _rewatches = [...widget.initial.rewatches];
   late bool _soon = widget.initial.soon;
+  late final _seasonNo = TextEditingController(
+    text: widget.initial.seasonNo > 0 ? '${widget.initial.seasonNo}' : '',
+  );
 
   bool get _isNew => widget.index < 0;
 
@@ -278,6 +282,7 @@ class _PartScreenState extends State<PartScreen> {
     _year.dispose();
     _note.dispose();
     _season.dispose();
+    _seasonNo.dispose();
     super.dispose();
   }
 
@@ -301,6 +306,7 @@ class _PartScreenState extends State<PartScreen> {
     rewatches: _rewatches,
     season: _season.text.trim(),
     soon: _soon,
+    seasonNo: _kind == 'Сезон' ? int.tryParse(_seasonNo.text.trim()) ?? 0 : 0,
     // A number changed here is the user's: Shikimori leaves it.
     ownCount:
         widget.initial.ownCount ||
@@ -609,6 +615,23 @@ class _PartScreenState extends State<PartScreen> {
                   ),
               ],
             ),
+            if (_kind == 'Сезон') ...[
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('partSeasonNo'),
+                controller: _seasonNo,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'Номер сезона',
+                  hintText: 'по порядку',
+                  helperText:
+                      'Например 2, если 1-й сезон смотрел давно и в заметку '
+                      'не добавлял. Следующие сезоны пойдут дальше.',
+                  helperMaxLines: 3,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             SwitchListTile(
               key: const Key('partSoonSwitch'),

@@ -700,7 +700,8 @@ class _ImageViewerState extends State<ImageViewer> {
         onPageChanged: (i) => setState(() => _index = i),
         itemBuilder: (c, i) => InteractiveViewer(
           maxScale: 6,
-          child: Center(
+          // Fills the screen even when the picture itself is small.
+          child: SizedBox.expand(
             child: EncryptedImage(
               attachmentId: widget.images[i].id,
               fit: BoxFit.contain,

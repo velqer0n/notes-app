@@ -34,6 +34,10 @@ class TitlePart {
 
   /// The number of episodes was set by hand: Shikimori does not change it.
   bool ownCount;
+
+  /// Its season's own number (0 = counted): "2 сезон" when the first one
+  /// is not in the note. Seasons after it go on from there.
+  int seasonNo;
   TitlePart({
     String? id,
     this.name = '',
@@ -48,6 +52,7 @@ class TitlePart {
     this.season = '',
     this.soon = false,
     this.ownCount = false,
+    this.seasonNo = 0,
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
 
@@ -65,6 +70,7 @@ class TitlePart {
     if (season.isNotEmpty) 'g': season,
     if (soon) 'a': true,
     if (ownCount) 'o': true,
+    if (seasonNo > 0) 'sn': seasonNo,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -77,6 +83,7 @@ class TitlePart {
     note: '${j['t'] ?? ''}',
     src: '${j['s'] ?? ''}',
     poster: '${j['p'] ?? ''}',
+    seasonNo: (j['sn'] as num?)?.toInt() ?? 0,
     rewatches: [for (final d in (j['v'] as List?) ?? const []) '$d'],
     season: '${j['g'] ?? ''}',
     soon: j['a'] == true,
@@ -199,7 +206,15 @@ int seasonNumber(List<TitlePart> parts, TitlePart p) {
   var n = 0;
   for (final (a, b) in seasonRuns(parts)) {
     final first = parts[a];
-    if (first.kind == 'Сезон' || first.season.isNotEmpty) n++;
+    if (first.kind == 'Сезон' || first.season.isNotEmpty) {
+      n++;
+      for (var i = a; i <= b; i++) {
+        if (parts[i].seasonNo > 0) {
+          n = parts[i].seasonNo;
+          break;
+        }
+      }
+    }
     for (var i = a; i <= b; i++) {
       if (parts[i].id == p.id) return n;
     }
@@ -324,4 +339,30 @@ void addAiredEpisode(Node t) {
   }
   parts.last.count += 1;
   t.titleParts = parts;
+}
+
+/// A recap or an OVA that came out between two cours of one season does not
+/// split it: such parts move right after the season's last cour.
+List<TitlePart> seasonsTogether(List<TitlePart> parts) {
+  final out = [...parts];
+  for (final name in {for (final p in parts) p.season}) {
+    if (name.isEmpty) continue;
+    final idx = [
+      for (final (i, p) in out.indexed)
+        if (p.season == name) i,
+    ];
+    final first = idx.first, last = idx.last;
+    if (last - first + 1 == idx.length) continue;
+    final inside = out.sublist(first, last + 1);
+    final members = [
+      for (final p in inside)
+        if (p.season == name) p,
+    ];
+    final others = [
+      for (final p in inside)
+        if (p.season != name) p,
+    ];
+    out.replaceRange(first, last + 1, [...members, ...others]);
+  }
+  return out;
 }
