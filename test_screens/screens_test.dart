@@ -23,6 +23,7 @@ import 'package:notty/data/family.dart';
 import 'package:notty/ui/screens/tree_screen.dart';
 import 'package:notty/data/events.dart';
 import 'package:notty/data/episodes.dart';
+import 'package:notty/data/title_parts.dart';
 import 'package:notty/data/smart.dart';
 import 'package:notty/data/world_map.dart';
 import 'package:notty/ui/widgets/world_map.dart';
@@ -1630,6 +1631,81 @@ void main() {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
     await settle();
     await shot(tester, '86_kaguya_more');
+  });
+
+  testWidgets('title parts and episode card', (tester) async {
+    await tester.runAsync(loadFonts);
+    final (app, _) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    final v = app.vault;
+    final t = await io(tester, () async {
+      final t = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Госпожа Кагуя: в любви как на войне',
+        template: 'title',
+      );
+      t.data.addAll({'kind': 'Аниме', 'rating': 9, 'year': '2019'});
+      applyParts(t, [
+        TitlePart(count: 12, year: '2019', rating: 8),
+        TitlePart(count: 12, year: '2020', rating: 9),
+        TitlePart(name: 'Ultra Romantic', count: 13, year: '2022'),
+        TitlePart(
+          name: 'Первый поцелуй, который не кончается',
+          kind: 'Фильм',
+          count: 4,
+          year: '2022',
+          rating: 10,
+        ),
+        TitlePart(kind: 'Эпилог', count: 2),
+      ]);
+      for (final (i, r, e) in [
+        (25, 9, ['😂']),
+        (27, 8, ['🥰']),
+        (30, 10, ['😭', '🔥']),
+        (31, 7, <String>[]),
+        (33, 9, ['😍']),
+        (37, 10, ['😭']),
+      ]) {
+        t.setEpisode(i, EpisodeMark(rating: r, emotions: e));
+      }
+      t.setEpisode(
+        34,
+        EpisodeMark(
+          rating: 10,
+          emotions: ['😭', '😍'],
+          events: 'Кагуя сама целует Миюки на крыше',
+          best: 'Шары-сердечки в небе',
+          quote: '«Сделай так, чтобы я в тебя влюбилась»',
+        ),
+      );
+      advanceProgress(t, 35);
+      await v.save(t);
+      return t;
+    });
+    Future<void> settle() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), t));
+    await settle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('titleParts')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await settle();
+    await shot(tester, '87_title_parts');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    await settle();
+    await shot(tester, '88_title_parts_grid');
+    await tester.tap(find.byKey(const Key('ep_34')));
+    await settle();
+    await shot(tester, '89_episode_card');
   });
 }
 

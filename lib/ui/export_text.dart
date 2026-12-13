@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../core/card_utils.dart';
 import '../data/models.dart';
 import '../data/profile.dart';
+import '../data/title_parts.dart';
 import '../data/relations.dart';
 import '../data/templates.dart';
 import '../data/vault.dart';
@@ -61,7 +62,10 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
               final u = progressUnits(n.str('kind'));
               final parts = partsOf(n);
               if (parts.done > 0 || parts.total > 0) {
-                field(u.parts, '${parts.done} из ${parts.total}');
+                field(
+                  n.hasParts ? 'Части' : u.parts,
+                  '${parts.done} из ${parts.total}',
+                );
               }
               final p = progressOf(n);
               if (p.done > 0) {
@@ -173,6 +177,22 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
         }
         for (final e in n.profile) {
           field(e.key, e.value);
+        }
+        if (n.hasParts) {
+          line('Части:');
+          for (final r in n.partRanges) {
+            final p = partProgress(n, r);
+            final sc = partScore(n, r);
+            line(
+              [
+                '• ${partLabel(n, r.part)}',
+                if (r.part.year.isNotEmpty) r.part.year,
+                if (p.total > 0) '${p.done}/${p.total}',
+                if (sc > 0)
+                  'оценка ${sc.toStringAsFixed(sc == sc.roundToDouble() ? 0 : 1).replaceAll('.', ',')}',
+              ].join(' · '),
+            );
+          }
         }
       } else if (n.rating > 0) {
         field('Оценка', '${n.rating}/10');

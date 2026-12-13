@@ -1,25 +1,82 @@
 import 'models.dart';
 import 'templates.dart';
 
-/// One episode / chapter: own rating, filler, a short note.
+/// Quick feelings for an episode.
+const episodeEmotions = ['😂', '😭', '😍', '🥰', '😱', '😡', '🔥', '🤯', '😴'];
+
+/// One episode / chapter: own rating, filler, a note, and a little diary:
+/// feelings, what happened, the best moment, a quote, photos and who stood
+/// out.
 class EpisodeMark {
   int rating; // 0 = not rated, 1–10
   bool filler;
   String note;
-  EpisodeMark({this.rating = 0, this.filler = false, this.note = ''});
+  List<String> emotions;
+  String events;
+  String best;
+  String quote;
+  List<String> photos; // attachment ids of the title
+  List<String> people; // note ids (characters)
+  EpisodeMark({
+    this.rating = 0,
+    this.filler = false,
+    this.note = '',
+    List<String>? emotions,
+    this.events = '',
+    this.best = '',
+    this.quote = '',
+    List<String>? photos,
+    List<String>? people,
+  }) : emotions = emotions ?? [],
+       photos = photos ?? [],
+       people = people ?? [];
 
-  bool get isEmpty => rating == 0 && !filler && note.isEmpty;
+  bool get isEmpty =>
+      rating == 0 &&
+      !filler &&
+      note.isEmpty &&
+      emotions.isEmpty &&
+      events.isEmpty &&
+      best.isEmpty &&
+      quote.isEmpty &&
+      photos.isEmpty &&
+      people.isEmpty;
+
+  /// Has more than a rating: worth a dot on the grid.
+  bool get hasStory =>
+      note.isNotEmpty ||
+      events.isNotEmpty ||
+      best.isNotEmpty ||
+      quote.isNotEmpty ||
+      photos.isNotEmpty ||
+      people.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     if (rating > 0) 'r': rating,
     if (filler) 'f': true,
     if (note.isNotEmpty) 'n': note,
+    if (emotions.isNotEmpty) 'e': emotions,
+    if (events.isNotEmpty) 'v': events,
+    if (best.isNotEmpty) 'b': best,
+    if (quote.isNotEmpty) 'q': quote,
+    if (photos.isNotEmpty) 'p': photos,
+    if (people.isNotEmpty) 'c': people,
   };
+
+  static List<String> _list(Object? v) => [
+    for (final x in (v as List?) ?? const []) '$x',
+  ];
 
   factory EpisodeMark.fromJson(Map j) => EpisodeMark(
     rating: (j['r'] as num?)?.toInt() ?? 0,
     filler: j['f'] == true,
     note: (j['n'] as String?) ?? '',
+    emotions: _list(j['e']),
+    events: (j['v'] as String?) ?? '',
+    best: (j['b'] as String?) ?? '',
+    quote: (j['q'] as String?) ?? '',
+    photos: _list(j['p']),
+    people: _list(j['c']),
   );
 }
 
@@ -53,7 +110,9 @@ extension Episodes on Node {
   /// Kinds that have episodes / chapters worth a grid.
   bool get hasEpisodes =>
       template?.id == 'title' &&
-      !const ['Игра', 'Фильм', 'Мультфильм'].contains(str('kind'));
+      str('kind') != 'Игра' &&
+      (data['tparts'] is List ||
+          !const ['Фильм', 'Мультфильм'].contains(str('kind')));
 
   Map<int, EpisodeMark> get episodeMarks {
     final raw = data['eps'];
@@ -148,6 +207,38 @@ void advanceProgress(Node n, int value) {
     fillers: fillers,
   );
 }
+
+/// Feelings across a title's episodes, most frequent first.
+List<(String, int)> emotionCounts(Node n) {
+  final c = <String, int>{};
+  for (final m in n.episodeMarks.values) {
+    for (final e in m.emotions) {
+      c[e] = (c[e] ?? 0) + 1;
+    }
+  }
+  final out = [for (final e in c.entries) (e.key, e.value)]
+    ..sort((a, b) => b.$2.compareTo(a.$2));
+  return out;
+}
+
+/// Episodes where [characterId] stood out, by title: "Кагуя: 3, 7, 11".
+List<(Node, List<int>)> episodesWith(Iterable<Node> all, String characterId) {
+  final out = <(Node, List<int>)>[];
+  for (final t in all) {
+    if (t.isTrashed || t.data['eps'] is! Map) continue;
+    final eps = [
+      for (final e in t.episodeMarks.entries)
+        if (e.value.people.contains(characterId)) e.key,
+    ]..sort();
+    if (eps.isNotEmpty) out.add((t, eps));
+  }
+  return out;
+}
+
+/// Photos kept by episodes (not shown among the title's attachments).
+Set<String> episodePhotoIds(Node n) => {
+  for (final m in n.episodeMarks.values) ...m.photos,
+};
 
 /// Marks episodes [from]..[to] as filler (or not).
 void markFillers(Node n, int from, int to, bool filler) {

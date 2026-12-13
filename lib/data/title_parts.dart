@@ -1,0 +1,211 @@
+import 'episodes.dart';
+import 'models.dart';
+import 'templates.dart';
+
+const partKinds = ['Сезон', 'Фильм', 'OVA / спешл', 'Эпилог', 'Том', 'Другое'];
+
+/// One part of a title: a season, a film, an epilogue… with its own
+/// episodes, year and rating. Episodes of all parts are numbered one after
+/// another inside the title (1 сезон 1–12, 2 сезон 13–24…).
+class TitlePart {
+  final String id;
+  String name;
+  String kind;
+  int count;
+  String year;
+  int rating;
+  String note;
+  TitlePart({
+    String? id,
+    this.name = '',
+    this.kind = 'Сезон',
+    this.count = 0,
+    this.year = '',
+    this.rating = 0,
+    this.note = '',
+  }) : id = id ?? newId();
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'n': name,
+    'k': kind,
+    if (count > 0) 'c': count,
+    if (year.isNotEmpty) 'y': year,
+    if (rating > 0) 'r': rating,
+    if (note.isNotEmpty) 't': note,
+  };
+
+  factory TitlePart.fromJson(Map j) => TitlePart(
+    id: j['id'] as String?,
+    name: '${j['n'] ?? ''}',
+    kind: '${j['k'] ?? 'Сезон'}',
+    count: (j['c'] as num?)?.toInt() ?? 0,
+    year: '${j['y'] ?? ''}',
+    rating: (j['r'] as num?)?.toInt() ?? 0,
+    note: '${j['t'] ?? ''}',
+  );
+}
+
+/// A part with where its episodes are in the title: [from]..[to].
+typedef PartRange = ({TitlePart part, int from, int to});
+
+extension TitleParts on Node {
+  List<TitlePart> get titleParts => [
+    for (final e in (data['tparts'] as List?) ?? const [])
+      if (e is Map) TitlePart.fromJson(e),
+  ];
+
+  /// Saves the parts; the title's episode total follows their sum, and
+  /// "Сезоны" become how many parts there are / are watched.
+  set titleParts(List<TitlePart> v) {
+    if (v.isEmpty) {
+      data.remove('tparts');
+      return;
+    }
+    data['tparts'] = [for (final p in v) p.toJson()];
+    final sum = v.fold(0, (a, p) => a + p.count);
+    if (sum > 0) setProgressTotal(this, sum);
+  }
+
+  bool get hasParts =>
+      data['tparts'] is List && (data['tparts'] as List).isNotEmpty;
+
+  List<PartRange> get partRanges {
+    final out = <PartRange>[];
+    var at = 1;
+    for (final p in titleParts) {
+      out.add((part: p, from: at, to: at + p.count - 1));
+      at += p.count;
+    }
+    return out;
+  }
+}
+
+/// The part episode [i] belongs to, and its number inside that part.
+(PartRange, int)? partOf(Node t, int i) {
+  for (final r in t.partRanges) {
+    if (i >= r.from && i <= r.to) return (r, i - r.from + 1);
+  }
+  return null;
+}
+
+/// How far a part is watched.
+({int done, int total}) partProgress(Node t, PartRange r) {
+  final d = progressOf(t).done;
+  final total = r.to - r.from + 1;
+  return (done: (d - r.from + 1).clamp(0, total), total: total);
+}
+
+/// Average of a part's rated episodes (0 = none rated).
+double partEpisodeAvg(Node t, PartRange r) {
+  var sum = 0, n = 0;
+  for (final e in t.episodeMarks.entries) {
+    if (e.key < r.from || e.key > r.to || e.value.rating == 0) continue;
+    sum += e.value.rating;
+    n++;
+  }
+  return n == 0 ? 0 : sum / n;
+}
+
+/// A part's score: own rating, else the average of its episodes.
+double partScore(Node t, PartRange r) =>
+    r.part.rating > 0 ? r.part.rating.toDouble() : partEpisodeAvg(t, r);
+
+/// Average over the parts that have a score.
+double partsAverage(Node t) {
+  final s = [
+    for (final r in t.partRanges)
+      if (partScore(t, r) > 0) partScore(t, r),
+  ];
+  return s.isEmpty ? 0 : s.reduce((a, b) => a + b) / s.length;
+}
+
+/// "Сезоны" of a title with parts: watched in full / all.
+({int done, int total}) partsWatched(Node t) {
+  final rs = t.partRanges;
+  return (
+    done: rs.where((r) {
+      final p = partProgress(t, r);
+      return p.total > 0 && p.done >= p.total;
+    }).length,
+    total: rs.length,
+  );
+}
+
+/// Name shown for a part: own, else "2 сезон" / "Фильм".
+String partLabel(Node t, TitlePart p) {
+  if (p.name.trim().isNotEmpty) return p.name.trim();
+  final same = t.titleParts.where((x) => x.kind == p.kind).toList();
+  final n = same.indexWhere((x) => x.id == p.id) + 1;
+  return switch (p.kind) {
+    'Сезон' => '$n сезон',
+    'Том' => '$n том',
+    _ => same.length > 1 ? '${p.kind} $n' : p.kind,
+  };
+}
+
+/// "1 сезон, серии 3–5" for a diary line, or null across parts.
+String? partSpan(Node t, int from, int to) {
+  final a = partOf(t, from);
+  final b = partOf(t, to);
+  if (a == null || b == null || a.$1.part.id != b.$1.part.id) return null;
+  final name = partLabel(t, a.$1.part);
+  return a.$2 == b.$2 ? '$name, ${a.$2}' : '$name, ${a.$2}–${b.$2}';
+}
+
+/// Changes the parts of [t] keeping every episode's marks and the watched
+/// position with their part: removing "2 сезон" or moving "Фильм" up moves
+/// the marks along instead of leaving them under other episodes.
+void applyParts(Node t, List<TitlePart> next) {
+  final before = {for (final r in t.partRanges) r.part.id: r};
+  final marks = t.episodeMarks;
+  final done = progressOf(t).done;
+  t.titleParts = next;
+  if (before.isEmpty) return;
+  final after = {for (final r in t.partRanges) r.part.id: r};
+  final moved = <int, EpisodeMark>{};
+  for (final e in marks.entries) {
+    final at = _where(before, e.key);
+    if (at == null) {
+      moved[e.key] = e.value; // beyond all parts: stays
+      continue;
+    }
+    final r = after[at.$1];
+    if (r == null || at.$2 > r.to - r.from + 1) continue;
+    moved[r.from + at.$2 - 1] = e.value;
+  }
+  t.data.remove('eps');
+  for (final e in moved.entries) {
+    t.setEpisode(e.key, e.value);
+  }
+  // Watched up to: the same episode of the same part, else the parts
+  // before it are kept as watched.
+  if (done > 0) {
+    final at = _where(before, done);
+    var to = done;
+    if (at != null) {
+      final r = after[at.$1];
+      if (r != null) {
+        to = r.from + at.$2.clamp(1, r.to - r.from + 1) - 1;
+      } else {
+        to = 0;
+        for (final b in before.values) {
+          final a = after[b.part.id];
+          if (b.to < done && a != null && a.to > to) to = a.to;
+        }
+      }
+    }
+    if (to <= 0) {
+      t.data.remove('progress');
+    } else {
+      t.data['progress'] = to;
+    }
+  }
+}
+
+(String, int)? _where(Map<String, PartRange> ranges, int i) {
+  for (final r in ranges.values) {
+    if (i >= r.from && i <= r.to) return (r.part.id, i - r.from + 1);
+  }
+  return null;
+}

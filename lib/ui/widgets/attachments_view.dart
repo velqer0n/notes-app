@@ -6,6 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
@@ -177,6 +178,7 @@ class AttachmentsView extends StatelessWidget {
     final inSections = {
       for (final s in node.sections) ...s.images,
       ?node.data['mapImage'] as String?,
+      ...episodePhotoIds(node),
     };
     final all = node.attachments
         .where((a) => !inGallery.contains(a.id) && !inSections.contains(a.id))
@@ -578,6 +580,28 @@ class _AudioTileState extends State<AudioTile> {
       ),
     );
   }
+}
+
+/// Opens the photos [ids] of [node] full screen, starting at [index].
+void openImageViewer(
+  BuildContext context,
+  Node node,
+  List<String> ids,
+  int index,
+) {
+  final byId = {for (final a in node.attachments) a.id: a};
+  final images = [for (final id in ids) ?byId[id]];
+  if (images.isEmpty) return;
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ImageViewer(
+        node: node,
+        images: images,
+        initial: index.clamp(0, images.length - 1),
+      ),
+    ),
+  );
 }
 
 class ImageViewer extends StatefulWidget {

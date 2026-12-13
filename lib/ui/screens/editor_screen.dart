@@ -18,6 +18,7 @@ import '../pdf_export.dart';
 import '../navigation.dart';
 import '../widgets/note_multi_picker.dart';
 import '../widgets/profile_view.dart';
+import '../widgets/title_parts_view.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import '../widgets/photo_gallery.dart';
@@ -365,6 +366,9 @@ class _EditorScreenState extends State<EditorScreen> {
                           onChanged: changed,
                         ),
                       KeyedSubtree(key: ValueKey(_rev), child: _body()),
+                      if (node.template?.id == 'title' &&
+                          node.str('kind') != 'Игра')
+                        TitlePartsView(title: node, viewMode: _viewMode),
                       if (node.hasEpisodes)
                         EpisodeGrid(title: node, viewMode: _viewMode),
                       if (node.template?.id == 'title') _TitleHub(title: node),
@@ -382,6 +386,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         FormsView(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'character')
                         CharacterEvents(node: node, viewMode: _viewMode),
+                      if (node.template?.id == 'character')
+                        EpisodeMentions(character: node),
                       if (node.type != NodeType.account &&
                           !_noRelations.contains(node.template?.id))
                         RelationsView(
