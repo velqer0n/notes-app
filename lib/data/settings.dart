@@ -22,6 +22,9 @@ class AppSettings {
   /// Show the home screen as a list instead of the grid.
   final bool rootList;
 
+  /// The trash shown as a list instead of the grid.
+  final bool trashList;
+
   /// Accent colour (buttons, highlights).
   final int accent;
 
@@ -84,6 +87,7 @@ class AppSettings {
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = true,
     this.rootList = false,
+    this.trashList = false,
     this.accent = defaultAccent,
     this.autoBackupDays = 7,
     this.autoBackupKeep = 3,
@@ -115,6 +119,7 @@ class AppSettings {
     SortSpec? rootSort,
     bool? compressImages,
     bool? rootList,
+    bool? trashList,
     int? accent,
     int? autoBackupDays,
     int? autoBackupKeep,
@@ -144,6 +149,7 @@ class AppSettings {
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
     rootList: rootList ?? this.rootList,
+    trashList: trashList ?? this.trashList,
     accent: accent ?? this.accent,
     autoBackupDays: autoBackupDays ?? this.autoBackupDays,
     autoBackupKeep: autoBackupKeep ?? this.autoBackupKeep,
@@ -173,6 +179,7 @@ class AppSettings {
     'rootSort': rootSort.toJson(),
     'compressImages': compressImages,
     'rootList': rootList,
+    'trashList': trashList,
     'accent': accent,
     'autoBackupDays': autoBackupDays,
     'autoBackupKeep': autoBackupKeep,
@@ -211,6 +218,7 @@ class AppSettings {
       ),
       compressImages: (j['compressImages'] as bool?) ?? d.compressImages,
       rootList: (j['rootList'] as bool?) ?? d.rootList,
+      trashList: (j['trashList'] as bool?) ?? d.trashList,
       accent: (j['accent'] as int?) ?? d.accent,
       autoBackupDays: (j['autoBackupDays'] as int?) ?? d.autoBackupDays,
       autoBackupKeep: ((j['autoBackupKeep'] as int?) ?? d.autoBackupKeep).clamp(
