@@ -536,6 +536,13 @@ class ContinueCard extends StatelessWidget {
       );
     }
     if (total > 0 && seen >= total) {
+      // Parts announced but not out: the title is not over yet.
+      final ahead = [
+        for (final p in node.titleParts)
+          if (p.ahead(now))
+            '${partLabel(node, p)} — анонс'
+                '${p.year.isNotEmpty ? ', ${p.year}' : ''}',
+      ];
       return Container(
         key: const Key('continueCard'),
         margin: const EdgeInsets.only(top: 8),
@@ -549,13 +556,31 @@ class ContinueCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.check_circle, color: NColors.ok),
+                Icon(
+                  ahead.isEmpty ? Icons.check_circle : Icons.schedule,
+                  color: NColors.ok,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    '${read ? 'Прочитано' : 'Просмотрено'} всё · $total'
-                    '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
-                    style: const TextStyle(fontSize: 15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${read ? 'Прочитано' : 'Просмотрено'} '
+                        '${ahead.isEmpty ? 'всё' : 'вышедшее'} · $total'
+                        '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
+                        style: const TextStyle(fontSize: 15),
+                      ),
+                      if (ahead.isNotEmpty)
+                        Text(
+                          'Дальше: ${ahead.join(', ')}',
+                          key: const Key('aheadLine'),
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 if (!viewMode)

@@ -330,28 +330,40 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final part = g.part;
     final single = n == 1;
     final accent = context.accent;
-    final sub = [
-      if (part != null && part.year.isNotEmpty) part.year,
-      if (part != null && part.kind != 'Сезон') part.kind,
-      if (n > 1) '$n ${progressUnits(t.str('kind')).itemsShort}',
-      if (n <= 0) 'сколько серий — не указано',
-      if (all)
-        single ? 'просмотрено' : 'всё просмотрено'
-      else if (w > 0)
-        'смотрю, $w из $n'
-      else if (n > 0)
-        'не начат',
-      if (part != null && part.rewatches.isNotEmpty)
-        'смотрел ${part.rewatches.length + 1} раза',
-      if (part != null && part.note.isNotEmpty) part.note,
-    ].join(' · ');
+    final soon = part?.ahead(episodeClock()) ?? false;
+    final sub = soon
+        ? [
+            if (part!.year.isNotEmpty) part.year,
+            if (part.kind != 'Сезон') part.kind,
+            'анонс — ещё не вышел',
+          ].join(' · ')
+        : [
+            if (part != null && part.year.isNotEmpty) part.year,
+            if (part != null && part.kind != 'Сезон') part.kind,
+            if (n > 1) '$n ${progressUnits(t.str('kind')).itemsShort}',
+            if (n <= 0) 'сколько серий — не указано',
+            if (all)
+              single ? 'просмотрено' : 'всё просмотрено'
+            else if (w > 0)
+              'смотрю, $w из $n'
+            else if (n > 0)
+              'не начат',
+            if (part != null && part.rewatches.isNotEmpty)
+              'смотрел ${part.rewatches.length + 1} раза',
+            if (part != null && part.note.isNotEmpty) part.note,
+          ].join(' · ');
     final score = part == null
         ? 0.0
         : partScore(t, (part: part, from: g.from, to: g.to));
     Widget ring() => SizedBox(
       width: 42,
       height: 42,
-      child: all
+      child: soon
+          ? CircleAvatar(
+              backgroundColor: NColors.background,
+              child: Icon(Icons.schedule, color: NColors.textDim),
+            )
+          : all
           ? CircleAvatar(
               backgroundColor: NColors.ok,
               child: const Icon(Icons.check, color: Colors.black87),
@@ -439,7 +451,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           InkWell(
             key: Key('season_$b'),
             borderRadius: BorderRadius.circular(10),
-            onTap: single || n <= 0
+            onTap: single || n <= 0 || soon
                 ? (ro || part == null
                       ? null
                       : () => editTitlePart(context, t, g.partIndex))
@@ -479,7 +491,19 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                       ],
                     ),
                   ),
-                  if (part != null)
+                  if (soon)
+                    Padding(
+                      key: Key('partSoon_$b'),
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Text(
+                        'Анонс',
+                        style: TextStyle(
+                          color: context.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  else if (part != null)
                     InkWell(
                       key: Key('seasonRate_$b'),
                       borderRadius: BorderRadius.circular(16),
@@ -516,7 +540,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                         ),
                       ),
                     ),
-                  if (single)
+                  if (single && !soon)
                     IconButton(
                       key: Key('seasonCheck_$b'),
                       tooltip: all ? 'Не смотрел' : 'Посмотрел',
@@ -526,7 +550,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                         color: all ? NColors.ok : null,
                       ),
                     )
-                  else if (n > 0)
+                  else if (n > 0 && !soon)
                     Icon(open ? Icons.expand_less : Icons.expand_more),
                 ],
               ),
@@ -559,6 +583,30 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                       style: TextStyle(color: NColors.textDim, fontSize: 12),
                     ),
                     const SizedBox(height: 6),
+                    if (w > 0)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              switch (watchDayOf(t, g.from, g.to)) {
+                                final d? when d.isNotEmpty =>
+                                  'Смотрел: ${dayLabel(d)}',
+                                _ => 'Когда смотрел — не указано',
+                              },
+                              style: TextStyle(
+                                color: NColors.textDim,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: Key('seasonWhen_$b'),
+                            icon: const Icon(Icons.event, size: 18),
+                            label: const Text('Когда смотрел'),
+                            onPressed: () => _when(g),
+                          ),
+                        ],
+                      ),
                     Row(
                       children: [
                         Expanded(
@@ -617,6 +665,30 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     );
   }
 
+  /// The date of a part (or of its watched episodes), without unmarking:
+  /// the diary lines for it are replaced, not added.
+  Future<void> _when(_Group g) async {
+    var from = g.from, to = g.to;
+    // Only part of it seen: the date is for what was seen.
+    while (from <= to && !isWatched(t, from)) {
+      from++;
+    }
+    while (to >= from && !isWatched(t, to)) {
+      to--;
+    }
+    if (to < from) return;
+    final all = from == g.from && to == g.to;
+    final d = await askWatchDay(
+      context,
+      subtitle: all
+          ? g.label
+          : '${g.label}: ${from - g.from + 1}–${to - g.from + 1}',
+    );
+    if (d == null || !mounted) return;
+    setWatchDay(t, from, to, d);
+    await _save();
+  }
+
   Future<void> _rateSeason(_Group g) async {
     final part = g.part!;
     final eps = partEpisodeAvg(t, (part: part, from: g.from, to: g.to));
@@ -635,14 +707,35 @@ class _EpisodeGridState extends State<EpisodeGrid> {
 
   Future<void> _tap(int i) async {
     final gap = toggleWatched(t, i);
+    // Out of order it has no diary line yet: today, as the toast says.
+    if (isWatched(t, i) && watchDayOf(t, i, i) == null) {
+      setWatchDay(t, i, i, dayKey(episodeClock()));
+    }
     await _save();
-    if (gap == null || !mounted) return;
-    final (a, b) = gap;
-    final what = a == b ? _short(a) : '${_short(a)}–${_short(b)}';
+    if (!mounted || !isWatched(t, i)) return;
+    // Films, OVA, specials stand apart: no "the ones before too?".
+    final kind = partOf(t, i)?.$1.part.kind ?? 'Сезон';
+    if (gap != null && kind == 'Сезон') {
+      final (a, b) = gap;
+      final what = a == b ? _short(a) : '${_short(a)}–${_short(b)}';
+      Toasts.instance.show(
+        '${episodeLabel(t, i)} ✓ — отметить и пропущенные ($what)?',
+        action: ToastAction('ДА', () async {
+          // One diary line for the gap and the episode, on its day.
+          setWatchDay(t, a, i, watchDayOf(t, i, i) ?? dayKey(episodeClock()));
+          await _save();
+        }),
+      );
+      return;
+    }
+    // Marked for today: another day is one tap away.
     Toasts.instance.show(
-      '${episodeLabel(t, i)} ✓ — отметить и пропущенные ($what)?',
-      action: ToastAction('ДА', () async {
-        markWatched(t, a, b);
+      '${episodeLabel(t, i)} ✓ · сегодня',
+      action: ToastAction('ДРУГОЙ ДЕНЬ', () async {
+        if (!mounted) return;
+        final d = await askWatchDay(context, subtitle: episodeLabel(t, i));
+        if (d == null || !mounted) return;
+        setWatchDay(t, i, i, d);
         await _save();
       }),
     );

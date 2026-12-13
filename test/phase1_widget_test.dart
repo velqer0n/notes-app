@@ -203,6 +203,8 @@ void main() {
     // An empty section waits as a chip: open it first.
     final chip = find.byKey(const Key('openSection_История'));
     await _show(tester, chip);
+    unawaited(Scrollable.ensureVisible(tester.element(chip), alignment: 0.4));
+    await tester.pumpAndSettle();
     await tester.tap(chip);
     await tester.pumpAndSettle();
 

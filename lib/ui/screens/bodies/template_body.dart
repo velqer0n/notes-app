@@ -187,6 +187,14 @@ class _TemplateBodyState extends State<TemplateBody> {
           viewMode: widget.viewMode,
           onChanged: changed,
         ),
+        // Scores by criteria in sight on «Обзор», not under «Подробнее».
+        for (final f in rest)
+          if (f.kind == FieldKind.rating)
+            CriteriaRatings(
+              node: node,
+              readOnly: widget.viewMode,
+              onChanged: changed,
+            ),
         const SizedBox(height: 8),
         Material(
           color: NColors.panel,
@@ -201,7 +209,9 @@ class _TemplateBodyState extends State<TemplateBody> {
                 children: [
                   Expanded(
                     child: Text(
-                      open ? 'Подробнее' : 'Подробнее: откуда, пол, метки, возраст, имена, критерии',
+                      open
+                          ? 'Подробнее'
+                          : 'Подробнее: откуда, пол, метки, возраст, имена',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: NColors.textDim),
@@ -215,13 +225,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         ),
         if (open)
           for (final f in rest)
-            f.kind == FieldKind.rating
-                ? CriteriaRatings(
-                    node: node,
-                    readOnly: widget.viewMode,
-                    onChanged: changed,
-                  )
-                : _field(f),
+            if (f.kind != FieldKind.rating) _field(f),
         const SizedBox(height: 4),
       ],
     );
@@ -247,6 +251,13 @@ class _TemplateBodyState extends State<TemplateBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
+        for (final f in rest)
+          if (f.kind == FieldKind.rating)
+            CriteriaRatings(
+              node: node,
+              readOnly: widget.viewMode,
+              onChanged: _changed,
+            ),
         const SizedBox(height: 8),
         Material(
           color: NColors.panel,
@@ -275,13 +286,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         ),
         if (open)
           for (final f in rest)
-            f.kind == FieldKind.rating
-                ? CriteriaRatings(
-                    node: node,
-                    readOnly: widget.viewMode,
-                    onChanged: _changed,
-                  )
-                : _field(f),
+            if (f.kind != FieldKind.rating) _field(f),
         const SizedBox(height: 4),
       ],
     );
@@ -348,7 +353,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         ],
       ),
       const {'kind'},
-      'тайтл, арка, когда, место на хронологии, критерии',
+      'тайтл, арка, когда, место на хронологии',
     );
   }
 
@@ -372,7 +377,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         ],
       ),
       const {'kind'},
-      'тайтл, критерии',
+      'тайтл',
     );
   }
 
@@ -473,7 +478,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         below: bar,
       ),
       const {'kind', 'rank', 'element'},
-      'тайтл, критерии',
+      'тайтл',
     );
   }
 

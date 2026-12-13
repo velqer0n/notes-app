@@ -412,6 +412,64 @@ void markWatched(Node n, int from, int to, {String? day}) {
   _settle(n, day: day);
 }
 
+/// When [from]..[to] were watched (this time through): the diary lines
+/// for them are replaced by one on [day] ('' = don't remember: none).
+/// Marks them watched if they were not.
+void setWatchDay(Node n, int from, int to, String day) {
+  if (to < from) return;
+  if (!List.generate(
+    to - from + 1,
+    (k) => isWatched(n, from + k),
+  ).every((x) => x)) {
+    markWatched(n, from, to, day: '');
+  }
+  final view = n.viewNo;
+  final out = <DiaryEntry>[];
+  for (final e in n.diary) {
+    if (e.view != view || e.to < from || e.from > to) {
+      out.add(e);
+      continue;
+    }
+    // Keep the bits of the line outside [from]..[to].
+    if (e.from < from) out.add(DiaryEntry(e.day, e.from, from - 1, view: view));
+    if (e.to > to) out.add(DiaryEntry(e.day, to + 1, e.to, view: view));
+  }
+  if (day.isNotEmpty) out.add(DiaryEntry(day, from, to, view: view));
+  out.sort((a, b) {
+    final d = a.day.compareTo(b.day);
+    return d != 0 ? d : a.from.compareTo(b.from);
+  });
+  // Lines of one day that touch become one ("1–2", not "1" and "2").
+  final merged = <DiaryEntry>[];
+  for (final e in out) {
+    final last = merged.isEmpty ? null : merged.last;
+    if (last != null &&
+        last.day == e.day &&
+        last.view == e.view &&
+        e.from <= last.to + 1) {
+      merged[merged.length - 1] = DiaryEntry(
+        e.day,
+        last.from,
+        e.to > last.to ? e.to : last.to,
+        view: e.view,
+      );
+    } else {
+      merged.add(e);
+    }
+  }
+  n.diary = merged;
+}
+
+/// The day [from]..[to] were watched, if one line of the diary says so.
+String? watchDayOf(Node n, int from, int to) {
+  final view = n.viewNo;
+  final days = {
+    for (final e in n.diary)
+      if (e.view == view && e.to >= from && e.from <= to) e.day,
+  };
+  return days.length == 1 ? days.first : null;
+}
+
 /// Marks [from]..[to] not watched.
 void unmarkWatched(Node n, int from, int to) {
   final done = progressOf(n).done;

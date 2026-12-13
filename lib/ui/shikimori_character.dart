@@ -11,7 +11,7 @@ import 'shikimori_import.dart'
     show ShikiPoster, runBusy, shikiBigPictures, shikiPhoto, shikiStopped;
 import 'theme.dart';
 
-const seyuKey = 'Озвучка (сэйю)';
+const seyuKey = seyuProfileKey;
 const originalNameKey = 'Имя в оригинале';
 
 bool canUseShikimoriChar(Node n) =>
@@ -285,7 +285,9 @@ class _CharOptionsDialogState extends State<_CharOptionsDialog> {
   late final ShikiCharOptions _o = ShikiCharOptions(
     text: widget.node.text.trim().isEmpty,
     photo: widget.node.gallery.isEmpty,
-    seyu: widget.node.profileValue(seyuKey).isEmpty,
+    seyu:
+        widget.node.profileValue(seyuKey).isEmpty ||
+        widget.node.profileValue(seyuKey).contains(','),
   );
 
   late final Map<int, Node> _known = shikiCharNotes(context.vault);
@@ -446,7 +448,18 @@ void putShikiCharInfo(Node ch, ShikiCharDetails d, ShikiCharOptions o) {
     profile.add(ProfileItem(key, value));
   }
 
-  if (o.seyu) put(seyuKey, d.seyu.join(', '));
+  if (o.seyu) {
+    // An earlier fill listed every dub: the Japanese voices replace it.
+    final i = profile.indexWhere((p) => p.key == seyuKey);
+    final had = i < 0 ? '' : profile[i].value;
+    if (i >= 0 && d.seyu.isNotEmpty && had.contains(',')) {
+      final old = {for (final n in had.split(',')) n.trim().toLowerCase()};
+      if (d.seyu.every((n) => old.contains(n.toLowerCase()))) {
+        profile[i].value = d.seyu.join(', ');
+      }
+    }
+    put(seyuKey, d.seyu.join(', '));
+  }
   if (o.names) put(originalNameKey, d.japanese);
   ch.profile = profile;
 }

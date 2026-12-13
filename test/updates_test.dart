@@ -107,7 +107,35 @@ void main() {
     await tap(tester, 'updateInstall');
     await tester.pump(const Duration(seconds: 3));
     expect(s.downloads.single, endsWith('notty-1.0.15.apk'));
-    expect(s.openedFiles.single, endsWith('notty-update.apk'));
+    expect(s.openedFiles.single, endsWith('notty-1.0.15.apk'));
+  });
+
+  testWidgets('downloaded once: «Установить» opens the same file', (
+    tester,
+  ) async {
+    final s = await pumpSection(tester, 12);
+    s.web[releasesApi] = release(15);
+    await tap(tester, 'updateCheck');
+    await tap(tester, 'updateInstall');
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('1.0.15 скачана — установите'), findsOneWidget);
+    expect(find.byKey(const Key('updateInstall')), findsNothing);
+    await tap(tester, 'updateOpen');
+    await tester.pump(const Duration(seconds: 3));
+    expect(s.downloads, hasLength(1)); // not downloaded again
+    expect(s.openedFiles, hasLength(2));
+    expect(s.openedFiles.toSet(), hasLength(1));
+  });
+
+  testWidgets('a cut download is not given to the installer', (tester) async {
+    final s = await pumpSection(tester, 12);
+    s.web[releasesApi] = release(15);
+    s.downloadBytes = 40; // of 100
+    await tap(tester, 'updateCheck');
+    await tap(tester, 'updateInstall');
+    await tester.pump(const Duration(seconds: 3));
+    expect(s.openedFiles, isEmpty);
+    expect(find.textContaining('не целиком'), findsOneWidget);
   });
 
   testWidgets('no internet: a clear message, can retry', (tester) async {
@@ -140,6 +168,6 @@ void main() {
     expect(find.text('Доступна версия 1.0.15'), findsOneWidget);
     await tap(tester, 'updateInstall');
     await tester.pump(const Duration(seconds: 3));
-    expect(s.openedFiles.single, endsWith('notty-update.apk'));
+    expect(s.openedFiles.single, endsWith('notty-1.0.15.apk'));
   });
 }

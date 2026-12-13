@@ -28,6 +28,12 @@ class TitlePart {
   /// The season this part belongs to ("Тысячелетняя кровавая война"):
   /// parts in a row with the same name are one season split in cours.
   String season;
+
+  /// Announced, not out yet: no episodes counted, nothing to mark.
+  bool soon;
+
+  /// The number of episodes was set by hand: Shikimori does not change it.
+  bool ownCount;
   TitlePart({
     String? id,
     this.name = '',
@@ -40,6 +46,8 @@ class TitlePart {
     this.poster = '',
     List<String>? rewatches,
     this.season = '',
+    this.soon = false,
+    this.ownCount = false,
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
 
@@ -55,6 +63,8 @@ class TitlePart {
     if (poster.isNotEmpty) 'p': poster,
     if (rewatches.isNotEmpty) 'v': rewatches,
     if (season.isNotEmpty) 'g': season,
+    if (soon) 'a': true,
+    if (ownCount) 'o': true,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -69,7 +79,16 @@ class TitlePart {
     poster: '${j['p'] ?? ''}',
     rewatches: [for (final d in (j['v'] as List?) ?? const []) '$d'],
     season: '${j['g'] ?? ''}',
+    soon: j['a'] == true,
+    ownCount: j['o'] == true,
   );
+
+  /// Episodes it adds to the title (an announced part adds none).
+  int get aired => soon ? 0 : count;
+
+  /// Not out yet: announced, or no episodes and a year still ahead.
+  bool ahead(DateTime now) =>
+      soon || (count == 0 && (int.tryParse(year) ?? 0) > now.year);
 }
 
 /// A part with where its episodes are in the title: [from]..[to].
@@ -89,7 +108,7 @@ extension TitleParts on Node {
       return;
     }
     data['tparts'] = [for (final p in v) p.toJson()];
-    final sum = v.fold(0, (a, p) => a + p.count);
+    final sum = v.fold(0, (a, p) => a + p.aired);
     if (sum > 0) setProgressTotal(this, sum);
   }
 
@@ -100,8 +119,8 @@ extension TitleParts on Node {
     final out = <PartRange>[];
     var at = 1;
     for (final p in titleParts) {
-      out.add((part: p, from: at, to: at + p.count - 1));
-      at += p.count;
+      out.add((part: p, from: at, to: at + p.aired - 1));
+      at += p.aired;
     }
     return out;
   }

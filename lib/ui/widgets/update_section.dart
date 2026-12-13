@@ -7,7 +7,16 @@ import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 
-enum UpdateStage { idle, checking, latest, available, downloading, failed }
+enum UpdateStage {
+  idle,
+  checking,
+  latest,
+  available,
+  downloading,
+  verifying,
+  ready,
+  failed,
+}
 
 /// The check and the download live outside the screen: leaving
 /// "Настройки", locking or doing something else does not stop them.
@@ -21,8 +30,13 @@ class UpdateJob extends ChangeNotifier {
   double? progress;
   String error = '';
 
+  /// The checked file of [release], once downloaded whole.
+  File? file;
+
   bool get busy =>
-      stage == UpdateStage.checking || stage == UpdateStage.downloading;
+      stage == UpdateStage.checking ||
+      stage == UpdateStage.downloading ||
+      stage == UpdateStage.verifying;
 
   void _set(VoidCallback f) {
     f();
@@ -56,37 +70,79 @@ class UpdateJob extends ChangeNotifier {
     }
   }
 
+  /// Downloads [release] (unless that version is already here whole),
+  /// checks the file and opens Android's installer. A second tap while
+  /// it runs does nothing; after it, the same file is opened again.
   Future<void> install(PlatformServices services) async {
     final r = release;
     if (r == null || busy) return;
+    final ready = file;
+    if (ready != null && await ready.exists()) {
+      await _open(services, ready);
+      return;
+    }
     _set(() {
       stage = UpdateStage.downloading;
       progress = null;
     });
     try {
       // No auto-lock while downloading, even in background.
-      final err = await services.whileBusy(() async {
+      final apk = await services.whileBusy(() async {
         final dir = await services.tempDir();
-        final apk = File('${dir.path}/notty-update.apk');
-        if (await apk.exists()) await apk.delete();
+        final done = File('${dir.path}/notty-${r.version}.apk');
+        // Already downloaded whole earlier: no second download.
+        if (r.size > 0 &&
+            await done.exists() &&
+            await done.length() == r.size) {
+          return done;
+        }
+        // Into a separate file: the installer never sees a half one.
+        final part = File('${done.path}.part');
+        if (await part.exists()) await part.delete();
+        var total = 0;
         await services.download(
           r.apkUrl,
-          apk,
-          onProgress: (got, total) {
-            if (total <= 0) return;
-            _set(() => progress = got / total);
+          part,
+          onProgress: (got, all) {
+            if (all <= 0) return;
+            total = all;
+            _set(() => progress = got / all);
           },
         );
-        return services.openFile(apk);
+        _set(() => stage = UpdateStage.verifying);
+        final want = total > 0 ? total : r.size;
+        final got = await part.length();
+        if (got == 0 || (want > 0 && got != want)) {
+          await part.delete();
+          return null;
+        }
+        if (await done.exists()) await done.delete();
+        return part.rename(done.path);
       });
-      _set(() {
-        stage = err == null ? UpdateStage.available : UpdateStage.failed;
-        error = err == null ? '' : 'Не удалось открыть установщик: $err';
-      });
+      if (apk == null) {
+        _set(() {
+          stage = UpdateStage.failed;
+          error = 'Файл скачался не целиком. Нажмите «Проверить» и ещё раз';
+        });
+        return;
+      }
+      file = apk;
+      await _open(services, apk);
     } catch (_) {
       _set(() {
         stage = UpdateStage.failed;
         error = 'Загрузка не удалась. Попробуйте ещё раз';
+      });
+    }
+  }
+
+  Future<void> _open(PlatformServices services, File apk) async {
+    _set(() => stage = UpdateStage.ready);
+    final err = await services.openFile(apk);
+    if (err != null) {
+      _set(() {
+        stage = UpdateStage.failed;
+        error = 'Не удалось открыть установщик: $err';
       });
     }
   }
@@ -130,6 +186,8 @@ class UpdateSection extends StatelessWidget {
             : 'Скачиваю ${r!.version}: ${(progress * 100).round()}%',
         NColors.textDim,
       ),
+      UpdateStage.verifying => ('Проверяю файл…', NColors.textDim),
+      UpdateStage.ready => ('${r!.version} скачана — установите', NColors.ok),
       UpdateStage.failed => (job.error, NColors.danger),
     };
     final busy = job.busy;
@@ -159,7 +217,14 @@ class UpdateSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (job.stage == UpdateStage.available)
+              if (job.stage == UpdateStage.ready)
+                FilledButton.icon(
+                  key: const Key('updateOpen'),
+                  icon: const Icon(Icons.install_mobile),
+                  label: const Text('Установить'),
+                  onPressed: () => job.install(services),
+                )
+              else if (job.stage == UpdateStage.available)
                 FilledButton.icon(
                   key: const Key('updateInstall'),
                   icon: const Icon(Icons.download),
@@ -204,7 +269,10 @@ class UpdateSection extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               'Заметки не пропадут: новая версия ставится поверх. '
-              'В первый раз Android попросит разрешить установку из Notty.',
+              'В первый раз Android попросит разрешить установку из Notty. '
+              'Может появиться окно Google Play Защиты: это обычное '
+              'дело для приложений не из магазина — нажмите «Установить» '
+              '(или «Проверить» и потом «Установить»).',
               style: TextStyle(color: NColors.textDim, fontSize: 11),
             ),
           ],
