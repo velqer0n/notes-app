@@ -451,3 +451,51 @@ class ShikiCharDetails {
     );
   }
 }
+
+// ------------------------------------------------------------- user lists
+
+String shikiRatesUrl(String nick, {bool manga = false}) =>
+    '$shikiBase/api/users/${Uri.encodeComponent(nick.trim())}/'
+    '${manga ? 'manga' : 'anime'}_rates?limit=5000';
+
+/// One line of someone's Shikimori list.
+class ShikiRate {
+  final ShikiItem item;
+  final int score; // 0 = none
+  final String
+  status; // planned, watching, rewatching, completed, on_hold, dropped
+  final int progress; // episodes or chapters
+  final int rewatches;
+  const ShikiRate({
+    required this.item,
+    this.score = 0,
+    this.status = '',
+    this.progress = 0,
+    this.rewatches = 0,
+  });
+
+  /// The status in Notty.
+  String get notty => switch (status) {
+    'planned' => 'Хочу',
+    'watching' || 'rewatching' => 'В процессе',
+    'completed' => 'Завершено',
+    'on_hold' => 'Отложено',
+    'dropped' => 'Брошено',
+    _ => 'Хочу',
+  };
+}
+
+List<ShikiRate> parseShikiRates(Object? json, {bool manga = false}) => [
+  if (json is List)
+    for (final j in json)
+      if (j is Map)
+        if (ShikiItem.fromJson(j[manga ? 'manga' : 'anime'], manga: manga)
+            case final item?)
+          ShikiRate(
+            item: item,
+            score: _int(j['score']),
+            status: _str(j['status']),
+            progress: manga ? _int(j['chapters']) : _int(j['episodes']),
+            rewatches: _int(j['rewatches']),
+          ),
+];

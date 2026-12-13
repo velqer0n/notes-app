@@ -6,6 +6,7 @@ import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart' show ensureFolderOpen;
 import '../theme.dart';
+import '../shiki_list_import.dart';
 import '../navigation.dart';
 import '../widgets/node_grid.dart';
 import '../widgets/status_card.dart' show hookLevel;
@@ -74,7 +75,18 @@ class ListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final vault = context.vault;
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (_titles)
+            IconButton(
+              key: const Key('shikiListImport'),
+              tooltip: 'Список с Shikimori',
+              icon: const Icon(Icons.cloud_download_outlined),
+              onPressed: () => importShikiList(context),
+            ),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: vault,
         builder: (context, _) {
