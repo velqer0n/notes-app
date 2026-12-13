@@ -1071,6 +1071,17 @@ bool migrateLegacy(Node n) {
   }
   if (changed) n.sections = sections;
   if (n.data['template'] == 'title' && fixDiaryOverlaps(n)) changed = true;
+  if (n.data['template'] == 'title' && n.hasParts) {
+    final parts = n.titleParts;
+    final together = seasonsTogether(parts);
+    if (!List.generate(
+      parts.length,
+      (i) => parts[i].id == together[i].id,
+    ).every((x) => x)) {
+      applyParts(n, together);
+      changed = true;
+    }
+  }
   // Voices of every dub came in from Shikimori: keep the Japanese ones.
   if (n.data['template'] == 'character') {
     final profile = n.profile;

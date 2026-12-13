@@ -432,6 +432,24 @@ class ShikiOptions {
   final elsewhere = <String>[];
   bool main = true;
   bool supporting = false;
+
+  /// How many supporting characters: the first N (0 = all) as Shikimori
+  /// lists them, unless picked one by one ([pickedSupporting]).
+  int supportingLimit = 40;
+  Set<int>? pickedSupporting;
+
+  /// The supporting characters that will be loaded, from all of them.
+  List<ShikiCharacter> supportingOf(List<ShikiCharacter> rest) {
+    final picked = pickedSupporting;
+    if (picked != null) {
+      return [
+        for (final c in rest)
+          if (picked.contains(c.id)) c,
+      ];
+    }
+    return supportingLimit > 0 ? rest.take(supportingLimit).toList() : rest;
+  }
+
   bool charPhotos = true;
 
   /// Who gets the details (description, names, voice): 'none', 'main' or
@@ -871,13 +889,69 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                 _check(
                   'shikiOptSupporting',
                   'Второстепенные — '
-                      '${rest.length > _maxSupporting ? '$_maxSupporting из ${rest.length}' : rest.length}',
+                      '${_o.supportingOf(rest).length < rest.length ? '${_o.supportingOf(rest).length} из ${rest.length}' : rest.length}',
                   _o.supporting,
                   (v) => _o.supporting = v,
-                  below: _faces(rest),
+                  below: _faces(
+                    _o.supportingOf(rest).isEmpty
+                        ? rest
+                        : _o.supportingOf(rest),
+                  ),
                   sub: knownRest.isEmpty
                       ? null
                       : 'уже есть: ${knownRest.length}',
+                ),
+              if (rest.isNotEmpty && _o.supporting)
+                Padding(
+                  padding: const EdgeInsets.only(left: 36, bottom: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final (n, label) in [
+                        if (rest.length > 40) (40, '40'),
+                        if (rest.length > 100) (100, '100'),
+                        (0, 'Все'),
+                      ])
+                        ChoiceChip(
+                          key: Key('shikiSupLimit_$n'),
+                          label: Text(label),
+                          selected:
+                              _o.pickedSupporting == null &&
+                              (_o.supportingLimit == n ||
+                                  (n == 0 &&
+                                      _o.supportingLimit >= rest.length)),
+                          onSelected: (_) => setState(() {
+                            _o.pickedSupporting = null;
+                            _o.supportingLimit = n;
+                          }),
+                        ),
+                      ActionChip(
+                        key: const Key('shikiSupPick'),
+                        avatar: const Icon(Icons.checklist, size: 18),
+                        label: Text(
+                          _o.pickedSupporting == null
+                              ? 'Выбрать по одному'
+                              : 'Выбрано: ${_o.pickedSupporting!.length}',
+                        ),
+                        onPressed: () async {
+                          final r = await pickShikiCharacters(
+                            context,
+                            rest,
+                            {for (final c in _o.supportingOf(rest)) c.id},
+                            known: {
+                              for (final c in rest)
+                                if (_known([c]).isNotEmpty) c.id,
+                            },
+                          );
+                          if (r != null) {
+                            setState(() => _o.pickedSupporting = r);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               _check(
                 'shikiOptCharPhotos',
@@ -961,7 +1035,130 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
   }
 }
 
-const _maxSupporting = 40;
+/// Supporting characters one by one: a list with checks and a search.
+/// Pops the chosen ids, null when closed.
+Future<Set<int>?> pickShikiCharacters(
+  BuildContext context,
+  List<ShikiCharacter> all,
+  Set<int> chosen, {
+  Set<int> known = const {},
+}) => Navigator.push<Set<int>>(
+  context,
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => _CharPicker(all: all, chosen: chosen, known: known),
+  ),
+);
+
+class _CharPicker extends StatefulWidget {
+  final List<ShikiCharacter> all;
+  final Set<int> chosen;
+  final Set<int> known;
+  const _CharPicker({
+    required this.all,
+    required this.chosen,
+    required this.known,
+  });
+
+  @override
+  State<_CharPicker> createState() => _CharPickerState();
+}
+
+class _CharPickerState extends State<_CharPicker> {
+  late final Set<int> _on = {...widget.chosen};
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final shown = [
+      for (final c in widget.all)
+        if (q.isEmpty ||
+            c.russian.toLowerCase().contains(q) ||
+            c.name.toLowerCase().contains(q))
+          c,
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Выбрано ${_on.length} из ${widget.all.length}'),
+        actions: [
+          TextButton(
+            key: const Key('charPickDone'),
+            onPressed: () => Navigator.pop(context, _on),
+            child: const Text('ГОТОВО'),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: TextField(
+              key: const Key('charPickSearch'),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Имя',
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _q = v),
+            ),
+          ),
+          Row(
+            children: [
+              TextButton(
+                key: const Key('charPickAll'),
+                onPressed: () =>
+                    setState(() => _on.addAll(shown.map((c) => c.id))),
+                child: const Text('Отметить все'),
+              ),
+              TextButton(
+                key: const Key('charPickNone'),
+                onPressed: () =>
+                    setState(() => _on.removeAll(shown.map((c) => c.id))),
+                child: const Text('Снять все'),
+              ),
+            ],
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: shown.length,
+              itemBuilder: (_, i) {
+                final c = shown[i];
+                return CheckboxListTile(
+                  key: Key('charPick_${c.id}'),
+                  value: _on.contains(c.id),
+                  onChanged: (v) => setState(
+                    () => v == true ? _on.add(c.id) : _on.remove(c.id),
+                  ),
+                  secondary: ClipOval(
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: c.image == null
+                          ? const Icon(Icons.person)
+                          : Image.network(
+                              c.image!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const Icon(Icons.person),
+                            ),
+                    ),
+                  ),
+                  title: Text(c.title),
+                  subtitle: widget.known.contains(c.id)
+                      ? const Text('уже есть — без копии')
+                      : (c.russian.isNotEmpty && c.name.isNotEmpty
+                            ? Text(c.name)
+                            : null),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 // ----------------------------------------------------------------- apply
 
@@ -973,6 +1170,9 @@ class ShikiReport {
   int created = 0;
   int linked = 0;
   bool poster = false;
+
+  /// Shikimori gave no full-size poster: the small one (~225 px) was used.
+  bool smallPoster = false;
 
   /// Found, but they belong to another title (shown via its franchise).
   final elsewhere = <String>[];
@@ -988,6 +1188,7 @@ class ShikiReport {
         'уже у другого тайтла: ${elsewhere.take(3).join(', ')}'
             '${elsewhere.length > 3 ? '…' : ''}',
     ];
+    if (smallPoster) bits.add('постер маленький — Shikimori не дал большой');
     return bits.isEmpty
         ? 'Заполнено из Shikimori'
         : 'Заполнено из Shikimori — ${bits.join(', ')}';
@@ -1102,7 +1303,7 @@ Future<ShikiReport> applyShiki(
     for (final p in old) {
       if (!used.contains(p.id)) parts.add(p);
     }
-    applyParts(t, parts);
+    applyParts(t, seasonsTogether(parts));
     r.parts = chosen.length;
   } else if (o.info && !t.hasParts && item.count > 0) {
     setProgressTotal(t, item.count);
@@ -1131,6 +1332,7 @@ Future<ShikiReport> applyShiki(
     if (posterId != null) {
       t.data['photoId'] ??= posterId;
       r.poster = true;
+      r.smallPoster = big[item.ref.id] == null;
     }
   }
   // Every part gets its own poster (the title's own one is reused).
@@ -1164,7 +1366,8 @@ Future<ShikiReport> applyShiki(
 
   final want = [
     ...b.characters.where((c) => c.main && o.main),
-    ...b.characters.where((c) => !c.main && o.supporting).take(_maxSupporting),
+    if (o.supporting)
+      ...o.supportingOf(b.characters.where((c) => !c.main).toList()),
   ];
   final bigChars = o.charPhotos && want.isNotEmpty && !shikiStopped
       ? await shikiBigPictures(s, [
