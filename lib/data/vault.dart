@@ -567,6 +567,65 @@ class Vault extends ChangeNotifier {
     return l;
   }
 
+  /// Characters of a title as a work: its own, those of the same title
+  /// saved twice (same name or Shikimori id) and of titles in the same
+  /// "Группа / франшиза". Main heroes first, then by rating.
+  List<Node> workCharacters(Node title) {
+    final same = {title.id, for (final t in relatedTitles(title)) t.id};
+    final l = _reachable()
+        .where(
+          (n) =>
+              n.data['template'] == 'character' &&
+              same.contains(n.data['sourceId']),
+        )
+        .toList();
+    sortNodes(l, const SortSpec(SortMode.rating), settings);
+    int rank(Node n) => n.str('role') == 'Главный герой' ? 0 : 1;
+    final order = {for (final (i, n) in l.indexed) n.id: i};
+    l.sort(
+      (a, b) =>
+          rank(a) != rank(b) ? rank(a) - rank(b) : order[a.id]! - order[b.id]!,
+    );
+    return l;
+  }
+
+  /// Other titles that are the same work or of the same franchise group
+  /// (also the group of a copy of this title).
+  List<Node> relatedTitles(Node title) {
+    final twins = sameTitles(title);
+    final groups = {
+      for (final t in [title, ...twins])
+        if (t.str('franchise').trim().isNotEmpty)
+          t.str('franchise').trim().toLowerCase(),
+    };
+    final ids = {for (final t in twins) t.id};
+    return [
+      for (final t in _reachable())
+        if (t.id != title.id &&
+            t.data['template'] == 'title' &&
+            (ids.contains(t.id) ||
+                groups.contains(t.str('franchise').trim().toLowerCase())))
+          t,
+    ];
+  }
+
+  /// The same title saved twice: same name or Shikimori id.
+  List<Node> sameTitles(Node title, {List<String> names = const []}) {
+    final want = {
+      for (final x in [title.title, ...names])
+        if (normTitle(x).isNotEmpty) normTitle(x),
+    };
+    final shiki = title.data['shiki'];
+    return [
+      for (final t in _reachable())
+        if (t.id != title.id &&
+            t.data['template'] == 'title' &&
+            (want.contains(normTitle(t.title)) ||
+                (shiki != null && t.data['shiki'] == shiki)))
+          t,
+    ];
+  }
+
   List<Node> trashed() {
     final l = _nodes.values.where((n) => n.isTrashed).toList()
       ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
@@ -1268,3 +1327,9 @@ Map<String, dynamic> jsonClone(Map<String, dynamic> m) =>
 class DateUtils {
   static DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 }
+
+/// A title name for comparing: case, ё, spaces and punctuation ignored.
+String normTitle(String s) => s
+    .toLowerCase()
+    .replaceAll('ё', 'е')
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');

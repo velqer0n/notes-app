@@ -10,6 +10,7 @@ import 'package:notty/data/title_parts.dart';
 import 'package:notty/ui/shikimori_import.dart';
 
 import 'fakes.dart';
+import 'helpers.dart';
 
 const _s1 = ShikiRef(37999);
 const _s2 = ShikiRef(40591);
@@ -160,6 +161,46 @@ void _internet(FakeServices s) {
 
 void main() {
   setUp(() => shikiPause = Duration.zero);
+
+  test('characters of the same work; short part names', () async {
+    final (_, v) = await newVault();
+    Future<Node> make(String title, String tpl, Map<String, Object> d) async {
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: title,
+        template: tpl,
+      );
+      n.data.addAll(d);
+      await v.save(n);
+      return n;
+    }
+
+    final old = await make('Госпожа Кагуя: в любви как на войне', 'title', {});
+    final manga = await make('Кагуя — манга', 'title', {
+      'franchise': 'Госпожа Кагуя',
+    });
+    final fresh = await make('госпожа кагуя  в любви как на войне!', 'title', {
+      'franchise': 'Госпожа Кагуя',
+    });
+    final chika = await make('Тика', 'character', {
+      'sourceId': old.id,
+      'rating': 9,
+    });
+    final kaguya = await make('Кагуя', 'character', {
+      'sourceId': manga.id,
+      'role': 'Главный герой',
+    });
+    await make('Чужой', 'character', {});
+    expect(v.sameTitles(fresh).map((t) => t.id), [old.id]);
+    expect(v.workCharacters(fresh).map((c) => c.id), [kaguya.id, chika.id]);
+    expect(v.workCharacters(old).map((c) => c.id), [kaguya.id, chika.id]);
+
+    const t = 'Госпожа Кагуя: в любви как на войне';
+    expect(shortPartName('$t — Первый поцелуй', [t]), 'Первый поцелуй');
+    expect(shortPartName('$t OVA', [t, 'Кагуя']), 'OVA');
+    expect(shortPartName(t, [t]), t);
+  });
 
   test('parses search, details, roles and franchise', () {
     final s = FakeServices(Directory.systemTemp);

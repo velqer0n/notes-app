@@ -230,12 +230,17 @@ class _EditorScreenState extends State<EditorScreen> {
     _dirty = true;
     await _saveNow();
     if (!mounted) return;
-    final ok = await fillFromShikimori(context, node);
-    if (!ok || !mounted) return;
+    final filled = await fillFromShikimori(context, node);
+    if (filled == null || !mounted) return;
     _handedOver = true;
+    // Another title was filled instead: this one goes if it is still empty.
+    if (filled.id != node.id && widget.isNew && _isEmpty()) {
+      await _vault.purge(node.id);
+    }
+    if (!mounted) return;
     await Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
+      MaterialPageRoute(builder: (_) => EditorScreen(nodeId: filled.id)),
     );
   }
 
@@ -851,7 +856,7 @@ class _TitleHub extends StatelessWidget {
       context,
       vault,
       exclude: title.id,
-      already: {for (final c in vault.charactersOf(title.id)) c.id},
+      already: {for (final c in vault.workCharacters(title)) c.id},
       kind: PickKind.characters,
       near: title,
     );
@@ -964,7 +969,7 @@ class _TitleHub extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    final chars = vault.charactersOf(title.id);
+    final chars = vault.workCharacters(title);
     final groups = vault.groupsOf(title.id);
     return Container(
       margin: const EdgeInsets.only(top: 8),
