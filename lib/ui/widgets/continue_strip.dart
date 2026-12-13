@@ -9,12 +9,16 @@ import '../theme.dart';
 import 'attachments_view.dart' show EncryptedImage;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 
-/// Titles in progress, most recently touched first.
+const _readKinds = {'Манга', 'Манхва', 'Ранобэ', 'Книга'};
+
+/// Titles in progress, most recently touched first. Games have no
+/// episodes to continue: they are not here.
 List<Node> watchingNow(Iterable<Node> all) {
   final list = [
     for (final n in all)
       if (n.type == NodeType.note &&
           n.data['template'] == 'title' &&
+          n.str('kind') != 'Игра' &&
           n.str('status') == 'В процессе')
         n,
   ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -42,13 +46,15 @@ class _ContinueStripState extends State<ContinueStrip> {
 
   Widget _strip(BuildContext context) {
     final vault = context.vault;
-    final open = vault.all.where((n) => !vault.isBehindLock(n)).toList();
+    // Not deleted (nor in a deleted folder), not behind a password.
+    final open = vault.allNotes();
     final now = episodeClock();
     final list = [
       ...watchingNow(open),
       for (final n in open)
         if (n.type == NodeType.note &&
             n.data['template'] == 'title' &&
+            n.str('kind') != 'Игра' &&
             traditionDue(n, now))
           n,
     ];
@@ -62,7 +68,11 @@ class _ContinueStripState extends State<ContinueStrip> {
           Padding(
             padding: const EdgeInsets.only(left: 12, bottom: 6),
             child: Text(
-              'ПРОДОЛЖИТЬ СМОТРЕТЬ',
+              list.every((n) => _readKinds.contains(n.str('kind')))
+                  ? 'ПРОДОЛЖИТЬ ЧИТАТЬ'
+                  : list.any((n) => _readKinds.contains(n.str('kind')))
+                  ? 'ПРОДОЛЖИТЬ'
+                  : 'ПРОДОЛЖИТЬ СМОТРЕТЬ',
               style: TextStyle(
                 color: NColors.textDim,
                 fontSize: 11.5,

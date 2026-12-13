@@ -33,12 +33,32 @@ void main() {
       );
       other.data['status'] = 'Хочу';
       await v.save(other);
+      final game = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Day R',
+        template: 'title',
+      );
+      game.data['kind'] = 'Игра';
+      game.data['status'] = 'В процессе';
+      await v.save(game);
+      final gone = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Удалённый',
+        template: 'title',
+      );
+      gone.data['status'] = 'В процессе';
+      await v.save(gone);
+      await v.trash(gone.id);
       return t;
     });
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('continueStrip')), findsOneWidget);
     expect(find.byKey(Key('continue_${t.id}')), findsOneWidget);
     expect(find.text('ПРОДОЛЖИТЬ СМОТРЕТЬ'), findsOneWidget);
+    expect(find.text('Day R'), findsOneWidget, reason: 'only its tile');
+    expect(find.text('Удалённый'), findsNothing);
 
     await tester.tap(find.byKey(Key('continuePlus_${t.id}')));
     await pumpIo(tester);

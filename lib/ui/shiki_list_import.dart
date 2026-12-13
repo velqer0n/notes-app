@@ -30,6 +30,7 @@ const _statusNames = {
 };
 
 class ShikiListResult {
+  bool stopped = false;
   int created = 0;
   int updated = 0;
 }
@@ -43,6 +44,7 @@ Future<ShikiListResult> applyShikiRates(
   List<ShikiRate> rates, {
   bool posters = false,
   void Function(int done, int total)? onStep,
+  bool Function()? stop,
 }) async {
   final r = ShikiListResult();
   final titles = [
@@ -50,6 +52,10 @@ Future<ShikiListResult> applyShikiRates(
       if (n.data['template'] == 'title') n,
   ];
   for (final (i, rate) in rates.indexed) {
+    if (stop?.call() ?? false) {
+      r.stopped = true;
+      break;
+    }
     onStep?.call(i, rates.length);
     final item = rate.item;
     var n = titles.where((t) => t.str('shiki') == item.ref.key).firstOrNull;
@@ -227,12 +233,23 @@ Future<void> importShikiList(BuildContext context) async {
       if (picked.contains(r.status)) r,
   ];
   final step = ValueNotifier<(int, int)>((0, chosen.length));
+  final stop = ValueNotifier(false);
   showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (c) => PopScope(
       canPop: false,
       child: AlertDialog(
+        actions: [
+          ValueListenableBuilder(
+            valueListenable: stop,
+            builder: (c, stopping, _) => TextButton(
+              key: const Key('shikiListStop'),
+              onPressed: stopping ? null : () => stop.value = true,
+              child: const Text('ОСТАНОВИТЬ'),
+            ),
+          ),
+        ],
         content: ValueListenableBuilder(
           valueListenable: step,
           builder: (c, v, _) => Column(
@@ -247,14 +264,22 @@ Future<void> importShikiList(BuildContext context) async {
       ),
     ),
   );
-  final res = await applyShikiRates(
-    vault,
-    services,
-    chosen,
-    posters: posters,
-    onStep: (a, b) => step.value = (a, b),
+  // No auto-lock while it works: it may take minutes with posters.
+  final res = await services.whileBusy(
+    () => applyShikiRates(
+      vault,
+      services,
+      chosen,
+      posters: posters,
+      onStep: (a, b) => step.value = (a, b),
+      stop: () => stop.value,
+    ),
   );
   if (!context.mounted) return;
   Navigator.of(context, rootNavigator: true).pop();
-  showSnack(context, 'Добавлено ${res.created}, обновлено ${res.updated}');
+  showSnack(
+    context,
+    '${res.stopped ? 'Остановлено. ' : ''}'
+    'Добавлено ${res.created}, обновлено ${res.updated}',
+  );
 }

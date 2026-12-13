@@ -72,7 +72,7 @@ void main() {
     unawaited(
       nav.push(
         MaterialPageRoute<void>(
-          builder: (_) => Scaffold(body: UpdateSection(build: build)),
+          builder: (_) => Scaffold(body: UpdateSection(buildNo: build)),
         ),
       ),
     );
@@ -105,6 +105,7 @@ void main() {
     expect(find.text('Доступна версия 1.0.15'), findsOneWidget);
     expect(find.text('Значки для заметок'), findsOneWidget);
     await tap(tester, 'updateInstall');
+    await tester.pump(const Duration(seconds: 3));
     expect(s.downloads.single, endsWith('notty-1.0.15.apk'));
     expect(s.openedFiles.single, endsWith('notty-update.apk'));
   });
@@ -118,5 +119,27 @@ void main() {
     s.web[releasesApi] = release(12);
     await tap(tester, 'updateCheck');
     expect(find.text('У вас последняя версия'), findsOneWidget);
+  });
+
+  testWidgets('leaving the screen keeps what was found', (tester) async {
+    final s = await pumpSection(tester, 12);
+    s.web[releasesApi] = release(15);
+    await tap(tester, 'updateCheck');
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('updateStatus')), findsNothing);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: UpdateSection(buildNo: 12)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Доступна версия 1.0.15'), findsOneWidget);
+    await tap(tester, 'updateInstall');
+    await tester.pump(const Duration(seconds: 3));
+    expect(s.openedFiles.single, endsWith('notty-update.apk'));
   });
 }
