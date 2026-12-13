@@ -93,7 +93,7 @@ class ShikiItem {
     episodes: i.episodes,
     volumes: i.volumes,
     chapters: i.chapters,
-    image: image ?? i.image,
+    image: i.image ?? image,
     status: i.status,
   );
 

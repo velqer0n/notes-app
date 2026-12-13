@@ -18,6 +18,9 @@ class TitlePart {
 
   /// Where the part came from (Shikimori "a12345"), to update it later.
   String src;
+
+  /// Its own poster: an image attachment of the title.
+  String poster;
   TitlePart({
     String? id,
     this.name = '',
@@ -27,6 +30,7 @@ class TitlePart {
     this.rating = 0,
     this.note = '',
     this.src = '',
+    this.poster = '',
   }) : id = id ?? newId();
 
   Map<String, dynamic> toJson() => {
@@ -38,6 +42,7 @@ class TitlePart {
     if (rating > 0) 'r': rating,
     if (note.isNotEmpty) 't': note,
     if (src.isNotEmpty) 's': src,
+    if (poster.isNotEmpty) 'p': poster,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -49,6 +54,7 @@ class TitlePart {
     rating: (j['r'] as num?)?.toInt() ?? 0,
     note: '${j['t'] ?? ''}',
     src: '${j['s'] ?? ''}',
+    poster: '${j['p'] ?? ''}',
   );
 }
 

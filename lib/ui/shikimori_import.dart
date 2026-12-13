@@ -389,6 +389,9 @@ class ShikiOptions {
   bool text = false;
   bool poster = false;
 
+  /// Each season / film gets its own poster.
+  bool partPosters = true;
+
   /// Found, but they belong to another title (shown via its franchise).
   final elsewhere = <String>[];
   bool main = true;
@@ -974,13 +977,39 @@ Future<ShikiReport> applyShiki(
     setProgressTotal(t, item.count);
   }
 
+  String? posterId;
   if (o.poster && item.image != null) {
     onStep?.call('Постер…');
-    final id = await shikiPhoto(vault, s, t, item.image!, 'Постер');
-    if (id != null) {
-      t.data['photoId'] ??= id;
+    posterId = await shikiPhoto(vault, s, t, item.image!, 'Постер');
+    if (posterId != null) {
+      t.data['photoId'] ??= posterId;
       r.poster = true;
     }
+  }
+  // Every part gets its own poster (the title's own one is reused).
+  if (o.partPosters) {
+    final parts = t.titleParts;
+    var changed = false;
+    final have = {for (final a in t.attachments) a.id};
+    for (final p in parts) {
+      if (p.src.isEmpty || have.contains(p.poster)) continue;
+      final ref = ShikiRef.parse(p.src);
+      if (ref == item.ref && posterId != null) {
+        p.poster = posterId;
+        changed = true;
+        continue;
+      }
+      final f = b.franchise.where((x) => x.ref == ref).firstOrNull;
+      final url = f?.image ?? (ref == item.ref ? item.image : null);
+      if (url == null || url.contains('missing')) continue;
+      onStep?.call('Постеры частей…');
+      final id = await shikiPhoto(vault, s, t, url, partLabel(t, p));
+      if (id != null) {
+        p.poster = id;
+        changed = true;
+      }
+    }
+    if (changed) t.titleParts = parts;
   }
   await vault.save(t);
 
