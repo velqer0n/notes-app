@@ -111,6 +111,10 @@ abstract class PlatformServices {
   Future<Directory> appDir();
   Future<Directory> tempDir();
 
+  /// POST a JSON body, JSON back (Shikimori's GraphQL). Null where the
+  /// platform has no network.
+  Future<Object?> postJson(String url, Object body) async => null;
+
   Future<bool> biometricsAvailable();
   Future<bool> authenticate(String reason);
   Future<void> storeBiometricKey(List<int> key);
@@ -548,6 +552,27 @@ class RealPlatformServices extends PlatformServices {
   }
 
   static const _agent = 'Notty-app';
+
+  @override
+  Future<Object?> postJson(String url, Object body) async {
+    final client = HttpClient()..userAgent = _agent;
+    try {
+      final req = await client
+          .postUrl(Uri.parse(url))
+          .timeout(const Duration(seconds: 15));
+      req.headers.contentType = ContentType.json;
+      req.headers.set('Accept', 'application/json');
+      req.write(jsonEncode(body));
+      final res = await req.close().timeout(const Duration(seconds: 15));
+      final text = await res.transform(utf8.decoder).join();
+      if (res.statusCode != 200) {
+        throw HttpException('HTTP ${res.statusCode}');
+      }
+      return jsonDecode(text);
+    } finally {
+      client.close();
+    }
+  }
 
   @override
   Future<Object?> fetchJson(String url) async {

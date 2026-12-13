@@ -250,6 +250,21 @@ void main() {
     final (app, services) = await startApp(tester);
     await setupVault(tester);
     _internet(services);
+    // Full-size poster for the first season only.
+    services.graphql = (body) {
+      final q = '${(body as Map)['query']}';
+      if (!q.contains('animes(')) return null;
+      return {
+        'data': {
+          'animes': [
+            {
+              'id': '37999',
+              'poster': {'originalUrl': '/uploads/poster/animes/37999/big.jpg'},
+            },
+          ],
+        },
+      };
+    };
     final v = app.vault;
     // Watched part of season 2 by hand already, with a rated episode.
     final t = (await tester.runAsync(
@@ -326,8 +341,13 @@ void main() {
     expect(parts[0].poster, n.data['photoId']);
     expect(
       services.downloads,
-      contains('$shikiBase/system/animes/original/37999.jpg'),
+      contains('$shikiBase/uploads/poster/animes/37999/big.jpg'),
     );
+    expect(
+      services.downloads,
+      isNot(contains('$shikiBase/system/animes/original/37999.jpg')),
+    );
+    expect(services.posted, isNotEmpty);
 
     // Kaguya was found by her alias; the others were made.
     expect(v.get(kaguya.id)!.data['sourceId'], t.id);

@@ -1036,9 +1036,25 @@ Future<ShikiReport> applyShiki(
   }
 
   String? posterId;
+  // Full-size pictures where Shikimori has them (else the small ones).
+  final wantsPictures =
+      (o.poster && item.image != null) || (o.partPosters && t.hasParts);
+  final big = wantsPictures && !shikiStopped
+      ? await shikiBigPictures(s, [
+          item.ref.id,
+          for (final p in t.titleParts)
+            if (ShikiRef.parse(p.src) case final r?) r.id,
+        ], kind: item.ref.manga ? 'mangas' : 'animes')
+      : const <int, String>{};
   if (o.poster && item.image != null && !shikiStopped) {
     onStep?.call('Постер…');
-    posterId = await shikiPhoto(vault, s, t, item.image!, 'Постер');
+    posterId = await shikiPhoto(
+      vault,
+      s,
+      t,
+      big[item.ref.id] ?? item.image!,
+      'Постер',
+    );
     if (posterId != null) {
       t.data['photoId'] ??= posterId;
       r.poster = true;
@@ -1058,7 +1074,8 @@ Future<ShikiReport> applyShiki(
         continue;
       }
       final f = b.franchise.where((x) => x.ref == ref).firstOrNull;
-      final url = f?.image ?? (ref == item.ref ? item.image : null);
+      final url =
+          big[ref?.id] ?? f?.image ?? (ref == item.ref ? item.image : null);
       if (url == null || url.contains('missing')) continue;
       if (shikiStopped) break;
       onStep?.call('Постеры частей…');
@@ -1076,6 +1093,11 @@ Future<ShikiReport> applyShiki(
     ...b.characters.where((c) => c.main && o.main),
     ...b.characters.where((c) => !c.main && o.supporting).take(_maxSupporting),
   ];
+  final bigChars = o.charPhotos && want.isNotEmpty && !shikiStopped
+      ? await shikiBigPictures(s, [
+          for (final c in want) c.id,
+        ], kind: 'characters')
+      : const <int, String>{};
   final everyone = vault.allNotes().where(
     (n) => n.data['template'] == 'character',
   );
@@ -1131,7 +1153,13 @@ Future<ShikiReport> applyShiki(
       n.data['aliases'] = [c.name];
     }
     if (o.charPhotos && c.image != null) {
-      final id = await shikiPhoto(vault, s, n, c.image!, c.title);
+      final id = await shikiPhoto(
+        vault,
+        s,
+        n,
+        bigChars[c.id] ?? c.image!,
+        c.title,
+      );
       if (id != null) n.data['photoId'] = id;
     }
     await vault.save(n);
@@ -1139,6 +1167,33 @@ Future<ShikiReport> applyShiki(
   }
   r.stopped = shikiStopped;
   return r;
+}
+
+/// Full-size pictures by id from Shikimori's GraphQL, 50 at a time; what
+/// it cannot give stays out (the small REST pictures are used then).
+Future<Map<int, String>> shikiBigPictures(
+  PlatformServices s,
+  List<int> ids, {
+  String kind = 'animes',
+}) async {
+  final out = <int, String>{};
+  final all = ids.where((i) => i > 0).toSet().toList();
+  for (var i = 0; i < all.length; i += 50) {
+    if (shikiStopped) break;
+    try {
+      await Future.delayed(shikiPause);
+      out.addAll(
+        parseShikiPosters(
+          await s.postJson(
+            shikiGraphqlUrl,
+            shikiPostersQuery(all.skip(i).take(50), kind: kind),
+          ),
+          kind: kind,
+        ),
+      );
+    } catch (_) {}
+  }
+  return out;
 }
 
 /// Downloads a picture into [n]'s photos; null if it did not work.

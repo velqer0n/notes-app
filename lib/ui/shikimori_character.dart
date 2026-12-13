@@ -6,7 +6,7 @@ import '../data/shikimori.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'shikimori_import.dart'
-    show ShikiPoster, runBusy, shikiPhoto, shikiStopped;
+    show ShikiPoster, runBusy, shikiBigPictures, shikiPhoto, shikiStopped;
 import 'theme.dart';
 
 const seyuKey = 'Озвучка (сэйю)';
@@ -90,11 +90,14 @@ Future<bool> fillCharacterFromShikimori(BuildContext context, Node ch) async {
     if (o.names) put(originalNameKey, d.japanese);
     ch.profile = profile;
     if (o.photo && d.character.image != null) {
+      final big = await shikiBigPictures(services, [
+        d.character.id,
+      ], kind: 'characters');
       final a = await shikiPhoto(
         vault,
         services,
         ch,
-        d.character.image!,
+        big[d.character.id] ?? d.character.image!,
         d.character.title,
       );
       if (a != null) ch.gallery = [a, ...ch.gallery];
