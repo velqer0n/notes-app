@@ -4,6 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../data/title_parts.dart';
+import '../dialogs/dialogs.dart';
+import '../navigation.dart' show openNode;
+import 'attachments_view.dart' show EncryptedImage, openImageViewer;
+import 'note_multi_picker.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 
@@ -49,10 +54,26 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (widget.viewMode && p.done == 0 && marks.isEmpty && diary.isEmpty) {
       return const SizedBox.shrink();
     }
-    final blocks = (count + _block - 1) ~/ _block;
+    // Parts (seasons, film…) or plain blocks of 50.
+    final groups = <({String label, int from, int to})>[
+      if (t.hasParts)
+        for (final r in t.partRanges)
+          if (r.to >= r.from)
+            (label: partLabel(t, r.part), from: r.from, to: r.to)
+          else
+            for (var b = 0; b * _block < count; b++)
+              (
+                label:
+                    '${b * _block + 1}–${((b + 1) * _block).clamp(0, count)}',
+                from: b * _block + 1,
+                to: ((b + 1) * _block).clamp(0, count),
+              ),
+    ];
+    final blocks = groups.length;
     if (!_opened) {
       _opened = true;
-      _open.add((p.done.clamp(0, count - 1)) ~/ _block);
+      final at = groups.indexWhere((g) => p.done + 1 <= g.to);
+      _open.add(at < 0 ? (blocks - 1).clamp(0, blocks) : at);
     }
     final s = episodeStats(t);
     final unit = progressUnits(t.str('kind')).items;
@@ -81,7 +102,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                 ),
             ],
           ),
-          if (s.rated > 0 || s.fillers > 0)
+          if (s.rated > 0 || s.fillers > 0 || emotionCounts(t).isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Wrap(
@@ -104,22 +125,23 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                       style: TextStyle(color: episodeColor(1)),
                     ),
                   if (s.fillers > 0) Text('филлеров ${s.fillers}', style: dim),
+                  if (emotionCounts(t).isNotEmpty)
+                    Text(
+                      'чаще всего ${emotionCounts(t).take(3).map((e) => '${e.$1}×${e.$2}').join(' ')}',
+                      key: const Key('episodeEmotions'),
+                    ),
                 ],
               ),
             ),
-          for (var b = 0; b < blocks; b++) ...[
-            if (blocks > 1) _blockHeader(b, count, p.done, marks),
-            if (blocks == 1 || _open.contains(b))
+          for (final (b, g) in groups.indexed) ...[
+            if (blocks > 1 || t.hasParts) _blockHeader(b, g, p.done),
+            if ((blocks == 1 && !t.hasParts) || _open.contains(b))
               Wrap(
                 spacing: 4,
                 runSpacing: 4,
                 children: [
-                  for (
-                    var i = b * _block + 1;
-                    i <= count && i <= (b + 1) * _block;
-                    i++
-                  )
-                    _cell(context, i, p.done, marks[i]),
+                  for (var i = g.from; i <= g.to; i++)
+                    _cell(context, i, i - g.from + 1, p.done, marks[i]),
                 ],
               ),
           ],
@@ -129,9 +151,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     );
   }
 
-  Widget _blockHeader(int b, int count, int done, Map<int, EpisodeMark> m) {
-    final from = b * _block + 1;
-    final to = ((b + 1) * _block).clamp(0, count);
+  Widget _blockHeader(int b, ({String label, int from, int to}) g, int done) {
+    final from = g.from;
+    final to = g.to;
     final watched = (done - from + 1).clamp(0, to - from + 1);
     final open = _open.contains(b);
     return InkWell(
@@ -143,7 +165,14 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           children: [
             Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
             const SizedBox(width: 4),
-            SizedBox(width: 70, child: Text('$from–$to')),
+            SizedBox(
+              width: t.hasParts ? 120 : 70,
+              child: Text(
+                g.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             Expanded(
               child: LinearProgressIndicator(
                 value: watched / (to - from + 1),
@@ -163,7 +192,13 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     );
   }
 
-  Widget _cell(BuildContext context, int i, int done, EpisodeMark? m) {
+  Widget _cell(
+    BuildContext context,
+    int i,
+    int shown,
+    int done,
+    EpisodeMark? m,
+  ) {
     final watched = i <= done;
     final next = i == done + 1;
     final r = m?.rating ?? 0;
@@ -198,9 +233,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           alignment: Alignment.center,
           children: [
             Text(
-              '$i',
+              '$shown',
               style: TextStyle(
-                fontSize: i >= 1000 ? 10 : 12.5,
+                fontSize: shown >= 1000 ? 10 : 12.5,
                 fontWeight: r > 0 ? FontWeight.w700 : null,
                 color: r > 0 && watched
                     ? Colors.black87
@@ -210,7 +245,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                 decoration: filler ? TextDecoration.lineThrough : null,
               ),
             ),
-            if (m != null && m.note.isNotEmpty)
+            if (m != null && m.emotions.isNotEmpty)
+              Positioned(
+                right: -6,
+                bottom: -7,
+                child: Text(
+                  m.emotions.first,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            if (m != null && m.hasStory)
               Positioned(
                 right: -2,
                 top: -2,
@@ -232,23 +276,41 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   Future<void> _edit(BuildContext context, int i) async {
     final vault = context.vault;
     final unit = progressUnits(t.str('kind'));
+    final word = switch (unit.items) {
+      'Главы' => 'Глава',
+      'Эпизоды' => 'Эпизод',
+      _ => 'Серия',
+    };
+    final at = partOf(t, i);
+    final added = <String>[];
     final r = await showModalBottomSheet<(EpisodeMark, bool)>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _EpisodeSheet(
-        title:
-            '${switch (unit.items) {
-              'Главы' => 'Глава',
-              'Эпизоды' => 'Эпизод',
-              _ => 'Серия',
-            }} $i',
+      builder: (_) => EpisodeSheet(
+        title: at == null
+            ? '$word $i'
+            : '${partLabel(t, at.$1.part)} · $word ${at.$2}',
+        node: t,
         mark: t.episode(i),
         watched: i <= progressOf(t).done,
         readOnly: widget.viewMode,
+        added: added,
       ),
     );
-    if (r == null) return;
+    if (r == null) {
+      // Photos added and then thrown away with the sheet.
+      for (final id in added) {
+        await vault.removeAttachment(t, id);
+      }
+      return;
+    }
     final (mark, watchTo) = r;
+    for (final id in added) {
+      if (!mark.photos.contains(id)) await vault.removeAttachment(t, id);
+    }
+    for (final id in t.episode(i).photos) {
+      if (!mark.photos.contains(id)) await vault.removeAttachment(t, id);
+    }
     t.setEpisode(i, mark);
     if (watchTo) advanceProgress(t, i);
     await vault.save(t);
@@ -302,9 +364,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               ),
               Expanded(
                 child: Text(
-                  e.from == e.to
-                      ? '$lower ${e.from}'
-                      : '$lower ${e.from}–${e.to}',
+                  partSpan(t, e.from, e.to) ??
+                      (e.from == e.to
+                          ? '$lower ${e.from}'
+                          : '$lower ${e.from}–${e.to}'),
                 ),
               ),
               Text(
@@ -329,39 +392,131 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   }
 }
 
-class _EpisodeSheet extends StatefulWidget {
+/// One episode's card: rating, filler, feelings, what happened, the best
+/// moment, a quote, photos and who stood out.
+class EpisodeSheet extends StatefulWidget {
   final String title;
+  final Node node;
   final EpisodeMark mark;
   final bool watched;
   final bool readOnly;
-  const _EpisodeSheet({
+
+  /// Photos added while the sheet is open (removed again if not kept).
+  final List<String> added;
+  const EpisodeSheet({
+    super.key,
     required this.title,
+    required this.node,
     required this.mark,
     required this.watched,
     required this.readOnly,
+    required this.added,
   });
 
   @override
-  State<_EpisodeSheet> createState() => _EpisodeSheetState();
+  State<EpisodeSheet> createState() => _EpisodeSheetState();
 }
 
-class _EpisodeSheetState extends State<_EpisodeSheet> {
+class _EpisodeSheetState extends State<EpisodeSheet> {
   late int _rating = widget.mark.rating;
   late bool _filler = widget.mark.filler;
+  late final _emotions = List.of(widget.mark.emotions);
+  late final _photos = List.of(widget.mark.photos);
+  late final _people = List.of(widget.mark.people);
   late final _note = TextEditingController(text: widget.mark.note);
+  late final _events = TextEditingController(text: widget.mark.events);
+  late final _best = TextEditingController(text: widget.mark.best);
+  late final _quote = TextEditingController(text: widget.mark.quote);
+  late bool _more =
+      widget.mark.events.isNotEmpty ||
+      widget.mark.best.isNotEmpty ||
+      widget.mark.quote.isNotEmpty ||
+      widget.mark.photos.isNotEmpty ||
+      widget.mark.people.isNotEmpty;
 
   @override
   void dispose() {
     _note.dispose();
+    _events.dispose();
+    _best.dispose();
+    _quote.dispose();
     super.dispose();
   }
 
-  EpisodeMark get _mark =>
-      EpisodeMark(rating: _rating, filler: _filler, note: _note.text.trim());
+  EpisodeMark get _mark => EpisodeMark(
+    rating: _rating,
+    filler: _filler,
+    note: _note.text.trim(),
+    emotions: _emotions,
+    events: _events.text.trim(),
+    best: _best.text.trim(),
+    quote: _quote.text.trim(),
+    photos: _photos,
+    people: _people,
+  );
+
+  Future<void> _ownEmotion() async {
+    final t = await promptText(
+      context,
+      'Своя эмоция',
+      hint: 'эмодзи или слово: 🥲, мурашки',
+      ok: 'ДОБАВИТЬ',
+    );
+    final e = t?.trim() ?? '';
+    if (e.isEmpty || _emotions.contains(e)) return;
+    setState(() => _emotions.add(e));
+  }
+
+  Future<void> _addPhotos() async {
+    final vault = context.vault;
+    final files = await context.services.pickImages();
+    for (final f in files) {
+      final a = await vault.addFileAttachment(
+        widget.node,
+        f,
+        kind: AttachmentKind.image,
+      );
+      widget.added.add(a.id);
+      _photos.add(a.id);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _addPeople() async {
+    final vault = context.vault;
+    final picked = await pickNotes(
+      context,
+      vault,
+      exclude: widget.node.id,
+      already: _people.toSet(),
+      kind: PickKind.characters,
+      near: widget.node,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _people.addAll(picked.map((n) => n.id)));
+  }
+
+  Widget _text(
+    String key,
+    TextEditingController c,
+    String label,
+    String hint, {
+    int lines = 1,
+  }) => TextField(
+    key: Key(key),
+    controller: c,
+    readOnly: widget.readOnly,
+    maxLines: lines + 3,
+    minLines: lines,
+    textCapitalization: TextCapitalization.sentences,
+    decoration: InputDecoration(labelText: label, hintText: hint),
+  );
 
   @override
   Widget build(BuildContext context) {
     final ro = widget.readOnly;
+    final vault = context.vault;
+    final dim = TextStyle(color: NColors.textDim, fontSize: 12);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -370,70 +525,193 @@ class _EpisodeSheetState extends State<_EpisodeSheet> {
           16,
           12 + MediaQuery.of(context).viewInsets.bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.title, style: const TextStyle(fontSize: 18)),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (var r = 1; r <= 10; r++)
-                  ChoiceChip(
-                    key: Key('epRate_$r'),
-                    label: Text('$r'),
-                    selected: _rating == r,
-                    selectedColor: episodeColor(r).withValues(alpha: 0.6),
-                    onSelected: ro
-                        ? null
-                        : (_) => setState(() => _rating = _rating == r ? 0 : r),
-                  ),
-              ],
-            ),
-            SwitchListTile(
-              key: const Key('epFiller'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Филлер'),
-              value: _filler,
-              onChanged: ro ? null : (v) => setState(() => _filler = v),
-            ),
-            TextField(
-              key: const Key('epNote'),
-              controller: _note,
-              readOnly: ro,
-              maxLines: 3,
-              minLines: 1,
-              decoration: const InputDecoration(
-                labelText: 'Заметка',
-                hintText: 'лучший бой, тут умер…',
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (!ro)
-              Row(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.title, style: const TextStyle(fontSize: 18)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
                 children: [
-                  if (!widget.watched)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const Key('epWatchTo'),
-                        icon: const Icon(Icons.done_all),
-                        label: const Text('Досюда'),
-                        onPressed: () => Navigator.pop(context, (_mark, true)),
-                      ),
+                  for (var r = 1; r <= 10; r++)
+                    ChoiceChip(
+                      key: Key('epRate_$r'),
+                      label: Text('$r'),
+                      selected: _rating == r,
+                      selectedColor: episodeColor(r).withValues(alpha: 0.6),
+                      onSelected: ro
+                          ? null
+                          : (_) =>
+                                setState(() => _rating = _rating == r ? 0 : r),
                     ),
-                  if (!widget.watched) const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      key: const Key('epSave'),
-                      onPressed: () => Navigator.pop(context, (_mark, false)),
-                      child: const Text('Сохранить'),
-                    ),
-                  ),
                 ],
               ),
-          ],
+              const SizedBox(height: 10),
+              Text('Эмоции', style: dim),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final e in {...episodeEmotions, ..._emotions})
+                    FilterChip(
+                      key: Key('epEmotion_$e'),
+                      label: Text(e, style: const TextStyle(fontSize: 18)),
+                      selected: _emotions.contains(e),
+                      showCheckmark: false,
+                      onSelected: ro
+                          ? null
+                          : (on) => setState(
+                              () => on ? _emotions.add(e) : _emotions.remove(e),
+                            ),
+                    ),
+                  if (!ro)
+                    ActionChip(
+                      key: const Key('epEmotionOwn'),
+                      label: const Text('+'),
+                      onPressed: _ownEmotion,
+                    ),
+                ],
+              ),
+              SwitchListTile(
+                key: const Key('epFiller'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Филлер'),
+                value: _filler,
+                onChanged: ro ? null : (v) => setState(() => _filler = v),
+              ),
+              _text(
+                'epNote',
+                _note,
+                'Заметка',
+                'коротко: лучший бой, тут умер…',
+              ),
+              if (!_more)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const Key('epMore'),
+                    icon: const Icon(Icons.expand_more),
+                    label: const Text('Главное, момент, цитата, фото, герои'),
+                    onPressed: () => setState(() => _more = true),
+                  ),
+                ),
+              if (_more) ...[
+                _text(
+                  'epEvents',
+                  _events,
+                  'Главное в серии',
+                  'что произошло: признание, [[Кагуя]] проиграла…',
+                  lines: 2,
+                ),
+                _text('epBest', _best, 'Лучший момент', 'сцена на крыше'),
+                _text('epQuote', _quote, 'Цитата', '«О, как мило»'),
+                const SizedBox(height: 10),
+                Text('Кто запомнился', style: dim),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final id in _people)
+                      if (vault.get(id) case final n?)
+                        InputChip(
+                          key: Key('epPerson_${n.displayTitle}'),
+                          label: Text(n.displayTitle),
+                          onPressed: () => openNode(context, n),
+                          onDeleted: ro
+                              ? null
+                              : () => setState(() => _people.remove(id)),
+                        ),
+                    if (!ro)
+                      ActionChip(
+                        key: const Key('epAddPerson'),
+                        avatar: const Icon(Icons.person_add, size: 16),
+                        label: const Text('Персонаж'),
+                        onPressed: _addPeople,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text('Кадры', style: dim),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: _photos.isEmpty && ro ? 0 : 84,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final id in _photos)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: GestureDetector(
+                            key: Key('epPhoto_${_photos.indexOf(id)}'),
+                            onTap: () => openImageViewer(
+                              context,
+                              widget.node,
+                              _photos,
+                              _photos.indexOf(id),
+                            ),
+                            onLongPress: ro
+                                ? null
+                                : () => setState(() => _photos.remove(id)),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: EncryptedImage(
+                                attachmentId: id,
+                                height: 84,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (!ro)
+                        InkWell(
+                          key: const Key('epAddPhoto'),
+                          onTap: _addPhotos,
+                          child: Container(
+                            width: 84,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: NColors.textDim.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: const Icon(Icons.add_photo_alternate),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (!ro && _photos.isNotEmpty)
+                  Text('Долгое нажатие на кадр — убрать', style: dim),
+              ],
+              const SizedBox(height: 12),
+              if (!ro)
+                Row(
+                  children: [
+                    if (!widget.watched)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('epWatchTo'),
+                          icon: const Icon(Icons.done_all),
+                          label: const Text('Досюда'),
+                          onPressed: () =>
+                              Navigator.pop(context, (_mark, true)),
+                        ),
+                      ),
+                    if (!widget.watched) const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        key: const Key('epSave'),
+                        onPressed: () => Navigator.pop(context, (_mark, false)),
+                        child: const Text('Сохранить'),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -503,4 +781,62 @@ class _FillerDialogState extends State<_FillerDialog> {
       ),
     ],
   );
+}
+
+/// On a character: episodes where it stood out ("Кто запомнился").
+class EpisodeMentions extends StatelessWidget {
+  final Node character;
+  const EpisodeMentions({super.key, required this.character});
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    final list = episodesWith(vault.allNotes(), character.id);
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Container(
+      key: const Key('episodeMentions'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Запомнилась в сериях',
+            style: TextStyle(color: NColors.textDim, fontSize: 12),
+          ),
+          for (final (t, eps) in list)
+            InkWell(
+              onTap: () => openNode(context, t),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${t.displayTitle}: ',
+                        style: TextStyle(color: context.accent),
+                      ),
+                      TextSpan(
+                        text: eps
+                            .map((i) {
+                              final at = partOf(t, i);
+                              return at == null
+                                  ? '$i'
+                                  : '${partLabel(t, at.$1.part)} ${at.$2}';
+                            })
+                            .join(', '),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/models.dart';
 import '../../../data/episodes.dart';
 import '../../../data/templates.dart';
+import '../../../data/title_parts.dart';
 import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
@@ -562,21 +563,31 @@ class _TemplateBodyState extends State<TemplateBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _counter(
-          id: 'parts',
-          label: u.parts,
-          short: u.partsShort,
-          done: parts.done,
-          total: parts.total,
-          setDone: (v) {
-            setPartsDone(node, v);
-            done();
-          },
-          setTotal: (v) {
-            setPartsTotal(node, v);
-            done();
-          },
-        ),
+        if (node.hasParts)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              'Частей: ${parts.done} из ${parts.total} — по таблице ниже',
+              key: const Key('partsSummary'),
+              style: TextStyle(color: NColors.textDim),
+            ),
+          )
+        else
+          _counter(
+            id: 'parts',
+            label: u.parts,
+            short: u.partsShort,
+            done: parts.done,
+            total: parts.total,
+            setDone: (v) {
+              setPartsDone(node, v);
+              done();
+            },
+            setTotal: (v) {
+              setPartsTotal(node, v);
+              done();
+            },
+          ),
         const SizedBox(height: 6),
         _counter(
           id: 'progress',
@@ -589,6 +600,10 @@ class _TemplateBodyState extends State<TemplateBody> {
             done();
           },
           setTotal: (v) {
+            if (node.hasParts) {
+              showSnack(context, 'Сколько всего — считается по частям ниже');
+              return;
+            }
             setProgressTotal(node, v);
             done();
           },

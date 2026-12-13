@@ -836,6 +836,7 @@ class Vault extends ChangeNotifier {
       }
       if (copy.data['photoId'] == a.id) copy.data['photoId'] = na.id;
       if (copy.data['mapImage'] == a.id) copy.data['mapImage'] = na.id;
+      _remapEpisodePhoto(copy, a.id, na.id);
       if (copy.data['gallery'] is List) {
         copy.data['gallery'] = [
           for (final g in copy.data['gallery'] as List) g == a.id ? na.id : g,
@@ -1133,8 +1134,27 @@ class Vault extends ChangeNotifier {
       }
       n.sections = secs;
     }
+    _remapEpisodePhoto(n, a.id, null);
     await save(n);
     if (a.hasBlob) await _enqueue(() => store.deleteAttachment(a.id));
+  }
+
+  /// Episode cards keep photos by id: follow a copy, or drop a deleted one.
+  void _remapEpisodePhoto(Node n, String from, String? to) {
+    final eps = n.data['eps'];
+    if (eps is! Map) return;
+    for (final e in eps.values) {
+      if (e is! Map || e['p'] is! List) continue;
+      final l = [
+        for (final x in e['p'] as List)
+          if (x != from) x else ?to,
+      ];
+      if (l.isEmpty) {
+        e.remove('p');
+      } else {
+        e['p'] = l;
+      }
+    }
   }
 
   final Map<String, Uint8List> _imageCache = {};

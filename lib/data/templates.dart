@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'title_parts.dart';
 
 enum FieldKind {
   text,
@@ -1170,10 +1171,13 @@ progressUnits(String kind) => switch (kind) {
 };
 
 /// Seasons / volumes: how many done and how many are out (0 = unknown).
-({int done, int total}) partsOf(Node n) => (
-  done: int.tryParse('${n.data['partsDone'] ?? ''}') ?? 0,
-  total: int.tryParse('${n.data['parts'] ?? ''}') ?? 0,
-);
+/// A title split into parts counts them instead.
+({int done, int total}) partsOf(Node n) => n.hasParts
+    ? partsWatched(n)
+    : (
+        done: int.tryParse('${n.data['partsDone'] ?? ''}') ?? 0,
+        total: int.tryParse('${n.data['parts'] ?? ''}') ?? 0,
+      );
 
 void _setInt(Node n, String key, int v) {
   if (v <= 0) {
