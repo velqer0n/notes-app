@@ -129,6 +129,7 @@ void main() {
 
     unawaited(openNode(tester.element(find.byType(Scaffold).first), c));
     await _settle(tester);
+    await charTab(tester, 'path');
     await _show(tester, find.byKey(Key('eventRow_${e.id}')));
     expect(find.byKey(Key('eventRow_${e.id}')), findsOneWidget);
 

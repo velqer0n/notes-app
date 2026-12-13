@@ -580,25 +580,29 @@ class CharacterEvents extends StatelessWidget {
     );
   }
 
-  Future<void> _editMilestone(BuildContext context, int index) async {
-    final vault = context.vault;
-    final list = node.milestones;
-    final cur = index >= 0 ? list[index] : Milestone();
-    final r = await showDialog<Milestone?>(
-      context: context,
-      builder: (_) => _MilestoneDialog(initial: cur, canDelete: index >= 0),
-    );
-    if (r == null) return;
-    if (r.text.isEmpty) {
-      if (index >= 0) list.removeAt(index);
-    } else if (index >= 0) {
-      list[index] = r;
-    } else {
-      list.add(r);
-    }
-    node.milestones = list;
-    await vault.save(node);
+  Future<void> _editMilestone(BuildContext context, int index) =>
+      editMilestone(context, node, index);
+}
+
+/// Adds (index -1), changes or deletes a milestone of [node].
+Future<void> editMilestone(BuildContext context, Node node, int index) async {
+  final vault = context.vault;
+  final list = node.milestones;
+  final cur = index >= 0 ? list[index] : Milestone();
+  final r = await showDialog<Milestone?>(
+    context: context,
+    builder: (_) => _MilestoneDialog(initial: cur, canDelete: index >= 0),
+  );
+  if (r == null) return;
+  if (r.text.isEmpty) {
+    if (index >= 0) list.removeAt(index);
+  } else if (index >= 0) {
+    list[index] = r;
+  } else {
+    list.add(r);
   }
+  node.milestones = list;
+  await vault.save(node);
 }
 
 class _MilestoneDialog extends StatefulWidget {

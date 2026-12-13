@@ -1628,12 +1628,22 @@ void main() {
     unawaited(openNode(tester.element(find.byType(Scaffold).last), kaguya));
     await settle();
     await shot(tester, '84_kaguya_card');
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await settle();
+    await shot(tester, '84b_kaguya_about');
+    await tester.tap(find.byKey(const Key('charTab_rels')));
     await settle();
     await shot(tester, '85_kaguya_relations');
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
     await settle();
-    await shot(tester, '86_kaguya_more');
+    await shot(tester, '85b_kaguya_map');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await settle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await settle();
+    await tester.tap(find.byKey(const Key('charTab_path')));
+    await settle();
+    await shot(tester, '86_kaguya_path');
   });
 
   testWidgets('title parts and episode card', (tester) async {

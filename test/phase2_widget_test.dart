@@ -79,6 +79,7 @@ void main() {
     // From the card: "Связи" → "Древо".
     unawaited(openNode(tester.element(find.byType(Scaffold).first), boruto));
     await _settle(tester);
+    await charTab(tester, 'rels');
     await tester.scrollUntilVisible(
       find.byKey(const Key('openTree')),
       200,
@@ -180,6 +181,7 @@ void main() {
     await tester.pumpAndSettle();
     unawaited(openNode(tester.element(find.byType(Scaffold).first), obito));
     await _settle(tester);
+    await charTab(tester, 'rels');
     final chip = find.byKey(const Key('rel_Тоби'));
     await _show(tester, chip);
     await tester.longPress(chip);

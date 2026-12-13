@@ -931,7 +931,7 @@ Future<ShikiReport> applyShiki(
 
   if (o.poster && item.image != null) {
     onStep?.call('Постер…');
-    final id = await _photo(vault, s, t, item.image!, 'Постер');
+    final id = await shikiPhoto(vault, s, t, item.image!, 'Постер');
     if (id != null) {
       t.data['photoId'] ??= id;
       r.poster = true;
@@ -997,7 +997,7 @@ Future<ShikiReport> applyShiki(
       n.data['aliases'] = [c.name];
     }
     if (o.charPhotos && c.image != null) {
-      final id = await _photo(vault, s, n, c.image!, c.title);
+      final id = await shikiPhoto(vault, s, n, c.image!, c.title);
       if (id != null) n.data['photoId'] = id;
     }
     await vault.save(n);
@@ -1007,7 +1007,7 @@ Future<ShikiReport> applyShiki(
 }
 
 /// Downloads a picture into [n]'s photos; null if it did not work.
-Future<String?> _photo(
+Future<String?> shikiPhoto(
   Vault vault,
   PlatformServices s,
   Node n,

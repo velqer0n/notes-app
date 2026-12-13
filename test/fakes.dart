@@ -358,12 +358,49 @@ Future<void> rateNote(WidgetTester tester, int v) async {
     await tester.pump();
     return;
   }
-  await tester.ensureVisible(find.byKey(const Key('titleScore')));
+  final score = find.byKey(const Key('charScore')).evaluate().isNotEmpty
+      ? find.byKey(const Key('charScore'))
+      : find.byKey(const Key('titleScore'));
+  await tester.ensureVisible(score);
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('titleScore')));
+  await tester.tap(score);
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(Key('sheetRate_$v')));
   await tester.pump();
   await tester.tap(find.byKey(const Key('sheetRateOk')));
+  await tester.pumpAndSettle();
+}
+
+/// Opens a tab of a character's screen: about, rels, path, photos.
+Future<void> charTab(WidgetTester tester, String id) async {
+  final tab = find.byKey(Key('charTab_$id'));
+  final list = find
+      .byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      )
+      .first;
+  if (tab.evaluate().isEmpty) {
+    // The tabs are under the header: scroll up to them, or down if the
+    // screen was not scrolled yet.
+    try {
+      await tester.scrollUntilVisible(
+        tab,
+        -300,
+        scrollable: list,
+        maxScrolls: 20,
+      );
+    } catch (_) {
+      await tester.scrollUntilVisible(tab, 300, scrollable: list);
+    }
+  }
+  await tester.ensureVisible(tab);
+  await tester.pumpAndSettle();
+  await tester.tap(tab);
+  // Photos load (decrypt) a little while: let them, then settle.
+  for (var i = 0; i < 20; i++) {
+    await pumpIo(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+    if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+  }
   await tester.pumpAndSettle();
 }

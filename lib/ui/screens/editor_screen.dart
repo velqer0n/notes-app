@@ -36,12 +36,14 @@ import 'history_screen.dart';
 import '../widgets/event_view.dart';
 import '../widgets/episode_grid.dart';
 import '../widgets/forms_view.dart';
+import '../widgets/character_views.dart';
 import '../../data/episodes.dart';
 import 'share_card_screen.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
 import 'bodies/template_body.dart';
 import '../shikimori_import.dart';
+import '../shikimori_character.dart';
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -230,6 +232,16 @@ class _EditorScreenState extends State<EditorScreen> {
     _dirty = true;
     await _saveNow();
     if (!mounted) return;
+    if (_isChar) {
+      if (await fillCharacterFromShikimori(context, node) && mounted) {
+        _handedOver = true;
+        await Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
+        );
+      }
+      return;
+    }
     final filled = await fillFromShikimori(context, node);
     if (filled == null || !mounted) return;
     _handedOver = true;
@@ -319,8 +331,9 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 if (!_viewMode &&
                     !_plain &&
-                    canUseShikimori(node) &&
-                    node.data['shiki'] == null)
+                    ((canUseShikimori(node) && node.data['shiki'] == null) ||
+                        (canUseShikimoriChar(node) &&
+                            node.text.trim().isEmpty)))
                   IconButton(
                     key: const Key('shikiButton'),
                     tooltip: 'Заполнить из Shikimori',
@@ -415,15 +428,9 @@ class _EditorScreenState extends State<EditorScreen> {
                         LocationHub(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'event')
                         EventHub(event: node, viewMode: _viewMode),
-                      if (node.template?.id == 'character')
-                        ProfileView(node: node, viewMode: _viewMode),
-                      if (node.template?.id == 'character')
-                        FormsView(node: node, viewMode: _viewMode),
-                      if (node.template?.id == 'character')
-                        CharacterEvents(node: node, viewMode: _viewMode),
-                      if (node.template?.id == 'character')
-                        EpisodeMentions(character: node),
-                      if (node.type != NodeType.account &&
+                      if (_isChar) ..._characterTabs(),
+                      if (!_isChar &&
+                          node.type != NodeType.account &&
                           !_noRelations.contains(node.template?.id))
                         RelationsView(
                           node: node,
@@ -442,13 +449,15 @@ class _EditorScreenState extends State<EditorScreen> {
                             _ => const {},
                           },
                         ),
-                      SectionsView(
-                        node: node,
-                        viewMode: _viewMode,
-                        onChanged: changed,
-                      ),
-                      AttachmentsView(node: node, readOnly: _viewMode),
-                      _Backlinks(node: node),
+                      if (!_isChar) ...[
+                        SectionsView(
+                          node: node,
+                          viewMode: _viewMode,
+                          onChanged: changed,
+                        ),
+                        AttachmentsView(node: node, readOnly: _viewMode),
+                        _Backlinks(node: node),
+                      ],
                     ],
                   ),
             bottomNavigationBar: _viewMode || _plain
@@ -458,6 +467,110 @@ class _EditorScreenState extends State<EditorScreen> {
         );
       },
     );
+  }
+
+  bool get _isChar =>
+      node.type == NodeType.note && node.template?.id == 'character';
+
+  /// Tab of a character: Обзор, Связи, Путь, Фото.
+  int _charTab = 0;
+
+  List<Widget> _characterTabs() {
+    final rels = _vault
+        .relationsOf(node)
+        .where((r) => r.kind.id != 'tookPart')
+        .length;
+    final path = pathCount(context, node);
+    final photos = node.gallery.length;
+    final tabs = [
+      ('Обзор', 0),
+      ('Связи', rels),
+      ('Путь', path),
+      ('Фото', photos),
+    ];
+    const ids = ['about', 'rels', 'path', 'photos'];
+    final accent = context.accent;
+    final bar = Container(
+      key: const Key('charTabs'),
+      margin: const EdgeInsets.only(top: 10),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: NColors.panelLight)),
+      ),
+      child: Row(
+        children: [
+          for (final (i, (label, count)) in tabs.indexed)
+            Expanded(
+              child: InkWell(
+                key: Key('charTab_${ids[i]}'),
+                onTap: () => setState(() => _charTab = i),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: _charTab == i ? accent : Colors.transparent,
+                        width: 3,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    count > 0 ? '$label $count' : label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: _charTab == i ? accent : NColors.textDim,
+                      fontWeight: _charTab == i ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    final content = switch (_charTab) {
+      1 => [
+        RelationsView(
+          node: node,
+          viewMode: _viewMode,
+          cards: true,
+          hideKinds: const {'tookPart'},
+        ),
+        const SizedBox(height: 8),
+        RelationsMap(node: node),
+      ],
+      2 => [CharacterPath(node: node, viewMode: _viewMode, onChanged: changed)],
+      3 => [
+        if (photos == 0 && _viewMode)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text('Фото нет', style: TextStyle(color: NColors.textDim)),
+          )
+        else
+          PhotoGallery(
+            node: node,
+            readOnly: _viewMode,
+            onChanged: () => setState(() {}),
+          ),
+        AttachmentsView(node: node, readOnly: _viewMode),
+      ],
+      _ => [
+        const SizedBox(height: 8),
+        NoteBody(
+          node: node,
+          viewMode: _viewMode,
+          undo: _undo,
+          hint: node.template?.contentHint ?? 'Содержимое',
+          onChanged: changed,
+        ),
+        QuotesView(node: node, viewMode: _viewMode, onChanged: changed),
+        ProfileView(node: node, viewMode: _viewMode),
+        FormsView(node: node, viewMode: _viewMode),
+        SectionsView(node: node, viewMode: _viewMode, onChanged: changed),
+        _Backlinks(node: node),
+      ],
+    };
+    return [bar, ...content];
   }
 
   Future<void> _editReminder() async {
@@ -508,6 +621,15 @@ class _EditorScreenState extends State<EditorScreen> {
               const SizedBox(height: 8),
               content,
             ],
+          );
+        }
+        // A character: header and details here, the rest in tabs.
+        if (t.id == 'character') {
+          return TemplateBody(
+            node: node,
+            template: t,
+            viewMode: _viewMode,
+            onChanged: changed,
           );
         }
         return Column(
@@ -648,7 +770,7 @@ class _EditorScreenState extends State<EditorScreen> {
         }
       },
       itemBuilder: (c) => [
-        if (canUseShikimori(node))
+        if (canUseShikimori(node) || canUseShikimoriChar(node))
           const PopupMenuItem(
             value: 'shiki',
             child: Text('Заполнить из Shikimori'),
