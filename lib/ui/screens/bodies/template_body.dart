@@ -10,6 +10,7 @@ import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/star_rating.dart';
 import '../../widgets/title_header.dart';
+import '../../widgets/character_header.dart';
 import '../../widgets/criteria_ratings.dart';
 import '../../widgets/title_picker.dart';
 import '../../widgets/note_multi_picker.dart';
@@ -71,6 +72,7 @@ class _TemplateBodyState extends State<TemplateBody> {
   Widget build(BuildContext context) {
     final fields = widget.template.fields;
     if (widget.template.id == 'title') return _titleBody(fields);
+    if (widget.template.id == 'character') return _characterBody(fields);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final f in fields) _field(f), const SizedBox(height: 4)],
@@ -145,6 +147,71 @@ class _TemplateBodyState extends State<TemplateBody> {
                     node: node,
                     readOnly: widget.viewMode,
                     onChanged: widget.onChanged,
+                  )
+                : _field(f),
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+
+  /// A character: header with photo, role, favourite place, facts and
+  /// score; the other fields folded under "Подробнее".
+  Widget _characterBody(List<TemplateField> fields) {
+    final fresh =
+        node.data['sourceId'] == null &&
+        node.rating == 0 &&
+        node.data['role'] == null;
+    final open = _details ?? fresh;
+    void changed() {
+      widget.onChanged();
+      setState(() {});
+    }
+
+    final rest = [
+      for (final f in fields)
+        if (f.key != 'role') f,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CharacterHeader(
+          node: node,
+          viewMode: widget.viewMode,
+          onChanged: changed,
+        ),
+        const SizedBox(height: 8),
+        Material(
+          color: NColors.panel,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            key: const Key('charDetails'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => setState(() => _details = !open),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      open ? 'Подробнее' : 'Подробнее: откуда, пол, метки, возраст, имена, критерии',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: NColors.textDim),
+                    ),
+                  ),
+                  Icon(open ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (open)
+          for (final f in rest)
+            f.kind == FieldKind.rating
+                ? CriteriaRatings(
+                    node: node,
+                    readOnly: widget.viewMode,
+                    onChanged: changed,
                   )
                 : _field(f),
         const SizedBox(height: 4),

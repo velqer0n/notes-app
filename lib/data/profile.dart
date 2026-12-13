@@ -52,6 +52,7 @@ const profilePresets = [
   ProfilePreset('Не любит', 'проигрывать'),
   ProfilePreset('Хобби', 'стрельба из лука'),
   ProfilePreset('Озвучка (сэйю)', 'Аой Кога'),
+  ProfilePreset('Имя в оригинале', '四宮 かぐや'),
 ];
 
 ProfilePreset? profilePreset(String key) {

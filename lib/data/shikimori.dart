@@ -274,3 +274,83 @@ List<ShikiItem> parseShikiFranchise(Object? json) {
   out.sort((a, b) => a.$1.compareTo(b.$1));
   return [for (final e in out) e.$2];
 }
+
+// -------------------------------------------------------------- characters
+
+String shikiCharSearchUrl(String query) =>
+    '$shikiBase/api/characters/search'
+    '?search=${Uri.encodeQueryComponent(query.trim())}';
+
+String shikiCharUrl(int id) => '$shikiBase/api/characters/$id';
+
+/// Found characters (no roles: search results).
+List<ShikiCharacter> parseShikiCharList(Object? json) => [
+  if (json is List)
+    for (final c in json)
+      if (c is Map && _int(c['id']) > 0)
+        ShikiCharacter(
+          id: _int(c['id']),
+          name: _str(c['name']),
+          russian: _str(c['russian']),
+          image: c['image'] is Map
+              ? _abs((c['image'] as Map)['original'] ?? c['image']['preview'])
+              : null,
+        ),
+];
+
+/// One character in full: names, description, photo, voice.
+class ShikiCharDetails {
+  final ShikiCharacter character;
+  final String japanese;
+  final List<String> altNames;
+  final String description;
+
+  /// Voice actors (сэйю), Russian name if there is one.
+  final List<String> seyu;
+  const ShikiCharDetails({
+    required this.character,
+    this.japanese = '',
+    this.altNames = const [],
+    this.description = '',
+    this.seyu = const [],
+  });
+
+  /// All its names (Russian, original, Japanese, others), each once.
+  List<String> get names {
+    final out = <String>[];
+    for (final n in [
+      character.russian,
+      character.name,
+      japanese,
+      ...altNames,
+    ]) {
+      final t = n.trim();
+      if (t.isEmpty) continue;
+      if (out.any((x) => x.toLowerCase() == t.toLowerCase())) continue;
+      out.add(t);
+    }
+    return out;
+  }
+
+  static ShikiCharDetails? fromJson(Object? j) {
+    final c = parseShikiCharList([j]).firstOrNull;
+    if (c == null || j is! Map) return null;
+    return ShikiCharDetails(
+      character: c,
+      japanese: _str(j['japanese']),
+      altNames: [
+        for (final a in _str(j['altname']).split(RegExp(r'[,;/]')))
+          if (a.trim().isNotEmpty) a.trim(),
+      ],
+      description: cleanShikiText(_str(j['description'])),
+      seyu: [
+        if (j['seyu'] is List)
+          for (final s in j['seyu'] as List)
+            if (s is Map)
+              _str(s['russian']).isNotEmpty
+                  ? _str(s['russian'])
+                  : _str(s['name']),
+      ].where((s) => s.isNotEmpty).toList(),
+    );
+  }
+}

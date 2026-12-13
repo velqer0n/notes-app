@@ -80,6 +80,7 @@ void main() {
     await tester.tap(find.text('Итачи'));
     await settle(tester);
 
+    await charTab(tester, 'rels');
     await scrollTo(tester, const Key('addRelation'));
     await tester.tap(find.byKey(const Key('addRelation')));
     await tester.pumpAndSettle();
@@ -100,6 +101,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('rel_Фугаку')));
     await tester.tap(find.byKey(const Key('rel_Фугаку')));
     await settle(tester);
+    await charTab(tester, 'rels');
     await scrollTo(tester, const Key('relations'));
     expect(find.text('Дети'), findsOneWidget);
     expect(find.byKey(const Key('rel_Итачи')), findsOneWidget);
@@ -628,8 +630,9 @@ void main() {
     }
 
     await open(ids[0]);
-    await tester.ensureVisible(find.byKey(const Key('own_role')));
-    await tester.tap(find.byKey(const Key('own_role')));
+    await tester.tap(find.byKey(const Key('charRole')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('role_own')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Шиноби');
     await tester.tap(find.text('СОХРАНИТЬ').last);
@@ -638,7 +641,9 @@ void main() {
     expect(v.get(ids[0])!.str('role'), 'Шиноби');
 
     await open(ids[1]);
-    final chip = find.byKey(const Key('choice_role_Шиноби'));
+    await tester.tap(find.byKey(const Key('charRole')));
+    await tester.pumpAndSettle();
+    final chip = find.byKey(const Key('role_Шиноби'));
     await tester.ensureVisible(chip);
     await tester.tap(chip);
     await tester.pumpAndSettle();
@@ -1203,6 +1208,9 @@ void main() {
 
     Future<void> pick(Key button, Key appears) async {
       await tester.ensureVisible(find.byKey(button));
+      // Clear of the bottom bar.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(button));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Из галереи (можно несколько)'));
@@ -1219,7 +1227,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Two at once from the gallery, then one more.
+    // Two at once from the gallery, then one more (tab "Фото").
+    await charTab(tester, 'photos');
     services.pickMany = 2;
     await pick(const Key('galleryAdd'), const Key('galleryThumb_1'));
     expect(find.byKey(const Key('galleryThumb_1')), findsOneWidget);

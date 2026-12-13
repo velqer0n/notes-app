@@ -31,12 +31,33 @@ class RelationsView extends StatelessWidget {
 
   /// Kinds already shown elsewhere (e.g. members in the organisation hub).
   final Set<String> hideKinds;
+
+  /// Big cards with photos (a character's "Связи" tab), love first.
+  final bool cards;
   const RelationsView({
     super.key,
     required this.node,
     required this.viewMode,
     this.hideKinds = const {},
+    this.cards = false,
   });
+
+  static const _love = {'partner', 'spouse'};
+  static const _chipsOnly = {'member', 'leader', 'leads', 'partOf', 'subOrg'};
+
+  /// Order of groups on a character: love, friends, family, rivals, the
+  /// rest, organisations last.
+  static int _rank(RelView r) {
+    if (_love.contains(r.kind.id)) return 0;
+    if (_chipsOnly.contains(r.kind.id)) return 6;
+    return switch (r.kind.group) {
+      RelGroup.social => 1,
+      RelGroup.family => 2,
+      RelGroup.hostile => 3,
+      RelGroup.other => 4,
+      RelGroup.org => 5,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +70,10 @@ class RelationsView extends StatelessWidget {
     final groups = <String, List<RelView>>{};
     // Order of the kinds list = order on screen.
     rels.sort((a, b) {
+      if (cards) {
+        final g = _rank(a).compareTo(_rank(b));
+        if (g != 0) return g;
+      }
       final c = relTypes
           .indexWhere((t) => t.id == a.kind.id)
           .compareTo(relTypes.indexWhere((t) => t.id == b.kind.id));
@@ -113,13 +138,32 @@ class RelationsView extends StatelessWidget {
                 ),
               ),
             ),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final r in e.value) _RelChip(view: r, node: node),
-              ],
-            ),
+            if (cards && !_chipsOnly.contains(e.value.first.kind.id))
+              LayoutBuilder(
+                builder: (context, box) {
+                  final full = _love.contains(e.value.first.kind.id);
+                  final w = full ? box.maxWidth : (box.maxWidth - 6) / 2;
+                  return Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final r in e.value)
+                        SizedBox(
+                          width: w,
+                          child: _RelChip(view: r, node: node, card: true),
+                        ),
+                    ],
+                  );
+                },
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final r in e.value) _RelChip(view: r, node: node),
+                ],
+              ),
           ],
           if (!viewMode)
             Align(
@@ -140,7 +184,8 @@ class RelationsView extends StatelessWidget {
 class _RelChip extends StatefulWidget {
   final RelView view;
   final Node node;
-  const _RelChip({required this.view, required this.node});
+  final bool card;
+  const _RelChip({required this.view, required this.node, this.card = false});
 
   @override
   State<_RelChip> createState() => _RelChipState();
@@ -161,6 +206,7 @@ class _RelChipState extends State<_RelChip> {
       if (view.role.isNotEmpty) view.role,
       if (view.note.isNotEmpty) view.note,
     ].join(' · ');
+    if (widget.card) return _card(context, hidden, extra);
     return Opacity(
       opacity: view.former ? 0.7 : 1,
       child: Material(
@@ -226,6 +272,86 @@ class _RelChipState extends State<_RelChip> {
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, bool hidden, String extra) {
+    final vault = context.vault;
+    final dim = TextStyle(color: NColors.textDim, fontSize: 12);
+    return Opacity(
+      opacity: view.former ? 0.7 : 1,
+      child: Material(
+        color: NColors.panelLight,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: Key('rel_${view.other.displayTitle}'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: hidden
+              ? () => setState(() => _shown = true)
+              : () => openNode(context, view.other),
+          onLongPress: () => _menu(context),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              children: [
+                ClipOval(
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: hidden
+                        ? const Icon(Icons.visibility_off)
+                        : FittedBox(
+                            fit: BoxFit.cover,
+                            child: CoverIcon(node: view.other, vault: vault),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: hidden
+                      ? Text(
+                          'Спойлер${view.spoiler == '!' ? '' : ' (${view.spoiler})'}',
+                          key: Key('spoiler_${view.relationId}'),
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              view.other.displayTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            if (extra.isNotEmpty)
+                              Text(
+                                extra,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: dim,
+                              ),
+                            if (view.source.isNotEmpty)
+                              Text(
+                                view.source,
+                                style: const TextStyle(
+                                  color: Color(0xFFFFB74D),
+                                  fontSize: 11,
+                                ),
+                              ),
+                          ],
                         ),
                 ),
               ],

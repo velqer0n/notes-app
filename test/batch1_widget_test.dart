@@ -307,6 +307,7 @@ void main() {
     );
 
     // And back out: "Скачать на телефон" from the gallery.
+    await charTab(tester, 'photos');
     await tester.longPress(find.byKey(const Key('galleryThumb_0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('photoDownloadAll')));
