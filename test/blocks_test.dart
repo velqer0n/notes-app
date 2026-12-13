@@ -88,6 +88,15 @@ void main() {
     await tester.tap(find.byKey(const Key('blockAdd_photo')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Из галереи (можно несколько)'));
+    // Photos are compressed first: slow machines need longer.
+    for (
+      var i = 0;
+      i < 100 && v.get(n.id)!.sections.single.images.isEmpty;
+      i++
+    ) {
+      await pumpIo(tester, rounds: 10);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await pumpIo(tester);
     await tester.pumpAndSettle();
     final sec = v.get(n.id)!.sections.single;
