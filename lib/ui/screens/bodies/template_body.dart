@@ -340,10 +340,14 @@ class _TemplateBodyState extends State<TemplateBody> {
   /// Suggestions = template defaults + everything used in other notes.
   Future<List<String>?> _pickTags(TemplateField f, List<String> current) {
     final used = <String>{};
+    final kind = node.str('kind');
     for (final n in context.vault.all) {
-      if (n.template?.id == widget.template.id) used.addAll(n.fieldValues(f));
+      if (n.template?.id == widget.template.id &&
+          f.sameOptions(kind, n.str('kind'))) {
+        used.addAll(n.fieldValues(f));
+      }
     }
-    final all = {...f.options, ...used}.toList()..sort();
+    final all = {...f.optionsFor(kind), ...used}.toList()..sort();
     final selected = current.toSet();
     return showDialog<List<String>>(
       context: context,

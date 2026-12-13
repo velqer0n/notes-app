@@ -1103,8 +1103,9 @@ Future<void> addMembers(BuildContext context, Node group) async {
 Future<void> addToGroup(
   BuildContext context,
   Node group,
-  List<Node> nodes,
-) async {
+  List<Node> nodes, {
+  Map<String, Map<String, dynamic>>? undo,
+}) async {
   final vault = context.vault;
   var added = 0;
   for (final n in nodes) {
@@ -1113,14 +1114,17 @@ Future<void> addToGroup(
       if (await vault.addRelation(group, 'hasMember', n) != null) added++;
     } on VaultException catch (_) {}
   }
-  if (context.mounted) {
-    showSnack(
-      context,
-      added == 0
-          ? 'Все уже в «${group.displayTitle}»'
-          : 'В «${group.displayTitle}» добавлено: $added',
-    );
+  if (!context.mounted) return;
+  if (added > 0 && undo != null) {
+    undoToast(context, 'В «${group.displayTitle}» добавлено: $added', undo);
+    return;
   }
+  showSnack(
+    context,
+    added == 0
+        ? 'Все уже в «${group.displayTitle}»'
+        : 'В «${group.displayTitle}» добавлено: $added',
+  );
 }
 
 /// Opens the relation graph centred on [node].

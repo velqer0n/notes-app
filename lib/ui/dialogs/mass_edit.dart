@@ -106,7 +106,7 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
     switch (f.kind) {
       case FieldKind.tags:
         final used = <String>{
-          ...f.options,
+          ...f.allOptions,
           if (f.key == 'archetype') ...archetypes.keys,
           for (final n in vault.all) ...n.fieldValues(f),
         }.toList()..sort();
