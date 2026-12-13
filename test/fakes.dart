@@ -320,6 +320,14 @@ Future<void> setupVault(WidgetTester tester, {String pw = 'master'}) async {
   await tester.enterText(find.byKey(const Key('masterPw2')), pw);
   await tester.tap(find.byKey(const Key('unlockBtn')));
   await pumpIo(tester);
+  // Making the key is slow on a busy machine: wait for the lock screen to go.
+  for (
+    var i = 0;
+    i < 200 && find.byKey(const Key('masterPw')).evaluate().isNotEmpty;
+    i++
+  ) {
+    await pumpIo(tester);
+  }
 }
 
 /// Runs [f] started from the test zone and pumps until it completes.
