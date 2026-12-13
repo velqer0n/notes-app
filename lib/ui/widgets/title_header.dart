@@ -6,7 +6,8 @@ import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../app_scope.dart';
 import '../theme.dart';
-import 'attachments_view.dart' show EncryptedImage;
+import '../screens/bodies/template_body.dart' show pickTags;
+import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 import 'star_rating.dart';
 
@@ -83,6 +84,130 @@ class TitleHeader extends StatelessWidget {
     node.data['photoId'] = a.id;
     final g = node.data['gallery'];
     if (g is List) g.insert(0, a.id);
+    onChanged();
+  }
+
+  void _setPoster(String id) {
+    node.gallery = [id, ...node.gallery.where((g) => g != id)];
+    node.data['photoId'] = id;
+  }
+
+  Future<void> _posterMenu(BuildContext context) async {
+    final poster = _poster;
+    final images = [
+      for (final a in node.attachments)
+        if (a.kind == AttachmentKind.image) a.id,
+    ];
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (poster != null)
+              ListTile(
+                key: const Key('posterOpen'),
+                leading: const Icon(Icons.fullscreen),
+                title: const Text('Открыть'),
+                onTap: () => Navigator.pop(c, 'open'),
+              ),
+            ListTile(
+              key: const Key('posterPick'),
+              leading: const Icon(Icons.add_photo_alternate_outlined),
+              title: Text(
+                poster == null ? 'Добавить постер' : 'Сменить из галереи',
+              ),
+              onTap: () => Navigator.pop(c, 'pick'),
+            ),
+            if (images.length > 1)
+              ListTile(
+                key: const Key('posterChoose'),
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Выбрать из картинок тайтла'),
+                subtitle: const Text('постеры сезонов, кадры'),
+                onTap: () => Navigator.pop(c, 'choose'),
+              ),
+            if (poster != null)
+              ListTile(
+                key: const Key('posterRemove'),
+                leading: const Icon(Icons.hide_image_outlined),
+                title: const Text('Убрать с обложки'),
+                onTap: () => Navigator.pop(c, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || r == null) return;
+    switch (r) {
+      case 'open':
+        openImageViewer(context, node, node.gallery, 0);
+      case 'pick':
+        await _addPoster(context);
+      case 'choose':
+        final id = await _choose(context, images);
+        if (id == null) return;
+        _setPoster(id);
+        onChanged();
+      case 'remove':
+        node.gallery = node.gallery.where((g) => g != poster).toList();
+        if (node.data['photoId'] == poster) node.data.remove('photoId');
+        final first = node.gallery.firstOrNull;
+        if (first != null) node.data['photoId'] = first;
+        onChanged();
+    }
+  }
+
+  Future<String?> _choose(BuildContext context, List<String> ids) =>
+      showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Постер'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: GridView.count(
+              shrinkWrap: true,
+              crossAxisCount: 3,
+              childAspectRatio: 0.7,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              children: [
+                for (final id in ids)
+                  InkWell(
+                    key: Key('posterOpt_$id'),
+                    onTap: () => Navigator.pop(c, id),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: id == _poster
+                              ? Border.all(color: NColors.yellow, width: 3)
+                              : null,
+                        ),
+                        child: EncryptedImage(
+                          attachmentId: id,
+                          fit: BoxFit.cover,
+                          cacheWidth: 240,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Future<void> _genres(BuildContext context) async {
+    final f = node.template?.fields.where((x) => x.key == 'genres').firstOrNull;
+    if (f == null) return;
+    final picked = await pickTags(context, node, f, node.fieldValues(f));
+    if (picked == null) return;
+    if (picked.isEmpty) {
+      node.data.remove('genres');
+    } else {
+      node.data['genres'] = picked;
+    }
     onChanged();
   }
 
@@ -171,27 +296,57 @@ class TitleHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            onTap: poster == null && !viewMode
-                ? () => _addPoster(context)
-                : null,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: 100,
-                height: 144,
-                color: NColors.panel,
-                child: poster == null
-                    ? Icon(
-                        Icons.add_photo_alternate_outlined,
-                        color: NColors.textDim,
-                        size: 32,
-                      )
-                    : EncryptedImage(
-                        attachmentId: poster,
-                        fit: BoxFit.cover,
-                        cacheWidth: 320,
+            key: const Key('titlePoster'),
+            onTap: poster != null
+                ? () => openImageViewer(context, node, node.gallery, 0)
+                : viewMode
+                ? null
+                : () => _addPoster(context),
+            onLongPress: viewMode ? null : () => _posterMenu(context),
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    width: 100,
+                    height: 144,
+                    color: NColors.panel,
+                    child: poster == null
+                        ? Icon(
+                            Icons.add_photo_alternate_outlined,
+                            color: NColors.textDim,
+                            size: 32,
+                          )
+                        : EncryptedImage(
+                            attachmentId: poster,
+                            fit: BoxFit.cover,
+                            cacheWidth: 320,
+                          ),
+                  ),
+                ),
+                if (!viewMode && poster != null)
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: Material(
+                      color: Colors.black54,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        key: const Key('posterEdit'),
+                        customBorder: const CircleBorder(),
+                        onTap: () => _posterMenu(context),
+                        child: const Padding(
+                          padding: EdgeInsets.all(5),
+                          child: Icon(
+                            Icons.edit,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-              ),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 12),
@@ -224,11 +379,35 @@ class TitleHeader extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       onPressed: viewMode ? null : () => _status(context),
                     ),
-                    for (final g in genres.take(3))
-                      Chip(
+                    for (final g in genres.take(genres.length > 4 ? 3 : 4))
+                      ActionChip(
                         label: Text(g, style: const TextStyle(fontSize: 12)),
                         visualDensity: VisualDensity.compact,
                         side: BorderSide.none,
+                        onPressed: viewMode ? null : () => _genres(context),
+                      ),
+                    if (genres.length > 4)
+                      ActionChip(
+                        key: const Key('genresMore'),
+                        label: Text(
+                          '+${genres.length - 3}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        side: BorderSide.none,
+                        onPressed: viewMode ? null : () => _genres(context),
+                      ),
+                    if (genres.isEmpty && !viewMode)
+                      ActionChip(
+                        key: const Key('genresAdd'),
+                        avatar: const Icon(Icons.add, size: 16),
+                        label: const Text(
+                          'Жанры',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        side: BorderSide.none,
+                        onPressed: () => _genres(context),
                       ),
                   ],
                 ),

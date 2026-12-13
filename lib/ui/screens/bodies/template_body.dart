@@ -738,69 +738,8 @@ class _TemplateBodyState extends State<TemplateBody> {
     );
   }
 
-  /// Suggestions = template defaults + everything used in other notes.
-  Future<List<String>?> _pickTags(TemplateField f, List<String> current) {
-    final used = <String>{};
-    final kind = node.str('kind');
-    for (final n in context.vault.all) {
-      if (n.template?.id == widget.template.id &&
-          f.sameOptions(kind, n.str('kind'))) {
-        used.addAll(n.fieldValues(f));
-      }
-    }
-    final all = {...f.optionsFor(kind), ...used}.toList()..sort();
-    final selected = current.toSet();
-    return showDialog<List<String>>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          title: Text(f.label),
-          content: SingleChildScrollView(
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final o in all)
-                  FilterChip(
-                    label: Text(o),
-                    selected: selected.contains(o),
-                    onSelected: (s) =>
-                        set(() => s ? selected.add(o) : selected.remove(o)),
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.add, size: 16),
-                  label: const Text('Новый'),
-                  onPressed: () async {
-                    final t = await promptText(c, 'Новое значение');
-                    final v = t?.trim();
-                    if (v != null && v.isNotEmpty) {
-                      set(() {
-                        all.add(v);
-                        selected.add(v);
-                      });
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('ОТМЕНА'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(c, [
-                for (final o in all)
-                  if (selected.contains(o)) o,
-              ]),
-              child: const Text('ГОТОВО'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Future<List<String>?> _pickTags(TemplateField f, List<String> current) =>
+      pickTags(context, node, f, current);
 
   Widget _checklist(TemplateField f) {
     final items = ((node.data[f.key] as List?) ?? [])
@@ -1417,5 +1356,74 @@ class RatingStars extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// Suggestions = template defaults + everything used in other notes.
+Future<List<String>?> pickTags(
+  BuildContext context,
+  Node node,
+  TemplateField f,
+  List<String> current,
+) {
+  final used = <String>{};
+  final kind = node.str('kind');
+  for (final n in context.vault.all) {
+    if (n.template?.id == node.template?.id &&
+        f.sameOptions(kind, n.str('kind'))) {
+      used.addAll(n.fieldValues(f));
+    }
+  }
+  final all = {...f.optionsFor(kind), ...used}.toList()..sort();
+  final selected = current.toSet();
+  return showDialog<List<String>>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: Text(f.label),
+        content: SingleChildScrollView(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final o in all)
+                FilterChip(
+                  label: Text(o),
+                  selected: selected.contains(o),
+                  onSelected: (s) =>
+                      set(() => s ? selected.add(o) : selected.remove(o)),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 16),
+                label: const Text('Новый'),
+                onPressed: () async {
+                  final t = await promptText(c, 'Новое значение');
+                  final v = t?.trim();
+                  if (v != null && v.isNotEmpty) {
+                    set(() {
+                      all.add(v);
+                      selected.add(v);
+                    });
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('ОТМЕНА'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, [
+              for (final o in all)
+                if (selected.contains(o)) o,
+            ]),
+            child: const Text('ГОТОВО'),
+          ),
+        ],
+      ),
+    ),
   );
 }

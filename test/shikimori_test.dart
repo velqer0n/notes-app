@@ -322,6 +322,8 @@ void main() {
     expect(progressOf(n), (done: 15, total: 28));
     expect(n.episodeMarks[14]?.rating, 10);
     expect(n.data['photoId'], isNotNull);
+    // The title's own season reuses its poster.
+    expect(parts[0].poster, n.data['photoId']);
     expect(
       services.downloads,
       contains('$shikiBase/system/animes/original/37999.jpg'),

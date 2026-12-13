@@ -260,7 +260,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       if (all)
         single ? 'просмотрено' : 'всё просмотрено'
       else if (w > 0)
-        'смотрю'
+        'смотрю, $w из $n'
       else if (n > 0)
         'не начат',
       if (part != null && part.note.isNotEmpty) part.note,
@@ -298,6 +298,54 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               ],
             ),
     );
+    final poster = part?.poster ?? '';
+    final hasPoster =
+        poster.isNotEmpty && t.attachments.any((a) => a.id == poster);
+    Widget thumb() => SizedBox(
+      key: Key('partPoster_$b'),
+      width: 44,
+      height: 62,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: EncryptedImage(
+              attachmentId: poster,
+              fit: BoxFit.cover,
+              cacheWidth: 132,
+            ),
+          ),
+          if (n > 0 && !all)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(6),
+                ),
+                child: LinearProgressIndicator(
+                  value: w / n,
+                  minHeight: 4,
+                  color: accent,
+                  backgroundColor: Colors.black54,
+                ),
+              ),
+            ),
+          if (all)
+            const Positioned(
+              right: 2,
+              top: 2,
+              child: CircleAvatar(
+                radius: 9,
+                backgroundColor: NColors.ok,
+                child: Icon(Icons.check, size: 13, color: Colors.black87),
+              ),
+            ),
+        ],
+      ),
+    );
     return Container(
       key: Key('epBlock_$b'),
       margin: const EdgeInsets.only(top: 8),
@@ -323,7 +371,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
               child: Row(
                 children: [
-                  ring(),
+                  if (hasPoster) thumb() else ring(),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
