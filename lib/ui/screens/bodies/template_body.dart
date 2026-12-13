@@ -11,6 +11,8 @@ import '../../theme.dart';
 import '../../widgets/star_rating.dart';
 import '../../widgets/title_header.dart';
 import '../../widgets/character_header.dart';
+import '../../widgets/entity_header.dart';
+import '../../widgets/event_view.dart' show eventColor, eventIcon;
 import '../../widgets/criteria_ratings.dart';
 import '../../widgets/title_picker.dart';
 import '../../widgets/note_multi_picker.dart';
@@ -73,6 +75,9 @@ class _TemplateBodyState extends State<TemplateBody> {
     final fields = widget.template.fields;
     if (widget.template.id == 'title') return _titleBody(fields);
     if (widget.template.id == 'character') return _characterBody(fields);
+    if (widget.template.id == 'event') return _eventBody(fields);
+    if (widget.template.id == 'group') return _groupBody(fields);
+    if (widget.template.id == 'technique') return _techniqueBody(fields);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final f in fields) _field(f), const SizedBox(height: 4)],
@@ -216,6 +221,256 @@ class _TemplateBodyState extends State<TemplateBody> {
                 : _field(f),
         const SizedBox(height: 4),
       ],
+    );
+  }
+
+  /// Header on top, the remaining fields folded under "Подробнее".
+  Widget _entityBody(
+    List<TemplateField> fields,
+    Widget header,
+    Set<String> shown,
+    String names,
+  ) {
+    final fresh =
+        node.data['sourceId'] == null &&
+        node.rating == 0 &&
+        node.data['kind'] == null;
+    final open = _details ?? fresh;
+    final rest = [
+      for (final f in fields)
+        if (!shown.contains(f.key) && f.appliesTo(node.str('kind'))) f,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        const SizedBox(height: 8),
+        Material(
+          color: NColors.panel,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            key: const Key('entityDetails'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => setState(() => _details = !open),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      open ? 'Подробнее' : 'Подробнее: $names',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: NColors.textDim),
+                    ),
+                  ),
+                  Icon(open ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (open)
+          for (final f in rest)
+            f.kind == FieldKind.rating
+                ? CriteriaRatings(
+                    node: node,
+                    readOnly: widget.viewMode,
+                    onChanged: _changed,
+                  )
+                : _field(f),
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+
+  /// Chip "2 сезон · серия 5" that picks the episode from the title.
+  Widget _episodeChip(Key key, String prefix) {
+    final vault = context.vault;
+    final title = vault.get(node.data['sourceId'] as String?);
+    final ep = node.data['ep'] is int ? node.data['ep'] as int : null;
+    if (widget.viewMode && ep == null) return const SizedBox.shrink();
+    return factChip(
+      key: key,
+      icon: Icons.live_tv_outlined,
+      label: ep == null ? '$prefix…' : '$prefix ${episodeText(title, ep)}',
+      onTap: widget.viewMode
+          ? null
+          : () async {
+              int? v;
+              if (title == null) {
+                final t = await promptText(
+                  context,
+                  'Номер серии',
+                  initial: ep == null ? '' : '$ep',
+                  keyboard: TextInputType.number,
+                );
+                if (t == null) return;
+                v = int.tryParse(t.trim()) ?? 0;
+              } else {
+                v = await pickEpisode(context, title, ep);
+              }
+              if (v == null) return;
+              if (v <= 0) {
+                node.data.remove('ep');
+              } else {
+                node.data['ep'] = v;
+              }
+              _changed();
+            },
+    );
+  }
+
+  Widget _eventBody(List<TemplateField> fields) {
+    final vault = context.vault;
+    final arc = vault.get(node.data['arcId'] as String?);
+    return _entityBody(
+      fields,
+      EntityHeader(
+        node: node,
+        viewMode: widget.viewMode,
+        onChanged: _changed,
+        photoLabel: 'Кадр',
+        kindIcon: (_) => eventIcon(node),
+        kindColor: (_) => eventColor(node),
+        chips: [
+          _episodeChip(const Key('eventEp'), 'где:'),
+          if (arc != null)
+            factChip(
+              key: const Key('eventArc'),
+              icon: Icons.auto_stories,
+              label: arc.displayTitle,
+              onTap: () => openNode(context, arc),
+            ),
+        ],
+      ),
+      const {'kind'},
+      'тайтл, арка, когда, место на хронологии, критерии',
+    );
+  }
+
+  Widget _groupBody(List<TemplateField> fields) {
+    final members = context.vault.membersOf(node).length;
+    return _entityBody(
+      fields,
+      EntityHeader(
+        node: node,
+        viewMode: widget.viewMode,
+        onChanged: _changed,
+        photoLabel: 'Эмблема',
+        kindIcon: (_) => Icons.groups,
+        chips: [
+          if (members > 0)
+            factChip(
+              key: const Key('groupCount'),
+              icon: Icons.people_outline,
+              label: '$members ${_people(members)}',
+            ),
+        ],
+      ),
+      const {'kind'},
+      'тайтл, критерии',
+    );
+  }
+
+  static String _people(int n) {
+    final d = n % 10, h = n % 100;
+    if (d == 1 && h != 11) return 'участник';
+    if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return 'участника';
+    return 'участников';
+  }
+
+  Widget _techniqueBody(List<TemplateField> fields) {
+    final rank = node.str('rank');
+    final element = node.str('element');
+    final power = node.data['power'] is int ? node.data['power'] as int : 0;
+    TemplateField f(String key) => fields.firstWhere((x) => x.key == key);
+    Future<void> pick(String key) async {
+      if (await pickChoice(context, node, f(key))) _changed();
+    }
+
+    final accent = context.accent;
+    final bar = widget.viewMode && power == 0
+        ? null
+        : Padding(
+            key: const Key('techPower'),
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 64,
+                  child: Text(
+                    power == 0 ? 'Сила' : 'Сила $power',
+                    style: TextStyle(color: NColors.textDim, fontSize: 13),
+                  ),
+                ),
+                for (var i = 1; i <= 10; i++)
+                  Expanded(
+                    child: GestureDetector(
+                      key: Key('techPower_$i'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.viewMode
+                          ? null
+                          : () {
+                              if (power == i) {
+                                node.data.remove('power');
+                              } else {
+                                node.data['power'] = i;
+                              }
+                              _changed();
+                            },
+                      child: Container(
+                        height: 14,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 1.5,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: i <= power
+                              ? Color.lerp(
+                                  accent,
+                                  const Color(0xFFE57373),
+                                  (i - 1) / 9,
+                                )
+                              : NColors.panelLight,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+    return _entityBody(
+      fields,
+      EntityHeader(
+        node: node,
+        viewMode: widget.viewMode,
+        onChanged: _changed,
+        kindIcon: (_) => Icons.auto_fix_high,
+        chips: [
+          if (rank.isNotEmpty || !widget.viewMode)
+            factChip(
+              key: const Key('techRank'),
+              icon: Icons.military_tech,
+              color: rankColor(rank),
+              label: rank.isEmpty ? 'Ранг' : 'Ранг $rank',
+              onTap: widget.viewMode ? null : () => pick('rank'),
+            ),
+          if (element.isNotEmpty || !widget.viewMode)
+            factChip(
+              key: const Key('techElement'),
+              icon: elementIcon(element),
+              color: elementColor(element),
+              label: element.isEmpty ? 'Стихия' : element,
+              onTap: widget.viewMode ? null : () => pick('element'),
+            ),
+          _episodeChip(const Key('techEp'), 'впервые:'),
+        ],
+        below: bar,
+      ),
+      const {'kind', 'rank', 'element'},
+      'тайтл, критерии',
     );
   }
 

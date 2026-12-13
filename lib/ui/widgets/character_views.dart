@@ -75,23 +75,46 @@ class CharacterPath extends StatelessWidget {
       child: Text('$label $v', style: TextStyle(color: c, fontSize: 13)),
     );
 
-    final items = <Widget>[
+    // Moments and events with an episode go in episode order; the rest of
+    // the events after them, milestones last.
+    final titleIdx = {for (final (i, t) in titles.indexed) t.id: i};
+    final timed = <((int, int), Widget)>[
       for (final (t, eps) in mentions)
         for (final i in eps)
-          _Dot(
-            child: _Moment(
-              key: Key('mention_${t.id}_$i'),
-              title: t,
-              episode: i,
-              mark: t.episodeMarks[i] ?? EpisodeMark(),
-              showTitle: mentions.length > 1,
+          (
+            (titleIdx[t.id] ?? 999, i),
+            _Dot(
+              child: _Moment(
+                key: Key('mention_${t.id}_$i'),
+                title: t,
+                episode: i,
+                mark: t.episodeMarks[i] ?? EpisodeMark(),
+                showTitle: mentions.length > 1,
+              ),
             ),
           ),
-      for (final p in events)
-        _Dot(
-          color: eventColor(p.event),
-          child: EventRow(event: p.event, of: p),
-        ),
+    ];
+    final untimed = <Widget>[];
+    for (final p in events) {
+      final w = _Dot(
+        color: eventColor(p.event),
+        child: EventRow(event: p.event, of: p),
+      );
+      final ep = p.event.eventEpisode;
+      final at = titleIdx[p.event.data['sourceId']];
+      if (ep != null && at != null) {
+        timed.add(((at, ep), w));
+      } else {
+        untimed.add(w);
+      }
+    }
+    timed.sort((a, b) {
+      final c = a.$1.$1.compareTo(b.$1.$1);
+      return c != 0 ? c : a.$1.$2.compareTo(b.$1.$2);
+    });
+    final items = <Widget>[
+      for (final t in timed) t.$2,
+      ...untimed,
       for (final (i, m) in miles)
         _Dot(
           child: InkWell(

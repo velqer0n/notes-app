@@ -9,6 +9,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import 'item_tile.dart' show CoverIcon;
 import 'note_multi_picker.dart';
+import 'entity_header.dart' show episodeText;
 import 'relations_view.dart' show addRelationFlow;
 
 const winColor = Color(0xFF81C784);
@@ -64,38 +65,64 @@ class EventHub extends StatelessWidget {
           ]..sort(compareEvents))
         : const <Node>[];
     final outcome = event.outcome;
+    final winners = winnersOf(vault, event);
+    final accent = context.accent;
     return Container(
       key: const Key('eventHub'),
       margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
       decoration: BoxDecoration(
         color: NColors.panel,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (battle)
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('Итог:', style: TextStyle(color: NColors.textDim)),
-                for (final o in Outcome.values)
-                  if (!viewMode || outcome == o)
-                    ChoiceChip(
-                      key: Key('outcome_${o.name}'),
-                      label: Text(outcomeLabels[o]!),
-                      selected: outcome == o,
-                      onSelected: viewMode
-                          ? null
-                          : (_) async {
-                              event.outcome = outcome == o ? null : o;
-                              await vault.save(event);
-                            },
+          if (battle && outcome != null)
+            Container(
+              key: const Key('eventResult'),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color:
+                    (outcome == Outcome.draw
+                            ? drawColor
+                            : outcome == Outcome.unfinished
+                            ? NColors.textDim
+                            : winColor)
+                        .withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    outcome == Outcome.draw
+                        ? Icons.handshake_outlined
+                        : outcome == Outcome.unfinished
+                        ? Icons.pause_circle_outline
+                        : Icons.emoji_events,
+                    color: outcome == Outcome.draw
+                        ? drawColor
+                        : outcome == Outcome.unfinished
+                        ? NColors.textDim
+                        : winColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      switch (outcome) {
+                        Outcome.draw => 'Ничья',
+                        Outcome.unfinished => 'Бой прерван',
+                        _ => 'Победа: $winners',
+                      },
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-              ],
+                  ),
+                ],
+              ),
             ),
           if (twoSides)
             Row(
@@ -113,14 +140,16 @@ class EventHub extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  width: 34,
-                  padding: const EdgeInsets.only(top: 34),
+                  width: 40,
+                  padding: const EdgeInsets.only(top: 44),
                   alignment: Alignment.topCenter,
                   child: Text(
                     battle ? 'VS' : '—',
                     style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: context.accent,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      fontStyle: FontStyle.italic,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -145,6 +174,34 @@ class EventHub extends StatelessWidget {
               people: [...none, ...s1, ...s2],
               viewMode: viewMode,
             ),
+          if (battle && !viewMode) ...[
+            const Divider(height: 16),
+            Text(
+              'Итог',
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final o in Outcome.values)
+                  ChoiceChip(
+                    key: Key('outcome_${o.name}'),
+                    label: Text(switch (o) {
+                      Outcome.side1 => 'Победа: $n1',
+                      Outcome.side2 => 'Победа: $n2',
+                      _ => outcomeLabels[o]!,
+                    }),
+                    selected: outcome == o,
+                    onSelected: (_) async {
+                      event.outcome = outcome == o ? null : o;
+                      await vault.save(event);
+                    },
+                  ),
+              ],
+            ),
+          ],
           if (arcEvents.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text('События арки', style: TextStyle(color: NColors.textDim)),
@@ -182,12 +239,79 @@ class _Side extends StatelessWidget {
         : lose
         ? lossColor
         : NColors.textDim;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
+    final big = side != 0;
+    Widget person(RelView p) {
+      final dead = p.role == 'погиб';
+      return SizedBox(
+        width: big ? 76 : 70,
+        child: InkWell(
+          key: Key('part_${p.other.id}'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => openNode(context, p.other),
+          onLongPress: viewMode ? null : () => _menu(context, p),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: win ? winColor : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child: ClipOval(
+                    child: SizedBox(
+                      width: big ? 56 : 48,
+                      height: big ? 56 : 48,
+                      child: FittedBox(
+                        fit: BoxFit.cover,
+                        child: CoverIcon(node: p.other, vault: vault),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  p.other.displayTitle,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    decoration: dead ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+                if (p.role.isNotEmpty || p.note.isNotEmpty)
+                  Text(
+                    [p.role, p.note].where((x) => x.isNotEmpty).join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: dead ? lossColor : NColors.textDim,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Opacity(
+      opacity: lose ? 0.6 : 1,
+      child: Column(
+        crossAxisAlignment: big
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: big
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
             children: [
               if (win)
                 const Icon(Icons.emoji_events, size: 16, color: winColor),
@@ -200,60 +324,22 @@ class _Side extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        for (final p in people)
-          InkWell(
-            key: Key('part_${p.other.id}'),
-            onTap: () => openNode(context, p.other),
-            onLongPress: viewMode ? null : () => _menu(context, p),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                children: [
-                  CoverIcon(node: p.other, vault: vault, size: 34),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.other.displayTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (p.role.isNotEmpty || p.note.isNotEmpty)
-                          Text(
-                            [
-                              p.role,
-                              p.note,
-                            ].where((x) => x.isNotEmpty).join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: p.role == 'погиб'
-                                  ? lossColor
-                                  : NColors.textDim,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: 4),
+          Wrap(
+            alignment: big ? WrapAlignment.center : WrapAlignment.start,
+            spacing: 4,
+            runSpacing: 4,
+            children: [for (final p in people) person(p)],
           ),
-        if (!viewMode)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+          if (!viewMode)
+            TextButton.icon(
               key: Key('addPart_$side'),
               icon: const Icon(Icons.person_add, size: 18),
               label: const Text('Добавить'),
               onPressed: () => _add(context),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -383,9 +469,12 @@ class EventRow extends StatelessWidget {
       Outcome.unfinished => ('не закончен', NColors.textDim),
       null => ('', NColors.textDim),
     };
+    final ep = event.eventEpisode;
     final sub = [
       event.eventKind,
-      if (event.str('when').isNotEmpty)
+      if (ep != null)
+        episodeText(context.vault.get(event.data['sourceId'] as String?), ep)
+      else if (event.str('when').isNotEmpty)
         event.str('when')
       else if (event.str('episodes').isNotEmpty)
         'серии ${event.str('episodes')}',

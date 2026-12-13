@@ -393,17 +393,19 @@ class CharacterHeader extends StatelessWidget {
               ],
             ),
           ),
-        _ScoreCard(node: node, viewMode: viewMode, onTap: () => _rate(context)),
+        ScoreCard(node: node, viewMode: viewMode, onTap: () => _rate(context)),
       ],
     );
   }
 }
 
-class _ScoreCard extends StatelessWidget {
+/// The score in big digits with its word, criteria under it; tap to rate.
+class ScoreCard extends StatelessWidget {
   final Node node;
   final bool viewMode;
   final VoidCallback onTap;
-  const _ScoreCard({
+  const ScoreCard({
+    super.key,
     required this.node,
     required this.viewMode,
     required this.onTap,

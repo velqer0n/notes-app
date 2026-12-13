@@ -34,12 +34,25 @@ class RelationsView extends StatelessWidget {
 
   /// Big cards with photos (a character's "Связи" tab), love first.
   final bool cards;
+
+  /// Only these kinds, under [title], with one add button of [addType]
+  /// (a technique's owners, a character's techniques).
+  final Set<String>? onlyKinds;
+  final String title;
+  final String? addType;
+  final String addLabel;
+  final Key? addKey;
   const RelationsView({
     super.key,
     required this.node,
     required this.viewMode,
     this.hideKinds = const {},
     this.cards = false,
+    this.onlyKinds,
+    this.title = 'Связи',
+    this.addType,
+    this.addLabel = '',
+    this.addKey,
   });
 
   static const _love = {'partner', 'spouse'};
@@ -64,9 +77,14 @@ class RelationsView extends StatelessWidget {
     final vault = context.vault;
     final rels = vault
         .relationsOf(node)
-        .where((r) => !hideKinds.contains(r.kind.id))
+        .where(
+          (r) =>
+              !hideKinds.contains(r.kind.id) &&
+              (onlyKinds == null || onlyKinds!.contains(r.kind.id)),
+        )
         .toList();
     if (rels.isEmpty && viewMode) return const SizedBox.shrink();
+    final only = onlyKinds != null;
     final groups = <String, List<RelView>>{};
     // Order of the kinds list = order on screen.
     rels.sort((a, b) {
@@ -83,7 +101,7 @@ class RelationsView extends StatelessWidget {
       groups.putIfAbsent(r.header, () => []).add(r);
     }
     return Container(
-      key: const Key('relations'),
+      key: only ? null : const Key('relations'),
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.fromLTRB(10, 6, 4, 4),
       decoration: BoxDecoration(
@@ -97,7 +115,7 @@ class RelationsView extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Связи',
+                  only ? '$title (${rels.length})' : title,
                   style: TextStyle(color: NColors.textDim, fontSize: 12),
                 ),
               ),
@@ -118,7 +136,7 @@ class RelationsView extends StatelessWidget {
                   onPressed: () =>
                       openTree(context, node, kind: TreeKind.mentor),
                 ),
-              if (rels.isNotEmpty)
+              if (rels.isNotEmpty && !only)
                 TextButton.icon(
                   key: const Key('openGraph'),
                   icon: const Icon(Icons.hub, size: 18),
@@ -128,16 +146,17 @@ class RelationsView extends StatelessWidget {
             ],
           ),
           for (final e in groups.entries) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 2),
-              child: Text(
-                e.key,
-                style: TextStyle(
-                  color: relColor(e.value.first.kind.group),
-                  fontWeight: FontWeight.w600,
+            if (!only || groups.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 2),
+                child: Text(
+                  e.key,
+                  style: TextStyle(
+                    color: relColor(e.value.first.kind.group),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
             if (cards && !_chipsOnly.contains(e.value.first.kind.id))
               LayoutBuilder(
                 builder: (context, box) {
@@ -168,12 +187,20 @@ class RelationsView extends StatelessWidget {
           if (!viewMode)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('addRelation'),
-                icon: const Icon(Icons.add_link),
-                label: const Text('Связь (семья, клан, учитель, враг…)'),
-                onPressed: () => addRelationFlow(context, node),
-              ),
+              child: addType != null
+                  ? TextButton.icon(
+                      key: addKey,
+                      icon: const Icon(Icons.add),
+                      label: Text(addLabel),
+                      onPressed: () =>
+                          addRelationFlow(context, node, type: addType),
+                    )
+                  : TextButton.icon(
+                      key: const Key('addRelation'),
+                      icon: const Icon(Icons.add_link),
+                      label: const Text('Связь (семья, клан, учитель, враг…)'),
+                      onPressed: () => addRelationFlow(context, node),
+                    ),
             ),
         ],
       ),
@@ -911,6 +938,104 @@ class GroupHub extends StatelessWidget {
       ],
     );
 
+    Widget card(Node m, {bool lead = false}) => Material(
+      color: lead ? NColors.yellow.withValues(alpha: 0.12) : NColors.panelLight,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        key: Key('member_${m.id}'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => openNode(context, m),
+        onLongPress: viewMode
+            ? null
+            : () => _memberMenu(context, m, memberRel[m.id], leaderRel[m.id]),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: lead ? 52 : 42,
+                  height: lead ? 52 : 42,
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    child: CoverIcon(node: m, vault: vault),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (lead)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: Icon(
+                              Icons.workspace_premium,
+                              size: 16,
+                              color: NColors.yellow,
+                            ),
+                          ),
+                        Flexible(
+                          child: Text(
+                            m.displayTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: lead ? 15 : 13.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (caption(m).isNotEmpty)
+                      Text(
+                        caption(m),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: lead ? NColors.yellow : NColors.textDim,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Widget grid(String title, List<Node> list, {bool lead = false}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: Text(
+            '$title (${list.length})',
+            style: TextStyle(color: NColors.textDim, fontSize: 12),
+          ),
+        ),
+        LayoutBuilder(
+          builder: (context, box) => Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final m in list)
+                SizedBox(
+                  width: lead ? box.maxWidth : (box.maxWidth - 6) / 2,
+                  child: card(m, lead: lead),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+
     Widget orgChips(String title, List<RelView> list) => Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Wrap(
@@ -968,9 +1093,9 @@ class GroupHub extends StatelessWidget {
           ),
           if (partOf.isNotEmpty) orgChips('Входит в:', partOf),
           if (subOrgs.isNotEmpty) orgChips('Подразделения:', subOrgs),
-          if (leaders.isNotEmpty) strip('Лидеры', leaders),
+          if (leaders.isNotEmpty) grid('Лидеры', leaders, lead: true),
           if (active.isNotEmpty)
-            strip(leaders.isEmpty ? 'Состав' : 'Участники', active),
+            grid(leaders.isEmpty ? 'Состав' : 'Участники', active),
           if (former.isNotEmpty) strip('Бывшие', former, dim: true),
           if (!viewMode)
             Wrap(
