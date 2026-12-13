@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import 'screens/app_drawer.dart' show WithDrawer;
 import 'screens/calendar_screen.dart';
+import 'screens/folders_screen.dart';
 import 'screens/list_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
@@ -49,7 +50,13 @@ final drawerItems = <DrawerItem>[
     'Все заметки',
     (c) => _push(c, const ListScreen(kind: ListKind.allNotes)),
   ),
-  DrawerItem('folders', Icons.folder, NColors.yellow, 'Папки', (_) {}),
+  DrawerItem(
+    'folders',
+    Icons.folder,
+    NColors.yellow,
+    'Папки',
+    (c) => _push(c, const FoldersScreen()),
+  ),
   DrawerItem(
     'favorites',
     Icons.star,
