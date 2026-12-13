@@ -237,7 +237,22 @@ String partLabel(Node t, TitlePart p) {
 String? partSpan(Node t, int from, int to) {
   final a = partOf(t, from);
   final b = partOf(t, to);
-  if (a == null || b == null || a.$1.part.id != b.$1.part.id) return null;
+  if (a == null || b == null) return null;
+  if (a.$1.part.id != b.$1.part.id) {
+    // Across parts: "OVA · 3 сезон, 1–13".
+    return [
+      for (final r in t.partRanges)
+        if (r.to >= r.from && r.to >= from && r.from <= to)
+          () {
+            final x = (from > r.from ? from : r.from) - r.from + 1;
+            final y = (to < r.to ? to : r.to) - r.from + 1;
+            final name = partLabel(t, r.part);
+            final whole = x == 1 && y == r.to - r.from + 1;
+            if (whole && r.from == r.to) return name;
+            return x == y ? '$name, $x' : '$name, $x–$y';
+          }(),
+    ].join(' · ');
+  }
   final name = partLabel(t, a.$1.part);
   return a.$2 == b.$2 ? '$name, ${a.$2}' : '$name, ${a.$2}–${b.$2}';
 }

@@ -898,9 +898,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             ListTile(
               key: const Key('diaryDelete'),
               leading: const Icon(Icons.delete_outline),
-              title: const Text('Убрать из дневника'),
+              title: const Text('Убрать только дату'),
               subtitle: const Text('серии останутся просмотренными'),
               onTap: () => Navigator.pop(c, 'delete'),
+            ),
+            ListTile(
+              key: const Key('diaryUnwatch'),
+              leading: const Icon(Icons.remove_done),
+              title: const Text('Не смотрел'),
+              subtitle: const Text('убрать и снять отметки с этих серий'),
+              onTap: () => Navigator.pop(c, 'unwatch'),
             ),
           ],
         ),
@@ -908,6 +915,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     );
     if (r == null || !mounted) return;
     final list = t.diary;
+    if (r == 'unwatch') {
+      final e = list[i];
+      unmarkWatched(t, e.from, e.to);
+      t.diary = [
+        for (final x in t.diary)
+          if (!(x.day == e.day && x.from == e.from && x.to == e.to)) x,
+      ];
+      await _save();
+      return;
+    }
     if (r == 'delete') {
       list.removeAt(i);
     } else {

@@ -103,6 +103,54 @@ void main() {
     expect(watchDayOf(t, 13, 16), '2024-08');
   });
 
+  test('marking the one missing episode dates only that one', () async {
+    episodeClock = () => DateTime(2026, 12, 13);
+    addTearDown(() => episodeClock = DateTime.now);
+    final (_, v) = await newVault();
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Кагуя',
+      template: 'title',
+    );
+    applyParts(t, [
+      TitlePart(count: 2),
+      TitlePart(kind: 'OVA / спешл', count: 1),
+      TitlePart(count: 3),
+    ]);
+    markWatched(t, 1, 2, day: '2022-06-25');
+    markWatched(t, 4, 6, day: '2022-06-27');
+    expect(watchDayOf(t, 4, 6), '2022-06-27');
+    expect(toggleWatched(t, 3), isNull);
+    expect(watchedTotal(t), 6);
+    expect(
+      [for (final e in t.diary) (e.day, e.from, e.to)],
+      [('2022-06-25', 1, 2), ('2022-06-27', 4, 6), ('2026-12-13', 3, 3)],
+    );
+  });
+
+  test('old overlapping diary lines are repaired on open', () async {
+    final (_, v) = await newVault();
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Кагуя',
+      template: 'title',
+    );
+    applyParts(t, [TitlePart(count: 24), TitlePart(count: 14)]);
+    markWatched(t, 1, 38, day: '');
+    t.diary = [
+      DiaryEntry('2022-06-27', 26, 38),
+      DiaryEntry('2026-12-13', 25, 38),
+    ];
+    expect(migrateLegacy(t), isTrue);
+    expect(
+      [for (final e in t.diary) (e.day, e.from, e.to)],
+      [('2022-06-27', 26, 38), ('2026-12-13', 25, 25)],
+    );
+    expect(migrateLegacy(t), isFalse);
+  });
+
   test('an announced part counts no episodes', () async {
     final (_, v) = await newVault();
     final t = await v.createNode(
@@ -199,5 +247,28 @@ void main() {
     expect(find.textContaining('Просмотрено вышедшее'), findsOneWidget);
     expect(find.byKey(const Key('aheadLine')), findsOneWidget);
     expect(find.textContaining('анонс, 2027'), findsWidgets);
+  });
+
+  testWidgets('a diary line: only the date, or "не смотрел" at all', (
+    tester,
+  ) async {
+    episodeClock = () => DateTime(2026, 12, 13);
+    addTearDown(() => episodeClock = DateTime.now);
+    final t = await _open(
+      tester,
+      [TitlePart(count: 2), TitlePart(kind: 'OVA / спешл', count: 1)],
+      (t) {
+        markWatched(t, 1, 2, day: '2022-06-25');
+        setWatchDay(t, 3, 3, '2022-06-26');
+      },
+    );
+    await _go(tester, 'diary_1');
+    await _tap(tester, 'diaryUnwatch');
+    expect(watchedTotal(t), 2);
+    expect([for (final e in t.diary) e.day], ['2022-06-25']);
+    await _go(tester, 'diary_0');
+    await _tap(tester, 'diaryDelete');
+    expect(watchedTotal(t), 2);
+    expect(t.diary, isEmpty);
   });
 }

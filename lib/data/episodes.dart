@@ -349,7 +349,7 @@ void _setSeen(Node n, int i, bool v) {
 }
 
 /// "Watched up to" swallows episodes marked on their own right after it.
-void _settle(Node n, {String? day}) {
+void _settle(Node n) {
   var done = progressOf(n).done;
   final start = done;
   while (n.episodeMarks[done + 1]?.seen ?? false) {
@@ -359,7 +359,9 @@ void _settle(Node n, {String? day}) {
   for (final e in n.episodeMarks.entries.toList()) {
     if (e.key <= done && e.value.seen) _setSeen(n, e.key, false);
   }
-  if (done != start) advanceProgress(n, done, day: day);
+  // The absorbed ones were watched before and have their own lines (or
+  // none): no new diary line for them.
+  if (done != start) advanceProgress(n, done, day: '');
 }
 
 /// Tap on an episode: watched ↔ not. Returns the unwatched gap before
@@ -408,8 +410,10 @@ void markWatched(Node n, int from, int to, {String? day}) {
     for (var k = from; k <= to; k++) {
       _setSeen(n, k, true);
     }
+    // Past a gap: the diary still learns when.
+    if (day != '') setWatchDay(n, from, to, day ?? dayKey(episodeClock()));
   }
-  _settle(n, day: day);
+  _settle(n);
 }
 
 /// When [from]..[to] were watched (this time through): the diary lines
@@ -666,4 +670,39 @@ String airingLabel(DateTime at, DateTime now) {
   return '${_weekdays[at.weekday - 1]}, '
       '${at.day.toString().padLeft(2, '0')}.'
       '${at.month.toString().padLeft(2, '0')}';
+}
+
+/// Lines of one time through that cover the same episodes: the later line
+/// gives up the repeat ("13 дек. 25–38" over "27 июн. 26–38" → "13 дек. 25").
+/// True when something changed.
+bool fixDiaryOverlaps(Node n) {
+  final list = n.diary;
+  final order = [...list]
+    ..sort((a, b) {
+      final d = a.day.compareTo(b.day);
+      return d != 0 ? d : a.from.compareTo(b.from);
+    });
+  final covered = <int, List<(int, int)>>{};
+  final out = <DiaryEntry>[];
+  var changed = false;
+  for (final e in order) {
+    final have = covered.putIfAbsent(e.view, () => []);
+    var bits = [(e.from, e.to)];
+    for (final (a, b) in have) {
+      bits = [
+        for (final (x, y) in bits) ...[
+          if (b < x || a > y) (x, y),
+          if (!(b < x || a > y) && x < a) (x, a - 1),
+          if (!(b < x || a > y) && y > b) (b + 1, y),
+        ],
+      ];
+    }
+    if (bits.length != 1 || bits.first != (e.from, e.to)) changed = true;
+    for (final (x, y) in bits) {
+      out.add(DiaryEntry(e.day, x, y, view: e.view));
+    }
+    have.add((e.from, e.to));
+  }
+  if (changed) n.diary = out;
+  return changed;
 }
