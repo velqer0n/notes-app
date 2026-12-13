@@ -120,6 +120,12 @@ void main() {
     expect(v.get(t.id)!.diary, isEmpty);
 
     // Watched it once more before: into the history.
+    await _go(tester, 'tradition');
+    await tester.tap(find.byKey(const Key('tradMonth_12')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(v.get(t.id)!.data['tradition'], 12);
+    expect(find.text('Традиция: каждый год в декабре'), findsOneWidget);
     await _go(tester, 'rewatch');
     await tester.tap(find.byKey(const Key('rewatchPast')));
     await tester.pumpAndSettle();
