@@ -41,6 +41,7 @@ import 'share_card_screen.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
 import 'bodies/template_body.dart';
+import '../shikimori_import.dart';
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -137,6 +138,9 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _plain = false;
   Timer? _debounce;
   bool _dirty = false;
+
+  /// Reopened as another screen (after autofill): nothing to finish here.
+  bool _handedOver = false;
   late final _app = context.app;
 
   @override
@@ -207,6 +211,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _finish() {
+    if (_handedOver) return;
     if (_vault.isDisposed || _vault.get(node.id) == null) {
       return; // locked / deleted
     }
@@ -218,6 +223,20 @@ class _EditorScreenState extends State<EditorScreen> {
       _dirty = false;
       _vault.save(node);
     }
+  }
+
+  /// Autofill from Shikimori, then reopen so the fields show it.
+  Future<void> _shikimori() async {
+    _dirty = true;
+    await _saveNow();
+    if (!mounted) return;
+    final ok = await fillFromShikimori(context, node);
+    if (!ok || !mounted) return;
+    _handedOver = true;
+    await Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
+    );
   }
 
   bool _isEmpty() {
@@ -292,6 +311,16 @@ class _EditorScreenState extends State<EditorScreen> {
                       setState(() => _viewMode = !_viewMode);
                       _rememberViewMode();
                     },
+                  ),
+                if (!_viewMode &&
+                    !_plain &&
+                    canUseShikimori(node) &&
+                    node.data['shiki'] == null)
+                  IconButton(
+                    key: const Key('shikiButton'),
+                    tooltip: 'Заполнить из Shikimori',
+                    icon: const Icon(Icons.travel_explore),
+                    onPressed: _shikimori,
                   ),
                 if (!_viewMode && !_plain)
                   IconButton(
@@ -541,6 +570,8 @@ class _EditorScreenState extends State<EditorScreen> {
             if (mounted) showSnack(context, 'Текст скопирован');
           case 'share':
             await context.services.shareText(exportText(node, vault: _vault));
+          case 'shiki':
+            await _shikimori();
           case 'pdf':
             await _saveNow();
             if (mounted) await sharePdf(context, node);
@@ -603,6 +634,11 @@ class _EditorScreenState extends State<EditorScreen> {
         }
       },
       itemBuilder: (c) => [
+        if (canUseShikimori(node))
+          const PopupMenuItem(
+            value: 'shiki',
+            child: Text('Заполнить из Shikimori'),
+          ),
         PopupMenuItem(
           value: 'pin',
           child: Text(node.pinned ? 'Открепить' : 'Закрепить сверху'),

@@ -358,6 +358,7 @@ class _PartDialogState extends State<PartDialog> {
             year: _year.text.trim(),
             rating: _rating,
             note: _note.text.trim(),
+            src: widget.initial.src,
           ),
         ),
         child: const Text('СОХРАНИТЬ'),

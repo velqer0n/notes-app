@@ -37,6 +37,9 @@ import 'package:notty/ui/screens/settings_screen.dart'
 
 import 'package:notty/ui/theme.dart';
 
+import 'package:notty/data/shikimori.dart';
+import 'package:notty/ui/shikimori_import.dart';
+
 import '../test/fakes.dart';
 import '../tool/kaguya_pack_test.dart' show buildKaguya;
 
@@ -1706,6 +1709,79 @@ void main() {
     await tester.tap(find.byKey(const Key('ep_34')));
     await settle();
     await shot(tester, '89_episode_card');
+  });
+
+  testWidgets('shikimori autofill', (tester) async {
+    await tester.runAsync(loadFonts);
+    shikiPause = Duration.zero;
+    final (app, services) = await startApp(tester);
+    tester.view.devicePixelRatio = 2.75;
+    tester.view.physicalSize = const Size(1080, 2340);
+    await setupVault(tester);
+    Map<String, Object> a(int id, String ru, String kind, int eps, String y) =>
+        {
+          'id': id,
+          'name': 'Kaguya-sama',
+          'russian': ru,
+          'kind': kind,
+          'episodes': eps,
+          'aired_on': '$y-01-01',
+        };
+    services.web[shikiSearchUrl('Кагуя')] = [
+      a(37999, 'Госпожа Кагуя: в любви как на войне', 'tv', 12, '2019'),
+      a(40591, 'Госпожа Кагуя: в любви как на войне 2', 'tv', 12, '2020'),
+      a(
+        43608,
+        'Госпожа Кагуя: Первый поцелуй, который не кончается',
+        'movie',
+        4,
+        '2022',
+      ),
+      a(52198, 'Госпожа Кагуя: Ultra Romantic', 'tv', 13, '2022'),
+    ];
+    final t = await io(
+      tester,
+      () => app.vault.createNode(
+        NodeType.note,
+        null,
+        title: 'Кагуя',
+        template: 'title',
+      ),
+    );
+    final ctx = tester.element(find.byType(Scaffold).first);
+    unawaited(openNode(ctx, t));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shikiButton')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await shot(tester, '90_shiki_search');
+    await tester.tap(find.text('ОТМЕНА'));
+    await tester.pumpAndSettle();
+    final item = parseShikiList(services.web[shikiSearchUrl('Кагуя')]).first;
+    final details = ShikiDetails(
+      item: item,
+      genres: ['Комедия', 'Романтика', 'Школа', 'Сэйнэн'],
+      studios: ['A-1 Pictures'],
+      description: 'Война признаний.',
+    );
+    final fr = [
+      for (final i in parseShikiList(services.web[shikiSearchUrl('Кагуя')])) i,
+    ];
+    unawaited(
+      showDialog(
+        context: tester.element(find.byType(Scaffold).last),
+        builder: (_) => ShikiOptionsDialog(
+          title: t,
+          bundle: ShikiBundle(details, fr, [
+            for (var i = 0; i < 24; i++)
+              ShikiCharacter(id: i + 1, name: 'x', main: i < 5),
+          ]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await shot(tester, '91_shiki_options');
   });
 }
 

@@ -15,6 +15,9 @@ class TitlePart {
   String year;
   int rating;
   String note;
+
+  /// Where the part came from (Shikimori "a12345"), to update it later.
+  String src;
   TitlePart({
     String? id,
     this.name = '',
@@ -23,6 +26,7 @@ class TitlePart {
     this.year = '',
     this.rating = 0,
     this.note = '',
+    this.src = '',
   }) : id = id ?? newId();
 
   Map<String, dynamic> toJson() => {
@@ -33,6 +37,7 @@ class TitlePart {
     if (year.isNotEmpty) 'y': year,
     if (rating > 0) 'r': rating,
     if (note.isNotEmpty) 't': note,
+    if (src.isNotEmpty) 's': src,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -43,6 +48,7 @@ class TitlePart {
     year: '${j['y'] ?? ''}',
     rating: (j['r'] as num?)?.toInt() ?? 0,
     note: '${j['t'] ?? ''}',
+    src: '${j['s'] ?? ''}',
   );
 }
 

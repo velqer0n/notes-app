@@ -1,0 +1,276 @@
+/// Autofill from Shikimori (shikimori.one): its public API, no account.
+/// Only what is typed into the search goes out; nothing from the notebook.
+library;
+
+const shikiBase = 'https://shikimori.one';
+
+String shikiSearchUrl(String query, {bool manga = false}) =>
+    '$shikiBase/api/${manga ? 'mangas' : 'animes'}'
+    '?search=${Uri.encodeQueryComponent(query.trim())}&limit=12';
+
+String shikiItemUrl(ShikiRef r) => '$shikiBase/api/${r.path}/${r.id}';
+String shikiRolesUrl(ShikiRef r) => '${shikiItemUrl(r)}/roles';
+String shikiFranchiseUrl(ShikiRef r) => '${shikiItemUrl(r)}/franchise';
+
+/// Anime or manga number on Shikimori.
+class ShikiRef {
+  final int id;
+  final bool manga;
+  const ShikiRef(this.id, {this.manga = false});
+  String get path => manga ? 'mangas' : 'animes';
+
+  /// Kept in a note as "a37999" / "m12345".
+  String get key => '${manga ? 'm' : 'a'}$id';
+  static ShikiRef? parse(Object? s) {
+    if (s is! String || s.length < 2) return null;
+    final id = int.tryParse(s.substring(1));
+    if (id == null) return null;
+    return switch (s[0]) {
+      'a' => ShikiRef(id),
+      'm' => ShikiRef(id, manga: true),
+      _ => null,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShikiRef && other.id == id && other.manga == manga;
+  @override
+  int get hashCode => Object.hash(id, manga);
+}
+
+String? _abs(Object? path) {
+  if (path is! String || path.isEmpty || path.contains('missing')) return null;
+  return path.startsWith('http') ? path : '$shikiBase$path';
+}
+
+int _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+
+String _str(Object? v) => v is String ? v.trim() : '';
+
+/// One found title (search results, franchise entries).
+class ShikiItem {
+  final ShikiRef ref;
+  final String name;
+  final String russian;
+  final String kind; // tv, movie, ova, manga, light_novel…
+  final int year;
+  final int episodes;
+  final int volumes;
+  final int chapters;
+  final String? image;
+  final String status; // anons, ongoing, released
+
+  const ShikiItem({
+    required this.ref,
+    required this.name,
+    this.russian = '',
+    this.kind = '',
+    this.year = 0,
+    this.episodes = 0,
+    this.volumes = 0,
+    this.chapters = 0,
+    this.image,
+    this.status = '',
+  });
+
+  String get title => russian.isNotEmpty ? russian : name;
+
+  /// How many episodes / chapters there are (aired so far for ongoing).
+  int get count => ref.manga ? chapters : episodes;
+
+  static ShikiItem? fromJson(Object? j, {bool manga = false}) {
+    if (j is! Map) return null;
+    final id = _int(j['id']);
+    if (id == 0) return null;
+    final aired = _str(j['aired_on']);
+    final eps = _int(j['episodes']);
+    final epsAired = _int(j['episodes_aired']);
+    final img = j['image'];
+    return ShikiItem(
+      ref: ShikiRef(id, manga: manga),
+      name: _str(j['name']),
+      russian: _str(j['russian']),
+      kind: _str(j['kind']),
+      year: aired.length >= 4 ? int.tryParse(aired.substring(0, 4)) ?? 0 : 0,
+      episodes: eps > 0 ? eps : epsAired,
+      volumes: _int(j['volumes']),
+      chapters: _int(j['chapters']),
+      image: img is Map ? _abs(img['original'] ?? img['preview']) : null,
+      status: _str(j['status']),
+    );
+  }
+}
+
+List<ShikiItem> parseShikiList(Object? json, {bool manga = false}) => [
+  if (json is List)
+    for (final j in json) ?ShikiItem.fromJson(j, manga: manga),
+];
+
+/// The title kind in the notebook for a Shikimori kind.
+String shikiTitleKind(ShikiItem i) {
+  if (!i.ref.manga) return i.kind == 'movie' ? 'Фильм' : 'Аниме';
+  return switch (i.kind) {
+    'manhwa' || 'manhua' => 'Манхва',
+    'light_novel' || 'novel' => 'Ранобэ',
+    _ => 'Манга',
+  };
+}
+
+/// A part's kind for a franchise entry.
+String shikiPartKind(String kind) => switch (kind) {
+  'tv' => 'Сезон',
+  'movie' => 'Фильм',
+  'ova' || 'ona' || 'special' || 'tv_special' => 'OVA / спешл',
+  _ => 'Другое',
+};
+
+String shikiKindLabel(ShikiItem i) => i.ref.manga
+    ? shikiTitleKind(i)
+    : switch (i.kind) {
+        'tv' => 'ТВ',
+        'movie' => 'Фильм',
+        'ova' => 'OVA',
+        'ona' => 'ONA',
+        'special' || 'tv_special' => 'Спешл',
+        'music' => 'Клип',
+        _ => i.kind,
+      };
+
+/// Everything about one title.
+class ShikiDetails {
+  final ShikiItem item;
+  final List<String> genres;
+  final List<String> studios;
+  final String description;
+  final List<String> synonyms;
+  const ShikiDetails({
+    required this.item,
+    this.genres = const [],
+    this.studios = const [],
+    this.description = '',
+    this.synonyms = const [],
+  });
+
+  static ShikiDetails? fromJson(Object? j, {bool manga = false}) {
+    final item = ShikiItem.fromJson(j, manga: manga);
+    if (item == null || j is! Map) return null;
+    List<String> names(Object? l, String key) => [
+      if (l is List)
+        for (final x in l)
+          if (x is Map && _str(x[key]).isNotEmpty) _str(x[key]),
+    ];
+    final genres = [
+      if (j['genres'] is List)
+        for (final g in j['genres'] as List)
+          if (g is Map)
+            _str(g['russian']).isNotEmpty
+                ? _str(g['russian'])
+                : _str(g['name']),
+    ].where((g) => g.isNotEmpty).toList();
+    return ShikiDetails(
+      item: item,
+      genres: genres,
+      studios: manga
+          ? names(j['publishers'], 'name')
+          : names(j['studios'], 'name'),
+      description: cleanShikiText(_str(j['description'])),
+      synonyms: [
+        for (final s in [j['english'], j['japanese'], j['synonyms']])
+          if (s is List)
+            for (final x in s)
+              if (x is String && x.trim().isNotEmpty) x.trim(),
+      ],
+    );
+  }
+}
+
+/// Description without Shikimori's [character=123]Имя[/character] markup.
+String cleanShikiText(String s) => s
+    .replaceAllMapped(
+      RegExp(r'\[(\w+)(=[^\]]*)?\](.*?)\[/\1\]', dotAll: true),
+      (m) => m.group(3) ?? '',
+    )
+    .replaceAll(RegExp(r'\[/?[\w=\d\s"]+\]'), '')
+    .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+    .trim();
+
+/// A character of a title.
+class ShikiCharacter {
+  final int id;
+  final String name;
+  final String russian;
+  final bool main;
+  final String? image;
+  const ShikiCharacter({
+    required this.id,
+    required this.name,
+    this.russian = '',
+    this.main = false,
+    this.image,
+  });
+
+  String get title => russian.isNotEmpty ? russian : name;
+}
+
+List<ShikiCharacter> parseShikiRoles(Object? json) {
+  final out = <ShikiCharacter>[];
+  final seen = <int>{};
+  if (json is! List) return out;
+  for (final r in json) {
+    if (r is! Map) continue;
+    final c = r['character'];
+    if (c is! Map) continue;
+    final id = _int(c['id']);
+    if (id == 0 || !seen.add(id)) continue;
+    final roles = [for (final x in (r['roles'] as List?) ?? const []) '$x'];
+    final img = c['image'];
+    out.add(
+      ShikiCharacter(
+        id: id,
+        name: _str(c['name']),
+        russian: _str(c['russian']),
+        main: roles.contains('Main'),
+        image: img is Map ? _abs(img['original'] ?? img['preview']) : null,
+      ),
+    );
+  }
+  // Main ones first, keeping Shikimori's order otherwise.
+  out.sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
+  return out;
+}
+
+/// Anime of a franchise in order of release (TV, films, OVA…), for parts.
+List<ShikiItem> parseShikiFranchise(Object? json) {
+  if (json is! Map || json['nodes'] is! List) return const [];
+  final out = <(int, ShikiItem)>[];
+  for (final n in json['nodes'] as List) {
+    if (n is! Map) continue;
+    final url = _str(n['url']);
+    // Only anime: mangas of the franchise are their own titles.
+    if (!url.contains('/animes/')) continue;
+    final id = _int(n['id']);
+    if (id == 0) continue;
+    final kind = _str(n['kind']).toLowerCase();
+    out.add((
+      _int(n['date']),
+      ShikiItem(
+        ref: ShikiRef(id),
+        name: _str(n['name']),
+        kind: switch (kind) {
+          'tv сериал' || 'tv' => 'tv',
+          'фильм' || 'movie' => 'movie',
+          'ova' => 'ova',
+          'ona' => 'ona',
+          'спешл' || 'special' || 'tv спешл' => 'special',
+          'клип' || 'music' => 'music',
+          _ => kind,
+        },
+        year: _int(n['year']),
+        image: _abs(n['image_url']),
+      ),
+    ));
+  }
+  out.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final e in out) e.$2];
+}
