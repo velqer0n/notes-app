@@ -4,6 +4,7 @@ import '../../data/stats.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import 'year_screen.dart';
 
 /// "Статистика": what was watched/read/played, ratings, favourite genres.
 class StatsScreen extends StatelessWidget {
@@ -25,6 +26,22 @@ class StatsScreen extends StatelessWidget {
   Widget _body(BuildContext context, Stats s) => ListView(
     padding: const EdgeInsets.fromLTRB(10, 10, 10, 32),
     children: [
+      if (s.titles > 0)
+        Card(
+          color: NColors.panel,
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            key: const Key('yearSummary'),
+            leading: const Icon(Icons.auto_awesome),
+            title: const Text('Итоги года'),
+            subtitle: const Text('Сколько серий, лучшее, по месяцам'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const YearScreen()),
+            ),
+          ),
+        ),
       // Headline numbers are tiles, not charts.
       Wrap(
         spacing: 8,
