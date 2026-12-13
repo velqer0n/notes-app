@@ -12,6 +12,10 @@ String shikiItemUrl(ShikiRef r) => '$shikiBase/api/${r.path}/${r.id}';
 String shikiRolesUrl(ShikiRef r) => '${shikiItemUrl(r)}/roles';
 String shikiFranchiseUrl(ShikiRef r) => '${shikiItemUrl(r)}/franchise';
 
+/// Several anime at once (episodes, status — the franchise has neither).
+String shikiAnimesUrl(Iterable<int> ids) =>
+    '$shikiBase/api/animes?ids=${ids.join(',')}&limit=50';
+
 /// Anime or manga number on Shikimori.
 class ShikiRef {
   final int id;
@@ -76,6 +80,23 @@ class ShikiItem {
 
   String get title => russian.isNotEmpty ? russian : name;
 
+  bool get announced => status == 'anons';
+  bool get ongoing => status == 'ongoing';
+
+  /// This franchise entry with what the full anime record knows.
+  ShikiItem withInfo(ShikiItem i) => ShikiItem(
+    ref: ref,
+    name: name.isNotEmpty ? name : i.name,
+    russian: i.russian.isNotEmpty ? i.russian : russian,
+    kind: i.kind.isNotEmpty ? i.kind : kind,
+    year: i.year > 0 ? i.year : year,
+    episodes: i.episodes,
+    volumes: i.volumes,
+    chapters: i.chapters,
+    image: image ?? i.image,
+    status: i.status,
+  );
+
   /// How many episodes / chapters there are (aired so far for ongoing).
   int get count => ref.manga ? chapters : episodes;
 
@@ -117,6 +138,21 @@ String shikiTitleKind(ShikiItem i) {
   };
 }
 
+/// Seasons, films and TV specials that continue the story — checked by
+/// default; OVA, specials, ads and announcements only when asked.
+bool shikiMainPart(ShikiItem f) =>
+    const {'tv', 'movie', 'tv_special'}.contains(f.kind) && !f.announced;
+
+/// "12 эп.", "выходит", "анонс" — empty when nothing is known.
+String shikiEpisodesLabel(ShikiItem f) {
+  if (f.announced) return 'анонс';
+  if (f.ongoing) {
+    return f.episodes > 0 ? 'выходит, ${f.episodes} эп.' : 'выходит';
+  }
+  if (f.episodes > 0) return '${f.episodes} эп.';
+  return '';
+}
+
 /// A part's kind for a franchise entry.
 String shikiPartKind(String kind) => switch (kind) {
   'tv' => 'Сезон',
@@ -132,8 +168,11 @@ String shikiKindLabel(ShikiItem i) => i.ref.manga
         'movie' => 'Фильм',
         'ova' => 'OVA',
         'ona' => 'ONA',
-        'special' || 'tv_special' => 'Спешл',
+        'special' => 'Спешл',
+        'tv_special' => 'ТВ-спецвыпуск',
         'music' => 'Клип',
+        'cm' => 'Реклама',
+        'pv' => 'Проморолик',
         _ => i.kind,
       };
 
@@ -262,7 +301,10 @@ List<ShikiItem> parseShikiFranchise(Object? json) {
           'фильм' || 'movie' => 'movie',
           'ova' => 'ova',
           'ona' => 'ona',
-          'спешл' || 'special' || 'tv спешл' => 'special',
+          'спешл' || 'special' => 'special',
+          'tv спецвыпуск' || 'tv спешл' || 'tv_special' => 'tv_special',
+          'реклама' || 'cm' => 'cm',
+          'проморолик' || 'pv' => 'pv',
           'клип' || 'music' => 'music',
           _ => kind,
         },
