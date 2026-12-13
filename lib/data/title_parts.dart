@@ -279,3 +279,15 @@ void applyParts(Node t, List<TitlePart> next) {
   }
   return null;
 }
+
+/// A new episode of an ongoing came out: one more in the last part (or
+/// in the total when there are no parts).
+void addAiredEpisode(Node t) {
+  final parts = t.titleParts;
+  if (parts.isEmpty) {
+    setProgressTotal(t, progressOf(t).total + 1);
+    return;
+  }
+  parts.last.count += 1;
+  t.titleParts = parts;
+}

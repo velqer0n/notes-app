@@ -2,12 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/shikimori.dart';
+import 'package:notty/data/templates.dart';
 import 'package:notty/data/title_parts.dart';
 
 import 'fakes.dart';
 
 void main() {
   traditionTests();
+  airingTests();
   testWidgets('home: continue watching strip, +1', (tester) async {
     final (app, _) = await startApp(tester);
     await setupVault(tester);
@@ -76,5 +79,35 @@ void traditionTests() {
     expect(n.pastViews, hasLength(1));
     expect(watchedTotal(n), 0);
     expect(find.text('Традиция · пора пересмотреть'), findsNothing);
+  });
+}
+
+void airingTests() {
+  test('airing: weekly next date, caught up stays in progress', () {
+    final n = Node(id: 'x', type: NodeType.note, parentId: null, title: 'О');
+    n.data['template'] = 'title';
+    applyParts(n, [TitlePart(count: 2)]);
+    setAiring(n, DateTime(2026, 12, 5, 18));
+    final now = DateTime(2026, 12, 13, 10);
+    final at = nextAiring(n, now)!;
+    expect(at, DateTime(2026, 12, 19, 18));
+    expect(airingLabel(at, now), 'сб, 19.12');
+    expect(airingLabel(DateTime(2026, 12, 13, 18), now), 'сегодня в 18:00');
+    markWatched(n, 1, 2, day: '2026-12-12');
+    expect(n.str('status'), 'В процессе');
+    addAiredEpisode(n);
+    expect(progressOf(n).total, 3);
+    expect(n.titleParts.single.count, 3);
+  });
+
+  test('shikimori: next episode time of an ongoing', () {
+    final d = ShikiDetails.fromJson({
+      'id': 5,
+      'name': 'X',
+      'status': 'ongoing',
+      'next_episode_at': '2026-12-19T15:00:00.000+03:00',
+    })!;
+    expect(d.item.ongoing, isTrue);
+    expect(d.nextEpisodeAt!.toUtc(), DateTime.utc(2026, 12, 19, 12));
   });
 }

@@ -91,6 +91,7 @@ class _ContinueStripState extends State<ContinueStrip> {
     final next = nextEpisode(n);
     final due = traditionDue(n, episodeClock());
     final done = !due && total > 0 && seen >= total;
+    final airs = nextAiring(n, episodeClock());
     final poster = n.gallery.firstOrNull;
     return Material(
       color: NColors.panel,
@@ -133,6 +134,8 @@ class _ContinueStripState extends State<ContinueStrip> {
                       Text(
                         due
                             ? 'Традиция · пора пересмотреть'
+                            : done && airs != null
+                            ? 'новая серия — ${airingLabel(airs, episodeClock())}'
                             : done
                             ? 'всё просмотрено'
                             : episodeLabel(n, next),

@@ -233,8 +233,12 @@ class ShikiDetails {
   final List<String> studios;
   final String description;
   final List<String> synonyms;
+
+  /// When the next episode of an ongoing airs (local time), if known.
+  final DateTime? nextEpisodeAt;
   const ShikiDetails({
     required this.item,
+    this.nextEpisodeAt,
     this.genres = const [],
     this.studios = const [],
     this.description = '',
@@ -259,6 +263,7 @@ class ShikiDetails {
     ].where((g) => g.isNotEmpty).toList();
     return ShikiDetails(
       item: item,
+      nextEpisodeAt: DateTime.tryParse(_str(j['next_episode_at']))?.toLocal(),
       genres: genres,
       studios: manga
           ? names(j['publishers'], 'name')
