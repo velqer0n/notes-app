@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/episodes.dart';
@@ -536,6 +537,7 @@ class ContinueCard extends StatelessWidget {
                   ),
               ],
             ),
+            _tradition(context),
             history,
           ],
         ),
@@ -626,6 +628,82 @@ class ContinueCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _tradition(BuildContext context) {
+    final m = traditionMonth(node);
+    if (viewMode && m == 0) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('tradition'),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          visualDensity: VisualDensity.compact,
+        ),
+        icon: Icon(
+          m == 0 ? Icons.event_repeat_outlined : Icons.event_repeat,
+          size: 18,
+        ),
+        label: Text(
+          m == 0
+              ? 'Сделать традицией'
+              : 'Традиция: каждый год в ${monthNames[m - 1]}',
+        ),
+        onPressed: viewMode ? null : () => _pickTradition(context),
+      ),
+    );
+  }
+
+  Future<void> _pickTradition(BuildContext context) async {
+    final cur = traditionMonth(node);
+    final r = await showModalBottomSheet<int>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Пересматривать каждый год — в каком месяце напомнить?',
+                style: TextStyle(fontSize: 15),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 1; i <= 12; i++)
+                    ChoiceChip(
+                      key: Key('tradMonth_$i'),
+                      label: Text(
+                        DateFormat.LLLL('ru').format(DateTime(2000, i)),
+                      ),
+                      selected: cur == i,
+                      onSelected: (_) => Navigator.pop(c, i),
+                    ),
+                ],
+              ),
+              if (cur != 0)
+                TextButton(
+                  key: const Key('tradOff'),
+                  onPressed: () => Navigator.pop(c, 0),
+                  child: const Text('Больше не традиция'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (r == null) return;
+    if (r == 0) {
+      node.data.remove('tradition');
+    } else {
+      node.data['tradition'] = r;
+    }
+    onChanged();
   }
 
   Future<void> _rewatch(BuildContext context, bool read) async {

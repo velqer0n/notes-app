@@ -42,7 +42,16 @@ class _ContinueStripState extends State<ContinueStrip> {
 
   Widget _strip(BuildContext context) {
     final vault = context.vault;
-    final list = watchingNow(vault.all.where((n) => !vault.isBehindLock(n)));
+    final open = vault.all.where((n) => !vault.isBehindLock(n)).toList();
+    final now = episodeClock();
+    final list = [
+      ...watchingNow(open),
+      for (final n in open)
+        if (n.type == NodeType.note &&
+            n.data['template'] == 'title' &&
+            traditionDue(n, now))
+          n,
+    ];
     if (list.isEmpty) return const SizedBox.shrink();
     return Container(
       key: const Key('continueStrip'),
@@ -80,7 +89,8 @@ class _ContinueStripState extends State<ContinueStrip> {
     final total = progressOf(n).total;
     final seen = watchedTotal(n);
     final next = nextEpisode(n);
-    final done = total > 0 && seen >= total;
+    final due = traditionDue(n, episodeClock());
+    final done = !due && total > 0 && seen >= total;
     final poster = n.gallery.firstOrNull;
     return Material(
       color: NColors.panel,
@@ -121,7 +131,11 @@ class _ContinueStripState extends State<ContinueStrip> {
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       Text(
-                        done ? 'всё просмотрено' : episodeLabel(n, next),
+                        due
+                            ? 'Традиция · пора пересмотреть'
+                            : done
+                            ? 'всё просмотрено'
+                            : episodeLabel(n, next),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: NColors.textDim, fontSize: 12),
@@ -138,7 +152,20 @@ class _ContinueStripState extends State<ContinueStrip> {
                   ),
                 ),
               ),
-              if (!done)
+              if (due)
+                IconButton(
+                  key: Key('tradStart_${n.id}'),
+                  tooltip: 'Пересмотреть',
+                  icon: const Icon(Icons.replay_circle_filled),
+                  color: context.accent,
+                  onPressed: () async {
+                    if (watchedTotal(n) > 0) startRewatch(n);
+                    n.data['status'] = 'В процессе';
+                    await context.vault.save(n);
+                    if (mounted) setState(() {});
+                  },
+                )
+              else if (!done)
                 IconButton(
                   key: Key('continuePlus_${n.id}'),
                   tooltip: '+1 ${episodeWord(n).toLowerCase()}',

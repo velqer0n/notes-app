@@ -545,3 +545,23 @@ extension Forms on Node {
   /// Highest power level among the forms (0 = none given).
   int get peakLevel => forms.fold(0, (m, f) => f.level > m ? f.level : m);
 }
+
+const monthNames = [
+  'январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', //
+  'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре',
+];
+
+/// A title rewatched every year as a tradition: the month (1–12), 0 = none.
+int traditionMonth(Node n) => (n.data['tradition'] as num?)?.toInt() ?? 0;
+
+/// Time for the yearly rewatch: its month has come and it was not watched
+/// yet this year.
+bool traditionDue(Node n, DateTime now) {
+  final m = traditionMonth(n);
+  if (m == 0 || now.month < m) return false;
+  if (n.str('status') == 'В процессе') return false;
+  final year = '${now.year}';
+  if (n.diary.any((e) => e.day.startsWith(year))) return false;
+  if (n.pastViews.any((v) => v.to.startsWith(year))) return false;
+  return true;
+}
