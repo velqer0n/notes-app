@@ -8,7 +8,7 @@ import '../data/vault.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show showSnack;
-import 'shikimori_import.dart' show shikiPhoto;
+import 'shikimori_import.dart' show shikiBigPictures, shikiPhoto, shikiStopped;
 import 'theme.dart';
 
 const _statusOrder = [
@@ -51,6 +51,26 @@ Future<ShikiListResult> applyShikiRates(
     for (final n in vault.allNotes())
       if (n.data['template'] == 'title') n,
   ];
+  shikiStopped = false;
+  // Full-size posters where Shikimori has them.
+  final big = <String, String>{};
+  if (posters) {
+    for (final manga in [false, true]) {
+      final ids = [
+        for (final x in rates)
+          if (x.item.ref.manga == manga) x.item.ref.id,
+      ];
+      if (ids.isEmpty) continue;
+      final m = await shikiBigPictures(
+        s,
+        ids,
+        kind: manga ? 'mangas' : 'animes',
+      );
+      for (final e in m.entries) {
+        big[ShikiRef(e.key, manga: manga).key] = e.value;
+      }
+    }
+  }
   for (final (i, rate) in rates.indexed) {
     if (stop?.call() ?? false) {
       r.stopped = true;
@@ -101,7 +121,13 @@ Future<ShikiListResult> applyShikiRates(
       ];
     }
     if (posters && n.gallery.isEmpty && item.image != null) {
-      final id = await shikiPhoto(vault, s, n, item.image!, 'poster');
+      final id = await shikiPhoto(
+        vault,
+        s,
+        n,
+        big[item.ref.key] ?? item.image!,
+        'poster',
+      );
       if (id != null) n.data['photoId'] = id;
     }
     await vault.save(n);

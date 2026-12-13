@@ -224,6 +224,17 @@ class FakeServices extends PlatformServices {
   Object? webError;
   final downloads = <String>[];
 
+  /// GraphQL answers by request body; bodies sent are kept.
+  final posted = <Object>[];
+  Object? Function(Object body)? graphql;
+
+  @override
+  Future<Object?> postJson(String url, Object body) async {
+    if (webError != null) throw webError!;
+    posted.add(body);
+    return graphql?.call(body);
+  }
+
   /// No 2-second tail in tests (it would be a pending timer).
   @override
   Future<T> whileBusy<T>(Future<T> Function() f) async {

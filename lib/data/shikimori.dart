@@ -499,3 +499,36 @@ List<ShikiRate> parseShikiRates(Object? json, {bool manga = false}) => [
             rewatches: _int(j['rewatches']),
           ),
 ];
+
+// ------------------------------------------------------- big pictures
+
+const shikiGraphqlUrl = '$shikiBase/api/graphql';
+
+/// The GraphQL query for full-size posters (the REST API gives ~225 px).
+Map<String, Object> shikiPostersQuery(
+  Iterable<int> ids, {
+  String kind = 'animes',
+}) {
+  final list = ids.toSet().toList();
+  final arg = kind == 'characters'
+      ? 'ids: [${list.map((i) => '"$i"').join(', ')}]'
+      : 'ids: "${list.join(',')}", limit: ${list.length}';
+  return {'query': '{ $kind($arg) { id poster { originalUrl mainUrl } } }'};
+}
+
+/// id → URL of the full-size picture, from a GraphQL answer.
+Map<int, String> parseShikiPosters(Object? json, {String kind = 'animes'}) {
+  final out = <int, String>{};
+  final data = json is Map ? json['data'] : null;
+  final list = data is Map ? data[kind] : null;
+  if (list is! List) return out;
+  for (final x in list) {
+    if (x is! Map) continue;
+    final id = _int(x['id']);
+    final p = x['poster'];
+    if (id == 0 || p is! Map) continue;
+    final url = _abs(p['originalUrl'] ?? p['mainUrl']);
+    if (url != null && !url.contains('missing')) out[id] = url;
+  }
+  return out;
+}
