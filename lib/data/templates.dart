@@ -1231,7 +1231,7 @@ void setProgress(Node n, int value) {
     n.data['progress'] = v;
   }
   final status = n.data['status'] as String?;
-  if (total > 0 && v >= total) {
+  if (total > 0 && v >= total && !n.data.containsKey('airs')) {
     n.data['status'] = 'Завершено';
   } else if (v > 0 &&
       (status == null ||

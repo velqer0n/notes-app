@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/episodes.dart';
 import '../data/shikimori.dart';
 import '../data/templates.dart';
 import '../data/title_parts.dart';
@@ -907,6 +908,11 @@ Future<ShikiReport> applyShiki(
   if (o.info) {
     t.data['kind'] = shikiTitleKind(item);
     if (item.year > 0) t.data['year'] = '${item.year}';
+    if (item.ongoing && d.nextEpisodeAt != null) {
+      setAiring(t, d.nextEpisodeAt);
+    } else if (!item.ongoing) {
+      setAiring(t, null);
+    }
     if (d.studios.isNotEmpty) t.data['author'] = d.studios.join(', ');
     final genres = [
       for (final g in (t.data['genres'] as List?) ?? const []) '$g',

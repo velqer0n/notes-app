@@ -505,6 +505,65 @@ class ContinueCard extends StatelessWidget {
       viewMode: viewMode,
       onChanged: onChanged,
     );
+    final now = episodeClock();
+    final airs = nextAiring(node, now);
+    if (total > 0 && seen >= total && airs != null) {
+      return Container(
+        key: const Key('continueCard'),
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: context.accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.schedule),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    key: const Key('airingLine'),
+                    onTap: viewMode ? null : () => _editAiring(context),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Догнал · $seen из $total',
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        Text(
+                          'Новая серия — ${airingLabel(airs, now)}',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!viewMode)
+                  FilledButton.tonal(
+                    key: const Key('airedPlus'),
+                    onPressed: () {
+                      addAiredEpisode(node);
+                      onChanged();
+                    },
+                    child: const Text('Вышла'),
+                  ),
+              ],
+            ),
+            history,
+          ],
+        ),
+      );
+    }
     if (total > 0 && seen >= total) {
       return Container(
         key: const Key('continueCard'),
@@ -537,7 +596,20 @@ class ContinueCard extends StatelessWidget {
                   ),
               ],
             ),
-            _tradition(context),
+            Row(
+              children: [
+                Expanded(child: _tradition(context)),
+                if (!viewMode && !read)
+                  TextButton(
+                    key: const Key('airingSet'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => _editAiring(context),
+                    child: const Text('Ещё выходит'),
+                  ),
+              ],
+            ),
             history,
           ],
         ),
@@ -593,6 +665,15 @@ class ContinueCard extends StatelessWidget {
                           : '${read ? 'прочитано' : 'просмотрено'} $seen',
                       style: TextStyle(color: NColors.textDim, fontSize: 12.5),
                     ),
+                    if (airs != null)
+                      InkWell(
+                        key: const Key('airingLine'),
+                        onTap: viewMode ? null : () => _editAiring(context),
+                        child: Text(
+                          'новая серия — ${airingLabel(airs, now)}',
+                          style: TextStyle(color: accent, fontSize: 12.5),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -628,6 +709,53 @@ class ContinueCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// When new episodes come out: a weekday (the next date) or "finished".
+  Future<void> _editAiring(BuildContext context) async {
+    final now = episodeClock();
+    final cur = nextAiring(node, now);
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('airingPick'),
+              leading: const Icon(Icons.event),
+              title: const Text('Когда следующая серия?'),
+              subtitle: const Text('Дальше — каждую неделю в этот день'),
+              onTap: () => Navigator.pop(c, 'pick'),
+            ),
+            if (cur != null)
+              ListTile(
+                key: const Key('airingEnded'),
+                leading: const Icon(Icons.done_all),
+                title: const Text('Сериал закончился'),
+                onTap: () => Navigator.pop(c, 'end'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    if (r == 'end') {
+      setAiring(node, null);
+      setProgress(node, watchedTotal(node));
+      onChanged();
+      return;
+    }
+    final d = await showDatePicker(
+      context: context,
+      initialDate: cur ?? now,
+      firstDate: now.subtract(const Duration(days: 7)),
+      lastDate: now.add(const Duration(days: 366)),
+    );
+    if (d == null) return;
+    setAiring(node, d);
+    if (node.str('status') == 'Завершено') node.data['status'] = 'В процессе';
+    onChanged();
   }
 
   Widget _tradition(BuildContext context) {

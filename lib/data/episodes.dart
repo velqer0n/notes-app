@@ -565,3 +565,47 @@ bool traditionDue(Node n, DateTime now) {
   if (n.pastViews.any((v) => v.to.startsWith(year))) return false;
   return true;
 }
+
+/// An ongoing title: when an episode aired or will air ('airs', local
+/// yyyy-MM-ddTHH:mm); new ones come every week after it.
+DateTime? airingAnchor(Node n) => DateTime.tryParse(n.str('airs'));
+
+void setAiring(Node n, DateTime? at) {
+  if (at == null) {
+    n.data.remove('airs');
+  } else {
+    n.data['airs'] = at.toIso8601String().substring(0, 16);
+  }
+}
+
+/// The next weekly airing from now on, or null when not airing.
+DateTime? nextAiring(Node n, DateTime now) {
+  var at = airingAnchor(n);
+  if (at == null) return null;
+  // Same day still counts until the day is over.
+  final today = DateTime(now.year, now.month, now.day);
+  while (DateTime(at!.year, at.month, at.day).isBefore(today)) {
+    at = at.add(const Duration(days: 7));
+  }
+  return at;
+}
+
+const _weekdays = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+
+/// «сегодня в 18:00», «завтра», «пт, 19.12».
+String airingLabel(DateTime at, DateTime now) {
+  final days = DateTime(
+    at.year,
+    at.month,
+    at.day,
+  ).difference(DateTime(now.year, now.month, now.day)).inDays;
+  final time =
+      '${at.hour.toString().padLeft(2, '0')}:'
+      '${at.minute.toString().padLeft(2, '0')}';
+  final withTime = at.hour != 0 || at.minute != 0;
+  if (days == 0) return withTime ? 'сегодня в $time' : 'сегодня';
+  if (days == 1) return withTime ? 'завтра в $time' : 'завтра';
+  return '${_weekdays[at.weekday - 1]}, '
+      '${at.day.toString().padLeft(2, '0')}.'
+      '${at.month.toString().padLeft(2, '0')}';
+}
