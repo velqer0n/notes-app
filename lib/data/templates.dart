@@ -1237,7 +1237,8 @@ void setProgress(Node n, int value) {
       (status == null ||
           status == 'Хочу' ||
           status == 'Может быть' ||
-          status == 'Завершено')) {
+          // Finished and the total is unknown: it stays finished.
+          (status == 'Завершено' && total > 0))) {
     n.data['status'] = 'В процессе';
   }
 }

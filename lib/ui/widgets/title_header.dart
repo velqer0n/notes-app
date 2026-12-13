@@ -170,44 +170,7 @@ class TitleHeader extends StatelessWidget {
   }
 
   Future<String?> _choose(BuildContext context, List<String> ids) =>
-      showDialog<String>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Постер'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: GridView.count(
-              shrinkWrap: true,
-              crossAxisCount: 3,
-              childAspectRatio: 0.7,
-              mainAxisSpacing: 6,
-              crossAxisSpacing: 6,
-              children: [
-                for (final id in ids)
-                  InkWell(
-                    key: Key('posterOpt_$id'),
-                    onTap: () => Navigator.pop(c, id),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: id == _poster
-                              ? Border.all(color: NColors.yellow, width: 3)
-                              : null,
-                        ),
-                        child: EncryptedImage(
-                          attachmentId: id,
-                          fit: BoxFit.cover,
-                          cacheWidth: 240,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
+      choosePicture(context, ids, _poster);
 
   Future<void> _genres(BuildContext context) async {
     final f = node.template?.fields.where((x) => x.key == 'genres').firstOrNull;
@@ -1043,3 +1006,47 @@ String _one(double v) => v == v.roundToDouble()
 extension on String {
   String? ifEmpty(String? other) => isEmpty ? other : this;
 }
+
+/// A grid of a title's pictures to pick one from ([current] outlined).
+Future<String?> choosePicture(
+  BuildContext context,
+  List<String> ids,
+  String? current,
+) => showDialog<String>(
+  context: context,
+  builder: (c) => AlertDialog(
+    title: const Text('Постер'),
+    content: SizedBox(
+      width: double.maxFinite,
+      child: GridView.count(
+        shrinkWrap: true,
+        crossAxisCount: 3,
+        childAspectRatio: 0.7,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+        children: [
+          for (final id in ids)
+            InkWell(
+              key: Key('posterOpt_$id'),
+              onTap: () => Navigator.pop(c, id),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: id == current
+                        ? Border.all(color: NColors.yellow, width: 3)
+                        : null,
+                  ),
+                  child: EncryptedImage(
+                    attachmentId: id,
+                    fit: BoxFit.cover,
+                    cacheWidth: 240,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  ),
+);
