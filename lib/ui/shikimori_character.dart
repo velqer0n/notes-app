@@ -5,7 +5,8 @@ import '../data/profile.dart';
 import '../data/shikimori.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
-import 'shikimori_import.dart' show ShikiPoster, runBusy, shikiPhoto;
+import 'shikimori_import.dart'
+    show ShikiPoster, runBusy, shikiPhoto, shikiStopped;
 import 'theme.dart';
 
 const seyuKey = 'Озвучка (сэйю)';
@@ -50,7 +51,9 @@ Future<bool> fillCharacterFromShikimori(BuildContext context, Node ch) async {
   );
   if (!context.mounted) return false;
   if (d == null) {
-    showSnack(context, 'Не удалось загрузить — проверьте интернет');
+    if (!shikiStopped) {
+      showSnack(context, 'Не удалось загрузить — проверьте интернет');
+    }
     return false;
   }
   final o = await showDialog<ShikiCharOptions>(

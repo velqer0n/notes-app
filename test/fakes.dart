@@ -224,6 +224,17 @@ class FakeServices extends PlatformServices {
   Object? webError;
   final downloads = <String>[];
 
+  /// No 2-second tail in tests (it would be a pending timer).
+  @override
+  Future<T> whileBusy<T>(Future<T> Function() f) async {
+    busy++;
+    try {
+      return await f();
+    } finally {
+      busy--;
+    }
+  }
+
   @override
   Future<Object?> fetchJson(String url) async {
     if (webError != null) throw webError!;

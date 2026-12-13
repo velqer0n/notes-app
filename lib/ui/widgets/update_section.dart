@@ -3,113 +3,136 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/updates.dart';
+import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 
-enum _Stage { idle, checking, latest, available, downloading, failed }
+enum UpdateStage { idle, checking, latest, available, downloading, failed }
 
-/// "Обновление": the installed version and a button that looks for a newer
-/// one, downloads it and opens Android's installer. Nothing is sent to the
-/// internet except the request for the release list.
-class UpdateSection extends StatefulWidget {
-  /// The installed build (CI's run number); overridable for tests.
-  final int build;
-  const UpdateSection({super.key, this.build = appBuild});
+/// The check and the download live outside the screen: leaving
+/// "Настройки", locking or doing something else does not stop them.
+/// One per app (per [PlatformServices]).
+class UpdateJob extends ChangeNotifier {
+  static final _jobs = Expando<UpdateJob>();
+  static UpdateJob of(PlatformServices s) => _jobs[s] ??= UpdateJob();
 
-  @override
-  State<UpdateSection> createState() => _UpdateSectionState();
-}
+  UpdateStage stage = UpdateStage.idle;
+  Release? release;
+  double? progress;
+  String error = '';
 
-class _UpdateSectionState extends State<UpdateSection> {
-  _Stage _stage = _Stage.idle;
-  Release? _release;
-  double? _progress;
-  String _error = '';
+  bool get busy =>
+      stage == UpdateStage.checking || stage == UpdateStage.downloading;
 
-  String get _installed => widget.build > 0
-      ? 'Версия ${versionName(widget.build)}'
-      : 'Тестовая сборка';
+  void _set(VoidCallback f) {
+    f();
+    notifyListeners();
+  }
 
-  Future<void> _check() async {
-    final services = context.services;
-    setState(() => _stage = _Stage.checking);
+  Future<void> check(PlatformServices services, int build) async {
+    if (busy) return;
+    _set(() => stage = UpdateStage.checking);
     try {
       final r = parseRelease(
         await services.fetchJson(releasesApi),
         abi: currentAbi(),
       );
-      if (!mounted) return;
       if (r == null) {
-        setState(() {
-          _stage = _Stage.failed;
-          _error = 'Не удалось прочитать список версий';
+        _set(() {
+          stage = UpdateStage.failed;
+          error = 'Не удалось прочитать список версий';
         });
         return;
       }
-      setState(() {
-        _release = r;
-        _stage = r.build > widget.build ? _Stage.available : _Stage.latest;
+      _set(() {
+        release = r;
+        stage = r.build > build ? UpdateStage.available : UpdateStage.latest;
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _stage = _Stage.failed;
-        _error = 'Нет связи с GitHub. Проверьте интернет';
+      _set(() {
+        stage = UpdateStage.failed;
+        error = 'Нет связи с GitHub. Проверьте интернет';
       });
     }
   }
 
-  Future<void> _install() async {
-    final r = _release!;
-    final services = context.services;
-    setState(() {
-      _stage = _Stage.downloading;
-      _progress = null;
+  Future<void> install(PlatformServices services) async {
+    final r = release;
+    if (r == null || busy) return;
+    _set(() {
+      stage = UpdateStage.downloading;
+      progress = null;
     });
     try {
-      final dir = await services.tempDir();
-      final apk = File('${dir.path}/notty-update.apk');
-      if (await apk.exists()) await apk.delete();
-      await services.download(
-        r.apkUrl,
-        apk,
-        onProgress: (got, total) {
-          if (!mounted || total <= 0) return;
-          setState(() => _progress = got / total);
-        },
-      );
-      final err = await services.openFile(apk);
-      if (!mounted) return;
-      setState(() {
-        _stage = err == null ? _Stage.available : _Stage.failed;
-        _error = err == null ? '' : 'Не удалось открыть установщик: $err';
+      // No auto-lock while downloading, even in background.
+      final err = await services.whileBusy(() async {
+        final dir = await services.tempDir();
+        final apk = File('${dir.path}/notty-update.apk');
+        if (await apk.exists()) await apk.delete();
+        await services.download(
+          r.apkUrl,
+          apk,
+          onProgress: (got, total) {
+            if (total <= 0) return;
+            _set(() => progress = got / total);
+          },
+        );
+        return services.openFile(apk);
+      });
+      _set(() {
+        stage = err == null ? UpdateStage.available : UpdateStage.failed;
+        error = err == null ? '' : 'Не удалось открыть установщик: $err';
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _stage = _Stage.failed;
-        _error = 'Загрузка не удалась. Попробуйте ещё раз';
+      _set(() {
+        stage = UpdateStage.failed;
+        error = 'Загрузка не удалась. Попробуйте ещё раз';
       });
     }
   }
+}
+
+/// "Обновление": the installed version and a button that looks for a newer
+/// one, downloads it and opens Android's installer. Nothing is sent to the
+/// internet except the request for the release list.
+class UpdateSection extends StatelessWidget {
+  /// The installed build (CI's run number); overridable for tests.
+  final int buildNo;
+  const UpdateSection({super.key, this.buildNo = appBuild});
+
+  String get _installed =>
+      buildNo > 0 ? 'Версия ${versionName(buildNo)}' : 'Тестовая сборка';
 
   @override
   Widget build(BuildContext context) {
-    final r = _release;
-    final (String status, Color color) = switch (_stage) {
-      _Stage.idle => ('Нажмите «Проверить»', NColors.textDim),
-      _Stage.checking => ('Проверяю…', NColors.textDim),
-      _Stage.latest => ('У вас последняя версия', NColors.ok),
-      _Stage.available => ('Доступна версия ${r!.version}', NColors.yellow),
-      _Stage.downloading => (
-        _progress == null
+    final services = context.services;
+    final job = UpdateJob.of(services);
+    return ListenableBuilder(
+      listenable: job,
+      builder: (context, _) => _body(context, job, services),
+    );
+  }
+
+  Widget _body(BuildContext context, UpdateJob job, PlatformServices services) {
+    final r = job.release;
+    final progress = job.progress;
+    final (String status, Color color) = switch (job.stage) {
+      UpdateStage.idle => ('Нажмите «Проверить»', NColors.textDim),
+      UpdateStage.checking => ('Проверяю…', NColors.textDim),
+      UpdateStage.latest => ('У вас последняя версия', NColors.ok),
+      UpdateStage.available => (
+        'Доступна версия ${r!.version}',
+        NColors.yellow,
+      ),
+      UpdateStage.downloading => (
+        progress == null
             ? 'Скачиваю ${r!.version}…'
-            : 'Скачиваю ${r!.version}: ${(_progress! * 100).round()}%',
+            : 'Скачиваю ${r!.version}: ${(progress * 100).round()}%',
         NColors.textDim,
       ),
-      _Stage.failed => (_error, NColors.danger),
+      UpdateStage.failed => (job.error, NColors.danger),
     };
-    final busy = _stage == _Stage.checking || _stage == _Stage.downloading;
+    final busy = job.busy;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Column(
@@ -136,12 +159,12 @@ class _UpdateSectionState extends State<UpdateSection> {
                 ),
               ),
               const SizedBox(width: 8),
-              if (_stage == _Stage.available)
+              if (job.stage == UpdateStage.available)
                 FilledButton.icon(
                   key: const Key('updateInstall'),
                   icon: const Icon(Icons.download),
                   label: const Text('Обновить'),
-                  onPressed: _install,
+                  onPressed: () => job.install(services),
                 )
               else
                 OutlinedButton.icon(
@@ -154,17 +177,17 @@ class _UpdateSectionState extends State<UpdateSection> {
                         )
                       : const Icon(Icons.refresh),
                   label: const Text('Проверить'),
-                  onPressed: busy ? null : _check,
+                  onPressed: busy ? null : () => job.check(services, buildNo),
                 ),
             ],
           ),
-          if (_stage == _Stage.downloading) ...[
+          if (job.stage == UpdateStage.downloading) ...[
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: _progress),
+            LinearProgressIndicator(value: progress),
           ],
           if (r != null &&
-              r.build > widget.build &&
-              _stage != _Stage.failed) ...[
+              r.build > buildNo &&
+              job.stage != UpdateStage.failed) ...[
             const SizedBox(height: 8),
             Text(
               'Что нового в ${r.version}'

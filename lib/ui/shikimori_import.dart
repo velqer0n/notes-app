@@ -16,6 +16,10 @@ import 'theme.dart';
 /// Pause between requests: Shikimori allows about 5 a second.
 Duration shikiPause = const Duration(milliseconds: 250);
 
+/// «Отмена» in the busy dialog: the running load stops at its next step
+/// (what is done by then is kept).
+bool shikiStopped = false;
+
 /// Whether a title can be looked up on Shikimori (anime, manga, ranobe).
 bool canUseShikimori(Node n) =>
     n.data['template'] == 'title' && n.str('kind') != 'Игра';
@@ -47,7 +51,9 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   );
   if (!context.mounted) return null;
   if (bundle == null) {
-    showSnack(context, 'Не удалось загрузить — проверьте интернет');
+    if (!shikiStopped) {
+      showSnack(context, 'Не удалось загрузить — проверьте интернет');
+    }
     return null;
   }
   final chosen = await Navigator.push<(ShikiOptions, Node)>(
@@ -70,6 +76,8 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
     context,
     report == null
         ? 'Заполнено не до конца — проверьте интернет'
+        : report.stopped
+        ? 'Остановлено. ${report.summary}'
         : report.summary,
   );
   return target;
@@ -83,13 +91,19 @@ Future<T?> runBusy<T>(
 ) => showDialog<T>(
   context: context,
   barrierDismissible: false,
-  builder: (_) => _Busy<T>(text: text, task: task),
+  builder: (_) => _Busy<T>(text: text, task: task, services: context.services),
 );
 
 class _Busy<T> extends StatefulWidget {
   final String text;
   final Future<T> Function(void Function(String) step) task;
-  const _Busy({super.key, required this.text, required this.task});
+  final PlatformServices services;
+  const _Busy({
+    super.key,
+    required this.text,
+    required this.task,
+    required this.services,
+  });
 
   @override
   State<_Busy<T>> createState() => _BusyState<T>();
@@ -97,19 +111,24 @@ class _Busy<T> extends StatefulWidget {
 
 class _BusyState<T> extends State<_Busy<T>> {
   late String _text = widget.text;
+  bool _stopping = false;
 
   @override
   void initState() {
     super.initState();
+    shikiStopped = false;
     _run();
   }
 
   Future<void> _run() async {
+    // No auto-lock while it works: the app may be in background meanwhile.
     T? r;
     try {
-      r = await widget.task((s) {
-        if (mounted) setState(() => _text = s);
-      });
+      r = await widget.services.whileBusy(
+        () => widget.task((s) {
+          if (mounted && !_stopping) setState(() => _text = s);
+        }),
+      );
     } catch (_) {
       r = null;
     }
@@ -129,9 +148,21 @@ class _BusyState<T> extends State<_Busy<T>> {
             child: CircularProgressIndicator(strokeWidth: 2.5),
           ),
           const SizedBox(width: 16),
-          Expanded(child: Text(_text)),
+          Expanded(child: Text(_stopping ? 'Останавливаю…' : _text)),
         ],
       ),
+      actions: [
+        TextButton(
+          key: const Key('shikiCancel'),
+          onPressed: _stopping
+              ? null
+              : () => setState(() {
+                  _stopping = true;
+                  shikiStopped = true;
+                }),
+          child: const Text('ОТМЕНА'),
+        ),
+      ],
     ),
   );
 }
@@ -341,7 +372,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
     await s.fetchJson(shikiItemUrl(item.ref)),
     manga: item.ref.manga,
   );
-  if (details == null) return null;
+  if (details == null || shikiStopped) return null;
   var franchise = <ShikiItem>[];
   if (!item.ref.manga) {
     try {
@@ -355,6 +386,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
       try {
         final info = <int, ShikiItem>{};
         for (var i = 0; i < franchise.length; i += 50) {
+          if (shikiStopped) return null;
           await Future.delayed(shikiPause);
           final ids = franchise.skip(i).take(50).map((f) => f.ref.id);
           for (final x in parseShikiList(
@@ -370,6 +402,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
       } catch (_) {}
     }
   }
+  if (shikiStopped) return null;
   var chars = <ShikiCharacter>[];
   try {
     await Future.delayed(shikiPause);
@@ -867,6 +900,7 @@ const _maxSupporting = 40;
 // ----------------------------------------------------------------- apply
 
 class ShikiReport {
+  bool stopped = false;
   int parts = 0;
   int created = 0;
   int linked = 0;
@@ -957,7 +991,7 @@ Future<ShikiReport> applyShiki(
           : f.status.isNotEmpty
           ? f
           : null;
-      if (info == null) {
+      if (info == null && !shikiStopped) {
         try {
           await Future.delayed(shikiPause);
           info = ShikiItem.fromJson(await s.fetchJson(shikiItemUrl(f.ref)));
@@ -1002,7 +1036,7 @@ Future<ShikiReport> applyShiki(
   }
 
   String? posterId;
-  if (o.poster && item.image != null) {
+  if (o.poster && item.image != null && !shikiStopped) {
     onStep?.call('Постер…');
     posterId = await shikiPhoto(vault, s, t, item.image!, 'Постер');
     if (posterId != null) {
@@ -1026,6 +1060,7 @@ Future<ShikiReport> applyShiki(
       final f = b.franchise.where((x) => x.ref == ref).firstOrNull;
       final url = f?.image ?? (ref == item.ref ? item.image : null);
       if (url == null || url.contains('missing')) continue;
+      if (shikiStopped) break;
       onStep?.call('Постеры частей…');
       final id = await shikiPhoto(vault, s, t, url, partLabel(t, p));
       if (id != null) {
@@ -1050,6 +1085,7 @@ Future<ShikiReport> applyShiki(
   };
   var i = 0;
   for (final c in want) {
+    if (shikiStopped) break;
     i++;
     onStep?.call('Персонажи: $i из ${want.length}…');
     final names = {
@@ -1101,6 +1137,7 @@ Future<ShikiReport> applyShiki(
     await vault.save(n);
     r.created++;
   }
+  r.stopped = shikiStopped;
   return r;
 }
 
