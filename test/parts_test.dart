@@ -107,6 +107,8 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('addPart')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('partKind_$kind')));
@@ -133,12 +135,12 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byKey(const Key('epBlock_1')));
+    await tester.tap(find.byKey(const Key('season_1')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('ep_13')));
-    await tester.tap(find.byKey(const Key('ep_13')));
+    await tester.longPress(find.byKey(const Key('ep_13')));
     await tester.pumpAndSettle();
-    expect(find.text('Ultra Romantic · Серия 1'), findsOneWidget);
+    expect(find.text('Ultra Romantic · серия 1'), findsOneWidget);
     await tester.tap(find.byKey(const Key('epRate_9')));
     await tester.tap(find.byKey(const Key('epEmotion_😭')));
     await tester.tap(find.byKey(const Key('epMore')));

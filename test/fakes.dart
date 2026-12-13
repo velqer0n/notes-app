@@ -347,3 +347,23 @@ Future<T> io<T>(WidgetTester tester, Future<T> Function() f) async {
   if (!done) throw StateError('io() did not finish');
   return result as T;
 }
+
+/// Gives the open note a score: inline stars, or a title's score sheet.
+Future<void> rateNote(WidgetTester tester, int v) async {
+  final inline = find.byKey(Key('rate_$v'));
+  if (inline.evaluate().isNotEmpty) {
+    await tester.ensureVisible(inline);
+    await tester.pumpAndSettle();
+    await tester.tap(inline);
+    await tester.pump();
+    return;
+  }
+  await tester.ensureVisible(find.byKey(const Key('titleScore')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('titleScore')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('sheetRate_$v')));
+  await tester.pump();
+  await tester.tap(find.byKey(const Key('sheetRateOk')));
+  await tester.pumpAndSettle();
+}

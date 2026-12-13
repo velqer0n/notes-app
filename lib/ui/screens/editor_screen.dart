@@ -401,7 +401,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                       KeyedSubtree(key: ValueKey(_rev), child: _body()),
                       if (node.template?.id == 'title' &&
-                          node.str('kind') != 'Игра')
+                          node.str('kind') != 'Игра' &&
+                          !node.hasEpisodes)
                         TitlePartsView(title: node, viewMode: _viewMode),
                       if (node.hasEpisodes)
                         EpisodeGrid(title: node, viewMode: _viewMode),
@@ -512,7 +513,8 @@ class _EditorScreenState extends State<EditorScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (hasGallery(node))
+            // A title shows its poster in the header; more photos below.
+            if (hasGallery(node) && t.id != 'title')
               PhotoGallery(
                 node: node,
                 readOnly: _viewMode,
@@ -526,6 +528,13 @@ class _EditorScreenState extends State<EditorScreen> {
               viewMode: _viewMode,
               onChanged: changed,
             ),
+            if (t.id == 'title' && node.gallery.length > 1)
+              PhotoGallery(
+                node: node,
+                compact: true,
+                readOnly: _viewMode,
+                onChanged: () => setState(() {}),
+              ),
             if (t.id == 'wifi') WifiActions(node: node),
             if (t.id == 'place') PlaceActions(node: node),
             content,

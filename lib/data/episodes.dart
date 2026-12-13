@@ -17,6 +17,10 @@ class EpisodeMark {
   String quote;
   List<String> photos; // attachment ids of the title
   List<String> people; // note ids (characters)
+
+  /// Watched out of order (after a gap). Episodes up to "progress" are
+  /// watched anyway; this marks ones further on.
+  bool seen;
   EpisodeMark({
     this.rating = 0,
     this.filler = false,
@@ -27,6 +31,7 @@ class EpisodeMark {
     this.quote = '',
     List<String>? photos,
     List<String>? people,
+    this.seen = false,
   }) : emotions = emotions ?? [],
        photos = photos ?? [],
        people = people ?? [];
@@ -40,7 +45,8 @@ class EpisodeMark {
       best.isEmpty &&
       quote.isEmpty &&
       photos.isEmpty &&
-      people.isEmpty;
+      people.isEmpty &&
+      !seen;
 
   /// Has more than a rating: worth a dot on the grid.
   bool get hasStory =>
@@ -61,6 +67,7 @@ class EpisodeMark {
     if (quote.isNotEmpty) 'q': quote,
     if (photos.isNotEmpty) 'p': photos,
     if (people.isNotEmpty) 'c': people,
+    if (seen) 'w': true,
   };
 
   static List<String> _list(Object? v) => [
@@ -77,6 +84,7 @@ class EpisodeMark {
     quote: (j['q'] as String?) ?? '',
     photos: _list(j['p']),
     people: _list(j['c']),
+    seen: j['w'] == true,
   );
 }
 
@@ -181,6 +189,126 @@ void advanceProgress(Node n, int value) {
     }
   }
   n.diary = list;
+}
+
+/// Whether episode [i] is watched: up to the progress, or marked on its own.
+bool isWatched(Node n, int i) =>
+    i <= progressOf(n).done || (n.episodeMarks[i]?.seen ?? false);
+
+/// How many of [from]..[to] are watched.
+int watchedIn(Node n, int from, int to) {
+  final done = progressOf(n).done;
+  final marks = n.episodeMarks;
+  var c = 0;
+  for (var i = from; i <= to; i++) {
+    if (i <= done || (marks[i]?.seen ?? false)) c++;
+  }
+  return c;
+}
+
+/// All watched episodes (for "всего N из M").
+int watchedTotal(Node n) {
+  final done = progressOf(n).done;
+  return done +
+      n.episodeMarks.entries.where((e) => e.key > done && e.value.seen).length;
+}
+
+/// The first episode not watched yet.
+int nextEpisode(Node n) {
+  var i = progressOf(n).done + 1;
+  final marks = n.episodeMarks;
+  while (marks[i]?.seen ?? false) {
+    i++;
+  }
+  return i;
+}
+
+void _setSeen(Node n, int i, bool v) {
+  final m = n.episode(i);
+  if (m.seen == v) return;
+  m.seen = v;
+  n.setEpisode(i, m);
+  final status = n.data['status'];
+  if (v && (status == null || status == 'Хочу')) {
+    n.data['status'] = 'В процессе';
+  }
+}
+
+/// "Watched up to" swallows episodes marked on their own right after it.
+void _settle(Node n) {
+  var done = progressOf(n).done;
+  final start = done;
+  while (n.episodeMarks[done + 1]?.seen ?? false) {
+    done++;
+    _setSeen(n, done, false);
+  }
+  for (final e in n.episodeMarks.entries.toList()) {
+    if (e.key <= done && e.value.seen) _setSeen(n, e.key, false);
+  }
+  if (done != start) advanceProgress(n, done);
+}
+
+/// Tap on an episode: watched ↔ not. Returns the unwatched gap before
+/// [i] (from, to) when one was skipped, to offer marking it too.
+(int, int)? toggleWatched(Node n, int i) {
+  final done = progressOf(n).done;
+  if (isWatched(n, i)) {
+    if (i <= done) {
+      // Unwatch just this one: the ones after it stay watched.
+      for (var k = i + 1; k <= done; k++) {
+        _setSeen(n, k, true);
+      }
+      advanceProgress(n, i - 1);
+    } else {
+      _setSeen(n, i, false);
+    }
+    return null;
+  }
+  if (i == done + 1) {
+    advanceProgress(n, i);
+    _settle(n);
+    return null;
+  }
+  _setSeen(n, i, true);
+  _settle(n);
+  // The gap right before: unwatched episodes after the progress.
+  var from = progressOf(n).done + 1;
+  final marks = n.episodeMarks;
+  while (from < i && (marks[from]?.seen ?? false)) {
+    from++;
+  }
+  return from < i ? (from, i - 1) : null;
+}
+
+/// Marks [from]..[to] watched (a whole season, or a skipped gap).
+void markWatched(Node n, int from, int to) {
+  final done = progressOf(n).done;
+  if (from <= done + 1) {
+    // Clear own marks first so the diary counts the step once.
+    for (var k = done + 1; k <= to; k++) {
+      _setSeen(n, k, false);
+    }
+    if (to > done) advanceProgress(n, to);
+  } else {
+    for (var k = from; k <= to; k++) {
+      _setSeen(n, k, true);
+    }
+  }
+  _settle(n);
+}
+
+/// Marks [from]..[to] not watched.
+void unmarkWatched(Node n, int from, int to) {
+  final done = progressOf(n).done;
+  for (var k = from; k <= to; k++) {
+    _setSeen(n, k, false);
+  }
+  if (from <= done) {
+    for (var k = to + 1; k <= done; k++) {
+      _setSeen(n, k, true);
+    }
+    advanceProgress(n, from - 1);
+  }
 }
 
 /// Average of rated episodes, the best and the worst.

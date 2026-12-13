@@ -6,6 +6,7 @@ import '../../data/title_parts.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import 'episode_grid.dart' show episodeColor;
+import 'star_rating.dart';
 
 IconData partIcon(String kind) => switch (kind) {
   'Фильм' => Icons.movie,
@@ -181,37 +182,41 @@ class TitlePartsView extends StatelessWidget {
     );
   }
 
-  Future<void> _edit(BuildContext context, int index) async {
-    final vault = context.vault;
-    final list = title.titleParts;
-    final r = await showDialog<TitlePart>(
-      context: context,
-      builder: (_) => PartDialog(
-        initial: index >= 0
-            ? list[index]
-            : TitlePart(
-                kind: list.isEmpty ? 'Сезон' : list.last.kind,
-                count: list.isEmpty ? progressOf(title).total : 0,
-                year: list.isEmpty ? title.str('year') : '',
-              ),
-        canDelete: index >= 0,
-        canMoveUp: index > 0,
-        unit: progressUnits(title.str('kind')).items,
-      ),
-    );
-    if (r == null) return;
-    if (r.kind == '\u0000up') {
-      list.insert(index - 1, list.removeAt(index));
-    } else if (r.kind.isEmpty) {
-      list.removeAt(index);
-    } else if (index >= 0) {
-      list[index] = r;
-    } else {
-      list.add(r);
-    }
-    applyParts(title, list);
-    await vault.save(title);
+  Future<void> _edit(BuildContext context, int index) =>
+      editTitlePart(context, title, index);
+}
+
+/// Adds ([index] −1), changes, moves up or deletes a part of [title].
+Future<void> editTitlePart(BuildContext context, Node title, int index) async {
+  final vault = context.vault;
+  final list = title.titleParts;
+  final r = await showDialog<TitlePart>(
+    context: context,
+    builder: (_) => PartDialog(
+      initial: index >= 0
+          ? list[index]
+          : TitlePart(
+              kind: list.isEmpty ? 'Сезон' : list.last.kind,
+              count: list.isEmpty ? progressOf(title).total : 0,
+              year: list.isEmpty ? title.str('year') : '',
+            ),
+      canDelete: index >= 0,
+      canMoveUp: index > 0,
+      unit: progressUnits(title.str('kind')).items,
+    ),
+  );
+  if (r == null) return;
+  if (r.kind == '\u0000up') {
+    list.insert(index - 1, list.removeAt(index));
+  } else if (r.kind.isEmpty) {
+    list.removeAt(index);
+  } else if (index >= 0) {
+    list[index] = r;
+  } else {
+    list.add(r);
   }
+  applyParts(title, list);
+  await vault.save(title);
 }
 
 class PartDialog extends StatefulWidget {
@@ -310,24 +315,11 @@ class _PartDialogState extends State<PartDialog> {
             decoration: const InputDecoration(labelText: 'Заметка'),
           ),
           const SizedBox(height: 12),
-          Text(
-            _rating == 0 ? 'Оценка: нет' : 'Оценка: $_rating из 10',
-            style: TextStyle(color: NColors.textDim),
-          ),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (var r = 1; r <= 10; r++)
-                ChoiceChip(
-                  key: Key('partRate_$r'),
-                  label: Text('$r'),
-                  selected: _rating == r,
-                  selectedColor: episodeColor(r).withValues(alpha: 0.6),
-                  onSelected: (_) =>
-                      setState(() => _rating = _rating == r ? 0 : r),
-                ),
-            ],
+          RatingLabel(value: _rating, size: 24, empty: 'Оценка части'),
+          StarBar(
+            value: _rating,
+            keyPrefix: 'partRate_',
+            onChanged: (v) => setState(() => _rating = v),
           ),
         ],
       ),

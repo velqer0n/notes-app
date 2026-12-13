@@ -64,20 +64,59 @@ void main() {
     await tester.pumpAndSettle();
     unawaited(openNode(tester.element(find.byType(Scaffold).first), t));
     await _settle(tester);
+    // A tap marks one episode watched; skipping asks about the gap.
     await _show(tester, find.byKey(const Key('ep_3')));
     await tester.tap(find.byKey(const Key('ep_3')));
+    await _settle(tester);
+    expect(progressOf(t).done, 0);
+    expect(isWatched(t, 3), isTrue);
+    expect(find.textContaining('пропущенные (1–2)'), findsOneWidget);
+    await tester.tap(find.text('ДА'));
+    await _settle(tester);
+    expect(progressOf(t).done, 3);
+    expect(t.diary.single.to, 3);
+    expect(t.str('status'), 'В процессе');
+    // Unwatching the 2nd keeps the 3rd; watching it again closes the gap.
+    await tester.tap(find.byKey(const Key('ep_2')));
+    await _settle(tester);
+    expect(progressOf(t).done, 1);
+    expect(isWatched(t, 3), isTrue);
+    expect(isWatched(t, 2), isFalse);
+    expect(find.text('Серия 2'), findsOneWidget); // "Смотрю дальше"
+    await tester.tap(find.byKey(const Key('ep_2')));
+    await _settle(tester);
+    expect(progressOf(t).done, 3);
+    expect(t.episode(3).seen, isFalse);
+
+    // A long press opens the episode's card.
+    await _show(tester, find.byKey(const Key('ep_3')));
+    await tester.longPress(find.byKey(const Key('ep_3')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('epRate_9')));
     await tester.pump();
+    expect(find.text('Великолепно'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('epNote')), 'лучший бой');
-    await tester.tap(find.byKey(const Key('epWatchTo')));
+    await tester.tap(find.byKey(const Key('epSave')));
     await _settle(tester);
     expect(progressOf(t).done, 3);
     expect(t.episode(3).rating, 9);
     expect(t.episode(3).note, 'лучший бой');
-    expect(t.diary.single.to, 3);
     expect(find.byKey(const Key('episodeAvg')), findsOneWidget);
     expect(find.textContaining('Дневник'), findsOneWidget);
+
+    // +1 at the top.
+    await tester.drag(_vertical(), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('continuePlus')));
+    await _settle(tester);
+    expect(progressOf(t).done, 4);
+
+    // The whole block at once.
+    await _show(tester, find.byKey(const Key('seasonAll_0')));
+    await tester.tap(find.byKey(const Key('seasonAll_0')));
+    await _settle(tester);
+    expect(progressOf(t).done, 24);
+    expect(t.str('status'), 'Завершено');
 
     await _show(tester, find.byKey(const Key('markFillers')));
     await tester.tap(find.byKey(const Key('markFillers')));
