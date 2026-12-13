@@ -349,6 +349,25 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
         await s.fetchJson(shikiFranchiseUrl(item.ref)),
       ).where((f) => f.kind != 'music').toList();
     } catch (_) {}
+    // The franchise has no episode counts or status: ask for them at once.
+    if (franchise.length > 1) {
+      try {
+        final info = <int, ShikiItem>{};
+        for (var i = 0; i < franchise.length; i += 50) {
+          await Future.delayed(shikiPause);
+          final ids = franchise.skip(i).take(50).map((f) => f.ref.id);
+          for (final x in parseShikiList(
+            await s.fetchJson(shikiAnimesUrl(ids)),
+          )) {
+            info[x.ref.id] = x;
+          }
+        }
+        franchise = [
+          for (final f in franchise)
+            if (info[f.ref.id] case final x?) f.withInfo(x) else f,
+        ].where((f) => f.kind != 'music').toList();
+      } catch (_) {}
+    }
   }
   var chars = <ShikiCharacter>[];
   try {
@@ -403,7 +422,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
   late Node _target = widget.twins.firstOrNull ?? widget.title;
   bool _allParts = false;
 
-  static bool _main(ShikiItem f) => const {'tv', 'movie'}.contains(f.kind);
+  static bool _main(ShikiItem f) => shikiMainPart(f);
 
   @override
   void initState() {
@@ -540,7 +559,8 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final main = b.characters.where((c) => c.main).toList();
     final rest = b.characters.where((c) => !c.main).toList();
     final seasons = b.franchise.where(_main).toList();
-    final extras = b.franchise.where((f) => !_main(f)).toList();
+    final extras = b.franchise.where((f) => !_main(f) && !f.announced).toList();
+    final soon = b.franchise.where((f) => f.announced).toList();
     final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
     final vault = context.vault;
     final knownMain = _known(main);
@@ -558,8 +578,30 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
       label(f),
       _o.parts.contains(f.ref.id),
       (v) => v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id),
-      sub: [shikiKindLabel(f), if (f.year > 0) '${f.year}'].join(' · '),
+      sub: [
+        shikiKindLabel(f),
+        if (f.year > 0) '${f.year}',
+        if (shikiEpisodesLabel(f) case final e when e.isNotEmpty) e,
+      ].join(' · '),
     );
+    int eps(Iterable<ShikiItem> l) =>
+        l.fold(0, (n, f) => n + (f.announced ? 0 : f.episodes));
+    String epsText(int n) => n > 0 ? ' · $n эп.' : '';
+    Widget group(String key, String title, List<ShikiItem> l) => _check(
+      key,
+      '$title — ${l.length}',
+      l.every((f) => _o.parts.contains(f.ref.id)),
+      (v) {
+        for (final f in l) {
+          v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id);
+        }
+      },
+      sub: '${names(l)}${epsText(eps(l))}',
+    );
+    final picked = [
+      for (final f in b.franchise)
+        if (_o.parts.contains(f.ref.id)) f,
+    ];
     final twin = _target.id != widget.title.id;
     return Scaffold(
       appBar: AppBar(title: const Text('Заполнить из Shikimori')),
@@ -699,43 +741,42 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
           if (b.franchise.isNotEmpty)
             _card([
               if (_allParts) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text('Сезоны и фильмы', style: dim),
-                ),
-                for (final f in seasons) partRow(f),
-                if (extras.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text('OVA, спешлы, коллабы', style: dim),
-                  ),
-                for (final f in extras) partRow(f),
+                for (final (title, l) in [
+                  ('Сезоны, фильмы, ТВ-спецвыпуски', seasons),
+                  ('OVA, спешлы, реклама, промо', extras),
+                  ('Анонсы — ещё не вышли', soon),
+                ])
+                  if (l.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(title, style: dim),
+                    ),
+                    for (final f in l) partRow(f),
+                  ],
               ] else ...[
                 if (seasons.isNotEmpty)
-                  _check(
-                    'shikiOptSeasons',
-                    'Сезоны и фильмы — ${seasons.length}',
-                    seasons.every((f) => _o.parts.contains(f.ref.id)),
-                    (v) {
-                      for (final f in seasons) {
-                        v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id);
-                      }
-                    },
-                    sub: names(seasons),
-                  ),
+                  group('shikiOptSeasons', 'Основная история', seasons),
                 if (extras.isNotEmpty)
-                  _check(
-                    'shikiOptExtras',
-                    'OVA, спешлы, коллабы — ${extras.length}',
-                    extras.every((f) => _o.parts.contains(f.ref.id)),
-                    (v) {
-                      for (final f in extras) {
-                        v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id);
-                      }
-                    },
-                    sub: names(extras),
-                  ),
+                  group('shikiOptExtras', 'OVA, спешлы, реклама', extras),
+                if (soon.isNotEmpty) group('shikiOptSoon', 'Анонсы', soon),
               ],
+              if (picked.isNotEmpty)
+                Container(
+                  key: const Key('shikiPartsTotal'),
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Будет частей: ${picked.length}${epsText(eps(picked))}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
@@ -888,7 +929,11 @@ Future<ShikiReport> applyShiki(
     final used = <String>{};
     for (final f in chosen) {
       onStep?.call('Части: ${parts.length + 1} из ${chosen.length}…');
-      var info = f.ref == item.ref ? item : null;
+      var info = f.ref == item.ref
+          ? item
+          : f.status.isNotEmpty
+          ? f
+          : null;
       if (info == null) {
         try {
           await Future.delayed(shikiPause);
