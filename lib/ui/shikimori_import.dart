@@ -10,6 +10,7 @@ import '../data/title_parts.dart';
 import '../data/vault.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
+import 'shikimori_character.dart' show ShikiCharOptions, putShikiCharInfo;
 import 'dialogs/dialogs.dart' show showSnack;
 import 'theme.dart';
 
@@ -431,6 +432,13 @@ class ShikiOptions {
   bool main = true;
   bool supporting = false;
   bool charPhotos = true;
+
+  /// Who gets the details (description, names, voice): 'none', 'main' or
+  /// 'all' of those loaded. One request per character.
+  String charDetails = 'main';
+  bool charText = true;
+  bool charNames = true;
+  bool charSeyu = true;
 
   /// Franchise entries to make parts of (ids); empty = no parts.
   Set<int> parts = {};
@@ -875,6 +883,56 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                 _o.charPhotos,
                 (v) => _o.charPhotos = v,
               ),
+              const Divider(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
+                child: Text('Подробно о персонажах', style: dim),
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final (k, label) in const [
+                    ('none', 'Никому'),
+                    ('main', 'Главным'),
+                    ('all', 'Всем'),
+                  ])
+                    ChoiceChip(
+                      key: Key('shikiDetails_$k'),
+                      label: Text(label),
+                      selected: _o.charDetails == k,
+                      onSelected: (_) => setState(() => _o.charDetails = k),
+                    ),
+                ],
+              ),
+              if (_o.charDetails != 'none') ...[
+                _check(
+                  'shikiOptCharText',
+                  'Описание',
+                  _o.charText,
+                  (v) => _o.charText = v,
+                ),
+                _check(
+                  'shikiOptCharNames',
+                  'Другие имена и имя в оригинале',
+                  _o.charNames,
+                  (v) => _o.charNames = v,
+                ),
+                _check(
+                  'shikiOptCharSeyu',
+                  'Сэйю (кто озвучивает)',
+                  _o.charSeyu,
+                  (v) => _o.charSeyu = v,
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Для уже добавленных — только чего не хватает, '
+                    'написанное не меняется. На каждого — отдельный запрос, '
+                    'это дольше.',
+                    style: dim,
+                  ),
+                ),
+              ],
             ]),
         ],
       ),
@@ -901,6 +959,7 @@ const _maxSupporting = 40;
 
 class ShikiReport {
   bool stopped = false;
+  int detailed = 0;
   int parts = 0;
   int created = 0;
   int linked = 0;
@@ -914,6 +973,7 @@ class ShikiReport {
       if (parts > 0) 'частей: $parts',
       if (created > 0) 'новых персонажей: $created',
       if (linked > 0) 'привязано существующих: $linked',
+      if (detailed > 0) 'с подробностями: $detailed',
       if (elsewhere.isNotEmpty)
         'уже у другого тайтла: ${elsewhere.take(3).join(', ')}'
             '${elsewhere.length > 3 ? '…' : ''}',
@@ -1105,6 +1165,30 @@ Future<ShikiReport> applyShiki(
   final twins = {
     for (final x in vault.sameTitles(t, names: [item.title, item.name])) x.id,
   };
+  final info = ShikiCharOptions(
+    text: o.charText,
+    names: o.charNames,
+    seyu: o.charSeyu,
+    photo: false,
+  );
+  Future<void> details(Node ch, ShikiCharacter c) async {
+    if (shikiStopped) return;
+    if (o.charDetails == 'none' || (o.charDetails == 'main' && !c.main)) {
+      return;
+    }
+    if (!o.charText && !o.charNames && !o.charSeyu) return;
+    try {
+      await Future.delayed(shikiPause);
+      final d = ShikiCharDetails.fromJson(
+        await s.fetchJson(shikiCharUrl(c.id)),
+      );
+      if (d != null) {
+        putShikiCharInfo(ch, d, info);
+        r.detailed++;
+      }
+    } catch (_) {}
+  }
+
   var i = 0;
   for (final c in want) {
     if (shikiStopped) break;
@@ -1135,6 +1219,7 @@ Future<ShikiReport> applyShiki(
         r.elsewhere.add(found.displayTitle);
       }
       found.data['shikiChar'] = c.id;
+      await details(found, c);
       await vault.save(found);
       if (src != t.id) r.linked++;
       continue;
@@ -1162,6 +1247,7 @@ Future<ShikiReport> applyShiki(
       );
       if (id != null) n.data['photoId'] = id;
     }
+    await details(n, c);
     await vault.save(n);
     r.created++;
   }

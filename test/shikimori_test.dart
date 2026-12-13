@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/profile.dart';
 import 'package:notty/data/shikimori.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/data/title_parts.dart';
@@ -157,6 +158,17 @@ void _internet(FakeServices s) {
       'person': {'id': 5, 'name': 'Сэйю'},
     },
   ];
+  // Details of a main hero (asked one by one).
+  web[shikiCharUrl(2)] = {
+    'id': 2,
+    'name': 'Miyuki Shirogane',
+    'russian': 'Миюки Сироганэ',
+    'japanese': '白銀 御行',
+    'description': 'Президент студсовета.',
+    'seyu': [
+      {'name': 'Makoto Furukawa', 'russian': 'Макото Фурукава'},
+    ],
+  };
 }
 
 void main() {
@@ -355,8 +367,14 @@ void main() {
     expect(chars.length, 3);
     final miyuki = chars.firstWhere((c) => c.title == 'Миюки Сироганэ');
     expect(miyuki.str('role'), 'Главный герой');
-    expect(miyuki.data['aliases'], ['Miyuki Shirogane']);
+    expect(miyuki.data['aliases'], ['Miyuki Shirogane', '白銀 御行']);
     expect(miyuki.data['photoId'], isNull); // Shikimori had no picture
+    // Main heroes get details by default: description, voice, names.
+    expect(miyuki.text, 'Президент студсовета.');
+    expect(
+      miyuki.profile.map((p) => p.value),
+      containsAll(['Макото Фурукава', '白銀 御行']),
+    );
     final chika = chars.firstWhere((c) => c.title == 'Тика Фудзивара');
     expect(chika.str('role'), 'Второстепенный');
     expect(chika.data['photoId'], isNotNull);
