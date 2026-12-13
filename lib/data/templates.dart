@@ -1,3 +1,4 @@
+import 'episodes.dart';
 import 'models.dart';
 import 'profile.dart';
 import 'shikimori.dart';
@@ -1069,6 +1070,7 @@ bool migrateLegacy(Node n) {
     changed = true;
   }
   if (changed) n.sections = sections;
+  if (n.data['template'] == 'title' && fixDiaryOverlaps(n)) changed = true;
   // Voices of every dub came in from Shikimori: keep the Japanese ones.
   if (n.data['template'] == 'character') {
     final profile = n.profile;

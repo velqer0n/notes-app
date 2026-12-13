@@ -50,7 +50,8 @@ void main() {
       expect(partScore(t, r2), 7.5);
       expect(partsAverage(t), closeTo((8 + 7.5 + 10) / 3, 0.001));
       expect(partSpan(t, 13, 15), '2 сезон, 1–3');
-      expect(partSpan(t, 12, 13), isNull);
+      expect(partSpan(t, 12, 13), '1 сезон, 12 · 2 сезон, 1');
+      expect(partSpan(t, 13, 28), '2 сезон, 1–12 · Фильм, 1–4');
 
       // Season 1 removed: season 2's marks and position move down with it.
       applyParts(t, [s2, film]);
