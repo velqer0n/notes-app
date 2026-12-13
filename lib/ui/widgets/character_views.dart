@@ -6,6 +6,7 @@ import '../../data/character.dart';
 import '../../data/episodes.dart';
 import '../../data/events.dart';
 import '../../data/models.dart';
+import '../../data/relations.dart';
 import '../../data/title_parts.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
@@ -558,9 +559,15 @@ class RelationsMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rels = context.vault
-        .relationsOf(node)
-        .where((r) => r.spoiler.isEmpty && r.kind.id != 'tookPart')
+    // One point per note, however many ways they are related.
+    final once = <String>{};
+    final rels = withoutRepeats(context.vault.relationsOf(node))
+        .where(
+          (r) =>
+              r.spoiler.isEmpty &&
+              r.kind.id != 'tookPart' &&
+              once.add(r.other.id),
+        )
         .toList();
     if (rels.length < 2) return const SizedBox.shrink();
     final shown = rels.take(10).toList();

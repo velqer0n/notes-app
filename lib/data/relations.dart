@@ -216,6 +216,22 @@ extension NodeRelations on Node {
   }
 }
 
+/// [rels] without lines that say the same twice: "состоит в" next to
+/// "возглавляет" the same group (a leader is in it anyway), "участник"
+/// next to "лидер", and exact repeats.
+List<RelView> withoutRepeats(List<RelView> rels) {
+  bool has(String kind, Node other) =>
+      rels.any((r) => r.kind.id == kind && r.other.id == other.id);
+  final seen = <String>{};
+  return [
+    for (final r in rels)
+      if (!(r.kind.id == 'member' && has('leads', r.other)) &&
+          !(r.kind.id == 'hasMember' && has('leader', r.other)) &&
+          (r.kind.id == 'custom' || seen.add('${r.kind.id}|${r.other.id}')))
+        r,
+  ];
+}
+
 /// One line of the "Связи" panel, seen from a particular note.
 class RelView {
   final Node other;
