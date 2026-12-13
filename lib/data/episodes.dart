@@ -93,16 +93,60 @@ class DiaryEntry {
   final String day; // yyyy-MM-dd
   final int from;
   final int to;
-  const DiaryEntry(this.day, this.from, this.to);
+
+  /// Which time through the title: 1 = first watch, 2 = first rewatch…
+  final int view;
+  const DiaryEntry(this.day, this.from, this.to, {this.view = 1});
 
   int get count => to - from + 1;
 
-  Map<String, dynamic> toJson() => {'d': day, 'a': from, 'b': to};
+  DiaryEntry withDay(String d) => DiaryEntry(d, from, to, view: view);
+
+  Map<String, dynamic> toJson() => {
+    'd': day,
+    'a': from,
+    'b': to,
+    if (view > 1) 'v': view,
+  };
 
   factory DiaryEntry.fromJson(Map j) => DiaryEntry(
     (j['d'] as String?) ?? '',
     (j['a'] as num?)?.toInt() ?? 0,
     (j['b'] as num?)?.toInt() ?? 0,
+    view: (j['v'] as num?)?.toInt() ?? 1,
+  );
+}
+
+/// One finished (or abandoned) time through a title, kept when it is
+/// watched again: when, how it was rated then, how far it went.
+class Viewing {
+  String from; // yyyy-MM-dd or '' (don't remember)
+  String to;
+  int rating;
+  int count;
+  String note;
+  Viewing({
+    this.from = '',
+    this.to = '',
+    this.rating = 0,
+    this.count = 0,
+    this.note = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+    if (from.isNotEmpty) 'a': from,
+    if (to.isNotEmpty) 'b': to,
+    if (rating > 0) 'r': rating,
+    if (count > 0) 'c': count,
+    if (note.isNotEmpty) 't': note,
+  };
+
+  factory Viewing.fromJson(Map j) => Viewing(
+    from: '${j['a'] ?? ''}',
+    to: '${j['b'] ?? ''}',
+    rating: (j['r'] as num?)?.toInt() ?? 0,
+    count: (j['c'] as num?)?.toInt() ?? 0,
+    note: '${j['t'] ?? ''}',
   );
 }
 
@@ -162,32 +206,102 @@ extension Episodes on Node {
       data['diary'] = [for (final e in v) e.toJson()];
     }
   }
+
+  /// Earlier times through the title, oldest first.
+  List<Viewing> get pastViews => [
+    for (final e in (data['views'] as List?) ?? const [])
+      if (e is Map) Viewing.fromJson(e),
+  ];
+
+  set pastViews(List<Viewing> v) {
+    if (v.isEmpty) {
+      data.remove('views');
+    } else {
+      data['views'] = [for (final e in v) e.toJson()];
+    }
+  }
+
+  /// The current time through: 1 the first watch, 2 the first rewatch…
+  int get viewNo => pastViews.length + 1;
+
+  /// How many times it was watched through (or is being watched).
+  int get timesWatched => pastViews.length + (watchedTotal(this) > 0 ? 1 : 0);
+}
+
+/// Day of the current time through: first and last diary days.
+(String, String)? currentSpan(Node n) {
+  final days = [
+    for (final e in n.diary)
+      if (e.view == n.viewNo && e.day.isNotEmpty) e.day,
+  ]..sort();
+  return days.isEmpty ? null : (days.first, days.last);
+}
+
+/// Starts watching again: the current time through is kept in the
+/// history (dates, the score then, how far), "watched" marks are cleared,
+/// episode ratings and notes stay.
+void startRewatch(Node n) {
+  final span = currentSpan(n);
+  final views = n.pastViews
+    ..add(
+      Viewing(
+        from: span?.$1 ?? '',
+        to: span?.$2 ?? '',
+        rating: n.rating,
+        count: watchedTotal(n),
+      ),
+    );
+  for (final e in n.episodeMarks.entries) {
+    if (e.value.seen) {
+      final m = e.value..seen = false;
+      n.setEpisode(e.key, m);
+    }
+  }
+  setProgress(n, 0);
+  n.pastViews = views;
+  n.data['status'] = 'В процессе';
+}
+
+/// "I watched it once more, earlier" without starting over.
+void addPastViewing(Node n, Viewing v) {
+  final views = n.pastViews..add(v);
+  views.sort((a, b) {
+    if (a.from.isEmpty || b.from.isEmpty) return 0;
+    return a.from.compareTo(b.from);
+  });
+  n.pastViews = views;
 }
 
 /// Moves progress to [value] and writes the step into the diary: today's
 /// line grows ("серии 13–15"), going back trims it.
-void advanceProgress(Node n, int value) {
+///
+/// [day] is when it was watched (yyyy-MM-dd); null = today, '' = long ago,
+/// not written into the diary.
+void advanceProgress(Node n, int value, {String? day}) {
   final before = progressOf(n).done;
   setProgress(n, value);
   final after = progressOf(n).done;
-  if (after == before) return;
-  final today = dayKey(episodeClock());
+  if (after == before || day == '') return;
+  final today = day ?? dayKey(episodeClock());
+  final view = n.viewNo;
   final list = n.diary;
   final last = list.isNotEmpty ? list.last : null;
+  final same = last != null && last.day == today && last.view == view;
   if (after > before) {
-    if (last != null && last.day == today && last.to == before) {
-      list[list.length - 1] = DiaryEntry(today, last.from, after);
+    if (same && last.to == before) {
+      list[list.length - 1] = DiaryEntry(today, last.from, after, view: view);
     } else {
-      list.add(DiaryEntry(today, before + 1, after));
+      list.add(DiaryEntry(today, before + 1, after, view: view));
     }
-  } else if (last != null && last.day == today) {
+  } else if (same) {
     // Undo today's steps.
     if (after < last.from) {
       list.removeLast();
     } else {
-      list[list.length - 1] = DiaryEntry(today, last.from, after);
+      list[list.length - 1] = DiaryEntry(today, last.from, after, view: view);
     }
   }
+  list.sort((a, b) => a.day.compareTo(b.day));
   n.diary = list;
 }
 
@@ -229,13 +343,13 @@ void _setSeen(Node n, int i, bool v) {
   m.seen = v;
   n.setEpisode(i, m);
   final status = n.data['status'];
-  if (v && (status == null || status == 'Хочу')) {
+  if (v && (status == null || status == 'Хочу' || status == 'Может быть')) {
     n.data['status'] = 'В процессе';
   }
 }
 
 /// "Watched up to" swallows episodes marked on their own right after it.
-void _settle(Node n) {
+void _settle(Node n, {String? day}) {
   var done = progressOf(n).done;
   final start = done;
   while (n.episodeMarks[done + 1]?.seen ?? false) {
@@ -245,7 +359,7 @@ void _settle(Node n) {
   for (final e in n.episodeMarks.entries.toList()) {
     if (e.key <= done && e.value.seen) _setSeen(n, e.key, false);
   }
-  if (done != start) advanceProgress(n, done);
+  if (done != start) advanceProgress(n, done, day: day);
 }
 
 /// Tap on an episode: watched ↔ not. Returns the unwatched gap before
@@ -281,20 +395,21 @@ void _settle(Node n) {
 }
 
 /// Marks [from]..[to] watched (a whole season, or a skipped gap).
-void markWatched(Node n, int from, int to) {
+/// [day] as in [advanceProgress].
+void markWatched(Node n, int from, int to, {String? day}) {
   final done = progressOf(n).done;
   if (from <= done + 1) {
     // Clear own marks first so the diary counts the step once.
     for (var k = done + 1; k <= to; k++) {
       _setSeen(n, k, false);
     }
-    if (to > done) advanceProgress(n, to);
+    if (to > done) advanceProgress(n, to, day: day);
   } else {
     for (var k = from; k <= to; k++) {
       _setSeen(n, k, true);
     }
   }
-  _settle(n);
+  _settle(n, day: day);
 }
 
 /// Marks [from]..[to] not watched.

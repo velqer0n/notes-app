@@ -11,6 +11,7 @@ import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'note_multi_picker.dart';
 import 'star_rating.dart';
 import 'title_parts_view.dart' show editTitlePart, partIcon;
+import 'watch_day.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 
@@ -170,7 +171,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             ],
           ),
         ),
-        for (final (i, g) in groups.indexed) _card(context, i, g, marks),
+        ..._cards(context, groups, marks),
         if (!widget.viewMode)
           Align(
             alignment: Alignment.centerLeft,
@@ -233,6 +234,84 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     );
   }
 
+  /// Part cards; a season in parts gets a header and its cours under it.
+  List<Widget> _cards(
+    BuildContext context,
+    List<_Group> groups,
+    Map<int, EpisodeMark> marks,
+  ) {
+    final parts = t.titleParts;
+    if (parts.length != groups.length) {
+      return [for (final (i, g) in groups.indexed) _card(context, i, g, marks)];
+    }
+    final out = <Widget>[];
+    for (final (a, b) in seasonRuns(parts)) {
+      if (b == a) {
+        out.add(_card(context, a, groups[a], marks));
+        continue;
+      }
+      final from = groups[a].from, to = groups[b].to;
+      final n = to - from + 1;
+      final w = watchedIn(t, from, to);
+      final unit = progressUnits(t.str('kind')).itemsShort;
+      out.add(
+        Padding(
+          key: Key('seasonGroup_$a'),
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+          child: Row(
+            children: [
+              Icon(Icons.layers, size: 18, color: context.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      seasonTitle(parts, parts[a]),
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      [
+                        '${b - a + 1} части',
+                        if (n > 0) '$n $unit',
+                        if (n > 0 && w >= n)
+                          'всё просмотрено'
+                        else if (w > 0)
+                          'смотрю, $w из $n',
+                      ].join(' · '),
+                      style: TextStyle(color: NColors.textDim, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      for (var i = a; i <= b; i++) {
+        out.add(
+          Container(
+            margin: const EdgeInsets.only(left: 14),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: context.accent.withValues(alpha: 0.4),
+                  width: 2,
+                ),
+              ),
+            ),
+            padding: const EdgeInsets.only(left: 8),
+            child: _card(context, i, groups[i], marks),
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
   String _short(int i) {
     final at = partOf(t, i);
     return at == null ? '$i' : '${partLabel(t, at.$1.part)} ${at.$2}';
@@ -263,6 +342,8 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         'смотрю, $w из $n'
       else if (n > 0)
         'не начат',
+      if (part != null && part.rewatches.isNotEmpty)
+        'смотрел ${part.rewatches.length + 1} раза',
       if (part != null && part.note.isNotEmpty) part.note,
     ].join(' · ');
     final score = part == null
@@ -498,7 +579,17 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                               if (all) {
                                 unmarkWatched(t, g.from, g.to);
                               } else {
-                                markWatched(t, g.from, g.to);
+                                String? day;
+                                if (n - w >= 3) {
+                                  day = await askWatchDay(
+                                    context,
+                                    subtitle:
+                                        '${g.label}: ${n - w} '
+                                        '${progressUnits(t.str('kind')).itemsShort}',
+                                  );
+                                  if (day == null) return;
+                                }
+                                markWatched(t, g.from, g.to, day: day);
                               }
                               await _save();
                             },
@@ -698,6 +789,49 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (mounted) setState(() {});
   }
 
+  /// A diary line: another day, or out of the diary (it stays watched).
+  Future<void> _diaryEntry(int i) async {
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('diaryDate'),
+              leading: const Icon(Icons.edit_calendar),
+              title: const Text('Другой день'),
+              onTap: () => Navigator.pop(c, 'date'),
+            ),
+            ListTile(
+              key: const Key('diaryDelete'),
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Убрать из дневника'),
+              subtitle: const Text('серии останутся просмотренными'),
+              onTap: () => Navigator.pop(c, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    final list = t.diary;
+    if (r == 'delete') {
+      list.removeAt(i);
+    } else {
+      final day = await askWatchDay(context, title: 'Когда это было?');
+      if (day == null || !mounted) return;
+      if (day.isEmpty) {
+        list.removeAt(i);
+      } else {
+        list[i] = list[i].withDay(day);
+        list.sort((a, b) => a.day.compareTo(b.day));
+      }
+    }
+    t.diary = list;
+    await _save();
+  }
+
   List<Widget> _diary(List<DiaryEntry> diary, String unit) {
     final thisYear = DateFormat('d MMM', 'ru');
     final older = DateFormat('d MMM yyyy', 'ru');
@@ -716,30 +850,35 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ),
       ),
       for (final e in shown)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 110,
-                child: Text(
-                  fmtDay(DateTime.tryParse(e.day) ?? DateTime(2000)),
-                  style: TextStyle(color: context.accent, fontSize: 13),
+        InkWell(
+          key: Key('diary_${diary.indexOf(e)}'),
+          onTap: widget.viewMode ? null : () => _diaryEntry(diary.indexOf(e)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 110,
+                  child: Text(
+                    fmtDay(DateTime.tryParse(e.day) ?? DateTime(2000)),
+                    style: TextStyle(color: context.accent, fontSize: 13),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: Text(
-                  partSpan(t, e.from, e.to) ??
-                      (e.from == e.to
-                          ? '$lower ${e.from}'
-                          : '$lower ${e.from}–${e.to}'),
+                Expanded(
+                  child: Text(
+                    (partSpan(t, e.from, e.to) ??
+                            (e.from == e.to
+                                ? '$lower ${e.from}'
+                                : '$lower ${e.from}–${e.to}')) +
+                        (e.view > 1 ? ' · ${timesLabel(e.view)}' : ''),
+                  ),
                 ),
-              ),
-              Text(
-                '+${e.count}',
-                style: TextStyle(color: NColors.textDim, fontSize: 12),
-              ),
-            ],
+                Text(
+                  '+${e.count}',
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
+              ],
+            ),
           ),
         ),
       if (rows.length > 5)

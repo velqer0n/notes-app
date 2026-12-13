@@ -114,6 +114,9 @@ void main() {
     // The whole block at once.
     await _show(tester, find.byKey(const Key('seasonAll_0')));
     await tester.tap(find.byKey(const Key('seasonAll_0')));
+    await tester.pumpAndSettle();
+    // Many at once: when was it watched?
+    await tester.tap(find.byKey(const Key('watchToday')));
     await _settle(tester);
     expect(progressOf(t).done, 24);
     expect(t.str('status'), 'Завершено');

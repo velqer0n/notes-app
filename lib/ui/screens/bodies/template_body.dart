@@ -10,6 +10,7 @@ import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/star_rating.dart';
 import '../../widgets/title_header.dart';
+import '../../widgets/status_card.dart';
 import '../../widgets/character_header.dart';
 import '../../widgets/entity_header.dart';
 import '../../widgets/event_view.dart' show eventColor, eventIcon;
@@ -107,18 +108,26 @@ class _TemplateBodyState extends State<TemplateBody> {
       'год',
       if (node.str('kind') == 'Игра') 'платформа' else 'серии',
       'где смотреть',
-      'критерии',
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TitleHeader(node: node, viewMode: widget.viewMode, onChanged: changed),
-        if (node.hasEpisodes)
+        StatusCard(node: node, viewMode: widget.viewMode, onChanged: changed),
+        if (node.hasEpisodes && node.str('status') != 'Может быть')
           ContinueCard(
             node: node,
             viewMode: widget.viewMode,
             onChanged: changed,
           ),
+        // Scores by criteria (сюжет, графика…) are in sight, not folded.
+        for (final f in rest)
+          if (f.kind == FieldKind.rating)
+            CriteriaRatings(
+              node: node,
+              readOnly: widget.viewMode,
+              onChanged: widget.onChanged,
+            ),
         const SizedBox(height: 8),
         Material(
           color: NColors.panel,
@@ -147,13 +156,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         ),
         if (open)
           for (final f in rest)
-            f.kind == FieldKind.rating
-                ? CriteriaRatings(
-                    node: node,
-                    readOnly: widget.viewMode,
-                    onChanged: widget.onChanged,
-                  )
-                : _field(f),
+            if (f.kind != FieldKind.rating) _field(f),
         const SizedBox(height: 4),
       ],
     );
