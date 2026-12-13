@@ -6,7 +6,8 @@ import '../../data/title_parts.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../../data/episodes.dart';
-import 'attachments_view.dart' show EncryptedImage;
+import 'attachments_view.dart' show EncryptedImage, openImageViewer;
+import 'title_header.dart' show choosePicture;
 import 'episode_grid.dart' show episodeColor;
 import 'watch_day.dart';
 import 'star_rating.dart';
@@ -300,6 +301,53 @@ class _PartScreenState extends State<PartScreen> {
     season: _season.text.trim(),
   );
 
+  Future<void> _posterMenu() async {
+    final images = [
+      for (final a in widget.title.attachments)
+        if (a.kind == AttachmentKind.image) a.id,
+    ];
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('partPosterGallery'),
+              leading: const Icon(Icons.add_photo_alternate_outlined),
+              title: const Text('Сменить из галереи'),
+              onTap: () => Navigator.pop(c, 'pick'),
+            ),
+            if (images.isNotEmpty)
+              ListTile(
+                key: const Key('partPosterChoose'),
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Выбрать из картинок тайтла'),
+                onTap: () => Navigator.pop(c, 'choose'),
+              ),
+            if (_poster.isNotEmpty)
+              ListTile(
+                key: const Key('partPosterRemove'),
+                leading: const Icon(Icons.hide_image_outlined),
+                title: const Text('Убрать постер'),
+                onTap: () => Navigator.pop(c, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    switch (r) {
+      case 'pick':
+        await _pickPoster();
+      case 'choose':
+        final id = await choosePicture(context, images, _poster);
+        if (id != null) setState(() => _poster = id);
+      case 'remove':
+        setState(() => _poster = '');
+    }
+  }
+
   Future<void> _pickPoster() async {
     final files = await context.services.pickImages();
     if (files.isEmpty || !mounted) return;
@@ -365,30 +413,62 @@ class _PartScreenState extends State<PartScreen> {
                 InkWell(
                   key: const Key('partPosterPick'),
                   borderRadius: BorderRadius.circular(8),
-                  onTap: _pickPoster,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      width: 96,
-                      height: 136,
-                      color: NColors.panel,
-                      child: hasPoster
-                          ? EncryptedImage(
-                              attachmentId: _poster,
-                              fit: BoxFit.cover,
-                              cacheWidth: 300,
-                            )
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.add_photo_alternate_outlined,
-                                  color: NColors.textDim,
+                  // Tap: look at it full size; long press: change it.
+                  onTap: hasPoster
+                      ? () => openImageViewer(context, widget.title, [
+                          _poster,
+                        ], 0)
+                      : _pickPoster,
+                  onLongPress: _posterMenu,
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          width: 96,
+                          height: 136,
+                          color: NColors.panel,
+                          child: hasPoster
+                              ? EncryptedImage(
+                                  attachmentId: _poster,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 300,
+                                )
+                              : Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                      color: NColors.textDim,
+                                    ),
+                                    Text('Постер', style: dim),
+                                  ],
                                 ),
-                                Text('Постер', style: dim),
-                              ],
+                        ),
+                      ),
+                      if (hasPoster)
+                        Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Material(
+                            color: Colors.black54,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              key: const Key('partPosterEdit'),
+                              customBorder: const CircleBorder(),
+                              onTap: _posterMenu,
+                              child: const Padding(
+                                padding: EdgeInsets.all(5),
+                                child: Icon(
+                                  Icons.edit,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
-                    ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 14),
