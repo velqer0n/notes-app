@@ -16,6 +16,7 @@ import '../dialogs/dialogs.dart';
 import '../export_text.dart';
 import '../pdf_export.dart';
 import '../navigation.dart';
+import '../widgets/note_multi_picker.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import '../widgets/photo_gallery.dart';
@@ -773,6 +774,62 @@ class _TitleHub extends StatelessWidget {
     );
   }
 
+  /// A new character, or ones already in the notebook linked to this title.
+  Future<void> _addCharacter(BuildContext context) async {
+    final r = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('hubNewCharacter'),
+              leading: const Icon(Icons.person_add),
+              title: const Text('Создать нового'),
+              onTap: () => Navigator.pop(c, true),
+            ),
+            ListTile(
+              key: const Key('hubExistingCharacters'),
+              leading: const Icon(Icons.group_add),
+              title: const Text('Добавить из существующих…'),
+              subtitle: const Text('Можно выбрать сразу несколько'),
+              onTap: () => Navigator.pop(c, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    if (r) return _newCharacter(context);
+    final vault = context.vault;
+    var picked = await pickNotes(
+      context,
+      vault,
+      exclude: title.id,
+      already: {for (final c in vault.charactersOf(title.id)) c.id},
+      kind: PickKind.characters,
+      near: title,
+    );
+    final ok = [
+      for (final n in picked ?? const <Node>[])
+        if (n.template?.fields.any((f) => f.key == 'sourceId') ?? false) n,
+    ];
+    if (ok.isEmpty || !context.mounted) return;
+    picked = ok;
+    final saved = vault.remember([for (final n in picked) n.id]);
+    for (final n in picked) {
+      n.data['sourceId'] = title.id;
+      await vault.save(n);
+    }
+    if (context.mounted) {
+      undoToast(
+        context,
+        '«${title.displayTitle}»: добавлено ${picked.length}',
+        saved,
+      );
+    }
+  }
+
   Future<void> _newTop(BuildContext context) async {
     final vault = context.vault;
     final chars = vault.charactersOf(title.id);
@@ -893,7 +950,7 @@ class _TitleHub extends StatelessWidget {
                 key: const Key('hubAddCharacter'),
                 icon: const Icon(Icons.person_add),
                 label: const Text('Персонаж'),
-                onPressed: () => _newCharacter(context),
+                onPressed: () => _addCharacter(context),
               ),
               TextButton.icon(
                 key: const Key('hubTop'),

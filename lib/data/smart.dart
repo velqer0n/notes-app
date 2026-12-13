@@ -144,7 +144,7 @@ List<Node> smartResults(Vault v, Node smart) {
 
 /// Values used so far for a field (for the rule editor's chips).
 List<String> knownValues(Vault v, String template, TemplateField f) {
-  final seen = <String>{...f.options};
+  final seen = <String>{...f.allOptions};
   for (final n in v.allNotes()) {
     if (n.template?.id != template) continue;
     final x = n.data[f.key];

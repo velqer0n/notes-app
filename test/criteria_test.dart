@@ -53,8 +53,7 @@ void main() {
     expect(setIdOf(naruto), 'main');
     chooseSet(naruto, null);
 
-    // Side character chosen by hand, then marked as a waifu: the waifu set
-    // wins (it was chosen over «Второстепенный», not over «Вайфу»).
+    // A set chosen by hand stays, whatever marks are added later.
     final mei = await v.createNode(
       NodeType.note,
       null,
@@ -64,13 +63,14 @@ void main() {
     mei.data['role'] = 'Второстепенный';
     chooseSet(mei, 'side');
     expect(setIdOf(mei), 'side');
-    mei.data['traits'] = ['Вайфу'];
-    expect(setIdOf(mei), 'waifu');
-    // Chosen over the waifu set: kept.
-    chooseSet(mei, 'side');
+    mei.data['traits'] = ['вайфу ❤'];
+    expect(autoSetId(mei), 'waifu');
     expect(setIdOf(mei), 'side');
-    // Old notes (no record of what it was chosen over): a waifu stays one.
-    mei.data.remove('critSetFor');
+    chooseSet(mei, 'waifu');
+    expect(setIdOf(mei), 'waifu');
+    mei.data['role'] = 'Главный герой';
+    expect(setIdOf(mei), 'waifu');
+    chooseSet(mei, null);
     expect(setIdOf(mei), 'waifu');
 
     final s = v.settings;

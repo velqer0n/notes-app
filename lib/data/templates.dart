@@ -57,6 +57,9 @@ class TemplateField {
 
   /// Link fields: which template the linked note has.
   final String linkTemplate;
+
+  /// Own suggestions for some kinds (game genres for "Игра").
+  final Map<String, List<String>> kindOptions;
   const TemplateField(
     this.key,
     this.label,
@@ -69,7 +72,20 @@ class TemplateField {
     this.copyable = false,
     this.remindDays = 0,
     this.linkTemplate = 'title',
+    this.kindOptions = const {},
   });
+
+  /// Suggestions for a note of this [kind].
+  List<String> optionsFor(String kind) => kindOptions[kind] ?? options;
+
+  /// Notes of these two kinds share suggestions (games apart from anime).
+  bool sameOptions(String a, String b) =>
+      kindOptions.containsKey(a) == kindOptions.containsKey(b) &&
+      (!kindOptions.containsKey(a) || a == b);
+
+  /// Every suggestion, whatever the kind (mass edit, smart folders).
+  List<String> get allOptions =>
+      {...options, for (final o in kindOptions.values) ...o}.toList();
 
   /// Whether the field applies to a note of this [kind] ('' = not chosen).
   bool appliesTo(String kind) {
@@ -148,6 +164,36 @@ const genreSuggestions = [
   'Музыка',
 ];
 
+const gameGenreSuggestions = [
+  'Экшен',
+  'Приключения',
+  'RPG',
+  'JRPG',
+  'Экшен-RPG',
+  'Souls-like',
+  'Шутер',
+  'Стратегия',
+  'Платформер',
+  'Метроидвания',
+  'Рогалик',
+  'Хоррор',
+  'Выживание',
+  'Песочница',
+  'Открытый мир',
+  'Визуальная новелла',
+  'Симулятор',
+  'Головоломка',
+  'Файтинг',
+  'Гонки',
+  'Спорт',
+  'MMO',
+  'Гача',
+  'Ритм',
+  'Стелс',
+  'Кооператив',
+  'Инди',
+];
+
 const topCategories = [
   'Разное',
   'Персонажи',
@@ -195,6 +241,7 @@ const templates = <NoteTemplate>[
         'Жанры',
         FieldKind.tags,
         options: genreSuggestions,
+        kindOptions: {'Игра': gameGenreSuggestions},
       ),
       TemplateField(
         'progress',

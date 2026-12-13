@@ -165,9 +165,11 @@ Set<String> _marks(Node n) => {
     if (m is String) m.trim().toLowerCase(),
 };
 
-bool isWaifu(Node n) =>
-    n.template?.id == 'character' &&
-    _marks(n).contains(waifuMark.toLowerCase());
+/// "Вайфу", "вайфу ❤", "Waifu", "Топ вайфу"… all count.
+bool _waifuMark(Set<String> marks) =>
+    marks.any((m) => m.contains('вайфу') || m.contains('waifu'));
+
+bool isWaifu(Node n) => n.template?.id == 'character' && _waifuMark(_marks(n));
 
 /// Waifu types chosen for [n] ("Уютная", "Боевая подруга"…).
 List<String> archetypesOf(Node n) => [
@@ -180,7 +182,7 @@ String? autoSetId(Node n) {
   switch (n.template?.id) {
     case 'character':
       final marks = _marks(n);
-      if (marks.contains(waifuMark.toLowerCase())) return 'waifu';
+      if (_waifuMark(marks)) return 'waifu';
       final role = n.str('role');
       if (role == 'Злодей' || marks.contains('злодей')) return 'villain';
       if (role == 'Главный герой' || role == 'Антигерой') return 'main';
@@ -203,30 +205,22 @@ String? autoSetId(Node n) {
   }
 }
 
-/// The set used for [n]: chosen by hand ("critSet") or automatic. A set
-/// chosen by hand replaces the automatic one it was chosen over
-/// ("critSetFor"); once the marks or role change the automatic set (a side
-/// character becomes a waifu), the new automatic set wins again.
+/// The set used for [n]: the one chosen by hand ("critSet") always wins,
+/// whatever marks or role change later; else the automatic one.
 String? setIdOf(Node n) {
-  final auto = autoSetId(n);
   final own = n.data['critSet'];
-  if (own is String && setsFor(n).any((s) => s.id == own)) {
-    final over = n.data['critSetFor'];
-    // Chosen before "critSetFor" was kept: a waifu mark still wins.
-    if (over is String ? over == auto : auto != 'waifu') return own;
-  }
-  return auto;
+  if (own is String && setsFor(n).any((s) => s.id == own)) return own;
+  return autoSetId(n);
 }
 
 /// Chooses [id] by hand for [n]; null goes back to the automatic set.
 void chooseSet(Node n, String? id) {
   if (id == null) {
     n.data.remove('critSet');
-    n.data.remove('critSetFor');
   } else {
     n.data['critSet'] = id;
-    n.data['critSetFor'] = autoSetId(n);
   }
+  n.data.remove('critSetFor');
 }
 
 /// Items of a set, as changed in settings.

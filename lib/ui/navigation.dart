@@ -701,13 +701,27 @@ Future<void> editFolder(BuildContext context, Node folder) async {
   if (r.password != null) await vault.setFolderPassword(folder.id, r.password);
 }
 
+/// "Сделано — ОТМЕНИТЬ" for a few seconds after a change to several notes.
+void undoToast(
+  BuildContext context,
+  String message,
+  Map<String, Map<String, dynamic>> saved,
+) {
+  final vault = context.vault;
+  Toasts.instance.show(
+    message,
+    action: ToastAction('ОТМЕНИТЬ', () => vault.putBack(saved)),
+  );
+}
+
 Future<void> moveItems(BuildContext context, List<String> ids) async {
   final vault = context.vault;
   final r = await pickFolder(context, vault, moving: ids.toSet());
   if (r == null) return;
+  final saved = vault.remember(ids);
   try {
     await vault.move(ids, r.$2);
-    if (context.mounted) showSnack(context, 'Перемещено');
+    if (context.mounted) undoToast(context, 'Перемещено: ${ids.length}', saved);
   } on VaultException catch (e) {
     if (context.mounted) showSnack(context, e.message);
   }

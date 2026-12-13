@@ -7,6 +7,7 @@ import '../widgets/universe_hub.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../dialogs/mass_edit.dart';
+import '../dialogs/to_universe.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/item_tile.dart';
@@ -489,8 +490,18 @@ class _FolderScreenState extends State<FolderScreen> {
               ),
             );
             if (g == null || !mounted) return;
-            await addToGroup(context, g, nodes);
+            final saved = vault.remember([g.id, for (final n in nodes) n.id]);
+            await addToGroup(context, g, nodes, undo: saved);
             setState(_selected.clear);
+          },
+        ),
+        IconButton(
+          key: const Key('toUniverse'),
+          tooltip: 'Во вселенную / к тайтлу',
+          icon: const Icon(Icons.public),
+          onPressed: () async {
+            await toUniverse(context, _selected.toList());
+            if (mounted) setState(_selected.clear);
           },
         ),
         IconButton(

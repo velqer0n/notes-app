@@ -312,6 +312,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.byKey(const Key('hubAddCharacter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('hubNewCharacter')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('titleField')), 'Сильфиетта');

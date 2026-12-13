@@ -754,6 +754,29 @@ class Vault extends ChangeNotifier {
     }
   }
 
+  /// How [ids] are now, to put back with [putBack] ("Отменить").
+  Map<String, Map<String, dynamic>> remember(Iterable<String> ids) => {
+    for (final id in ids)
+      if (get(id) case final n?) id: jsonClone(n.toJson()),
+  };
+
+  /// Undoes a mass change: place, title, marks, fields and relations.
+  Future<void> putBack(Map<String, Map<String, dynamic>> saved) async {
+    for (final e in saved.entries) {
+      final n = get(e.key);
+      if (n == null) continue;
+      final old = Node.fromJson(e.value);
+      final parent = old.parentId;
+      n.parentId = parent == null || get(parent) != null ? parent : null;
+      n.title = old.title;
+      n.tags = old.tags;
+      n.data = old.data;
+      n.starred = old.starred;
+      n.pinned = old.pinned;
+      await save(n, touch: false);
+    }
+  }
+
   /// Deep copy, attachments included. Returns the copy.
   Future<Node> duplicate(
     String id, {
