@@ -58,9 +58,14 @@ YearSummary yearSummary(Iterable<Node> all, int year) {
     var eps = 0;
     for (final e in entries) {
       eps += e.count;
-      s.days.add(e.day);
-      perDay[e.day] = (perDay[e.day] ?? 0) + e.count;
-      final m = int.tryParse(e.day.substring(5, 7)) ?? 0;
+      // Rough dates (a month, a year) count in the year, not as days.
+      if (e.day.length == 10) {
+        s.days.add(e.day);
+        perDay[e.day] = (perDay[e.day] ?? 0) + e.count;
+      }
+      final m = e.day.length >= 7
+          ? int.tryParse(e.day.substring(5, 7)) ?? 0
+          : 0;
       if (m > 0) s.byMonth[m] = (s.byMonth[m] ?? 0) + e.count;
     }
     if (eps > 0) {

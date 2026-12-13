@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/episodes.dart';
@@ -833,13 +832,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   }
 
   List<Widget> _diary(List<DiaryEntry> diary, String unit) {
-    final thisYear = DateFormat('d MMM', 'ru');
-    final older = DateFormat('d MMM yyyy', 'ru');
-    String fmtDay(DateTime d) =>
-        (d.year == DateTime.now().year ? thisYear : older).format(d);
     final rows = diary.reversed.toList();
     final shown = _allDiary ? rows : rows.take(5).toList();
-    final days = {for (final e in diary) e.day}.length;
+    final days = {
+      for (final e in diary)
+        if (e.day.length == 10) e.day,
+    }.length;
     final lower = unit.toLowerCase();
     return [
       Padding(
@@ -860,7 +858,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                 SizedBox(
                   width: 110,
                   child: Text(
-                    fmtDay(DateTime.tryParse(e.day) ?? DateTime(2000)),
+                    dayLabel(e.day),
                     style: TextStyle(color: context.accent, fontSize: 13),
                   ),
                 ),
