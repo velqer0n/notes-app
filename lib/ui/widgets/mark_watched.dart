@@ -13,6 +13,7 @@ class _Span {
   final TextEditingController from;
   final TextEditingController to;
   String? day; // null = not chosen yet
+  int times = 1; // watched it this many times
   _Span(int a, [int? b])
     : from = TextEditingController(text: '$a'),
       to = TextEditingController(text: b == null ? '' : '$b');
@@ -181,24 +182,61 @@ class _MarkScreenState extends State<_MarkScreen> {
                 ),
               ),
             const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: Key('markWhen_$i'),
-                icon: const Icon(Icons.event),
-                label: Text(
-                  s.day == null
-                      ? 'Когда смотрел?'
-                      : s.day!.isEmpty
-                      ? 'не помню когда'
-                      : dayLabel(s.day!),
+            Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: Key('markWhen_$i'),
+                      icon: const Icon(Icons.event),
+                      label: Text(
+                        s.day == null
+                            ? 'Когда смотрел?'
+                            : s.day!.isEmpty
+                            ? 'не помню когда'
+                            : dayLabel(s.day!),
+                      ),
+                      onPressed: () async {
+                        final d = await askWatchDay(context);
+                        if (d != null) setState(() => s.day = d);
+                      },
+                    ),
+                  ),
                 ),
-                onPressed: () async {
-                  final d = await askWatchDay(context);
-                  if (d != null) setState(() => s.day = d);
-                },
-              ),
+                if (widget.t.hasParts) ...[
+                  IconButton(
+                    key: Key('markLess_$i'),
+                    tooltip: 'Меньше раз',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.remove),
+                    onPressed: s.times > 1
+                        ? () => setState(() => s.times--)
+                        : null,
+                  ),
+                  Text(
+                    '×${s.times}',
+                    key: Key('markTimes_$i'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  IconButton(
+                    key: Key('markMore_$i'),
+                    tooltip: 'Смотрел ещё раз',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.add),
+                    onPressed: s.times < 20
+                        ? () => setState(() => s.times++)
+                        : null,
+                  ),
+                ],
+              ],
             ),
+            if (s.times > 1)
+              Text(
+                'Смотрел ${s.times} раза — повторы запишутся к частям '
+                'этого отрезка (без даты, её можно поправить в части).',
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
           ],
         ),
       ),
@@ -209,6 +247,20 @@ class _MarkScreenState extends State<_MarkScreen> {
     // In episode order: an earlier span first, so each keeps its own date.
     for (final s in [..._spans]..sort((x, y) => x.a.compareTo(y.a))) {
       markWatched(widget.t, s.a, s.b, day: s.day);
+    }
+    // ×N: each part of the span gets N−1 rewatches.
+    final extra = _spans.where((s) => s.times > 1).toList();
+    if (extra.isNotEmpty) {
+      final rs = widget.t.partRanges;
+      for (final s in extra) {
+        for (final r in rs) {
+          if (r.to < r.from || r.to < s.a || r.from > s.b) continue;
+          for (var k = 1; k < s.times; k++) {
+            r.part.rewatches.add('');
+          }
+        }
+      }
+      widget.t.titleParts = [for (final r in rs) r.part];
     }
     Navigator.pop(context, true);
   }

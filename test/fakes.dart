@@ -261,7 +261,7 @@ class FakeServices extends PlatformServices {
     downloads.add(url);
     onProgress?.call(50, 100);
     onProgress?.call(100, 100);
-    await target.writeAsBytes([1, 2, 3]);
+    await target.writeAsBytes(List.filled(downloadBytes, 1));
   }
 
   @override
@@ -271,6 +271,9 @@ class FakeServices extends PlatformServices {
   }
 
   final openedFiles = <String>[];
+
+  /// How much a download writes (it says 100): less = a cut download.
+  int downloadBytes = 100;
 }
 
 /// Lets real file IO and crypto finish while the widget test clock is fake.

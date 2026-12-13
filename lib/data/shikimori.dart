@@ -446,14 +446,17 @@ class ShikiCharDetails {
       ],
       description: cleanShikiText(_str(j['description'])),
       mentions: shikiMentions(_str(j['description']), self: c.id),
-      seyu: [
+      seyu: japaneseVoices([
         if (j['seyu'] is List)
           for (final s in j['seyu'] as List)
             if (s is Map)
-              _str(s['russian']).isNotEmpty
-                  ? _str(s['russian'])
-                  : _str(s['name']),
-      ].where((s) => s.isNotEmpty).toList(),
+              (
+                _str(s['russian']).isNotEmpty
+                    ? _str(s['russian'])
+                    : _str(s['name']),
+                _str(s['name']),
+              ),
+      ]),
     );
   }
 }
@@ -715,4 +718,52 @@ Map<int, String> parseShikiPosters(Object? json, {String kind = 'animes'}) {
     if (url != null && !url.contains('missing')) out[id] = url;
   }
   return out;
+}
+
+/// The profile line where the voice actors go.
+const seyuProfileKey = 'Озвучка (сэйю)';
+
+final _romaji = RegExp(
+  r'^(?:(?:kk|ss|tt|pp|ch|sh|ts|[kgsztdnhbpmyrwfj])?y?[aeiouāēīōū]h?|n)+$',
+  caseSensitive: false,
+);
+final _kana = RegExp(
+  r'^(?:(?:кк|сс|тт|пп|дз|дж|[кгсзтднхбпмрвфцчш])?[аиуэоеёяюы]й?|н)+$',
+  caseSensitive: false,
+);
+
+/// A name that reads as Japanese: every word is made of Japanese syllables
+/// (Latin romaji or the usual Russian spelling).
+bool looksJapanese(String name) {
+  final words = name
+      .toLowerCase()
+      .replaceAll(RegExp(r"[-'’.]"), '')
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .toList();
+  if (words.isEmpty) return false;
+  return words.every((w) => _romaji.hasMatch(w) || _kana.hasMatch(w));
+}
+
+/// Shikimori lists voices of every dub (English, Spanish…) as "seyu".
+/// Keeps the Japanese ones: (shown name, romaji name). When none reads
+/// as Japanese, the first one stays.
+List<String> japaneseVoices(List<(String, String)> all) {
+  final named = all.where((v) => v.$1.isNotEmpty).toList();
+  final jp = [
+    for (final v in named)
+      if (looksJapanese(v.$2) || looksJapanese(v.$1)) v.$1,
+  ];
+  if (jp.isNotEmpty) return jp.toSet().toList();
+  return [if (named.isNotEmpty) named.first.$1];
+}
+
+/// A saved "сэйю" line with several names: only the Japanese ones.
+String japaneseVoicesLine(String line) {
+  final names = [
+    for (final n in line.split(','))
+      if (n.trim().isNotEmpty) n.trim(),
+  ];
+  if (names.length < 2) return line;
+  return japaneseVoices([for (final n in names) (n, n)]).join(', ');
 }

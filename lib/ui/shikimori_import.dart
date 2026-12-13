@@ -1083,8 +1083,11 @@ Future<ShikiReport> applyShiki(
         part.season = g.season;
         if (part.name.isEmpty) part.name = g.name;
       }
+      // Not out yet: an announcement, no episodes; out now: not any more.
+      part.soon = info?.announced ?? f.announced;
       final count = info?.count ?? 0;
-      if (count > 0) part.count = count;
+      // A number set by hand stays (e.g. a special aired in two halves).
+      if (count > 0 && !part.ownCount && !part.soon) part.count = count;
       final year = (info?.year ?? 0) > 0 ? info!.year : f.year;
       if (year > 0) part.year = '$year';
       if (part.name.isEmpty && kind != 'Сезон') {

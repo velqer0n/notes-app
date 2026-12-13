@@ -267,6 +267,7 @@ class _PartScreenState extends State<PartScreen> {
   late int _rating = widget.initial.rating;
   late String _poster = widget.initial.poster;
   late final List<String> _rewatches = [...widget.initial.rewatches];
+  late bool _soon = widget.initial.soon;
 
   bool get _isNew => widget.index < 0;
 
@@ -299,7 +300,35 @@ class _PartScreenState extends State<PartScreen> {
     poster: _poster,
     rewatches: _rewatches,
     season: _season.text.trim(),
+    soon: _soon,
+    // A number changed here is the user's: Shikimori leaves it.
+    ownCount:
+        widget.initial.ownCount ||
+        (!_isNew &&
+            (int.tryParse(_count.text.trim()) ?? 0) != widget.initial.count),
   );
+
+  /// Where this part's episodes are in the title (null for a new one).
+  PartRange? get _range => _isNew
+      ? null
+      : widget.title.partRanges
+            .where((x) => x.part.id == widget.initial.id)
+            .firstOrNull;
+
+  /// "Когда смотрел": the date for the whole part, marks it watched.
+  Future<void> _when() async {
+    final r = _range;
+    if (r == null || r.to < r.from) return;
+    final vault = context.vault;
+    final d = await askWatchDay(
+      context,
+      subtitle: partLabel(widget.title, widget.initial),
+    );
+    if (d == null || !mounted) return;
+    setWatchDay(widget.title, r.from, r.to, d);
+    await vault.save(widget.title);
+    if (mounted) setState(() {});
+  }
 
   Future<void> _posterMenu() async {
     final images = [
@@ -580,13 +609,63 @@ class _PartScreenState extends State<PartScreen> {
                   ),
               ],
             ),
-            if (!_isNew) ...[
-              const SizedBox(height: 18),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const Key('partSoonSwitch'),
+              contentPadding: EdgeInsets.zero,
+              value: _soon,
+              title: const Text('Ещё не вышел (анонс)'),
+              subtitle: Text(
+                'Не считается в сериях, отметить нельзя',
+                style: dim,
+              ),
+              onChanged: (v) => setState(() => _soon = v),
+            ),
+            if (!_isNew && !_soon) ...[
+              const SizedBox(height: 10),
               Text('Просмотр', style: dim),
               const SizedBox(height: 4),
-              Text(
-                watched == null ? 'Дат в дневнике нет' : 'Смотрел: $watched',
-                key: const Key('partWatched'),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      watched == null
+                          ? 'Дат в дневнике нет'
+                          : 'Смотрел: $watched',
+                      key: const Key('partWatched'),
+                    ),
+                  ),
+                  TextButton.icon(
+                    key: const Key('partWhen'),
+                    icon: const Icon(Icons.event, size: 18),
+                    label: Text(watched == null ? 'Когда смотрел' : 'Изменить'),
+                    onPressed: (_range?.to ?? 0) >= (_range?.from ?? 1)
+                        ? _when
+                        : null,
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  const Expanded(child: Text('Сколько раз смотрел')),
+                  IconButton(
+                    key: const Key('partTimesLess'),
+                    icon: const Icon(Icons.remove),
+                    onPressed: _rewatches.isEmpty
+                        ? null
+                        : () => setState(() => _rewatches.removeLast()),
+                  ),
+                  Text(
+                    '×${_rewatches.length + 1}',
+                    key: const Key('partTimes'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  IconButton(
+                    key: const Key('partTimesMore'),
+                    icon: const Icon(Icons.add),
+                    onPressed: () => setState(() => _rewatches.add('')),
+                  ),
+                ],
               ),
               for (final (i, d) in _rewatches.indexed)
                 Row(
@@ -595,9 +674,22 @@ class _PartScreenState extends State<PartScreen> {
                     const Icon(Icons.replay, size: 16),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        '${timesLabel(i + 2)} · '
-                        '${d.isEmpty ? 'когда-то' : dayLabel(d)}',
+                      child: InkWell(
+                        key: Key('partRewatchDay_$i'),
+                        onTap: () async {
+                          final v = await askWatchDay(
+                            context,
+                            title: 'Когда пересматривал?',
+                          );
+                          if (v != null) setState(() => _rewatches[i] = v);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            '${timesLabel(i + 2)} · '
+                            '${d.isEmpty ? 'когда — указать' : dayLabel(d)}',
+                          ),
+                        ),
                       ),
                     ),
                     IconButton(

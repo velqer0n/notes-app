@@ -409,6 +409,15 @@ void main() {
     await tapKey(const Key('criteriaToggle'));
     await tapKey(const Key('crit_Характер_9'));
     await tester.pump(const Duration(seconds: 1));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('contentField')),
+      200,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
     await tester.enterText(find.byKey(const Key('contentField')), 'Маг воды');
     await tester.pump(const Duration(seconds: 1));
     await pumpIo(tester);

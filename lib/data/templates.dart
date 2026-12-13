@@ -1,4 +1,6 @@
 import 'models.dart';
+import 'profile.dart';
+import 'shikimori.dart';
 import 'title_parts.dart';
 
 enum FieldKind {
@@ -1067,6 +1069,20 @@ bool migrateLegacy(Node n) {
     changed = true;
   }
   if (changed) n.sections = sections;
+  // Voices of every dub came in from Shikimori: keep the Japanese ones.
+  if (n.data['template'] == 'character') {
+    final profile = n.profile;
+    for (final p in profile) {
+      if (p.key != seyuProfileKey) continue;
+      final v = japaneseVoicesLine(p.value);
+      if (v != p.value) {
+        p.value = v;
+        n.profile = profile;
+        changed = true;
+      }
+      break;
+    }
+  }
   return changed;
 }
 

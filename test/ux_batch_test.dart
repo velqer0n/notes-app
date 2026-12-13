@@ -139,6 +139,8 @@ void main() {
     );
     expect(chip, findsOneWidget);
     expect(find.text('История'), findsOneWidget); // only the chip
+    unawaited(Scrollable.ensureVisible(tester.element(chip), alignment: 0.4));
+    await tester.pumpAndSettle();
     await tester.tap(chip);
     await _settle(tester);
     expect(chip, findsNothing);
