@@ -164,7 +164,8 @@ void _internet(FakeServices s) {
     'name': 'Miyuki Shirogane',
     'russian': 'Миюки Сироганэ',
     'japanese': '白銀 御行',
-    'description': 'Президент студсовета.',
+    'description':
+        'Президент студсовета. Влюблён в [character=1]Кагую[/character].',
     'seyu': [
       {'name': 'Makoto Furukawa', 'russian': 'Макото Фурукава'},
     ],
@@ -173,6 +174,30 @@ void _internet(FakeServices s) {
 
 void main() {
   setUp(() => shikiPause = Duration.zero);
+
+  test('relations guessed from the links in a description', () {
+    final ms = shikiMentions(
+      'Младшая сестра [character=10]Кэй[/character]. '
+      'Его отец — [character=11]Сироганэ-старший[/character]. '
+      'Дочь [character=12]Масаюки[/character]. '
+      'Бывшая ученица [character=13]Мастера[/character]. '
+      '[character=14]Ишигами[/character] — его лучший друг. '
+      'Сидит рядом с [character=15]Тикой[/character]. '
+      'Сестра [character=10]Кэй[/character] снова.',
+      self: 2,
+    );
+    String t(int id) => ms.firstWhere((m) => m.id == id).type;
+    expect(ms.map((m) => m.id), [10, 11, 12, 13, 14, 15]);
+    expect(t(10), 'sibling');
+    expect(ms.first.note, 'младшая сестра');
+    expect(ms.first.name, 'Кэй');
+    expect(t(11), 'parent'); // his father is 11
+    expect(t(12), 'parent'); // she is 12's daughter
+    expect(t(13), 'mentor');
+    expect(ms.firstWhere((m) => m.id == 13).former, isTrue);
+    expect(t(14), 'friend');
+    expect(t(15), ''); // just mentioned
+  });
 
   test('characters of the same work; short part names', () async {
     final (_, v) = await newVault();
@@ -370,7 +395,9 @@ void main() {
     expect(miyuki.data['aliases'], ['Miyuki Shirogane', '白銀 御行']);
     expect(miyuki.data['photoId'], isNull); // Shikimori had no picture
     // Main heroes get details by default: description, voice, names.
-    expect(miyuki.text, 'Президент студсовета.');
+    expect(miyuki.text, 'Президент студсовета. Влюблён в Кагую.');
+    // The link in his description became a relation.
+    expect(v.hasRelation(miyuki, 'partner', v.get(kaguya.id)!), isTrue);
     expect(
       miyuki.profile.map((p) => p.value),
       containsAll(['Макото Фурукава', '白銀 御行']),
