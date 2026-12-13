@@ -356,12 +356,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Наруто'));
     await settle(tester);
-    await scrollTo(tester, const Key('progressPlus'));
-    await tester.tap(find.byKey(const Key('progressPlus')));
+    // "Начать смотреть: Серия 1" with +1 right at the top.
+    expect(find.text('Серия 1'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('continuePlus')));
     await settle(tester);
     final t = v.all.firstWhere((n) => n.title == 'Наруто');
     expect(t.data['progress'], 1);
     expect(t.data['status'], 'В процессе');
+    expect(find.text('Серия 2'), findsOneWidget);
+    expect(find.text('Смотрю'), findsOneWidget);
+    // The totals are under "Подробнее".
+    await tester.tap(find.byKey(const Key('titleDetails')));
+    await settle(tester);
+    await scrollTo(tester, const Key('progressPlus'));
     expect(find.text('осталось 11 эп.'), findsOneWidget);
     // Seasons: 3 out, 1 watched.
     await tester.ensureVisible(find.byKey(const Key('partsTotal')));
@@ -386,9 +393,11 @@ void main() {
     await goBack(tester);
     await tester.tap(find.text('Наруто'));
     await settle(tester);
+    await tester.tap(find.byKey(const Key('titleDetails')));
+    await settle(tester);
     await scrollTo(tester, const Key('partsValue'));
     expect(find.text('Тома'), findsOneWidget);
-    expect(find.text('Главы'), findsOneWidget);
+    expect(find.text('Главы'), findsWidgets);
   });
 
   testWidgets('reminder: set from the menu, scheduled, shown', (tester) async {
@@ -545,10 +554,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('titleField')), 'Note $i');
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
-      final stars = find.byKey(const Key('rate_10'));
-      await tester.ensureVisible(stars);
-      await tester.pumpAndSettle();
-      await tester.tap(stars);
+      await rateNote(tester, 10);
       await tester.pump();
       await goBackFrom(tester);
     }
@@ -732,10 +738,7 @@ void main() {
     await tester.pumpAndSettle();
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    final stars = find.byKey(const Key('rate_8'));
-    await tester.ensureVisible(stars);
-    await tester.pumpAndSettle();
-    await tester.tap(stars);
+    await rateNote(tester, 8);
     await tester.pump();
     await goBackFrom(tester);
     expect(v.all.where((x) => x.rating == 8), hasLength(1));

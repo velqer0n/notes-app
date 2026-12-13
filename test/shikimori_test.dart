@@ -287,11 +287,14 @@ void main() {
     await pumpUntil(tester, find.byKey(const Key('shikiApply')));
 
     // The opening clip is left out; the film and both seasons are offered.
+    await tester.tap(find.byKey(const Key('shikiPartsMore')));
+    await tester.pump();
     expect(find.byKey(const Key('shikiPart_98')), findsNothing);
     expect(find.byKey(Key('shikiPart_${_film.id}')), findsOneWidget);
     await tester.tap(find.byKey(const Key('shikiOptName')));
     await tester.pump();
-    await tester.ensureVisible(find.byKey(const Key('shikiOptSupporting')));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('shikiOptSupporting')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('shikiApply')));

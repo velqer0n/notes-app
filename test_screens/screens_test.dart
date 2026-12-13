@@ -1695,18 +1695,21 @@ void main() {
 
     unawaited(openNode(tester.element(find.byType(Scaffold).first), t));
     await settle();
+    await shot(tester, '87_title_top');
     await tester.scrollUntilVisible(
       find.byKey(const Key('titleParts')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -60));
     await settle();
-    await shot(tester, '87_title_parts');
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    await shot(tester, '88_title_seasons');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
     await settle();
-    await shot(tester, '88_title_parts_grid');
-    await tester.tap(find.byKey(const Key('ep_34')));
+    await shot(tester, '88b_title_seasons_more');
+    await tester.ensureVisible(find.byKey(const Key('ep_34')));
+    await settle();
+    await tester.longPress(find.byKey(const Key('ep_34')));
     await settle();
     await shot(tester, '89_episode_card');
   });
@@ -1748,6 +1751,28 @@ void main() {
         template: 'title',
       ),
     );
+    final t2 = await io(tester, () async {
+      final f = await app.vault.createNode(
+        NodeType.folder,
+        null,
+        title: 'Госпожа Кагуя',
+      );
+      final x = await app.vault.createNode(
+        NodeType.note,
+        f.id,
+        title: 'Госпожа Кагуя: в любви как на войне',
+        template: 'title',
+      );
+      final k = await app.vault.createNode(
+        NodeType.note,
+        f.id,
+        title: 'Кагуя Синомия',
+        template: 'character',
+      );
+      k.data['sourceId'] = x.id;
+      await app.vault.save(k);
+      return x;
+    });
     final ctx = tester.element(find.byType(Scaffold).first);
     unawaited(openNode(ctx, t));
     await pumpIo(tester);
@@ -1769,14 +1794,21 @@ void main() {
       for (final i in parseShikiList(services.web[shikiSearchUrl('Кагуя')])) i,
     ];
     unawaited(
-      showDialog(
-        context: tester.element(find.byType(Scaffold).last),
-        builder: (_) => ShikiOptionsDialog(
-          title: t,
-          bundle: ShikiBundle(details, fr, [
-            for (var i = 0; i < 24; i++)
-              ShikiCharacter(id: i + 1, name: 'x', main: i < 5),
-          ]),
+      Navigator.push(
+        tester.element(find.byType(Scaffold).last),
+        MaterialPageRoute<void>(
+          builder: (_) => ShikiOptionsDialog(
+            title: t,
+            twins: [t2],
+            bundle: ShikiBundle(details, fr, [
+              for (var i = 0; i < 24; i++)
+                ShikiCharacter(
+                  id: i + 1,
+                  name: i == 0 ? 'Кагуя Синомия' : 'x$i',
+                  main: i < 5,
+                ),
+            ]),
+          ),
         ),
       ),
     );

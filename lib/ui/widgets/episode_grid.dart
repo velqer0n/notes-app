@@ -9,6 +9,8 @@ import '../dialogs/dialogs.dart';
 import '../navigation.dart' show openNode;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'note_multi_picker.dart';
+import 'star_rating.dart';
+import 'title_parts_view.dart' show editTitlePart, partIcon;
 import '../app_scope.dart';
 import '../theme.dart';
 
@@ -23,9 +25,34 @@ Color episodeColor(int r) => switch (r) {
 
 const _block = 50;
 
-/// Every episode / chapter as a cell: watched, own rating, filler, note.
-/// Long series are split into blocks of 50; the current one is open.
-/// Below — the diary: what was watched on which day.
+/// "Серия" / "Глава" / "Эпизод" for a title kind.
+String episodeWord(Node t) => switch (progressUnits(t.str('kind')).items) {
+  'Главы' => 'Глава',
+  'Эпизоды' => 'Эпизод',
+  _ => 'Серия',
+};
+
+/// "2 сезон · серия 5" (or "Серия 5" without parts).
+String episodeLabel(Node t, int i) {
+  final w = episodeWord(t);
+  final at = partOf(t, i);
+  return at == null
+      ? '$w $i'
+      : '${partLabel(t, at.$1.part)} · ${w.toLowerCase()} ${at.$2}';
+}
+
+typedef _Group = ({
+  String label,
+  int from,
+  int to,
+  TitlePart? part,
+  int partIndex,
+});
+
+/// Seasons as cards (TV Time / Trakt style): a ring with how much is
+/// watched, the season's score, and its episodes as circles — a tap marks
+/// one watched, a long press opens its card. Long series without parts are
+/// split into blocks of 50. Below: stats, the diary.
 class EpisodeGrid extends StatefulWidget {
   final Node title;
   final bool viewMode;
@@ -42,6 +69,40 @@ class _EpisodeGridState extends State<EpisodeGrid> {
 
   Node get t => widget.title;
 
+  List<_Group> _groups(int count) {
+    final parts = t.titleParts;
+    if (parts.isNotEmpty) {
+      return [
+        for (final (i, r) in t.partRanges.indexed)
+          (
+            label: partLabel(t, r.part),
+            from: r.from,
+            to: r.to,
+            part: r.part,
+            partIndex: i,
+          ),
+      ];
+    }
+    final blocks = (count / _block).ceil().clamp(1, 1000);
+    return [
+      for (var b = 0; b < blocks; b++)
+        (
+          label: blocks == 1
+              ? progressUnits(t.str('kind')).items
+              : '${b * _block + 1}–${((b + 1) * _block).clamp(0, count)}',
+          from: b * _block + 1,
+          to: ((b + 1) * _block).clamp(0, count),
+          part: null,
+          partIndex: -1,
+        ),
+    ];
+  }
+
+  Future<void> _save() async {
+    await context.vault.save(t);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = progressOf(t);
@@ -54,43 +115,50 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (widget.viewMode && p.done == 0 && marks.isEmpty && diary.isEmpty) {
       return const SizedBox.shrink();
     }
-    // Parts (seasons, film…) or plain blocks of 50.
-    final groups = <({String label, int from, int to})>[
-      if (t.partRanges.any((r) => r.to >= r.from)) ...[
-        for (final r in t.partRanges)
-          if (r.to >= r.from)
-            (label: partLabel(t, r.part), from: r.from, to: r.to),
-      ] else
-        for (var b = 0; b * _block < count; b++)
-          (
-            label: '${b * _block + 1}–${((b + 1) * _block).clamp(0, count)}',
-            from: b * _block + 1,
-            to: ((b + 1) * _block).clamp(0, count),
-          ),
-    ];
-    final blocks = groups.length;
+    final groups = _groups(count);
     if (!_opened) {
       _opened = true;
-      final at = groups.indexWhere((g) => p.done + 1 <= g.to);
-      _open.add(at < 0 ? (blocks - 1).clamp(0, blocks) : at);
+      final next = nextEpisode(t);
+      final at = groups.indexWhere((g) => g.to >= g.from && next <= g.to);
+      if (at >= 0) _open.add(at);
     }
     final s = episodeStats(t);
     final unit = progressUnits(t.str('kind')).items;
     final dim = TextStyle(color: NColors.textDim, fontSize: 12);
-    return Container(
+    final avg = partsAverage(t);
+    final emotions = emotionCounts(t);
+    return Column(
       key: const Key('episodeGrid'),
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 8),
-      decoration: BoxDecoration(
-        color: NColors.panel,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 0, 2),
+          child: Row(
             children: [
-              Expanded(child: Text('$unit по порядку', style: dim)),
+              Expanded(
+                child: Text(
+                  t.hasParts ? 'СЕЗОНЫ И ФИЛЬМЫ' : unit.toUpperCase(),
+                  key: const Key('titleParts'),
+                  style: dim.copyWith(letterSpacing: 0.4),
+                ),
+              ),
+              if (avg > 0)
+                Text(
+                  'в среднем ${_one(avg)}',
+                  key: const Key('partsAvg'),
+                  style: TextStyle(color: episodeColor(avg.round())),
+                ),
+              if (avg > 0 && !widget.viewMode && t.rating != avg.round())
+                IconButton(
+                  key: const Key('partsAvgToRating'),
+                  tooltip: 'Сделать общей оценкой (${avg.round()})',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.north_west, size: 18),
+                  onPressed: () async {
+                    t.data['rating'] = avg.round();
+                    await _save();
+                  },
+                ),
               if (!widget.viewMode)
                 IconButton(
                   key: const Key('markFillers'),
@@ -101,93 +169,344 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                 ),
             ],
           ),
-          if (s.rated > 0 || s.fillers > 0 || emotionCounts(t).isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 2,
+        ),
+        for (final (i, g) in groups.indexed) _card(context, i, g, marks),
+        if (!widget.viewMode)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('addPart'),
+              icon: const Icon(Icons.playlist_add),
+              label: Text(
+                t.hasParts
+                    ? 'Сезон, фильм, OVA…'
+                    : 'Разделить на сезоны (фильм, OVA…)',
+              ),
+              onPressed: () => editTitlePart(context, t, -1),
+            ),
+          ),
+        if (s.rated > 0 || s.fillers > 0 || emotions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 2,
+              children: [
+                if (s.rated > 0)
+                  Text(
+                    'по сериям ${s.avg.toStringAsFixed(1)} · оценено ${s.rated}',
+                    key: const Key('episodeAvg'),
+                  ),
+                if (s.best != null)
+                  Text(
+                    'лучшая — ${_short(s.best!)} (${marks[s.best]!.rating})',
+                    style: TextStyle(color: episodeColor(10)),
+                  ),
+                if (s.worst != null && s.worst != s.best)
+                  Text(
+                    'худшая — ${_short(s.worst!)} (${marks[s.worst]!.rating})',
+                    style: TextStyle(color: episodeColor(1)),
+                  ),
+                if (s.fillers > 0) Text('филлеров ${s.fillers}', style: dim),
+                if (emotions.isNotEmpty)
+                  Text(
+                    'чаще всего ${emotions.take(3).map((e) => '${e.$1}×${e.$2}').join(' ')}',
+                    key: const Key('episodeEmotions'),
+                  ),
+              ],
+            ),
+          ),
+        if (diary.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.fromLTRB(12, 4, 8, 6),
+            decoration: BoxDecoration(
+              color: NColors.panel,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _diary(diary, unit),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _short(int i) {
+    final at = partOf(t, i);
+    return at == null ? '$i' : '${partLabel(t, at.$1.part)} ${at.$2}';
+  }
+
+  Widget _card(
+    BuildContext context,
+    int b,
+    _Group g,
+    Map<int, EpisodeMark> marks,
+  ) {
+    final n = g.to - g.from + 1;
+    final w = n > 0 ? watchedIn(t, g.from, g.to) : 0;
+    final all = n > 0 && w >= n;
+    final open = _open.contains(b);
+    final ro = widget.viewMode;
+    final part = g.part;
+    final single = n == 1;
+    final accent = context.accent;
+    final sub = [
+      if (part != null && part.year.isNotEmpty) part.year,
+      if (part != null && part.kind != 'Сезон') part.kind,
+      if (n > 1) '$n ${progressUnits(t.str('kind')).itemsShort}',
+      if (n <= 0) 'сколько серий — не указано',
+      if (all)
+        single ? 'просмотрено' : 'всё просмотрено'
+      else if (w > 0)
+        'смотрю'
+      else if (n > 0)
+        'не начат',
+      if (part != null && part.note.isNotEmpty) part.note,
+    ].join(' · ');
+    final score = part == null
+        ? 0.0
+        : partScore(t, (part: part, from: g.from, to: g.to));
+    Widget ring() => SizedBox(
+      width: 42,
+      height: 42,
+      child: all
+          ? CircleAvatar(
+              backgroundColor: NColors.ok,
+              child: const Icon(Icons.check, color: Colors.black87),
+            )
+          : Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: n > 0 ? w / n : 0,
+                  strokeWidth: 3.5,
+                  color: accent,
+                  backgroundColor: NColors.background,
+                ),
+                if (single || n <= 0)
+                  Icon(partIcon(part?.kind ?? 'Сезон'), size: 18)
+                else
+                  Text(
+                    '$w/$n',
+                    style: TextStyle(
+                      fontSize: n >= 100 ? 9 : 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+    );
+    return Container(
+      key: Key('epBlock_$b'),
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: Key('season_$b'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: single || n <= 0
+                ? (ro || part == null
+                      ? null
+                      : () => editTitlePart(context, t, g.partIndex))
+                : () => setState(() => open ? _open.remove(b) : _open.add(b)),
+            onLongPress: ro || part == null
+                ? null
+                : () => editTitlePart(context, t, g.partIndex),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+              child: Row(
                 children: [
-                  if (s.rated > 0)
-                    Text(
-                      'средняя ${s.avg.toStringAsFixed(1)} · оценено ${s.rated}',
-                      key: const Key('episodeAvg'),
+                  ring(),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          g.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (sub.isNotEmpty)
+                          Text(
+                            sub,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: NColors.textDim,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
                     ),
-                  if (s.best != null)
-                    Text(
-                      'лучшая — ${s.best} (${marks[s.best]!.rating})',
-                      style: TextStyle(color: episodeColor(10)),
+                  ),
+                  if (part != null)
+                    InkWell(
+                      key: Key('seasonRate_$b'),
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: ro ? null : () => _rateSeason(g),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.star_rounded,
+                              size: 18,
+                              color: score > 0
+                                  ? NColors.yellow
+                                  : NColors.textDim,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              score > 0 ? _one(score) : '—',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: score > 0
+                                    ? (part.rating > 0
+                                          ? NColors.yellow
+                                          : episodeColor(score.round()))
+                                    : NColors.textDim,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  if (s.worst != null && s.worst != s.best)
-                    Text(
-                      'худшая — ${s.worst} (${marks[s.worst]!.rating})',
-                      style: TextStyle(color: episodeColor(1)),
-                    ),
-                  if (s.fillers > 0) Text('филлеров ${s.fillers}', style: dim),
-                  if (emotionCounts(t).isNotEmpty)
-                    Text(
-                      'чаще всего ${emotionCounts(t).take(3).map((e) => '${e.$1}×${e.$2}').join(' ')}',
-                      key: const Key('episodeEmotions'),
-                    ),
+                  if (single)
+                    IconButton(
+                      key: Key('seasonCheck_$b'),
+                      tooltip: all ? 'Не смотрел' : 'Посмотрел',
+                      onPressed: ro ? null : () => _tap(g.from),
+                      icon: Icon(
+                        all ? Icons.check_circle : Icons.check_circle_outline,
+                        color: all ? NColors.ok : null,
+                      ),
+                    )
+                  else if (n > 0)
+                    Icon(open ? Icons.expand_less : Icons.expand_more),
                 ],
               ),
             ),
-          for (final (b, g) in groups.indexed) ...[
-            if (blocks > 1 || t.hasParts) _blockHeader(b, g, p.done),
-            if ((blocks == 1 && !t.hasParts) || _open.contains(b))
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
+          ),
+          if (open && n > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var i = g.from; i <= g.to; i++)
-                    _cell(context, i, i - g.from + 1, p.done, marks[i]),
+                  LayoutBuilder(
+                    builder: (context, c) {
+                      final per = (c.maxWidth / 52).floor().clamp(4, 12);
+                      final size = c.maxWidth / per - 6;
+                      return Wrap(
+                        spacing: 6,
+                        runSpacing: 8,
+                        children: [
+                          for (var i = g.from; i <= g.to; i++)
+                            _cell(context, i, i - g.from + 1, marks[i], size),
+                        ],
+                      );
+                    },
+                  ),
+                  if (!ro) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Касание — просмотрено · удержание — оценка и заметка',
+                      style: TextStyle(color: NColors.textDim, fontSize: 12),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            key: Key('seasonAll_$b'),
+                            icon: Icon(
+                              all ? Icons.remove_done : Icons.done_all,
+                            ),
+                            label: Text(
+                              all
+                                  ? 'Снять отметки'
+                                  : part == null
+                                  ? 'Отметить все'
+                                  : 'Весь сезон',
+                            ),
+                            onPressed: () async {
+                              if (all) {
+                                unmarkWatched(t, g.from, g.to);
+                              } else {
+                                markWatched(t, g.from, g.to);
+                              }
+                              await _save();
+                            },
+                          ),
+                        ),
+                        if (part != null) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              key: Key('part_${g.partIndex}'),
+                              icon: const Icon(Icons.edit, size: 18),
+                              label: const Text('Изменить'),
+                              onPressed: () =>
+                                  editTitlePart(context, t, g.partIndex),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ],
               ),
-          ],
-          if (diary.isNotEmpty) ..._diary(diary, unit),
+            ),
         ],
       ),
     );
   }
 
-  Widget _blockHeader(int b, ({String label, int from, int to}) g, int done) {
-    final from = g.from;
-    final to = g.to;
-    final watched = (done - from + 1).clamp(0, to - from + 1);
-    final open = _open.contains(b);
-    return InkWell(
-      key: Key('epBlock_$b'),
-      onTap: () => setState(() => open ? _open.remove(b) : _open.add(b)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
-            const SizedBox(width: 4),
-            SizedBox(
-              width: t.hasParts ? 120 : 70,
-              child: Text(
-                g.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            Expanded(
-              child: LinearProgressIndicator(
-                value: watched / (to - from + 1),
-                minHeight: 5,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '$watched/${to - from + 1}',
-              style: TextStyle(color: NColors.textDim, fontSize: 12),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
-      ),
+  Future<void> _rateSeason(_Group g) async {
+    final part = g.part!;
+    final eps = partEpisodeAvg(t, (part: part, from: g.from, to: g.to));
+    final v = await pickRating(
+      context,
+      title: g.label,
+      subtitle: eps > 0 ? 'по сериям — ${_one(eps)}' : null,
+      value: part.rating,
+    );
+    if (v == null || !mounted) return;
+    final list = t.titleParts;
+    list[g.partIndex].rating = v;
+    t.titleParts = list;
+    await _save();
+  }
+
+  Future<void> _tap(int i) async {
+    final gap = toggleWatched(t, i);
+    await _save();
+    if (gap == null || !mounted) return;
+    final (a, b) = gap;
+    final what = a == b ? _short(a) : '${_short(a)}–${_short(b)}';
+    Toasts.instance.show(
+      '${episodeLabel(t, i)} ✓ — отметить и пропущенные ($what)?',
+      action: ToastAction('ДА', () async {
+        markWatched(t, a, b);
+        await _save();
+      }),
     );
   }
 
@@ -195,68 +514,77 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     BuildContext context,
     int i,
     int shown,
-    int done,
     EpisodeMark? m,
+    double size,
   ) {
-    final watched = i <= done;
-    final next = i == done + 1;
+    final watched = isWatched(t, i);
+    final next = !watched && i == nextEpisode(t);
     final r = m?.rating ?? 0;
     final filler = m?.filler ?? false;
     final accent = context.accent;
-    final bg = r > 0
-        ? episodeColor(r).withValues(alpha: watched ? 0.85 : 0.35)
-        : watched
-        ? accent.withValues(alpha: filler ? 0.12 : 0.28)
-        : Colors.transparent;
-    return InkWell(
+    return GestureDetector(
       key: Key('ep_$i'),
-      onTap: () => _edit(context, i),
+      onTap: widget.viewMode ? null : () => _tap(i),
+      onLongPress: () => _edit(context, i),
       child: Container(
-        width: 36,
-        height: 36,
-        alignment: Alignment.center,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(6),
+          shape: BoxShape.circle,
+          color: watched
+              ? accent.withValues(alpha: filler ? 0.08 : 0.18)
+              : NColors.background,
           border: Border.all(
-            color: next
+            color: watched || next
                 ? accent
-                : watched
-                ? Colors.transparent
                 : NColors.textDim.withValues(alpha: 0.35),
-            width: next ? 2 : 1,
+            width: next ? 2.5 : 1.5,
           ),
         ),
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
-            Text(
-              '$shown',
-              style: TextStyle(
-                fontSize: shown >= 1000 ? 10 : 12.5,
-                fontWeight: r > 0 ? FontWeight.w700 : null,
-                color: r > 0 && watched
-                    ? Colors.black87
-                    : filler
-                    ? NColors.textDim
-                    : null,
-                decoration: filler ? TextDecoration.lineThrough : null,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$shown',
+                  style: TextStyle(
+                    fontSize: shown >= 1000 ? 10 : 14,
+                    fontWeight: watched ? FontWeight.w700 : null,
+                    color: watched
+                        ? accent
+                        : filler
+                        ? NColors.textDim
+                        : null,
+                    decoration: filler ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+                if (r > 0)
+                  Text(
+                    '★$r',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      height: 1,
+                      color: episodeColor(r),
+                    ),
+                  ),
+              ],
             ),
             if (m != null && m.emotions.isNotEmpty)
               Positioned(
-                right: -6,
-                bottom: -7,
+                right: -5,
+                top: -7,
                 child: Text(
                   m.emotions.first,
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: 13),
                 ),
               ),
             if (m != null && m.hasStory)
               Positioned(
-                right: -2,
-                top: -2,
+                left: 0,
+                top: 0,
                 child: Container(
                   width: 7,
                   height: 7,
@@ -274,24 +602,15 @@ class _EpisodeGridState extends State<EpisodeGrid> {
 
   Future<void> _edit(BuildContext context, int i) async {
     final vault = context.vault;
-    final unit = progressUnits(t.str('kind'));
-    final word = switch (unit.items) {
-      'Главы' => 'Глава',
-      'Эпизоды' => 'Эпизод',
-      _ => 'Серия',
-    };
-    final at = partOf(t, i);
     final added = <String>[];
-    final r = await showModalBottomSheet<(EpisodeMark, bool)>(
+    final r = await showModalBottomSheet<(EpisodeMark, bool?)>(
       context: context,
       isScrollControlled: true,
       builder: (_) => EpisodeSheet(
-        title: at == null
-            ? '$word $i'
-            : '${partLabel(t, at.$1.part)} · $word ${at.$2}',
+        title: episodeLabel(t, i),
         node: t,
         mark: t.episode(i),
-        watched: i <= progressOf(t).done,
+        watched: isWatched(t, i),
         readOnly: widget.viewMode,
         added: added,
       ),
@@ -303,17 +622,20 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       }
       return;
     }
-    final (mark, watchTo) = r;
+    final (mark, watched) = r;
     for (final id in added) {
       if (!mark.photos.contains(id)) await vault.removeAttachment(t, id);
     }
     for (final id in t.episode(i).photos) {
       if (!mark.photos.contains(id)) await vault.removeAttachment(t, id);
     }
+    mark.seen = t.episode(i).seen;
     t.setEpisode(i, mark);
-    if (watchTo) advanceProgress(t, i);
-    await vault.save(t);
-    if (mounted) setState(() {});
+    if (watched != null && watched != isWatched(t, i)) {
+      await _tap(i);
+    } else {
+      await _save();
+    }
   }
 
   Future<void> _fillers(BuildContext context, int count) async {
@@ -338,16 +660,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final days = {for (final e in diary) e.day}.length;
     final lower = unit.toLowerCase();
     return [
-      const Divider(height: 16),
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Дневник · дней: $days',
-              style: TextStyle(color: NColors.textDim, fontSize: 12),
-            ),
-          ),
-        ],
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Text(
+          'Дневник · дней: $days',
+          style: TextStyle(color: NColors.textDim, fontSize: 12),
+        ),
       ),
       for (final e in shown)
         Padding(
@@ -390,6 +708,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     ];
   }
 }
+
+String _one(double v) => v == v.roundToDouble()
+    ? '${v.round()}'
+    : v.toStringAsFixed(1).replaceAll('.', ',');
 
 /// One episode's card: rating, filler, feelings, what happened, the best
 /// moment, a quote, photos and who stood out.
@@ -530,26 +852,23 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(widget.title, style: const TextStyle(fontSize: 18)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (var r = 1; r <= 10; r++)
-                    ChoiceChip(
-                      key: Key('epRate_$r'),
-                      label: Text('$r'),
-                      selected: _rating == r,
-                      selectedColor: episodeColor(r).withValues(alpha: 0.6),
-                      onSelected: ro
-                          ? null
-                          : (_) =>
-                                setState(() => _rating = _rating == r ? 0 : r),
-                    ),
-                ],
+              const SizedBox(height: 8),
+              Center(
+                child: RatingLabel(
+                  key: const Key('epRating'),
+                  value: _rating,
+                  size: 36,
+                  empty: 'Оценка серии',
+                ),
+              ),
+              StarBar(
+                value: _rating,
+                size: 30,
+                keyPrefix: 'epRate_',
+                onChanged: ro ? null : (v) => setState(() => _rating = v),
               ),
               const SizedBox(height: 10),
-              Text('Эмоции', style: dim),
+              Text('Что почувствовал', style: dim),
               Wrap(
                 spacing: 4,
                 runSpacing: 4,
@@ -689,22 +1008,25 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
               if (!ro)
                 Row(
                   children: [
-                    if (!widget.watched)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('epWatchTo'),
-                          icon: const Icon(Icons.done_all),
-                          label: const Text('Досюда'),
-                          onPressed: () =>
-                              Navigator.pop(context, (_mark, true)),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('epWatchTo'),
+                        icon: Icon(
+                          widget.watched ? Icons.remove_done : Icons.done,
                         ),
+                        label: Text(
+                          widget.watched ? 'Не смотрел' : 'Посмотрел',
+                        ),
+                        onPressed: () =>
+                            Navigator.pop(context, (_mark, !widget.watched)),
                       ),
-                    if (!widget.watched) const SizedBox(width: 8),
+                    ),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton(
                         key: const Key('epSave'),
-                        onPressed: () => Navigator.pop(context, (_mark, false)),
-                        child: const Text('Сохранить'),
+                        onPressed: () => Navigator.pop(context, (_mark, null)),
+                        child: const Text('Готово'),
                       ),
                     ),
                   ],

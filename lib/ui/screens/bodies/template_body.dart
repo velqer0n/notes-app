@@ -8,6 +8,8 @@ import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
+import '../../widgets/star_rating.dart';
+import '../../widgets/title_header.dart';
 import '../../widgets/criteria_ratings.dart';
 import '../../widgets/title_picker.dart';
 import '../../widgets/note_multi_picker.dart';
@@ -68,9 +70,85 @@ class _TemplateBodyState extends State<TemplateBody> {
   @override
   Widget build(BuildContext context) {
     final fields = widget.template.fields;
+    if (widget.template.id == 'title') return _titleBody(fields);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final f in fields) _field(f), const SizedBox(height: 4)],
+    );
+  }
+
+  bool? _details;
+
+  /// A title: header with poster, status and score, "Смотрю дальше", and
+  /// the rarely changed fields folded under "Подробнее".
+  Widget _titleBody(List<TemplateField> fields) {
+    final fresh = node.data['kind'] == null && node.rating == 0;
+    final open = _details ?? fresh;
+    void changed() {
+      widget.onChanged();
+      setState(() {});
+    }
+
+    final rest = [
+      for (final f in fields)
+        if (f.key != 'status' && f.appliesTo(node.str('kind'))) f,
+    ];
+    final names = [
+      'тип',
+      'жанры',
+      'студия',
+      'год',
+      if (node.str('kind') == 'Игра') 'платформа' else 'серии',
+      'где смотреть',
+      'критерии',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TitleHeader(node: node, viewMode: widget.viewMode, onChanged: changed),
+        if (node.hasEpisodes)
+          ContinueCard(
+            node: node,
+            viewMode: widget.viewMode,
+            onChanged: changed,
+          ),
+        const SizedBox(height: 8),
+        Material(
+          color: NColors.panel,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            key: const Key('titleDetails'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => setState(() => _details = !open),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      open ? 'Подробнее' : 'Подробнее: ${names.join(', ')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: NColors.textDim),
+                    ),
+                  ),
+                  Icon(open ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (open)
+          for (final f in rest)
+            f.kind == FieldKind.rating
+                ? CriteriaRatings(
+                    node: node,
+                    readOnly: widget.viewMode,
+                    onChanged: widget.onChanged,
+                  )
+                : _field(f),
+        const SizedBox(height: 4),
+      ],
     );
   }
 
@@ -990,7 +1068,7 @@ class _TemplateBodyState extends State<TemplateBody> {
   }
 }
 
-/// 10-point rating as 10 compact stars. Tapping the current value clears it.
+/// 10-point rating: stars to tap or slide along, the score with its word.
 class RatingStars extends StatelessWidget {
   final int value;
   final bool readOnly;
@@ -1003,34 +1081,19 @@ class RatingStars extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var i = 1; i <= 10; i++)
-          Expanded(
-            child: GestureDetector(
-              key: Key('rate_$i'),
-              behavior: HitTestBehavior.opaque,
-              onTap: readOnly ? null : () => onChanged(value == i ? 0 : i),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Icon(
-                  i <= value ? Icons.star : Icons.star_border,
-                  color: NColors.yellow,
-                  size: 26,
-                ),
-              ),
-            ),
-          ),
-        SizedBox(
-          width: 40,
-          child: Text(
-            value == 0 ? '—' : '$value/10',
-            textAlign: TextAlign.right,
-            style: TextStyle(color: NColors.textDim),
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      StarBar(value: value, onChanged: readOnly ? null : onChanged),
+      Padding(
+        padding: const EdgeInsets.only(left: 4, top: 2),
+        child: RatingLabel(
+          key: const Key('ratingLabel'),
+          value: value,
+          size: 22,
+          empty: readOnly ? '' : 'Нажми или проведи по звёздам',
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }

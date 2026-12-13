@@ -33,52 +33,12 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
     builder: (_) => ShikiSearchDialog(title: title),
   );
   if (item == null || !context.mounted) return null;
-  var target = title;
   final twins = {
     ...vault.sameTitles(title, names: [item.title, item.name]),
     ...vault.allNotes().where(
       (n) => n.id != title.id && n.data['shiki'] == item.ref.key,
     ),
   }.toList();
-  if (twins.isNotEmpty) {
-    final pick = await showDialog<Node>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Такой тайтл уже есть'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Персонажи и оценки уже привязаны к нему. Лучше дополнить его, '
-              'а этот, пустой, не создавать.',
-            ),
-            for (final t in twins)
-              ListTile(
-                key: Key('shikiTwin_${t.id}'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.movie_outlined),
-                title: Text(t.displayTitle),
-                subtitle: Text(
-                  '${vault.get(t.parentId ?? '')?.displayTitle ?? 'Главная'}'
-                  ' · персонажей: ${vault.charactersOf(t.id).length}',
-                ),
-                onTap: () => Navigator.pop(c, t),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            key: const Key('shikiKeepThis'),
-            onPressed: () => Navigator.pop(c, title),
-            child: const Text('ЗАПОЛНИТЬ ЭТОТ'),
-          ),
-        ],
-      ),
-    );
-    if (pick == null || !context.mounted) return null;
-    target = pick;
-  }
   final bundle = await runBusy<ShikiBundle?>(
     context,
     'Загружаю с Shikimori…',
@@ -89,11 +49,16 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
     showSnack(context, 'Не удалось загрузить — проверьте интернет');
     return null;
   }
-  final opts = await showDialog<ShikiOptions>(
-    context: context,
-    builder: (_) => ShikiOptionsDialog(title: target, bundle: bundle),
+  final chosen = await Navigator.push<(ShikiOptions, Node)>(
+    context,
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) =>
+          ShikiOptionsDialog(title: title, bundle: bundle, twins: twins),
+    ),
   );
-  if (opts == null || !context.mounted) return null;
+  if (chosen == null || !context.mounted) return null;
+  final (opts, target) = chosen;
   final report = await runBusy<ShikiReport?>(
     context,
     'Заполняю…',
@@ -415,13 +380,18 @@ class ShikiOptions {
   Set<int> parts = {};
 }
 
+/// One screen: what will be added, who is already in the notebook, and —
+/// when the same title is already there — that it is filled instead.
+/// Pops (options, the title to fill).
 class ShikiOptionsDialog extends StatefulWidget {
   final Node title;
   final ShikiBundle bundle;
+  final List<Node> twins;
   const ShikiOptionsDialog({
     super.key,
     required this.title,
     required this.bundle,
+    this.twins = const [],
   });
 
   @override
@@ -430,11 +400,20 @@ class ShikiOptionsDialog extends StatefulWidget {
 
 class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
   final _o = ShikiOptions();
+  late Node _target = widget.twins.firstOrNull ?? widget.title;
+  bool _allParts = false;
+
+  static bool _main(ShikiItem f) => const {'tv', 'movie'}.contains(f.kind);
 
   @override
   void initState() {
     super.initState();
-    final t = widget.title;
+    _reset();
+  }
+
+  /// Defaults for the title being filled.
+  void _reset() {
+    final t = _target;
     _o.name = t.title.trim().isEmpty;
     _o.text = t.text.trim().isEmpty;
     _o.poster = !t.attachments.any((a) => a.kind == AttachmentKind.image);
@@ -445,10 +424,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     // Seasons and films; OVA, specials and collabs only when asked.
     _o.parts = {
       for (final f in widget.bundle.franchise)
-        if (own.isEmpty
-            ? const {'tv', 'movie'}.contains(f.kind)
-            : own.contains(f.ref.id))
-          f.ref.id,
+        if (own.isEmpty ? _main(f) : own.contains(f.ref.id)) f.ref.id,
     };
   }
 
@@ -458,128 +434,372 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     bool v,
     void Function(bool) set, {
     String? sub,
-  }) => CheckboxListTile(
+    Widget? trailing,
+    Widget? below,
+  }) => InkWell(
     key: Key(key),
-    dense: true,
-    contentPadding: EdgeInsets.zero,
-    controlAffinity: ListTileControlAffinity.leading,
-    value: v,
-    title: Text(label),
-    subtitle: sub == null ? null : Text(sub),
-    onChanged: (x) => setState(() => set(x ?? false)),
+    onTap: () => setState(() => set(!v)),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            v ? Icons.check_box : Icons.check_box_outline_blank,
+            color: v ? context.accent : NColors.textDim,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 15)),
+                if (sub != null && sub.isNotEmpty)
+                  Text(
+                    sub,
+                    style: TextStyle(color: NColors.textDim, fontSize: 12.5),
+                  ),
+                ?below,
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    ),
+  );
+
+  Widget _card(List<Widget> children) => Container(
+    margin: const EdgeInsets.only(top: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    decoration: BoxDecoration(
+      color: NColors.panel,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+
+  /// Characters of this title already in the notebook (by name or id).
+  List<String> _known(Iterable<ShikiCharacter> list) {
+    final names = <String>{};
+    for (final n in context.vault.allNotes()) {
+      if (n.data['template'] != 'character') continue;
+      names.add(n.title.trim().toLowerCase());
+      for (final a in (n.data['aliases'] as List?) ?? const []) {
+        names.add('$a'.toLowerCase());
+      }
+      if (n.data['shikiChar'] != null) names.add('#${n.data['shikiChar']}');
+    }
+    return [
+      for (final c in list)
+        if (names.contains('#${c.id}') ||
+            names.contains(c.russian.toLowerCase()) ||
+            names.contains(c.name.toLowerCase()))
+          c.title.split(' ').first,
+    ];
+  }
+
+  Widget _faces(List<ShikiCharacter> list) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Row(
+      children: [
+        for (final c in list.take(7))
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ClipOval(
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: c.image == null
+                    ? ColoredBox(
+                        color: NColors.panelLight,
+                        child: const Icon(Icons.person, size: 18),
+                      )
+                    : Image.network(
+                        c.image!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => ColoredBox(
+                          color: NColors.panelLight,
+                          child: const Icon(Icons.person, size: 18),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+      ],
+    ),
   );
 
   @override
   Widget build(BuildContext context) {
     final b = widget.bundle;
     final d = b.details;
-    final main = b.characters.where((c) => c.main).length;
-    final rest = b.characters.length - main;
-    final dim = TextStyle(color: NColors.textDim, fontSize: 12);
-    return AlertDialog(
-      title: Text(d.item.title),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final main = b.characters.where((c) => c.main).toList();
+    final rest = b.characters.where((c) => !c.main).toList();
+    final seasons = b.franchise.where(_main).toList();
+    final extras = b.franchise.where((f) => !_main(f)).toList();
+    final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
+    final vault = context.vault;
+    final knownMain = _known(main);
+    final knownRest = _known(rest);
+    final tv = [
+      for (final f in b.franchise)
+        if (f.kind == 'tv') f.ref.id,
+    ];
+    String label(ShikiItem f) => f.kind == 'tv'
+        ? '${tv.indexOf(f.ref.id) + 1} сезон'
+        : shortPartName(f.title, [d.item.title, d.item.russian]);
+    String names(List<ShikiItem> l) => l.map(label).join(' · ');
+    Widget partRow(ShikiItem f) => _check(
+      'shikiPart_${f.ref.id}',
+      label(f),
+      _o.parts.contains(f.ref.id),
+      (v) => v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id),
+      sub: [shikiKindLabel(f), if (f.year > 0) '${f.year}'].join(' · '),
+    );
+    final twin = _target.id != widget.title.id;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Заполнить из Shikimori')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _check(
-                'shikiOptInfo',
-                'Тип, год, жанры, студия, серии',
-                _o.info,
-                (v) => _o.info = v,
-                sub: [
-                  shikiTitleKind(d.item),
-                  if (d.item.year > 0) '${d.item.year}',
-                  ...d.genres.take(4),
-                ].join(' · '),
-              ),
-              _check(
-                'shikiOptName',
-                'Название: «${d.item.title}»',
-                _o.name,
-                (v) => _o.name = v,
-              ),
-              if (d.description.isNotEmpty)
-                _check(
-                  'shikiOptText',
-                  'Описание',
-                  _o.text,
-                  (v) => _o.text = v,
-                  sub: widget.title.text.trim().isEmpty
-                      ? null
-                      : 'добавится в конец текста',
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 78,
+                  height: 112,
+                  child: d.item.image == null
+                      ? ColoredBox(color: NColors.panel)
+                      : Image.network(
+                          d.item.image!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              ColoredBox(color: NColors.panel),
+                        ),
                 ),
-              if (d.item.image != null)
-                _check(
-                  'shikiOptPoster',
-                  'Постер в фото',
-                  _o.poster,
-                  (v) => _o.poster = v,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      d.item.title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        shikiKindLabel(d.item),
+                        if (d.item.year > 0) '${d.item.year}',
+                        if (d.item.count > 0)
+                          '${d.item.count} ${d.item.ref.manga ? 'гл.' : 'эп.'}',
+                        ...d.studios.take(1),
+                      ].join(' · '),
+                      style: dim,
+                    ),
+                  ],
                 ),
-              if (b.franchise.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text('Части (сезоны, фильмы…)', style: dim),
-                for (final f in b.franchise)
-                  _check(
-                    'shikiPart_${f.ref.id}',
-                    [
-                      shikiKindLabel(f),
-                      if (f.year > 0) '${f.year}',
-                    ].join(' · '),
-                    _o.parts.contains(f.ref.id),
-                    (v) =>
-                        v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id),
-                    sub: f.title,
+              ),
+            ],
+          ),
+          if (widget.twins.isNotEmpty)
+            Container(
+              key: const Key('shikiTwinNote'),
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
+              decoration: BoxDecoration(
+                color: context.accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: context.accent.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    twin
+                        ? 'У тебя уже есть «${_target.displayTitle}» '
+                              '(${vault.get(_target.parentId ?? '')?.displayTitle ?? 'Главная'}, '
+                              'персонажей: ${vault.charactersOf(_target.id).length}). '
+                              'Дополню его — второй не создаётся.'
+                        : 'Заполню этот тайтл, хотя такой уже есть.',
                   ),
-                Text(
-                  'Оценки серий и сколько просмотрено сохранятся.',
+                  Wrap(
+                    children: [
+                      for (final t in widget.twins)
+                        if (t.id != _target.id)
+                          TextButton(
+                            key: Key('shikiTwin_${t.id}'),
+                            onPressed: () => setState(() {
+                              _target = t;
+                              _reset();
+                            }),
+                            child: Text('Дополнить «${t.displayTitle}»'),
+                          ),
+                      if (twin)
+                        TextButton(
+                          key: const Key('shikiKeepThis'),
+                          onPressed: () => setState(() {
+                            _target = widget.title;
+                            _reset();
+                          }),
+                          child: const Text('Нет, заполнить новый'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          _card([
+            _check(
+              'shikiOptInfo',
+              'Тип, год, жанры, студия',
+              _o.info,
+              (v) => _o.info = v,
+              sub: d.genres.take(5).join(' · '),
+            ),
+            _check(
+              'shikiOptName',
+              'Название «${d.item.title}»',
+              _o.name,
+              (v) => _o.name = v,
+              sub: _target.title.trim().isEmpty
+                  ? null
+                  : 'сейчас: «${_target.title.trim()}»',
+            ),
+            if (d.description.isNotEmpty)
+              _check(
+                'shikiOptText',
+                'Описание',
+                _o.text,
+                (v) => _o.text = v,
+                sub: _target.text.trim().isEmpty
+                    ? null
+                    : 'добавится в конец текста',
+              ),
+            if (d.item.image != null)
+              _check(
+                'shikiOptPoster',
+                'Постер',
+                _o.poster,
+                (v) => _o.poster = v,
+              ),
+          ]),
+          if (b.franchise.isNotEmpty)
+            _card([
+              if (_allParts) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text('Сезоны и фильмы', style: dim),
+                ),
+                for (final f in seasons) partRow(f),
+                if (extras.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('OVA, спешлы, коллабы', style: dim),
+                  ),
+                for (final f in extras) partRow(f),
+              ] else ...[
+                if (seasons.isNotEmpty)
+                  _check(
+                    'shikiOptSeasons',
+                    'Сезоны и фильмы — ${seasons.length}',
+                    seasons.every((f) => _o.parts.contains(f.ref.id)),
+                    (v) {
+                      for (final f in seasons) {
+                        v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id);
+                      }
+                    },
+                    sub: names(seasons),
+                  ),
+                if (extras.isNotEmpty)
+                  _check(
+                    'shikiOptExtras',
+                    'OVA, спешлы, коллабы — ${extras.length}',
+                    extras.every((f) => _o.parts.contains(f.ref.id)),
+                    (v) {
+                      for (final f in extras) {
+                        v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id);
+                      }
+                    },
+                    sub: names(extras),
+                  ),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const Key('shikiPartsMore'),
+                  onPressed: () => setState(() => _allParts = !_allParts),
+                  child: Text(_allParts ? 'Свернуть' : 'Выбрать по одной'),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Оценки серий и что уже просмотрено — сохранятся.',
                   style: dim,
                 ),
-              ],
-              if (b.characters.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text('Персонажи', style: dim),
-                if (main > 0)
-                  _check(
-                    'shikiOptMain',
-                    'Главные ($main)',
-                    _o.main,
-                    (v) => _o.main = v,
-                  ),
-                if (rest > 0)
-                  _check(
-                    'shikiOptSupporting',
-                    'Второстепенные (${rest > _maxSupporting ? '$_maxSupporting из $rest' : rest})',
-                    _o.supporting,
-                    (v) => _o.supporting = v,
-                  ),
+              ),
+            ]),
+          if (b.characters.isNotEmpty)
+            _card([
+              if (main.isNotEmpty)
                 _check(
-                  'shikiOptCharPhotos',
-                  'С фото',
-                  _o.charPhotos,
-                  (v) => _o.charPhotos = v,
-                  sub: 'кто уже есть в блокноте — не дублируется',
+                  'shikiOptMain',
+                  'Главные герои — ${main.length}',
+                  _o.main,
+                  (v) => _o.main = v,
+                  below: _faces(main),
+                  sub: knownMain.isEmpty
+                      ? null
+                      : 'уже есть: ${knownMain.take(4).join(', ')}'
+                            '${knownMain.length > 4 ? '…' : ''} — без копий',
                 ),
-              ],
-            ],
+              if (rest.isNotEmpty)
+                _check(
+                  'shikiOptSupporting',
+                  'Второстепенные — '
+                      '${rest.length > _maxSupporting ? '$_maxSupporting из ${rest.length}' : rest.length}',
+                  _o.supporting,
+                  (v) => _o.supporting = v,
+                  below: _faces(rest),
+                  sub: knownRest.isEmpty
+                      ? null
+                      : 'уже есть: ${knownRest.length}',
+                ),
+              _check(
+                'shikiOptCharPhotos',
+                'С фото',
+                _o.charPhotos,
+                (v) => _o.charPhotos = v,
+              ),
+            ]),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          child: FilledButton(
+            key: const Key('shikiApply'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+            ),
+            onPressed: () => Navigator.pop(context, (_o, _target)),
+            child: Text(twin ? 'Дополнить' : 'Заполнить'),
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('ОТМЕНА'),
-        ),
-        FilledButton(
-          key: const Key('shikiApply'),
-          onPressed: () => Navigator.pop(context, _o),
-          child: const Text('ЗАПОЛНИТЬ'),
-        ),
-      ],
     );
   }
 }
