@@ -160,6 +160,34 @@ final drawerItems = <DrawerItem>[
     (c) => _list(c, 'title'),
   ),
   DrawerItem(
+    'watching',
+    Icons.play_circle_outline,
+    const Color(0xFF81C784),
+    'Смотрю сейчас',
+    (c) => _push(
+      c,
+      const ListScreen(
+        kind: ListKind.template,
+        template: 'title',
+        status: 'В процессе',
+      ),
+    ),
+  ),
+  DrawerItem(
+    'maybe',
+    Icons.lightbulb_outline,
+    NColors.yellow,
+    'Может посмотрю',
+    (c) => _push(
+      c,
+      const ListScreen(
+        kind: ListKind.template,
+        template: 'title',
+        status: 'Может быть',
+      ),
+    ),
+  ),
+  DrawerItem(
     'characters',
     Icons.face,
     const Color(0xFFBA68C8),

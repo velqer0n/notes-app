@@ -8,6 +8,10 @@ import '../dialogs/dialogs.dart' show ensureFolderOpen;
 import '../theme.dart';
 import '../navigation.dart';
 import '../widgets/node_grid.dart';
+import '../widgets/status_card.dart' show hookLevel;
+import '../widgets/title_header.dart'
+    show statusIcon, statusLabel, titleStatuses;
+import 'app_drawer.dart' show WithDrawer;
 
 enum ListKind { allNotes, favorites, type, template, mark }
 
@@ -19,13 +23,19 @@ class ListScreen extends StatelessWidget {
 
   /// For [ListKind.mark]: characters with this mark ("Вайфу").
   final String? mark;
+
+  /// Titles only: just those with this status ("Может быть").
+  final String? status;
   const ListScreen({
     super.key,
     required this.kind,
     this.type,
     this.template,
     this.mark,
+    this.status,
   });
+
+  bool get _titles => kind == ListKind.template && template == 'title';
 
   /// Which notes belong here (also those still behind a password).
   bool _fits(Node n) => switch (kind) {
@@ -33,7 +43,9 @@ class ListScreen extends StatelessWidget {
     ListKind.favorites => n.starred,
     ListKind.type => n.type == type,
     ListKind.template =>
-      n.type == NodeType.note && n.data['template'] == template,
+      n.type == NodeType.note &&
+          n.data['template'] == template &&
+          (status == null || n.data['status'] == status),
     ListKind.mark => hasMark(n, mark ?? ''),
   };
 
@@ -46,7 +58,7 @@ class ListScreen extends StatelessWidget {
       'card' => 'Карты',
       'doc' => 'Документы',
       'med' => 'Лекарства',
-      'title' => 'Тайтлы',
+      'title' => status == null ? 'Тайтлы' : statusLabel(status!, ''),
       'character' => 'Персонажи',
       'recipe' => 'Рецепты',
       'place' => 'Места',
@@ -71,8 +83,14 @@ class ListScreen extends StatelessWidget {
             ListKind.favorites => vault.favorites(),
             ListKind.type => vault.byType(type!),
             ListKind.template || ListKind.mark =>
-              vault.allNotes().where(_fits).toList()
-                ..sort((a, b) => a.displayTitle.compareTo(b.displayTitle)),
+              vault.allNotes().where(_fits).toList()..sort((a, b) {
+                // "May watch": what pulls most first.
+                if (status == 'Может быть') {
+                  final l = hookLevel(b).compareTo(hookLevel(a));
+                  if (l != 0) return l;
+                }
+                return a.displayTitle.compareTo(b.displayTitle);
+              }),
           };
           final locked = vault.lockedMatches(_fits);
           final secret =
@@ -84,6 +102,7 @@ class ListScreen extends StatelessWidget {
             active: secret,
             child: Column(
               children: [
+                if (_titles) _statusBar(context),
                 if (locked.isNotEmpty) _lockedBar(context, locked),
                 Expanded(
                   child: NodeGrid(
@@ -110,10 +129,66 @@ class ListScreen extends StatelessWidget {
                 type ?? NodeType.note,
                 null,
                 template: template,
+                preset: status == null ? null : {'status': status!},
               ),
               child: const Icon(Icons.add, size: 36),
             )
           : null,
+    );
+  }
+
+  /// Все · Смотрю · Может посмотрю · …: one tap to a status.
+  Widget _statusBar(BuildContext context) {
+    final vault = context.vault;
+    final counts = <String, int>{};
+    for (final n in vault.allNotes()) {
+      if (n.data['template'] != 'title') continue;
+      final s = n.str('status');
+      counts[s] = (counts[s] ?? 0) + 1;
+    }
+    void go(String? s) => Navigator.pushReplacement(
+      context,
+      PageRouteBuilder(
+        transitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => WithDrawer(
+          child: ListScreen(
+            kind: ListKind.template,
+            template: 'title',
+            status: s,
+          ),
+        ),
+      ),
+    );
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        key: const Key('titleStatusBar'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              key: const Key('titleFilter_all'),
+              label: const Text('Все'),
+              selected: status == null,
+              onSelected: (_) => go(null),
+            ),
+          ),
+          for (final s in titleStatuses)
+            if ((counts[s] ?? 0) > 0 || status == s)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  key: Key('titleFilter_$s'),
+                  avatar: Icon(statusIcon(s), size: 16),
+                  label: Text('${statusLabel(s, '')} · ${counts[s] ?? 0}'),
+                  selected: status == s,
+                  onSelected: (_) => go(s),
+                ),
+              ),
+        ],
+      ),
     );
   }
 

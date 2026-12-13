@@ -61,6 +61,13 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
               onTap: () => Navigator.pop(c, 'folder'),
             ),
             ListTile(
+              key: const Key('shareMaybe'),
+              leading: const Icon(Icons.lightbulb_outline),
+              title: const Text('Может посмотрю'),
+              subtitle: const Text('новый тайтл: что зацепило — эта ссылка'),
+              onTap: () => Navigator.pop(c, 'maybe'),
+            ),
+            ListTile(
               key: const Key('shareExisting'),
               leading: const Icon(Icons.playlist_add),
               title: Text(
@@ -81,9 +88,33 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   }
   Node? target;
   var isNew = false;
+  var maybe = false;
   if (r == 'existing') {
     final picked = await pickNotes(context, vault, exclude: '');
     target = picked == null || picked.isEmpty ? null : picked.first;
+  } else if (r == 'maybe') {
+    final name = await promptText(
+      context,
+      'Как называется?',
+      hint: 'можно потом',
+      ok: 'ГОТОВО',
+    );
+    if (name == null) {
+      await d.discard();
+      return;
+    }
+    target = await vault.createNode(
+      NodeType.note,
+      null,
+      title: name.trim(),
+      template: 'title',
+    );
+    target.data['status'] = 'Может быть';
+    if (text.isNotEmpty) {
+      target.data[_url.hasMatch(text) ? 'hookUrl' : 'hook'] = text;
+    }
+    isNew = true;
+    maybe = true;
   } else {
     String? parent;
     if (r == 'folder') {
@@ -104,7 +135,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   final n = target;
   final services = context.services;
   await services.whileBusy(() async {
-    if (text.isNotEmpty) {
+    if (text.isNotEmpty && !maybe) {
       if (_url.hasMatch(text)) {
         await vault.addLink(n, text);
       } else if (!(isNew && text == n.title)) {
@@ -140,6 +171,13 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
       if (f.isImage && toGallery) gallery.add(a.id);
     }
     if (toGallery) n.gallery = gallery;
+    // A frame shared for "may watch" becomes its picture.
+    if (maybe && n.data['photoId'] == null) {
+      final first = n.attachments
+          .where((a) => a.kind == AttachmentKind.image)
+          .firstOrNull;
+      if (first != null) n.data['photoId'] = first.id;
+    }
     await vault.save(n);
   });
   await d.discard();
