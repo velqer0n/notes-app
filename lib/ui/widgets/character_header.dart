@@ -163,6 +163,52 @@ class CharacterHeader extends StatelessWidget {
     onChanged();
   }
 
+  /// No photo yet: initials on a colour of their own (the same for the same
+  /// name), with a small "add" sign when it can be changed.
+  Widget _noPhoto(BuildContext context, bool viewMode) {
+    final name = node.displayTitle.trim();
+    final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final initials = words.take(2).map((w) => w.characters.first).join();
+    const hues = [0, 25, 45, 140, 175, 200, 225, 260, 290, 330];
+    final hue = hues[name.codeUnits.fold(0, (a, b) => a + b) % hues.length]
+        .toDouble();
+    final color = HSLColor.fromAHSL(1, hue, 0.35, 0.32).toColor();
+    return Container(
+      color: color,
+      child: Stack(
+        children: [
+          Center(
+            child: Text(
+              initials.isEmpty ? '?' : initials.toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 38,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (!viewMode)
+            Positioned(
+              right: 6,
+              bottom: 6,
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: const BoxDecoration(
+                  color: Colors.black45,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.add_a_photo_outlined,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
@@ -212,21 +258,7 @@ class CharacterHeader extends StatelessWidget {
                     height: 150,
                     color: NColors.panel,
                     child: photo == null
-                        ? Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.add_a_photo_outlined,
-                                color: NColors.textDim,
-                                size: 30,
-                              ),
-                              if (!viewMode)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Text('Фото', style: dim),
-                                ),
-                            ],
-                          )
+                        ? _noPhoto(context, viewMode)
                         : EncryptedImage(
                             attachmentId: photo,
                             fit: BoxFit.cover,

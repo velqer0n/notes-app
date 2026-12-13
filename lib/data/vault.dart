@@ -569,9 +569,14 @@ class Vault extends ChangeNotifier {
 
   /// Characters of a title as a work: its own, those of the same title
   /// saved twice (same name or Shikimori id) and of titles in the same
-  /// "Группа / франшиза". Main heroes first, then by rating.
+  /// "Группа / франшиза" or the same universe folder. Main heroes first,
+  /// then by rating.
   List<Node> workCharacters(Node title) {
-    final same = {title.id, for (final t in relatedTitles(title)) t.id};
+    final same = {
+      title.id,
+      for (final t in relatedTitles(title)) t.id,
+      for (final t in universeTitlesOf(title)) t.id,
+    };
     final l = _reachable()
         .where(
           (n) =>
@@ -587,6 +592,26 @@ class Vault extends ChangeNotifier {
           rank(a) != rank(b) ? rank(a) - rank(b) : order[a.id]! - order[b.id]!,
     );
     return l;
+  }
+
+  /// The universe folder (Наруто, Госпожа Кагуя…) [n] is in, if any.
+  Node? universeOf(Node n) {
+    var p = get(n.parentId ?? '');
+    for (var i = 0; p != null && i < 50; i++) {
+      if (p.isFolder && p.data['universe'] == true) return p;
+      p = get(p.parentId ?? '');
+    }
+    return null;
+  }
+
+  /// Titles in the same universe folder as [title] (not itself).
+  List<Node> universeTitlesOf(Node title) {
+    final u = universeOf(title);
+    if (u == null) return const [];
+    return [
+      for (final t in notesUnder(u.id))
+        if (t.id != title.id && t.data['template'] == 'title') t,
+    ];
   }
 
   /// Other titles that are the same work or of the same franchise group

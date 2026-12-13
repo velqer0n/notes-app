@@ -200,6 +200,11 @@ void main() {
     await tester.runAsync(() => v.save(hero));
     await tester.pumpAndSettle();
     await _open(tester, hero);
+    // An empty section waits as a chip: open it first.
+    final chip = find.byKey(const Key('openSection_История'));
+    await _show(tester, chip);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
 
     final add = find.byTooltip('Фото в раздел');
     await _show(tester, add);

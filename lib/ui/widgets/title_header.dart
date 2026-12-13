@@ -172,6 +172,23 @@ class TitleHeader extends StatelessWidget {
   Future<String?> _choose(BuildContext context, List<String> ids) =>
       choosePicture(context, ids, _poster);
 
+  Widget _pill(BuildContext context, String text, Key? key) => Material(
+    color: NColors.panelLight,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(12),
+      onTap: viewMode ? null : () => _genres(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        child: Text(
+          text,
+          style: TextStyle(fontSize: 12, color: NColors.textDim),
+        ),
+      ),
+    ),
+  );
+
   Future<void> _genres(BuildContext context) async {
     final f = node.template?.fields.where((x) => x.key == 'genres').firstOrNull;
     if (f == null) return;
@@ -370,38 +387,28 @@ class TitleHeader extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       onPressed: viewMode ? null : () => _status(context),
                     ),
-                    for (final g in genres.take(genres.length > 4 ? 3 : 4))
-                      ActionChip(
-                        label: Text(g, style: const TextStyle(fontSize: 12)),
-                        visualDensity: VisualDensity.compact,
-                        side: BorderSide.none,
-                        onPressed: viewMode ? null : () => _genres(context),
-                      ),
-                    if (genres.length > 4)
-                      ActionChip(
-                        key: const Key('genresMore'),
-                        label: Text(
-                          '+${genres.length - 3}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        side: BorderSide.none,
-                        onPressed: viewMode ? null : () => _genres(context),
-                      ),
-                    if (genres.isEmpty && !viewMode)
-                      ActionChip(
-                        key: const Key('genresAdd'),
-                        avatar: const Icon(Icons.add, size: 16),
-                        label: const Text(
-                          'Жанры',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                        side: BorderSide.none,
-                        onPressed: () => _genres(context),
-                      ),
                   ],
                 ),
+                // Genres: small pills on their own line under the status.
+                if (genres.isNotEmpty || !viewMode) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final g in genres.take(genres.length > 4 ? 3 : 4))
+                        _pill(context, g, null),
+                      if (genres.length > 4)
+                        _pill(
+                          context,
+                          '+${genres.length - 3}',
+                          const Key('genresMore'),
+                        ),
+                      if (genres.isEmpty && !viewMode)
+                        _pill(context, '+ Жанры', const Key('genresAdd')),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 8),
                 InkWell(
                   key: const Key('titleScore'),
@@ -571,6 +578,60 @@ class ContinueCard extends StatelessWidget {
                     ),
                     onPressed: () => _editAiring(context),
                     child: const Text('Ещё выходит'),
+                  ),
+              ],
+            ),
+            history,
+          ],
+        ),
+      );
+    }
+    // Marked as seen, but the episodes were not: no "start watching".
+    if (node.str('status') == 'Завершено' && node.viewNo <= 1) {
+      return Container(
+        key: const Key('continueCard'),
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+        decoration: BoxDecoration(
+          color: NColors.ok.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.check_circle, color: NColors.ok),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${read ? 'Прочитано' : 'Просмотрено'}'
+                    '${total == 0
+                        ? ''
+                        : seen == 0
+                        ? ' · ${read ? 'главы' : 'серии'} не отмечены'
+                        : ' · отмечено $seen из $total'}',
+                    style: const TextStyle(fontSize: 15),
+                  ),
+                ),
+                if (!viewMode && total > seen)
+                  TextButton(
+                    key: const Key('markAllSeen'),
+                    onPressed: () async {
+                      final left = total - seen;
+                      String? day;
+                      if (left >= 3) {
+                        day = await askWatchDay(
+                          context,
+                          subtitle: 'Отмечу $left просмотренными',
+                        );
+                        if (day == null || !context.mounted) return;
+                      }
+                      markWatched(node, 1, total, day: day);
+                      node.data['status'] = 'Завершено';
+                      onChanged();
+                    },
+                    child: const Text('Отметить все'),
                   ),
               ],
             ),

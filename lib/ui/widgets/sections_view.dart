@@ -28,6 +28,11 @@ class _SectionsViewState extends State<SectionsView> {
   late List<Section> _sections = widget.node.sections;
   final Set<String> _collapsed = {};
 
+  /// Empty sections opened for writing (the others wait as chips).
+  final Set<String> _opened = {};
+
+  bool _empty(Section s) => s.text.trim().isEmpty && s.images.isEmpty;
+
   void _commit() {
     widget.node.sections = _sections;
     widget.onChanged();
@@ -67,7 +72,9 @@ class _SectionsViewState extends State<SectionsView> {
       ),
     );
     if (title == null || title.isEmpty) return;
-    _sections.add(Section(title: title));
+    final sec = Section(title: title);
+    _sections.add(sec);
+    _opened.add(sec.id);
     _commit();
   }
 
@@ -189,15 +196,40 @@ class _SectionsViewState extends State<SectionsView> {
   @override
   Widget build(BuildContext context) {
     final view = widget.viewMode;
-    final visible = view
-        ? _sections
-              .where((s) => s.text.trim().isNotEmpty || s.images.isNotEmpty)
-              .toList()
-        : _sections;
+    final visible = _sections
+        .where((s) => !_empty(s) || (!view && _opened.contains(s.id)))
+        .toList();
+    // Empty ones are only offered: one row of chips, not half a screen each.
+    final waiting = view
+        ? const <Section>[]
+        : _sections.where((s) => _empty(s) && !_opened.contains(s.id)).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final s in visible) _section(s),
+        if (waiting.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Написать:',
+                  style: TextStyle(color: NColors.textDim, fontSize: 13),
+                ),
+                for (final s in waiting)
+                  ActionChip(
+                    key: Key('openSection_${s.title}'),
+                    avatar: const Icon(Icons.edit_note, size: 18),
+                    label: Text(s.title),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() => _opened.add(s.id)),
+                  ),
+              ],
+            ),
+          ),
         if (!view)
           Align(
             alignment: Alignment.centerLeft,

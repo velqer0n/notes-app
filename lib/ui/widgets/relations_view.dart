@@ -56,7 +56,7 @@ class RelationsView extends StatelessWidget {
   });
 
   static const _love = {'partner', 'spouse'};
-  static const _chipsOnly = {'member', 'leader', 'leads', 'partOf', 'subOrg'};
+  static const _chipsOnly = {'partOf', 'subOrg'};
 
   /// Order of groups on a character: love, friends, family, rivals, the
   /// rest, organisations last.

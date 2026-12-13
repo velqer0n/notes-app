@@ -87,7 +87,12 @@ class _ContinueStripState extends State<ContinueStrip> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               itemCount: list.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (c, i) => _card(c, list[i]),
+              itemBuilder: (c, i) => _card(
+                c,
+                list[i],
+                // One alone fills the row; several peek out to scroll.
+                width: list.length == 1 ? MediaQuery.sizeOf(c).width - 16 : 270,
+              ),
             ),
           ),
         ],
@@ -95,7 +100,7 @@ class _ContinueStripState extends State<ContinueStrip> {
     );
   }
 
-  Widget _card(BuildContext context, Node n) {
+  Widget _card(BuildContext context, Node n, {double width = 270}) {
     final total = progressOf(n).total;
     final seen = watchedTotal(n);
     final next = nextEpisode(n);
@@ -114,7 +119,7 @@ class _ContinueStripState extends State<ContinueStrip> {
           if (mounted) setState(() {});
         },
         child: SizedBox(
-          width: 250,
+          width: width,
           child: Row(
             children: [
               Container(
@@ -137,7 +142,7 @@ class _ContinueStripState extends State<ContinueStrip> {
                     children: [
                       Text(
                         n.displayTitle,
-                        maxLines: 1,
+                        maxLines: width > 300 ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
