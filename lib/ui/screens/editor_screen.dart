@@ -17,6 +17,7 @@ import '../export_text.dart';
 import '../pdf_export.dart';
 import '../navigation.dart';
 import '../widgets/note_multi_picker.dart';
+import '../widgets/profile_view.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import '../widgets/photo_gallery.dart';
@@ -375,6 +376,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         LocationHub(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'event')
                         EventHub(event: node, viewMode: _viewMode),
+                      if (node.template?.id == 'character')
+                        ProfileView(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'character')
                         FormsView(node: node, viewMode: _viewMode),
                       if (node.template?.id == 'character')

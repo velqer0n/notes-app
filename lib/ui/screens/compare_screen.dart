@@ -4,6 +4,7 @@ import '../../data/criteria.dart';
 import '../../data/episodes.dart';
 import '../../data/events.dart';
 import '../../data/models.dart';
+import '../../data/profile.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -105,6 +106,19 @@ List<CompareRow> compareRows(Vault v, List<Node> nodes) {
         CompareRow(f.label, [for (final x in vals) x.isEmpty ? '—' : x], nums),
       );
     }
+  }
+  // "Анкета" of characters: height, weight… side by side.
+  final keys = <String>{
+    for (final n in nodes)
+      for (final e in n.profile) e.key,
+  };
+  for (final k in keys) {
+    rows.add(
+      CompareRow(k, [
+        for (final n in nodes)
+          n.profileValue(k).isEmpty ? '—' : n.profileValue(k),
+      ]),
+    );
   }
   // Progress of titles.
   if (nodes.any((n) => n.template?.id == 'title')) {

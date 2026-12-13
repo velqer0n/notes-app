@@ -315,6 +315,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             app.updateSettings(vault.settings.copyWith(birthdayReminders: v)),
       ),
       SwitchListTile(
+        key: const Key('characterBirthdays'),
+        title: const Text('Дни рождения персонажей'),
+        subtitle: const Text('Из анкеты персонажа: «День рождения»'),
+        value: s.characterBirthdays,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(characterBirthdays: v)),
+      ),
+      SwitchListTile(
         title: const Text('Название заметки в уведомлении'),
         subtitle: const Text(
           'Если выключить — будет просто «Напоминание». '

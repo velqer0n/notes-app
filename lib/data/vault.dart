@@ -12,6 +12,7 @@ import '../core/natural_sort.dart';
 import 'criteria.dart';
 import 'custom_templates.dart';
 import 'models.dart';
+import 'profile.dart';
 import 'relations.dart';
 import 'settings.dart';
 import 'templates.dart';
@@ -605,6 +606,17 @@ class Vault extends ChangeNotifier {
           );
         }
       }
+      final md = characterBirthday(n);
+      if (md != null) {
+        for (var y = from.year; y <= to.year; y++) {
+          final d = DateTime(y, md.$1, md.$2);
+          // 29 Feb rolls over in other years: skip those.
+          if (d.month != md.$1) continue;
+          if (!d.isBefore(DateUtils.dateOnly(from)) && d.isBefore(to)) {
+            out.add(CalendarEvent(n, d, CalendarEventKind.birthday));
+          }
+        }
+      }
       if (n.type == NodeType.person) {
         final b = DateTime.tryParse(n.str('birthday'));
         if (b != null) {
@@ -621,16 +633,29 @@ class Vault extends ChangeNotifier {
     return out;
   }
 
-  /// People with a birthday in the next [days] days, soonest first.
-  List<(Node, DateTime)> upcomingBirthdays({int days = 30}) {
+  /// People (and, with [characters], characters) with a birthday in the
+  /// next [days] days, soonest first.
+  List<(Node, DateTime)> upcomingBirthdays({
+    int days = 30,
+    bool characters = false,
+  }) {
     final today = DateUtils.dateOnly(clock());
     final out = <(Node, DateTime)>[];
+    void add(Node n, int month, int day) {
+      var next = DateTime(today.year, month, day);
+      if (next.isBefore(today)) next = DateTime(today.year + 1, month, day);
+      if (next.difference(today).inDays <= days) out.add((n, next));
+    }
+
     for (final n in byType(NodeType.person)) {
       final b = DateTime.tryParse(n.str('birthday'));
-      if (b == null) continue;
-      var next = DateTime(today.year, b.month, b.day);
-      if (next.isBefore(today)) next = DateTime(today.year + 1, b.month, b.day);
-      if (next.difference(today).inDays <= days) out.add((n, next));
+      if (b != null) add(n, b.month, b.day);
+    }
+    if (characters) {
+      for (final n in _reachable()) {
+        final md = characterBirthday(n);
+        if (md != null) add(n, md.$1, md.$2);
+      }
     }
     out.sort((a, b) => a.$2.compareTo(b.$2));
     return out;

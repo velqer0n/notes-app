@@ -38,6 +38,9 @@ class AppSettings {
   /// Remind about birthdays of people at 9:00.
   final bool birthdayReminders;
 
+  /// Birthdays of characters (from their "Анкета") remind too.
+  final bool characterBirthdays;
+
   /// Keep earlier versions of notes.
   final bool history;
 
@@ -87,6 +90,7 @@ class AppSettings {
     this.lastAutoBackup = 0,
     this.notificationTitles = true,
     this.birthdayReminders = true,
+    this.characterBirthdays = true,
     this.history = true,
     this.historyKeep = 30,
     this.clipboardSeconds = 60,
@@ -117,6 +121,7 @@ class AppSettings {
     int? lastAutoBackup,
     bool? notificationTitles,
     bool? birthdayReminders,
+    bool? characterBirthdays,
     bool? history,
     int? historyKeep,
     int? clipboardSeconds,
@@ -145,6 +150,7 @@ class AppSettings {
     lastAutoBackup: lastAutoBackup ?? this.lastAutoBackup,
     notificationTitles: notificationTitles ?? this.notificationTitles,
     birthdayReminders: birthdayReminders ?? this.birthdayReminders,
+    characterBirthdays: characterBirthdays ?? this.characterBirthdays,
     history: history ?? this.history,
     historyKeep: historyKeep ?? this.historyKeep,
     clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
@@ -173,6 +179,7 @@ class AppSettings {
     'lastAutoBackup': lastAutoBackup,
     'notificationTitles': notificationTitles,
     'birthdayReminders': birthdayReminders,
+    'characterBirthdays': characterBirthdays,
     'history': history,
     'historyKeep': historyKeep,
     'clipboardSeconds': clipboardSeconds,
@@ -215,6 +222,8 @@ class AppSettings {
           (j['notificationTitles'] as bool?) ?? d.notificationTitles,
       birthdayReminders:
           (j['birthdayReminders'] as bool?) ?? d.birthdayReminders,
+      characterBirthdays:
+          (j['characterBirthdays'] as bool?) ?? d.characterBirthdays,
       history: (j['history'] as bool?) ?? d.history,
       historyKeep: ((j['historyKeep'] as int?) ?? d.historyKeep).clamp(1, 500),
       clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,

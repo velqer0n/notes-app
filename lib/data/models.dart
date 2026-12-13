@@ -282,6 +282,9 @@ class Node {
       case NodeType.note:
         b.writeln(text);
         b.writeln(templateSearchText);
+        for (final e in (data['profile'] as List?) ?? const []) {
+          if (e is Map) b.writeln('${e['v'] ?? ''}');
+        }
       case NodeType.checklist:
         for (final i in items) {
           b.writeln(i.text);
