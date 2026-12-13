@@ -6,7 +6,7 @@ import '../theme.dart';
 import '../widgets/item_icon.dart';
 
 /// A screen opened from the side menu keeps the menu: a swipe right from
-/// the left part of the screen opens it, as on the folder screens.
+/// most of the screen opens it, the same as on the folder screens.
 class WithDrawer extends StatelessWidget {
   final Widget child;
   const WithDrawer({super.key, required this.child});
@@ -14,10 +14,15 @@ class WithDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     drawer: const AppDrawer(),
-    drawerEdgeDragWidth: MediaQuery.sizeOf(context).width * 0.4,
+    drawerEdgeDragWidth: drawerSwipeWidth(context),
     body: child,
   );
 }
+
+/// How far from the left a swipe right still opens the side menu (the
+/// very edge belongs to the phone's back gesture).
+double drawerSwipeWidth(BuildContext context) =>
+    MediaQuery.sizeOf(context).width * 0.6;
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
