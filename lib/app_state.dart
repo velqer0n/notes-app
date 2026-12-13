@@ -385,8 +385,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (out.length >= 400) break;
     }
-    if (s.birthdayReminders) {
-      for (final (n, day) in v.upcomingBirthdays(days: 366)) {
+    if (s.birthdayReminders || s.characterBirthdays) {
+      for (final (n, day) in v.upcomingBirthdays(
+        days: 366,
+        characters: s.characterBirthdays,
+      )) {
+        if (n.type == NodeType.person && !s.birthdayReminders) continue;
         var at = DateTime(day.year, day.month, day.day, 9);
         if (!at.isAfter(now)) {
           if (DateUtils.dateOnly(now) == DateUtils.dateOnly(day)) continue;

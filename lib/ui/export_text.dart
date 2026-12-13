@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../core/card_utils.dart';
 import '../data/models.dart';
+import '../data/profile.dart';
 import '../data/relations.dart';
 import '../data/templates.dart';
 import '../data/vault.dart';
@@ -169,6 +170,9 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
                 field(f.label, v);
               }
           }
+        }
+        for (final e in n.profile) {
+          field(e.key, e.value);
         }
       } else if (n.rating > 0) {
         field('Оценка', '${n.rating}/10');
