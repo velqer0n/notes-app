@@ -22,44 +22,91 @@ bool canUseShikimori(Node n) =>
 bool _mangaKind(String kind) =>
     const {'Манга', 'Манхва', 'Ранобэ', 'Книга'}.contains(kind);
 
-/// Search Shikimori and fill [title] with what was chosen.
-/// Returns true when the title was changed.
-Future<bool> fillFromShikimori(BuildContext context, Node title) async {
+/// Search Shikimori and fill [title] with what was chosen. When the same
+/// title is already in the notebook, it can be filled instead.
+/// Returns the title that was filled, or null.
+Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   final services = context.services;
   final vault = context.vault;
   final item = await showDialog<ShikiItem>(
     context: context,
     builder: (_) => ShikiSearchDialog(title: title),
   );
-  if (item == null || !context.mounted) return false;
+  if (item == null || !context.mounted) return null;
+  var target = title;
+  final twins = {
+    ...vault.sameTitles(title, names: [item.title, item.name]),
+    ...vault.allNotes().where(
+      (n) => n.id != title.id && n.data['shiki'] == item.ref.key,
+    ),
+  }.toList();
+  if (twins.isNotEmpty) {
+    final pick = await showDialog<Node>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Такой тайтл уже есть'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Персонажи и оценки уже привязаны к нему. Лучше дополнить его, '
+              'а этот, пустой, не создавать.',
+            ),
+            for (final t in twins)
+              ListTile(
+                key: Key('shikiTwin_${t.id}'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.movie_outlined),
+                title: Text(t.displayTitle),
+                subtitle: Text(
+                  '${vault.get(t.parentId ?? '')?.displayTitle ?? 'Главная'}'
+                  ' · персонажей: ${vault.charactersOf(t.id).length}',
+                ),
+                onTap: () => Navigator.pop(c, t),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const Key('shikiKeepThis'),
+            onPressed: () => Navigator.pop(c, title),
+            child: const Text('ЗАПОЛНИТЬ ЭТОТ'),
+          ),
+        ],
+      ),
+    );
+    if (pick == null || !context.mounted) return null;
+    target = pick;
+  }
   final bundle = await runBusy<ShikiBundle?>(
     context,
     'Загружаю с Shikimori…',
     (_) => loadShiki(services, item),
   );
-  if (!context.mounted) return false;
+  if (!context.mounted) return null;
   if (bundle == null) {
     showSnack(context, 'Не удалось загрузить — проверьте интернет');
-    return false;
+    return null;
   }
   final opts = await showDialog<ShikiOptions>(
     context: context,
-    builder: (_) => ShikiOptionsDialog(title: title, bundle: bundle),
+    builder: (_) => ShikiOptionsDialog(title: target, bundle: bundle),
   );
-  if (opts == null || !context.mounted) return false;
+  if (opts == null || !context.mounted) return null;
   final report = await runBusy<ShikiReport?>(
     context,
     'Заполняю…',
-    (step) => applyShiki(vault, services, title, bundle, opts, onStep: step),
+    (step) => applyShiki(vault, services, target, bundle, opts, onStep: step),
   );
-  if (!context.mounted) return report != null;
+  if (!context.mounted) return report == null ? null : target;
   showSnack(
     context,
     report == null
         ? 'Заполнено не до конца — проверьте интернет'
         : report.summary,
   );
-  return true;
+  return target;
 }
 
 /// Shows a spinner with a line of text while [task] runs.
@@ -357,6 +404,9 @@ class ShikiOptions {
   bool name = false;
   bool text = false;
   bool poster = false;
+
+  /// Found, but they belong to another title (shown via its franchise).
+  final elsewhere = <String>[];
   bool main = true;
   bool supporting = false;
   bool charPhotos = true;
@@ -392,9 +442,13 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
       for (final p in t.titleParts)
         if (p.src.isNotEmpty) ShikiRef.parse(p.src)?.id,
     };
+    // Seasons and films; OVA, specials and collabs only when asked.
     _o.parts = {
       for (final f in widget.bundle.franchise)
-        if (own.isEmpty || own.contains(f.ref.id)) f.ref.id,
+        if (own.isEmpty
+            ? const {'tv', 'movie'}.contains(f.kind)
+            : own.contains(f.ref.id))
+          f.ref.id,
     };
   }
 
@@ -540,11 +594,17 @@ class ShikiReport {
   int linked = 0;
   bool poster = false;
 
+  /// Found, but they belong to another title (shown via its franchise).
+  final elsewhere = <String>[];
+
   String get summary {
     final bits = [
       if (parts > 0) 'частей: $parts',
       if (created > 0) 'новых персонажей: $created',
       if (linked > 0) 'привязано существующих: $linked',
+      if (elsewhere.isNotEmpty)
+        'уже у другого тайтла: ${elsewhere.take(3).join(', ')}'
+            '${elsewhere.length > 3 ? '…' : ''}',
     ];
     return bits.isEmpty
         ? 'Заполнено из Shikimori'
@@ -632,7 +692,11 @@ Future<ShikiReport> applyShiki(
       final year = (info?.year ?? 0) > 0 ? info!.year : f.year;
       if (year > 0) part.year = '$year';
       if (part.name.isEmpty && kind != 'Сезон') {
-        part.name = info?.title ?? f.title;
+        part.name = shortPartName(info?.title ?? f.title, [
+          d.item.title,
+          d.item.russian,
+          t.title,
+        ]);
       }
       parts.add(part);
     }
@@ -662,6 +726,10 @@ Future<ShikiReport> applyShiki(
   final everyone = vault.allNotes().where(
     (n) => n.data['template'] == 'character',
   );
+  // The same title saved twice: its characters move here.
+  final twins = {
+    for (final x in vault.sameTitles(t, names: [item.title, item.name])) x.id,
+  };
   var i = 0;
   for (final c in want) {
     i++;
@@ -685,7 +753,11 @@ Future<ShikiReport> applyShiki(
     final found = same(true) ?? same(false);
     if (found != null) {
       final src = found.data['sourceId'];
-      if (src == null || src == '') found.data['sourceId'] = t.id;
+      if (src == null || src == '' || twins.contains(src)) {
+        found.data['sourceId'] = t.id;
+      } else if (src != t.id) {
+        r.elsewhere.add(found.displayTitle);
+      }
       found.data['shikiChar'] = c.id;
       await vault.save(found);
       if (src != t.id) r.linked++;
@@ -740,4 +812,21 @@ Future<String?> _photo(
   } finally {
     if (f.existsSync()) f.deleteSync();
   }
+}
+
+/// "Госпожа Кагуя: в любви как на войне — Первый поцелуй" → "Первый поцелуй".
+String shortPartName(String name, List<String> titles) {
+  var best = name.trim();
+  for (final t in titles) {
+    final p = t.trim();
+    if (p.length < 4 || !best.toLowerCase().startsWith(p.toLowerCase())) {
+      continue;
+    }
+    final rest = best
+        .substring(p.length)
+        .replaceFirst(RegExp(r'^[\s:.,—–\-]+'), '')
+        .trim();
+    if (rest.isNotEmpty) best = rest;
+  }
+  return best;
 }
