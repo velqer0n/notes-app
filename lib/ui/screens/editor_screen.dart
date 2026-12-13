@@ -487,7 +487,7 @@ class _EditorScreenState extends State<EditorScreen> {
       hasTechniques: hasTechniques,
     );
     final path = pathCount(context, node);
-    final photos = node.gallery.length;
+    final photos = allPhotoIds(node).length;
     final tabs = [
       ('Обзор', 0),
       ('Связи', rels),
@@ -547,18 +547,12 @@ class _EditorScreenState extends State<EditorScreen> {
       ],
       2 => [CharacterPath(node: node, viewMode: _viewMode, onChanged: changed)],
       3 => [
-        if (photos == 0 && _viewMode)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text('Фото нет', style: TextStyle(color: NColors.textDim)),
-          )
-        else
-          PhotoGallery(
-            node: node,
-            readOnly: _viewMode,
-            onChanged: () => setState(() {}),
-          ),
-        AttachmentsView(node: node, readOnly: _viewMode),
+        PhotoGrid(
+          node: node,
+          readOnly: _viewMode,
+          onChanged: () => setState(() {}),
+        ),
+        AttachmentsView(node: node, readOnly: _viewMode, noImages: true),
       ],
       _ => [
         const SizedBox(height: 8),
