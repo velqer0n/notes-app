@@ -76,9 +76,14 @@ void main() {
     expect(progressOf(t).done, 3);
     expect(t.diary.single.to, 3);
     expect(t.str('status'), 'В процессе');
-    // Unwatching the 2nd keeps the 3rd; watching it again closes the gap.
+    // A tap on a watched one opens its card; «Не смотрел» there unwatches
+    // the 2nd and keeps the 3rd; watching it again closes the gap.
     await tester.tap(find.byKey(const Key('ep_2')));
+    await tester.pumpAndSettle();
+    expect(isWatched(t, 2), isTrue);
+    await tester.tap(find.byKey(const Key('epWatchTo')));
     await _settle(tester);
+    expect(find.textContaining('не просмотрено'), findsOneWidget);
     expect(progressOf(t).done, 1);
     expect(isWatched(t, 3), isTrue);
     expect(isWatched(t, 2), isFalse);
