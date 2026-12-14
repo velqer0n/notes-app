@@ -367,107 +367,115 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             body: _plain
                 ? _PlainView(node: node)
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
-                    children: [
-                      _Panel(
-                        child: TextField(
-                          key: const Key('titleField'),
-                          controller: _title,
-                          readOnly: _viewMode,
-                          // A plain note starts in its text, everything else (templates
-                          // too: аниме, персонаж…) in the title.
-                          autofocus:
-                              widget.isNew &&
-                              (node.type != NodeType.note ||
-                                  node.template != null),
-                          style: const TextStyle(fontSize: 18),
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: InputDecoration(hintText: _titleHint),
-                          onChanged: (v) {
-                            node.title = v;
-                            changed();
-                          },
-                        ),
-                      ),
-                      if (!_rich)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
-                          child: Text(
-                            'Изменено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(node.updatedAt)}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: NColors.textDim,
-                            ),
+                : _swipeable(
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+                      children: [
+                        if (_siblings() case final list? when list.length > 1)
+                          _SiblingBar(
+                            index: list.indexWhere((n) => n.id == node.id),
+                            count: list.length,
+                            onGo: (step) => _goSibling(step),
+                          ),
+                        _Panel(
+                          child: TextField(
+                            key: const Key('titleField'),
+                            controller: _title,
+                            readOnly: _viewMode,
+                            // A plain note starts in its text, everything else (templates
+                            // too: аниме, персонаж…) in the title.
+                            autofocus:
+                                widget.isNew &&
+                                (node.type != NodeType.note ||
+                                    node.template != null),
+                            style: const TextStyle(fontSize: 18),
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(hintText: _titleHint),
+                            onChanged: (v) {
+                              node.title = v;
+                              changed();
+                            },
                           ),
                         ),
-                      if (node.reminder != null)
-                        _ReminderChip(
-                          node: node,
-                          onEdit: _viewMode ? null : _editReminder,
-                        ),
-                      if (_showRating && node.template == null)
-                        _RatingRow(
-                          node: node,
-                          readOnly: _viewMode,
-                          onChanged: changed,
-                        ),
-                      if (node.tags.isNotEmpty)
-                        _TagsRow(
-                          node: node,
-                          readOnly: _viewMode,
-                          onChanged: changed,
-                        ),
-                      KeyedSubtree(key: ValueKey(_rev), child: _body()),
-                      if (node.template?.id == 'title' &&
-                          node.str('kind') != 'Игра' &&
-                          !node.hasEpisodes)
-                        TitlePartsView(title: node, viewMode: _viewMode),
-                      if (node.hasEpisodes)
-                        EpisodeGrid(title: node, viewMode: _viewMode),
-                      if (node.template?.id == 'title')
-                        _TitleHub(title: node, onShikimori: _shikimori),
-                      if (node.template?.id == 'location')
-                        LocationHub(node: node, viewMode: _viewMode),
-                      if (_isChar) ..._characterTabs(),
-                      if (!_isChar &&
-                          node.type != NodeType.account &&
-                          !_noRelations.contains(node.template?.id) &&
-                          (!_bare || _vault.relationsOf(node).isNotEmpty))
-                        RelationsView(
-                          node: node,
-                          viewMode: _viewMode,
-                          cards: const {
-                            'group',
-                            'event',
-                            'technique',
-                          }.contains(node.template?.id),
-                          hideKinds: switch (node.template?.id) {
-                            'group' => const {
-                              'hasMember',
-                              'leader',
-                              'partOf',
-                              'subOrg',
+                        if (!_rich)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+                            child: Text(
+                              'Изменено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(node.updatedAt)}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: NColors.textDim,
+                              ),
+                            ),
+                          ),
+                        if (node.reminder != null)
+                          _ReminderChip(
+                            node: node,
+                            onEdit: _viewMode ? null : _editReminder,
+                          ),
+                        if (_showRating && node.template == null)
+                          _RatingRow(
+                            node: node,
+                            readOnly: _viewMode,
+                            onChanged: changed,
+                          ),
+                        if (node.tags.isNotEmpty)
+                          _TagsRow(
+                            node: node,
+                            readOnly: _viewMode,
+                            onChanged: changed,
+                          ),
+                        KeyedSubtree(key: ValueKey(_rev), child: _body()),
+                        if (node.template?.id == 'title' &&
+                            node.str('kind') != 'Игра' &&
+                            !node.hasEpisodes)
+                          TitlePartsView(title: node, viewMode: _viewMode),
+                        if (node.hasEpisodes)
+                          EpisodeGrid(title: node, viewMode: _viewMode),
+                        if (node.template?.id == 'title')
+                          _TitleHub(title: node, onShikimori: _shikimori),
+                        if (node.template?.id == 'location')
+                          LocationHub(node: node, viewMode: _viewMode),
+                        if (_isChar) ..._characterTabs(),
+                        if (!_isChar &&
+                            node.type != NodeType.account &&
+                            !_noRelations.contains(node.template?.id) &&
+                            (!_bare || _vault.relationsOf(node).isNotEmpty))
+                          RelationsView(
+                            node: node,
+                            viewMode: _viewMode,
+                            cards: const {
+                              'group',
+                              'event',
+                              'technique',
+                            }.contains(node.template?.id),
+                            hideKinds: switch (node.template?.id) {
+                              'group' => const {
+                                'hasMember',
+                                'leader',
+                                'partOf',
+                                'subOrg',
+                              },
+                              'technique' => const {'usedBy'},
+                              'location' => const {'resident'},
+                              'event' => const {'participant'},
+                              'character' => const {'tookPart'},
+                              _ => const {},
                             },
-                            'technique' => const {'usedBy'},
-                            'location' => const {'resident'},
-                            'event' => const {'participant'},
-                            'character' => const {'tookPart'},
-                            _ => const {},
-                          },
-                        ),
-                      if (!_isChar) ...[
-                        SectionsView(
-                          key: _sectionsKey,
-                          node: node,
-                          viewMode: _viewMode,
-                          onChanged: changed,
-                          showAdd: !_bare,
-                        ),
-                        AttachmentsView(node: node, readOnly: _viewMode),
-                        _Backlinks(node: node),
+                          ),
+                        if (!_isChar) ...[
+                          SectionsView(
+                            key: _sectionsKey,
+                            node: node,
+                            viewMode: _viewMode,
+                            onChanged: changed,
+                            showAdd: !_bare,
+                          ),
+                          AttachmentsView(node: node, readOnly: _viewMode),
+                          _Backlinks(node: node),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
             bottomNavigationBar: _viewMode || _plain || _rich
                 ? null
@@ -475,6 +483,54 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         );
       },
+    );
+  }
+
+  /// The characters of this character's title, in the title's order:
+  /// a swipe goes to the next one.
+  List<Node>? _siblings() {
+    if (!_isChar) return null;
+    final title = _vault.get(node.str('sourceId'));
+    if (title == null) return null;
+    final list = _vault.workCharacters(title);
+    return list.any((n) => n.id == node.id) ? list : null;
+  }
+
+  Future<void> _goSibling(int step) async {
+    final list = _siblings();
+    if (list == null || list.length < 2) return;
+    final at = list.indexWhere((n) => n.id == node.id);
+    final next = list[(at + step) % list.length];
+    FocusScope.of(context).unfocus();
+    await _saveNow();
+    if (!mounted) return;
+    await Navigator.pushReplacement(
+      context,
+      PageRouteBuilder(
+        pageBuilder: (_, _, _) => EditorScreen(nodeId: next.id),
+        transitionDuration: const Duration(milliseconds: 220),
+        transitionsBuilder: (_, a, _, child) => SlideTransition(
+          position: Tween(
+            begin: Offset(step > 0 ? 1 : -1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: a, curve: Curves.easeOut)),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// A quick sideways swipe on a character: the next / previous one.
+  Widget _swipeable(Widget child) {
+    if (!_isChar) return child;
+    return GestureDetector(
+      key: const Key('charSwipe'),
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v.abs() < 500) return;
+        _goSibling(v < 0 ? 1 : -1);
+      },
+      child: child,
     );
   }
 
@@ -737,14 +793,18 @@ class _EditorScreenState extends State<EditorScreen> {
           case 'pin':
             await _vault.togglePin(node.id);
           case 'tags':
-            final t = await promptText(
+            // Tags already used elsewhere are offered: no near-duplicates.
+            final used = {for (final n in _vault.all) ...n.tags};
+            final picked = await tagDialog(
               context,
-              'Добавить тег',
-              hint: 'например: аниме',
+              title: 'Теги',
+              options: used,
+              current: node.tags,
             );
-            final tag = t?.trim().replaceAll('#', '');
-            if (tag != null && tag.isNotEmpty && !node.tags.contains(tag)) {
-              node.tags.add(tag);
+            if (picked != null) {
+              node.tags
+                ..clear()
+                ..addAll(picked);
               changed();
             }
           case 'rating':
@@ -841,7 +901,7 @@ class _EditorScreenState extends State<EditorScreen> {
           value: 'pin',
           child: Text(node.pinned ? 'Открепить' : 'Закрепить сверху'),
         ),
-        const PopupMenuItem(value: 'tags', child: Text('Добавить тег')),
+        const PopupMenuItem(value: 'tags', child: Text('Теги')),
         if (node.type == NodeType.note && node.template == null)
           PopupMenuItem(
             value: 'rating',
@@ -898,6 +958,54 @@ class _EditorScreenState extends State<EditorScreen> {
       ],
     );
   }
+}
+
+/// "‹ 3 из 10 ›" over a character of a title: the others are a swipe
+/// (or a tap) away.
+class _SiblingBar extends StatelessWidget {
+  final int index;
+  final int count;
+  final void Function(int step) onGo;
+  const _SiblingBar({
+    required this.index,
+    required this.count,
+    required this.onGo,
+  });
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 30,
+    child: Row(
+      children: [
+        IconButton(
+          key: const Key('charPrev'),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          iconSize: 20,
+          tooltip: 'Предыдущий персонаж',
+          icon: const Icon(Icons.chevron_left),
+          onPressed: () => onGo(-1),
+        ),
+        Expanded(
+          child: Text(
+            'персонаж ${index + 1} из $count · листайте ← →',
+            key: const Key('charSiblings'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: NColors.textDim, fontSize: 12),
+          ),
+        ),
+        IconButton(
+          key: const Key('charNext'),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          iconSize: 20,
+          tooltip: 'Следующий персонаж',
+          icon: const Icon(Icons.chevron_right),
+          onPressed: () => onGo(1),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Panel extends StatelessWidget {

@@ -406,6 +406,9 @@ void main() {
     expect(chika.str('role'), 'Второстепенный');
     expect(chika.data['photoId'], isNotNull);
 
+    // Its characters came into the folder: the title is pinned on top.
+    expect(v.get(t.id)!.pinned, isTrue);
+
     // The screen was reopened with the new title, and the button is gone.
     expect(find.text('Госпожа Кагуя: в любви как на войне'), findsWidgets);
     expect(find.byKey(const Key('shikiButton')), findsNothing);
@@ -434,6 +437,7 @@ void main() {
     expect(done, isTrue);
     expect(v.charactersOf(t.id).length, 3);
     expect(v.get(t.id)!.titleParts.length, 3);
+    expect(v.get(t.id)!.pinned, isTrue); // not unpinned the second time
   });
 
   testWidgets('franchise: episodes shown, only the story checked', (
