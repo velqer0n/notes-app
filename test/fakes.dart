@@ -193,6 +193,21 @@ class FakeServices extends PlatformServices {
     return true;
   }
 
+  final calendar =
+      <({String title, DateTime start, bool allDay, bool weekly})>[];
+
+  @override
+  Future<bool> addCalendarEvent({
+    required String title,
+    required DateTime start,
+    bool allDay = false,
+    bool weekly = false,
+    String description = '',
+  }) async {
+    calendar.add((title: title, start: start, allDay: allDay, weekly: weekly));
+    return true;
+  }
+
   @override
   Future<void> copy(String text, {Duration? clearAfter}) async =>
       copied.add((text, clearAfter));

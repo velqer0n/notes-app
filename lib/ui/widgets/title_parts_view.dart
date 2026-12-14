@@ -12,6 +12,8 @@ import 'title_header.dart' show choosePicture;
 import 'episode_grid.dart' show episodeColor;
 import 'watch_day.dart';
 import 'star_rating.dart';
+import '../../data/releases.dart';
+import 'release_banner.dart' show addReleaseToCalendar;
 
 IconData partIcon(String kind) => switch (kind) {
   'Фильм' => Icons.movie,
@@ -271,12 +273,33 @@ class _PartScreenState extends State<PartScreen> {
   late String _poster = widget.initial.poster;
   late final List<String> _rewatches = [...widget.initial.rewatches];
   late bool _soon = widget.initial.soon;
+  late String _out = widget.initial.out;
   late bool _skip = widget.initial.skip;
   late final _seasonNo = TextEditingController(
     text: widget.initial.seasonNo > 0 ? '${widget.initial.seasonNo}' : '',
   );
 
   bool get _isNew => widget.index < 0;
+
+  static String _outLabel(String d) {
+    final p = d.split('-');
+    return p.length == 3 ? '${p[2]}.${p[1]}.${p[0]}' : d;
+  }
+
+  Future<void> _pickOut() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: DateTime.tryParse(_out) ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 10),
+    );
+    if (d == null || !mounted) return;
+    setState(() {
+      _out = releaseDay(d);
+      _year.text = '${d.year}';
+    });
+  }
 
   @override
   void dispose() {
@@ -310,6 +333,7 @@ class _PartScreenState extends State<PartScreen> {
     season: _season.text.trim(),
     soon: _soon,
     skip: _skip && !_soon,
+    out: _out,
     seasonNo: _kind == 'Сезон' ? int.tryParse(_seasonNo.text.trim()) ?? 0 : 0,
     // A number changed here is the user's: Shikimori leaves it.
     ownCount:
@@ -648,6 +672,48 @@ class _PartScreenState extends State<PartScreen> {
               ),
               onChanged: (v) => setState(() => _soon = v),
             ),
+            if (_soon || _out.isNotEmpty)
+              ListTile(
+                key: const Key('partOut'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.event),
+                title: Text(
+                  _out.isEmpty
+                      ? 'Дата выхода — не знаю'
+                      : 'Выходит ${_outLabel(_out)}',
+                ),
+                subtitle: Text(
+                  'В этот день на главной: «Сегодня выходит»',
+                  style: dim,
+                ),
+                trailing: _out.isEmpty
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            key: const Key('partOutCalendar'),
+                            tooltip: 'В календарь',
+                            icon: const Icon(Icons.event_available_outlined),
+                            onPressed: () => addReleaseToCalendar(
+                              context,
+                              Release(
+                                widget.title,
+                                partLabel(widget.title, _result()),
+                                DateTime.parse(_out),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('partOutClear'),
+                            tooltip: 'Убрать дату',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => _out = ''),
+                          ),
+                        ],
+                      ),
+                onTap: _pickOut,
+              ),
             if (!_soon)
               SwitchListTile(
                 key: const Key('partSkipSwitch'),

@@ -1421,6 +1421,9 @@ Future<ShikiReport> applyShiki(
       if (count > 0 && !part.ownCount && !part.soon) part.count = count;
       final year = (info?.year ?? 0) > 0 ? info!.year : f.year;
       if (year > 0) part.year = '$year';
+      // An announced part with its day: «Сегодня выходит» on that day.
+      final day = info?.airedOn ?? '';
+      if (part.soon && day.isNotEmpty) part.out = day;
       if (part.name.isEmpty && kind != 'Сезон') {
         part.name = shortPartName(info?.title ?? f.title, [
           d.item.title,

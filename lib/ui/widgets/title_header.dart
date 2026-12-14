@@ -1,6 +1,9 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/releases.dart';
+import 'release_banner.dart' show addReleaseToCalendar;
+
 import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
@@ -537,6 +540,21 @@ class ContinueCard extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('airingCalendar'),
+                  tooltip: 'В календарь — каждую неделю',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.event_available_outlined),
+                  onPressed: () => addReleaseToCalendar(
+                    context,
+                    Release(
+                      node,
+                      '${total + 1} ${isRead(node) ? 'глава' : 'серия'}',
+                      airs,
+                      weekly: true,
                     ),
                   ),
                 ),

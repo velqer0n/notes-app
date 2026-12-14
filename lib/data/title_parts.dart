@@ -42,6 +42,9 @@ class TitlePart {
   /// Not going to watch it (a recap…): its episodes count as done, without
   /// a day in the diary; shown dimmed as "пропущу".
   bool skip;
+
+  /// The day it comes out, when known (yyyy-MM-dd): «Сегодня выходит».
+  String out;
   TitlePart({
     String? id,
     this.name = '',
@@ -58,6 +61,7 @@ class TitlePart {
     this.ownCount = false,
     this.seasonNo = 0,
     this.skip = false,
+    this.out = '',
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
 
@@ -77,6 +81,7 @@ class TitlePart {
     if (ownCount) 'o': true,
     if (seasonNo > 0) 'sn': seasonNo,
     if (skip) 'sk': true,
+    if (out.isNotEmpty) 'od': out,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -95,6 +100,7 @@ class TitlePart {
     soon: j['a'] == true,
     ownCount: j['o'] == true,
     skip: j['sk'] == true,
+    out: '${j['od'] ?? ''}',
   );
 
   /// Episodes it adds to the title (an announced part adds none).
