@@ -41,6 +41,8 @@ import '../widgets/forms_view.dart';
 import '../widgets/character_views.dart';
 import '../../data/episodes.dart';
 import 'share_card_screen.dart';
+import 'org_sort_screen.dart';
+import '../widgets/org_tree.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
 import 'bodies/template_body.dart';
@@ -968,9 +970,19 @@ class _TagsRow extends StatelessWidget {
 }
 
 /// On a title (novel, anime…): its characters and quick actions.
-class _TitleHub extends StatelessWidget {
+class _TitleHub extends StatefulWidget {
   final Node title;
   const _TitleHub({required this.title});
+
+  /// «Списком» or «По организациям», per title, while the app runs.
+  static final Map<String, bool> byOrgs = {};
+
+  @override
+  State<_TitleHub> createState() => _TitleHubState();
+}
+
+class _TitleHubState extends State<_TitleHub> {
+  Node get title => widget.title;
 
   Future<void> _newCharacter(BuildContext context) async {
     final vault = context.vault;
@@ -1137,6 +1149,22 @@ class _TitleHub extends StatelessWidget {
     final vault = context.vault;
     final chars = vault.workCharacters(title);
     final groups = vault.groupsOf(title.id);
+    final index = vault.orgIndex();
+    final workGroups = index.groupsOfWork(groups, chars);
+    final anyMembers = workGroups.any((g) => index.membersOf(g).isNotEmpty);
+    final byOrgs =
+        workGroups.isNotEmpty && (_TitleHub.byOrgs[title.id] ?? anyMembers);
+    Widget mode(String key, String label, bool on) => Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: ChoiceChip(
+        key: Key(key),
+        label: Text(label, style: const TextStyle(fontSize: 12)),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        selected: byOrgs == on,
+        onSelected: (_) => setState(() => _TitleHub.byOrgs[title.id] = on),
+      ),
+    );
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
@@ -1147,12 +1175,30 @@ class _TitleHub extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Персонажи (${chars.length})',
-            style: TextStyle(color: NColors.textDim, fontSize: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Персонажи (${chars.length})',
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
+              ),
+              if (workGroups.isNotEmpty) ...[
+                mode('hubViewList', 'Списком', false),
+                mode('hubViewOrgs', 'По организациям', true),
+              ],
+            ],
           ),
-          if (chars.isNotEmpty) _strip(context, chars),
-          if (groups.isNotEmpty) ...[
+          if (byOrgs)
+            OrgTree(
+              key: ValueKey('orgTree_${title.id}'),
+              groups: workGroups,
+              characters: chars,
+              index: index,
+              memoryKey: title.id,
+            ),
+          if (!byOrgs && chars.isNotEmpty) _strip(context, chars),
+          if (!byOrgs && groups.isNotEmpty) ...[
             Text(
               'Организации и кланы (${groups.length})',
               style: TextStyle(color: NColors.textDim, fontSize: 12),
@@ -1180,6 +1226,13 @@ class _TitleHub extends StatelessWidget {
                 label: const Text('Тир-лист'),
                 onPressed: () => _newTier(context),
               ),
+              if (chars.isNotEmpty)
+                TextButton.icon(
+                  key: const Key('hubSort'),
+                  icon: const Icon(Icons.drive_file_move_outline),
+                  label: const Text('Разложить'),
+                  onPressed: () => openOrgSort(context, title),
+                ),
               TextButton.icon(
                 key: const Key('hubGroup'),
                 icon: const Icon(Icons.groups),

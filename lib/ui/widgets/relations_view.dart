@@ -15,6 +15,8 @@ import '../theme.dart';
 import 'attachments_view.dart' show NotePickerDialog;
 import 'note_multi_picker.dart';
 import 'item_tile.dart' show CoverIcon;
+import 'org_tree.dart' show OrgFolderCard;
+import '../../data/orgs.dart' show rankOfRole;
 
 Color relColor(RelGroup g) => switch (g) {
   RelGroup.family => const Color(0xFFEF9A9A),
@@ -836,11 +838,14 @@ class GroupHub extends StatelessWidget {
             !((leaderRel[m.id]?.former ?? false) && memberRel[m.id] == null))
           m,
     ];
-    // Members with a role first, by role.
+    // By rank: капитан, лейтенант, 3-й офицер… then other roles, no role.
     active.sort((a, b) {
-      final ra = memberRel[a.id]?.role ?? '', rb = memberRel[b.id]?.role ?? '';
-      if (ra.isEmpty != rb.isEmpty) return ra.isEmpty ? 1 : -1;
-      return ra.compareTo(rb);
+      final d = rankOfRole(memberRel[a.id]?.role ?? '')
+          .compareTo(rankOfRole(memberRel[b.id]?.role ?? ''));
+      if (d != 0) return d;
+      return a.displayTitle.toLowerCase().compareTo(
+        b.displayTitle.toLowerCase(),
+      );
     });
     final former = [
       for (final m in members)
@@ -1091,7 +1096,36 @@ class GroupHub extends StatelessWidget {
             ],
           ),
           if (partOf.isNotEmpty) orgChips('Входит в:', partOf),
-          if (subOrgs.isNotEmpty) orgChips('Подразделения:', subOrgs),
+          if (subOrgs.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text(
+                'Подразделения (${subOrgs.length})',
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ),
+            for (final r in subOrgs)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: OrgFolderCard(
+                  group: r.other,
+                  index: vault.orgIndex(),
+                  vault: vault,
+                  onTap: () => openNode(context, r.other),
+                  onLongPress: viewMode
+                      ? null
+                      : () async {
+                          final ok = await confirm(
+                            context,
+                            'Убрать «${r.other.displayTitle}» из подразделений?',
+                          );
+                          if (ok) {
+                            await vault.removeRelation(r.ownerId, r.relationId);
+                          }
+                        },
+                ),
+              ),
+          ],
           if (leaders.isNotEmpty) grid('Лидеры', leaders, lead: true),
           if (active.isNotEmpty)
             grid(leaders.isEmpty ? 'Состав' : 'Участники', active),
