@@ -1397,6 +1397,14 @@ class _TitleHubState extends State<_TitleHub> {
                   label: const Text('Разложить'),
                   onPressed: () => openOrgSort(context, title),
                 ),
+              if (title.data['shiki'] != null &&
+                  chars.any((c) => c.data['shikiChar'] is int))
+                TextButton.icon(
+                  key: const Key('hubEnrich'),
+                  icon: const Icon(Icons.auto_fix_high),
+                  label: const Text('Дополнить'),
+                  onPressed: () => enrichTitleCharacters(context, title),
+                ),
               TextButton.icon(
                 key: const Key('hubGroup'),
                 icon: const Icon(Icons.groups),

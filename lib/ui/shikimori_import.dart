@@ -3,6 +3,10 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/anilist.dart';
+import '../data/char_facts.dart';
+import '../data/character.dart';
+import '../data/profile.dart';
 import '../data/episodes.dart';
 import '../data/shikimori.dart';
 import '../data/templates.dart';
@@ -11,7 +15,12 @@ import '../data/vault.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'shikimori_character.dart'
-    show ShikiCharOptions, linkShikiMentions, putShikiCharInfo, shikiCharNotes;
+    show
+        ShikiCharOptions,
+        linkShikiMentions,
+        originalNameKey,
+        putShikiCharInfo,
+        shikiCharNotes;
 import 'dialogs/dialogs.dart' show showSnack;
 import 'screens/org_sort_screen.dart' show openOrgSort;
 import 'theme.dart';
@@ -523,6 +532,10 @@ class ShikiOptions {
   bool charNames = true;
   bool charSeyu = true;
   bool charRels = true;
+
+  /// Gender, age, birthday, height… for everyone loaded: from AniList (all
+  /// at once, a request per 50) and from the descriptions.
+  bool charFacts = true;
 
   /// Franchise entries to make parts of (ids); empty = no parts.
   Set<int> parts = {};
@@ -1056,6 +1069,13 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                 _o.charPhotos,
                 (v) => _o.charPhotos = v,
               ),
+              _check(
+                'shikiOptCharFacts',
+                'Анкета всем: пол, возраст, день рождения, рост — '
+                    'из AniList и описаний (быстро)',
+                _o.charFacts,
+                (v) => _o.charFacts = v,
+              ),
               const Divider(height: 8),
               Padding(
                 padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -1268,6 +1288,9 @@ class ShikiReport {
   int linked = 0;
   bool poster = false;
 
+  /// Filled in characters' «Анкета», sections and appearances.
+  final facts = FactsCount();
+
   /// Shikimori gave no full-size poster: the small one (~225 px) was used.
   bool smallPoster = false;
 
@@ -1281,6 +1304,7 @@ class ShikiReport {
       if (linked > 0) 'привязано существующих: $linked',
       if (detailed > 0) 'с подробностями: $detailed',
       if (relations > 0) 'связей: $relations',
+      ...facts.bits,
       if (elsewhere.isNotEmpty)
         'уже у другого тайтла: ${elsewhere.take(3).join(', ')}'
             '${elsewhere.length > 3 ? '…' : ''}',
@@ -1572,6 +1596,7 @@ Future<ShikiReport> applyShiki(
     photo: false,
   );
   final mentions = <(Node, List<ShikiMention>)>[];
+  final loaded = <(Node, ShikiCharacter)>[];
   Future<void> details(Node ch, ShikiCharacter c) async {
     if (shikiStopped) return;
     if (o.charDetails == 'none' || (o.charDetails == 'main' && !c.main)) {
@@ -1623,6 +1648,7 @@ Future<ShikiReport> applyShiki(
       found.data['shikiChar'] = c.id;
       await details(found, c);
       await vault.save(found);
+      loaded.add((found, c));
       if (src != t.id) r.linked++;
       continue;
     }
@@ -1651,6 +1677,7 @@ Future<ShikiReport> applyShiki(
     }
     await details(n, c);
     await vault.save(n);
+    loaded.add((n, c));
     r.created++;
   }
   // Relations once everyone is in: a link may point to one added later.
@@ -1660,6 +1687,20 @@ Future<ShikiReport> applyShiki(
       r.relations += await linkShikiMentions(vault, ch, ms, known: known);
     }
   }
+  r.facts.add(
+    await enrichCast(
+      vault,
+      s,
+      t,
+      loaded,
+      roles: b.roles,
+      animeIds: b.rolesFor(o.parts),
+      manga: item.ref.manga,
+      facts: o.charFacts,
+      sections: o.charText && o.charDetails != 'none',
+      onStep: onStep,
+    ),
+  );
   r.stopped = shikiStopped;
   // Characters came into its folder: the title stays on top, not lost
   // among them.
@@ -1804,4 +1845,237 @@ String shortPartName(String name, List<String> titles) {
     if (rest.isNotEmpty) best = rest;
   }
   return best;
+}
+
+/// After the characters of [t] are in: their «Анкета» and gender from
+/// AniList and from their descriptions ([facts]), descriptions cut into
+/// sections by their own headings ([sections]), and the parts of [t] each
+/// one appears in (from the casts in [roles]). Only what is missing.
+Future<FactsCount> enrichCast(
+  Vault vault,
+  PlatformServices s,
+  Node t,
+  List<(Node, ShikiCharacter)> cast, {
+  required Map<int, List<ShikiCharacter>> roles,
+  required List<int> animeIds,
+  bool manga = false,
+  bool facts = true,
+  bool sections = true,
+  void Function(String)? onStep,
+}) async {
+  final count = FactsCount();
+  if (cast.isEmpty) return count;
+  final ani = <AniChar>[];
+  if (facts && !shikiStopped) {
+    onStep?.call('Анкеты персонажей…');
+    ani.addAll(await anilistCast(s, animeIds, manga: manga, want: cast.length));
+  }
+  for (final (ch, c) in cast) {
+    if (facts) {
+      final names = [
+        c.name,
+        c.russian,
+        ch.title,
+        ch.profileValue(originalNameKey),
+        for (final a in (ch.data['aliases'] as List?) ?? const []) '$a',
+      ];
+      final f = matchAniChar(ani, names)?.facts ?? CharFacts();
+      f.addFrom(factsFromText(ch.text));
+      count.add(putCharFacts(ch, f));
+    }
+    if (sections) count.sections += splitIntoSections(ch);
+    // Seasons and films whose cast has the character: «Появления».
+    final set = ch.appears;
+    final before = set.length;
+    for (final p in t.titleParts) {
+      final ref = ShikiRef.parse(p.src);
+      if (ref == null || ref.manga != manga) continue;
+      final key = '${t.id}:${p.id}';
+      if (set.contains('!$key')) continue;
+      if ((roles[ref.id] ?? const []).any((x) => x.id == c.id)) set.add(key);
+    }
+    if (set.length > before) {
+      count.appears += set.length - before;
+      ch.appears = set;
+    }
+    await vault.save(ch);
+  }
+  return count;
+}
+
+/// AniList's characters of these anime (MyAnimeList ids), up to [want]
+/// found or a few pages each; nothing when AniList does not answer.
+Future<List<AniChar>> anilistCast(
+  PlatformServices s,
+  List<int> ids, {
+  bool manga = false,
+  int want = 0,
+}) async {
+  final out = <AniChar>[];
+  final seen = <int>{};
+  for (final id in ids.take(8)) {
+    for (var page = 1; page <= 4; page++) {
+      if (shikiStopped) return out;
+      try {
+        final r = parseAnilistCharacters(
+          await s.postJson(
+            anilistUrl,
+            anilistCharactersQuery(id, manga: manga, page: page),
+          ),
+        );
+        for (final c in r.chars) {
+          if (seen.add(c.id)) out.add(c);
+        }
+        if (!r.more) break;
+      } catch (_) {
+        break;
+      }
+    }
+    if (want > 0 && out.length >= want * 2) break;
+  }
+  return out;
+}
+
+/// Characters of [t] loaded from Shikimori earlier: what they still lack —
+/// descriptions (one request each), «Анкета» and gender (AniList, all at
+/// once), sections, appearances in the parts. Nothing written is changed.
+Future<void> enrichTitleCharacters(BuildContext context, Node t) async {
+  final vault = context.vault;
+  final services = context.services;
+  final chars = [
+    for (final c in vault.workCharacters(t))
+      if (c.data['shikiChar'] is int) c,
+  ];
+  final ref = ShikiRef.parse(t.data['shiki']);
+  if (chars.isEmpty || ref == null) return;
+  final bare = chars.where((c) => c.text.trim().isEmpty).length;
+  var texts = bare > 0;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('Дополнить персонажей'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Персонажей с Shikimori: ${chars.length}. Пол, возраст, день '
+              'рождения, рост — из AniList и описаний; появления в сезонах. '
+              'Что уже написано — не меняется.',
+            ),
+            if (bare > 0)
+              CheckboxListTile(
+                key: const Key('enrichTexts'),
+                contentPadding: EdgeInsets.zero,
+                value: texts,
+                onChanged: (v) => set(() => texts = v ?? false),
+                title: Text('Описание, имена, сэйю — тем, у кого нет ($bare)'),
+                subtitle: const Text('По запросу на каждого — дольше'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('ОТМЕНА'),
+          ),
+          FilledButton(
+            key: const Key('enrichGo'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Дополнить'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  final report = await runBusy<ShikiReport>(context, 'Дополняю…', (step) async {
+    final r = ShikiReport();
+    final mentions = <(Node, List<ShikiMention>)>[];
+    final info = ShikiCharOptions(photo: false);
+    final cast = <(Node, ShikiCharacter)>[];
+    var i = 0;
+    for (final ch in chars) {
+      i++;
+      final id = ch.data['shikiChar'] as int;
+      if (texts && ch.text.trim().isEmpty && !shikiStopped) {
+        step('Описания: $i из ${chars.length}…');
+        try {
+          await Future.delayed(shikiPause);
+          final d = ShikiCharDetails.fromJson(
+            await shikiFetch(services, shikiCharUrl(id)),
+          );
+          if (d != null) {
+            putShikiCharInfo(ch, d, info);
+            mentions.add((ch, d.mentions));
+            r.detailed++;
+          }
+        } catch (_) {}
+      }
+      final aliases = [
+        for (final a in (ch.data['aliases'] as List?) ?? const []) '$a',
+      ];
+      cast.add((
+        ch,
+        ShikiCharacter(
+          id: id,
+          name: aliases.firstOrNull ?? '',
+          russian: ch.title,
+        ),
+      ));
+    }
+    // The casts of the parts, for «Появления».
+    final ids = <int>[
+      for (final p in t.titleParts)
+        if (ShikiRef.parse(p.src) case final pr? when pr.manga == ref.manga)
+          pr.id,
+    ];
+    if (ids.isEmpty) ids.add(ref.id);
+    final roles = <int, List<ShikiCharacter>>{};
+    if (t.hasParts) {
+      for (final id in ids) {
+        if (shikiStopped) break;
+        step('Кто в каких частях…');
+        try {
+          await Future.delayed(shikiPause);
+          roles[id] = parseShikiRoles(
+            await shikiFetch(services, shikiRolesUrl(ShikiRef(id))),
+          );
+        } catch (_) {}
+      }
+    }
+    r.facts.add(
+      await enrichCast(
+        vault,
+        services,
+        t,
+        cast,
+        roles: roles,
+        animeIds: ids,
+        manga: ref.manga,
+        onStep: step,
+      ),
+    );
+    if (mentions.isNotEmpty) {
+      final known = shikiCharNotes(vault);
+      for (final (ch, ms) in mentions) {
+        r.relations += await linkShikiMentions(vault, ch, ms, known: known);
+      }
+    }
+    r.stopped = shikiStopped;
+    return r;
+  });
+  if (!context.mounted || report == null) return;
+  final bits = [
+    if (report.detailed > 0) 'описаний: ${report.detailed}',
+    if (report.relations > 0) 'связей: ${report.relations}',
+    ...report.facts.bits,
+  ];
+  showSnack(
+    context,
+    bits.isEmpty
+        ? 'Нового не нашлось — всё, что есть, уже заполнено'
+        : 'Дополнено — ${bits.join(', ')}',
+  );
 }

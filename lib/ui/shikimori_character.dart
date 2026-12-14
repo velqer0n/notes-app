@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/anilist.dart';
+import '../data/char_facts.dart';
 import '../data/models.dart';
 import '../data/profile.dart';
 import '../data/relations.dart';
@@ -31,12 +33,16 @@ class ShikiCharOptions {
   bool names;
   bool seyu;
   bool relations;
+
+  /// Gender and «Анкета» (age, birthday, height…) from AniList and the text.
+  bool facts;
   ShikiCharOptions({
     this.text = true,
     this.photo = true,
     this.names = true,
     this.seyu = true,
     this.relations = true,
+    this.facts = true,
   });
 }
 
@@ -117,6 +123,22 @@ Future<bool> fillCharacterFromShikimori(BuildContext context, Node ch) async {
     ch.data['shikiChar'] = d.character.id;
     if (ch.title.trim().isEmpty) ch.title = d.character.title;
     putShikiCharInfo(ch, d, o);
+    if (o.facts) {
+      // Gender, age, birthday… from AniList (by its names) and the text.
+      var f = CharFacts();
+      try {
+        final found = parseAnilistSearch(
+          await services.postJson(
+            anilistUrl,
+            anilistCharacterSearch(d.character.name),
+          ),
+        );
+        f = matchAniChar(found, [d.character.name, d.japanese])?.facts ?? f;
+      } catch (_) {}
+      f.addFrom(factsFromText(ch.text));
+      putCharFacts(ch, f);
+    }
+    if (o.text) splitIntoSections(ch);
     if (o.photo && d.character.image != null) {
       final big = await shikiBigPictures(services, [
         d.character.id,
@@ -400,6 +422,13 @@ class _CharOptionsDialogState extends State<_CharOptionsDialog> {
                 _o.relations,
                 (x) => _o.relations = x,
               ),
+            opt(
+              'shikiCharFacts',
+              'Анкета',
+              'пол, возраст, день рождения, рост — из AniList и описания',
+              _o.facts,
+              (x) => _o.facts = x,
+            ),
             if (_missing.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
