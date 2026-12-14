@@ -10,7 +10,6 @@ import '../dialogs/mass_edit.dart';
 import '../dialogs/to_universe.dart';
 import '../navigation.dart';
 import '../theme.dart';
-import '../widgets/item_tile.dart';
 import '../widgets/drag_drop.dart';
 import '../widgets/node_grid.dart';
 import '../widgets/continue_strip.dart';
@@ -172,26 +171,6 @@ class _FolderScreenState extends State<FolderScreen> {
                     child: NodeGrid(
                       nodes: items,
                       asList: asList,
-                      leading: isRoot
-                          ? null
-                          : FolderDropTarget(
-                              folderId: folder?.parentId,
-                              onDrop: _drop,
-                              radius: asList ? 0 : 6,
-                              child: asList
-                                  ? ListTile(
-                                      key: const Key('backTile'),
-                                      leading: Icon(
-                                        Icons.reply,
-                                        color: NColors.textDim,
-                                      ),
-                                      title: const Text('назад'),
-                                      onTap: () => Navigator.maybePop(context),
-                                    )
-                                  : BackTile(
-                                      onTap: () => Navigator.maybePop(context),
-                                    ),
-                            ),
                       onDropInto: _drop,
                       onDropOnNote: (ids, note) async {
                         await dropOnNote(context, ids, note);
@@ -216,34 +195,13 @@ class _FolderScreenState extends State<FolderScreen> {
                   ),
                 ],
               ),
-              floatingActionButtonLocation:
-                  FloatingActionButtonLocation.centerFloat,
               floatingActionButton: _selecting
                   ? null
                   : FloatingActionButton(
                       key: const Key('fab'),
                       onPressed: () =>
                           showCreateSheet(context, widget.folderId),
-                      child: const Icon(Icons.add, size: 36),
-                    ),
-              bottomNavigationBar: _selecting
-                  ? null
-                  : Align(
-                      alignment: Alignment.bottomRight,
-                      heightFactor: 1,
-                      child: SafeArea(
-                        child: IconButton(
-                          key: const Key('sort'),
-                          tooltip: 'Сортировка',
-                          icon: const Icon(
-                            Icons.swap_vert,
-                            color: Color(0xFF64B5F6),
-                            size: 30,
-                          ),
-                          onPressed: () =>
-                              showSortSheet(context, widget.folderId),
-                        ),
-                      ),
+                      child: const Icon(Icons.add, size: 32),
                     ),
             ),
           ),
@@ -270,12 +228,6 @@ class _FolderScreenState extends State<FolderScreen> {
       actions: [
         if (!isRoot)
           IconButton(
-            tooltip: 'Домой',
-            icon: const Icon(Icons.home, color: Color(0xFFE57373)),
-            onPressed: () => Navigator.popUntil(context, (r) => r.isFirst),
-          ),
-        if (!isRoot)
-          IconButton(
             tooltip: 'Изменить папку',
             icon: const Icon(Icons.tune),
             onPressed: () =>
@@ -293,6 +245,12 @@ class _FolderScreenState extends State<FolderScreen> {
             ),
             onPressed: _pickFilter,
           ),
+        IconButton(
+          key: const Key('sort'),
+          tooltip: 'Сортировка',
+          icon: const Icon(Icons.swap_vert),
+          onPressed: () => showSortSheet(context, widget.folderId),
+        ),
         IconButton(
           tooltip: 'Поиск',
           icon: const Icon(Icons.search, color: Color(0xFF64B5F6)),
@@ -564,33 +522,6 @@ class _FolderScreenState extends State<FolderScreen> {
           },
         ),
       ],
-    );
-  }
-}
-
-class BackTile extends StatelessWidget {
-  final VoidCallback onTap;
-  const BackTile({super.key, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      key: const Key('backTile'),
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(2, 6, 2, 2),
-        child: Column(
-          children: [
-            Expanded(
-              child: FittedBox(
-                child: Icon(Icons.reply, color: NColors.textDim, size: 48),
-              ),
-            ),
-            SizedBox(height: 3),
-            TileLabel('назад'),
-          ],
-        ),
-      ),
     );
   }
 }

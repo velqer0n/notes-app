@@ -13,18 +13,23 @@ class SectionsView extends StatefulWidget {
   final Node node;
   final bool viewMode;
   final VoidCallback onChanged;
+
+  /// The «Раздел (…)» button under the sections (a plain note adds them
+  /// from its menu instead).
+  final bool showAdd;
   const SectionsView({
     super.key,
     required this.node,
     required this.viewMode,
     required this.onChanged,
+    this.showAdd = true,
   });
 
   @override
-  State<SectionsView> createState() => _SectionsViewState();
+  State<SectionsView> createState() => SectionsViewState();
 }
 
-class _SectionsViewState extends State<SectionsView> {
+class SectionsViewState extends State<SectionsView> {
   late List<Section> _sections = widget.node.sections;
   final Set<String> _collapsed = {};
 
@@ -38,6 +43,8 @@ class _SectionsViewState extends State<SectionsView> {
     widget.onChanged();
     setState(() {});
   }
+
+  Future<void> add() => _add();
 
   Future<void> _add() async {
     final used = _sections.map((s) => s.title).toSet();
@@ -230,7 +237,7 @@ class _SectionsViewState extends State<SectionsView> {
               ],
             ),
           ),
-        if (!view)
+        if (!view && widget.showAdd)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(

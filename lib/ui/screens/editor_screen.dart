@@ -308,20 +308,21 @@ class _EditorScreenState extends State<EditorScreen> {
                 onTap: () => moveItems(context, [node.id]),
               ),
               actions: [
-                IconButton(
-                  key: const Key('plainToggle'),
-                  tooltip: _plain
-                      ? 'Обычный вид'
-                      : 'Скрыть лишнее (всё одним текстом)',
-                  icon: Icon(
-                    _plain ? Icons.view_agenda : Icons.subject,
-                    color: _plain ? context.accent : null,
+                if (_plain)
+                  IconButton(
+                    key: const Key('plainToggle'),
+                    tooltip: _plain
+                        ? 'Обычный вид'
+                        : 'Скрыть лишнее (всё одним текстом)',
+                    icon: Icon(
+                      _plain ? Icons.view_agenda : Icons.subject,
+                      color: _plain ? context.accent : null,
+                    ),
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      setState(() => _plain = !_plain);
+                    },
                   ),
-                  onPressed: () {
-                    FocusScope.of(context).unfocus();
-                    setState(() => _plain = !_plain);
-                  },
-                ),
                 if (!_plain)
                   IconButton(
                     key: const Key('viewToggle'),
@@ -389,16 +390,17 @@ class _EditorScreenState extends State<EditorScreen> {
                           },
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
-                        child: Text(
-                          'Изменено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(node.updatedAt)}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: NColors.textDim,
+                      if (!_rich)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+                          child: Text(
+                            'Изменено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(node.updatedAt)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: NColors.textDim,
+                            ),
                           ),
                         ),
-                      ),
                       if (node.reminder != null)
                         _ReminderChip(
                           node: node,
@@ -430,7 +432,8 @@ class _EditorScreenState extends State<EditorScreen> {
                       if (_isChar) ..._characterTabs(),
                       if (!_isChar &&
                           node.type != NodeType.account &&
-                          !_noRelations.contains(node.template?.id))
+                          !_noRelations.contains(node.template?.id) &&
+                          (!_bare || _vault.relationsOf(node).isNotEmpty))
                         RelationsView(
                           node: node,
                           viewMode: _viewMode,
@@ -455,16 +458,18 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                       if (!_isChar) ...[
                         SectionsView(
+                          key: _sectionsKey,
                           node: node,
                           viewMode: _viewMode,
                           onChanged: changed,
+                          showAdd: !_bare,
                         ),
                         AttachmentsView(node: node, readOnly: _viewMode),
                         _Backlinks(node: node),
                       ],
                     ],
                   ),
-            bottomNavigationBar: _viewMode || _plain
+            bottomNavigationBar: _viewMode || _plain || _rich
                 ? null
                 : AttachmentBar(node: node),
           ),
@@ -472,6 +477,15 @@ class _EditorScreenState extends State<EditorScreen> {
       },
     );
   }
+
+  /// A plain note: just text, no anime-card buttons under it.
+  bool get _bare => node.type == NodeType.note && node.template == null;
+
+  /// A card of a story (title, character, organisation…): its photos live
+  /// in its header, so no attach bar and no "edited" line.
+  bool get _rich => _richCards.contains(node.template?.id);
+
+  final _sectionsKey = GlobalKey<SectionsViewState>();
 
   bool get _isChar =>
       node.type == NodeType.note && node.template?.id == 'character';
@@ -753,6 +767,16 @@ class _EditorScreenState extends State<EditorScreen> {
             await _editReminder();
           case 'relation':
             await addRelationFlow(context, node);
+          case 'section':
+            await _sectionsKey.currentState?.add();
+          case 'plain':
+            FocusScope.of(context).unfocus();
+            setState(() => _plain = true);
+          case 'attach':
+            await showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => AttachmentBar(node: node),
+            );
           case 'graph':
             await openGraph(context, node);
           case 'icon':
@@ -829,6 +853,24 @@ class _EditorScreenState extends State<EditorScreen> {
             node.reminder == null ? 'Напоминание' : 'Изменить напоминание',
           ),
         ),
+        if (_rich && !_viewMode)
+          const PopupMenuItem(
+            key: Key('menuAttach'),
+            value: 'attach',
+            child: Text('Прикрепить (фото, файл, голос…)'),
+          ),
+        if (_bare && !_viewMode)
+          const PopupMenuItem(
+            key: Key('menuSection'),
+            value: 'section',
+            child: Text('Добавить раздел'),
+          ),
+        if (!_plain)
+          const PopupMenuItem(
+            key: Key('plainToggle'),
+            value: 'plain',
+            child: Text('Всё одним текстом'),
+          ),
         if (node.type != NodeType.account && node.template?.id != 'card') ...[
           const PopupMenuItem(value: 'relation', child: Text('Добавить связь')),
           const PopupMenuItem(value: 'graph', child: Text('Граф связей')),
@@ -1406,5 +1448,16 @@ class _ReminderChip extends StatelessWidget {
 /// Templates where links to characters and organisations make no sense.
 /// Templates whose header shows the first photo.
 const _headerPhoto = {'title', 'event', 'group', 'technique'};
+
+const _richCards = {
+  'title',
+  'character',
+  'group',
+  'event',
+  'technique',
+  'location',
+  'creature',
+  'item',
+};
 
 const _noRelations = {'card', 'wifi', 'doc', 'med', 'car', 'workout'};

@@ -179,7 +179,9 @@ void main() {
     final next = t.titleParts..last.skip = true;
     applyParts(t, next);
     syncSkipped(t, before);
-    expect(isWatched(t, 4), isTrue);
+    // Not watched — just not waited for.
+    expect(isWatched(t, 4), isFalse);
+    expect(skippedLeft(t), 1);
     expect(t.str('status'), 'Завершено');
     expect(watchSpanOf(t, 4, 4), isNull);
     expect(t.titleParts.last.skip, isTrue);
@@ -189,5 +191,82 @@ void main() {
     applyParts(t, again);
     syncSkipped(t, was);
     expect(isWatched(t, 4), isFalse);
+    expect(t.str('status'), 'В процессе');
+  });
+
+  Future<Node> long() async {
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Блич',
+      template: 'title',
+    );
+    setProgressTotal(t, 20);
+    return t;
+  }
+
+  test('«не смотрю»: fillers are left out, the title gets finished', () async {
+    final t = await long();
+    expect(parseRanges('5-8, 12–13 и 20'), [(5, 8), (12, 13), (20, 20)]);
+    for (final (a, b) in parseRanges('5-8, 12-13')) {
+      markFillers(t, a, b, true);
+      setSkipped(t, a, b, true);
+    }
+    expect(skippedLeft(t), 6);
+    markWatched(t, 1, 20, day: '2026-12-10');
+    // Skipped ones stay unwatched; the diary has no day for them.
+    expect(isWatched(t, 6), isFalse);
+    expect(watchedTotal(t), 14);
+    expect(watchSpanOf(t, 6, 6), isNull);
+    expect(t.str('status'), 'Завершено');
+    expect(nextEpisode(t), 21);
+  });
+
+  test('«не смотрю» one by one: next episode jumps over it', () async {
+    final t = await long();
+    markWatched(t, 1, 4, day: '2026-12-10');
+    setSkipped(t, 5, 6, true);
+    expect(nextEpisode(t), 7);
+    // +1 from the continue card: no gap to offer before 7.
+    expect(toggleWatched(t, nextEpisode(t)), isNull);
+    expect(isWatched(t, 7), isTrue);
+    expect(watchedTotal(t), 5);
+    // Watched after all: not skipped any more.
+    toggleWatched(t, 5);
+    expect(skippedEpisodes(t).contains(5), isFalse);
+    // A watched one can't be skipped.
+    setSkipped(t, 1, 1, true);
+    expect(skippedEpisodes(t).contains(1), isFalse);
+  });
+
+  test('the last ones skipped: finished, then back when unskipped', () async {
+    final t = await long();
+    setSkipped(t, 19, 20, true);
+    for (var i = 1; i <= 18; i++) {
+      toggleWatched(t, i);
+    }
+    expect(t.str('status'), 'Завершено');
+    setSkipped(t, 19, 20, false);
+    expect(t.str('status'), 'В процессе');
+  });
+
+  test('a skipped part from before is unwatched once', () async {
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Блич',
+      template: 'title',
+    );
+    applyParts(t, [
+      TitlePart(count: 3),
+      TitlePart(name: 'Рекап', kind: 'OVA / спешл', count: 2, skip: true),
+    ]);
+    markWatched(t, 1, 3, day: '2026-12-10');
+    setProgress(t, 5); // the old way: watched, no day
+    expect(unwatchOldSkips(t), isTrue);
+    expect(isWatched(t, 4), isFalse);
+    expect(isWatched(t, 3), isTrue);
+    expect(t.str('status'), 'Завершено');
+    expect(unwatchOldSkips(t), isFalse);
   });
 }

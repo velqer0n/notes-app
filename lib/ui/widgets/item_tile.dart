@@ -110,10 +110,6 @@ class TileLabel extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-      decoration: BoxDecoration(
-        border: Border.all(color: NColors.border, width: 1),
-        borderRadius: BorderRadius.circular(4),
-      ),
       child: Text(
         text,
         textAlign: TextAlign.center,

@@ -13,6 +13,7 @@ import 'criteria.dart';
 import 'custom_templates.dart';
 import 'models.dart';
 import 'orgs.dart';
+import 'search_query.dart';
 import 'profile.dart';
 import 'relations.dart';
 import 'settings.dart';
@@ -329,14 +330,26 @@ class Vault extends ChangeNotifier {
 
   /// Every word of [query] must appear somewhere in the item. Items whose
   /// title matches come first, then the most recently edited.
+  ///
+  /// Words it knows are filters: "персонаж кагуя", "фильм 2019",
+  /// "аниме оценка 9+". When the filters find nothing, it is all text.
   List<Node> search(String query) {
-    final words = _norm(query)
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    if (words.isEmpty) return [];
+    final q = parseSearch(query);
+    if (q.hasFilters) {
+      final found = _search(q.words, q.matches);
+      if (found.isNotEmpty) return found;
+    }
+    return _search(
+      _norm(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList(),
+      null,
+    );
+  }
+
+  List<Node> _search(List<String> words, bool Function(Node)? filter) {
+    if (words.isEmpty && filter == null) return [];
     final hits = <(Node, bool)>[];
     for (final n in _reachable()) {
+      if (filter != null && (n.isFolder || !filter(n))) continue;
       final hay = _norm(n.searchText);
       if (words.every(hay.contains)) {
         final title = _norm(n.displayTitle);

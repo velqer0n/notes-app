@@ -1,5 +1,6 @@
 import 'models.dart';
 import 'templates.dart';
+import 'title_parts.dart';
 
 /// Quick feelings for an episode.
 const episodeEmotions = ['😂', '😭', '😍', '🥰', '😱', '😡', '🔥', '🤯', '😴'];
@@ -21,6 +22,10 @@ class EpisodeMark {
   /// Watched out of order (after a gap). Episodes up to "progress" are
   /// watched anyway; this marks ones further on.
   bool seen;
+
+  /// "Не смотрю": not going to watch it (a filler…). Not watched, not
+  /// counted in what is left, does not hold the title from "Завершено".
+  bool skip;
   EpisodeMark({
     this.rating = 0,
     this.filler = false,
@@ -32,6 +37,7 @@ class EpisodeMark {
     List<String>? photos,
     List<String>? people,
     this.seen = false,
+    this.skip = false,
   }) : emotions = emotions ?? [],
        photos = photos ?? [],
        people = people ?? [];
@@ -46,7 +52,8 @@ class EpisodeMark {
       quote.isEmpty &&
       photos.isEmpty &&
       people.isEmpty &&
-      !seen;
+      !seen &&
+      !skip;
 
   /// Has more than a rating: worth a dot on the grid.
   bool get hasStory =>
@@ -68,6 +75,7 @@ class EpisodeMark {
     if (photos.isNotEmpty) 'p': photos,
     if (people.isNotEmpty) 'c': people,
     if (seen) 'w': true,
+    if (skip) 'x': true,
   };
 
   static List<String> _list(Object? v) => [
@@ -85,6 +93,7 @@ class EpisodeMark {
     photos: _list(j['p']),
     people: _list(j['c']),
     seen: j['w'] == true,
+    skip: j['x'] == true,
   );
 }
 
@@ -305,6 +314,69 @@ void advanceProgress(Node n, int value, {String? day}) {
   n.diary = list;
 }
 
+/// Episodes not to be watched: marked "не смотрю" one by one, or in a
+/// part set to "пропущу".
+Set<int> skippedEpisodes(Node n) {
+  final out = <int>{
+    for (final e in n.episodeMarks.entries)
+      if (e.value.skip) e.key,
+  };
+  if (n.data['tparts'] is List) {
+    for (final r in n.partRanges) {
+      if (!r.part.skip) continue;
+      for (var i = r.from; i <= r.to; i++) {
+        out.add(i);
+      }
+    }
+  }
+  return out;
+}
+
+/// Skipped and not watched: what "не смотрю N" counts.
+int skippedLeft(Node n) =>
+    skippedEpisodes(n).where((i) => !isWatched(n, i)).length;
+
+/// Every episode out is watched or skipped (and there is a total).
+bool allDone(Node n) {
+  final p = progressOf(n);
+  if (p.total <= 0) return false;
+  if (p.done >= p.total) return true;
+  final marks = n.episodeMarks;
+  final skipped = skippedEpisodes(n);
+  for (var i = p.done + 1; i <= p.total; i++) {
+    if (!(marks[i]?.seen ?? false) && !skipped.contains(i)) return false;
+  }
+  return true;
+}
+
+/// Sets "не смотрю" on episodes [from]..[to] that are not watched (a
+/// watched one stays watched); off for all of them.
+void setSkipped(Node n, int from, int to, bool skip) {
+  for (var i = from; i <= to; i++) {
+    if (skip && isWatched(n, i)) continue;
+    final m = n.episode(i);
+    if (m.skip == skip) continue;
+    m.skip = skip;
+    n.setEpisode(i, m);
+  }
+  refreshDone(n);
+}
+
+/// The status again after skips or marks changed: all left skipped →
+/// finished (or waiting for a part to come); not any more → watching.
+void refreshDone(Node n) {
+  final status = n.data['status'];
+  final done = progressOf(n).done;
+  if (allDone(n) && !n.data.containsKey('airs')) {
+    if (status != 'Брошено' && status != 'Отложено') {
+      n.data['status'] = hasPartAhead(n) ? 'Жду' : 'Завершено';
+    }
+  } else if ((status == 'Завершено' && progressOf(n).total > 0) ||
+      status == 'Жду') {
+    if (done > 0 || watchedTotal(n) > 0) n.data['status'] = 'В процессе';
+  }
+}
+
 /// Whether episode [i] is watched: up to the progress, or marked on its own.
 bool isWatched(Node n, int i) =>
     i <= progressOf(n).done || (n.episodeMarks[i]?.seen ?? false);
@@ -331,7 +403,8 @@ int watchedTotal(Node n) {
 int nextEpisode(Node n) {
   var i = progressOf(n).done + 1;
   final marks = n.episodeMarks;
-  while (marks[i]?.seen ?? false) {
+  final skipped = skippedEpisodes(n);
+  while ((marks[i]?.seen ?? false) || skipped.contains(i)) {
     i++;
   }
   return i;
@@ -341,6 +414,7 @@ void _setSeen(Node n, int i, bool v) {
   final m = n.episode(i);
   if (m.seen == v) return;
   m.seen = v;
+  if (v) m.skip = false;
   n.setEpisode(i, m);
   final status = n.data['status'];
   if (v && (status == null || status == 'Хочу' || status == 'Может быть')) {
@@ -362,6 +436,8 @@ void _settle(Node n) {
   // The absorbed ones were watched before and have their own lines (or
   // none): no new diary line for them.
   if (done != start) advanceProgress(n, done, day: '');
+  // Only skipped ones left: done.
+  if (allDone(n)) refreshDone(n);
 }
 
 /// Tap on an episode: watched ↔ not. Returns the unwatched gap before
@@ -383,6 +459,8 @@ void _settle(Node n) {
     return null;
   }
   if (i == done + 1) {
+    // Watched after all: not skipped any more.
+    if (n.episode(i).skip) n.setEpisode(i, n.episode(i)..skip = false);
     advanceProgress(n, i);
     _settle(n);
     return null;
@@ -394,15 +472,44 @@ void _settle(Node n) {
   // The gap right before: unwatched episodes after the progress.
   var from = progressOf(n).done + 1;
   final marks = n.episodeMarks;
-  while (from < i && (marks[from]?.seen ?? false)) {
+  final skipped = skippedEpisodes(n);
+  while (from < i && ((marks[from]?.seen ?? false) || skipped.contains(from))) {
     from++;
   }
-  return from < i ? (from, i - 1) : null;
+  // Only skipped ones in between: no gap to offer.
+  var any = false;
+  for (var k = from; k < i; k++) {
+    if (!(marks[k]?.seen ?? false) && !skipped.contains(k)) any = true;
+  }
+  return from < i && any ? (from, i - 1) : null;
 }
 
 /// Marks [from]..[to] watched (a whole season, or a skipped gap).
 /// [day] as in [advanceProgress].
 void markWatched(Node n, int from, int to, {String? day}) {
+  // Skipped episodes inside stay unwatched: mark the runs around them.
+  final skipped = skippedEpisodes(n);
+  if (skipped.any((i) => i >= from && i <= to)) {
+    var a = from;
+    while (a <= to) {
+      while (a <= to && skipped.contains(a) && !isWatched(n, a)) {
+        a++;
+      }
+      if (a > to) break;
+      var b = a;
+      while (b + 1 <= to &&
+          !(skipped.contains(b + 1) && !isWatched(n, b + 1))) {
+        b++;
+      }
+      _markRun(n, a, b, day: day);
+      a = b + 1;
+    }
+    return;
+  }
+  _markRun(n, from, to, day: day);
+}
+
+void _markRun(Node n, int from, int to, {String? day}) {
   final done = progressOf(n).done;
   if (from <= done + 1) {
     // Clear own marks first so the diary counts the step once.
@@ -598,12 +705,37 @@ Set<String> episodePhotoIds(Node n) => {
   for (final m in n.episodeMarks.values) ...m.photos,
 };
 
+/// "64-109, 128–137, 140" (as filler lists are written) → ranges.
+List<(int, int)> parseRanges(String text) {
+  final out = <(int, int)>[];
+  for (final m in RegExp(r'(\d+)\s*(?:[-–—]\s*(\d+))?').allMatches(text)) {
+    final a = int.parse(m.group(1)!);
+    final b = int.tryParse(m.group(2) ?? '') ?? a;
+    if (a > 0 && b >= a && b - a <= 3000) out.add((a, b));
+  }
+  return out;
+}
+
 /// Marks episodes [from]..[to] as filler (or not).
 void markFillers(Node n, int from, int to, bool filler) {
   for (var i = from; i <= to; i++) {
     final m = n.episode(i)..filler = filler;
     n.setEpisode(i, m);
   }
+}
+
+/// What was watched / read on [day]: each title with its diary lines,
+/// the latest changed title first.
+List<(Node, DiaryEntry)> watchedOn(Iterable<Node> titles, String day) {
+  final out = <(Node, DiaryEntry)>[];
+  for (final t in titles) {
+    if (t.data['template'] != 'title') continue;
+    for (final e in t.diary) {
+      if (e.day == day) out.add((t, e));
+    }
+  }
+  out.sort((a, b) => b.$1.updatedAt.compareTo(a.$1.updatedAt));
+  return out;
 }
 
 /// Days on which something was watched / read, with the count, across all

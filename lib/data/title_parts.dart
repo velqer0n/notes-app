@@ -149,10 +149,19 @@ extension TitleParts on Node {
 }
 
 /// How far a part is watched.
+/// Episodes marked on their own count too; skipped ones are left out of
+/// the total unless watched.
 ({int done, int total}) partProgress(Node t, PartRange r) {
-  final d = progressOf(t).done;
-  final total = r.to - r.from + 1;
-  return (done: (d - r.from + 1).clamp(0, total), total: total);
+  final skipped = skippedEpisodes(t);
+  final upTo = progressOf(t).done;
+  final marks = t.episodeMarks;
+  var done = 0, total = 0;
+  for (var i = r.from; i <= r.to; i++) {
+    final w = i <= upTo || (marks[i]?.seen ?? false);
+    if (w) done++;
+    if (w || !skipped.contains(i)) total++;
+  }
+  return (done: done, total: total);
 }
 
 /// Average of a part's rated episodes (0 = none rated).
@@ -229,9 +238,42 @@ int seasonNumber(List<TitlePart> parts, TitlePart p) {
   return n;
 }
 
+/// Kinds of titles that are read, not watched.
+const readKinds = {'Манга', 'Манхва', 'Ранобэ', 'Книга'};
+
+bool isRead(Node t) => readKinds.contains(t.str('kind'));
+
+/// Words for watching or reading [t]: "просмотрено" / "прочитано"…
+typedef WatchWords = ({
+  String done,
+  String did,
+  String didNot,
+  String when,
+  String again,
+  String season,
+});
+
+WatchWords watchWords(Node t) => isRead(t)
+    ? (
+        done: 'прочитано',
+        did: 'Прочитал',
+        didNot: 'Не читал',
+        when: 'Когда читал',
+        again: 'Перечитал',
+        season: 'том',
+      )
+    : (
+        done: 'просмотрено',
+        did: 'Посмотрел',
+        didNot: 'Не смотрел',
+        when: 'Когда смотрел',
+        again: 'Пересмотрел',
+        season: 'сезон',
+      );
+
 /// "2 сезон · Тысячелетняя кровавая война" for a season in parts.
-String seasonTitle(List<TitlePart> parts, TitlePart p) =>
-    '${seasonNumber(parts, p)} сезон · ${p.season}';
+String seasonTitle(List<TitlePart> parts, TitlePart p, {Node? title}) =>
+    '${seasonNumber(parts, p)} ${title == null ? 'сезон' : watchWords(title).season} · ${p.season}';
 
 /// Name shown for a part: own, else "2 сезон" / "Фильм"; inside a season
 /// in parts — "Часть 2".
@@ -249,7 +291,7 @@ String partLabel(Node t, TitlePart p) {
   final same = parts.where((x) => x.kind == p.kind).toList();
   final n = same.indexWhere((x) => x.id == p.id) + 1;
   return switch (p.kind) {
-    'Сезон' => '${seasonNumber(parts, p)} сезон',
+    'Сезон' => '${seasonNumber(parts, p)} ${watchWords(t).season}',
     'Том' => '$n том',
     _ => same.length > 1 ? '${p.kind} $n' : p.kind,
   };
@@ -439,14 +481,28 @@ String episodesText(Node t, List<int> eps, {int limit = 8}) {
 /// Parts set to "Пропущу" are done; those set back are not: their marks
 /// follow. [before] is how the parts were (by id).
 void syncSkipped(Node t, List<TitlePart> before) {
+  // Skipped parts are just not counted (see skippedEpisodes): only the
+  // status may change — all the rest seen → finished.
   final was = {for (final p in before) p.id: p.skip};
+  if (t.titleParts.any((p) => p.skip != (was[p.id] ?? false))) {
+    refreshDone(t);
+  }
+}
+
+/// Parts skipped before «не смотрю» was its own thing were marked watched
+/// with no day: they are not watched. Once per note.
+bool unwatchOldSkips(Node t) {
+  if (t.data['skip2'] == true || t.data['tparts'] is! List) return false;
+  var changed = false;
   for (final r in t.partRanges) {
-    if (r.to < r.from) continue;
-    final old = was[r.part.id] ?? false;
-    if (r.part.skip && watchedIn(t, r.from, r.to) < r.to - r.from + 1) {
-      markWatched(t, r.from, r.to, day: '');
-    } else if (!r.part.skip && old) {
+    if (!r.part.skip || r.to < r.from) continue;
+    final days = watchSpanOf(t, r.from, r.to);
+    if (days == null && watchedIn(t, r.from, r.to) == r.to - r.from + 1) {
       unmarkWatched(t, r.from, r.to);
+      changed = true;
     }
   }
+  t.data['skip2'] = true;
+  if (changed) refreshDone(t);
+  return changed;
 }

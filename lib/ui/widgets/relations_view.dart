@@ -1017,13 +1017,16 @@ class GroupHub extends StatelessWidget {
     Widget grid(String title, List<Node> list, {bool lead = false}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 4),
-          child: Text(
-            '$title (${list.length})',
-            style: TextStyle(color: NColors.textDim, fontSize: 12),
+        if (title.isEmpty)
+          const SizedBox(height: 8)
+        else
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              '$title (${list.length})',
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
           ),
-        ),
         LayoutBuilder(
           builder: (context, box) => Wrap(
             spacing: 6,
@@ -1128,7 +1131,14 @@ class GroupHub extends StatelessWidget {
           ],
           if (leaders.isNotEmpty) grid('Лидеры', leaders, lead: true),
           if (active.isNotEmpty)
-            grid(leaders.isEmpty ? 'Состав' : 'Участники', active),
+            grid(
+              leaders.isEmpty && former.isEmpty && subOrgs.isEmpty
+                  ? ''
+                  : leaders.isEmpty
+                  ? 'Состав'
+                  : 'Участники',
+              active,
+            ),
           if (former.isNotEmpty) strip('Бывшие', former, dim: true),
           if (!viewMode)
             Wrap(

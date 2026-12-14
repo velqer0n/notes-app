@@ -313,15 +313,29 @@ class TitleHeader extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
+                  // Without a poster: a small "+ постер", not a big hole.
                   child: Container(
-                    width: 100,
-                    height: 144,
+                    width: poster == null ? 64 : 100,
+                    height: poster == null ? 92 : 144,
                     color: NColors.panel,
                     child: poster == null
-                        ? Icon(
-                            Icons.add_photo_alternate_outlined,
-                            color: NColors.textDim,
-                            size: 32,
+                        ? Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_photo_alternate_outlined,
+                                color: NColors.textDim,
+                                size: 26,
+                              ),
+                              if (!viewMode)
+                                Text(
+                                  'постер',
+                                  style: TextStyle(
+                                    color: NColors.textDim,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                            ],
                           )
                         : EncryptedImage(
                             attachmentId: poster,
@@ -469,7 +483,11 @@ class ContinueCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = progressOf(node).total;
+    // Skipped episodes are not part of what is to be watched.
+    final skipped = skippedLeft(node);
+    final total = progressOf(node).total > 0
+        ? progressOf(node).total - skipped
+        : 0;
     final seen = watchedTotal(node);
     final next = nextEpisode(node);
     final kind = node.str('kind');
@@ -655,7 +673,8 @@ class ContinueCard extends StatelessWidget {
                         );
                         if (day == null || !context.mounted) return;
                       }
-                      markWatched(node, 1, total, day: day);
+                      // Skipped ones stay unwatched (markWatched leaves them).
+                      markWatched(node, 1, progressOf(node).total, day: day);
                       node.data['status'] = 'Завершено';
                       onChanged();
                     },
@@ -715,6 +734,7 @@ class ContinueCard extends StatelessWidget {
                     Text(
                       total > 0
                           ? '$ofPart${read ? 'прочитано' : 'всего'} $seen из $total'
+                                '${skipped > 0 ? ' · не смотрю $skipped' : ''}'
                           : '${read ? 'прочитано' : 'просмотрено'} $seen',
                       style: TextStyle(color: NColors.textDim, fontSize: 12.5),
                     ),
@@ -752,7 +772,7 @@ class ContinueCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: LinearProgressIndicator(
-                value: seen / total,
+                value: (seen / total).clamp(0.0, 1.0),
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(3),
                 backgroundColor: NColors.background,

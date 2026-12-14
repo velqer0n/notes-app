@@ -156,178 +156,185 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
     final hasTypeScore =
         avgAll != avg && rated.any((e) => typeItems.contains(e.key));
     final dim = TextStyle(color: NColors.textDim);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        InkWell(
-          key: const Key('criteriaToggle'),
-          onTap: () => setState(() => _open = !_open),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                Icon(
-                  _open ? Icons.expand_less : Icons.expand_more,
-                  size: 20,
-                  color: NColors.textDim,
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('По критериям', style: dim),
-                      if (set != null)
-                        Text(
-                          set.name,
-                          key: const Key('critSetName'),
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: NColors.textDim,
-                            fontSize: 11,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (avg > 0)
-                  Text(
-                    hasTypeScore
-                        ? '${_one(avg)} · в типаже ${_one(avgAll)}$partial'
-                        : 'среднее ${_one(avg)}$partial',
-                    key: const Key('criteriaAvg'),
-                    style: dim,
-                  ),
-              ],
-            ),
-          ),
-        ),
-        if (_open) ...[
-          if (count.rated > 0 && count.rated * 2 < count.total)
-            Padding(
-              key: const Key('criteriaPartial'),
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                'Оценено ${count.rated} из ${count.total}: в сортировку и '
-                'тир-листы среднее попадёт, когда будет оценена хотя бы '
-                'половина',
-                style: dim.copyWith(fontSize: 12),
-              ),
-            ),
-          if (!widget.readOnly && setsFor(node).length > 1)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('critSetPick'),
-                icon: const Icon(Icons.tune, size: 18),
-                label: Text('Набор: ${set?.name ?? '—'}'),
-                onPressed: _pickSet,
-              ),
-            ),
-          if (waifu && (!widget.readOnly || types.isNotEmpty))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+    // A panel like «Оценить» above, so it reads as part of the score.
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: const Key('criteriaToggle'),
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
                 children: [
-                  Text('Типаж:', style: dim),
-                  for (final a in widget.readOnly ? types : archetypes.keys)
-                    FilterChip(
-                      key: Key('arch_$a'),
-                      visualDensity: VisualDensity.compact,
-                      label: Text(a),
-                      selected: types.contains(a),
-                      onSelected: widget.readOnly
-                          ? null
-                          : (_) => _toggleType(a),
+                  Icon(
+                    _open ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: NColors.textDim,
+                  ),
+                  const SizedBox(width: 4),
+                  Text('По критериям', style: dim),
+                  Expanded(
+                    child: Text(
+                      set == null ? '' : ' · ${set.name}',
+                      key: set == null ? null : const Key('critSetName'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: NColors.textDim, fontSize: 12),
+                    ),
+                  ),
+                  if (avg > 0)
+                    Flexible(
+                      flex: 2,
+                      child: Text(
+                        hasTypeScore
+                            ? '${_one(avg)} · в типаже ${_one(avgAll)}$partial'
+                            : 'среднее ${_one(avg)}$partial',
+                        key: const Key('criteriaAvg'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: dim,
+                      ),
                     ),
                 ],
               ),
             ),
-          for (final c in list)
-            Row(
-              children: [
-                SizedBox(
-                  width: 96,
-                  child: GestureDetector(
-                    onLongPress: widget.readOnly ? null : () => _remove(c),
-                    child: Text(
-                      c,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ),
+          ),
+          if (_open) ...[
+            if (count.rated > 0 && count.rated * 2 < count.total)
+              Padding(
+                key: const Key('criteriaPartial'),
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  'Оценено ${count.rated} из ${count.total}: в сортировку и '
+                  'тир-листы среднее попадёт, когда будет оценена хотя бы '
+                  'половина',
+                  style: dim.copyWith(fontSize: 12),
                 ),
-                for (var i = 1; i <= 10; i++)
-                  Expanded(
+              ),
+            if (!widget.readOnly && setsFor(node).length > 1)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('critSetPick'),
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: Text('Набор: ${set?.name ?? '—'}'),
+                  onPressed: _pickSet,
+                ),
+              ),
+            if (waifu && (!widget.readOnly || types.isNotEmpty))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Типаж:', style: dim),
+                    for (final a in widget.readOnly ? types : archetypes.keys)
+                      FilterChip(
+                        key: Key('arch_$a'),
+                        visualDensity: VisualDensity.compact,
+                        label: Text(a),
+                        selected: types.contains(a),
+                        onSelected: widget.readOnly
+                            ? null
+                            : (_) => _toggleType(a),
+                      ),
+                  ],
+                ),
+              ),
+            for (final c in list)
+              Row(
+                children: [
+                  SizedBox(
+                    width: 96,
                     child: GestureDetector(
-                      key: Key('crit_${c}_$i'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.readOnly
-                          ? null
-                          : () => _rate(c, values[c] == i ? 0 : i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Icon(
-                          i <= (values[c] ?? 0)
-                              ? Icons.star
-                              : Icons.star_border,
-                          color: NColors.yellow,
-                          size: 18,
-                        ),
+                      onLongPress: widget.readOnly ? null : () => _remove(c),
+                      child: Text(
+                        c,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
                       ),
                     ),
                   ),
-                SizedBox(
-                  width: 26,
-                  child: Text(
-                    (values[c] ?? 0) == 0 ? '—' : '${values[c]}',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(color: NColors.textDim, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-          if (!widget.readOnly)
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final c in set?.optional ?? const <String>[])
-                  if (!list.contains(c))
-                    ActionChip(
-                      key: Key('critOpt_$c'),
-                      avatar: const Icon(Icons.add, size: 16),
-                      label: Text(c),
-                      onPressed: () {
-                        node.criteriaOff = node.criteriaOff..remove(c);
-                        _rate(c, 0);
-                      },
+                  for (var i = 1; i <= 10; i++)
+                    Expanded(
+                      child: GestureDetector(
+                        key: Key('crit_${c}_$i'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.readOnly
+                            ? null
+                            : () => _rate(c, values[c] == i ? 0 : i),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Icon(
+                            i <= (values[c] ?? 0)
+                                ? Icons.star
+                                : Icons.star_border,
+                            color: NColors.yellow,
+                            size: 18,
+                          ),
+                        ),
+                      ),
                     ),
-              ],
-            ),
-          if (!widget.readOnly)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('criteriaAdd'),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Свой критерий'),
-                onPressed: _addOwn,
+                  SizedBox(
+                    width: 26,
+                    child: Text(
+                      (values[c] ?? 0) == 0 ? '—' : '${values[c]}',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(color: NColors.textDim, fontSize: 13),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          if (!widget.readOnly && list.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                'Удержите название, чтобы убрать критерий из этой заметки.',
-                style: TextStyle(color: NColors.textDim, fontSize: 12),
+            if (!widget.readOnly)
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final c in set?.optional ?? const <String>[])
+                    if (!list.contains(c))
+                      ActionChip(
+                        key: Key('critOpt_$c'),
+                        avatar: const Icon(Icons.add, size: 16),
+                        label: Text(c),
+                        onPressed: () {
+                          node.criteriaOff = node.criteriaOff..remove(c);
+                          _rate(c, 0);
+                        },
+                      ),
+                ],
               ),
-            ),
+            if (!widget.readOnly)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('criteriaAdd'),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Свой критерий'),
+                  onPressed: _addOwn,
+                ),
+              ),
+            if (!widget.readOnly && list.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Удержите название, чтобы убрать критерий из этой заметки.',
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
+              ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

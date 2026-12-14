@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/search_query.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
@@ -83,11 +84,32 @@ class _SearchScreenState extends State<SearchScreen> {
                     ],
                   ),
                 );
-          Widget withScope(Widget body) => scope == null
+          // What the query was understood as: "Персонажи", "★ 9+"…
+          final q = parseSearch(_q.text);
+          final understood = q.labels.isEmpty
+              ? null
+              : Padding(
+                  key: const Key('searchFilters'),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final l in q.labels)
+                        Chip(
+                          avatar: const Icon(Icons.filter_alt, size: 16),
+                          label: Text(l),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                    ],
+                  ),
+                );
+          Widget withScope(Widget body) => scope == null && understood == null
               ? body
               : Column(
                   children: [
-                    scope,
+                    ?scope,
+                    ?understood,
                     Expanded(child: body),
                   ],
                 );
@@ -98,6 +120,8 @@ class _SearchScreenState extends State<SearchScreen> {
                   padding: EdgeInsets.all(24),
                   child: Text(
                     'Ищет в названиях, тексте, списках, логинах, записях о людях и тегах.\n'
+                    'Понимает и что ищете: «персонаж кагуя», «фильм 2019», '
+                    '«аниме оценка 9+», «брошено».\n'
                     'Пароли и содержимое закрытых папок в поиск не попадают.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: NColors.textDim),

@@ -56,6 +56,15 @@ Future<void> menu(WidgetTester tester, String item) async {
 Future<void> drawer(WidgetTester tester, String item) async {
   await tester.tap(find.byIcon(Icons.menu));
   await tester.pumpAndSettle();
+  // The menu is long: scroll to the item.
+  await tester.scrollUntilVisible(
+    find.text(item),
+    100,
+    scrollable: find
+        .descendant(of: find.byType(Drawer), matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.pumpAndSettle();
   await tester.tap(find.text(item));
   await settle(tester);
 }
@@ -154,6 +163,8 @@ void main() {
     await tester.tap(find.text('Сильфиетта'));
     await settle(tester);
 
+    await tester.tap(find.byKey(const Key('editorMenu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('plainToggle')));
     await tester.pumpAndSettle();
     final text = tester
@@ -1125,12 +1136,12 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
-    // Inside "Семья": drag onto "назад" moves one level up, the path
-    // leads back to "Аниме".
+    // Inside "Семья": drag onto "Аниме" in the path moves one level up,
+    // the path leads back to "Аниме".
     await tester.tap(find.text('Семья'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    await drag(find.text('Сильфия'), find.byKey(const Key('backTile')));
+    await drag(find.text('Сильфия'), find.byKey(Key('path_${anime.id}')));
     expect(v.get(sylphy.id)!.parentId, anime.id);
     await tester.tap(find.byKey(Key('path_${anime.id}')));
     await pumpIo(tester);
