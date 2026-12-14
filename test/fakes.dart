@@ -252,6 +252,19 @@ class FakeServices extends PlatformServices {
     return web[url];
   }
 
+  /// Text pages by URL (the release feed).
+  final texts = <String, String>{};
+
+  @override
+  Future<String> fetchText(String url) async {
+    final t = texts[url];
+    if (t == null) throw const SocketException('offline');
+    return t;
+  }
+
+  /// Thrown by the next downloads, while set.
+  Object? downloadError;
+
   @override
   Future<void> download(
     String url,
@@ -259,6 +272,7 @@ class FakeServices extends PlatformServices {
     void Function(int received, int total)? onProgress,
   }) async {
     downloads.add(url);
+    if (downloadError != null) throw downloadError!;
     onProgress?.call(50, 100);
     onProgress?.call(100, 100);
     await target.writeAsBytes(List.filled(downloadBytes, 1));

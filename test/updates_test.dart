@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -167,6 +168,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Доступна версия 1.0.15'), findsOneWidget);
     await tap(tester, 'updateInstall');
+    await tester.pump(const Duration(seconds: 3));
+    expect(s.openedFiles.single, endsWith('notty-1.0.15.apk'));
+  });
+
+  test('the release feed gives the newest version and its APK', () {
+    const xml = '''<feed>
+<entry><link rel="alternate" type="text/html" href="https://github.com/velqer0n/notty-releases/releases/tag/v1.0.68"/></entry>
+<entry><link rel="alternate" type="text/html" href="https://github.com/velqer0n/notty-releases/releases/tag/v1.0.67"/></entry>
+</feed>''';
+    final r = parseReleaseFeed(xml, abi: 'arm64-v8a')!;
+    expect(r.build, 68);
+    expect(
+      r.apkUrl,
+      'https://github.com/velqer0n/notty-releases/releases/download/v1.0.68/notty-1.0.68-arm64-v8a.apk',
+    );
+    expect(parseReleaseFeed(xml)!.apkName, 'notty-1.0.68.apk');
+    expect(parseReleaseFeed('<feed></feed>'), isNull);
+  });
+
+  testWidgets('API out of reach: the feed is read instead', (tester) async {
+    final s = await pumpSection(tester, 12);
+    s.webError = Exception('api blocked');
+    s.texts[releasesFeed] = '<link href="https://github.com/velqer0n/notty-releases/releases/tag/v1.0.15"/>';
+    await tap(tester, 'updateCheck');
+    expect(find.text('Доступна версия 1.0.15'), findsOneWidget);
+  });
+
+  testWidgets('a failed download: why, «Повторить» and the browser', (
+    tester,
+  ) async {
+    final s = await pumpSection(tester, 12);
+    s.web[releasesApi] = release(15);
+    s.downloadError = const SocketException('reset');
+    await tap(tester, 'updateCheck');
+    await tap(tester, 'updateInstall');
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.textContaining('нет связи'), findsOneWidget);
+    await tap(tester, 'updateBrowser');
+    expect(s.opened.last, endsWith('notty-1.0.15.apk'));
+    s.downloadError = null;
+    await tap(tester, 'updateRetry');
     await tester.pump(const Duration(seconds: 3));
     expect(s.openedFiles.single, endsWith('notty-1.0.15.apk'));
   });
