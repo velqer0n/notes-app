@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_state.dart';
 import 'data/settings.dart';
 import 'services/platform_services.dart';
+import 'ui/widgets/drawer_swipe.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
 import 'ui/widgets/toasts.dart';
@@ -141,6 +142,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             key: ValueKey(app.isUnlocked),
             title: 'Notty',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const NottyScrollBehavior(),
             navigatorKey: _navigator,
             navigatorObservers: [_toastsObserver],
             scaffoldMessengerKey: _messenger,
@@ -151,12 +153,14 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             ),
             builder: (context, child) {
               final mq = MediaQuery.of(context);
-              if (s.textScale == 1.0) return ToastHost(child: child!);
+              // Horizontal lists win over the side menu's swipe.
+              final body = DrawerSwipeFilter(child: ToastHost(child: child!));
+              if (s.textScale == 1.0) return body;
               return MediaQuery(
                 data: mq.copyWith(
                   textScaler: _Scaled(mq.textScaler, s.textScale),
                 ),
-                child: ToastHost(child: child!),
+                child: body,
               );
             },
             locale: const Locale('ru'),
