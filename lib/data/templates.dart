@@ -1071,6 +1071,14 @@ bool migrateLegacy(Node n) {
   }
   if (changed) n.sections = sections;
   if (n.data['template'] == 'title' && fixDiaryOverlaps(n)) changed = true;
+  // Shikimori links the old cleaning left in a description.
+  if (n.text.contains('[')) {
+    final t = fixShikiLeftovers(n.text);
+    if (t != n.text) {
+      n.text = t;
+      changed = true;
+    }
+  }
   if (n.data['template'] == 'title' && n.hasParts) {
     final parts = n.titleParts;
     final together = seasonsTogether(parts);

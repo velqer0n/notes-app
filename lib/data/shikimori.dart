@@ -168,7 +168,9 @@ String shikiTitleKind(ShikiItem i) {
 /// Seasons, films and TV specials that continue the story — checked by
 /// default; OVA, specials, ads and announcements only when asked.
 bool shikiMainPart(ShikiItem f) =>
-    const {'tv', 'movie', 'tv_special'}.contains(f.kind) && !f.announced;
+    const {'tv', 'movie', 'tv_special'}.contains(f.kind) &&
+    !f.announced &&
+    !shikiRecap(f);
 
 /// "12 эп.", "выходит", "анонс" — empty when nothing is known.
 String shikiEpisodesLabel(ShikiItem f) {
@@ -228,6 +230,27 @@ Map<int, ({String season, String name})> shikiSeasonGroups(
     i = j;
   }
   return out;
+}
+
+/// Season numbers of TV entries as Shikimori counts them: a season in
+/// cours counts once («Тысячелетняя кровавая война» is 2 after Блич).
+Map<int, int> shikiSeasonNumbers(List<ShikiItem> franchise) {
+  final groups = shikiSeasonGroups(franchise);
+  final out = <int, int>{};
+  var no = 0;
+  for (final f in franchise) {
+    if (f.kind != 'tv') continue;
+    final g = groups[f.ref.id];
+    if (g == null || g.name.isEmpty) no++;
+    out[f.ref.id] = no;
+  }
+  return out;
+}
+
+/// A recap of earlier episodes («Прощание. Рекап»): not checked by default.
+bool shikiRecap(ShikiItem f) {
+  final t = '${f.name} ${f.russian}'.toLowerCase();
+  return t.contains('рекап') || t.contains('recap');
 }
 
 /// A part's kind for a franchise entry.
@@ -306,15 +329,98 @@ class ShikiDetails {
   }
 }
 
-/// Description without Shikimori's [character=123]Имя[/character] markup.
-String cleanShikiText(String s) => s
-    .replaceAllMapped(
-      RegExp(r'\[(\w+)(=[^\]]*)?\](.*?)\[/\1\]', dotAll: true),
-      (m) => m.group(3) ?? '',
-    )
-    .replaceAll(RegExp(r'\[/?[\w=\d\s"]+\]'), '')
-    .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-    .trim();
+/// A link in Shikimori's text: «[character=1]Имя[/character]», the newer
+/// «[character=1 имя-фамилия]» alone, or «[character=1 slug]Имя[/character]».
+typedef ShikiLink = ({int start, int end, String tag, int id, String text});
+
+final _linkOpen = RegExp(r'\[(\w+)=(\d+)(?:\s+([^\]]*))?\]');
+
+/// "алиса-михайловна-кудзё" → "Алиса Михайловна Кудзё".
+String _slugName(String? slug) => (slug ?? '')
+    .split(RegExp(r'[-_\s]+'))
+    .where((w) => w.isNotEmpty)
+    .map((w) => w[0].toUpperCase() + w.substring(1))
+    .join(' ');
+
+/// Every link of [raw], in order; a link alone shows its name.
+List<ShikiLink> shikiLinks(String raw) {
+  final out = <ShikiLink>[];
+  var pos = 0;
+  while (pos < raw.length) {
+    final m = _linkOpen.allMatches(raw, pos).firstOrNull;
+    if (m == null) break;
+    final tag = m.group(1)!;
+    final close = '[/$tag]';
+    final shut = raw.indexOf(close, m.end);
+    final next = raw.indexOf('[$tag=', m.end);
+    final paired = shut >= 0 && (next < 0 || shut < next);
+    var text = paired ? raw.substring(m.end, shut) : '';
+    if (text.trim().isEmpty) text = _slugName(m.group(3));
+    final end = paired ? shut + close.length : m.end;
+    out.add((
+      start: m.start,
+      end: end,
+      tag: tag,
+      id: int.tryParse(m.group(2)!) ?? 0,
+      text: text,
+    ));
+    pos = end;
+  }
+  return out;
+}
+
+/// Description without Shikimori's markup: links become the names.
+String cleanShikiText(String s) {
+  final b = StringBuffer();
+  var at = 0;
+  for (final l in shikiLinks(s)) {
+    b
+      ..write(s.substring(at, l.start))
+      ..write(l.text);
+    at = l.end;
+  }
+  b.write(s.substring(at));
+  return b
+      .toString()
+      .replaceAllMapped(
+        RegExp(r'\[(\w+)(=[^\]]*)?\](.*?)\[/\1\]', dotAll: true),
+        (m) => m.group(3) ?? '',
+      )
+      .replaceAll(RegExp(r'\[/?\w+(=[^\]]*)?\]'), '')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+}
+
+/// Text saved before the newer links were understood: the links left in
+/// it become names ("[character=1 масатика-кудзэ]" → "Масатика Кудзэ"; one
+/// glued to a word, "[character=2 алиса]Алю", leaves just "Алю").
+String fixShikiLeftovers(String text) {
+  final links = [
+    for (final l in shikiLinks(text))
+      if (const {
+        'character',
+        'anime',
+        'manga',
+        'person',
+        'ranobe',
+      }.contains(l.tag))
+        l,
+  ];
+  if (links.isEmpty) return text;
+  final b = StringBuffer();
+  var at = 0;
+  for (final l in links) {
+    b.write(text.substring(at, l.start));
+    final glued =
+        l.end < text.length &&
+        RegExp(r'[\p{L}]', unicode: true).hasMatch(text[l.end]);
+    final paired = text.substring(l.start, l.end).contains('[/');
+    if (paired || !glued) b.write(l.text);
+    at = l.end;
+  }
+  b.write(text.substring(at));
+  return b.toString();
+}
 
 /// A character of a title.
 class ShikiCharacter {
@@ -587,17 +693,16 @@ const _possessive = {
 /// Characters linked from a raw Shikimori description, each once, with the
 /// relation guessed from the nearest relation word in the same sentence.
 List<ShikiMention> shikiMentions(String raw, {int self = 0}) {
-  final link = RegExp(
-    r'\[character=(\d+)[^\]]*\](.*?)\[/character\]',
-    dotAll: true,
-  );
-  final all = link.allMatches(raw).toList();
+  final all = [
+    for (final l in shikiLinks(raw))
+      if (l.tag == 'character') l,
+  ];
   final out = <ShikiMention>[];
   for (var i = 0; i < all.length; i++) {
     final m = all[i];
-    final id = int.tryParse(m.group(1)!) ?? 0;
+    final id = m.id;
     if (id <= 0 || id == self || out.any((x) => x.id == id)) continue;
-    final name = cleanShikiText(m.group(2) ?? '').trim();
+    final name = cleanShikiText(m.text).trim();
     // Words before: back to the previous link or sentence end.
     var from = i > 0 ? all[i - 1].end : 0;
     final before0 = raw.substring(from, m.start);

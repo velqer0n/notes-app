@@ -366,7 +366,63 @@ class ShikiBundle {
   /// Anime of the franchise in order; empty when it is a single title.
   final List<ShikiItem> franchise;
   final List<ShikiCharacter> characters;
-  const ShikiBundle(this.details, this.franchise, this.characters);
+
+  /// Characters of each franchise entry, loaded when it gets checked.
+  final Map<int, List<ShikiCharacter>> roles;
+  ShikiBundle(this.details, this.franchise, this.characters)
+    : roles = {details.item.ref.id: characters};
+
+  /// The entries whose characters are wanted: the checked parts, or the
+  /// title found when none is checked.
+  List<int> rolesFor(Set<int> parts) {
+    final ids = [
+      for (final f in franchise)
+        if (parts.contains(f.ref.id)) f.ref.id,
+    ];
+    return ids.isEmpty ? [details.item.ref.id] : ids;
+  }
+
+  /// Characters of the checked parts together, each once: main when main
+  /// in any of them.
+  List<ShikiCharacter> charactersFor(Set<int> parts) {
+    final out = <int, ShikiCharacter>{};
+    for (final id in rolesFor(parts)) {
+      for (final c in roles[id] ?? const <ShikiCharacter>[]) {
+        final had = out[c.id];
+        if (had == null) {
+          out[c.id] = c;
+        } else if (c.main && !had.main) {
+          out[c.id] = ShikiCharacter(
+            id: c.id,
+            name: c.name,
+            russian: c.russian,
+            main: true,
+            image: had.image ?? c.image,
+          );
+        }
+      }
+    }
+    return out.values.toList();
+  }
+
+  /// Not loaded yet for the checked parts.
+  bool rolesMissing(Set<int> parts) =>
+      rolesFor(parts).any((id) => !roles.containsKey(id));
+
+  /// Loads the characters of the checked parts that are not here yet.
+  Future<void> loadRoles(PlatformServices s, Set<int> parts) async {
+    for (final id in rolesFor(parts)) {
+      if (roles.containsKey(id) || shikiStopped) continue;
+      try {
+        await Future.delayed(shikiPause);
+        roles[id] = parseShikiRoles(
+          await shikiFetch(s, shikiRolesUrl(ShikiRef(id))),
+        );
+      } catch (_) {
+        roles[id] = const [];
+      }
+    }
+  }
 }
 
 Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
@@ -487,7 +543,22 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
   late Node _target = widget.twins.firstOrNull ?? widget.title;
   bool _allParts = false;
 
+  /// Characters of newly checked parts are being loaded.
+  bool _rolesBusy = false;
+
   static bool _main(ShikiItem f) => shikiMainPart(f);
+
+  /// Loads the characters of the checked parts (the list follows them).
+  Future<void> _syncRoles() async {
+    if (_rolesBusy) return;
+    setState(() => _rolesBusy = true);
+    final services = context.services;
+    while (widget.bundle.rolesMissing(_o.parts) && !shikiStopped) {
+      await widget.bundle.loadRoles(services, {..._o.parts});
+      if (!mounted) return;
+    }
+    if (mounted) setState(() => _rolesBusy = false);
+  }
 
   @override
   void initState() {
@@ -621,8 +692,14 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
   Widget build(BuildContext context) {
     final b = widget.bundle;
     final d = b.details;
-    final main = b.characters.where((c) => c.main).toList();
-    final rest = b.characters.where((c) => !c.main).toList();
+    if (!_rolesBusy && b.rolesMissing(_o.parts)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncRoles();
+      });
+    }
+    final all = b.charactersFor(_o.parts);
+    final main = all.where((c) => c.main).toList();
+    final rest = all.where((c) => !c.main).toList();
     final seasons = b.franchise.where(_main).toList();
     final extras = b.franchise.where((f) => !_main(f) && !f.announced).toList();
     final soon = b.franchise.where((f) => f.announced).toList();
@@ -631,15 +708,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final knownMain = _known(main);
     final knownRest = _known(rest);
     final groups = shikiSeasonGroups(b.franchise);
-    // Season numbers: a season in cours counts once.
-    final seasonNo = <int, int>{};
-    var no = 0;
-    for (final f in b.franchise) {
-      if (f.kind != 'tv') continue;
-      final g = groups[f.ref.id];
-      if (g == null || g.name.isEmpty) no++;
-      seasonNo[f.ref.id] = no;
-    }
+    final seasonNo = shikiSeasonNumbers(b.franchise);
     String label(ShikiItem f) {
       if (f.kind != 'tv') {
         return shortPartName(f.title, [d.item.title, d.item.russian]);
@@ -871,8 +940,24 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                 ),
               ),
             ]),
-          if (b.characters.isNotEmpty)
+          if (all.isNotEmpty || _rolesBusy)
             _card([
+              if (_rolesBusy)
+                Padding(
+                  key: const Key('shikiRolesBusy'),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 10),
+                      Text('Персонажи отмеченных частей…', style: dim),
+                    ],
+                  ),
+                ),
               if (main.isNotEmpty)
                 _check(
                   'shikiOptMain',
@@ -1195,6 +1280,33 @@ class ShikiReport {
   }
 }
 
+/// The part the title is about when the one found is not checked: the
+/// first checked season or film (its details), else null.
+Future<ShikiDetails?> shikiLeadDetails(
+  PlatformServices s,
+  ShikiBundle b,
+  ShikiOptions o,
+) async {
+  final chosen = [
+    for (final f in b.franchise)
+      if (o.parts.contains(f.ref.id)) f,
+  ];
+  if (chosen.isEmpty || chosen.any((f) => f.ref == b.details.item.ref)) {
+    return null;
+  }
+  final lead = chosen.where(shikiMainPart).firstOrNull ?? chosen.first;
+  if (shikiStopped) return null;
+  try {
+    await Future.delayed(shikiPause);
+    return ShikiDetails.fromJson(
+      await shikiFetch(s, shikiItemUrl(lead.ref)),
+      manga: lead.ref.manga,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Puts what was chosen into [t]. Fields the user already filled stay
 /// unless they are lists (genres are merged).
 Future<ShikiReport> applyShiki(
@@ -1210,19 +1322,24 @@ Future<ShikiReport> applyShiki(
   final item = d.item;
   t.data['shiki'] = item.ref.key;
   if (o.name && item.title.isNotEmpty) t.title = item.title;
+  // Found as "Блич", but only «Тысячелетняя кровавая война» is checked:
+  // its poster, year, studio and story, not the first season's.
+  final lead = await shikiLeadDetails(s, b, o);
+  final ld = lead ?? d;
+  final li = ld.item;
   if (o.info) {
     t.data['kind'] = shikiTitleKind(item);
-    if (item.year > 0) t.data['year'] = '${item.year}';
-    if (item.ongoing && d.nextEpisodeAt != null) {
-      setAiring(t, d.nextEpisodeAt);
-    } else if (!item.ongoing) {
+    if (li.year > 0) t.data['year'] = '${li.year}';
+    if (li.ongoing && ld.nextEpisodeAt != null) {
+      setAiring(t, ld.nextEpisodeAt);
+    } else if (!li.ongoing) {
       setAiring(t, null);
     }
-    if (d.studios.isNotEmpty) t.data['author'] = d.studios.join(', ');
+    if (ld.studios.isNotEmpty) t.data['author'] = ld.studios.join(', ');
     final genres = [
       for (final g in (t.data['genres'] as List?) ?? const []) '$g',
     ];
-    for (final g in d.genres) {
+    for (final g in {...ld.genres, ...d.genres}) {
       if (!genres.any((x) => x.toLowerCase() == g.toLowerCase())) {
         genres.add(g);
       }
@@ -1238,10 +1355,11 @@ Future<ShikiReport> applyShiki(
       t.data['aliases'] = aliases;
     }
   }
-  if (o.text && d.description.isNotEmpty) {
+  final story = ld.description.isNotEmpty ? ld.description : d.description;
+  if (o.text && story.isNotEmpty) {
     final now = t.text.trimRight();
-    if (!now.contains(d.description)) {
-      t.text = now.isEmpty ? d.description : '$now\n\n${d.description}';
+    if (!now.contains(story)) {
+      t.text = now.isEmpty ? story : '$now\n\n$story';
     }
   }
 
@@ -1303,7 +1421,19 @@ Future<ShikiReport> applyShiki(
     for (final p in old) {
       if (!used.contains(p.id)) parts.add(p);
     }
-    applyParts(t, seasonsTogether(parts));
+    // "2 сезон" as on Shikimori when the first season is not checked.
+    final ordered = seasonsTogether(parts);
+    final numbers = shikiSeasonNumbers(b.franchise);
+    for (final (a, z) in seasonRuns(ordered)) {
+      if (ordered[a].kind != 'Сезон' && ordered[a].season.isEmpty) continue;
+      final run = ordered.sublist(a, z + 1);
+      if (run.any((p) => p.seasonNo > 0)) continue;
+      final want = numbers[ShikiRef.parse(run.first.src)?.id] ?? 0;
+      if (want > 0 && seasonNumber(ordered, run.first) != want) {
+        run.first.seasonNo = want;
+      }
+    }
+    applyParts(t, ordered);
     r.parts = chosen.length;
   } else if (o.info && !t.hasParts && item.count > 0) {
     setProgressTotal(t, item.count);
@@ -1312,27 +1442,27 @@ Future<ShikiReport> applyShiki(
   String? posterId;
   // Full-size pictures where Shikimori has them (else the small ones).
   final wantsPictures =
-      (o.poster && item.image != null) || (o.partPosters && t.hasParts);
+      (o.poster && li.image != null) || (o.partPosters && t.hasParts);
   final big = wantsPictures && !shikiStopped
       ? await shikiBigPictures(s, [
-          item.ref.id,
+          li.ref.id,
           for (final p in t.titleParts)
             if (ShikiRef.parse(p.src) case final r?) r.id,
         ], kind: item.ref.manga ? 'mangas' : 'animes')
       : const <int, String>{};
-  if (o.poster && item.image != null && !shikiStopped) {
+  if (o.poster && li.image != null && !shikiStopped) {
     onStep?.call('Постер…');
     posterId = await shikiPhoto(
       vault,
       s,
       t,
-      big[item.ref.id] ?? item.image!,
+      big[li.ref.id] ?? li.image!,
       'Постер',
     );
     if (posterId != null) {
       t.data['photoId'] ??= posterId;
       r.poster = true;
-      r.smallPoster = big[item.ref.id] == null;
+      r.smallPoster = big[li.ref.id] == null;
     }
   }
   // Every part gets its own poster (the title's own one is reused).
@@ -1343,14 +1473,13 @@ Future<ShikiReport> applyShiki(
     for (final p in parts) {
       if (p.src.isEmpty || have.contains(p.poster)) continue;
       final ref = ShikiRef.parse(p.src);
-      if (ref == item.ref && posterId != null) {
+      if (ref == li.ref && posterId != null) {
         p.poster = posterId;
         changed = true;
         continue;
       }
       final f = b.franchise.where((x) => x.ref == ref).firstOrNull;
-      final url =
-          big[ref?.id] ?? f?.image ?? (ref == item.ref ? item.image : null);
+      final url = big[ref?.id] ?? f?.image ?? (ref == li.ref ? li.image : null);
       if (url == null || url.contains('missing')) continue;
       if (shikiStopped) break;
       onStep?.call('Постеры частей…');
@@ -1364,10 +1493,11 @@ Future<ShikiReport> applyShiki(
   }
   await vault.save(t);
 
+  await b.loadRoles(s, o.parts);
+  final cast = b.charactersFor(o.parts);
   final want = [
-    ...b.characters.where((c) => c.main && o.main),
-    if (o.supporting)
-      ...o.supportingOf(b.characters.where((c) => !c.main).toList()),
+    ...cast.where((c) => c.main && o.main),
+    if (o.supporting) ...o.supportingOf(cast.where((c) => !c.main).toList()),
   ];
   final bigChars = o.charPhotos && want.isNotEmpty && !shikiStopped
       ? await shikiBigPictures(s, [
