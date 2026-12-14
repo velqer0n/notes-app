@@ -8,7 +8,8 @@ import '../data/vault.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show showSnack;
-import 'shikimori_import.dart' show shikiBigPictures, shikiPhoto, shikiStopped;
+import 'shikimori_import.dart'
+    show shikiBigPictures, shikiFetch, shikiPhoto, shikiStopped;
 import 'theme.dart';
 
 const _statusOrder = [
@@ -182,9 +183,9 @@ Future<void> importShikiList(BuildContext context) async {
   List<ShikiRate> rates;
   try {
     rates = [
-      ...parseShikiRates(await services.fetchJson(shikiRatesUrl(nick.text))),
+      ...parseShikiRates(await shikiFetch(services, shikiRatesUrl(nick.text))),
       ...parseShikiRates(
-        await services.fetchJson(shikiRatesUrl(nick.text, manga: true)),
+        await shikiFetch(services, shikiRatesUrl(nick.text, manga: true)),
         manga: true,
       ),
     ];
