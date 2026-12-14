@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -47,10 +48,20 @@ class UpdateJob extends ChangeNotifier {
     if (busy) return;
     _set(() => stage = UpdateStage.checking);
     try {
-      final r = parseRelease(
-        await services.fetchJson(releasesApi),
-        abi: currentAbi(),
-      );
+      Release? r;
+      try {
+        r = parseRelease(
+          await services.fetchJson(releasesApi),
+          abi: currentAbi(),
+        );
+      } catch (_) {
+        // GitHub's API is sometimes out of reach when the site is not:
+        // the release feed of the site says the same.
+        r = parseReleaseFeed(
+          await services.fetchText(releasesFeed),
+          abi: currentAbi(),
+        );
+      }
       if (r == null) {
         _set(() {
           stage = UpdateStage.failed;
@@ -58,9 +69,10 @@ class UpdateJob extends ChangeNotifier {
         });
         return;
       }
+      final found = r;
       _set(() {
-        release = r;
-        stage = r.build > build ? UpdateStage.available : UpdateStage.latest;
+        release = found;
+        stage = found.build > build ? UpdateStage.available : UpdateStage.latest;
       });
     } catch (_) {
       _set(() {
@@ -90,6 +102,18 @@ class UpdateJob extends ChangeNotifier {
       final apk = await services.whileBusy(() async {
         final dir = await services.tempDir();
         final done = File('${dir.path}/notty-${r.version}.apk');
+        // Leftovers of other versions.
+        try {
+          await for (final f in dir.list()) {
+            final name = f.uri.pathSegments.last;
+            if (f is File &&
+                name.startsWith('notty-') &&
+                name.contains('.apk') &&
+                !name.startsWith('notty-${r.version}.apk')) {
+              await f.delete();
+            }
+          }
+        } catch (_) {}
         // Already downloaded whole earlier: no second download.
         if (r.size > 0 &&
             await done.exists() &&
@@ -114,6 +138,8 @@ class UpdateJob extends ChangeNotifier {
         final got = await part.length();
         if (got == 0 || (want > 0 && got != want)) {
           await part.delete();
+          final rest = File('${part.path}.part');
+          if (await rest.exists()) await rest.delete();
           return null;
         }
         if (await done.exists()) await done.delete();
@@ -128,12 +154,28 @@ class UpdateJob extends ChangeNotifier {
       }
       file = apk;
       await _open(services, apk);
-    } catch (_) {
+    } catch (e) {
       _set(() {
         stage = UpdateStage.failed;
-        error = 'Загрузка не удалась. Попробуйте ещё раз';
+        error =
+            'Загрузка прервалась (${_why(e)}). «Повторить» продолжит с '
+            'того же места, или скачайте в браузере';
       });
     }
+  }
+
+  static String _why(Object e) {
+    final t = '$e';
+    if (e is TimeoutException || t.contains('Timeout')) {
+      return 'GitHub долго не отвечает';
+    }
+    final code = RegExp(r'HTTP (\d+)').firstMatch(t)?.group(1);
+    if (code != null) return 'ответ сервера $code';
+    if (e is SocketException || t.contains('Socket')) return 'нет связи';
+    if (t.contains('No space') || t.contains('ENOSPC')) {
+      return 'мало места в памяти';
+    }
+    return 'обрыв связи';
   }
 
   Future<void> _open(PlatformServices services, File apk) async {
@@ -246,6 +288,24 @@ class UpdateSection extends StatelessWidget {
                 ),
             ],
           ),
+          if (job.stage == UpdateStage.failed && r != null && r.build > buildNo)
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  key: const Key('updateRetry'),
+                  icon: const Icon(Icons.refresh),
+                  label: Text('Повторить (${r.version})'),
+                  onPressed: () => job.install(services),
+                ),
+                TextButton.icon(
+                  key: const Key('updateBrowser'),
+                  icon: const Icon(Icons.open_in_browser),
+                  label: const Text('Скачать в браузере'),
+                  onPressed: () => services.openUrl(r.apkUrl),
+                ),
+              ],
+            ),
           if (job.stage == UpdateStage.downloading) ...[
             const SizedBox(height: 8),
             LinearProgressIndicator(value: progress),

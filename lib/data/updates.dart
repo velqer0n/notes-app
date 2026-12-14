@@ -14,6 +14,27 @@ String versionName(int build) => '1.0.$build';
 const releasesApi =
     'https://api.github.com/repos/velqer0n/notty-releases/releases/latest';
 
+/// The same list as the site's feed: when the API does not answer.
+const releasesFeed = 'https://github.com/velqer0n/notty-releases/releases.atom';
+
+const _downloads =
+    'https://github.com/velqer0n/notty-releases/releases/download';
+
+/// The newest version in the release feed, with the APK named as CI names
+/// it ("notty-1.0.N-arm64-v8a.apk", or "notty-1.0.N.apk" for any phone).
+Release? parseReleaseFeed(String xml, {String? abi}) {
+  var best = 0;
+  for (final m in RegExp(r'/releases/tag/v?\d+\.\d+\.(\d+)').allMatches(xml)) {
+    final n = int.parse(m.group(1)!);
+    if (n > best) best = n;
+  }
+  if (best == 0) return null;
+  final v = versionName(best);
+  final known = const {'arm64-v8a', 'armeabi-v7a', 'x86_64'}.contains(abi);
+  final name = known ? 'notty-$v-$abi.apk' : 'notty-$v.apk';
+  return Release(build: best, apkUrl: '$_downloads/v$v/$name', apkName: name);
+}
+
 class Release {
   final int build;
   final String apkUrl;

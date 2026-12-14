@@ -184,7 +184,13 @@ abstract class PlatformServices {
   /// GET a JSON document (app updates, Shikimori autofill).
   Future<Object?> fetchJson(String url);
 
+  /// GET a text page (the release feed when GitHub's API is out of reach).
+  Future<String> fetchText(String url) async =>
+      throw UnsupportedError('fetchText');
+
   /// Downloads [url] into [target], reporting bytes received / total.
+  /// A cut download is continued where it stopped, on its own a few times
+  /// and on the next call.
   Future<void> download(
     String url,
     File target, {
@@ -599,26 +605,84 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
-  Future<void> download(
-    String url,
-    File target, {
-    void Function(int received, int total)? onProgress,
-  }) async {
+  Future<String> fetchText(String url) async {
     final client = HttpClient()..userAgent = _agent;
-    final part = File('${target.path}.part');
     try {
       final req = await client
           .getUrl(Uri.parse(url))
           .timeout(const Duration(seconds: 20));
       final res = await req.close().timeout(const Duration(seconds: 20));
+      final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
-      final total = res.contentLength;
-      var got = 0;
-      final sink = part.openWrite();
+      return body;
+    } finally {
+      client.close();
+    }
+  }
+
+  @override
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+  }) async {
+    // What came is kept in ".part": a cut connection goes on from there.
+    final part = File('${target.path}.part');
+    Object? last;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      if (attempt > 0) await Future.delayed(Duration(seconds: 2 * attempt));
       try {
-        await for (final chunk in res.timeout(const Duration(seconds: 30))) {
+        await _downloadOnce(url, part, onProgress);
+        await part.rename(target.path);
+        return;
+      } on _Refused {
+        rethrow;
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw last ?? const HttpException('Загрузка прервалась');
+  }
+
+  Future<void> _downloadOnce(
+    String url,
+    File part,
+    void Function(int received, int total)? onProgress,
+  ) async {
+    final client = HttpClient()
+      ..userAgent = _agent
+      ..connectionTimeout = const Duration(seconds: 30);
+    try {
+      final have = await part.exists() ? await part.length() : 0;
+      final req = await client
+          .getUrl(Uri.parse(url))
+          .timeout(const Duration(seconds: 30));
+      if (have > 0) req.headers.set('Range', 'bytes=$have-');
+      final res = await req.close().timeout(const Duration(seconds: 30));
+      final IOSink sink;
+      int got, total;
+      if (res.statusCode == 206 && have > 0) {
+        got = have;
+        total = res.contentLength < 0 ? -1 : have + res.contentLength;
+        sink = part.openWrite(mode: FileMode.append);
+      } else if (res.statusCode == 200) {
+        got = 0;
+        total = res.contentLength;
+        sink = part.openWrite();
+      } else if (res.statusCode == 416 && have > 0) {
+        // Everything was already here.
+        await res.drain<void>();
+        return;
+      } else {
+        await res.drain<void>();
+        if (res.statusCode == 404) throw _Refused('HTTP 404');
+        throw HttpException('HTTP ${res.statusCode}');
+      }
+      onProgress?.call(got, total);
+      try {
+        await for (final chunk in res.timeout(const Duration(seconds: 60))) {
           sink.add(chunk);
           got += chunk.length;
           onProgress?.call(got, total);
@@ -629,10 +693,8 @@ class RealPlatformServices extends PlatformServices {
       if (total > 0 && got != total) {
         throw const HttpException('Загрузка прервалась');
       }
-      await part.rename(target.path);
     } finally {
-      client.close();
-      if (await part.exists()) await part.delete();
+      client.close(force: true);
     }
   }
 
@@ -692,4 +754,9 @@ String _mimeOf(String name) {
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     _ => 'application/octet-stream',
   };
+}
+
+/// The server says no (no such file): asking again will not help.
+class _Refused extends HttpException {
+  const _Refused(super.message);
 }
