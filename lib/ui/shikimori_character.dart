@@ -8,7 +8,14 @@ import '../data/shikimori.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'shikimori_import.dart'
-    show ShikiPoster, runBusy, shikiBigPictures, shikiPhoto, shikiStopped;
+    show
+        ShikiPoster,
+        runBusy,
+        shikiBigPictures,
+        shikiErrorText,
+        shikiFetch,
+        shikiPhoto,
+        shikiStopped;
 import 'theme.dart';
 
 const seyuKey = seyuProfileKey;
@@ -91,7 +98,7 @@ Future<bool> fillCharacterFromShikimori(BuildContext context, Node ch) async {
     context,
     'Загружаю с Shikimori…',
     (_) async =>
-        ShikiCharDetails.fromJson(await services.fetchJson(shikiCharUrl(id))),
+        ShikiCharDetails.fromJson(await shikiFetch(services, shikiCharUrl(id))),
   );
   if (!context.mounted) return false;
   if (d == null) {
@@ -178,11 +185,11 @@ class _CharSearchDialogState extends State<_CharSearchDialog> {
     final services = context.services;
     try {
       _found = parseShikiCharList(
-        await services.fetchJson(shikiCharSearchUrl(q)),
+        await shikiFetch(services, shikiCharSearchUrl(q)),
       );
-    } catch (_) {
+    } catch (e) {
       _found = null;
-      _error = 'Не удалось связаться с Shikimori — проверьте интернет';
+      _error = shikiErrorText(e);
     }
     if (mounted) setState(() => _busy = false);
   }

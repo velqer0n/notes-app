@@ -1,8 +1,35 @@
-/// Autofill from Shikimori (shikimori.one): its public API, no account.
+/// Autofill from Shikimori: its public API, no account.
 /// Only what is typed into the search goes out; nothing from the notebook.
 library;
 
-const shikiBase = 'https://shikimori.one';
+/// The addresses Shikimori answers on: a domain gets blocked now and then,
+/// so the others are tried and the one that answered is used next.
+const shikiMirrors = [
+  'https://shikimori.one',
+  'https://shikimori.io',
+  'https://shikimori.me',
+];
+
+/// The address in use: the last one that answered.
+String shikiBase = shikiMirrors.first;
+
+/// [url] on another of Shikimori's addresses (as is when it is not one).
+String shikiOn(String url, String base) {
+  for (final m in shikiMirrors) {
+    if (url.startsWith(m)) return base + url.substring(m.length);
+  }
+  return url;
+}
+
+/// The addresses to try for [url], the one in use first; just [url] when
+/// it is not Shikimori's.
+List<String> shikiTries(String url) {
+  if (!shikiMirrors.any(url.startsWith)) return [url];
+  return [
+    for (final b in [shikiBase, ...shikiMirrors.where((m) => m != shikiBase)])
+      shikiOn(url, b),
+  ];
+}
 
 String shikiSearchUrl(String query, {bool manga = false}) =>
     '$shikiBase/api/${manga ? 'mangas' : 'animes'}'
@@ -689,7 +716,7 @@ List<ShikiRate> parseShikiRates(Object? json, {bool manga = false}) => [
 
 // ------------------------------------------------------- big pictures
 
-const shikiGraphqlUrl = '$shikiBase/api/graphql';
+String get shikiGraphqlUrl => '$shikiBase/api/graphql';
 
 /// The GraphQL query for full-size posters (the REST API gives ~225 px).
 Map<String, Object> shikiPostersQuery(

@@ -211,11 +211,11 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
     });
     final services = context.services;
     try {
-      final json = await services.fetchJson(shikiSearchUrl(q, manga: _manga));
+      final json = await shikiFetch(services, shikiSearchUrl(q, manga: _manga));
       _found = parseShikiList(json, manga: _manga);
-    } catch (_) {
+    } catch (e) {
       _found = null;
-      _error = 'Не удалось связаться с Shikimori — проверьте интернет';
+      _error = shikiErrorText(e);
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -371,7 +371,7 @@ class ShikiBundle {
 
 Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
   final details = ShikiDetails.fromJson(
-    await s.fetchJson(shikiItemUrl(item.ref)),
+    await shikiFetch(s, shikiItemUrl(item.ref)),
     manga: item.ref.manga,
   );
   if (details == null || shikiStopped) return null;
@@ -380,7 +380,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
     try {
       await Future.delayed(shikiPause);
       franchise = parseShikiFranchise(
-        await s.fetchJson(shikiFranchiseUrl(item.ref)),
+        await shikiFetch(s, shikiFranchiseUrl(item.ref)),
       ).where((f) => f.kind != 'music').toList();
     } catch (_) {}
     // The franchise has no episode counts or status: ask for them at once.
@@ -392,7 +392,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
           await Future.delayed(shikiPause);
           final ids = franchise.skip(i).take(50).map((f) => f.ref.id);
           for (final x in parseShikiList(
-            await s.fetchJson(shikiAnimesUrl(ids)),
+            await shikiFetch(s, shikiAnimesUrl(ids)),
           )) {
             info[x.ref.id] = x;
           }
@@ -408,7 +408,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
   var chars = <ShikiCharacter>[];
   try {
     await Future.delayed(shikiPause);
-    chars = parseShikiRoles(await s.fetchJson(shikiRolesUrl(item.ref)));
+    chars = parseShikiRoles(await shikiFetch(s, shikiRolesUrl(item.ref)));
   } catch (_) {}
   return ShikiBundle(
     details,
@@ -1265,7 +1265,7 @@ Future<ShikiReport> applyShiki(
       if (info == null && !shikiStopped) {
         try {
           await Future.delayed(shikiPause);
-          info = ShikiItem.fromJson(await s.fetchJson(shikiItemUrl(f.ref)));
+          info = ShikiItem.fromJson(await shikiFetch(s, shikiItemUrl(f.ref)));
         } catch (_) {}
       }
       final kind = shikiPartKind(f.kind);
@@ -1397,7 +1397,7 @@ Future<ShikiReport> applyShiki(
     try {
       await Future.delayed(shikiPause);
       final d = ShikiCharDetails.fromJson(
-        await s.fetchJson(shikiCharUrl(c.id)),
+        await shikiFetch(s, shikiCharUrl(c.id)),
       );
       if (d != null) {
         putShikiCharInfo(ch, d, info);
@@ -1480,6 +1480,49 @@ Future<ShikiReport> applyShiki(
   return r;
 }
 
+/// Runs [go] on [url], and when it fails, on Shikimori's other addresses;
+/// the one that answered is used from then on.
+Future<T> _shikiTry<T>(String url, Future<T> Function(String) go) async {
+  Object? last;
+  for (final u in shikiTries(url)) {
+    try {
+      final r = await go(u);
+      for (final m in shikiMirrors) {
+        if (u.startsWith(m)) shikiBase = m;
+      }
+      return r;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last ?? StateError('Shikimori');
+}
+
+/// What went wrong, for a person: no internet, or Shikimori said no.
+String shikiErrorText(Object e) {
+  final m = RegExp(r'HTTP (\d+)').firstMatch('$e');
+  final sites = shikiMirrors.map((m) => m.split('//').last).join(', ');
+  if (e is FormatException) {
+    return 'Shikimori ответил страницей вместо данных (проверка на бота) — '
+        'попробуйте позже';
+  }
+  if (m != null) {
+    final code = m.group(1);
+    return 'Shikimori не пускает (ответ $code) — пробовал $sites. '
+        'Если сайт открывается в браузере, пришлите этот текст.';
+  }
+  return 'Не удалось связаться с Shikimori ($sites) — '
+      'нет интернета или сайт заблокирован у вашего провайдера';
+}
+
+/// GET from Shikimori, trying its other addresses when one is blocked.
+Future<Object?> shikiFetch(PlatformServices s, String url) =>
+    _shikiTry(url, s.fetchJson);
+
+/// POST to Shikimori (GraphQL), the same way.
+Future<Object?> shikiPost(PlatformServices s, String url, Object body) =>
+    _shikiTry(url, (u) => s.postJson(u, body));
+
 /// Full-size pictures by id from Shikimori's GraphQL, 50 at a time; what
 /// it cannot give stays out (the small REST pictures are used then).
 Future<Map<int, String>> shikiBigPictures(
@@ -1495,7 +1538,8 @@ Future<Map<int, String>> shikiBigPictures(
       await Future.delayed(shikiPause);
       out.addAll(
         parseShikiPosters(
-          await s.postJson(
+          await shikiPost(
+            s,
             shikiGraphqlUrl,
             shikiPostersQuery(all.skip(i).take(50), kind: kind),
           ),
@@ -1519,7 +1563,7 @@ Future<String?> shikiPhoto(
   final f = File('${dir.path}/shiki_${DateTime.now().microsecondsSinceEpoch}');
   try {
     await Future.delayed(shikiPause);
-    await s.download(url, f);
+    await _shikiTry(url, (u) => s.download(u, f));
     final ext = url.split('?').first.split('.').last.toLowerCase();
     final a = await vault.addFileAttachment(
       n,
