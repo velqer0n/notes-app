@@ -12,6 +12,7 @@ import '../core/natural_sort.dart';
 import 'criteria.dart';
 import 'custom_templates.dart';
 import 'models.dart';
+import 'orgs.dart';
 import 'profile.dart';
 import 'relations.dart';
 import 'settings.dart';
@@ -354,6 +355,18 @@ class Vault extends ChangeNotifier {
   int _indexVersion = -1;
   Map<String, List<Node>> _byTitle = {};
   Map<String, Set<String>> _linksTo = {};
+
+  OrgIndex? _orgs;
+  int _orgsVersion = -1;
+
+  /// Who is in which organisation, rebuilt after any change.
+  OrgIndex orgIndex() {
+    if (_orgs == null || _orgsVersion != _version) {
+      _orgsVersion = _version;
+      _orgs = OrgIndex(_reachable().where((n) => !n.isFolder));
+    }
+    return _orgs!;
+  }
 
   void _ensureIndex() {
     if (_indexVersion == _version) return;

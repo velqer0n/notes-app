@@ -13,7 +13,9 @@ import 'app_scope.dart';
 import 'shikimori_character.dart'
     show ShikiCharOptions, linkShikiMentions, putShikiCharInfo, shikiCharNotes;
 import 'dialogs/dialogs.dart' show showSnack;
+import 'screens/org_sort_screen.dart' show openOrgSort;
 import 'theme.dart';
+import 'widgets/toasts.dart' show ToastAction;
 
 /// Pause between requests: Shikimori allows about 5 a second.
 Duration shikiPause = const Duration(milliseconds: 250);
@@ -81,6 +83,12 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
         : report.stopped
         ? 'Остановлено. ${report.summary}'
         : report.summary,
+    // Many characters at once: offer to put them into organisations.
+    action: report != null && report.created >= 8
+        ? ToastAction('РАЗЛОЖИТЬ', () {
+            if (context.mounted) openOrgSort(context, target);
+          })
+        : null,
   );
   return target;
 }
