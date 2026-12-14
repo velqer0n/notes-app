@@ -34,8 +34,25 @@ Duration shikiPause = const Duration(milliseconds: 250);
 bool shikiStopped = false;
 
 /// Whether a title can be looked up on Shikimori (anime, manga, ranobe).
+/// Anime, manga and ranobe; an anime film too (Shikimori has those), but
+/// not games, books, fanfics, series or dramas.
 bool canUseShikimori(Node n) =>
-    n.data['template'] == 'title' && n.str('kind') != 'Игра';
+    n.data['template'] == 'title' &&
+    (n.data['shiki'] != null ||
+        !const {
+          'Игра',
+          'Книга',
+          'Фанфик',
+          'Сериал',
+          'Дорама',
+        }.contains(n.str('kind')));
+
+/// The Shikimori button in the bar: for anime and manga faces only (a
+/// film's button fills from Wikipedia; Shikimori stays in the menu).
+bool shikiInBar(Node n) =>
+    canUseShikimori(n) &&
+    n.data['shiki'] == null &&
+    !const {'Фильм', 'Мультфильм'}.contains(n.str('kind'));
 
 bool _mangaKind(String kind) => readKinds.contains(kind);
 

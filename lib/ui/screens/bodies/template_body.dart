@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/models.dart';
 import '../../../data/episodes.dart';
 import '../../../data/templates.dart';
+import '../../../data/title_faces.dart';
 import '../../../data/title_parts.dart';
 import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
@@ -101,20 +102,33 @@ class _TemplateBodyState extends State<TemplateBody> {
       for (final f in fields)
         if (f.key != 'status' && f.appliesTo(node.str('kind'))) f,
     ];
-    final names = [
-      'тип',
-      'жанры',
-      'студия',
-      'год',
-      if (node.str('kind') == 'Игра') 'платформа' else 'серии',
-      'где смотреть',
-    ];
+    final names = switch (faceOf(node)) {
+      TitleFace.game => ['тип', 'жанры', 'платформа', 'часы', 'прохождение'],
+      TitleFace.screen when isMovie(node) => [
+        'тип',
+        'жанры',
+        'режиссёр',
+        'в ролях',
+        'год',
+      ],
+      TitleFace.screen => ['тип', 'жанры', 'страна', 'в ролях', 'серии'],
+      TitleFace.book when node.str('kind') == 'Фанфик' => [
+        'фандом',
+        'пейринг',
+        'рейтинг',
+        'размер',
+        'метки',
+      ],
+      TitleFace.book => ['тип', 'автор', 'цикл', 'страниц', 'жанры'],
+      _ => ['тип', 'жанры', 'студия', 'год', 'серии', 'где смотреть'],
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TitleHeader(node: node, viewMode: widget.viewMode, onChanged: changed),
         StatusCard(node: node, viewMode: widget.viewMode, onChanged: changed),
-        if (node.hasEpisodes && node.str('status') != 'Может быть')
+        if ((node.hasEpisodes || isMovie(node)) &&
+            node.str('status') != 'Может быть')
           ContinueCard(
             node: node,
             viewMode: widget.viewMode,
