@@ -5,6 +5,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/data/year_summary.dart';
 import 'package:notty/ui/screens/stats_screen.dart';
+import 'package:notty/ui/screens/year_screen.dart';
 
 import 'fakes.dart';
 
@@ -86,5 +87,55 @@ void main() {
     expect(find.text('Лучшее за год'), findsOneWidget);
     expect(find.text('Досмотрел'), findsOneWidget);
     expect(find.byKey(const Key('yearRecord')), findsOneWidget);
+  });
+
+  testWidgets('year by kind, lists behind the numbers, not from the bin', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    late Node anime, fic;
+    await io(tester, () async {
+      Future<Node> title(String name, String kind, int n) async {
+        final t = await v.createNode(
+          NodeType.note,
+          null,
+          title: name,
+          template: 'title',
+        );
+        t.data['kind'] = kind;
+        applyParts(t, [TitlePart(count: n)]);
+        markWatched(t, 1, n, day: '2026-04-02');
+        t.data['rating'] = 9;
+        await v.save(t);
+        return t;
+      }
+
+      anime = await title('Кагуя', 'Аниме', 3);
+      fic = await title('Фанфик про Кагую', 'Фанфик', 5);
+      // An old copy in the bin: not in the summary.
+      final old = await title('Кагуя (старая)', 'Аниме', 2);
+      await v.trash(old.id);
+    });
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(Scaffold).last))
+        .push(MaterialPageRoute(builder: (_) => const YearScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Кагуя (старая)'), findsNothing);
+    expect(find.byKey(const Key('yearGroup_Аниме')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('yearGroup_Фанфики')));
+    await tester.pumpAndSettle();
+    expect(find.text('Глав'), findsOneWidget);
+    expect(find.text('Дочитано'), findsOneWidget);
+    expect(find.text('Кагуя'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('yearFinished')));
+    await tester.pumpAndSettle();
+    expect(find.text('Дочитано в 2026 · фанфики'), findsOneWidget);
+    expect(find.byKey(const Key('pickedGrid')), findsOneWidget);
+    expect(find.text(fic.displayTitle), findsWidgets);
+    expect(find.text(anime.displayTitle), findsNothing);
   });
 }

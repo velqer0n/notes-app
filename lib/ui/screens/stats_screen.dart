@@ -1,13 +1,15 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/episodes.dart' show episodeClock;
+import '../../data/episodes.dart' show episodeClock, Episodes;
 import '../../data/period_stats.dart';
 import '../../data/stats.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../../data/year_summary.dart' show summaryGroups, summaryGroupOf;
 import 'day_screen.dart';
+import 'picked_screen.dart';
 import 'year_screen.dart';
 
 /// "Статистика": what was watched and read in a week, a month, a year or
@@ -21,6 +23,9 @@ class StatsScreen extends StatefulWidget {
 
 class _StatsScreenState extends State<StatsScreen> {
   Period _period = Period.month;
+
+  /// Only anime, films, books… (null = everything).
+  String? _group;
   DateTime _at = episodeClock();
 
   @override
@@ -64,7 +69,25 @@ class _StatsScreenState extends State<StatsScreen> {
 
   List<Widget> _watching(BuildContext context) {
     final vault = context.vault;
-    final all = vault.allNotes();
+    final everything = vault.allNotes();
+    final groups = [
+      for (final g in [...summaryGroups.keys, 'Другое'])
+        if (everything.any(
+          (n) =>
+              n.data['template'] == 'title' &&
+              n.diary.isNotEmpty &&
+              summaryGroupOf(n) == g,
+        ))
+          g,
+    ];
+    final group = groups.contains(_group) ? _group : null;
+    final all = group == null
+        ? everything
+        : [
+            for (final n in everything)
+              if (n.data['template'] != 'title' || summaryGroupOf(n) == group)
+                n,
+          ];
     final p = periodStats(all, _period, _at);
     final r = records(all);
     if (r.dayCount == 0 && p.total == 0) return const [];
@@ -93,6 +116,25 @@ class _StatsScreenState extends State<StatsScreen> {
             ),
         ],
       ),
+      if (groups.length > 1)
+        Wrap(
+          spacing: 6,
+          children: [
+            ChoiceChip(
+              key: const Key('statsGroup_all'),
+              label: const Text('Всё'),
+              selected: group == null,
+              onSelected: (_) => setState(() => _group = null),
+            ),
+            for (final g in groups)
+              ChoiceChip(
+                key: Key('statsGroup_$g'),
+                label: Text(g),
+                selected: group == g,
+                onSelected: (_) => setState(() => _group = g),
+              ),
+          ],
+        ),
       Row(
         children: [
           if (_period != Period.all)
@@ -131,7 +173,16 @@ class _StatsScreenState extends State<StatsScreen> {
             _Tile('Глав', p.read, key: const Key('statsChapters')),
           _Tile('Часов', p.hours),
           _Tile('Дней', p.days.length, key: const Key('statsDays')),
-          _Tile('Тайтлов', p.titles.length),
+          _Tile(
+            'Тайтлов',
+            p.titles.length,
+            key: const Key('statsTitles'),
+            onTap: () => openPicked(
+              context,
+              '${_periodLabel(p)}${group == null ? '' : ' · ${group.toLowerCase()}'}',
+              [for (final (n, _) in p.titles) n.id],
+            ),
+          ),
         ],
       ),
       if (p.bestDayCount > 0)
@@ -325,26 +376,46 @@ class _StatsScreenState extends State<StatsScreen> {
 class _Tile extends StatelessWidget {
   final String label;
   final int value;
-  const _Tile(this.label, this.value, {super.key});
+  final VoidCallback? onTap;
+  const _Tile(this.label, this.value, {super.key, this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 108,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: NColors.panel,
+    final tap = value > 0 ? onTap : null;
+    return Material(
+      color: NColors.panel,
+      borderRadius: BorderRadius.circular(6),
+      child: InkWell(
         borderRadius: BorderRadius.circular(6),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$value',
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+        onTap: tap,
+        child: Container(
+          width: 108,
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$value',
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (tap != null)
+                    Icon(Icons.chevron_right, size: 18, color: NColors.textDim),
+                ],
+              ),
+              Text(
+                label,
+                style: TextStyle(fontSize: 12, color: NColors.textDim),
+              ),
+            ],
           ),
-          Text(label, style: TextStyle(fontSize: 12, color: NColors.textDim)),
-        ],
+        ),
       ),
     );
   }

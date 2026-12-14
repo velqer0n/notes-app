@@ -245,7 +245,7 @@ int seasonNumber(List<TitlePart> parts, TitlePart p) {
 }
 
 /// Kinds of titles that are read, not watched.
-const readKinds = {'Манга', 'Манхва', 'Ранобэ', 'Книга'};
+const readKinds = {'Манга', 'Манхва', 'Ранобэ', 'Книга', 'Фанфик'};
 
 bool isRead(Node t) => readKinds.contains(t.str('kind'));
 

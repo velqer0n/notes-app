@@ -49,11 +49,50 @@ List<int> summaryYears(Iterable<Node> all) {
   return ys.toList()..sort((a, b) => b.compareTo(a));
 }
 
-YearSummary yearSummary(Iterable<Node> all, int year) {
+/// Kinds of titles shown apart in «Итоги»: anime, films, books…
+const summaryGroups = <String, Set<String>>{
+  'Аниме': {'Аниме'},
+  'Фильмы': {'Фильм', 'Мультфильм'},
+  'Сериалы': {'Сериал'},
+  'Манга': {'Манга', 'Манхва'},
+  'Книги': {'Книга', 'Ранобэ'},
+  'Фанфики': {'Фанфик'},
+  'Игры': {'Игра'},
+};
+
+/// The group of [n] ('Другое' for the rest).
+String summaryGroupOf(Node n) {
+  final k = n.str('kind');
+  for (final e in summaryGroups.entries) {
+    if (e.value.contains(k)) return e.key;
+  }
+  return 'Другое';
+}
+
+/// Groups that have anything in [year], in the order above.
+List<String> summaryGroupsIn(Iterable<Node> all, int year) {
+  final y = '$year';
+  final have = <String>{};
+  for (final n in all.where(_isTitle)) {
+    if (n.diary.any((e) => e.day.startsWith(y)) ||
+        n.pastViews.any((v) => v.to.startsWith(y)) ||
+        (currentSpan(n)?.$2.startsWith(y) ?? false)) {
+      have.add(summaryGroupOf(n));
+    }
+  }
+  return [
+    for (final g in [...summaryGroups.keys, 'Другое'])
+      if (have.contains(g)) g,
+  ];
+}
+
+/// [group]: only titles of that group (null = all).
+YearSummary yearSummary(Iterable<Node> all, int year, {String? group}) {
   final s = YearSummary(year);
   final y = '$year';
   final perDay = <String, int>{};
   for (final n in all.where(_isTitle)) {
+    if (group != null && summaryGroupOf(n) != group) continue;
     final entries = n.diary.where((e) => e.day.startsWith(y)).toList();
     var eps = 0;
     for (final e in entries) {

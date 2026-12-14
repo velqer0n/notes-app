@@ -23,6 +23,7 @@ extension UniverseNode on Node {
 const _kindOrder = [
   'Ранобэ',
   'Книга',
+  'Фанфик',
   'Манга',
   'Манхва',
   'Аниме',
@@ -34,7 +35,7 @@ const _kindOrder = [
 ];
 
 IconData _kindIcon(String k) => switch (k) {
-  'Ранобэ' || 'Книга' => Icons.menu_book,
+  'Ранобэ' || 'Книга' || 'Фанфик' => Icons.menu_book,
   'Манга' || 'Манхва' => Icons.auto_stories,
   'Аниме' || 'Сериал' || 'Мультфильм' => Icons.live_tv,
   'Фильм' => Icons.movie,
