@@ -9,6 +9,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show EncryptedImage;
 import '../widgets/watch_day.dart' show timesLabel;
+import 'picked_screen.dart';
 
 /// «Итоги года»: episodes, hours, days, by month, genres, best of the year.
 class YearScreen extends StatefulWidget {
@@ -22,16 +23,29 @@ class YearScreen extends StatefulWidget {
 class _YearScreenState extends State<YearScreen> {
   int? _year;
 
+  /// Only anime, films, books… (null = everything).
+  String? _group;
+
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    final all = vault.all.where((n) => !vault.isBehindLock(n)).toList();
+    // Not what is in the bin (an old copy of a title would show up).
+    final all = vault.allNotes();
     final years = summaryYears(all);
     final year =
         _year ??
         widget.year ??
         (years.isEmpty ? episodeClock().year : years.first);
-    final s = yearSummary(all, year);
+    final groups = summaryGroupsIn(all, year);
+    final group = groups.contains(_group) ? _group : null;
+    final s = yearSummary(all, year, group: group);
+    final read = group != null && _readGroups.contains(group);
+    final what = group == null ? '' : ' · ${group.toLowerCase()}';
+    void open(String label, List<Node> list) => openPicked(
+      context,
+      '$label в $year$what',
+      [for (final n in list) n.id],
+    );
     return Scaffold(
       appBar: AppBar(title: Text('Итоги $year')),
       body: ListView(
@@ -51,6 +65,29 @@ class _YearScreenState extends State<YearScreen> {
                   ),
               ],
             ),
+          if (groups.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  ChoiceChip(
+                    key: const Key('yearGroup_all'),
+                    label: const Text('Всё'),
+                    selected: group == null,
+                    onSelected: (_) => setState(() => _group = null),
+                  ),
+                  for (final g in groups)
+                    ChoiceChip(
+                      key: Key('yearGroup_$g'),
+                      label: Text(g),
+                      selected: group == g,
+                      onSelected: (_) => setState(() => _group = g),
+                    ),
+                ],
+              ),
+            ),
           if (s.episodes == 0 && s.finished.isEmpty && s.rewatched.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
@@ -67,12 +104,37 @@ class _YearScreenState extends State<YearScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _tile('Серий', '${s.episodes}', 'yearEpisodes'),
-                _tile('Часов ≈', '${s.hours}', 'yearHours'),
-                _tile('Дней с сериями', '${s.days.length}', 'yearDays'),
-                _tile('Досмотрено', '${s.finished.length}', 'yearFinished'),
-                _tile('Пересмотрено', '${s.rewatched.length}', 'yearRewatched'),
-                _tile('Начато', '${s.started.length}', 'yearStarted'),
+                _tile(read ? 'Глав' : 'Серий', '${s.episodes}', 'yearEpisodes'),
+                if (!read) _tile('Часов ≈', '${s.hours}', 'yearHours'),
+                _tile(
+                  read ? 'Дней с чтением' : 'Дней с сериями',
+                  '${s.days.length}',
+                  'yearDays',
+                ),
+                _tile(
+                  read ? 'Дочитано' : 'Досмотрено',
+                  '${s.finished.length}',
+                  'yearFinished',
+                  () => open(read ? 'Дочитано' : 'Досмотрено', s.finished),
+                ),
+                _tile(
+                  read ? 'Перечитано' : 'Пересмотрено',
+                  '${s.rewatched.length}',
+                  'yearRewatched',
+                  () => open(read ? 'Перечитано' : 'Пересмотрено', s.rewatched),
+                ),
+                _tile(
+                  'Начато',
+                  '${s.started.length}',
+                  'yearStarted',
+                  () => open('Начато', s.started),
+                ),
+                _tile(
+                  'Тайтлов',
+                  '${s.touched.length}',
+                  'yearTouched',
+                  () => open('Всё', s.touched.toList()),
+                ),
               ],
             ),
             if (s.busiestDay.isNotEmpty)
@@ -80,7 +142,7 @@ class _YearScreenState extends State<YearScreen> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   'Рекорд — ${s.busiestCount} '
-                  '${_eps(s.busiestCount)} за день, '
+                  '${read ? _chapters(s.busiestCount) : _eps(s.busiestCount)} за день, '
                   '${DateFormat('d MMMM', 'ru').format(DateTime.parse(s.busiestDay))}',
                   key: const Key('yearRecord'),
                   style: TextStyle(color: NColors.textDim),
@@ -112,11 +174,11 @@ class _YearScreenState extends State<YearScreen> {
               for (final n in s.best) _row(context, n, '★ ${n.rating}'),
             ],
             if (s.finished.isNotEmpty) ...[
-              _header('Досмотрел'),
+              _header(read ? 'Дочитал' : 'Досмотрел'),
               for (final n in s.finished) _row(context, n, ''),
             ],
             if (s.rewatched.isNotEmpty) ...[
-              _header('Пересмотрел'),
+              _header(read ? 'Перечитал' : 'Пересмотрел'),
               for (final n in s.rewatched)
                 _row(context, n, timesLabel(n.timesWatched)),
             ],
@@ -126,6 +188,15 @@ class _YearScreenState extends State<YearScreen> {
     );
   }
 
+  static const _readGroups = {'Манга', 'Книги', 'Фанфики'};
+
+  static String _chapters(int n) {
+    final d = n % 10, h = n % 100;
+    if (d == 1 && h != 11) return 'глава';
+    if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return 'главы';
+    return 'глав';
+  }
+
   static String _eps(int n) {
     final d = n % 10, h = n % 100;
     if (d == 1 && h != 11) return 'серия';
@@ -133,25 +204,47 @@ class _YearScreenState extends State<YearScreen> {
     return 'серий';
   }
 
-  Widget _tile(String label, String value, String key) => Container(
-    key: Key(key),
-    width: 110,
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
+  /// A number; with [onTap] (and something to show) it opens the list.
+  Widget _tile(String label, String value, String key, [VoidCallback? onTap]) {
+    final tap = value != '0' ? onTap : null;
+    return Material(
       color: NColors.panel,
       borderRadius: BorderRadius.circular(10),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+      child: InkWell(
+        key: Key(key),
+        borderRadius: BorderRadius.circular(10),
+        onTap: tap,
+        child: Container(
+          width: 110,
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (tap != null)
+                    Icon(Icons.chevron_right, size: 18, color: NColors.textDim),
+                ],
+              ),
+              Text(
+                label,
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ],
+          ),
         ),
-        Text(label, style: TextStyle(color: NColors.textDim, fontSize: 12)),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _header(String t) => Padding(
     padding: const EdgeInsets.fromLTRB(2, 20, 2, 8),

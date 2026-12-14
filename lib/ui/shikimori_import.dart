@@ -37,8 +37,7 @@ bool shikiStopped = false;
 bool canUseShikimori(Node n) =>
     n.data['template'] == 'title' && n.str('kind') != 'Игра';
 
-bool _mangaKind(String kind) =>
-    const {'Манга', 'Манхва', 'Ранобэ', 'Книга'}.contains(kind);
+bool _mangaKind(String kind) => readKinds.contains(kind);
 
 /// Search Shikimori and fill [title] with what was chosen. When the same
 /// title is already in the notebook, it can be filled instead.

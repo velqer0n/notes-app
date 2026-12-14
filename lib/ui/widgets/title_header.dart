@@ -29,7 +29,7 @@ const titleStatuses = [
 
 /// Status as said for the kind: "Смотрю", "Читаю", "Играю"…
 String statusLabel(String status, String kind) {
-  final read = const {'Манга', 'Манхва', 'Ранобэ', 'Книга'}.contains(kind);
+  final read = readKinds.contains(kind);
   final game = kind == 'Игра';
   return switch (status) {
     'Может быть' =>
@@ -494,7 +494,7 @@ class ContinueCard extends StatelessWidget {
     final seen = watchedTotal(node);
     final next = nextEpisode(node);
     final kind = node.str('kind');
-    final read = const {'Манга', 'Манхва', 'Ранобэ', 'Книга'}.contains(kind);
+    final read = readKinds.contains(kind);
     final history = ViewingsView(
       node: node,
       viewMode: viewMode,
