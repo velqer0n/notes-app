@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/episodes.dart';
@@ -55,6 +56,9 @@ typedef _Group = ({
 /// one watched, a long press opens its card. Long series without parts are
 /// split into blocks of 50. Below: stats, the diary.
 class EpisodeGrid extends StatefulWidget {
+  /// How parts are shown, per title: 0 in order, 1 by release, 2 by kind.
+  static final Map<String, int> views = {};
+
   final Node title;
   final bool viewMode;
   const EpisodeGrid({super.key, required this.title, required this.viewMode});
@@ -69,6 +73,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   bool _allDiary = false;
 
   Node get t => widget.title;
+
+  /// "Смотрел" / "Читал".
+  String get _whenWord => isRead(t) ? 'Читал' : 'Смотрел';
 
   List<_Group> _groups(int count) {
     final parts = t.titleParts;
@@ -104,10 +111,89 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (mounted) setState(() {});
   }
 
+  static const _kindOrder = ['main', 'film', 'ova', 'other'];
+
+  static String _kindGroup(String kind) => switch (kind) {
+    'Сезон' || 'Том' => 'main',
+    'Фильм' => 'film',
+    'OVA / спешл' => 'ova',
+    _ => 'other',
+  };
+
+  String _kindTitle(String g) => switch (g) {
+    'main' => isRead(t) ? 'Тома' : 'Сезоны',
+    'film' => 'Фильмы',
+    'ova' => 'OVA и спешлы',
+    _ => 'Другое',
+  };
+
+  /// Views are worth it when there is more than seasons in a row.
+  bool _showViews(List<TitlePart> parts) =>
+      parts.length > 1 &&
+      parts.map((p) => _kindGroup(p.kind)).toSet().length > 1;
+
+  /// "Основная история 85% · дополнительно 1 из 4": seasons apart from
+  /// films and OVA, skipped episodes not counted.
+  String? _storyLine() {
+    var mainDone = 0, mainTotal = 0, extraDone = 0, extraAll = 0;
+    for (final r in t.partRanges) {
+      final p = partProgress(t, r);
+      if (_kindGroup(r.part.kind) == 'main') {
+        mainDone += p.done;
+        mainTotal += p.total;
+      } else {
+        extraAll++;
+        if (p.total > 0 && p.done >= p.total) extraDone++;
+      }
+    }
+    if (mainTotal == 0 || extraAll == 0) return null;
+    final pct = (mainDone * 100 / mainTotal).floor();
+    return 'основная история $pct% · дополнительно $extraDone из $extraAll';
+  }
+
+  /// Episodes picked by holding and sliding (first, current).
+  (int, int)? _sel;
+
+  Future<void> _endDrag() async {
+    final sel = _sel;
+    setState(() => _sel = null);
+    if (sel == null) return;
+    if (sel.$1 == sel.$2) return _edit(context, sel.$1);
+    final a = sel.$1 < sel.$2 ? sel.$1 : sel.$2;
+    final b = sel.$1 < sel.$2 ? sel.$2 : sel.$1;
+    final saved = jsonClone(t.data);
+    final all = watchedIn(t, a, b) == b - a + 1;
+    if (all) {
+      unmarkWatched(t, a, b);
+      t.data['ratedSeen'] = true;
+    } else {
+      markWatched(t, a, b);
+    }
+    await _save();
+    Toasts.instance.show(
+      '${episodesText(t, [for (var i = a; i <= b; i++) i])} '
+      '${all ? '— не ${watchWords(t).done}' : '✓ · сегодня'}',
+      action: ToastAction('ОТМЕНИТЬ', () async {
+        t.data = jsonClone(saved);
+        await _save();
+      }),
+    );
+  }
+
+  /// Fillers not watched and not skipped yet.
+  List<int> _fillersToSkip(Map<int, EpisodeMark> marks) => [
+    for (final e in marks.entries)
+      if (e.value.filler && !e.value.skip && !isWatched(t, e.key)) e.key,
+  ];
+
+  /// Episodes not to be watched, worked out once per build.
+  Set<int> _skippedNow = const {};
+
   @override
   Widget build(BuildContext context) {
     final p = progressOf(t);
     final marks = t.episodeMarks;
+    _skippedNow = skippedEpisodes(t);
     final maxMarked = marks.keys.fold(0, (a, b) => b > a ? b : a);
     final count = p.total > 0
         ? p.total
@@ -139,7 +225,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             children: [
               Expanded(
                 child: Text(
-                  t.hasParts ? 'СЕЗОНЫ И ФИЛЬМЫ' : unit.toUpperCase(),
+                  t.hasParts
+                      ? (isRead(t) ? 'ТОМА' : 'СЕЗОНЫ И ФИЛЬМЫ')
+                      : unit.toUpperCase(),
                   key: const Key('titleParts'),
                   style: dim.copyWith(letterSpacing: 0.4),
                 ),
@@ -172,6 +260,40 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             ],
           ),
         ),
+        if (_showViews(t.titleParts))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final (v, key, label) in const [
+                  (0, 'partsByOrder', 'По порядку'),
+                  (1, 'partsByYear', 'По выходу'),
+                  (2, 'partsByKind', 'По типу'),
+                ])
+                  ChoiceChip(
+                    key: Key(key),
+                    label: Text(label, style: const TextStyle(fontSize: 12)),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    selected: (EpisodeGrid.views[t.id] ?? 0) == v,
+                    onSelected: (_) =>
+                        setState(() => EpisodeGrid.views[t.id] = v),
+                  ),
+              ],
+            ),
+          ),
+        if (_storyLine() case final line?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text(
+              line,
+              key: const Key('storyLine'),
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
+          ),
         ..._cards(context, groups, marks),
         if (!widget.viewMode)
           Align(
@@ -180,14 +302,19 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               key: const Key('addPart'),
               icon: const Icon(Icons.playlist_add),
               label: Text(
-                t.hasParts
+                isRead(t)
+                    ? (t.hasParts ? 'Том, спешл…' : 'Разделить на тома')
+                    : t.hasParts
                     ? 'Сезон, фильм, OVA…'
                     : 'Разделить на сезоны (фильм, OVA…)',
               ),
               onPressed: () => editTitlePart(context, t, -1),
             ),
           ),
-        if (s.rated > 0 || s.fillers > 0 || emotions.isNotEmpty)
+        if (s.rated > 0 ||
+            s.fillers > 0 ||
+            emotions.isNotEmpty ||
+            skippedLeft(t) > 0)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: Wrap(
@@ -214,6 +341,30 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     style: TextStyle(color: episodeColor(1)),
                   ),
                 if (s.fillers > 0) Text('филлеров ${s.fillers}', style: dim),
+                if (skippedLeft(t) case final n when n > 0)
+                  Text(
+                    'не смотрю $n',
+                    key: const Key('skippedCount'),
+                    style: dim,
+                  ),
+                if (!widget.viewMode && _fillersToSkip(marks).isNotEmpty)
+                  InkWell(
+                    key: const Key('skipFillers'),
+                    onTap: () async {
+                      for (final i in _fillersToSkip(marks)) {
+                        setSkipped(t, i, i, true);
+                      }
+                      await _save();
+                    },
+                    child: Text(
+                      'не смотреть филлеры',
+                      style: TextStyle(
+                        color: context.accent,
+                        fontSize: 12,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
                 if (emotions.isNotEmpty)
                   Text(
                     'чаще всего ${emotions.take(3).map((e) => '${e.$1}×${e.$2}').join(' ')}',
@@ -249,6 +400,50 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (parts.length != groups.length) {
       return [for (final (i, g) in groups.indexed) _card(context, i, g, marks)];
     }
+    final view = _showViews(parts) ? (EpisodeGrid.views[t.id] ?? 0) : 0;
+    if (view == 1) {
+      // By release: the year of each part, the order of the note inside.
+      int year(int i) => int.tryParse(parts[i].year.trim()) ?? 9999;
+      final order = List.generate(parts.length, (i) => i)
+        ..sort((a, b) {
+          final d = year(a).compareTo(year(b));
+          return d != 0 ? d : a.compareTo(b);
+        });
+      return [for (final i in order) _card(context, i, groups[i], marks)];
+    }
+    if (view == 2) {
+      // By kind: seasons, films, OVA… each with how many are done.
+      final out = <Widget>[];
+      for (final kind in _kindOrder) {
+        final idx = [
+          for (var i = 0; i < parts.length; i++)
+            if (_kindGroup(parts[i].kind) == kind) i,
+        ];
+        if (idx.isEmpty) continue;
+        final done = idx.where((i) {
+          final p = partProgress(t, t.partRanges[i]);
+          return p.total > 0 && p.done >= p.total;
+        }).length;
+        out.add(
+          Padding(
+            key: Key('kindGroup_$kind'),
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+            child: Text(
+              '${_kindTitle(kind).toUpperCase()} · $done из ${idx.length}',
+              style: TextStyle(
+                color: NColors.textDim,
+                fontSize: 12,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+        );
+        for (final i in idx) {
+          out.add(_card(context, i, groups[i], marks));
+        }
+      }
+      return out;
+    }
     final out = <Widget>[];
     for (final (a, b) in seasonRuns(parts)) {
       if (b == a) {
@@ -283,7 +478,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                         '${b - a + 1} части',
                         if (n > 0) '$n $unit',
                         if (n > 0 && w >= n)
-                          'всё просмотрено'
+                          'всё ${watchWords(t).done}'
                         else if (w > 0)
                           'смотрю, $w из $n',
                       ].join(' · '),
@@ -330,7 +525,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   ) {
     final n = g.to - g.from + 1;
     final w = n > 0 ? watchedIn(t, g.from, g.to) : 0;
-    final all = n > 0 && w >= n;
+    // Skipped and not watched: out of what is left to watch.
+    var sk = 0;
+    for (var i = g.from; i <= g.to; i++) {
+      if (_skippedNow.contains(i) && !isWatched(t, i)) sk++;
+    }
+    final all = n > 0 && w >= n - sk && (w > 0 || sk < n);
     final open = _open.contains(b);
     final ro = widget.viewMode;
     final part = g.part;
@@ -348,16 +548,17 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             if (part != null && part.kind != 'Сезон') part.kind,
             if (n > 1) '$n ${progressUnits(t.str('kind')).itemsShort}',
             if (n <= 0) 'сколько серий — не указано',
-            if (part != null && part.skip)
-              'пропущу'
+            if ((part != null && part.skip) || (n > 0 && sk >= n))
+              'не смотрю'
             else if (all)
-              single ? 'просмотрено' : 'всё просмотрено'
+              single ? watchWords(t).done : 'всё ${watchWords(t).done}'
             else if (w > 0)
-              'смотрю, $w из $n'
+              '${isRead(t) ? 'читаю' : 'смотрю'}, $w из ${n - sk}'
             else if (n > 0)
               'не начат',
+            if (sk > 0 && sk < n) 'не смотрю $sk',
             if (part != null && part.rewatches.isNotEmpty)
-              'смотрел ${part.rewatches.length + 1} раза',
+              '${_whenWord.toLowerCase()} ${part.rewatches.length + 1} раза',
             if (part != null && part.note.isNotEmpty) part.note,
           ].join(' · ');
     final score = part == null
@@ -380,7 +581,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               alignment: Alignment.center,
               children: [
                 CircularProgressIndicator(
-                  value: n > 0 ? w / n : 0,
+                  value: n - sk > 0 ? (w / (n - sk)).clamp(0.0, 1.0) : 0,
                   strokeWidth: 3.5,
                   color: accent,
                   backgroundColor: NColors.background,
@@ -426,7 +627,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                   bottom: Radius.circular(6),
                 ),
                 child: LinearProgressIndicator(
-                  value: w / n,
+                  value: n - sk > 0 ? (w / (n - sk)).clamp(0.0, 1.0) : 0,
                   minHeight: 4,
                   color: accent,
                   backgroundColor: Colors.black54,
@@ -551,7 +752,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                   if (single && !soon)
                     IconButton(
                       key: Key('seasonCheck_$b'),
-                      tooltip: all ? 'Не смотрел' : 'Посмотрел',
+                      tooltip: all ? watchWords(t).didNot : watchWords(t).did,
                       onPressed: ro ? null : () => _tap(g.from),
                       icon: Icon(
                         all ? Icons.check_circle : Icons.check_circle_outline,
@@ -574,7 +775,17 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     builder: (context, c) {
                       final per = (c.maxWidth / 52).floor().clamp(4, 12);
                       final size = c.maxWidth / per - 6;
-                      return Wrap(
+                      // The episode under a finger, by the grid's layout.
+                      int at(Offset p) {
+                        final col = (p.dx / (c.maxWidth / per)).floor().clamp(
+                          0,
+                          per - 1,
+                        );
+                        final row = (p.dy / (size + 8)).floor().clamp(0, 9999);
+                        return (g.from + row * per + col).clamp(g.from, g.to);
+                      }
+
+                      final wrap = Wrap(
                         spacing: 6,
                         runSpacing: 8,
                         children: [
@@ -582,14 +793,39 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                             _cell(context, i, i - g.from + 1, marks[i], size),
                         ],
                       );
+                      if (ro) return wrap;
+                      // Hold and slide over episodes: all of them at once.
+                      // Hold without sliding: the episode's card.
+                      return GestureDetector(
+                        key: Key('epDrag_$b'),
+                        onLongPressStart: (d) {
+                          final i = at(d.localPosition);
+                          HapticFeedback.selectionClick();
+                          setState(() => _sel = (i, i));
+                        },
+                        onLongPressMoveUpdate: (d) {
+                          final i = at(d.localPosition);
+                          if (_sel != null && _sel!.$2 != i) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _sel = (_sel!.$1, i));
+                          }
+                        },
+                        onLongPressEnd: (_) => _endDrag(),
+                        onLongPressCancel: () => setState(() => _sel = null),
+                        child: wrap,
+                      );
                     },
                   ),
                   if (!ro) ...[
                     const SizedBox(height: 8),
-                    Text(
-                      'Касание — просмотрено · удержание — оценка и заметка',
-                      style: TextStyle(color: NColors.textDim, fontSize: 12),
-                    ),
+                    // How it works, until something here is marked.
+                    if (w == 0)
+                      Text(
+                        'Касание — просмотрено · удержание — оценка и заметка · '
+                        'удержать и провести — несколько сразу',
+                        key: const Key('gridHint'),
+                        style: TextStyle(color: NColors.textDim, fontSize: 12),
+                      ),
                     const SizedBox(height: 6),
                     if (w > 0)
                       Row(
@@ -598,13 +834,13 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                             child: Text(
                               switch (watchSpanOf(t, g.from, g.to)) {
                                 (final a, final b) when a == b =>
-                                  'Смотрел: ${dayLabel(a)}',
+                                  '$_whenWord: ${dayLabel(a)}',
                                 (final a, final b)
                                     when a.length == 10 && b.length == 10 =>
-                                  'Смотрел: ${dayLabel(a)} – ${dayLabel(b)}',
+                                  '$_whenWord: ${dayLabel(a)} – ${dayLabel(b)}',
                                 (final a, final b) =>
-                                  'Смотрел: ${spanLabel(a, b)}',
-                                _ => 'Когда смотрел — не указано',
+                                  '$_whenWord: ${spanLabel(a, b)}',
+                                _ => '${watchWords(t).when} — не указано',
                               },
                               style: TextStyle(
                                 color: NColors.textDim,
@@ -615,7 +851,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                           TextButton.icon(
                             key: Key('seasonWhen_$b'),
                             icon: const Icon(Icons.event, size: 18),
-                            label: const Text('Когда смотрел'),
+                            label: Text(watchWords(t).when),
                             onPressed: () => _when(g),
                           ),
                         ],
@@ -725,7 +961,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   /// Tap: an unwatched episode is marked; a watched one opens its card
   /// (unmarking by a stray tap lost its day and had to be redone).
   Future<void> _tap(int i) async {
-    if (isWatched(t, i)) return _edit(context, i);
+    // Watched, or not to be watched: its card (to undo it there).
+    if (isWatched(t, i) || skippedEpisodes(t).contains(i)) {
+      return _edit(context, i);
+    }
     return _toggle(i);
   }
 
@@ -737,7 +976,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     t.data['ratedSeen'] = true;
     await _save();
     Toasts.instance.show(
-      '${episodeLabel(t, i)} — не просмотрено',
+      '${episodeLabel(t, i)} — не ${watchWords(t).done}',
       action: ToastAction('ОТМЕНИТЬ', () async {
         t.data = jsonClone(saved);
         await _save();
@@ -793,10 +1032,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final r = m?.rating ?? 0;
     final filler = m?.filler ?? false;
     final accent = context.accent;
-    return GestureDetector(
+    final skipped = !watched && _skippedNow.contains(i);
+    final sel = _sel;
+    final picked =
+        sel != null &&
+        i >= (sel.$1 < sel.$2 ? sel.$1 : sel.$2) &&
+        i <= (sel.$1 < sel.$2 ? sel.$2 : sel.$1);
+    final cell = GestureDetector(
       key: Key('ep_$i'),
       onTap: widget.viewMode ? null : () => _tap(i),
-      onLongPress: () => _edit(context, i),
+      onLongPress: widget.viewMode ? () => _edit(context, i) : null,
       child: Container(
         width: size,
         height: size,
@@ -806,10 +1051,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               ? accent.withValues(alpha: filler ? 0.08 : 0.18)
               : NColors.background,
           border: Border.all(
-            color: watched || next
+            color: picked
+                ? NColors.yellow
+                : watched || next
                 ? accent
                 : NColors.textDim.withValues(alpha: 0.35),
-            width: next ? 2.5 : 1.5,
+            width: picked ? 3 : (next ? 2.5 : 1.5),
           ),
         ),
         child: Stack(
@@ -869,6 +1116,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ),
       ),
     );
+    return skipped ? Opacity(opacity: 0.35, child: cell) : cell;
   }
 
   Future<void> _edit(BuildContext context, int i) async {
@@ -900,8 +1148,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     for (final id in t.episode(i).photos) {
       if (!mark.photos.contains(id)) await vault.removeAttachment(t, id);
     }
+    final wasSkip = t.episode(i).skip;
     mark.seen = t.episode(i).seen;
     t.setEpisode(i, mark);
+    if (wasSkip != mark.skip) refreshDone(t);
     // A rating means it was seen.
     final want = watched ?? (mark.rating > 0 ? true : null);
     if (want == false && isWatched(t, i)) {
@@ -915,12 +1165,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
 
   Future<void> _fillers(BuildContext context, int count) async {
     final vault = context.vault;
-    final r = await showDialog<(int, int, bool)>(
+    final r = await showDialog<FillerPick>(
       context: context,
       builder: (_) => _FillerDialog(count: count),
     );
     if (r == null) return;
-    markFillers(t, r.$1, r.$2, r.$3);
+    for (final (a, b) in r.ranges) {
+      markFillers(t, a, b, r.filler);
+      // Not fillers any more: not skipped either.
+      if (r.skip || !r.filler) setSkipped(t, a, b, r.skip);
+    }
     await vault.save(t);
     if (mounted) setState(() {});
   }
@@ -949,7 +1203,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             ListTile(
               key: const Key('diaryUnwatch'),
               leading: const Icon(Icons.remove_done),
-              title: const Text('Не смотрел'),
+              title: Text(watchWords(t).didNot),
               subtitle: const Text('убрать и снять отметки с этих серий'),
               onTap: () => Navigator.pop(c, 'unwatch'),
             ),
@@ -1084,6 +1338,7 @@ class EpisodeSheet extends StatefulWidget {
 class _EpisodeSheetState extends State<EpisodeSheet> {
   late int _rating = widget.mark.rating;
   late bool _filler = widget.mark.filler;
+  late bool _skip = widget.mark.skip;
   late final _emotions = List.of(widget.mark.emotions);
   late final _photos = List.of(widget.mark.photos);
   late final _people = List.of(widget.mark.people);
@@ -1110,6 +1365,8 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
   EpisodeMark get _mark => EpisodeMark(
     rating: _rating,
     filler: _filler,
+    // Rated means seen: then it is not skipped.
+    skip: _skip && _rating == 0,
     note: _note.text.trim(),
     emotions: _emotions,
     events: _events.text.trim(),
@@ -1243,6 +1500,15 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
                 value: _filler,
                 onChanged: ro ? null : (v) => setState(() => _filler = v),
               ),
+              if (!widget.watched)
+                SwitchListTile(
+                  key: const Key('epSkip'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Не буду смотреть'),
+                  subtitle: const Text('не в счёт: не мешает «Завершено»'),
+                  value: _skip,
+                  onChanged: ro ? null : (v) => setState(() => _skip = v),
+                ),
               _text(
                 'epNote',
                 _note,
@@ -1358,7 +1624,9 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
                           widget.watched ? Icons.remove_done : Icons.done,
                         ),
                         label: Text(
-                          widget.watched ? 'Не смотрел' : 'Посмотрел',
+                          widget.watched
+                              ? watchWords(widget.node).didNot
+                              : watchWords(widget.node).did,
                         ),
                         onPressed: () =>
                             Navigator.pop(context, (_mark, !widget.watched)),
@@ -1390,57 +1658,92 @@ class _FillerDialog extends StatefulWidget {
   State<_FillerDialog> createState() => _FillerDialogState();
 }
 
+/// Ranges, filler or not, and "не буду смотреть" for them.
+typedef FillerPick = ({List<(int, int)> ranges, bool filler, bool skip});
+
 class _FillerDialogState extends State<_FillerDialog> {
   final _from = TextEditingController();
   final _to = TextEditingController();
+  final _list = TextEditingController();
+  bool _skip = false;
 
   @override
   void dispose() {
     _from.dispose();
     _to.dispose();
+    _list.dispose();
     super.dispose();
   }
 
-  (int, int, bool)? _range(bool on) {
+  FillerPick? _pick(bool on) {
+    final ranges = parseRanges(_list.text);
     final a = int.tryParse(_from.text.trim()) ?? 0;
     final b = int.tryParse(_to.text.trim()) ?? a;
-    if (a <= 0 || b < a) return null;
-    return (a, b.clamp(a, a + 2000), on);
+    if (a > 0 && b >= a) ranges.add((a, b.clamp(a, a + 2000)));
+    if (ranges.isEmpty) return null;
+    return (ranges: ranges, filler: on, skip: on && _skip);
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Филлеры'),
-    content: Row(
-      children: [
-        Expanded(
-          child: TextField(
-            key: const Key('fillerFrom'),
-            controller: _from,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'С'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('fillerFrom'),
+                  controller: _from,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'С'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  key: const Key('fillerTo'),
+                  controller: _to,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'По'),
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: TextField(
-            key: const Key('fillerTo'),
-            controller: _to,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'По'),
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('fillerList'),
+            controller: _list,
+            minLines: 1,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Или списком',
+              hintText: '64-109, 128-137, 147-149',
+              helperText: 'Можно вставить список филлеров с сайта',
+            ),
           ),
-        ),
-      ],
+          CheckboxListTile(
+            key: const Key('fillerSkip'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Не буду их смотреть'),
+            value: _skip,
+            onChanged: (v) => setState(() => _skip = v ?? false),
+          ),
+        ],
+      ),
     ),
     actions: [
       TextButton(
         key: const Key('fillerOff'),
-        onPressed: () => Navigator.pop(context, _range(false)),
+        onPressed: () => Navigator.pop(context, _pick(false)),
         child: const Text('НЕ ФИЛЛЕРЫ'),
       ),
       TextButton(
         key: const Key('fillerOn'),
-        onPressed: () => Navigator.pop(context, _range(true)),
+        onPressed: () => Navigator.pop(context, _pick(true)),
         child: const Text('ФИЛЛЕРЫ'),
       ),
     ],

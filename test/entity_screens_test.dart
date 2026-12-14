@@ -149,6 +149,8 @@ void main() {
 
     await _open(tester, guild);
     expect(find.text('2 участника'), findsOneWidget);
-    expect(find.text('Состав (2)'), findsOneWidget);
+    // Only members: one header for them, not two.
+    expect(find.text('Участники (2)'), findsOneWidget);
+    expect(find.text('Состав (2)'), findsNothing);
   });
 }

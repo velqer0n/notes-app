@@ -95,9 +95,8 @@ ThemeData buildTheme([Color accent = NColors.yellow]) {
       hintStyle: TextStyle(color: NColors.textDim),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: light ? accent : NColors.bar,
-      foregroundColor: light ? onAccent : accent,
-      shape: const CircleBorder(),
+      backgroundColor: accent,
+      foregroundColor: onAccent,
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     textSelectionTheme: TextSelectionThemeData(cursorColor: ink),

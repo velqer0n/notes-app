@@ -63,7 +63,7 @@ void main() {
 
     await tester.tap(find.text('Games'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('backTile')), findsOneWidget);
+    expect(find.byKey(const Key('path_root')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('fab')));
     await tester.pumpAndSettle();
@@ -129,7 +129,7 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.text('Неверный пароль'), findsOneWidget);
-    expect(find.byKey(const Key('backTile')), findsNothing);
+    expect(find.byKey(const Key('path_root')), findsNothing);
 
     await tester.tap(find.text('Money'));
     await tester.pumpAndSettle();
@@ -137,7 +137,7 @@ void main() {
     await tester.tap(find.text('ОТКРЫТЬ'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('backTile')), findsOneWidget);
+    expect(find.byKey(const Key('path_root')), findsOneWidget);
   });
 
   testWidgets('account: password hidden, copy clears clipboard, generator', (

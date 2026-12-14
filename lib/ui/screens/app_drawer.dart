@@ -48,7 +48,7 @@ class AppDrawer extends StatelessWidget {
                       children: [
                         Text('Notty', style: TextStyle(fontSize: 22)),
                         Text(
-                          'Личные заметки и учётки',
+                          'Заметки, учётки и аниме',
                           style: TextStyle(color: NColors.textDim),
                         ),
                       ],
@@ -57,13 +57,28 @@ class AppDrawer extends StatelessWidget {
                 ],
               ),
             ),
-            for (final item in visibleDrawerItems(
+            for (final (i, (sec, items)) in drawerGroups(
               app.vault.settings.drawerItems,
-            ))
-              _item(item.icon, item.color, item.label, () {
-                Navigator.pop(context);
-                item.open(context);
-              }, key: Key('drawer_${item.id}')),
+            ).indexed) ...[
+              if (i > 0) const Divider(height: 8),
+              if (sec.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                  child: Text(
+                    sec.toUpperCase(),
+                    style: TextStyle(
+                      color: NColors.textDim,
+                      fontSize: 11,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+              for (final item in items)
+                _item(item.icon, item.color, item.label, () {
+                  Navigator.pop(context);
+                  item.open(context);
+                }, key: Key('drawer_${item.id}')),
+            ],
             const Divider(),
             _item(Icons.lock, NColors.danger, 'Заблокировать', () {
               Navigator.pop(context);

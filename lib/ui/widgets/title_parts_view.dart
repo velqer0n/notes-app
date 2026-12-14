@@ -59,7 +59,7 @@ class TitlePartsView extends StatelessWidget {
               Expanded(
                 child: Text(
                   ranges.isEmpty
-                      ? 'Сезоны, фильмы, эпилоги'
+                      ? (isRead(title) ? 'Тома' : 'Сезоны, фильмы, эпилоги')
                       : 'Части (${ranges.length})',
                   style: dim,
                 ),
@@ -670,14 +670,18 @@ class _PartScreenState extends State<PartScreen> {
                     child: Text(
                       watched == null
                           ? 'Дат в дневнике нет'
-                          : 'Смотрел: $watched',
+                          : '${isRead(widget.title) ? 'Читал' : 'Смотрел'}: $watched',
                       key: const Key('partWatched'),
                     ),
                   ),
                   TextButton.icon(
                     key: const Key('partWhen'),
                     icon: const Icon(Icons.event, size: 18),
-                    label: Text(watched == null ? 'Когда смотрел' : 'Изменить'),
+                    label: Text(
+                      watched == null
+                          ? watchWords(widget.title).when
+                          : 'Изменить',
+                    ),
                     onPressed: (_range?.to ?? 0) >= (_range?.from ?? 1)
                         ? _when
                         : null,
@@ -686,7 +690,11 @@ class _PartScreenState extends State<PartScreen> {
               ),
               Row(
                 children: [
-                  const Expanded(child: Text('Сколько раз смотрел')),
+                  Expanded(
+                    child: Text(
+                      'Сколько раз ${isRead(widget.title) ? 'читал' : 'смотрел'}',
+                    ),
+                  ),
                   IconButton(
                     key: const Key('partTimesLess'),
                     icon: const Icon(Icons.remove),
@@ -743,7 +751,7 @@ class _PartScreenState extends State<PartScreen> {
                 child: TextButton.icon(
                   key: const Key('partRewatch'),
                   icon: const Icon(Icons.replay),
-                  label: const Text('Пересмотрел ещё раз'),
+                  label: Text('${watchWords(widget.title).again} ещё раз'),
                   onPressed: () async {
                     final d = await askWatchDay(
                       context,

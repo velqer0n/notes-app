@@ -1,15 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/title_parts.dart';
 import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
+import '../screens/day_screen.dart';
 import '../theme.dart';
 import 'attachments_view.dart' show EncryptedImage;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 
-const _readKinds = {'Манга', 'Манхва', 'Ранобэ', 'Книга'};
+const _readKinds = readKinds;
 
 /// Titles in progress, most recently touched first. Games have no
 /// episodes to continue: they are not here.
@@ -66,18 +68,42 @@ class _ContinueStripState extends State<ContinueStrip> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 12, bottom: 6),
-            child: Text(
-              list.every((n) => _readKinds.contains(n.str('kind')))
-                  ? 'ПРОДОЛЖИТЬ ЧИТАТЬ'
-                  : list.any((n) => _readKinds.contains(n.str('kind')))
-                  ? 'ПРОДОЛЖИТЬ'
-                  : 'ПРОДОЛЖИТЬ СМОТРЕТЬ',
-              style: TextStyle(
-                color: NColors.textDim,
-                fontSize: 11.5,
-                letterSpacing: 0.4,
-              ),
+            padding: const EdgeInsets.only(left: 12, right: 4, bottom: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    list.every((n) => _readKinds.contains(n.str('kind')))
+                        ? 'ПРОДОЛЖИТЬ ЧИТАТЬ'
+                        : list.any((n) => _readKinds.contains(n.str('kind')))
+                        ? 'ПРОДОЛЖИТЬ'
+                        : 'ПРОДОЛЖИТЬ СМОТРЕТЬ',
+                    style: TextStyle(
+                      color: NColors.textDim,
+                      fontSize: 11.5,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                // What was marked today, a tap away to check it.
+                if (watchedOn(open, dayKey(now)) case final today
+                    when today.isNotEmpty)
+                  TextButton.icon(
+                    key: const Key('stripToday'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.today, size: 16),
+                    label: Text(
+                      'сегодня ${today.fold(0, (a, x) => a + x.$2.count)} ✓',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DayScreen()),
+                    ),
+                  ),
+              ],
             ),
           ),
           SizedBox(
@@ -152,7 +178,7 @@ class _ContinueStripState extends State<ContinueStrip> {
                             : done && airs != null
                             ? 'новая серия — ${airingLabel(airs, episodeClock())}'
                             : done
-                            ? 'всё просмотрено'
+                            ? 'всё ${watchWords(n).done}'
                             : episodeLabel(n, next),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

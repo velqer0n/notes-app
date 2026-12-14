@@ -1,14 +1,27 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/episodes.dart' show episodeClock;
+import '../../data/period_stats.dart';
 import '../../data/stats.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import 'day_screen.dart';
 import 'year_screen.dart';
 
-/// "Статистика": what was watched/read/played, ratings, favourite genres.
-class StatsScreen extends StatelessWidget {
+/// "Статистика": what was watched and read in a week, a month, a year or
+/// all the time, records; then the library: types, ratings, genres.
+class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
+
+  @override
+  State<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends State<StatsScreen> {
+  Period _period = Period.month;
+  DateTime _at = episodeClock();
 
   @override
   Widget build(BuildContext context) {
@@ -23,9 +36,188 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
+  String _periodLabel(PeriodStats p) {
+    final ru = 'ru';
+    switch (_period) {
+      case Period.week:
+        final a = DateTime.parse(p.from);
+        final b = DateTime.parse(p.to).subtract(const Duration(days: 1));
+        return a.month == b.month
+            ? '${a.day}–${DateFormat('d MMMM', ru).format(b)}'
+            : '${DateFormat('d MMM', ru).format(a)} – '
+                  '${DateFormat('d MMM', ru).format(b)}';
+      case Period.month:
+        final m = DateFormat('LLLL yyyy', ru).format(_at);
+        return m[0].toUpperCase() + m.substring(1);
+      case Period.year:
+        return '${_at.year}';
+      case Period.all:
+        return 'Всё время';
+    }
+  }
+
+  bool get _atNow {
+    final (from, _) = periodBounds(_period, episodeClock());
+    final (mine, _) = periodBounds(_period, _at);
+    return from == mine;
+  }
+
+  List<Widget> _watching(BuildContext context) {
+    final vault = context.vault;
+    final all = vault.allNotes();
+    final p = periodStats(all, _period, _at);
+    final r = records(all);
+    if (r.dayCount == 0 && p.total == 0) return const [];
+    final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
+    String day(String d) => d.isEmpty
+        ? ''
+        : DateFormat('d MMM yyyy', 'ru').format(DateTime.parse(d));
+    return [
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final (v, key, label) in const [
+            (Period.week, 'statsWeek', 'Неделя'),
+            (Period.month, 'statsMonth', 'Месяц'),
+            (Period.year, 'statsYear', 'Год'),
+            (Period.all, 'statsAll', 'Всё время'),
+          ])
+            ChoiceChip(
+              key: Key(key),
+              label: Text(label),
+              selected: _period == v,
+              onSelected: (_) => setState(() {
+                _period = v;
+                _at = episodeClock();
+              }),
+            ),
+        ],
+      ),
+      Row(
+        children: [
+          if (_period != Period.all)
+            IconButton(
+              key: const Key('statsPrev'),
+              icon: const Icon(Icons.chevron_left),
+              onPressed: () =>
+                  setState(() => _at = shiftPeriod(_period, _at, -1)),
+            ),
+          Expanded(
+            child: Text(
+              _periodLabel(p),
+              key: const Key('statsPeriod'),
+              textAlign: _period == Period.all
+                  ? TextAlign.start
+                  : TextAlign.center,
+              style: const TextStyle(fontSize: 16),
+            ),
+          ),
+          if (_period != Period.all)
+            IconButton(
+              key: const Key('statsNext'),
+              icon: const Icon(Icons.chevron_right),
+              onPressed: _atNow
+                  ? null
+                  : () => setState(() => _at = shiftPeriod(_period, _at, 1)),
+            ),
+        ],
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _Tile('Серий', p.watched, key: const Key('statsEpisodes')),
+          if (p.read > 0)
+            _Tile('Глав', p.read, key: const Key('statsChapters')),
+          _Tile('Часов', p.hours),
+          _Tile('Дней', p.days.length, key: const Key('statsDays')),
+          _Tile('Тайтлов', p.titles.length),
+        ],
+      ),
+      if (p.bestDayCount > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'Больше всего за день: ${p.bestDayCount} — ${day(p.bestDay)}',
+            key: const Key('statsBestDay'),
+            style: dim,
+          ),
+        ),
+      if (p.buckets.values.any((v) => v > 0))
+        _Columns(
+          period: _period,
+          buckets: p.buckets,
+          onTap: _period == Period.week || _period == Period.month
+              ? (d) => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => DayScreen(day: d)),
+                )
+              : _period == Period.year
+              ? (m) => setState(() {
+                  _period = Period.month;
+                  _at = DateTime.parse('$m-01');
+                })
+              : (y) => setState(() {
+                  _period = Period.year;
+                  _at = DateTime(int.parse(y));
+                }),
+        ),
+      if (p.titles.isNotEmpty) ...[
+        const _Header('Больше всего'),
+        for (final (n, c) in p.titles.take(5))
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: Text(
+              n.displayTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Text('$c', style: const TextStyle(fontSize: 15)),
+            onTap: () => openNode(context, n),
+          ),
+      ],
+      if (r.dayCount > 0) ...[
+        const _Header('Рекорды'),
+        Container(
+          key: const Key('statsRecords'),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: NColors.panel,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Record('За день', '${r.dayCount}', day(r.day)),
+              if (r.monthCount > 0)
+                _Record(
+                  'За месяц',
+                  '${r.monthCount}',
+                  DateFormat(
+                    'LLLL yyyy',
+                    'ru',
+                  ).format(DateTime.parse('${r.month}-01')),
+                ),
+              if (r.yearCount > 0)
+                _Record('За год', '${r.yearCount}', '${r.year}'),
+              if (r.streak > 1)
+                _Record('Дней подряд', '${r.streak}', 'до ${day(r.streakEnd)}'),
+              if (r.binge case (final n, final d, final c))
+                _Record('Запоем', '$c', '${n.displayTitle} · ${day(d)}'),
+            ],
+          ),
+        ),
+      ],
+      const _Header('Библиотека'),
+    ];
+  }
+
   Widget _body(BuildContext context, Stats s) => ListView(
+    key: const Key('statsList'),
     padding: const EdgeInsets.fromLTRB(10, 10, 10, 32),
     children: [
+      ..._watching(context),
       if (s.titles > 0)
         Card(
           color: NColors.panel,
@@ -133,7 +325,7 @@ class StatsScreen extends StatelessWidget {
 class _Tile extends StatelessWidget {
   final String label;
   final int value;
-  const _Tile(this.label, this.value);
+  const _Tile(this.label, this.value, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -153,6 +345,134 @@ class _Tile extends StatelessWidget {
           ),
           Text(label, style: TextStyle(fontSize: 12, color: NColors.textDim)),
         ],
+      ),
+    );
+  }
+}
+
+class _Record extends StatelessWidget {
+  final String label;
+  final String value;
+  final String when;
+  const _Record(this.label, this.value, this.when);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 110,
+          child: Text(label, style: TextStyle(color: NColors.textDim)),
+        ),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            when,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: NColors.textDim, fontSize: 12.5),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Columns of a period: days of a week or month, months of a year, years.
+/// A tap opens that day (or the month, the year).
+class _Columns extends StatelessWidget {
+  final Period period;
+  final Map<String, int> buckets;
+  final void Function(String key) onTap;
+  const _Columns({
+    required this.period,
+    required this.buckets,
+    required this.onTap,
+  });
+
+  static const _wd = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  static const _months = [
+    'Я', 'Ф', 'М', 'А', 'М', 'И', 'И', 'А', 'С', 'О', 'Н', 'Д', //
+  ];
+
+  String _label(String k, int i) => switch (period) {
+    Period.week => _wd[i % 7],
+    Period.month =>
+      (i == 0 || (i + 1) % 5 == 0) ? '${int.parse(k.substring(8))}' : '',
+    Period.year => _months[int.parse(k.substring(5)) - 1],
+    Period.all => "'${k.substring(2)}",
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = buckets.keys.toList();
+    final top = buckets.values.fold(0, (a, b) => a > b ? a : b);
+    final accent = context.accent;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: SizedBox(
+        key: const Key('statsColumns'),
+        height: 120,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final (i, k) in keys.indexed)
+              Expanded(
+                child: GestureDetector(
+                  key: Key('statsCol_$k'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: buckets[k]! > 0 ? () => onTap(k) : null,
+                  child: Tooltip(
+                    message: '${buckets[k]}',
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (buckets[k]! > 0 && keys.length <= 12)
+                          Text(
+                            '${buckets[k]}',
+                            style: TextStyle(fontSize: 10, color: NColors.text),
+                          ),
+                        Container(
+                          height: top == 0
+                              ? 0
+                              : (84 * buckets[k]! / top).clamp(
+                                  buckets[k]! > 0 ? 3.0 : 0.0,
+                                  84.0,
+                                ),
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(3),
+                            ),
+                          ),
+                        ),
+                        Container(height: 1, color: NColors.textDim),
+                        SizedBox(
+                          height: 16,
+                          child: Text(
+                            _label(k, i),
+                            maxLines: 1,
+                            overflow: TextOverflow.visible,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: NColors.textDim,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

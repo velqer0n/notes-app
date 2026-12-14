@@ -192,7 +192,7 @@ class _MarkScreenState extends State<_MarkScreen> {
                       icon: const Icon(Icons.event),
                       label: Text(
                         s.day == null
-                            ? 'Когда смотрел?'
+                            ? '${watchWords(widget.t).when}?'
                             : s.day!.isEmpty
                             ? 'не помню когда'
                             : dayLabel(s.day!),

@@ -377,7 +377,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         ],
       ),
       const {'kind'},
-      'тайтл',
+      'из какого тайтла',
     );
   }
 
@@ -478,7 +478,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         below: bar,
       ),
       const {'kind', 'rank', 'element'},
-      'тайтл',
+      'из какого тайтла',
     );
   }
 

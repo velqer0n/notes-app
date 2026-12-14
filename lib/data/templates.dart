@@ -1073,6 +1073,7 @@ bool migrateLegacy(Node n) {
   if (changed) n.sections = sections;
   if (n.data['template'] == 'title' && fixDiaryOverlaps(n)) changed = true;
   if (n.data['template'] == 'title' && watchRatedEpisodes(n)) changed = true;
+  if (n.data['template'] == 'title' && unwatchOldSkips(n)) changed = true;
   if (fixWaitStatus(n)) changed = true;
   // Shikimori links the old cleaning left in a description.
   if (n.text.contains('[')) {
@@ -1306,7 +1307,7 @@ bool fixWaitStatus(Node n) {
   }
   final p = progressOf(n);
   final status = n.data['status'];
-  final all = p.total > 0 && p.done >= p.total;
+  final all = p.total > 0 && (p.done >= p.total || allDone(n));
   if (status == 'В процессе' && all && hasPartAhead(n)) {
     n.data['status'] = 'Жду';
     return true;

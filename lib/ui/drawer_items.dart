@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import 'screens/app_drawer.dart' show WithDrawer;
 import 'screens/calendar_screen.dart';
+import 'screens/day_screen.dart';
 import 'screens/folders_screen.dart';
 import 'screens/list_screen.dart';
 import 'screens/settings_screen.dart';
@@ -174,6 +175,13 @@ final drawerItems = <DrawerItem>[
     ),
   ),
   DrawerItem(
+    'today',
+    Icons.today,
+    const Color(0xFF81C784),
+    'Сегодня посмотрел',
+    (c) => _push(c, const DayScreen()),
+  ),
+  DrawerItem(
     'waiting',
     Icons.hourglass_top_rounded,
     const Color(0xFF64B5F6),
@@ -304,6 +312,59 @@ DrawerItem? drawerItemById(String id) {
 
 /// What the menu shows, in order. [saved] is the setting (null = default).
 /// Unknown ids are dropped; "Настройки" is always there.
+String drawerSectionOf(String id) => switch (id) {
+  'accounts' ||
+  'cards' ||
+  'docs' ||
+  'meds' ||
+  'people' ||
+  'recipes' ||
+  'places' ||
+  'wifi' ||
+  'cars' ||
+  'workouts' => 'Личное',
+  'titles' ||
+  'watching' ||
+  'today' ||
+  'waiting' ||
+  'maybe' ||
+  'characters' ||
+  'waifu' ||
+  'groups' ||
+  'tiers' ||
+  'techniques' ||
+  'locations' ||
+  'tops' ||
+  'graph' ||
+  'trees' ||
+  'timeline' ||
+  'stats' => 'Аниме и истории',
+  'trash' || 'settings' => 'Приложение',
+  _ => '',
+};
+
+/// The visible items under their sections (own order inside each). A
+/// section comes where its first item was put: moving "Тайтлы" to the top
+/// brings its section up.
+List<(String, List<DrawerItem>)> drawerGroups(List<String>? saved) {
+  final items = visibleDrawerItems(saved);
+  final order = <String>[];
+  for (final i in items) {
+    final sec = drawerSectionOf(i.id);
+    if (!order.contains(sec)) order.add(sec);
+  }
+  return [
+    for (final sec in order)
+      (
+        sec,
+        [
+          for (final i in items)
+            if (drawerSectionOf(i.id) == sec) i,
+        ],
+      ),
+  ];
+}
+
 List<DrawerItem> visibleDrawerItems(List<String>? saved) {
   final out = [for (final id in saved ?? defaultDrawerIds) ?drawerItemById(id)];
   for (final i in drawerItems) {
