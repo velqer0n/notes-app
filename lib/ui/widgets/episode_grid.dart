@@ -373,7 +373,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               ],
             ),
           ),
-        if (diary.isNotEmpty)
+        if (diary.isNotEmpty || t.titleParts.any((p) => p.rewatches.isNotEmpty))
           Container(
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.fromLTRB(12, 4, 8, 6),
@@ -1240,13 +1240,39 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   }
 
   List<Widget> _diary(List<DiaryEntry> diary, String unit) {
-    final rows = diary.reversed.toList();
+    final lower = unit.toLowerCase();
+    // The diary, and the rewatches of single parts (set in a part or with
+    // «×2»): those live in the part, but belong to the history too.
+    final all = <_DiaryRow>[
+      for (final (i, e) in diary.indexed)
+        _DiaryRow(
+          day: e.day,
+          what:
+              (partSpan(t, e.from, e.to) ??
+                  (e.from == e.to
+                      ? '$lower ${e.from}'
+                      : '$lower ${e.from}–${e.to}')) +
+              (e.view > 1 ? ' · ${timesLabel(e.view)}' : ''),
+          count: e.count,
+          diary: i,
+        ),
+      for (final (pi, r) in t.partRanges.indexed)
+        for (final (k, d) in r.part.rewatches.indexed)
+          _DiaryRow(
+            day: d,
+            what: '${partLabel(t, r.part)} · ${timesLabel(k + 2)}',
+            count: r.to - r.from + 1,
+            part: pi,
+          ),
+    ];
+    // By day; without one — at the bottom.
+    final sorted = [...all]..sort((a, b) => a.day.compareTo(b.day));
+    final rows = sorted.reversed.toList();
     final shown = _allDiary ? rows : rows.take(5).toList();
     final days = {
-      for (final e in diary)
+      for (final e in all)
         if (e.day.length == 10) e.day,
     }.length;
-    final lower = unit.toLowerCase();
     return [
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1255,10 +1281,18 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           style: TextStyle(color: NColors.textDim, fontSize: 12),
         ),
       ),
-      for (final e in shown)
+      for (final (n, e) in shown.indexed)
         InkWell(
-          key: Key('diary_${diary.indexOf(e)}'),
-          onTap: widget.viewMode ? null : () => _diaryEntry(diary.indexOf(e)),
+          key: Key(
+            e.diary != null
+                ? 'diary_${e.diary}'
+                : 'diaryRewatch_${e.part}_${e.what.hashCode}',
+          ),
+          onTap: widget.viewMode
+              ? null
+              : e.diary != null
+              ? () => _diaryEntry(e.diary!)
+              : () => editTitlePart(context, t, e.part!),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
@@ -1267,20 +1301,28 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                   width: 110,
                   // Several lines of one day: the day once, on the first.
                   child: Text(
-                    shown.indexOf(e) > 0 &&
-                            shown[shown.indexOf(e) - 1].day == e.day
+                    n > 0 && shown[n - 1].day == e.day
                         ? ''
+                        : e.day.isEmpty
+                        ? 'когда — ?'
                         : dayLabel(e.day),
                     style: TextStyle(color: context.accent, fontSize: 13),
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    (partSpan(t, e.from, e.to) ??
-                            (e.from == e.to
-                                ? '$lower ${e.from}'
-                                : '$lower ${e.from}–${e.to}')) +
-                        (e.view > 1 ? ' · ${timesLabel(e.view)}' : ''),
+                  child: Row(
+                    children: [
+                      if (e.part != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Icon(
+                            Icons.replay,
+                            size: 14,
+                            color: NColors.textDim,
+                          ),
+                        ),
+                      Expanded(child: Text(e.what)),
+                    ],
                   ),
                 ),
                 Text(
@@ -1304,6 +1346,23 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ),
     ];
   }
+}
+
+/// A line of the diary: a diary entry ([diary] its index) or a part's
+/// rewatch ([part] the part's index).
+class _DiaryRow {
+  final String day;
+  final String what;
+  final int count;
+  final int? diary;
+  final int? part;
+  const _DiaryRow({
+    required this.day,
+    required this.what,
+    required this.count,
+    this.diary,
+    this.part,
+  });
 }
 
 String _one(double v) => v == v.roundToDouble()

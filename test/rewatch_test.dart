@@ -164,5 +164,27 @@ void main() {
     final p = v.get(t.id)!.titleParts.first;
     expect(p.rating, 8);
     expect(p.rewatches, ['2026-12-13']);
+
+    // Another rewatch, then just back (no «ГОТОВО»): it is kept too.
+    await _go(tester, 'part_0');
+    await tester.ensureVisible(find.byKey(const Key('partTimesMore')));
+    await tester.tap(find.byKey(const Key('partTimesMore')));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Часть'), findsNothing);
+    expect(v.get(t.id)!.titleParts.first.rewatches, ['2026-12-13', '']);
+    expect(v.get(t.id)!.titleParts.first.rating, 8);
+
+    // Both rewatches of the season are in the title's diary too.
+    final rows = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('diaryRewatch_0_'),
+    );
+    expect(rows, findsNWidgets(2));
+    expect(find.textContaining('· 2-й раз'), findsWidgets);
+    expect(find.textContaining('· 3-й раз'), findsWidgets);
   });
 }

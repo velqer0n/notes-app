@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -446,6 +448,29 @@ class _PartScreenState extends State<PartScreen> {
         widget.title.attachments.any((a) => a.id == _poster);
     final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
     final watched = _watched();
+    // Back (arrow or gesture) keeps what was changed, like «ГОТОВО»: a
+    // rewatch or score set here must not vanish. A new part left as it
+    // was is not added.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final r = _result();
+        final changed =
+            jsonEncode(r.toJson()) != jsonEncode(widget.initial.toJson());
+        Navigator.pop(context, changed ? r : null);
+      },
+      child: _page(context, unit, hasPoster, dim, watched),
+    );
+  }
+
+  Widget _page(
+    BuildContext context,
+    String unit,
+    bool hasPoster,
+    TextStyle dim,
+    String? watched,
+  ) {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isNew ? 'Новая часть' : 'Часть'),
