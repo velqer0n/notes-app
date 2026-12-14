@@ -38,6 +38,10 @@ class TitlePart {
   /// Its season's own number (0 = counted): "2 сезон" when the first one
   /// is not in the note. Seasons after it go on from there.
   int seasonNo;
+
+  /// Not going to watch it (a recap…): its episodes count as done, without
+  /// a day in the diary; shown dimmed as "пропущу".
+  bool skip;
   TitlePart({
     String? id,
     this.name = '',
@@ -53,6 +57,7 @@ class TitlePart {
     this.soon = false,
     this.ownCount = false,
     this.seasonNo = 0,
+    this.skip = false,
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
 
@@ -71,6 +76,7 @@ class TitlePart {
     if (soon) 'a': true,
     if (ownCount) 'o': true,
     if (seasonNo > 0) 'sn': seasonNo,
+    if (skip) 'sk': true,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -88,6 +94,7 @@ class TitlePart {
     season: '${j['g'] ?? ''}',
     soon: j['a'] == true,
     ownCount: j['o'] == true,
+    skip: j['sk'] == true,
   );
 
   /// Episodes it adds to the title (an announced part adds none).
@@ -365,4 +372,81 @@ List<TitlePart> seasonsTogether(List<TitlePart> parts) {
     out.replaceRange(first, last + 1, [...members, ...others]);
   }
   return out;
+}
+
+/// Episodes with the highest and the lowest rating — all of them, not
+/// one of each: (rating, episodes).
+({(int, List<int>)? best, (int, List<int>)? worst}) ratingExtremes(Node t) {
+  final byRating = <int, List<int>>{};
+  for (final e in t.episodeMarks.entries) {
+    if (e.value.rating > 0) {
+      byRating.putIfAbsent(e.value.rating, () => []).add(e.key);
+    }
+  }
+  if (byRating.isEmpty) return (best: null, worst: null);
+  final keys = byRating.keys.toList()..sort();
+  for (final l in byRating.values) {
+    l.sort();
+  }
+  final hi = keys.last, lo = keys.first;
+  return (
+    best: (hi, byRating[hi]!),
+    worst: lo == hi ? null : (lo, byRating[lo]!),
+  );
+}
+
+/// "Часть 1 — 1–4, 8, 11 · Прощание — 1"; one episode: "Часть 1, 6-я
+/// серия". More than [limit] numbers: "… и ещё N".
+String episodesText(Node t, List<int> eps, {int limit = 8}) {
+  if (eps.isEmpty) return '';
+  if (eps.length == 1) {
+    final at = partOf(t, eps.first);
+    if (at == null) return '${eps.first}-я серия';
+    return '${partLabel(t, at.$1.part)}, ${at.$2}-я серия';
+  }
+  final shown = eps.take(limit).toList();
+  // By part, in order; runs as "1–4".
+  final groups = <String, List<int>>{};
+  for (final i in shown) {
+    final at = partOf(t, i);
+    groups
+        .putIfAbsent(at == null ? '' : partLabel(t, at.$1.part), () => [])
+        .add(at?.$2 ?? i);
+  }
+  String runs(List<int> l) {
+    final out = <String>[];
+    var a = l.first, b = l.first;
+    for (final x in l.skip(1)) {
+      if (x == b + 1) {
+        b = x;
+      } else {
+        out.add(a == b ? '$a' : '$a–$b');
+        a = b = x;
+      }
+    }
+    out.add(a == b ? '$a' : '$a–$b');
+    return out.join(', ');
+  }
+
+  final text = [
+    for (final e in groups.entries)
+      e.key.isEmpty ? runs(e.value) : '${e.key} — ${runs(e.value)}',
+  ].join(' · ');
+  final more = eps.length - shown.length;
+  return more > 0 ? '$text и ещё $more' : text;
+}
+
+/// Parts set to "Пропущу" are done; those set back are not: their marks
+/// follow. [before] is how the parts were (by id).
+void syncSkipped(Node t, List<TitlePart> before) {
+  final was = {for (final p in before) p.id: p.skip};
+  for (final r in t.partRanges) {
+    if (r.to < r.from) continue;
+    final old = was[r.part.id] ?? false;
+    if (r.part.skip && watchedIn(t, r.from, r.to) < r.to - r.from + 1) {
+      markWatched(t, r.from, r.to, day: '');
+    } else if (!r.part.skip && old) {
+      unmarkWatched(t, r.from, r.to);
+    }
+  }
 }

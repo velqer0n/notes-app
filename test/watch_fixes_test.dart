@@ -1,0 +1,193 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/data/episodes.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/templates.dart';
+import 'package:notty/data/title_parts.dart';
+import 'package:notty/data/vault.dart';
+
+import 'helpers.dart';
+
+void main() {
+  late Vault v;
+  setUp(() async {
+    (_, v) = await newVault();
+    episodeClock = () => DateTime(2026, 12, 14);
+  });
+  tearDown(() => episodeClock = DateTime.now);
+
+  Future<Node> bleach() async {
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Блич',
+      template: 'title',
+    );
+    applyParts(t, [
+      TitlePart(name: 'Часть 1', count: 13),
+      TitlePart(name: 'Прощание', count: 13),
+    ]);
+    return t;
+  }
+
+  List<int> todays(Node t) => [
+    for (final e in t.diary)
+      if (e.day == '2026-12-14')
+        for (var i = e.from; i <= e.to; i++) i,
+  ]..sort();
+
+  test('two parts in one day are all in the diary', () async {
+    final t = await bleach();
+    markWatched(t, 1, 9, day: '2026-12-11');
+    for (var i = 10; i <= 15; i++) {
+      toggleWatched(t, i);
+    }
+    expect(todays(t), [10, 11, 12, 13, 14, 15]);
+    expect(
+      partSpan(t, 10, 15),
+      contains('Прощание'),
+      reason: 'one line across both parts',
+    );
+  });
+
+  test('a stray unmark and mark again keeps the day of the others', () async {
+    final t = await bleach();
+    markWatched(t, 1, 9, day: '2026-12-11');
+    for (var i = 10; i <= 15; i++) {
+      toggleWatched(t, i);
+    }
+    toggleWatched(t, 10); // unmark by mistake
+    expect(isWatched(t, 10), isFalse);
+    expect(todays(t), [11, 12, 13, 14, 15]);
+    toggleWatched(t, 10); // and back
+    expect(todays(t), [10, 11, 12, 13, 14, 15]);
+    expect(progressOf(t).done, 15);
+    // Earlier days untouched.
+    expect(watchDayOf(t, 1, 9), '2026-12-11');
+  });
+
+  test('an episode marked out of order gets today', () async {
+    final t = await bleach();
+    markWatched(t, 1, 5, day: '2026-12-10');
+    toggleWatched(t, 8);
+    expect(watchDayOf(t, 8, 8), '2026-12-14');
+    // Then the gap: absorbed, no second line for 8.
+    for (var i = 6; i <= 7; i++) {
+      toggleWatched(t, i);
+    }
+    expect(todays(t), [6, 7, 8]);
+    expect(progressOf(t).done, 8);
+  });
+
+  test('the date of a part over several days', () async {
+    final t = await bleach();
+    markWatched(t, 1, 1, day: '2026-11');
+    markWatched(t, 2, 9, day: '2026-12-11');
+    markWatched(t, 10, 13);
+    expect(watchSpanOf(t, 1, 13), ('2026-11', '2026-12-14'));
+    expect(watchSpanOf(t, 10, 13), ('2026-12-14', '2026-12-14'));
+    expect(watchSpanOf(t, 14, 26), isNull);
+  });
+
+  test('rated means watched (once, on the first time through)', () async {
+    final t = await bleach();
+    markWatched(t, 1, 2, day: '2026-12-11');
+    t.setEpisode(3, EpisodeMark(rating: 9));
+    t.setEpisode(20, EpisodeMark(rating: 7));
+    expect(watchRatedEpisodes(t), isTrue);
+    expect(isWatched(t, 3), isTrue);
+    expect(isWatched(t, 20), isTrue);
+    expect(progressOf(t).done, 3);
+    // Unmarked on purpose later: not marked again.
+    unmarkWatched(t, 20, 20);
+    expect(watchRatedEpisodes(t), isFalse);
+    expect(isWatched(t, 20), isFalse);
+
+    // A rewatch keeps old ratings on episodes not seen again.
+    final r = await bleach();
+    r.setEpisode(4, EpisodeMark(rating: 8));
+    r.pastViews = [Viewing(from: '2020', to: '2020')];
+    expect(watchRatedEpisodes(r), isFalse);
+    expect(isWatched(r, 4), isFalse);
+  });
+
+  test('«Жду»: everything out is seen and a part is announced', () async {
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Кагуя',
+      template: 'title',
+    );
+    applyParts(t, [
+      TitlePart(count: 12),
+      TitlePart(kind: 'Фильм', count: 1, soon: true, year: '2027'),
+    ]);
+    markWatched(t, 1, 11, day: '2026-12-01');
+    expect(t.str('status'), 'В процессе');
+    toggleWatched(t, 12);
+    expect(t.str('status'), 'Жду');
+
+    // Left as «Смотрю» earlier: fixed on open.
+    t.data['status'] = 'В процессе';
+    expect(fixWaitStatus(t), isTrue);
+    expect(t.str('status'), 'Жду');
+
+    // The film came out: something to watch again.
+    final parts = t.titleParts;
+    parts.last.soon = false;
+    applyParts(t, parts);
+    expect(fixWaitStatus(t), isTrue);
+    expect(t.str('status'), 'В процессе');
+    toggleWatched(t, 13);
+    expect(t.str('status'), 'Завершено');
+  });
+
+  test('best and worst: every episode with that rating', () async {
+    final t = await bleach();
+    for (final (i, r) in [(1, 8), (2, 8), (3, 8), (4, 8), (6, 10), (8, 8)]) {
+      t.setEpisode(i, EpisodeMark(rating: r));
+    }
+    t.setEpisode(10, EpisodeMark(rating: 10));
+    t.setEpisode(12, EpisodeMark(rating: 10));
+    t.setEpisode(14, EpisodeMark(rating: 8));
+    final x = ratingExtremes(t);
+    expect(x.best!.$1, 10);
+    expect(x.best!.$2, [6, 10, 12]);
+    expect(x.worst!.$1, 8);
+    expect(episodesText(t, x.best!.$2), 'Часть 1 — 6, 10, 12');
+    expect(episodesText(t, x.worst!.$2), 'Часть 1 — 1–4, 8 · Прощание — 1');
+    expect(episodesText(t, [6]), 'Часть 1, 6-я серия');
+    expect(episodesText(t, [1, 3, 5, 7], limit: 2), 'Часть 1 — 1, 3 и ещё 2');
+    // All the same: no "worst".
+    final one = await bleach();
+    one.setEpisode(1, EpisodeMark(rating: 9));
+    expect(ratingExtremes(one).worst, isNull);
+  });
+
+  test('«Пропущу»: a recap counts as done, without a diary day', () async {
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Блич',
+      template: 'title',
+    );
+    applyParts(t, [
+      TitlePart(count: 3),
+      TitlePart(name: 'Рекап', kind: 'OVA / спешл', count: 1),
+    ]);
+    markWatched(t, 1, 3, day: '2026-12-10');
+    final before = t.titleParts;
+    final next = t.titleParts..last.skip = true;
+    applyParts(t, next);
+    syncSkipped(t, before);
+    expect(isWatched(t, 4), isTrue);
+    expect(t.str('status'), 'Завершено');
+    expect(watchSpanOf(t, 4, 4), isNull);
+    expect(t.titleParts.last.skip, isTrue);
+
+    final again = t.titleParts..last.skip = false;
+    final was = t.titleParts;
+    applyParts(t, again);
+    syncSkipped(t, was);
+    expect(isWatched(t, 4), isFalse);
+  });
+}

@@ -423,7 +423,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         TitlePartsView(title: node, viewMode: _viewMode),
                       if (node.hasEpisodes)
                         EpisodeGrid(title: node, viewMode: _viewMode),
-                      if (node.template?.id == 'title') _TitleHub(title: node),
+                      if (node.template?.id == 'title')
+                        _TitleHub(title: node, onShikimori: _shikimori),
                       if (node.template?.id == 'location')
                         LocationHub(node: node, viewMode: _viewMode),
                       if (_isChar) ..._characterTabs(),
@@ -972,7 +973,10 @@ class _TagsRow extends StatelessWidget {
 /// On a title (novel, anime…): its characters and quick actions.
 class _TitleHub extends StatefulWidget {
   final Node title;
-  const _TitleHub({required this.title});
+
+  /// Autofill from Shikimori (characters are loaded there).
+  final Future<void> Function() onShikimori;
+  const _TitleHub({required this.title, required this.onShikimori});
 
   /// «Списком» or «По организациям», per title, while the app runs.
   static final Map<String, bool> byOrgs = {};
@@ -1198,6 +1202,16 @@ class _TitleHubState extends State<_TitleHub> {
               memoryKey: title.id,
             ),
           if (!byOrgs && chars.isNotEmpty) _strip(context, chars),
+          if (chars.isEmpty && canUseShikimori(title))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('hubShikiChars'),
+                icon: const Icon(Icons.travel_explore),
+                label: const Text('Загрузить персонажей с Shikimori'),
+                onPressed: widget.onShikimori,
+              ),
+            ),
           if (!byOrgs && groups.isNotEmpty) ...[
             Text(
               'Организации и кланы (${groups.length})',

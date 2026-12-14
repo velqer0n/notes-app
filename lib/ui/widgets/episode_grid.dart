@@ -4,6 +4,7 @@ import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
+import '../../data/vault.dart' show jsonClone;
 import '../dialogs/dialogs.dart';
 import '../navigation.dart' show openNode;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
@@ -123,6 +124,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       if (at >= 0) _open.add(at);
     }
     final s = episodeStats(t);
+    final ext = ratingExtremes(t);
     final unit = progressUnits(t.str('kind')).items;
     final dim = TextStyle(color: NColors.textDim, fontSize: 12);
     final avg = partsAverage(t);
@@ -197,14 +199,18 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     'по сериям ${s.avg.toStringAsFixed(1)} · оценено ${s.rated}',
                     key: const Key('episodeAvg'),
                   ),
-                if (s.best != null)
+                if (ext.best case (final r, final eps))
                   Text(
-                    'лучшая — ${_short(s.best!)} (${marks[s.best]!.rating})',
+                    '${eps.length == 1 ? 'лучшая' : 'лучшие'} ★$r: '
+                    '${episodesText(t, eps)}',
+                    key: const Key('episodeBest'),
                     style: TextStyle(color: episodeColor(10)),
                   ),
-                if (s.worst != null && s.worst != s.best)
+                if (ext.worst case (final r, final eps))
                   Text(
-                    'худшая — ${_short(s.worst!)} (${marks[s.worst]!.rating})',
+                    '${eps.length == 1 ? 'худшая' : 'худшие'} ★$r: '
+                    '${episodesText(t, eps)}',
+                    key: const Key('episodeWorst'),
                     style: TextStyle(color: episodeColor(1)),
                   ),
                 if (s.fillers > 0) Text('филлеров ${s.fillers}', style: dim),
@@ -342,7 +348,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             if (part != null && part.kind != 'Сезон') part.kind,
             if (n > 1) '$n ${progressUnits(t.str('kind')).itemsShort}',
             if (n <= 0) 'сколько серий — не указано',
-            if (all)
+            if (part != null && part.skip)
+              'пропущу'
+            else if (all)
               single ? 'просмотрено' : 'всё просмотрено'
             else if (w > 0)
               'смотрю, $w из $n'
@@ -438,7 +446,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ],
       ),
     );
-    return Container(
+    final card = Container(
       key: Key('epBlock_$b'),
       margin: const EdgeInsets.only(top: 8),
       decoration: BoxDecoration(
@@ -588,9 +596,14 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                         children: [
                           Expanded(
                             child: Text(
-                              switch (watchDayOf(t, g.from, g.to)) {
-                                final d? when d.isNotEmpty =>
-                                  'Смотрел: ${dayLabel(d)}',
+                              switch (watchSpanOf(t, g.from, g.to)) {
+                                (final a, final b) when a == b =>
+                                  'Смотрел: ${dayLabel(a)}',
+                                (final a, final b)
+                                    when a.length == 10 && b.length == 10 =>
+                                  'Смотрел: ${dayLabel(a)} – ${dayLabel(b)}',
+                                (final a, final b) =>
+                                  'Смотрел: ${spanLabel(a, b)}',
                                 _ => 'Когда смотрел — не указано',
                               },
                               style: TextStyle(
@@ -663,6 +676,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ],
       ),
     );
+    // Skipped (a recap…): there, but out of the way.
+    return part != null && part.skip
+        ? Opacity(opacity: 0.55, child: card)
+        : card;
   }
 
   /// The date of a part (or of its watched episodes), without unmarking:
@@ -705,7 +722,30 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     await _save();
   }
 
+  /// Tap: an unwatched episode is marked; a watched one opens its card
+  /// (unmarking by a stray tap lost its day and had to be redone).
   Future<void> _tap(int i) async {
+    if (isWatched(t, i)) return _edit(context, i);
+    return _toggle(i);
+  }
+
+  /// Not watched any more, with «ОТМЕНИТЬ» for a few seconds.
+  Future<void> _unwatch(int i) async {
+    final saved = jsonClone(t.data);
+    toggleWatched(t, i);
+    // Unmarked on purpose: its rating no longer marks it again.
+    t.data['ratedSeen'] = true;
+    await _save();
+    Toasts.instance.show(
+      '${episodeLabel(t, i)} — не просмотрено',
+      action: ToastAction('ОТМЕНИТЬ', () async {
+        t.data = jsonClone(saved);
+        await _save();
+      }),
+    );
+  }
+
+  Future<void> _toggle(int i) async {
     final gap = toggleWatched(t, i);
     // Out of order it has no diary line yet: today, as the toast says.
     if (isWatched(t, i) && watchDayOf(t, i, i) == null) {
@@ -862,8 +902,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     }
     mark.seen = t.episode(i).seen;
     t.setEpisode(i, mark);
-    if (watched != null && watched != isWatched(t, i)) {
-      await _tap(i);
+    // A rating means it was seen.
+    final want = watched ?? (mark.rating > 0 ? true : null);
+    if (want == false && isWatched(t, i)) {
+      await _unwatch(i);
+    } else if (want == true && !isWatched(t, i)) {
+      await _toggle(i);
     } else {
       await _save();
     }
@@ -967,8 +1011,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               children: [
                 SizedBox(
                   width: 110,
+                  // Several lines of one day: the day once, on the first.
                   child: Text(
-                    dayLabel(e.day),
+                    shown.indexOf(e) > 0 &&
+                            shown[shown.indexOf(e) - 1].day == e.day
+                        ? ''
+                        : dayLabel(e.day),
                     style: TextStyle(color: context.accent, fontSize: 13),
                   ),
                 ),
