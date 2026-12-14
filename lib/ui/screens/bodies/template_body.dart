@@ -1382,56 +1382,138 @@ Future<List<String>?> pickTags(
       used.addAll(n.fieldValues(f));
     }
   }
-  final all = {...f.optionsFor(kind), ...used}.toList()..sort();
+  return tagDialog(
+    context,
+    title: f.label,
+    options: {...f.optionsFor(kind), ...used},
+    current: current,
+  );
+}
+
+/// Picks values out of [options] (those in use first to hand): a field
+/// typed in filters them, and a new one that only differs in letter case
+/// from one there is that one — no "Гений" and "гений" side by side.
+Future<List<String>?> tagDialog(
+  BuildContext context, {
+  required String title,
+  required Iterable<String> options,
+  required List<String> current,
+}) {
+  final all = {...options, ...current}.toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   final selected = current.toSet();
+  final q = TextEditingController();
+  String? same(String v) {
+    final l = v.toLowerCase();
+    for (final o in all) {
+      if (o.toLowerCase() == l) return o;
+    }
+    return null;
+  }
+
+  void add(String raw, void Function(void Function()) set) {
+    final v = raw.trim().replaceAll('#', '');
+    if (v.isEmpty) return;
+    final have = same(v);
+    set(() {
+      if (have == null) all.add(v);
+      selected.add(have ?? v);
+      q.clear();
+    });
+  }
+
   return showDialog<List<String>>(
     context: context,
     builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
-        title: Text(f.label),
-        content: SingleChildScrollView(
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final o in all)
-                FilterChip(
-                  label: Text(o),
-                  selected: selected.contains(o),
-                  onSelected: (s) =>
-                      set(() => s ? selected.add(o) : selected.remove(o)),
+      builder: (c, set) {
+        final text = q.text.trim().toLowerCase();
+        final shown = [
+          for (final o in all)
+            if (text.isEmpty || o.toLowerCase().contains(text)) o,
+        ];
+        return AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  key: const Key('tagSearch'),
+                  controller: q,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: 'Найти или добавить',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: text.isEmpty || same(q.text.trim()) != null
+                        ? null
+                        : IconButton(
+                            key: const Key('tagAdd'),
+                            tooltip: 'Добавить «${q.text.trim()}»',
+                            icon: const Icon(Icons.add),
+                            onPressed: () => add(q.text, set),
+                          ),
+                  ),
+                  onChanged: (_) => set(() {}),
+                  onSubmitted: (v) => add(
+                    shown.length == 1 && text.isNotEmpty ? shown.first : v,
+                    set,
+                  ),
                 ),
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 16),
-                label: const Text('Новый'),
-                onPressed: () async {
-                  final t = await promptText(c, 'Новое значение');
-                  final v = t?.trim();
-                  if (v != null && v.isNotEmpty) {
-                    set(() {
-                      all.add(v);
-                      selected.add(v);
-                    });
-                  }
-                },
-              ),
-            ],
+                const SizedBox(height: 8),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final o in shown)
+                          FilterChip(
+                            key: Key('tagOpt_$o'),
+                            label: Text(o),
+                            selected: selected.contains(o),
+                            onSelected: (s) => set(
+                              () => s ? selected.add(o) : selected.remove(o),
+                            ),
+                          ),
+                        if (text.isNotEmpty && same(q.text.trim()) == null)
+                          ActionChip(
+                            avatar: const Icon(Icons.add, size: 16),
+                            label: Text('«${q.text.trim()}»'),
+                            onPressed: () => add(q.text, set),
+                          ),
+                        if (text.isEmpty)
+                          ActionChip(
+                            avatar: const Icon(Icons.add, size: 16),
+                            label: const Text('Новый'),
+                            onPressed: () async {
+                              final t = await promptText(c, 'Новое значение');
+                              if (t != null) add(t, set);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('ОТМЕНА'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, [
-              for (final o in all)
-                if (selected.contains(o)) o,
-            ]),
-            child: const Text('ГОТОВО'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('ОТМЕНА'),
+            ),
+            TextButton(
+              key: const Key('tagsDone'),
+              onPressed: () => Navigator.pop(c, [
+                for (final o in all)
+                  if (selected.contains(o)) o,
+              ]),
+              child: const Text('ГОТОВО'),
+            ),
+          ],
+        );
+      },
     ),
   );
 }

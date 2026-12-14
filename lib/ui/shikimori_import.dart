@@ -1658,6 +1658,11 @@ Future<ShikiReport> applyShiki(
     }
   }
   r.stopped = shikiStopped;
+  // Characters came into its folder: the title stays on top, not lost
+  // among them.
+  if (r.created > 0 && !t.pinned) {
+    await vault.togglePin(t.id);
+  }
   return r;
 }
 

@@ -1330,10 +1330,10 @@ void main() {
     await tester.tap(find.text('Аниме'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('drawer_stats')), findsNothing);
+    expect(find.byKey(const Key('drawer_all')), findsNothing);
     await tester.dragFrom(const Offset(60, 500), const Offset(300, 0));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('drawer_stats')), findsOneWidget);
+    expect(find.byKey(const Key('drawer_all')), findsOneWidget);
     // Back still goes up a level.
     await tester.tapAt(const Offset(380, 400));
     await tester.pumpAndSettle();
