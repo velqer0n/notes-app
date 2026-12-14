@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/drag_drop.dart';
 import '../widgets/node_grid.dart';
 import '../widgets/continue_strip.dart';
+import '../widgets/release_banner.dart';
 import '../widgets/attachments_view.dart' show NotePickerDialog;
 import '../widgets/relations_view.dart' show addToGroup;
 import 'app_drawer.dart';
@@ -110,6 +111,7 @@ class _FolderScreenState extends State<FolderScreen> {
               body: Column(
                 children: [
                   if (isRoot) const _BirthdayBanner(),
+                  if (isRoot && !_selecting) const ReleaseBanner(),
                   if (isRoot && !_selecting && _filters.isEmpty)
                     const ContinueStrip(),
                   if (!isRoot)

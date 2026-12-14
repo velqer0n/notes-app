@@ -12,6 +12,7 @@ import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.view.WindowManager
 import java.io.File
@@ -88,6 +89,27 @@ class MainActivity : FlutterFragmentActivity() {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     }
                     result.success(null)
+                } else if (call.method == "addCalendarEvent") {
+                    // The calendar's own "new event" screen, filled in: no
+                    // calendar permission, the person saves it there.
+                    val start = (call.argument<Number>("start") ?: 0).toLong()
+                    val allDay = call.argument<Boolean>("allDay") == true
+                    val i = Intent(Intent.ACTION_INSERT)
+                        .setData(CalendarContract.Events.CONTENT_URI)
+                        .putExtra(CalendarContract.Events.TITLE, call.argument<String>("title") ?: "")
+                        .putExtra(CalendarContract.Events.DESCRIPTION, call.argument<String>("description") ?: "")
+                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + if (allDay) 86400000L else 1800000L)
+                        .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, allDay)
+                    if (call.argument<Boolean>("weekly") == true) {
+                        i.putExtra(CalendarContract.Events.RRULE, "FREQ=WEEKLY")
+                    }
+                    try {
+                        startActivity(i)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
                 } else if (call.method == "takeShared") {
                     result.success(pendingShare)
                     pendingShare = null

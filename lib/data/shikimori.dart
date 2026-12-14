@@ -92,6 +92,9 @@ class ShikiItem {
   final String? image;
   final String status; // anons, ongoing, released
 
+  /// The first day it aired or airs (yyyy-MM-dd), if Shikimori knows it.
+  final String airedOn;
+
   const ShikiItem({
     required this.ref,
     required this.name,
@@ -103,6 +106,7 @@ class ShikiItem {
     this.chapters = 0,
     this.image,
     this.status = '',
+    this.airedOn = '',
   });
 
   String get title => russian.isNotEmpty ? russian : name;
@@ -122,6 +126,7 @@ class ShikiItem {
     chapters: i.chapters,
     image: i.image ?? image,
     status: i.status,
+    airedOn: i.airedOn.isNotEmpty ? i.airedOn : airedOn,
   );
 
   /// How many episodes / chapters there are (aired so far for ongoing).
@@ -146,6 +151,7 @@ class ShikiItem {
       chapters: _int(j['chapters']),
       image: img is Map ? _abs(img['original'] ?? img['preview']) : null,
       status: _str(j['status']),
+      airedOn: aired.length == 10 ? aired : '',
     );
   }
 }

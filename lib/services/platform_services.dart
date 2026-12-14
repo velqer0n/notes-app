@@ -167,6 +167,17 @@ abstract class PlatformServices {
   Future<bool> openSaved(SavedFile f) async => false;
   Future<void> shareText(String text);
   Future<bool> openUrl(String url);
+
+  /// Opens the phone's calendar with a new event filled in (the person
+  /// saves it there). [weekly] repeats it every week. False if no
+  /// calendar app took it.
+  Future<bool> addCalendarEvent({
+    required String title,
+    required DateTime start,
+    bool allDay = false,
+    bool weekly = false,
+    String description = '',
+  }) async => false;
   Future<String?> openFile(File f);
   Future<void> copy(String text, {Duration? clearAfter});
 
@@ -450,6 +461,28 @@ class RealPlatformServices extends PlatformServices {
   @override
   Future<void> shareText(String text) =>
       whileBusy(() => SharePlus.instance.share(ShareParams(text: text)));
+
+  @override
+  Future<bool> addCalendarEvent({
+    required String title,
+    required DateTime start,
+    bool allDay = false,
+    bool weekly = false,
+    String description = '',
+  }) async {
+    try {
+      return await _window.invokeMethod<bool>('addCalendarEvent', {
+            'title': title,
+            'start': start.millisecondsSinceEpoch,
+            'allDay': allDay,
+            'weekly': weekly,
+            'description': description,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Future<bool> openUrl(String url) => whileBusy(() async {

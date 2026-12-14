@@ -323,6 +323,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             app.updateSettings(vault.settings.copyWith(characterBirthdays: v)),
       ),
       SwitchListTile(
+        key: const Key('releaseBanner'),
+        title: const Text('«Сегодня выходит»'),
+        subtitle: const Text(
+          'На главной — новые серии и анонсы, которые выходят сегодня и '
+          'завтра; оттуда же можно добавить в календарь телефона',
+        ),
+        value: s.releaseBanner,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(releaseBanner: v)),
+      ),
+      SwitchListTile(
         title: const Text('Название заметки в уведомлении'),
         subtitle: const Text(
           'Если выключить — будет просто «Напоминание». '

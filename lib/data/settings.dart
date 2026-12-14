@@ -44,6 +44,9 @@ class AppSettings {
   /// Birthdays of characters (from their "Анкета") remind too.
   final bool characterBirthdays;
 
+  /// «Сегодня выходит» on the home screen.
+  final bool releaseBanner;
+
   /// Keep earlier versions of notes.
   final bool history;
 
@@ -95,6 +98,7 @@ class AppSettings {
     this.notificationTitles = true,
     this.birthdayReminders = true,
     this.characterBirthdays = true,
+    this.releaseBanner = true,
     this.history = true,
     this.historyKeep = 30,
     this.clipboardSeconds = 60,
@@ -127,6 +131,7 @@ class AppSettings {
     bool? notificationTitles,
     bool? birthdayReminders,
     bool? characterBirthdays,
+    bool? releaseBanner,
     bool? history,
     int? historyKeep,
     int? clipboardSeconds,
@@ -157,6 +162,7 @@ class AppSettings {
     notificationTitles: notificationTitles ?? this.notificationTitles,
     birthdayReminders: birthdayReminders ?? this.birthdayReminders,
     characterBirthdays: characterBirthdays ?? this.characterBirthdays,
+    releaseBanner: releaseBanner ?? this.releaseBanner,
     history: history ?? this.history,
     historyKeep: historyKeep ?? this.historyKeep,
     clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
@@ -187,6 +193,7 @@ class AppSettings {
     'notificationTitles': notificationTitles,
     'birthdayReminders': birthdayReminders,
     'characterBirthdays': characterBirthdays,
+    'releaseBanner': releaseBanner,
     'history': history,
     'historyKeep': historyKeep,
     'clipboardSeconds': clipboardSeconds,
@@ -232,6 +239,7 @@ class AppSettings {
           (j['birthdayReminders'] as bool?) ?? d.birthdayReminders,
       characterBirthdays:
           (j['characterBirthdays'] as bool?) ?? d.characterBirthdays,
+      releaseBanner: (j['releaseBanner'] as bool?) ?? d.releaseBanner,
       history: (j['history'] as bool?) ?? d.history,
       historyKeep: ((j['historyKeep'] as int?) ?? d.historyKeep).clamp(1, 500),
       clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,
