@@ -233,7 +233,9 @@ Future<void> editTitlePart(BuildContext context, Node title, int index) async {
       if (prev.name == r.season) prev.name = '';
     }
   }
+  final before = title.titleParts;
   applyParts(title, list);
+  syncSkipped(title, before);
   await vault.save(title);
 }
 
@@ -269,6 +271,7 @@ class _PartScreenState extends State<PartScreen> {
   late String _poster = widget.initial.poster;
   late final List<String> _rewatches = [...widget.initial.rewatches];
   late bool _soon = widget.initial.soon;
+  late bool _skip = widget.initial.skip;
   late final _seasonNo = TextEditingController(
     text: widget.initial.seasonNo > 0 ? '${widget.initial.seasonNo}' : '',
   );
@@ -306,6 +309,7 @@ class _PartScreenState extends State<PartScreen> {
     rewatches: _rewatches,
     season: _season.text.trim(),
     soon: _soon,
+    skip: _skip && !_soon,
     seasonNo: _kind == 'Сезон' ? int.tryParse(_seasonNo.text.trim()) ?? 0 : 0,
     // A number changed here is the user's: Shikimori leaves it.
     ownCount:
@@ -644,6 +648,18 @@ class _PartScreenState extends State<PartScreen> {
               ),
               onChanged: (v) => setState(() => _soon = v),
             ),
+            if (!_soon)
+              SwitchListTile(
+                key: const Key('partSkipSwitch'),
+                contentPadding: EdgeInsets.zero,
+                value: _skip,
+                title: const Text('Пропущу — не буду смотреть'),
+                subtitle: Text(
+                  'Рекап и т.п.: считается пройденным, без даты в дневнике',
+                  style: dim,
+                ),
+                onChanged: (v) => setState(() => _skip = v),
+              ),
             if (!_isNew && !_soon) ...[
               const SizedBox(height: 10),
               Text('Просмотр', style: dim),

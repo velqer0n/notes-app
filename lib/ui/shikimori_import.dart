@@ -579,7 +579,11 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final t = _target;
     _o.name = t.title.trim().isEmpty;
     _o.text = t.text.trim().isEmpty;
-    _o.poster = !t.attachments.any((a) => a.kind == AttachmentKind.image);
+    // No picture yet, or only Shikimori's small one: a better one is due.
+    final cur = t.str('photoId');
+    _o.poster =
+        !t.attachments.any((a) => a.kind == AttachmentKind.image) ||
+        (cur.isNotEmpty && shikiPicBig(t, cur, 'Постер') == false);
     final own = {
       for (final p in t.titleParts)
         if (p.src.isNotEmpty) ShikiRef.parse(p.src)?.id,
@@ -1458,19 +1462,35 @@ Future<ShikiReport> applyShiki(
             if (ShikiRef.parse(p.src) case final r?) r.id,
         ], kind: item.ref.manga ? 'mangas' : 'animes')
       : const <int, String>{};
+  // Pictures from Shikimori are swapped for better ones; the user's own
+  // never are. Old ones nobody shows any more go away after.
+  final replaced = <String>{};
   if (o.poster && li.image != null && !shikiStopped) {
-    onStep?.call('Постер…');
-    posterId = await shikiPhoto(
-      vault,
-      s,
-      t,
-      big[li.ref.id] ?? li.image!,
-      'Постер',
-    );
-    if (posterId != null) {
-      t.data['photoId'] ??= posterId;
-      r.poster = true;
-      r.smallPoster = big[li.ref.id] == null;
+    final cur = t.str('photoId');
+    final has = cur.isNotEmpty && t.attachments.any((a) => a.id == cur);
+    final curShiki = has ? shikiPicBig(t, cur, 'Постер') : null;
+    final isBig = big[li.ref.id] != null;
+    if (has && (curShiki == true || (curShiki == false && !isBig))) {
+      // Already the best there is.
+      posterId = cur;
+    } else {
+      onStep?.call('Постер…');
+      posterId = await shikiPhoto(
+        vault,
+        s,
+        t,
+        big[li.ref.id] ?? li.image!,
+        'Постер',
+      );
+      if (posterId != null) {
+        noteShikiPic(t, posterId, isBig);
+        if (!has || curShiki != null) {
+          t.data['photoId'] = posterId;
+          if (has) replaced.add(cur);
+        }
+        r.poster = true;
+        r.smallPoster = !isBig;
+      }
     }
   }
   // Every part gets its own poster (the title's own one is reused).
@@ -1479,11 +1499,21 @@ Future<ShikiReport> applyShiki(
     var changed = false;
     final have = {for (final a in t.attachments) a.id};
     for (final p in parts) {
-      if (p.src.isEmpty || have.contains(p.poster)) continue;
+      if (p.src.isEmpty) continue;
+      final cur = p.poster;
+      final has = have.contains(cur);
+      final curShiki = has ? shikiPicBig(t, cur, partLabel(t, p)) : null;
+      // The user's own picture, or already a full-size one.
+      if (has && curShiki != false) continue;
       final ref = ShikiRef.parse(p.src);
+      final isBig = big[ref?.id] != null;
+      if (has && !isBig) continue; // nothing better to get
       if (ref == li.ref && posterId != null) {
-        p.poster = posterId;
-        changed = true;
+        if (cur != posterId) {
+          if (has) replaced.add(cur);
+          p.poster = posterId;
+          changed = true;
+        }
         continue;
       }
       final f = b.franchise.where((x) => x.ref == ref).firstOrNull;
@@ -1493,11 +1523,24 @@ Future<ShikiReport> applyShiki(
       onStep?.call('Постеры частей…');
       final id = await shikiPhoto(vault, s, t, url, partLabel(t, p));
       if (id != null) {
+        noteShikiPic(t, id, isBig);
+        if (has) replaced.add(cur);
         p.poster = id;
         changed = true;
       }
     }
     if (changed) t.titleParts = parts;
+  }
+  for (final id in replaced) {
+    final used =
+        t.str('photoId') == id ||
+        t.titleParts.any((p) => p.poster == id) ||
+        episodePhotoIds(t).contains(id);
+    if (!used) {
+      await vault.removeAttachment(t, id);
+      final m = t.data['shikiImg'];
+      if (m is Map) m.remove(id);
+    }
   }
   await vault.save(t);
 
@@ -1715,6 +1758,27 @@ Future<String?> shikiPhoto(
   } finally {
     if (f.existsSync()) f.deleteSync();
   }
+}
+
+/// Is picture [id] of [t] one from Shikimori (null: the user's own), and
+/// full-size? Older ones were not noted: named "Постер" or as their part
+/// ([label]) they are Shikimori's, taken as small.
+bool? shikiPicBig(Node t, String id, String label) {
+  final m = t.data['shikiImg'];
+  if (m is Map && m.containsKey(id)) return m[id] == 1;
+  final a = t.attachments.where((a) => a.id == id).firstOrNull;
+  if (a == null) return null;
+  final dot = a.name.lastIndexOf('.');
+  final base = dot > 0 ? a.name.substring(0, dot) : a.name;
+  return base == 'Постер' || base == label ? false : null;
+}
+
+void noteShikiPic(Node t, String id, bool big) {
+  final m = t.data['shikiImg'] is Map
+      ? Map<String, dynamic>.from(t.data['shikiImg'] as Map)
+      : <String, dynamic>{};
+  m[id] = big ? 1 : 0;
+  t.data['shikiImg'] = m;
 }
 
 /// "Госпожа Кагуя: в любви как на войне — Первый поцелуй" → "Первый поцелуй".

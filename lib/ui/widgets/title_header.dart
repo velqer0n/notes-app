@@ -18,6 +18,7 @@ const titleStatuses = [
   'Может быть',
   'Хочу',
   'В процессе',
+  'Жду',
   'Завершено',
   'Отложено',
   'Брошено',
@@ -52,6 +53,7 @@ String statusLabel(String status, String kind) {
           : read
           ? 'Прочитано'
           : 'Просмотрено',
+    'Жду' => 'Жду продолжения',
     'Отложено' => 'Отложено',
     'Брошено' => 'Брошено',
     _ => status,
@@ -62,6 +64,7 @@ IconData statusIcon(String s) => switch (s) {
   'Может быть' => Icons.lightbulb_outline,
   'Хочу' => Icons.bookmark_border,
   'В процессе' => Icons.play_arrow_rounded,
+  'Жду' => Icons.hourglass_top_rounded,
   'Завершено' => Icons.check_rounded,
   'Отложено' => Icons.pause_rounded,
   'Брошено' => Icons.close_rounded,

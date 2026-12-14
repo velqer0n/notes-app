@@ -370,14 +370,16 @@ void _settle(Node n) {
   final done = progressOf(n).done;
   if (isWatched(n, i)) {
     if (i <= done) {
-      // Unwatch just this one: the ones after it stay watched.
+      // Unwatch just this one: the ones after it stay watched (with
+      // their days in the diary).
       for (var k = i + 1; k <= done; k++) {
         _setSeen(n, k, true);
       }
-      advanceProgress(n, i - 1);
+      setProgress(n, i - 1);
     } else {
       _setSeen(n, i, false);
     }
+    _dropDays(n, i, i);
     return null;
   }
   if (i == done + 1) {
@@ -386,6 +388,8 @@ void _settle(Node n) {
     return null;
   }
   _setSeen(n, i, true);
+  // Watched out of order: today all the same.
+  setWatchDay(n, i, i, dayKey(episodeClock()));
   _settle(n);
   // The gap right before: unwatched episodes after the progress.
   var from = progressOf(n).done + 1;
@@ -428,16 +432,7 @@ void setWatchDay(Node n, int from, int to, String day) {
     markWatched(n, from, to, day: '');
   }
   final view = n.viewNo;
-  final out = <DiaryEntry>[];
-  for (final e in n.diary) {
-    if (e.view != view || e.to < from || e.from > to) {
-      out.add(e);
-      continue;
-    }
-    // Keep the bits of the line outside [from]..[to].
-    if (e.from < from) out.add(DiaryEntry(e.day, e.from, from - 1, view: view));
-    if (e.to > to) out.add(DiaryEntry(e.day, to + 1, e.to, view: view));
-  }
+  final out = _without(n.diary, view, from, to);
   if (day.isNotEmpty) out.add(DiaryEntry(day, from, to, view: view));
   out.sort((a, b) {
     final d = a.day.compareTo(b.day);
@@ -464,6 +459,43 @@ void setWatchDay(Node n, int from, int to, String day) {
   n.diary = merged;
 }
 
+/// [list] without episodes [from]..[to] of time through [view]: lines
+/// around them are cut ("1–10" without 4 → "1–3", "5–10").
+List<DiaryEntry> _without(List<DiaryEntry> list, int view, int from, int to) {
+  final out = <DiaryEntry>[];
+  for (final e in list) {
+    if (e.view != view || e.to < from || e.from > to) {
+      out.add(e);
+      continue;
+    }
+    if (e.from < from) out.add(DiaryEntry(e.day, e.from, from - 1, view: view));
+    if (e.to > to) out.add(DiaryEntry(e.day, to + 1, e.to, view: view));
+  }
+  return out;
+}
+
+/// Episodes [from]..[to] are not watched any more: out of the diary.
+void _dropDays(Node n, int from, int to) {
+  final list = n.diary;
+  final out = _without(list, n.viewNo, from, to);
+  if (out.length != list.length ||
+      !List.generate(out.length, (k) => out[k] == list[k]).every((x) => x)) {
+    n.diary = out;
+  }
+}
+
+/// The first and the last day [from]..[to] were watched this time
+/// through, by the diary (null when it has none for them).
+(String, String)? watchSpanOf(Node n, int from, int to) {
+  final view = n.viewNo;
+  final days = [
+    for (final e in n.diary)
+      if (e.view == view && e.to >= from && e.from <= to && e.day.isNotEmpty)
+        e.day,
+  ]..sort();
+  return days.isEmpty ? null : (days.first, days.last);
+}
+
 /// The day [from]..[to] were watched, if one line of the diary says so.
 String? watchDayOf(Node n, int from, int to) {
   final view = n.viewNo;
@@ -484,8 +516,29 @@ void unmarkWatched(Node n, int from, int to) {
     for (var k = to + 1; k <= done; k++) {
       _setSeen(n, k, true);
     }
-    advanceProgress(n, from - 1);
+    setProgress(n, from - 1);
   }
+  _dropDays(n, from, to);
+}
+
+/// Episodes rated before this rule but not marked: watched (the day is
+/// not known). Only on the first time through — a rewatch keeps the old
+/// ratings on episodes not seen again yet. True when something changed.
+bool watchRatedEpisodes(Node n) {
+  // Once per note: later an episode can be unmarked on purpose.
+  if (n.data['ratedSeen'] == true || n.viewNo > 1) return false;
+  var changed = false;
+  for (final e in n.episodeMarks.entries) {
+    if (e.value.rating > 0 && !isWatched(n, e.key)) {
+      _setSeen(n, e.key, true);
+      changed = true;
+    }
+  }
+  if (changed) {
+    _settle(n);
+    n.data['ratedSeen'] = true;
+  }
+  return changed;
 }
 
 /// Average of rated episodes, the best and the worst.

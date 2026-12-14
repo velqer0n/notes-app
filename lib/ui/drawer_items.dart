@@ -174,6 +174,20 @@ final drawerItems = <DrawerItem>[
     ),
   ),
   DrawerItem(
+    'waiting',
+    Icons.hourglass_top_rounded,
+    const Color(0xFF64B5F6),
+    'Жду продолжения',
+    (c) => _push(
+      c,
+      const ListScreen(
+        kind: ListKind.template,
+        template: 'title',
+        status: 'Жду',
+      ),
+    ),
+  ),
+  DrawerItem(
     'maybe',
     Icons.lightbulb_outline,
     NColors.yellow,

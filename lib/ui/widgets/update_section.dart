@@ -72,7 +72,9 @@ class UpdateJob extends ChangeNotifier {
       final found = r;
       _set(() {
         release = found;
-        stage = found.build > build ? UpdateStage.available : UpdateStage.latest;
+        stage = found.build > build
+            ? UpdateStage.available
+            : UpdateStage.latest;
       });
     } catch (_) {
       _set(() {

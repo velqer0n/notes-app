@@ -241,6 +241,7 @@ const templates = <NoteTemplate>[
           'Может быть',
           'Хочу',
           'В процессе',
+          'Жду',
           'Завершено',
           'Отложено',
           'Брошено',
@@ -1071,6 +1072,8 @@ bool migrateLegacy(Node n) {
   }
   if (changed) n.sections = sections;
   if (n.data['template'] == 'title' && fixDiaryOverlaps(n)) changed = true;
+  if (n.data['template'] == 'title' && watchRatedEpisodes(n)) changed = true;
+  if (fixWaitStatus(n)) changed = true;
   // Shikimori links the old cleaning left in a description.
   if (n.text.contains('[')) {
     final t = fixShikiLeftovers(n.text);
@@ -1269,13 +1272,48 @@ void setProgress(Node n, int value) {
   }
   final status = n.data['status'] as String?;
   if (total > 0 && v >= total && !n.data.containsKey('airs')) {
-    n.data['status'] = 'Завершено';
+    // Everything out is seen; a part still to come: waiting for it.
+    n.data['status'] = hasPartAhead(n) ? 'Жду' : 'Завершено';
   } else if (v > 0 &&
       (status == null ||
           status == 'Хочу' ||
           status == 'Может быть' ||
+          // A new part came out.
+          status == 'Жду' ||
           // Finished and the total is unknown: it stays finished.
           (status == 'Завершено' && total > 0))) {
     n.data['status'] = 'В процессе';
   }
+}
+
+/// A part of the title announced and not out yet (see TitlePart.ahead).
+bool hasPartAhead(Node n, [DateTime? now]) {
+  final year = (now ?? DateTime.now()).year;
+  for (final p in (n.data['tparts'] as List?) ?? const []) {
+    if (p is! Map) continue;
+    if (p['a'] == true) return true;
+    final c = (p['c'] as num?)?.toInt() ?? 0;
+    if (c == 0 && (int.tryParse('${p['y'] ?? ''}') ?? 0) > year) return true;
+  }
+  return false;
+}
+
+/// "Смотрю" with everything out already seen and a part announced →
+/// "Жду"; "Жду" with new episodes out → "Смотрю". True when changed.
+bool fixWaitStatus(Node n) {
+  if (n.data['template'] != 'title' || n.data.containsKey('airs')) {
+    return false;
+  }
+  final p = progressOf(n);
+  final status = n.data['status'];
+  final all = p.total > 0 && p.done >= p.total;
+  if (status == 'В процессе' && all && hasPartAhead(n)) {
+    n.data['status'] = 'Жду';
+    return true;
+  }
+  if (status == 'Жду' && (!all || !hasPartAhead(n))) {
+    n.data['status'] = all ? 'Завершено' : 'В процессе';
+    return true;
+  }
+  return false;
 }
