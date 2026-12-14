@@ -48,6 +48,7 @@ import 'bodies/person_body.dart';
 import 'bodies/template_body.dart';
 import '../shikimori_import.dart';
 import '../shikimori_character.dart';
+import '../title_fill.dart';
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -232,6 +233,19 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   /// Autofill from Shikimori, then reopen so the fields show it.
+  Future<void> _webFill() async {
+    _dirty = true;
+    await _saveNow();
+    if (!mounted) return;
+    if (await fillTitleOnline(context, node) && mounted) {
+      _handedOver = true;
+      await Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
+      );
+    }
+  }
+
   Future<void> _shikimori() async {
     _dirty = true;
     await _saveNow();
@@ -336,7 +350,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   ),
                 if (!_viewMode &&
                     !_plain &&
-                    ((canUseShikimori(node) && node.data['shiki'] == null) ||
+                    (shikiInBar(node) ||
                         (canUseShikimoriChar(node) &&
                             node.text.trim().isEmpty)))
                   IconButton(
@@ -344,6 +358,17 @@ class _EditorScreenState extends State<EditorScreen> {
                     tooltip: 'Заполнить из Shikimori',
                     icon: const Icon(Icons.travel_explore),
                     onPressed: _shikimori,
+                  ),
+                if (!_viewMode &&
+                    !_plain &&
+                    canFillOnline(node) &&
+                    notFilledOnline(node) &&
+                    node.data['shiki'] == null)
+                  IconButton(
+                    key: const Key('webFillButton'),
+                    tooltip: 'Заполнить ${onlineSourceName(node)}',
+                    icon: const Icon(Icons.travel_explore),
+                    onPressed: _webFill,
                   ),
                 if (!_viewMode && !_plain)
                   IconButton(
@@ -820,6 +845,8 @@ class _EditorScreenState extends State<EditorScreen> {
             await context.services.shareText(exportText(node, vault: _vault));
           case 'shiki':
             await _shikimori();
+          case 'web':
+            await _webFill();
           case 'pdf':
             await _saveNow();
             if (mounted) await sharePdf(context, node);
@@ -896,6 +923,11 @@ class _EditorScreenState extends State<EditorScreen> {
           const PopupMenuItem(
             value: 'shiki',
             child: Text('Заполнить из Shikimori'),
+          ),
+        if (canFillOnline(node))
+          PopupMenuItem(
+            value: 'web',
+            child: Text('Заполнить ${onlineSourceName(node)}'),
           ),
         PopupMenuItem(
           value: 'pin',

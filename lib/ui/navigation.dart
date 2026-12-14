@@ -196,6 +196,9 @@ class CreateOption {
   final Color color;
   final String label;
   final Map<String, Object>? preset;
+
+  /// Its key when not the kind or template (anime keeps the old 'title').
+  final String? id;
   const CreateOption(
     this.type,
     this.template,
@@ -203,8 +206,9 @@ class CreateOption {
     this.color,
     this.label, [
     this.preset,
+    this.id,
   ]);
-  String get key => preset?['kind']?.toString() ?? template ?? type.name;
+  String get key => id ?? preset?['kind']?.toString() ?? template ?? type.name;
 }
 
 const createOptions = <CreateOption>[
@@ -255,7 +259,33 @@ const createOptions = <CreateOption>[
     'title',
     Icons.movie,
     Color(0xFFF06292),
-    'Аниме/фильм/книга',
+    'Аниме',
+    {'kind': 'Аниме'},
+    'title',
+  ),
+  CreateOption(
+    NodeType.note,
+    'title',
+    Icons.import_contacts,
+    Color(0xFFFFB74D),
+    'Манга / ранобэ',
+    {'kind': 'Манга'},
+  ),
+  CreateOption(
+    NodeType.note,
+    'title',
+    Icons.local_movies,
+    Color(0xFF4FC3F7),
+    'Фильм / сериал / дорама',
+    {'kind': 'Фильм'},
+  ),
+  CreateOption(
+    NodeType.note,
+    'title',
+    Icons.menu_book,
+    Color(0xFFAED581),
+    'Книга / фанфик',
+    {'kind': 'Книга'},
   ),
   CreateOption(
     NodeType.note,
@@ -423,11 +453,25 @@ CreateOption? createOptionByKey(String key) {
   ];
   for (final o in allCreateOptions()) {
     if (!shown.any((x) => x.key == o.key) && !more.any((x) => x.key == o.key)) {
-      more.add(o);
+      // What came out of «Аниме/фильм/книга» stands next to it.
+      final i = _titleFaces.contains(o.key)
+          ? shown.indexWhere((x) => x.key == 'title')
+          : -1;
+      if (i >= 0) {
+        var at = i + 1;
+        while (at < shown.length && _titleFaces.contains(shown[at].key)) {
+          at++;
+        }
+        shown.insert(at, o);
+      } else {
+        more.add(o);
+      }
     }
   }
   return (shown, more);
 }
+
+const _titleFaces = {'Манга', 'Фильм', 'Книга'};
 
 /// Whether "Ещё" in the "+" menu was left open (for this run of the app).
 bool _createMoreOpen = false;

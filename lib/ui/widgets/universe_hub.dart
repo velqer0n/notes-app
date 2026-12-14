@@ -28,6 +28,7 @@ const _kindOrder = [
   'Манхва',
   'Аниме',
   'Сериал',
+  'Дорама',
   'Мультфильм',
   'Фильм',
   'Игра',
@@ -37,7 +38,7 @@ const _kindOrder = [
 IconData _kindIcon(String k) => switch (k) {
   'Ранобэ' || 'Книга' || 'Фанфик' => Icons.menu_book,
   'Манга' || 'Манхва' => Icons.auto_stories,
-  'Аниме' || 'Сериал' || 'Мультфильм' => Icons.live_tv,
+  'Аниме' || 'Сериал' || 'Дорама' || 'Мультфильм' => Icons.live_tv,
   'Фильм' => Icons.movie,
   'Игра' => Icons.sports_esports,
   _ => Icons.bookmark,

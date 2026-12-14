@@ -130,10 +130,14 @@ class NoteTemplate {
   });
 }
 
+/// Watched on a screen with actors: films, series, dramas.
+const screenKinds = ['Фильм', 'Сериал', 'Дорама', 'Мультфильм'];
+
 const titleKinds = [
   'Аниме',
   'Фильм',
   'Сериал',
+  'Дорама',
   'Мультфильм',
   'Манга',
   'Манхва',
@@ -264,6 +268,123 @@ const templates = <NoteTemplate>[
       ),
       TemplateField('year', 'Год', FieldKind.number),
       TemplateField('author', 'Студия / автор', FieldKind.text),
+      // Films, series, dramas.
+      TemplateField(
+        'director',
+        'Режиссёр',
+        FieldKind.text,
+        onlyKinds: screenKinds,
+      ),
+      TemplateField('cast', 'В ролях', FieldKind.tags, onlyKinds: screenKinds),
+      TemplateField(
+        'country',
+        'Страна',
+        FieldKind.choice,
+        options: [
+          'Корея',
+          'Китай',
+          'Япония',
+          'Тайвань',
+          'Таиланд',
+          'США',
+          'Великобритания',
+          'Россия',
+          'Франция',
+        ],
+        onlyKinds: screenKinds,
+      ),
+      TemplateField(
+        'minutes',
+        'Длительность, мин',
+        FieldKind.number,
+        onlyKinds: ['Фильм', 'Мультфильм'],
+      ),
+      // Books, ranobe, fanfics.
+      TemplateField(
+        'cycle',
+        'Цикл / серия книг',
+        FieldKind.text,
+        onlyKinds: ['Книга', 'Ранобэ'],
+      ),
+      TemplateField(
+        'cycleNo',
+        'Номер в цикле',
+        FieldKind.number,
+        onlyKinds: ['Книга', 'Ранобэ'],
+      ),
+      TemplateField(
+        'pages',
+        'Страниц',
+        FieldKind.number,
+        onlyKinds: ['Книга', 'Ранобэ', 'Фанфик'],
+      ),
+      TemplateField(
+        'format',
+        'Формат',
+        FieldKind.choice,
+        options: ['Бумажная', 'Электронная', 'Аудиокнига'],
+        onlyKinds: ['Книга', 'Ранобэ'],
+      ),
+      // Fanfics.
+      TemplateField(
+        'fandom',
+        'Фандом (тайтл)',
+        FieldKind.link,
+        linkTemplate: 'title',
+        onlyKinds: ['Фанфик'],
+      ),
+      TemplateField(
+        'pairing',
+        'Пейринг / персонажи',
+        FieldKind.tags,
+        onlyKinds: ['Фанфик'],
+      ),
+      TemplateField(
+        'ficRating',
+        'Рейтинг',
+        FieldKind.choice,
+        options: ['G', 'PG-13', 'R', 'NC-17', 'NC-21'],
+        onlyKinds: ['Фанфик'],
+      ),
+      TemplateField(
+        'focus',
+        'Направленность',
+        FieldKind.choice,
+        options: ['Джен', 'Гет', 'Слэш', 'Фемслэш', 'Смешанная'],
+        onlyKinds: ['Фанфик'],
+      ),
+      TemplateField(
+        'ficSize',
+        'Размер',
+        FieldKind.choice,
+        options: ['Драббл', 'Мини', 'Миди', 'Макси'],
+        onlyKinds: ['Фанфик'],
+      ),
+      TemplateField(
+        'ficState',
+        'Работа автора',
+        FieldKind.choice,
+        options: ['В процессе', 'Завершён', 'Заморожен'],
+        onlyKinds: ['Фанфик'],
+      ),
+      TemplateField(
+        'tropes',
+        'Метки и тропы',
+        FieldKind.tags,
+        options: [
+          'AU',
+          'Hurt/Comfort',
+          'Флафф',
+          'Ангст',
+          'Слоуберн',
+          'От врагов к возлюбленным',
+          'Попаданцы',
+          'Повседневность',
+          'Юмор',
+          'Драма',
+        ],
+        onlyKinds: ['Фанфик'],
+      ),
       TemplateField(
         'platform',
         'Платформа',
@@ -277,7 +398,22 @@ const templates = <NoteTemplate>[
         FieldKind.number,
         onlyKinds: ['Игра'],
       ),
+      TemplateField(
+        'completion',
+        'Прохождение',
+        FieldKind.choice,
+        options: ['Сюжет пройден', 'Пройдено на 100%', 'Платина / все ачивки'],
+        onlyKinds: ['Игра'],
+      ),
+      TemplateField(
+        'stoppedAt',
+        'Где остановился',
+        FieldKind.text,
+        hint: 'глава 5, перед боссом…',
+        onlyKinds: ['Игра'],
+      ),
       TemplateField('where', 'Где смотреть / читать / играть', FieldKind.text),
+      TemplateField('url', 'Ссылка', FieldKind.text, onlyKinds: ['Фанфик']),
     ],
   ),
   NoteTemplate(

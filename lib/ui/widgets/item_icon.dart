@@ -492,7 +492,7 @@ IconData templateIcon(Node n) {
       return switch (n.str('kind')) {
         'Аниме' => Icons.auto_awesome,
         'Фильм' || 'Мультфильм' => Icons.movie,
-        'Сериал' => Icons.tv,
+        'Сериал' || 'Дорама' => Icons.tv,
         'Книга' || 'Фанфик' => Icons.menu_book,
         'Манга' || 'Манхва' => Icons.import_contacts,
         'Игра' => Icons.sports_esports,

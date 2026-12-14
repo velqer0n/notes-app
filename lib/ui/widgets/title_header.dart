@@ -7,6 +7,7 @@ import 'release_banner.dart' show addReleaseToCalendar;
 import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../data/title_faces.dart';
 import '../../data/title_parts.dart';
 import '../app_scope.dart';
 import '../theme.dart';
@@ -473,6 +474,16 @@ class TitleHeader extends StatelessWidget {
 }
 
 /// "Смотрю дальше: 2 сезон · серия 5" with a big +1 (Trakt "Up next").
+/// « · 14 дек. 2026» — the last day in the diary, if it is a day.
+String _lastDay(Node n) {
+  final days = [
+    for (final e in n.diary)
+      if (e.day.length == 10) e.day,
+  ]..sort();
+  if (days.isEmpty) return '';
+  return ' · ${DateFormat('d MMM yyyy', 'ru').format(DateTime.parse(days.last))}';
+}
+
 class ContinueCard extends StatelessWidget {
   final Node node;
   final bool viewMode;
@@ -501,6 +512,45 @@ class ContinueCard extends StatelessWidget {
       onChanged: onChanged,
     );
     final now = episodeClock();
+    // A film: no episodes to count, just «Посмотрел» and when.
+    final movie = isMovie(node);
+    if (movie && seen == 0) {
+      if (viewMode) return const SizedBox.shrink();
+      final done = node.str('status') == 'Завершено';
+      return Container(
+        key: const Key('continueCard'),
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+        decoration: BoxDecoration(
+          color: context.accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.local_movies),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                done ? 'Просмотрено · когда — не отмечено' : 'Ещё не смотрел',
+                style: const TextStyle(fontSize: 15),
+              ),
+            ),
+            FilledButton.tonal(
+              key: const Key('movieWatched'),
+              onPressed: () async {
+                final day = await askWatchDay(context);
+                if (day == null || !context.mounted) return;
+                if (progressOf(node).total == 0) setProgressTotal(node, 1);
+                markWatched(node, 1, 1, day: day);
+                node.data['status'] = 'Завершено';
+                onChanged();
+              },
+              child: Text(done ? 'Когда?' : 'Посмотрел'),
+            ),
+          ],
+        ),
+      );
+    }
     final airs = nextAiring(node, now);
     if (total > 0 && seen >= total && airs != null) {
       return Container(
@@ -605,9 +655,13 @@ class ContinueCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${read ? 'Прочитано' : 'Просмотрено'} '
-                        '${ahead.isEmpty ? 'всё' : 'вышедшее'} · $total'
-                        '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
+                        movie
+                            ? 'Просмотрено${_lastDay(node)}'
+                                  '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}'
+                            : '${read ? 'Прочитано' : 'Просмотрено'} '
+                                  '${ahead.isEmpty ? 'всё' : 'вышедшее'} · $total'
+                                  '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
+                        key: const Key('doneLine'),
                         style: const TextStyle(fontSize: 15),
                       ),
                       if (ahead.isNotEmpty)

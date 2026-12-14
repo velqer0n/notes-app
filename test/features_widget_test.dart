@@ -461,6 +461,13 @@ void main() {
     await tester.tap(find.byKey(const Key('restoreVersion')));
     await settle(tester);
     final n = app.vault.all.firstWhere((x) => x.title == 'План');
+    // Restoring writes files: give a slow CI the time it needs.
+    for (var i = 0; i < 50 && n.text != 'первый вариант'; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
     expect(n.text, 'первый вариант');
     // The editor was reopened with the restored text (slow CI: wait).
     await pumpUntil(tester, find.text('первый вариант'));
