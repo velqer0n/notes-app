@@ -9,6 +9,7 @@ import '../navigation.dart';
 import '../screens/day_screen.dart';
 import '../theme.dart';
 import 'attachments_view.dart' show EncryptedImage;
+import 'item_icon.dart' show templateIcon;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 
 const _readKinds = readKinds;
@@ -152,7 +153,7 @@ class _ContinueStripState extends State<ContinueStrip> {
                 width: 62,
                 color: NColors.background,
                 child: poster == null
-                    ? Icon(Icons.movie_outlined, color: NColors.textDim)
+                    ? Icon(templateIcon(n), color: NColors.textDim)
                     : EncryptedImage(
                         attachmentId: poster,
                         fit: BoxFit.cover,

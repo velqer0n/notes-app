@@ -593,6 +593,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context,
       'Текущий мастер-пароль',
       obscure: true,
+      required: true,
       ok: 'ДАЛЕЕ',
     );
     if (old == null || !mounted) return;
@@ -600,6 +601,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context,
       'Новый мастер-пароль',
       obscure: true,
+      required: true,
       ok: 'ДАЛЕЕ',
     );
     if (n1 == null || !mounted) return;
@@ -611,6 +613,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context,
       'Повторите новый пароль',
       obscure: true,
+      required: true,
     );
     if (n2 == null || !mounted) return;
     if (n1 != n2) {
@@ -677,6 +680,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context,
       'Пароль от этой копии',
       obscure: true,
+      required: true,
       ok: 'ВОССТАНОВИТЬ',
     );
     if (pw == null || !mounted) return;
@@ -1010,6 +1014,7 @@ class _DecoyTileState extends State<_DecoyTile> {
       'Ложный пароль',
       hint: 'не такой, как настоящий',
       obscure: true,
+      required: true,
       ok: 'ДАЛЕЕ',
     );
     if (p1 == null || !mounted) return;
@@ -1021,6 +1026,7 @@ class _DecoyTileState extends State<_DecoyTile> {
       context,
       'Повторите ложный пароль',
       obscure: true,
+      required: true,
       ok: 'СОХРАНИТЬ',
     );
     if (p2 == null || !mounted) return;

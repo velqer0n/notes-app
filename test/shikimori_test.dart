@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -774,5 +775,28 @@ void main() {
       ],
     };
     expect(shikiApartIds(naruto, 10), isEmpty);
+  });
+
+  test('live Shikimori graphs: Your Name and Naruto', () {
+    // Saved answers of shikimori.io (Dec 2026) for /animes/ID/franchise.
+    Object? live(int id) => jsonDecode(
+      File('test/fixtures/shiki_franchise_$id.json').readAsStringSync(),
+    );
+    String names(Object? j, Set<int> ids) => [
+      for (final n in (j as Map)['nodes'] as List)
+        if (ids.contains(n['id'])) n['name'],
+    ].join(' | ');
+    final yourName = live(32281);
+    // The other film and its adverts (linked to Your Name directly, too).
+    expect(
+      names(yourName, shikiApartIds(yourName, 32281)),
+      'Дитя погоды | Дитя погоды: Рекламные ролики',
+    );
+    final naruto = live(20);
+    // Films, specials, Boruto stay; only Ninku (a crossover) is apart.
+    expect(
+      names(naruto, shikiApartIds(naruto, 20)),
+      'Нинку: Спецвыпуск | Нинку. Фильм | Нинку',
+    );
   });
 }

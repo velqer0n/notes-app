@@ -572,11 +572,23 @@ Set<int> shikiApartIds(Object? json, int from) {
       if (ours.add(n)) todo.add(n);
     }
   }
-  // Extras hanging straight on it (its adverts, clips) are its own.
+  // Extras hanging straight on it (its adverts, clips) are its own —
+  // unless named after the other title: «Дитя погоды: Рекламные ролики» is
+  // linked to «Твоё имя» too, but it is the other film's.
+  final others = {
+    for (final id in names.keys)
+      if (!ours.contains(id) && !_extraKinds.contains(kinds[id]))
+        _stem(names[id]!),
+  }..removeWhere((x) => x.isEmpty || x == stem);
+  bool theirs(int id) {
+    final n = (names[id] ?? '').toLowerCase().replaceAll('ё', 'е');
+    return !named(id) && others.any(n.contains);
+  }
+
   ours.addAll([
     for (final s in ours)
       for (final n in any[s] ?? const <int>{})
-        if (_extraKinds.contains(kinds[n])) n,
+        if (_extraKinds.contains(kinds[n]) && !theirs(n)) n,
   ]);
   return {
     for (final id in names.keys)

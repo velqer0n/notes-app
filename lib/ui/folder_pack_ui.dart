@@ -51,13 +51,15 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
     'Пароль для файла',
     hint: 'его спросят при загрузке ($count зап.)',
     obscure: true,
+    required: true,
     ok: 'ДАЛЕЕ',
   );
-  if (pw == null || pw.isEmpty || !context.mounted) return;
+  if (pw == null || !context.mounted) return;
   final again = await promptText(
     context,
     'Повторите пароль',
     obscure: true,
+    required: true,
     ok: 'ВЫГРУЗИТЬ',
   );
   if (again == null || !context.mounted) return;
@@ -105,6 +107,7 @@ Future<Node?> importFolderFlow(BuildContext context, String? parentId) async {
     '«${info.title}»: записей ${info.notes}, файлов ${info.files}',
     hint: 'Пароль от файла',
     obscure: true,
+    required: true,
     ok: 'ЗАГРУЗИТЬ',
   );
   if (pw == null || !context.mounted) return null;

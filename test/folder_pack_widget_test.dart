@@ -42,9 +42,11 @@ void main() {
     unawaited(exportFolderFlow(ctx, world));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'пароль');
+    await tester.pump();
     await tester.tap(find.text('ДАЛЕЕ'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'пароль');
+    await tester.pump();
     await tester.tap(find.text('ВЫГРУЗИТЬ'));
     await _until(tester, () => services.shared.isNotEmpty);
     await tester.pumpAndSettle();
@@ -56,6 +58,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('«Мир»: записей 1'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'пароль');
+    await tester.pump();
     await tester.tap(find.text('ЗАГРУЗИТЬ'));
     await _until(
       tester,

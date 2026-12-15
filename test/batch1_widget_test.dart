@@ -231,12 +231,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Папка «Секреты» под паролем'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'one');
+    await tester.pump();
     await tester.tap(find.text('ОТКРЫТЬ'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     // The inner one is asked right away.
     expect(find.text('Папка «Личное» под паролем'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'two');
+    await tester.pump();
     await tester.tap(find.text('ОТКРЫТЬ'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
