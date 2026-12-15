@@ -219,6 +219,13 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
   String? _error;
   bool _busy = false;
 
+  /// The title and its other names, to search by any of them.
+  late final List<String> _names = [
+    if (widget.title.title.trim().isNotEmpty) widget.title.title.trim(),
+    for (final a in (widget.title.data['aliases'] as List?) ?? const [])
+      if ('$a'.trim().isNotEmpty) '$a'.trim(),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -260,8 +267,8 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
       title: const Text('Найти на Shikimori'),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       content: SizedBox(
-        width: 420,
-        height: 440,
+        width: 480,
+        height: 560,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -303,6 +310,29 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
               ),
               onSubmitted: (_) => _search(),
             ),
+            // The note's other names: one tap searches by each.
+            if (_names.length > 1)
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  key: const Key('shikiNames'),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final n in _names)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6, top: 4),
+                        child: ActionChip(
+                          label: Text(n),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            _q.text = n;
+                            _search();
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 8),
             Expanded(
               child: _busy

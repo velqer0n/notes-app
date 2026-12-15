@@ -33,7 +33,10 @@ List<String> shikiTries(String url) {
 
 String shikiSearchUrl(String query, {bool manga = false}) =>
     '$shikiBase/api/${manga ? 'mangas' : 'animes'}'
-    '?search=${Uri.encodeQueryComponent(query.trim())}&limit=12';
+    '?search=${Uri.encodeQueryComponent(query.trim())}&limit=30'
+    // Shikimori hides 18+ titles from the API unless asked: a search for
+    // one then finds some other, loosely similar title instead.
+    '&censored=false';
 
 String shikiItemUrl(ShikiRef r) => '$shikiBase/api/${r.path}/${r.id}';
 String shikiRolesUrl(ShikiRef r) => '${shikiItemUrl(r)}/roles';

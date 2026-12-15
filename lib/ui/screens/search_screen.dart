@@ -21,6 +21,10 @@ class _SearchScreenState extends State<SearchScreen> {
   /// Search everywhere instead of only in [SearchScreen.folderId].
   bool _everywhere = false;
 
+  /// Genres / tags that must all be there: «Романтика» + «Комедия».
+  /// Kept while the app is open.
+  static final Set<String> _marks = {};
+
   @override
   void dispose() {
     _q.dispose();
@@ -52,13 +56,59 @@ class _SearchScreenState extends State<SearchScreen> {
         builder: (context, _) {
           final folder = vault.get(widget.folderId);
           final inFolder = folder != null && !_everywhere;
+          final counts = <String, int>{};
+          // Only what search may show: nothing behind a lock or hidden.
+          final notes = vault.allNotes();
+          for (final n in notes) {
+            for (final m in _marksOf(n)) {
+              counts[m] = (counts[m] ?? 0) + 1;
+            }
+          }
+          _marks.removeWhere((m) => !counts.containsKey(m));
+          final byMarks = _q.text.trim().isEmpty && _marks.isNotEmpty;
           final results = [
-            for (final n in vault.search(_q.text))
-              if (!inFolder ||
-                  (n.id != folder.id &&
-                      vault.isDescendantOrSelf(n.id, folder.id)))
+            for (final n in byMarks ? notes : vault.search(_q.text))
+              if ((!inFolder ||
+                      (n.id != folder.id &&
+                          vault.isDescendantOrSelf(n.id, folder.id))) &&
+                  !n.isFolder &&
+                  _marksOf(n).containsAll(_marks))
                 n,
           ];
+          if (byMarks) {
+            results.sort((a, b) => b.rating.compareTo(a.rating));
+          }
+          final marks = counts.keys.toList()
+            ..sort((a, b) {
+              final s =
+                  (_marks.contains(b) ? 1 : 0) - (_marks.contains(a) ? 1 : 0);
+              return s != 0 ? s : counts[b]!.compareTo(counts[a]!);
+            });
+          final markRow = marks.isEmpty
+              ? null
+              : SizedBox(
+                  key: const Key('searchMarks'),
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                    children: [
+                      for (final m in marks)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: FilterChip(
+                            key: Key('mark_$m'),
+                            label: Text('$m · ${counts[m]}'),
+                            visualDensity: VisualDensity.compact,
+                            selected: _marks.contains(m),
+                            onSelected: (on) => setState(
+                              () => on ? _marks.add(m) : _marks.remove(m),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
           final scope = folder == null
               ? null
               : Padding(
@@ -104,22 +154,26 @@ class _SearchScreenState extends State<SearchScreen> {
                     ],
                   ),
                 );
-          Widget withScope(Widget body) => scope == null && understood == null
+          Widget withScope(Widget body) =>
+              scope == null && understood == null && markRow == null
               ? body
               : Column(
                   children: [
                     ?scope,
+                    ?markRow,
                     ?understood,
                     Expanded(child: body),
                   ],
                 );
-          if (_q.text.trim().isEmpty) {
+          if (_q.text.trim().isEmpty && _marks.isEmpty) {
             return withScope(
               Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'Ищет в названиях, тексте, списках, логинах, записях о людях и тегах.\n'
+                    'Жанры и метки сверху можно выбрать сразу несколько — '
+                    'найдутся тайтлы, где есть все.\n'
+                    'Ищет в названиях (и других названиях), тексте, списках, логинах, записях о людях и тегах.\n'
                     'Понимает и что ищете: «персонаж кагуя», «фильм 2019», '
                     '«аниме оценка 9+», «брошено».\n'
                     'Пароли и содержимое закрытых папок в поиск не попадают.',
@@ -134,7 +188,9 @@ class _SearchScreenState extends State<SearchScreen> {
             return withScope(
               Center(
                 child: Text(
-                  inFolder
+                  _marks.isNotEmpty
+                      ? 'Нет ничего, где есть сразу ${_marks.join(' + ')}'
+                      : inFolder
                       ? 'В этой папке ничего не найдено'
                       : 'Ничего не найдено',
                 ),
@@ -159,7 +215,10 @@ class _SearchScreenState extends State<SearchScreen> {
                   subtitle: Text(
                     [
                       pathLabel(vault, n),
-                      if (!n.isFolder) _snippet(n, _q.text),
+                      if (!n.isFolder && _q.text.trim().isNotEmpty)
+                        _snippet(n, _q.text)
+                      else if (_marks.isNotEmpty)
+                        _marksOf(n).join(' · '),
                     ].where((s) => s.isNotEmpty).join('\n'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -174,6 +233,12 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
   }
+
+  /// A note's genres and tags, as the chips show them.
+  static Set<String> _marksOf(Node n) => {
+    for (final g in (n.data['genres'] as List?) ?? const []) '$g',
+    ...n.tags,
+  };
 
   String _snippet(Node n, String q) {
     final word = q.trim().split(RegExp(r'\s+')).first.toLowerCase();
