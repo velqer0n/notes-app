@@ -242,9 +242,17 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
     super.dispose();
   }
 
+  /// The words of the last search, to tell a match by another name.
+  List<String> _words = const [];
+
   Future<void> _search() async {
     final q = _q.text.trim();
     if (q.isEmpty) return;
+    _words = [
+      for (final w
+          in q.toLowerCase().replaceAll('ё', 'е').split(RegExp(r'\s+')))
+        if (w.length > 2) w,
+    ];
     setState(() {
       _busy = true;
       _error = null;
@@ -386,12 +394,20 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
       if (i.count > 0) '${i.count} ${i.ref.manga ? 'гл.' : 'эп.'}',
       if (i.russian.isNotEmpty && i.name.isNotEmpty) i.name,
     ].join(' · ');
+    // Found by a name it is not shown under (a release or English name):
+    // say so, or «Жозе, тигр и рыба» for «Её заветное желание» looks wrong.
+    final shown = '${i.russian} ${i.name}'.toLowerCase().replaceAll('ё', 'е');
+    final byOther = _words.isNotEmpty && !_words.any((w) => shown.contains(w));
     return ListTile(
       key: Key('shikiResult_${i.ref.id}'),
       contentPadding: EdgeInsets.zero,
       leading: ShikiPoster(url: i.image),
       title: Text(i.title),
-      subtitle: Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        byOther ? '$sub\nнашлось по другому названию' : sub,
+        maxLines: byOther ? 3 : 2,
+        overflow: TextOverflow.ellipsis,
+      ),
       onTap: () => Navigator.pop(context, i),
     );
   }
@@ -1694,12 +1710,17 @@ Future<ShikiReport> applyShiki(
     final aliases = [
       for (final a in (t.data['aliases'] as List?) ?? const []) '$a',
     ];
-    if (item.name.isNotEmpty &&
-        item.name != t.title &&
-        !aliases.contains(item.name)) {
-      aliases.add(item.name);
-      t.data['aliases'] = aliases;
+    // Its original name and the Russian release name («Её заветное
+    // желание»): what it may be looked for by.
+    for (final n in [item.name, d.licenseRu]) {
+      if (n.isNotEmpty &&
+          n.toLowerCase() != t.title.trim().toLowerCase() &&
+          n.toLowerCase() != item.title.toLowerCase() &&
+          !aliases.any((a) => a.toLowerCase() == n.toLowerCase())) {
+        aliases.add(n);
+      }
     }
+    if (aliases.isNotEmpty) t.data['aliases'] = aliases;
   }
   final story = ld.description.isNotEmpty ? ld.description : d.description;
   if (o.text && story.isNotEmpty) {
