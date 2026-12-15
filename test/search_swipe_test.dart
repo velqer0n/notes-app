@@ -118,6 +118,55 @@ void main() {
     );
   });
 
+  testWidgets('opened from a folder, the swipe stays in that folder', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final t = (await tester.runAsync(
+      () => v.createNode(NodeType.note, null, title: 'Блич', template: 'title'),
+    ))!;
+    final town = (await tester.runAsync(
+      () => v.createNode(NodeType.folder, null, title: 'Каракура'),
+    ))!;
+    for (final (name, folder) in [
+      ('Иноуэ', town.id),
+      ('Нимайя', null),
+      ('Тацки', town.id),
+      ('Куроцучи', null),
+    ]) {
+      final c = (await tester.runAsync(
+        () => v.createNode(
+          NodeType.note,
+          folder,
+          title: name,
+          template: 'character',
+        ),
+      ))!;
+      c.data['sourceId'] = t.id;
+      await tester.runAsync(() => v.save(c));
+    }
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), town));
+    await _settle(tester);
+    await tester.tap(find.text('Иноуэ'));
+    await _settle(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('charSiblings'))).data,
+      contains('из 2'),
+    );
+    final seen = <String>{};
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('charNext')));
+      await _settle(tester);
+      for (final n in ['Иноуэ', 'Нимайя', 'Тацки', 'Куроцучи']) {
+        if (find.text(n).evaluate().isNotEmpty) seen.add(n);
+      }
+    }
+    expect(seen, {'Иноуэ', 'Тацки'});
+  });
+
   testWidgets('a tag typed in another case is the one already there', (
     tester,
   ) async {

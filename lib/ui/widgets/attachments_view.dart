@@ -661,6 +661,9 @@ class _ImageViewerState extends State<ImageViewer> {
   late final _page = PageController(initialPage: widget.initial);
   late int _index = widget.initial;
 
+  /// The shown photo is zoomed in: a sideways drag moves it, not the page.
+  bool _zoomed = false;
+
   @override
   void dispose() {
     _page.dispose();
@@ -695,18 +698,118 @@ class _ImageViewerState extends State<ImageViewer> {
         ],
       ),
       body: PageView.builder(
+        key: const Key('viewerPages'),
         controller: _page,
+        physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
         itemCount: widget.images.length,
-        onPageChanged: (i) => setState(() => _index = i),
-        itemBuilder: (c, i) => InteractiveViewer(
-          maxScale: 6,
-          // Fills the screen even when the picture itself is small.
-          child: SizedBox.expand(
-            child: EncryptedImage(
-              attachmentId: widget.images[i].id,
-              fit: BoxFit.contain,
-              cacheWidth: null,
-            ),
+        onPageChanged: (i) => setState(() {
+          _index = i;
+          _zoomed = false;
+        }),
+        itemBuilder: (c, i) => ZoomablePhoto(
+          key: ValueKey(widget.images[i].id),
+          attachmentId: widget.images[i].id,
+          onZoom: (z) {
+            if (i == _index && z != _zoomed) setState(() => _zoomed = z);
+          },
+          onClose: () => Navigator.maybePop(context),
+        ),
+      ),
+    );
+  }
+}
+
+/// One photo full screen: pinch or double tap to zoom in (where tapped),
+/// drag to move around; double tap again or pinch out to go back.
+class ZoomablePhoto extends StatefulWidget {
+  final String attachmentId;
+  final ValueChanged<bool> onZoom;
+  final VoidCallback onClose;
+  const ZoomablePhoto({
+    super.key,
+    required this.attachmentId,
+    required this.onZoom,
+    required this.onClose,
+  });
+
+  @override
+  State<ZoomablePhoto> createState() => _ZoomablePhotoState();
+}
+
+class _ZoomablePhotoState extends State<ZoomablePhoto>
+    with SingleTickerProviderStateMixin {
+  final _t = TransformationController();
+  late final _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+  Animation<Matrix4>? _to;
+  Offset _tap = Offset.zero;
+  bool _zoomed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _t.addListener(_changed);
+    _anim.addListener(() {
+      if (_to != null) _t.value = _to!.value;
+    });
+  }
+
+  void _changed() {
+    final z = _t.value.getMaxScaleOnAxis() > 1.01;
+    if (z != _zoomed) {
+      _zoomed = z;
+      widget.onZoom(z);
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    _anim.dispose();
+    super.dispose();
+  }
+
+  void _animateTo(Matrix4 m) {
+    _to = Matrix4Tween(
+      begin: _t.value,
+      end: m,
+    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
+    _anim.forward(from: 0);
+  }
+
+  void _doubleTap() {
+    if (_zoomed) {
+      _animateTo(Matrix4.identity());
+      return;
+    }
+    const k = 2.5;
+    // The tapped spot stays under the finger.
+    final m = Matrix4.identity()
+      ..translateByDouble(-_tap.dx * (k - 1), -_tap.dy * (k - 1), 0, 1)
+      ..scaleByDouble(k, k, 1, 1);
+    _animateTo(m);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: Key('zoomPhoto_${widget.attachmentId}'),
+      onDoubleTapDown: (d) => _tap = d.localPosition,
+      onDoubleTap: _doubleTap,
+      child: InteractiveViewer(
+        transformationController: _t,
+        maxScale: 8,
+        // Pan only once zoomed in: a drag of a whole photo turns the
+        // page.
+        panEnabled: _zoomed,
+        child: SizedBox.expand(
+          child: EncryptedImage(
+            attachmentId: widget.attachmentId,
+            fit: BoxFit.contain,
+            cacheWidth: null,
           ),
         ),
       ),

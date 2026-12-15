@@ -55,7 +55,16 @@ import '../title_fill.dart';
 class EditorScreen extends StatefulWidget {
   final String nodeId;
   final bool isNew;
-  const EditorScreen({super.key, required this.nodeId, this.isNew = false});
+
+  /// The notes of the list it was opened from, in its order (a folder):
+  /// a swipe stays among them.
+  final List<String>? around;
+  const EditorScreen({
+    super.key,
+    required this.nodeId,
+    this.isNew = false,
+    this.around,
+  });
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -560,6 +569,17 @@ class _EditorScreenState extends State<EditorScreen> {
   /// a swipe goes to the next one.
   List<Node>? _siblings() {
     if (!_isChar) return null;
+    // Opened from a folder: the characters of that folder, as it shows
+    // them (not all 92 of the title).
+    if (widget.around case final ids?) {
+      final list = [
+        for (final id in ids)
+          if (_vault.get(id) case final n?
+              when n.data['template'] == 'character')
+            n,
+      ];
+      if (list.any((n) => n.id == node.id)) return list;
+    }
     final title = _vault.get(node.str('sourceId'));
     if (title == null) return null;
     final list = _vault.workCharacters(title);
@@ -577,7 +597,8 @@ class _EditorScreenState extends State<EditorScreen> {
     await Navigator.pushReplacement(
       context,
       PageRouteBuilder(
-        pageBuilder: (_, _, _) => EditorScreen(nodeId: next.id),
+        pageBuilder: (_, _, _) =>
+            EditorScreen(nodeId: next.id, around: widget.around),
         transitionDuration: const Duration(milliseconds: 220),
         transitionsBuilder: (_, a, _, child) => SlideTransition(
           position: Tween(
