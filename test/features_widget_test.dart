@@ -470,6 +470,14 @@ void main() {
     expect(n.text, 'первый вариант');
     // The editor was reopened with the restored text (slow CI: wait).
     await pumpUntil(tester, find.text('первый вариант'));
+    // The versions sheet may still be closing over the editor.
+    for (var i = 0; i < 50; i++) {
+      if (find.text('первый вариант').evaluate().length == 1) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+    }
     expect(find.text('первый вариант'), findsOneWidget);
   });
 
