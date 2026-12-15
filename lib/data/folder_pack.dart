@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../core/crypto.dart';
 import 'custom_templates.dart';
 import 'models.dart';
+import 'pack_merge.dart';
 import 'templates.dart';
 import 'vault.dart';
 
@@ -186,8 +187,9 @@ Future<Node> importFolder(
   File pack,
   String password,
   String? parentId,
-  Directory temp,
-) async {
+  Directory temp, {
+  void Function(int added, int updated)? report,
+}) async {
   final dir = await _unpack(pack, temp);
   try {
     final m = await _meta(dir);
@@ -206,22 +208,26 @@ Future<Node> importFolder(
     final raw = [
       for (final n in body['nodes'] as List) (n as Map).cast<String, dynamic>(),
     ];
+    final rootOld = '${body['root']}';
+    // A pack that adds to a title the user has: its notes that are
+    // already here keep their ids and are merged, not copied.
+    final match = matchPack(v, raw, rootOld);
     // New ids for every node and attachment.
     final ids = <String, String>{};
     for (final j in raw) {
-      ids['${j['id']}'] = newId();
+      ids['${j['id']}'] = match.existing['${j['id']}']?.id ?? newId();
       for (final a in (j['attachments'] as List?) ?? const []) {
         if (a is Map && a['id'] != null) ids['${a['id']}'] = newId();
       }
     }
     final nodeIds = {for (final j in raw) ids['${j['id']}']!};
+    final mergedIds = {for (final n in match.existing.values) n.id};
     Object? remap(Object? x) => switch (x) {
       String s => ids[s] ?? s,
       List l => [for (final e in l) remap(e)],
       Map mm => {for (final e in mm.entries) '${e.key}': remap(e.value)},
       _ => x,
     };
-    final rootOld = '${body['root']}';
     final nodes = <Node>[];
     for (final j in raw) {
       final isRoot = j['id'] == rootOld;
@@ -264,6 +270,22 @@ Future<Node> importFolder(
         if (await plain.exists()) await plain.delete();
       }
     }
+    var updated = 0;
+    for (final n in nodes.where((n) => mergedIds.contains(n.id)).toList()) {
+      nodes.remove(n);
+      final into = v.get(n.id);
+      if (into != null && mergeInto(into, n)) {
+        await v.save(into, touch: false);
+        updated++;
+      }
+    }
+    report?.call(nodes.length, updated);
+    final rootId = ids[rootOld]!;
+    final mergedRoot = v.get(rootId);
+    if (mergedIds.contains(rootId) && mergedRoot != null) {
+      await v.insertNodes(_parentsFirst(nodes));
+      return mergedRoot;
+    }
     // Parents before children.
     final byId = {for (final n in nodes) n.id: n};
     final ordered = <Node>[];
@@ -277,8 +299,23 @@ Future<Node> importFolder(
 
     nodes.forEach(add);
     await v.insertNodes(ordered);
-    return byId[ids[rootOld]]!;
+    return byId[rootId]!;
   } finally {
     await dir.delete(recursive: true);
   }
+}
+
+List<Node> _parentsFirst(List<Node> nodes) {
+  final byId = {for (final n in nodes) n.id: n};
+  final out = <Node>[];
+  final done = <String>{};
+  void add(Node n) {
+    if (!done.add(n.id)) return;
+    final par = byId[n.parentId];
+    if (par != null) add(par);
+    out.add(n);
+  }
+
+  nodes.forEach(add);
+  return out;
 }
