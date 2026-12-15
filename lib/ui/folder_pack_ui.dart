@@ -112,13 +112,30 @@ Future<Node?> importFolderFlow(BuildContext context, String? parentId) async {
   );
   if (pw == null || !context.mounted) return null;
   try {
+    var added = 0, updated = 0;
     final root = await _busy(
       context,
       'Загружаю «${info.title}»…',
-      () => importFolder(vault, f, pw, parentId, dir),
+      () => importFolder(
+        vault,
+        f,
+        pw,
+        parentId,
+        dir,
+        report: (a, u) {
+          added = a;
+          updated = u;
+        },
+      ),
     );
     if (context.mounted) {
-      showSnack(context, 'Папка «${root.displayTitle}» загружена');
+      showSnack(
+        context,
+        updated > 0
+            ? 'Добавлено в «${root.displayTitle}»: новых $added, '
+                  'дополнено $updated'
+            : 'Папка «${root.displayTitle}» загружена',
+      );
     }
     return root;
   } on WrongPasswordException {
