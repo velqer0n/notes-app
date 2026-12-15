@@ -181,13 +181,18 @@ class TitleHeader extends StatelessWidget {
   Future<String?> _choose(BuildContext context, List<String> ids) =>
       choosePicture(context, ids, _poster);
 
-  Widget _pill(BuildContext context, String text, Key? key) => Material(
+  Widget _pill(
+    BuildContext context,
+    String text,
+    Key? key, {
+    VoidCallback? onTap,
+  }) => Material(
     color: NColors.panelLight,
     borderRadius: BorderRadius.circular(12),
     child: InkWell(
       key: key,
       borderRadius: BorderRadius.circular(12),
-      onTap: viewMode ? null : () => _genres(context),
+      onTap: viewMode ? null : onTap ?? () => _genres(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         child: Text(
@@ -207,6 +212,23 @@ class TitleHeader extends StatelessWidget {
       node.data.remove('genres');
     } else {
       node.data['genres'] = picked;
+    }
+    onChanged();
+  }
+
+  /// Other names (English, Japanese, a second Russian one) right from the
+  /// header: they are searched by, here and on Shikimori.
+  Future<void> _aliases(BuildContext context) async {
+    final f = node.template?.fields
+        .where((x) => x.key == 'aliases')
+        .firstOrNull;
+    if (f == null) return;
+    final picked = await pickTags(context, node, f, node.fieldValues(f));
+    if (picked == null) return;
+    if (picked.isEmpty) {
+      node.data.remove('aliases');
+    } else {
+      node.data['aliases'] = picked;
     }
     onChanged();
   }
@@ -421,12 +443,15 @@ class TitleHeader extends StatelessWidget {
               children: [
                 if (info.isNotEmpty) Text(info, style: dim),
                 if (aliases.isNotEmpty)
-                  Text(
-                    aliases.join(' · '),
-                    key: const Key('titleAliases'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: dim.copyWith(fontStyle: FontStyle.italic),
+                  InkWell(
+                    onTap: viewMode ? null : () => _aliases(context),
+                    child: Text(
+                      aliases.join(' · '),
+                      key: const Key('titleAliases'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: dim.copyWith(fontStyle: FontStyle.italic),
+                    ),
                   ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -476,6 +501,13 @@ class TitleHeader extends StatelessWidget {
                         ),
                       if (genres.isEmpty && !viewMode)
                         _pill(context, '+ Жанры', const Key('genresAdd')),
+                      if (aliases.isEmpty && !viewMode)
+                        _pill(
+                          context,
+                          '+ Другое название',
+                          const Key('aliasesAdd'),
+                          onTap: () => _aliases(context),
+                        ),
                     ],
                   ),
                 ],

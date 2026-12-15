@@ -306,7 +306,7 @@ class _EditorScreenState extends State<EditorScreen> {
     node.title = names.first;
     changed();
     setState(() {});
-    Toasts.instance.show('Остальные названия — в «Другие названия»');
+    Toasts.instance.show('Остальные названия — под названием, в шапке');
   }
 
   String get _titleHint =>
