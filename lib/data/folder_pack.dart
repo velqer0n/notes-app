@@ -17,7 +17,8 @@ import 'vault.dart';
 ///
 /// Inside the zip: `pack.json` (salt, iterations, check), `nodes.bin`
 /// (the nodes, encrypted) and `files/<id>.bin` (attachments, encrypted
-/// with the pack key).
+/// with the pack key). A file that several notes share is stored once:
+/// `same` in the body maps the other attachment ids to the stored one.
 const packExtension = 'notty';
 const _format = 'notty-folder';
 
@@ -69,12 +70,21 @@ Future<File> exportFolder(
   try {
     await Directory(p.join(work.path, 'files')).create();
     var files = 0;
+    final stored = <String, String>{}; // content hash -> attachment id
+    final same = <String, String>{};
     for (final n in nodes) {
       for (final a in n.attachments) {
         if (!a.hasBlob) continue;
         final plain = File(p.join(work.path, 'plain.tmp'));
         try {
           await v.exportAttachment(a.id, plain);
+          final hash = base64Encode(Sha256.of(await plain.readAsBytes()));
+          final first = stored[hash];
+          if (first != null) {
+            same[a.id] = first;
+            continue;
+          }
+          stored[hash] = a.id;
           await cipher.encryptFile(
             plain,
             File(p.join(work.path, 'files', '${a.id}.bin')),
@@ -90,6 +100,7 @@ Future<File> exportFolder(
     final body = jsonEncode({
       'root': folder.id,
       'nodes': [for (final n in nodes) n.toJson()],
+      if (same.isNotEmpty) 'same': same,
       // Own templates the notes use, so they look the same elsewhere.
       'templates': [
         for (final t in customTemplates)
@@ -104,7 +115,7 @@ Future<File> exportFolder(
         'version': 1,
         'title': folder.displayTitle,
         'notes': nodes.length - 1,
-        'files': files,
+        'files': files + same.length,
         'salt': base64Encode(salt),
         'iterations': iterations,
       }),
@@ -247,6 +258,7 @@ Future<Node> importFolder(
           n.data['relations'] = kept;
         }
       }
+      markFromPack(n);
       if (isRoot) {
         n.starred = false;
         n.pinned = false;
@@ -259,8 +271,9 @@ Future<Node> importFolder(
           .whereType<NoteTemplate>(),
     );
     // Attachment blobs first, so no note points at a missing file.
+    final same = ((body['same'] as Map?) ?? const {}).cast<String, Object?>();
     for (final e in ids.entries) {
-      final f = File(p.join(dir.path, 'files', '${e.key}.bin'));
+      final f = File(p.join(dir.path, 'files', '${same[e.key] ?? e.key}.bin'));
       if (!await f.exists()) continue;
       final plain = File(p.join(dir.path, 'plain.tmp'));
       try {

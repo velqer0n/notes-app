@@ -54,13 +54,27 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     return parent;
   }
 
-  Future<void> photo(Node n, String? wiki) async {
-    final f = pics[wiki];
-    if (images == null || f == null) return;
-    final file = File('$images/$f');
-    if (!file.existsSync()) return;
-    final a = await v.addFileAttachment(n, file, kind: AttachmentKind.image);
-    n.gallery = [a.id];
+  // "imgs" lists the gallery in order: wiki frames (files/<name>.jpg) and
+  // animations ("anim:<name>" -> anim/<name>.webp), see tool/lore/media.py.
+  // Without "imgs" the wiki page's own picture is used; [] means none.
+  Future<void> photo(Node n, String? wiki, List<String>? imgs) async {
+    if (images == null) return;
+    final files = imgs == null
+        ? [if (pics[wiki] != null) '$images/${pics[wiki]}']
+        : [
+            for (final i in imgs)
+              i.startsWith('anim:')
+                  ? '$images/anim/${i.substring(5)}.webp'
+                  : '$images/files/${i.substring(0, i.lastIndexOf('.'))}.jpg',
+          ];
+    final ids = <String>[];
+    for (final f in files) {
+      final file = File(f);
+      if (!file.existsSync()) throw StateError('no picture $f');
+      final a = await v.addFileAttachment(n, file, kind: AttachmentKind.image);
+      ids.add(a.id);
+    }
+    if (ids.isNotEmpty) n.gallery = ids;
   }
 
   Future<Node> note(
@@ -73,6 +87,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     Map<String, String> sections = const {},
     Map<String, String> spoilers = const {},
     String? wiki,
+    Object? imgs,
   }) async {
     final dir = await folder(path);
     final n = await v.createNode(
@@ -99,7 +114,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       secs.add(s);
     }
     n.sections = secs;
-    await photo(n, wiki);
+    await photo(n, wiki, imgs == null ? null : _strs(imgs));
     await v.save(n);
     return n;
   }
@@ -140,6 +155,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       {'kind': o['kind']},
       text: o['text'] ?? '',
       wiki: o['wiki'],
+      imgs: o['imgs'],
     );
   }
   for (final o in _load('orgs')) {
@@ -168,12 +184,21 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         if (profile.isNotEmpty) 'profile': profile,
       },
       text: c['text'] ?? '',
-      sections: {if (c['powers'] != null) 'Способности': c['powers']},
+      sections: {
+        for (final (k, t) in [
+          ('story', 'История'),
+          ('nature', 'Характер'),
+          ('powers', 'Способности'),
+          ('look', 'Внешность'),
+        ])
+          if (c[k] != null) t: c[k],
+      },
       spoilers: {
         for (final e in ((c['spoiler'] as Map?) ?? const {}).entries)
           '${e.key}': '${e.value}',
       },
       wiki: c['wiki'],
+      imgs: c['imgs'],
     );
   }
   for (final c in chars) {
@@ -215,8 +240,17 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       'tq:${t['id']}',
       {'kind': t['kind'], 'ep': t['ep']},
       text: t['text'],
+      sections: {
+        for (final (k, s) in [
+          ('look', 'Описание'),
+          ('weak', 'Слабости'),
+          ('uses', 'Где применялось'),
+        ])
+          if (t[k] != null) s: t[k],
+      },
       spoilers: {if (t['spoiler'] != null) 'Что с ним станет': t['spoiler']},
       wiki: t['wiki'],
+      imgs: t['imgs'],
     );
     techs[t['id']] = n;
     for (var i = 0; i < owners.length; i++) {
@@ -250,11 +284,15 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         if (e['episodes'] != null) 'episodes': e['episodes'],
         if (e['outcome'] != null) 'outcome': e['outcome'],
       },
-      text: e['format'] == null ? '' : 'Формат: ${e['format']}',
+      text: [
+        if (e['format'] != null) 'Формат: ${e['format']}',
+        if (e['how'] != null) 'Как прошёл: ${e['how']}',
+      ].join('\n'),
       sections: {
         'Ход событий': e['text'] ?? '',
         if (e['result'] != null) 'Итог': e['result'],
       },
+      imgs: e['imgs'] ?? const [],
     );
     events[e['id']] = n;
   }
