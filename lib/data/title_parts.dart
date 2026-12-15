@@ -47,7 +47,11 @@ class TitlePart {
   bool skip;
 
   /// The day it comes out, when known (yyyy-MM-dd): «Сегодня выходит».
+  /// Only the month known: yyyy-MM.
   String out;
+
+  /// What it is about (Shikimori's description of this season or film).
+  String about;
 
   /// «Доп — можно потом» set by hand (null: by its kind, OVA and specials
   /// are extras). An extra left unwatched does not keep the title from
@@ -70,6 +74,7 @@ class TitlePart {
     this.seasonNo = 0,
     this.skip = false,
     this.out = '',
+    this.about = '',
     this.extraSet,
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
@@ -91,6 +96,7 @@ class TitlePart {
     if (seasonNo > 0) 'sn': seasonNo,
     if (skip) 'sk': true,
     if (out.isNotEmpty) 'od': out,
+    if (about.isNotEmpty) 'ab': about,
     if (extraSet != null) 'x': extraSet,
   };
 
@@ -111,8 +117,52 @@ class TitlePart {
     ownCount: j['o'] == true,
     skip: j['sk'] == true,
     out: '${j['od'] ?? ''}',
+    about: '${j['ab'] ?? ''}',
     extraSet: j['x'] is bool ? j['x'] as bool : null,
   );
+
+  /// When an announced part comes out, as far as known: «14 января 2027»,
+  /// «в марте 2027», «в 2027»; empty when nothing is known.
+  String get expected {
+    const months = [
+      'января',
+      'февраля',
+      'марта',
+      'апреля',
+      'мая',
+      'июня',
+      'июля',
+      'августа',
+      'сентября',
+      'октября',
+      'ноября',
+      'декабря',
+    ];
+    const inMonths = [
+      'январе',
+      'феврале',
+      'марте',
+      'апреле',
+      'мае',
+      'июне',
+      'июле',
+      'августе',
+      'сентябре',
+      'октябре',
+      'ноябре',
+      'декабре',
+    ];
+    final m = RegExp(r'^(\d{4})-(\d\d)(?:-(\d\d))?$').firstMatch(out);
+    if (m != null) {
+      final mon = int.parse(m.group(2)!);
+      if (mon >= 1 && mon <= 12) {
+        return m.group(3) == null
+            ? 'в ${inMonths[mon - 1]} ${m.group(1)}'
+            : '${int.parse(m.group(3)!)} ${months[mon - 1]} ${m.group(1)}';
+      }
+    }
+    return year.isNotEmpty ? 'в $year' : '';
+  }
 
   /// A side story (OVA, special…) rather than the main one.
   bool get extra => extraSet ?? extraKinds.contains(kind);

@@ -139,7 +139,7 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byKey(const Key('season_1')));
+    await tester.tap(find.byKey(const Key('seasonOpen_1')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('ep_13')));
     await tester.longPress(find.byKey(const Key('ep_13')));
