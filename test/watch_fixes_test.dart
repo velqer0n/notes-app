@@ -172,7 +172,8 @@ void main() {
     );
     applyParts(t, [
       TitlePart(count: 3),
-      TitlePart(name: 'Рекап', kind: 'OVA / спешл', count: 1),
+      // Main story here (an extra would not be waited for anyway).
+      TitlePart(name: 'Рекап', kind: 'OVA / спешл', count: 1, extraSet: false),
     ]);
     markWatched(t, 1, 3, day: '2026-12-10');
     final before = t.titleParts;

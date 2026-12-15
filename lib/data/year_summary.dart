@@ -1,6 +1,7 @@
 import 'episodes.dart';
 import 'models.dart';
 import 'templates.dart';
+import 'title_parts.dart';
 
 /// «Итоги года»: what was watched in one year, from the diary and the
 /// history of rewatches.
@@ -137,7 +138,10 @@ YearSummary yearSummary(Iterable<Node> all, int year, {String? group}) {
         (views.isNotEmpty && views.first.to.startsWith(y));
     final again =
         (doneNow && n.viewNo > 1) ||
-        views.skip(1).any((v) => v.to.startsWith(y));
+        views.skip(1).any((v) => v.to.startsWith(y)) ||
+        // A season or film rewatched on its own counts too.
+        (n.data['tparts'] is List &&
+            n.titleParts.any((p) => p.rewatches.any((d) => d.startsWith(y))));
     if (firstTime) s.finished.add(n);
     if (again) s.rewatched.add(n);
     if (firstTime || again) s.touched.add(n);

@@ -172,6 +172,47 @@ void _internet(FakeServices s) {
   };
 }
 
+void _kaguyaFranchise(FakeServices services) {
+  final web = services.web;
+  Map<String, Object?> node(int id, int date, String name, String kind) => {
+    'id': id,
+    'date': date,
+    'name': name,
+    'kind': kind,
+    'url': '$shikiBase/animes/$id',
+    'year': date == 0 ? null : 2020,
+  };
+  web[shikiFranchiseUrl(_s1)] = {
+    'nodes': [
+      ...(web[shikiFranchiseUrl(_s1)] as Map)['nodes'] as List,
+      node(201, 1600000002, 'x He Wei Dao', 'реклама'),
+      node(202, 1600000003, 'OVA', 'OVA'),
+      node(203, 1700000000, 'Лестница во взрослую жизнь', 'tv спецвыпуск'),
+      node(204, 1800000000, 'Фильм', 'Фильм'),
+    ],
+  };
+  final fr = parseShikiFranchise(web[shikiFranchiseUrl(_s1)]);
+  Map<String, Object?> a(int id, String kind, int eps, String st) => {
+    'id': id,
+    'name': '$id',
+    'kind': kind,
+    'episodes': eps,
+    'status': st,
+    'aired_on': st == 'anons' ? null : '2020-01-01',
+  };
+  web[shikiAnimesUrl(
+    fr.where((f) => f.kind != 'music').map((f) => f.ref.id),
+  )] = [
+    a(_s1.id, 'tv', 12, 'released'),
+    a(_s2.id, 'tv', 12, 'released'),
+    a(_film.id, 'movie', 4, 'released'),
+    a(201, 'cm', 1, 'released'),
+    a(202, 'ova', 1, 'released'),
+    a(203, 'tv_special', 2, 'released'),
+    a(204, 'movie', 0, 'anons'),
+  ];
+}
+
 void main() {
   setUp(() => shikiPause = Duration.zero);
 
@@ -343,6 +384,10 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('shikiPart_98')), findsNothing);
     expect(find.byKey(Key('shikiPart_${_film.id}')), findsOneWidget);
+    // Both seasons are in the note already; the film is new: ticked here.
+    expect(find.textContaining('уже в заметке'), findsNWidgets(2));
+    await tester.tap(find.byKey(Key('shikiPart_${_film.id}')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('shikiOptName')));
     await tester.pump();
     await tester.drag(find.byType(ListView).last, const Offset(0, -600));
@@ -446,44 +491,7 @@ void main() {
     final (app, services) = await startApp(tester);
     await setupVault(tester);
     _internet(services);
-    final web = services.web;
-    Map<String, Object?> node(int id, int date, String name, String kind) => {
-      'id': id,
-      'date': date,
-      'name': name,
-      'kind': kind,
-      'url': '$shikiBase/animes/$id',
-      'year': date == 0 ? null : 2020,
-    };
-    web[shikiFranchiseUrl(_s1)] = {
-      'nodes': [
-        ...(web[shikiFranchiseUrl(_s1)] as Map)['nodes'] as List,
-        node(201, 1600000002, 'x He Wei Dao', 'реклама'),
-        node(202, 1600000003, 'OVA', 'OVA'),
-        node(203, 1700000000, 'Лестница во взрослую жизнь', 'tv спецвыпуск'),
-        node(204, 1800000000, 'Фильм', 'Фильм'),
-      ],
-    };
-    final fr = parseShikiFranchise(web[shikiFranchiseUrl(_s1)]);
-    Map<String, Object?> a(int id, String kind, int eps, String st) => {
-      'id': id,
-      'name': '$id',
-      'kind': kind,
-      'episodes': eps,
-      'status': st,
-      'aired_on': st == 'anons' ? null : '2020-01-01',
-    };
-    web[shikiAnimesUrl(
-      fr.where((f) => f.kind != 'music').map((f) => f.ref.id),
-    )] = [
-      a(_s1.id, 'tv', 12, 'released'),
-      a(_s2.id, 'tv', 12, 'released'),
-      a(_film.id, 'movie', 4, 'released'),
-      a(201, 'cm', 1, 'released'),
-      a(202, 'ova', 1, 'released'),
-      a(203, 'tv_special', 2, 'released'),
-      a(204, 'movie', 0, 'anons'),
-    ];
+    _kaguyaFranchise(services);
     final t = (await tester.runAsync(
       () => app.vault.createNode(
         NodeType.note,
@@ -526,6 +534,66 @@ void main() {
     expect(find.text('Реклама · 2020 · 1 эп.'), findsOneWidget);
     expect(find.text('Анонсы — ещё не вышли'), findsOneWidget);
     expect(find.text('Фильм · 2020 · 4 эп.'), findsOneWidget);
+  });
+
+  testWidgets('a title with a season: it stays, nothing new is ticked', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    _internet(services);
+    _kaguyaFranchise(services);
+    final v = app.vault;
+    final t = (await tester.runAsync(
+      () =>
+          v.createNode(NodeType.note, null, title: 'Кагуя', template: 'title'),
+    ))!;
+    t.data['kind'] = 'Аниме';
+    applyParts(t, [TitlePart(kind: 'Сезон', count: 12, rating: 9)]);
+    final mine = t.titleParts.single.id;
+    await tester.runAsync(() => v.save(t));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Кагуя').first);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shikiButton')));
+    await pumpUntil(tester, find.byKey(Key('shikiResult_${_s1.id}')));
+    await tester.tap(find.byKey(Key('shikiResult_${_s1.id}')));
+    await pumpUntil(tester, find.byKey(const Key('shikiApply')));
+    tester.view.physicalSize = const Size(1080, 6000);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pump();
+
+    expect(find.byKey(const Key('shikiHave')), findsOneWidget);
+    expect(find.text('Уже в заметке — 1'), findsOneWidget);
+    expect(
+      find.text('Новых частей не добавится · ваши 1 остаются'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('shikiOptSeasons')));
+    await tester.pump();
+    expect(find.textContaining('Добавится: '), findsOneWidget);
+
+    // One by one: the season in the note can't be unticked.
+    await tester.tap(find.byKey(const Key('shikiPartsMore')));
+    await tester.pump();
+    expect(find.textContaining('уже в заметке'), findsOneWidget);
+    await tester.tap(find.byKey(Key('shikiPart_${_s1.id}')));
+    await tester.pump();
+    expect(find.textContaining('уже в заметке'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('shikiApply')));
+    for (var i = 0; i < 100 && v.get(t.id)!.titleParts.length < 4; i++) {
+      await pumpIo(tester, rounds: 10);
+    }
+    final parts = v.get(t.id)!.titleParts;
+    expect(parts.length, 4);
+    final first = parts.firstWhere((p) => p.id == mine);
+    expect(first.rating, 9);
+    expect(first.src, _s1.key);
+    // The TV special is main story, though its kind is «OVA / спешл».
+    final special = parts.firstWhere((p) => p.src.endsWith('203'));
+    expect(special.extra, isFalse);
   });
 
   testWidgets('no internet: a clear message, nothing changes', (tester) async {

@@ -4,6 +4,9 @@ import 'templates.dart';
 
 const partKinds = ['Сезон', 'Фильм', 'OVA / спешл', 'Эпилог', 'Том', 'Другое'];
 
+/// Kinds that are extras unless set otherwise.
+const extraKinds = {'OVA / спешл', 'Другое'};
+
 /// One part of a title: a season, a film, an epilogue… with its own
 /// episodes, year and rating. Episodes of all parts are numbered one after
 /// another inside the title (1 сезон 1–12, 2 сезон 13–24…).
@@ -45,6 +48,11 @@ class TitlePart {
 
   /// The day it comes out, when known (yyyy-MM-dd): «Сегодня выходит».
   String out;
+
+  /// «Доп — можно потом» set by hand (null: by its kind, OVA and specials
+  /// are extras). An extra left unwatched does not keep the title from
+  /// being «Просмотрено».
+  bool? extraSet;
   TitlePart({
     String? id,
     this.name = '',
@@ -62,6 +70,7 @@ class TitlePart {
     this.seasonNo = 0,
     this.skip = false,
     this.out = '',
+    this.extraSet,
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
 
@@ -82,6 +91,7 @@ class TitlePart {
     if (seasonNo > 0) 'sn': seasonNo,
     if (skip) 'sk': true,
     if (out.isNotEmpty) 'od': out,
+    if (extraSet != null) 'x': extraSet,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -101,7 +111,11 @@ class TitlePart {
     ownCount: j['o'] == true,
     skip: j['sk'] == true,
     out: '${j['od'] ?? ''}',
+    extraSet: j['x'] is bool ? j['x'] as bool : null,
   );
+
+  /// A side story (OVA, special…) rather than the main one.
+  bool get extra => extraSet ?? extraKinds.contains(kind);
 
   /// Episodes it adds to the title (an announced part adds none).
   int get aired => soon ? 0 : count;
@@ -489,10 +503,25 @@ String episodesText(Node t, List<int> eps, {int limit = 8}) {
 void syncSkipped(Node t, List<TitlePart> before) {
   // Skipped parts are just not counted (see skippedEpisodes): only the
   // status may change — all the rest seen → finished.
-  final was = {for (final p in before) p.id: p.skip};
-  if (t.titleParts.any((p) => p.skip != (was[p.id] ?? false))) {
+  final was = {for (final p in before) p.id: (p.skip, p.extra)};
+  if (t.titleParts.any(
+    (p) => (p.skip, p.extra) != (was[p.id] ?? (false, false)),
+  )) {
     refreshDone(t);
   }
+}
+
+/// Before extras (OVA, specials) were optional, an unwatched one kept a
+/// title «В процессе» (or «Жду» for an announced one). Once per note.
+bool settleExtras(Node t) {
+  if (t.data['x1'] == true || t.data['tparts'] is! List) return false;
+  t.data['x1'] = true;
+  final status = t.data['status'];
+  if ((status == 'В процессе' || status == 'Жду') &&
+      t.titleParts.any((p) => p.extra)) {
+    refreshDone(t);
+  }
+  return true;
 }
 
 /// Parts skipped before «не смотрю» was its own thing were marked watched
@@ -511,4 +540,56 @@ bool unwatchOldSkips(Node t) {
   t.data['skip2'] = true;
   if (changed) refreshDone(t);
   return changed;
+}
+
+/// «Хватит»: the parts of the main story not watched to the end — after
+/// them the title is over for you (SAO after two seasons).
+List<TitlePart> partsToStop(Node t) {
+  if (t.data['tparts'] is! List) return const [];
+  final out = <TitlePart>[];
+  for (final r in t.partRanges) {
+    final p = r.part;
+    if (p.skip || p.extra || r.to < r.from) continue;
+    if (watchedIn(t, r.from, r.to) < r.to - r.from + 1) out.add(p);
+  }
+  return out;
+}
+
+/// Stops here: [partsToStop] become «не смотрю», the title «Завершено»,
+/// and it says how far you went. [unfinish] takes it back.
+void finishHere(Node t) {
+  final stop = {for (final p in partsToStop(t)) p.id};
+  if (stop.isEmpty) return;
+  final parts = t.titleParts;
+  var last = '';
+  for (final r in t.partRanges) {
+    if (r.part.extra || r.part.skip || r.to < r.from) continue;
+    final seen = watchedIn(t, r.from, r.to);
+    if (seen == 0) continue;
+    final all = r.to - r.from + 1;
+    last = partLabel(t, r.part) + (seen < all ? ' ($seen из $all)' : '');
+  }
+  for (final p in parts) {
+    if (stop.contains(p.id)) p.skip = true;
+  }
+  t.titleParts = parts;
+  t.data['stoppedAt'] = last;
+  t.data['stoppedParts'] = stop.toList();
+  refreshDone(t);
+}
+
+/// Back to watching after [finishHere].
+void unfinish(Node t) {
+  final ids = {
+    ...((t.data['stoppedParts'] as List?) ?? const []).map((e) => '$e'),
+  };
+  final parts = t.titleParts;
+  for (final p in parts) {
+    if (ids.contains(p.id)) p.skip = false;
+  }
+  t.titleParts = parts;
+  t.data.remove('stoppedAt');
+  t.data.remove('stoppedParts');
+  refreshDone(t);
+  if (t.str('status') == 'Завершено') t.data['status'] = 'В процессе';
 }

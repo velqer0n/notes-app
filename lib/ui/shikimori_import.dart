@@ -555,6 +555,45 @@ class ShikiOptions {
 
   /// Franchise entries to make parts of (ids); empty = no parts.
   Set<int> parts = {};
+
+  /// Franchise entries already in the note: entry id → the part's id.
+  Map<int, String> have = {};
+}
+
+/// Which franchise entries the title's parts already are: by their link
+/// to Shikimori, else (parts made by hand) by kind, and among those by the
+/// same number of episodes and year, else in order. Entry id → part id.
+Map<int, String> shikiPartsInNote(List<TitlePart> parts, List<ShikiItem> all) {
+  final out = <int, String>{};
+  final used = <String>{};
+  for (final f in all) {
+    for (final p in parts) {
+      if (p.src.isNotEmpty && p.src == f.ref.key && used.add(p.id)) {
+        out[f.ref.id] = p.id;
+        break;
+      }
+    }
+  }
+  for (final p in parts) {
+    if (p.src.isNotEmpty || used.contains(p.id)) continue;
+    final free = [
+      for (final f in all)
+        if (!out.containsKey(f.ref.id) &&
+            !f.announced &&
+            shikiPartKind(f.kind) == p.kind)
+          f,
+    ];
+    if (free.isEmpty) continue;
+    final y = int.tryParse(p.year) ?? 0;
+    final f =
+        free.where((f) => f.episodes == p.count && f.year == y).firstOrNull ??
+        free.where((f) => p.count > 0 && f.episodes == p.count).firstOrNull ??
+        free.where((f) => y > 0 && f.year == y).firstOrNull ??
+        free.first;
+    out[f.ref.id] = p.id;
+    used.add(p.id);
+  }
+  return out;
 }
 
 /// One screen: what will be added, who is already in the notebook, and —
@@ -613,14 +652,15 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     _o.poster =
         !t.attachments.any((a) => a.kind == AttachmentKind.image) ||
         (cur.isNotEmpty && shikiPicBig(t, cur, 'Постер') == false);
-    final own = {
-      for (final p in t.titleParts)
-        if (p.src.isNotEmpty) ShikiRef.parse(p.src)?.id,
-    };
-    // Seasons and films; OVA, specials and collabs only when asked.
+    // What is in the note stays (and is brought up to date); nothing new
+    // is ticked then — what to add is up to you. A note without parts
+    // gets the seasons and films; OVA, specials and collabs when asked.
+    _o.have = shikiPartsInNote(t.titleParts, widget.bundle.franchise);
     _o.parts = {
-      for (final f in widget.bundle.franchise)
-        if (own.isEmpty ? _main(f) : own.contains(f.ref.id)) f.ref.id,
+      ..._o.have.keys,
+      if (!t.hasParts)
+        for (final f in widget.bundle.franchise)
+          if (_main(f)) f.ref.id,
     };
   }
 
@@ -761,17 +801,64 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     }
 
     String names(List<ShikiItem> l) => l.map(label).join(' · ');
-    Widget partRow(ShikiItem f) => _check(
-      'shikiPart_${f.ref.id}',
-      label(f),
-      _o.parts.contains(f.ref.id),
-      (v) => v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id),
-      sub: [
-        shikiKindLabel(f),
-        if (f.year > 0) '${f.year}',
-        if (shikiEpisodesLabel(f) case final e when e.isNotEmpty) e,
-      ].join(' · '),
-    );
+    final have = _o.have;
+    String yours(ShikiItem f) {
+      final p = _target.titleParts
+          .where((p) => p.id == have[f.ref.id])
+          .firstOrNull;
+      return p == null ? '' : partLabel(_target, p);
+    }
+
+    String about(ShikiItem f) => [
+      shikiKindLabel(f),
+      if (f.year > 0) '${f.year}',
+      if (shikiEpisodesLabel(f) case final e when e.isNotEmpty) e,
+    ].join(' · ');
+    Widget partRow(ShikiItem f) => have.containsKey(f.ref.id)
+        // Already a part of the note: stays, can't be unticked.
+        ? Padding(
+            key: Key('shikiPart_${f.ref.id}'),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Icon(Icons.check_box, color: NColors.textDim),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label(f), style: const TextStyle(fontSize: 15)),
+                      Text(
+                        '${about(f)} · уже в заметке'
+                        '${yours(f) == label(f) ? '' : ' («${yours(f)}»)'}',
+                        style: dim,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        : _check(
+            'shikiPart_${f.ref.id}',
+            label(f),
+            _o.parts.contains(f.ref.id),
+            (v) => v ? _o.parts.add(f.ref.id) : _o.parts.remove(f.ref.id),
+            sub: about(f),
+            trailing: have.isEmpty
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Text(
+                      'новое',
+                      style: TextStyle(
+                        color: context.accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+          );
     int eps(Iterable<ShikiItem> l) =>
         l.fold(0, (n, f) => n + (f.announced ? 0 : f.episodes));
     String epsText(int n) => n > 0 ? ' · $n эп.' : '';
@@ -789,6 +876,18 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final picked = [
       for (final f in b.franchise)
         if (_o.parts.contains(f.ref.id)) f,
+    ];
+    final added = [
+      for (final f in picked)
+        if (!have.containsKey(f.ref.id)) f,
+    ];
+    bool isNew(ShikiItem f) => !have.containsKey(f.ref.id);
+    final newSeasons = seasons.where(isNew).toList();
+    final newExtras = extras.where(isNew).toList();
+    final newSoon = soon.where(isNew).toList();
+    final inNote = [
+      for (final f in b.franchise)
+        if (have.containsKey(f.ref.id)) f,
     ];
     final twin = _target.id != widget.title.id;
     return Scaffold(
@@ -942,13 +1041,91 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                     for (final f in l) partRow(f),
                   ],
               ] else ...[
-                if (seasons.isNotEmpty)
-                  group('shikiOptSeasons', 'Основная история', seasons),
-                if (extras.isNotEmpty)
-                  group('shikiOptExtras', 'OVA, спешлы, реклама', extras),
-                if (soon.isNotEmpty) group('shikiOptSoon', 'Анонсы', soon),
+                if (inNote.isNotEmpty)
+                  Padding(
+                    key: const Key('shikiHave'),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.check_box, color: NColors.textDim),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Уже в заметке — ${inNote.length}',
+                                style: const TextStyle(fontSize: 15),
+                              ),
+                              Text(
+                                '${names(inNote)} · остаются, обновятся '
+                                'число серий и год',
+                                style: dim,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (inNote.isNotEmpty &&
+                    newSeasons.isEmpty &&
+                    newExtras.isEmpty &&
+                    newSoon.isEmpty)
+                  Padding(
+                    key: const Key('shikiNothingNew'),
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'Нового на Shikimori нет — всё уже в заметке',
+                      style: dim,
+                    ),
+                  ),
+                if (newSeasons.isNotEmpty)
+                  group(
+                    'shikiOptSeasons',
+                    inNote.isEmpty
+                        ? 'Основная история'
+                        : 'Новое: сезоны, фильмы',
+                    newSeasons,
+                  ),
+                if (newExtras.isNotEmpty)
+                  group(
+                    'shikiOptExtras',
+                    inNote.isEmpty
+                        ? 'OVA, спешлы, реклама'
+                        : 'Новое: OVA, спешлы, реклама',
+                    newExtras,
+                  ),
+                if (newSoon.isNotEmpty)
+                  group(
+                    'shikiOptSoon',
+                    inNote.isEmpty ? 'Анонсы' : 'Новое: анонсы',
+                    newSoon,
+                  ),
               ],
-              if (picked.isNotEmpty)
+              if (inNote.isNotEmpty)
+                Container(
+                  key: const Key('shikiPartsTotal'),
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    added.isEmpty
+                        ? 'Новых частей не добавится · ваши ${inNote.length} '
+                              'остаются'
+                        : 'Добавится: ${names(added)}${epsText(eps(added))}'
+                              ' · ваши ${inNote.length} остаются',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                )
+              else if (picked.isNotEmpty)
                 Container(
                   key: const Key('shikiPartsTotal'),
                   margin: const EdgeInsets.only(top: 6),
@@ -1440,13 +1617,25 @@ Future<ShikiReport> applyShiki(
       }
       final kind = shikiPartKind(f.kind);
       final key = f.ref.key;
+      // The part it already is (as the dialog showed), else by its link;
+      // by kind only when nothing was matched beforehand.
       final mine =
-          old.where((p) => p.src == key && used.add(p.id)).firstOrNull ??
           old
-              .where((p) => p.src.isEmpty && p.kind == kind)
-              .where((p) => used.add(p.id))
-              .firstOrNull;
+              .where((p) => p.id == o.have[f.ref.id] && used.add(p.id))
+              .firstOrNull ??
+          old.where((p) => p.src == key && used.add(p.id)).firstOrNull ??
+          (o.have.isNotEmpty
+              ? null
+              : old
+                    .where((p) => p.src.isEmpty && p.kind == kind)
+                    .where((p) => used.add(p.id))
+                    .firstOrNull);
       final part = mine ?? TitlePart(kind: kind);
+      // A new TV special is main story, a new ONA an extra — whatever
+      // its kind here says.
+      if (mine == null && shikiMainPart(f) == extraKinds.contains(kind)) {
+        part.extraSet = !shikiMainPart(f);
+      }
       part
         ..src = key
         ..kind = mine?.kind ?? kind;

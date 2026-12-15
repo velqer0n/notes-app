@@ -285,6 +285,27 @@ class _EditorScreenState extends State<EditorScreen> {
     return jsonEncode({...node.data}..remove('viewMode')) == _initialData;
   }
 
+  /// «Kaguya-sama / Госпожа Кагуя»: the first stays the name, the rest
+  /// go to the other names.
+  void _splitTitle() {
+    final names = splitTitleNames(_title.text);
+    if (names == null) return;
+    final aliases = [
+      for (final a in (node.data['aliases'] as List?) ?? const []) '$a',
+    ];
+    for (final a in names.skip(1)) {
+      if (!aliases.any((x) => x.toLowerCase() == a.toLowerCase())) {
+        aliases.add(a);
+      }
+    }
+    node.data['aliases'] = aliases;
+    _title.text = names.first;
+    node.title = names.first;
+    changed();
+    setState(() {});
+    Toasts.instance.show('Остальные названия — в «Другие названия»');
+  }
+
   String get _titleHint =>
       node.template?.titleHint ??
       switch (node.type) {
@@ -415,10 +436,30 @@ class _EditorScreenState extends State<EditorScreen> {
                                     node.template != null),
                             style: const TextStyle(fontSize: 18),
                             textCapitalization: TextCapitalization.sentences,
-                            decoration: InputDecoration(hintText: _titleHint),
+                            // A long name wraps; Enter still just closes.
+                            minLines: 1,
+                            maxLines: 4,
+                            keyboardType: TextInputType.text,
+                            textInputAction: TextInputAction.done,
+                            decoration: InputDecoration(
+                              hintText: _titleHint,
+                              suffixIcon:
+                                  !_viewMode &&
+                                      splitTitleNames(_title.text) != null
+                                  ? IconButton(
+                                      key: const Key('titleSplit'),
+                                      tooltip:
+                                          'Разделить: первое — название, '
+                                          'остальные — в «Другие названия»',
+                                      icon: const Icon(Icons.call_split),
+                                      onPressed: _splitTitle,
+                                    )
+                                  : null,
+                            ),
                             onChanged: (v) {
                               node.title = v;
                               changed();
+                              setState(() {});
                             },
                           ),
                         ),
@@ -920,9 +961,13 @@ class _EditorScreenState extends State<EditorScreen> {
       },
       itemBuilder: (c) => [
         if (canUseShikimori(node) || canUseShikimoriChar(node))
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'shiki',
-            child: Text('Заполнить из Shikimori'),
+            child: Text(
+              canUseShikimori(node) && node.data['shiki'] != null
+                  ? 'Проверить новое на Shikimori'
+                  : 'Заполнить из Shikimori',
+            ),
           ),
         if (canFillOnline(node))
           PopupMenuItem(
