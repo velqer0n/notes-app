@@ -2005,6 +2005,19 @@ Future<ShikiDetails?> shikiLeadDetails(
   }
 }
 
+/// The one part of an anime that is a single film or season; null for
+/// what is neither (a clip, an advert).
+TitlePart? singlePart(ShikiRef ref, String kind, int count, int year) {
+  final k = shikiPartKind(kind);
+  if (k != 'Сезон' && k != 'Фильм') return null;
+  return TitlePart(
+    kind: k,
+    count: count > 0 ? count : (k == 'Фильм' ? 1 : 0),
+    year: year > 0 ? '$year' : '',
+    src: ref.key,
+  );
+}
+
 /// Puts what was chosen into [t]. Fields the user already filled stay
 /// unless they are lists (genres are merged).
 Future<ShikiReport> applyShiki(
@@ -2165,6 +2178,19 @@ Future<ShikiReport> applyShiki(
     }
     applyParts(t, ordered);
     r.parts = chosen.length;
+  } else if (o.info && !t.hasParts && !item.ref.manga) {
+    // A single film or season still gets its card (poster, year, dates)
+    // as a title of several does.
+    final part = singlePart(
+      item.ref,
+      item.kind,
+      item.count > 0 ? item.count : progressOf(t).total,
+      item.year,
+    );
+    if (part != null) {
+      part.soon = item.announced;
+      applyParts(t, [part]);
+    }
   } else if (o.info && !t.hasParts && item.count > 0) {
     setProgressTotal(t, item.count);
   }
@@ -2203,7 +2229,13 @@ Future<ShikiReport> applyShiki(
       if (posterId != null) {
         noteShikiPic(t, posterId, isBig);
         if (!has || curShiki != null) {
-          t.data['photoId'] = posterId;
+          // First in the gallery: setting only photoId left the old one
+          // shown first when the note had a gallery.
+          t.gallery = [
+            posterId,
+            for (final g in t.gallery)
+              if (g != cur && g != posterId) g,
+          ];
           if (has) replaced.add(cur);
         }
         r.poster = true;

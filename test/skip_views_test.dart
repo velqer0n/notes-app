@@ -105,6 +105,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('kindGroup_main')), findsOneWidget);
     expect(find.text('ФИЛЬМЫ · 0 из 1'), findsOneWidget);
+
+    // Already in release order: «По выходу» would show the same cards.
+    applyParts(t, [
+      TitlePart(count: 4, year: '2004'),
+      TitlePart(kind: 'Фильм', count: 1, year: '2006'),
+    ]);
+    await tester.runAsync(() => v.save(t));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('partsByYear')), findsNothing);
+    expect(find.byKey(const Key('partsByOrder')), findsOneWidget);
   });
 
   testWidgets('hold and slide marks several episodes, again unmarks', (

@@ -21,6 +21,7 @@ import '../widgets/update_section.dart';
 import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
 import '../folder_pack_ui.dart';
+import '../library_refresh.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'bodies/account_body.dart' show clipboardLabel;
@@ -289,6 +290,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Сжать уже добавленные фото'),
         subtitle: const Text('Освободить место, которое занимают старые фото'),
         onTap: () => compressExistingPhotos(context),
+      ),
+      ListTile(
+        key: const Key('libraryRefresh'),
+        leading: const Icon(Icons.sync),
+        title: const Text('Обновить библиотеку из Shikimori'),
+        subtitle: const Text(
+          'Описания частей, постеры (где нет или мелкие), даты анонсов, '
+          'сезоны и допы. Ваше — оценки, просмотры, свои фото и галочки — '
+          'не меняется',
+        ),
+        onTap: () => runLibraryRefresh(context),
       ),
       ListTile(
         title: const Text('Хранить удалённое в корзине'),
