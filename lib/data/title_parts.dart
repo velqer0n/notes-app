@@ -543,14 +543,31 @@ void syncSkipped(Node t, List<TitlePart> before) {
 /// Before extras (OVA, specials) were optional, an unwatched one kept a
 /// title «В процессе» (or «Жду» for an announced one). Once per note.
 bool settleExtras(Node t) {
-  if (t.data['x1'] == true || t.data['tparts'] is! List) return false;
-  t.data['x1'] = true;
+  // Every open, not once: «Смотрю» with all the main story watched (only
+  // допы left) is «Завершено», however it came about.
+  if (t.data['tparts'] is! List) return false;
   final status = t.data['status'];
-  if ((status == 'В процессе' || status == 'Жду') &&
-      t.titleParts.any((p) => p.extra)) {
-    refreshDone(t);
+  if ((status != 'В процессе' && status != 'Жду') || !allDone(t)) {
+    return false;
   }
-  return true;
+  refreshDone(t);
+  return t.data['status'] != status;
+}
+
+/// Допы by parts, as the parts list counts them: (watched parts, parts,
+/// episodes still to watch).
+({int done, int total, int left}) extraParts(Node t) {
+  var done = 0, total = 0, left = 0;
+  if (extraEpisodes(t).isEmpty) return (done: 0, total: 0, left: 0);
+  for (final r in t.partRanges) {
+    final p = r.part;
+    if (!p.extra || p.skip || r.to < r.from) continue;
+    total++;
+    final seen = watchedIn(t, r.from, r.to);
+    if (seen >= r.to - r.from + 1) done++;
+    left += r.to - r.from + 1 - seen;
+  }
+  return (done: done, total: total, left: left);
 }
 
 /// Parts skipped before «не смотрю» was its own thing were marked watched
@@ -575,6 +592,11 @@ bool unwatchOldSkips(Node t) {
 /// them the title is over for you (SAO after two seasons).
 List<TitlePart> partsToStop(Node t) {
   if (t.data['tparts'] is! List) return const [];
+  // Only between parts (SAO after season 2): in the middle of a season it
+  // is «Брошено», not «finished here».
+  final next = nextEpisode(t);
+  final at = partOf(t, next);
+  if (at == null || at.$2 != 1) return const [];
   final out = <TitlePart>[];
   for (final r in t.partRanges) {
     final p = r.part;

@@ -325,7 +325,10 @@ class TitleHeader extends StatelessWidget {
     final poster = _poster;
     final info = [
       if (kind.isNotEmpty) kind,
-      if (node.str('year').isNotEmpty) node.str('year'),
+      if (node.str('year').isNotEmpty)
+        node.str('year')
+      else if (_partsYear(node).isNotEmpty)
+        _partsYear(node),
       if (node.str('author').isNotEmpty) node.str('author'),
     ].join(' · ');
     final genres = [
@@ -502,11 +505,17 @@ class TitleHeader extends StatelessWidget {
                           ),
                   ),
                 ),
-                if (avg > 0 || eps.rated > 0)
+                if ((avg > 0 && _one(avg) != _one(node.rating.toDouble())) ||
+                    (eps.rated > 0 &&
+                        _one(eps.avg) != _one(node.rating.toDouble())))
                   Text(
                     [
-                      if (avg > 0) 'по сезонам ${_one(avg)}',
-                      if (eps.rated > 0) 'по сериям ${_one(eps.avg)}',
+                      // Not the same number twice under the score.
+                      if (avg > 0 && _one(avg) != _one(node.rating.toDouble()))
+                        'по сезонам ${_one(avg)}',
+                      if (eps.rated > 0 &&
+                          _one(eps.avg) != _one(node.rating.toDouble()))
+                        'по сериям ${_one(eps.avg)}',
                     ].join(' · '),
                     style: dim,
                   ),
@@ -546,8 +555,8 @@ class ContinueCard extends StatelessWidget {
     // Skipped episodes are not part of what is to be watched.
     final skipped = skippedLeft(node);
     // Extras (OVA, specials) not watched yet are not to be watched either.
-    final extras = extrasProgress(node);
-    final extrasLeft = extras.total - extras.done;
+    final extras = extraParts(node);
+    final extrasLeft = extras.left;
     final total = progressOf(node).total > 0
         ? progressOf(node).total - skipped - extrasLeft
         : 0;
@@ -708,7 +717,9 @@ class ContinueCard extends StatelessWidget {
                             ? 'Просмотрено${_lastDay(node)}'
                                   '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}'
                             : '${read ? 'Прочитано' : 'Просмотрено'} '
-                                  '${extrasLeft > 0
+                                  '${node.data['stoppedAt'] is String
+                                      ? 'до выбранного места'
+                                      : extrasLeft > 0
                                       ? 'основное'
                                       : ahead.isEmpty
                                       ? 'всё'
@@ -730,7 +741,9 @@ class ContinueCard extends StatelessWidget {
                         ),
                       if (extrasLeft > 0)
                         Text(
-                          'Допы: ${extras.done} из ${extras.total} — можно потом',
+                          'Допы: ${extras.done} из ${extras.total}'
+                          ' (осталось ${extras.left} ${read ? 'гл.' : 'эп.'})'
+                          ' — можно потом',
                           key: const Key('extrasLine'),
                           style: TextStyle(
                             color: NColors.textDim,
@@ -776,7 +789,7 @@ class ContinueCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(child: _tradition(context)),
-                if (!viewMode && !read)
+                if (!viewMode && !read && _mayStillAir(node, now, ahead))
                   TextButton(
                     key: const Key('airingSet'),
                     style: TextButton.styleFrom(
@@ -849,7 +862,9 @@ class ContinueCard extends StatelessWidget {
     }
     if (viewMode && seen == 0) return const SizedBox.shrink();
     final at = partOf(node, next);
-    final ofPart = at == null ? '' : 'из ${at.$1.to - at.$1.from + 1} · ';
+    final partLen = at == null ? 0 : at.$1.to - at.$1.from + 1;
+    // One part covering everything: «из 12 · всего 5 из 12» says it twice.
+    final ofPart = at == null || partLen == total ? '' : 'из $partLen · ';
     final accent = context.accent;
     return Container(
       key: const Key('continueCard'),
@@ -1374,3 +1389,37 @@ Future<String?> choosePicture(
     ),
   ),
 );
+
+/// Years of a title (its own, then its parts'), as numbers.
+Iterable<int> _years(Node node) sync* {
+  final re = RegExp(r'\d{4}');
+  for (final m in re.allMatches(node.str('year'))) {
+    yield int.parse(m.group(0)!);
+  }
+  for (final p in node.titleParts) {
+    for (final m in re.allMatches(p.year)) {
+      yield int.parse(m.group(0)!);
+    }
+  }
+}
+
+/// The span of the parts' years, for a header with no year of its own.
+String _partsYear(Node node) {
+  final ys = [
+    for (final p in node.titleParts)
+      for (final m in RegExp(r'\d{4}').allMatches(p.year))
+        int.parse(m.group(0)!),
+  ];
+  if (ys.isEmpty) return '';
+  ys.sort();
+  return ys.first == ys.last ? '${ys.first}' : '${ys.first}–${ys.last}';
+}
+
+/// «Ещё выходит» only makes sense for a title that may still be airing:
+/// nothing announced ahead, not finished on purpose, and recent enough.
+bool _mayStillAir(Node node, DateTime now, List<String> ahead) {
+  if (ahead.isNotEmpty || node.data['stoppedAt'] is String) return false;
+  final ys = _years(node).toList();
+  if (ys.isEmpty) return true;
+  return ys.reduce((a, b) => a > b ? a : b) >= now.year - 1;
+}
