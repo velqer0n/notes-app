@@ -86,7 +86,11 @@ class _TemplateBodyState extends State<TemplateBody> {
     );
   }
 
-  bool? _details;
+  /// «Подробнее» open or folded: kept per note while the app runs.
+  static final _detailsOpen = <String, bool>{};
+  bool? get _details => _detailsOpen[node.id];
+  set _details(bool? v) =>
+      v == null ? _detailsOpen.remove(node.id) : _detailsOpen[node.id] = v;
 
   /// A title: header with poster, status and score, "Смотрю дальше", and
   /// the rarely changed fields folded under "Подробнее".

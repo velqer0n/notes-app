@@ -837,7 +837,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             if (t.id == 'wifi') WifiActions(node: node),
             if (t.id == 'place') PlaceActions(node: node),
-            content,
+            _foldable(content, t),
           ],
         );
       case NodeType.checklist:
@@ -853,6 +853,81 @@ class _EditorScreenState extends State<EditorScreen> {
       case NodeType.folder:
         return const SizedBox.shrink();
     }
+  }
+
+  /// The text of a template note (описание, впечатления) folds away and
+  /// stays folded for this note. A long one from Shikimori starts folded.
+  Widget _foldable(Widget content, NoteTemplate t) {
+    // Titles have a long page; elsewhere the text is the page.
+    if (t.id != 'title') return content;
+    final text = node.text.trim();
+    final folded =
+        node.data['textFolded'] as bool? ??
+        (t.id == 'title' && text.length > 600);
+    const label = 'Описание и впечатления';
+    Future<void> toggle() async {
+      setState(() => node.data['textFolded'] = !folded);
+      // Not an edit: «Изменено» stays as it was.
+      if (!_dirty) await _vault.save(node, touch: false);
+    }
+
+    final preview = text
+        .split('\n')
+        .map((l) => l.replaceAll(RegExp(r'[#*_>`\[\]]'), '').trim())
+        .where((l) => l.isNotEmpty)
+        .take(2)
+        .join(' ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          key: const Key('textFold'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: toggle,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+            child: Row(
+              children: [
+                Icon(
+                  folded ? Icons.chevron_right : Icons.expand_more,
+                  size: 20,
+                  color: NColors.textDim,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    folded && text.isEmpty ? '$label · пусто' : label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: NColors.textDim, fontSize: 13),
+                  ),
+                ),
+                Text(
+                  folded ? 'развернуть' : 'свернуть',
+                  style: TextStyle(color: context.accent, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (!folded)
+          content
+        else if (preview.isNotEmpty)
+          InkWell(
+            key: const Key('textFoldPreview'),
+            onTap: toggle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 0, 4, 8),
+              child: Text(
+                preview,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: NColors.textDim, fontSize: 13.5),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _menu() {
