@@ -1396,11 +1396,14 @@ Future<List<String>?> pickTags(
       used.addAll(n.fieldValues(f));
     }
   }
+  // Other names are this title's own: no one else's to suggest.
+  final own = f.key == 'aliases';
   return tagDialog(
     context,
     title: f.label,
-    options: {...f.optionsFor(kind), ...used},
+    options: own ? const [] : {...f.optionsFor(kind), ...used},
     current: current,
+    split: own,
   );
 }
 
@@ -1412,6 +1415,7 @@ Future<List<String>?> tagDialog(
   required String title,
   required Iterable<String> options,
   required List<String> current,
+  bool split = false,
 }) {
   final all = {...options, ...current}.toList()
     ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
@@ -1426,12 +1430,15 @@ Future<List<String>?> tagDialog(
   }
 
   void add(String raw, void Function(void Function()) set) {
-    final v = raw.trim().replaceAll('#', '');
-    if (v.isEmpty) return;
-    final have = same(v);
+    final parts = split ? (splitTitleNames(raw) ?? [raw]) : [raw];
     set(() {
-      if (have == null) all.add(v);
-      selected.add(have ?? v);
+      for (final p in parts) {
+        final v = p.trim().replaceAll('#', '');
+        if (v.isEmpty) continue;
+        final have = same(v);
+        if (have == null) all.add(v);
+        selected.add(have ?? v);
+      }
       q.clear();
     });
   }
@@ -1469,6 +1476,8 @@ Future<List<String>?> tagDialog(
                           ),
                   ),
                   onChanged: (_) => set(() {}),
+                  // Enter adds the chip and the keyboard stays for the next.
+                  onEditingComplete: () {},
                   onSubmitted: (v) => add(
                     shown.length == 1 && text.isNotEmpty ? shown.first : v,
                     set,

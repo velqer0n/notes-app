@@ -277,6 +277,8 @@ class _PartScreenState extends State<PartScreen> {
   late bool _soon = widget.initial.soon;
   late String _out = widget.initial.out;
   late bool _skip = widget.initial.skip;
+  late bool? _extraSet = widget.initial.extraSet;
+  bool get _extra => _extraSet ?? extraKinds.contains(_kind);
   late final _seasonNo = TextEditingController(
     text: widget.initial.seasonNo > 0 ? '${widget.initial.seasonNo}' : '',
   );
@@ -335,6 +337,7 @@ class _PartScreenState extends State<PartScreen> {
     season: _season.text.trim(),
     soon: _soon,
     skip: _skip && !_soon,
+    extraSet: _extraSet,
     out: _out,
     seasonNo: _kind == 'Сезон' ? int.tryParse(_seasonNo.text.trim()) ?? 0 : 0,
     // A number changed here is the user's: Shikimori leaves it.
@@ -750,6 +753,19 @@ class _PartScreenState extends State<PartScreen> {
                   style: dim,
                 ),
                 onChanged: (v) => setState(() => _skip = v),
+              ),
+            if (!_skip)
+              SwitchListTile(
+                key: const Key('partExtraSwitch'),
+                contentPadding: EdgeInsets.zero,
+                value: _extra,
+                title: const Text('Доп — можно потом'),
+                subtitle: Text(
+                  'OVA, спешл, побочная история: без неё тайтл всё равно '
+                  '«Просмотрено»',
+                  style: dim,
+                ),
+                onChanged: (v) => setState(() => _extraSet = v),
               ),
             if (!_isNew && !_soon) ...[
               const SizedBox(height: 10),

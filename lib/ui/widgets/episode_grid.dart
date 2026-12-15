@@ -188,12 +188,14 @@ class _EpisodeGridState extends State<EpisodeGrid> {
 
   /// Episodes not to be watched, worked out once per build.
   Set<int> _skippedNow = const {};
+  Set<int> _extras = const {};
 
   @override
   Widget build(BuildContext context) {
     final p = progressOf(t);
     final marks = t.episodeMarks;
     _skippedNow = skippedEpisodes(t);
+    _extras = extraEpisodes(t);
     final maxMarked = marks.keys.fold(0, (a, b) => b > a ? b : a);
     final count = p.total > 0
         ? p.total
@@ -554,6 +556,8 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               single ? watchWords(t).done : 'всё ${watchWords(t).done}'
             else if (w > 0)
               '${isRead(t) ? 'читаю' : 'смотрю'}, $w из ${n - sk}'
+            else if (n > 0 && part != null && _extras.contains(g.from))
+              'доп · можно потом'
             else if (n > 0)
               'не начат',
             if (sk > 0 && sk < n) 'не смотрю $sk',
@@ -912,9 +916,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ],
       ),
     );
-    // Skipped (a recap…): there, but out of the way.
+    // Skipped (a recap…): there, but out of the way; an extra not
+    // started — a little.
     return part != null && part.skip
         ? Opacity(opacity: 0.55, child: card)
+        : part != null && w == 0 && _extras.contains(g.from)
+        ? Opacity(opacity: 0.75, child: card)
         : card;
   }
 

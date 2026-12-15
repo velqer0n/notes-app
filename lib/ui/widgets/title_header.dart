@@ -296,6 +296,9 @@ class TitleHeader extends StatelessWidget {
     final genres = [
       for (final g in (node.data['genres'] as List?) ?? const []) '$g',
     ];
+    final aliases = [
+      for (final a in (node.data['aliases'] as List?) ?? const []) '$a',
+    ];
     final avg = partsAverage(node);
     final eps = episodeStats(node);
     final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
@@ -379,6 +382,14 @@ class TitleHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (info.isNotEmpty) Text(info, style: dim),
+                if (aliases.isNotEmpty)
+                  Text(
+                    aliases.join(' · '),
+                    key: const Key('titleAliases'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: dim.copyWith(fontStyle: FontStyle.italic),
+                  ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
@@ -499,8 +510,11 @@ class ContinueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // Skipped episodes are not part of what is to be watched.
     final skipped = skippedLeft(node);
+    // Extras (OVA, specials) not watched yet are not to be watched either.
+    final extras = extrasProgress(node);
+    final extrasLeft = extras.total - extras.done;
     final total = progressOf(node).total > 0
-        ? progressOf(node).total - skipped
+        ? progressOf(node).total - skipped - extrasLeft
         : 0;
     final seen = watchedTotal(node);
     final next = nextEpisode(node);
@@ -628,7 +642,7 @@ class ContinueCard extends StatelessWidget {
       // Parts announced but not out: the title is not over yet.
       final ahead = [
         for (final p in node.titleParts)
-          if (p.ahead(now))
+          if (p.ahead(now) && !p.extra)
             '${partLabel(node, p)} — анонс'
                 '${p.year.isNotEmpty ? ', ${p.year}' : ''}',
       ];
@@ -659,11 +673,35 @@ class ContinueCard extends StatelessWidget {
                             ? 'Просмотрено${_lastDay(node)}'
                                   '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}'
                             : '${read ? 'Прочитано' : 'Просмотрено'} '
-                                  '${ahead.isEmpty ? 'всё' : 'вышедшее'} · $total'
+                                  '${extrasLeft > 0
+                                      ? 'основное'
+                                      : ahead.isEmpty
+                                      ? 'всё'
+                                      : 'вышедшее'} · $total'
                                   '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
                         key: const Key('doneLine'),
                         style: const TextStyle(fontSize: 15),
                       ),
+                      if (node.data['stoppedAt'] is String)
+                        Text(
+                          '${read ? 'Дочитал' : 'Досмотрел'}'
+                          '${node.str('stoppedAt').isEmpty ? '' : ' до: ${node.str('stoppedAt')}'}'
+                          ' · дальше не стал',
+                          key: const Key('stoppedLine'),
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      if (extrasLeft > 0)
+                        Text(
+                          'Допы: ${extras.done} из ${extras.total} — можно потом',
+                          key: const Key('extrasLine'),
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12.5,
+                          ),
+                        ),
                       if (ahead.isNotEmpty)
                         Text(
                           'Дальше: ${ahead.join(', ')}',
@@ -685,6 +723,21 @@ class ContinueCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (!viewMode && node.data['stoppedAt'] is String)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const Key('stoppedUndo'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () {
+                    unfinish(node);
+                    onChanged();
+                  },
+                  child: Text(read ? 'Читать дальше' : 'Смотреть дальше'),
+                ),
+              ),
             Row(
               children: [
                 Expanded(child: _tradition(context)),
@@ -807,6 +860,7 @@ class ContinueCard extends StatelessWidget {
                       total > 0
                           ? '$ofPart${read ? 'прочитано' : 'всего'} $seen из $total'
                                 '${skipped > 0 ? ' · не смотрю $skipped' : ''}'
+                                '${extrasLeft > 0 ? ' · допы ${extras.done} из ${extras.total}' : ''}'
                           : '${read ? 'прочитано' : 'просмотрено'} $seen',
                       style: TextStyle(color: NColors.textDim, fontSize: 12.5),
                     ),
@@ -868,10 +922,55 @@ class ContinueCard extends StatelessWidget {
                 },
               ),
             ),
+          if (!viewMode && seen > 0 && partsToStop(node).isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('finishHere'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.flag_outlined, size: 18),
+                label: const Text('Хватит — закончить здесь'),
+                onPressed: () => _finishHere(context, read),
+              ),
+            ),
           history,
         ],
       ),
     );
+  }
+
+  /// «Хватит»: what is left of the main story becomes «не смотрю».
+  Future<void> _finishHere(BuildContext context, bool read) async {
+    final stop = partsToStop(node);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Закончить здесь?'),
+        content: Text(
+          'Для вас тайтл будет завершён. «Не ${read ? 'читаю' : 'смотрю'}»: '
+          '${stop.map((p) => partLabel(node, p)).join(', ')}.\n\n'
+          'Что уже ${read ? 'прочитано' : 'просмотрено'} и оценки — '
+          'остаются; передумаете — «${read ? 'Читать' : 'Смотреть'} дальше».',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('ОТМЕНА'),
+          ),
+          FilledButton(
+            key: const Key('finishHereOk'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Закончить'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    finishHere(node);
+    onChanged();
   }
 
   /// When new episodes come out: a weekday (the next date) or "finished".

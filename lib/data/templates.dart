@@ -236,6 +236,12 @@ const templates = <NoteTemplate>[
     contentHint: 'Впечатления, отзыв, любимые моменты…',
     fields: [
       TemplateField('kind', 'Тип', FieldKind.choice, options: titleKinds),
+      TemplateField(
+        'aliases',
+        'Другие названия',
+        FieldKind.tags,
+        hint: 'по ним тоже ищется',
+      ),
       // Own values (Наруто, Mushoku Tensei…) are remembered like own roles.
       TemplateField('franchise', 'Группа / франшиза', FieldKind.choice),
       TemplateField(
@@ -487,7 +493,6 @@ const templates = <NoteTemplate>[
           'Любимый',
         ],
       ),
-      TemplateField('age', 'Возраст', FieldKind.text),
       TemplateField(
         'aliases',
         'Прозвища и другие имена',
@@ -1211,6 +1216,7 @@ bool migrateLegacy(Node n) {
   if (n.data['template'] == 'title' && fixDiaryOverlaps(n)) changed = true;
   if (n.data['template'] == 'title' && watchRatedEpisodes(n)) changed = true;
   if (n.data['template'] == 'title' && unwatchOldSkips(n)) changed = true;
+  if (n.data['template'] == 'title' && settleExtras(n)) changed = true;
   if (fixWaitStatus(n)) changed = true;
   // Shikimori links the old cleaning left in a description.
   if (n.text.contains('[')) {
@@ -1230,6 +1236,16 @@ bool migrateLegacy(Node n) {
       applyParts(n, together);
       changed = true;
     }
+  }
+  // «Возраст» was a field and a line of «Анкета» both: now only the line.
+  if (n.data['template'] == 'character' && n.data['age'] != null) {
+    final age = n.str('age').trim();
+    n.data.remove('age');
+    final profile = n.profile;
+    if (age.isNotEmpty && !profile.any((p) => p.key == 'Возраст')) {
+      n.profile = [ProfileItem('Возраст', age), ...profile];
+    }
+    changed = true;
   }
   // Voices of every dub came in from Shikimori: keep the Japanese ones.
   if (n.data['template'] == 'character') {
@@ -1429,6 +1445,10 @@ bool hasPartAhead(Node n, [DateTime? now]) {
   final year = (now ?? DateTime.now()).year;
   for (final p in (n.data['tparts'] as List?) ?? const []) {
     if (p is! Map) continue;
+    // An announced OVA is nothing to wait for.
+    if (p['x'] is bool ? p['x'] == true : extraKinds.contains(p['k'])) {
+      continue;
+    }
     if (p['a'] == true) return true;
     final c = (p['c'] as num?)?.toInt() ?? 0;
     if (c == 0 && (int.tryParse('${p['y'] ?? ''}') ?? 0) > year) return true;
@@ -1454,4 +1474,13 @@ bool fixWaitStatus(Node n) {
     return true;
   }
   return false;
+}
+
+/// «Kaguya-sama / Госпожа Кагуя» → both names, or null for one name.
+List<String>? splitTitleNames(String title) {
+  final names = [
+    for (final p in title.split(RegExp(r'\s+/\s+|\s*;\s*|\n')))
+      if (p.trim().isNotEmpty) p.trim(),
+  ];
+  return names.length > 1 ? names : null;
 }

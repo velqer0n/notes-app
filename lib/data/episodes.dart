@@ -332,6 +332,32 @@ Set<int> skippedEpisodes(Node n) {
   return out;
 }
 
+/// Episodes of extra parts (OVA, specials…): watching them is up to you,
+/// so the title is «Просмотрено» without them. When every part is an
+/// extra (an OVA series), none is.
+Set<int> extraEpisodes(Node n) {
+  if (n.data['tparts'] is! List) return const {};
+  final ranges = n.partRanges;
+  if (!ranges.any((r) => !r.part.extra && r.to >= r.from)) return const {};
+  return {
+    for (final r in ranges)
+      if (r.part.extra && !r.part.skip)
+        for (var i = r.from; i <= r.to; i++) i,
+  };
+}
+
+/// Not needed for «всё просмотрено»: skipped, or extras.
+Set<int> optionalEpisodes(Node n) => {
+  ...skippedEpisodes(n),
+  ...extraEpisodes(n),
+};
+
+/// Extras: (watched, all) — «допы 1 из 4».
+({int done, int total}) extrasProgress(Node n) {
+  final e = extraEpisodes(n);
+  return (done: e.where((i) => isWatched(n, i)).length, total: e.length);
+}
+
 /// Skipped and not watched: what "не смотрю N" counts.
 int skippedLeft(Node n) =>
     skippedEpisodes(n).where((i) => !isWatched(n, i)).length;
@@ -342,7 +368,7 @@ bool allDone(Node n) {
   if (p.total <= 0) return false;
   if (p.done >= p.total) return true;
   final marks = n.episodeMarks;
-  final skipped = skippedEpisodes(n);
+  final skipped = optionalEpisodes(n);
   for (var i = p.done + 1; i <= p.total; i++) {
     if (!(marks[i]?.seen ?? false) && !skipped.contains(i)) return false;
   }
@@ -403,7 +429,7 @@ int watchedTotal(Node n) {
 int nextEpisode(Node n) {
   var i = progressOf(n).done + 1;
   final marks = n.episodeMarks;
-  final skipped = skippedEpisodes(n);
+  final skipped = optionalEpisodes(n);
   while ((marks[i]?.seen ?? false) || skipped.contains(i)) {
     i++;
   }
@@ -472,7 +498,7 @@ void _settle(Node n) {
   // The gap right before: unwatched episodes after the progress.
   var from = progressOf(n).done + 1;
   final marks = n.episodeMarks;
-  final skipped = skippedEpisodes(n);
+  final skipped = optionalEpisodes(n);
   while (from < i && ((marks[from]?.seen ?? false) || skipped.contains(from))) {
     from++;
   }
