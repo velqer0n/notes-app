@@ -470,6 +470,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
       await Future.delayed(shikiPause);
       franchise = parseShikiFranchise(
         await shikiFetch(s, shikiFranchiseUrl(item.ref)),
+        from: item.ref.id,
       ).where((f) => f.kind != 'music').toList();
     } catch (_) {}
     // The franchise has no episode counts or status: ask for them at once.

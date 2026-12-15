@@ -1,3 +1,5 @@
+import '../../data/title_faces.dart' show isMovie;
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -45,6 +47,23 @@ class TitlePartsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final ranges = title.partRanges;
     if (viewMode && ranges.isEmpty) return const SizedBox.shrink();
+    // A single film has no seasons: no empty «Сезоны, фильмы» panel, just
+    // a quiet way to split it if it really is part of something bigger.
+    if (ranges.isEmpty && isMovie(title)) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('addPart'),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            foregroundColor: NColors.textDim,
+          ),
+          icon: const Icon(Icons.playlist_add, size: 18),
+          label: const Text('Фильм из нескольких частей?'),
+          onPressed: () => _edit(context, -1),
+        ),
+      );
+    }
     final dim = TextStyle(color: NColors.textDim, fontSize: 12);
     final avg = partsAverage(title);
     return Container(

@@ -473,9 +473,50 @@ List<ShikiCharacter> parseShikiRoles(Object? json) {
   return out;
 }
 
+/// Links of a franchise graph that do not make one story: «прочее»
+/// (adverts, crossovers), shared characters, adaptations.
+const _looseLinks = {
+  'other',
+  'character',
+  'adaptation',
+  'прочее',
+  'другое',
+  'персонаж',
+  'адаптация',
+};
+
+/// Ids reachable from [from] by story links only (sequel, prequel,
+/// side story, summary…). Null when the graph has no links to go by.
+Set<int>? _storyIds(Map json, int from) {
+  final links = json['links'];
+  if (links is! List || links.isEmpty || from == 0) return null;
+  final next = <int, Set<int>>{};
+  for (final l in links) {
+    if (l is! Map) continue;
+    final rel = _str(l['relation']).toLowerCase().trim();
+    if (_looseLinks.contains(rel)) continue;
+    final a = _int(l['source_id'] ?? l['source']);
+    final b = _int(l['target_id'] ?? l['target']);
+    if (a == 0 || b == 0) continue;
+    next.putIfAbsent(a, () => {}).add(b);
+    next.putIfAbsent(b, () => {}).add(a);
+  }
+  final seen = {from};
+  final todo = [from];
+  while (todo.isNotEmpty) {
+    for (final n in next[todo.removeLast()] ?? const <int>{}) {
+      if (seen.add(n)) todo.add(n);
+    }
+  }
+  return seen;
+}
+
 /// Anime of a franchise in order of release (TV, films, OVA…), for parts.
-List<ShikiItem> parseShikiFranchise(Object? json) {
+/// With [from], only what is one story with it: another film that merely
+/// shares an advert or a cameo is its own title, not a part.
+List<ShikiItem> parseShikiFranchise(Object? json, {int from = 0}) {
   if (json is! Map || json['nodes'] is! List) return const [];
+  final story = _storyIds(json, from == 0 ? _int(json['current_id']) : from);
   final out = <(int, ShikiItem)>[];
   for (final n in json['nodes'] as List) {
     if (n is! Map) continue;
@@ -484,6 +525,7 @@ List<ShikiItem> parseShikiFranchise(Object? json) {
     if (!url.contains('/animes/')) continue;
     final id = _int(n['id']);
     if (id == 0) continue;
+    if (story != null && !story.contains(id)) continue;
     final kind = _str(n['kind']).toLowerCase();
     out.add((
       _int(n['date']),

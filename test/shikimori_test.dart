@@ -636,4 +636,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.vault.get(t.id)!.data['shiki'], isNull);
   });
+
+  test('franchise: another film sharing an advert is not a part', () {
+    Map<String, Object> node(int id, String kind, String name, int year) => {
+      'id': id,
+      'date': year * 1000,
+      'name': name,
+      'url': '/animes/$id',
+      'kind': kind,
+      'year': year,
+    };
+    final json = {
+      'current_id': 1,
+      'nodes': [
+        node(1, 'movie', 'Твоё имя', 2016),
+        node(2, 'cm', 'x Suntory', 2016),
+        node(3, 'movie', 'Дитя погоды', 2019),
+        node(4, 'special', 'Твоё имя: спешл', 2017),
+      ],
+      'links': [
+        {'source_id': 1, 'target_id': 2, 'relation': 'other'},
+        {'source_id': 2, 'target_id': 3, 'relation': 'other'},
+        {'source_id': 3, 'target_id': 1, 'relation': 'character'},
+        {'source_id': 1, 'target_id': 4, 'relation': 'side_story'},
+      ],
+    };
+    expect(parseShikiFranchise(json, from: 1).map((f) => f.name), [
+      'Твоё имя',
+      'Твоё имя: спешл',
+    ]);
+    // From the other film, it is a title of its own.
+    expect(parseShikiFranchise(json, from: 3).map((f) => f.name), [
+      'Дитя погоды',
+    ]);
+  });
 }
