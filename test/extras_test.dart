@@ -61,4 +61,30 @@ void main() {
     expect(t.str('status'), 'Завершено');
     expect(settleExtras(t), isFalse, reason: 'once per note');
   });
+
+  test('an OVA put in between watched seasons is not watched by that', () {
+    final t = _title([
+      TitlePart(kind: 'Сезон', count: 12),
+      TitlePart(kind: 'Сезон', count: 12),
+    ]);
+    markWatched(t, 1, 12, day: '2025-01-01');
+    markWatched(t, 13, 24, day: '2025-02-01');
+    final parts = t.titleParts;
+    applyParts(t, [
+      parts[0],
+      TitlePart(kind: 'OVA / спешл', name: 'Спецвыпуски', count: 3),
+      parts[1],
+      TitlePart(kind: 'OVA / спешл', name: 'Близнецы', count: 6),
+    ]);
+    expect(watchedIn(t, 1, 12), 12);
+    expect(watchedIn(t, 13, 15), 0, reason: 'the specials');
+    expect(watchedIn(t, 16, 27), 12, reason: 'season 2 still watched');
+    expect(watchedIn(t, 28, 33), 0);
+    expect(
+      [for (final e in t.diary) (e.day, e.from, e.to)],
+      [('2025-01-01', 1, 12), ('2025-02-01', 16, 27)],
+    );
+    expect(allDone(t), isTrue);
+    expect(extrasProgress(t), (done: 0, total: 9));
+  });
 }

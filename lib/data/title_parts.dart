@@ -366,20 +366,28 @@ void applyParts(Node t, List<TitlePart> next) {
   for (final e in moved.entries) {
     t.setEpisode(e.key, e.value);
   }
-  // Watched up to: the same episode of the same part, else the parts
-  // before it are kept as watched.
+  int? map(int i) {
+    final at = _where(before, i);
+    if (at == null) return i;
+    final r = after[at.$1];
+    if (r == null || at.$2 > r.to - r.from + 1) return null;
+    return r.from + at.$2 - 1;
+  }
+
+  // «Watched up to N» goes with its episodes: a part put in among the
+  // watched ones (an OVA between seasons) is not watched by that.
   if (done > 0) {
-    final at = _where(before, done);
-    var to = done;
-    if (at != null) {
-      final r = after[at.$1];
-      if (r != null) {
-        to = r.from + at.$2.clamp(1, r.to - r.from + 1) - 1;
-      } else {
-        to = 0;
-        for (final b in before.values) {
-          final a = after[b.part.id];
-          if (b.to < done && a != null && a.to > to) to = a.to;
+    final seen = {for (var i = 1; i <= done; i++) ?map(i)};
+    var to = 0;
+    while (seen.contains(to + 1)) {
+      to++;
+    }
+    for (final j in seen) {
+      if (j > to) {
+        final m = t.episode(j);
+        if (!m.seen) {
+          m.seen = true;
+          t.setEpisode(j, m);
         }
       }
     }
@@ -388,6 +396,27 @@ void applyParts(Node t, List<TitlePart> next) {
     } else {
       t.data['progress'] = to;
     }
+  }
+  // The diary keeps its days on the same episodes.
+  final diary = t.diary;
+  if (diary.isNotEmpty) {
+    final out = <DiaryEntry>[];
+    for (final e in diary) {
+      int? a;
+      int? b;
+      for (var i = e.from; i <= e.to; i++) {
+        final j = map(i);
+        if (j != null && b != null && j == b + 1) {
+          b = j;
+          continue;
+        }
+        if (a != null) out.add(DiaryEntry(e.day, a, b!, view: e.view));
+        a = j;
+        b = j;
+      }
+      if (a != null) out.add(DiaryEntry(e.day, a, b!, view: e.view));
+    }
+    t.diary = out;
   }
 }
 

@@ -553,6 +553,41 @@ class ShikiOptions {
   /// at once, a request per 50) and from the descriptions.
   bool charFacts = true;
 
+  /// The ticks that become your defaults next time.
+  Map<String, Object> get defaults => {
+    'info': info,
+    'partPosters': partPosters,
+    'main': main,
+    'supporting': supporting,
+    'supportingLimit': supportingLimit,
+    'charPhotos': charPhotos,
+    'charDetails': charDetails,
+    'charText': charText,
+    'charNames': charNames,
+    'charSeyu': charSeyu,
+    'charRels': charRels,
+    'charFacts': charFacts,
+  };
+
+  void useDefaults(Map<String, Object> d) {
+    bool b(String k, bool v) => d[k] is bool ? d[k] as bool : v;
+    info = b('info', info);
+    partPosters = b('partPosters', partPosters);
+    main = b('main', main);
+    supporting = b('supporting', supporting);
+    if (d['supportingLimit'] case final num n) supportingLimit = n.toInt();
+    charPhotos = b('charPhotos', charPhotos);
+    if (d['charDetails'] case final String v
+        when const {'none', 'main', 'all'}.contains(v)) {
+      charDetails = v;
+    }
+    charText = b('charText', charText);
+    charNames = b('charNames', charNames);
+    charSeyu = b('charSeyu', charSeyu);
+    charRels = b('charRels', charRels);
+    charFacts = b('charFacts', charFacts);
+  }
+
   /// Franchise entries to make parts of (ids); empty = no parts.
   Set<int> parts = {};
 
@@ -636,9 +671,14 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     if (mounted) setState(() => _rolesBusy = false);
   }
 
+  bool _started = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _o.useDefaults(context.vault.settings.shikiDefaults);
     _reset();
   }
 
@@ -1336,7 +1376,19 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
             ),
-            onPressed: () => Navigator.pop(context, (_o, _target)),
+            onPressed: () {
+              // Your ticks are the defaults next time.
+              final app = context.app;
+              final d = _o.defaults;
+              final was = app.vault.settings.shikiDefaults;
+              if (d.length != was.length ||
+                  d.entries.any((e) => was[e.key] != e.value)) {
+                app.updateSettings(
+                  app.vault.settings.copyWith(shikiDefaults: d),
+                );
+              }
+              Navigator.pop(context, (_o, _target));
+            },
             child: Text(twin ? 'Дополнить' : 'Заполнить'),
           ),
         ),

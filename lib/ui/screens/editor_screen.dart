@@ -62,6 +62,9 @@ class EditorScreen extends StatefulWidget {
 }
 
 class _EditorScreenState extends State<EditorScreen> {
+  /// Left once its note was gone: never pop a second screen.
+  bool _left = false;
+
   late final Vault _vault = context.vault;
   late final Node node = _vault.get(widget.nodeId)!;
   late final _title = TextEditingController(text: node.title);
@@ -321,9 +324,10 @@ class _EditorScreenState extends State<EditorScreen> {
       listenable: _vault,
       builder: (context, _) {
         if (_vault.get(node.id) == null || _vault.isHidden(node)) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) Navigator.maybePop(context);
-          });
+          if (!_left) {
+            _left = true;
+            leaveGone(context);
+          }
           return const Scaffold();
         }
         final parent = _vault.get(node.parentId);
@@ -955,8 +959,14 @@ class _EditorScreenState extends State<EditorScreen> {
             await _saveNow();
             if (!mounted) return;
             final nav = Navigator.of(context);
+            final route = ModalRoute.of(context);
             await deleteItems(context, [node.id]);
-            nav.maybePop();
+            // Deleted (not cancelled): this screen goes, once.
+            final gone = _vault.get(node.id) == null || _vault.isHidden(node);
+            if (gone && !_left && route != null && route.isCurrent) {
+              _left = true;
+              nav.pop();
+            }
         }
       },
       itemBuilder: (c) => [

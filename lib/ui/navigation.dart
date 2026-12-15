@@ -806,3 +806,15 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
     }),
   );
 }
+
+/// Leaves the screen of [context] once its note or folder is gone — only
+/// that screen: if it is already on its way out (deleted from its own
+/// menu), nothing more is popped, not the folder below.
+void leaveGone(BuildContext context) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isCurrent) return;
+    Navigator.of(context).pop();
+  });
+}

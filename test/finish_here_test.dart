@@ -129,4 +129,43 @@ void main() {
     expect(yearSummary([t], 2026).rewatched, [t]);
     expect(yearSummary([t], 2025).rewatched, isEmpty);
   });
+
+  testWidgets('a one-episode OVA: its tick comes off with one tap', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final t = await io(tester, () async {
+      final t = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'SAO',
+        template: 'title',
+      );
+      t.data['kind'] = 'Аниме';
+      applyParts(t, [
+        TitlePart(kind: 'Сезон', count: 3),
+        TitlePart(kind: 'OVA / спешл', count: 1),
+        TitlePart(kind: 'Сезон', count: 3),
+      ]);
+      // Watched «up to 7» from before: the OVA came along with it.
+      t.data['progress'] = 7;
+      t.data['status'] = 'Завершено';
+      await v.save(t);
+      return t;
+    });
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).last), t));
+    for (var i = 0; i < 6; i++) {
+      await pumpIo(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    await _go(tester, 'seasonCheck_1');
+    final n = v.get(t.id)!;
+    expect(isWatched(n, 4), isFalse);
+    expect(watchedIn(n, 5, 7), 3);
+    expect(n.str('status'), 'Завершено', reason: 'only an extra is left');
+  });
 }

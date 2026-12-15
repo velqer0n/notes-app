@@ -482,6 +482,8 @@ void _settle(Node n) {
       _setSeen(n, i, false);
     }
     _dropDays(n, i, i);
+    // An OVA left for later: the title stays finished.
+    refreshDone(n);
     return null;
   }
   if (i == done + 1) {

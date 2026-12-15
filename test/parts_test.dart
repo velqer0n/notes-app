@@ -63,7 +63,10 @@ void main() {
       // Film moved first: season 2 now starts at 5.
       applyParts(t, [film, s2]);
       expect(t.episode(6).rating, 6);
-      expect(progressOf(t).done, 7);
+      // The film moved before them is not watched by that.
+      expect(watchedIn(t, 1, 4), 0);
+      expect(watchedIn(t, 5, 7), 3);
+      markWatched(t, 1, 4);
 
       final txt = exportText(t, vault: v);
       expect(txt, contains('Части: 1 из 2'));
