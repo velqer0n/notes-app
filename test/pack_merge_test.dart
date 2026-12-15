@@ -127,4 +127,37 @@ void main() {
     expect(_named(v, 'Блич'), hasLength(2));
     expect(_named(v, 'Ренджи Абарай'), hasLength(1));
   });
+
+  test(
+    'a newer pack replaces its notes unless the user changed them',
+    () async {
+      final tmp = await tempDir();
+      final (_, v) = await newVault();
+      final home = await v.createNode(NodeType.folder, null, title: 'Блич');
+      final mine = await v.createNode(
+        NodeType.note,
+        home.id,
+        title: 'Блич',
+        template: 'title',
+      );
+      mine.data['shiki'] = 'a269';
+      await v.save(mine);
+      await importFolder(v, await _pack(tmp), '1', null, tmp);
+      Node renji() => _named(v, 'Ренджи Абарай').single;
+      String powers() =>
+          renji().sections.firstWhere((s) => s.title == 'Силы').text;
+      expect(powers(), 'Шикай: Забимару');
+
+      await importFolder(v, await _pack(tmp, extra: '!'), '1', null, tmp);
+      expect(powers(), 'Шикай: Забимару!');
+      expect(renji().relations, hasLength(1));
+
+      final r = renji();
+      r.data['text'] = 'Моя правка.';
+      await v.save(r);
+      await importFolder(v, await _pack(tmp, extra: '!!'), '1', null, tmp);
+      expect(renji().text, 'Моя правка.');
+      expect(powers(), 'Шикай: Забимару!');
+    },
+  );
 }

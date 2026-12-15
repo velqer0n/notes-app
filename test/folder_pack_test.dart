@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:archive/archive.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/folder_pack.dart';
@@ -85,5 +87,34 @@ void main() {
     expect(w.all.where((n) => n.title == 'Герой'), hasLength(2));
     expect(rels.single.kind.id, isNot(''));
     expect(relType('member').id, 'member');
+  });
+
+  test('a photo two notes share is packed once, each gets its own', () async {
+    final (_, v) = await newVault();
+    final tmp = await tempDir();
+    final dir = await v.createNode(NodeType.folder, null, title: 'Папка');
+    final img = File('${tmp.path}/a.bin')..writeAsBytesSync([7, 8, 9]);
+    for (final name in ['Первый', 'Второй']) {
+      final n = await v.createNode(NodeType.note, dir.id, title: name);
+      final a = await v.addFileAttachment(n, img, kind: AttachmentKind.image);
+      n.gallery = [a.id];
+      await v.save(n);
+    }
+    final pack = File('${tmp.path}/p.$packExtension');
+    await exportFolder(v, dir, '1', pack, tmp, iterations: 1000);
+    expect((await readPackInfo(pack, tmp)).files, 2);
+    final zip = ZipDecoder().decodeBytes(pack.readAsBytesSync());
+    expect(zip.files.where((f) => f.name.startsWith('files/')), hasLength(1));
+
+    final (_, w) = await newVault();
+    await importFolder(w, pack, '1', null, tmp);
+    final ids = [
+      for (final name in ['Первый', 'Второй'])
+        w.all.firstWhere((n) => n.title == name).gallery.single,
+    ];
+    expect(ids.toSet(), hasLength(2));
+    for (final id in ids) {
+      expect(await w.readAttachment(id), [7, 8, 9]);
+    }
   });
 }

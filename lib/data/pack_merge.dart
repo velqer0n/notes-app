@@ -115,11 +115,45 @@ PackMatch matchPack(Vault v, List<Map<String, dynamic>> raw, String rootOld) {
   return m;
 }
 
+/// Whether [n] came from a pack and was not changed since: then a newer
+/// pack may replace it whole. The pack's save time is kept in `packAt`;
+/// notes from packs older than that mark count as untouched while they
+/// were last saved within minutes of being made (a pack builds its
+/// notes in one go, a user edits them later).
+bool packUntouched(Node n) {
+  if (n.data['lid'] is! String) return false;
+  final at = n.data['packAt'];
+  if (at is int) return n.updatedAt.millisecondsSinceEpoch == at;
+  return n.updatedAt.difference(n.createdAt).inMinutes < 10;
+}
+
+/// Marks a note as it came from a pack, for [packUntouched].
+void markFromPack(Node n) {
+  if (n.data['lid'] is String) {
+    n.data['packAt'] = n.updatedAt.millisecondsSinceEpoch;
+  }
+}
+
 /// Adds what [incoming] brings to [into] without overwriting what the
 /// user wrote: empty fields are filled, sections and relations that are
 /// not there yet are added, lists of names and marks are joined. Photos
-/// are taken only when [into] has none. Returns whether anything changed.
+/// are taken only when [into] has none. A pack note the user never
+/// touched ([packUntouched]) is replaced by the newer one instead.
+/// Returns whether anything changed.
 bool mergeInto(Node into, Node incoming) {
+  if (packUntouched(into) && incoming.data['lid'] == into.data['lid']) {
+    final keep = into.data['template'];
+    into.data
+      ..clear()
+      ..addAll(incoming.data);
+    into.data['template'] ??= keep;
+    into.title = incoming.title;
+    into.attachments = incoming.attachments;
+    into.tags = {...into.tags, ...incoming.tags}.toList();
+    into.updatedAt = incoming.updatedAt;
+    markFromPack(into);
+    return true;
+  }
   var changed = false;
   final d = into.data;
   bool empty(Object? x) =>
