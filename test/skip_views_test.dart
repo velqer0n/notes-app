@@ -105,16 +105,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('kindGroup_main')), findsOneWidget);
     expect(find.text('ФИЛЬМЫ · 0 из 1'), findsOneWidget);
+  });
 
-    // Already in release order: «По выходу» would show the same cards.
+  testWidgets('no «По выходу» when the parts are in release order already', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final t = (await tester.runAsync(
+      () =>
+          v.createNode(NodeType.note, null, title: 'Тайтл', template: 'title'),
+    ))!;
+    t.data['kind'] = 'Аниме';
     applyParts(t, [
       TitlePart(count: 4, year: '2004'),
       TitlePart(kind: 'Фильм', count: 1, year: '2006'),
     ]);
     await tester.runAsync(() => v.save(t));
     await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).first), t));
+    await _settle(tester);
+    await _show(tester, find.byKey(const Key('partsByOrder')));
     expect(find.byKey(const Key('partsByYear')), findsNothing);
-    expect(find.byKey(const Key('partsByOrder')), findsOneWidget);
+    expect(find.byKey(const Key('partsByKind')), findsOneWidget);
   });
 
   testWidgets('hold and slide marks several episodes, again unmarks', (
