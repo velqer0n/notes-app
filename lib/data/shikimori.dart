@@ -4,9 +4,10 @@ library;
 
 /// The addresses Shikimori answers on: a domain gets blocked now and then,
 /// so the others are tried and the one that answered is used next.
+/// shikimori.io first: Shikimori moved there, .one now answers 403.
 const shikiMirrors = [
-  'https://shikimori.one',
   'https://shikimori.io',
+  'https://shikimori.one',
   'https://shikimori.me',
 ];
 
@@ -293,6 +294,10 @@ class ShikiDetails {
   final String description;
   final List<String> synonyms;
 
+  /// The Russian release name, when it differs: «Её заветное желание» for
+  /// «Жозе, тигр и рыба».
+  final String licenseRu;
+
   /// When the next episode of an ongoing airs (local time), if known.
   final DateTime? nextEpisodeAt;
   const ShikiDetails({
@@ -302,6 +307,7 @@ class ShikiDetails {
     this.studios = const [],
     this.description = '',
     this.synonyms = const [],
+    this.licenseRu = '',
   });
 
   static ShikiDetails? fromJson(Object? j, {bool manga = false}) {
@@ -328,6 +334,7 @@ class ShikiDetails {
           ? names(j['publishers'], 'name')
           : names(j['studios'], 'name'),
       description: cleanShikiText(_str(j['description'])),
+      licenseRu: _str(j['license_name_ru']),
       synonyms: [
         for (final s in [j['english'], j['japanese'], j['synonyms']])
           if (s is List)
