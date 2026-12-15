@@ -80,6 +80,7 @@ void main() {
       TitlePart(count: 4, year: '2004'),
       TitlePart(count: 4, year: '2022'),
       TitlePart(kind: 'Фильм', count: 1, year: '2006'),
+      TitlePart(kind: 'OVA / спешл', count: 1, year: '2010'),
     ]);
     markWatched(t, 1, 4, day: '2026-12-10');
     await tester.runAsync(() => v.save(t));
@@ -90,7 +91,8 @@ void main() {
     await _show(tester, find.byKey(const Key('storyLine')));
     expect(
       tester.widget<Text>(find.byKey(const Key('storyLine'))).data,
-      'основная история 50% · дополнительно 0 из 1',
+      // A film is the story; an OVA is a доп.
+      'основная история 44% · допы 0 из 1',
     );
     await tester.tap(find.byKey(const Key('partsByYear')));
     await tester.pumpAndSettle();

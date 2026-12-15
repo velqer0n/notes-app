@@ -124,6 +124,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         'метки',
       ],
       TitleFace.book => ['тип', 'автор', 'цикл', 'страниц', 'жанры'],
+      TitleFace.manga => ['тип', 'жанры', 'автор', 'год', 'главы'],
       _ => ['тип', 'жанры', 'студия', 'год', 'серии', 'где смотреть'],
     };
     return Column(
@@ -131,8 +132,14 @@ class _TemplateBodyState extends State<TemplateBody> {
       children: [
         TitleHeader(node: node, viewMode: widget.viewMode, onChanged: changed),
         StatusCard(node: node, viewMode: widget.viewMode, onChanged: changed),
+        // Dropped or paused: its own card says where and how to go back;
+        // «Смотрю дальше · +1» next to it would say the opposite.
         if ((node.hasEpisodes || isMovie(node)) &&
-            node.str('status') != 'Может быть')
+            !const {
+              'Может быть',
+              'Брошено',
+              'Отложено',
+            }.contains(node.str('status')))
           ContinueCard(
             node: node,
             viewMode: widget.viewMode,

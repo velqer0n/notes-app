@@ -46,14 +46,20 @@ void main() {
     ]);
     markWatched(t, 1, 3, day: '2025-01-01');
     refreshDone(t);
+    expect(
+      partsToStop(t),
+      isEmpty,
+      reason: 'mid-season: «Хватит» waits for the end of the part',
+    );
+    markWatched(t, 4, 4, day: '2025-01-02');
+    refreshDone(t);
     expect(t.str('status'), isNot('Завершено'));
-    expect(partsToStop(t).length, 2, reason: 'the OVA is no main story');
+    expect(partsToStop(t).length, 1, reason: 'the OVA is no main story');
 
     finishHere(t);
     expect(t.str('status'), 'Завершено');
-    expect(t.str('stoppedAt'), contains('(1 из 2)'));
-    expect(t.titleParts.where((p) => p.skip).length, 2);
-    expect(watchedTotal(t), 3, reason: 'what was watched stays');
+    expect(t.titleParts.where((p) => p.skip).length, 1);
+    expect(watchedTotal(t), 4, reason: 'what was watched stays');
     expect(partsToStop(t), isEmpty);
 
     unfinish(t);

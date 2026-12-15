@@ -59,7 +59,11 @@ void main() {
     t.data['status'] = 'В процессе';
     expect(settleExtras(t), isTrue);
     expect(t.str('status'), 'Завершено');
-    expect(settleExtras(t), isFalse, reason: 'once per note');
+    expect(settleExtras(t), isFalse, reason: 'nothing more to settle');
+    // However it came back to «Смотрю», it settles again.
+    t.data['status'] = 'В процессе';
+    expect(settleExtras(t), isTrue);
+    expect(t.str('status'), 'Завершено');
   });
 
   test('an OVA put in between watched seasons is not watched by that', () {
@@ -86,5 +90,19 @@ void main() {
     );
     expect(allDone(t), isTrue);
     expect(extrasProgress(t), (done: 0, total: 9));
+  });
+
+  test('Kakegurui: допы counted by parts the same everywhere', () {
+    final t = _title([
+      TitlePart(kind: 'Сезон', count: 12),
+      TitlePart(kind: 'OVA / спешл', name: 'Спецвыпуски', count: 3),
+      TitlePart(kind: 'Сезон', count: 12),
+      TitlePart(kind: 'OVA / спешл', name: 'Близнецы', count: 6),
+    ]);
+    markWatched(t, 1, 27, day: '2025-01-01');
+    // The specials came along by mistake: taken off again.
+    unmarkWatched(t, 13, 15);
+    expect(t.str('status'), 'Завершено', reason: 'only допы left');
+    expect(extraParts(t), (done: 0, total: 2, left: 9));
   });
 }

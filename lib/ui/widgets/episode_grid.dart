@@ -138,20 +138,18 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   /// "Основная история 85% · дополнительно 1 из 4": seasons apart from
   /// films and OVA, skipped episodes not counted.
   String? _storyLine() {
-    var mainDone = 0, mainTotal = 0, extraDone = 0, extraAll = 0;
+    // The same split as the card above: допы are the parts marked «доп».
+    var mainDone = 0, mainTotal = 0;
     for (final r in t.partRanges) {
+      if (r.part.extra || r.part.skip || r.to < r.from) continue;
       final p = partProgress(t, r);
-      if (_kindGroup(r.part.kind) == 'main') {
-        mainDone += p.done;
-        mainTotal += p.total;
-      } else {
-        extraAll++;
-        if (p.total > 0 && p.done >= p.total) extraDone++;
-      }
+      mainDone += p.done;
+      mainTotal += p.total;
     }
-    if (mainTotal == 0 || extraAll == 0) return null;
+    final x = extraParts(t);
+    if (mainTotal == 0 || x.total == 0) return null;
     final pct = (mainDone * 100 / mainTotal).floor();
-    return 'основная история $pct% · дополнительно $extraDone из $extraAll';
+    return 'основная история $pct% · допы ${x.done} из ${x.total}';
   }
 
   /// Episodes picked by holding and sliding (first, current).

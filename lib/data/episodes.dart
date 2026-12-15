@@ -654,6 +654,8 @@ void unmarkWatched(Node n, int from, int to) {
     setProgress(n, from - 1);
   }
   _dropDays(n, from, to);
+  // Only допы left unwatched: still finished.
+  refreshDone(n);
 }
 
 /// Episodes rated before this rule but not marked: watched (the day is
