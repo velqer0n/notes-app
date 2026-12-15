@@ -9,6 +9,7 @@ import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_faces.dart';
 import '../../data/title_parts.dart';
+import '../../data/vault.dart' show jsonClone;
 import '../app_scope.dart';
 import '../theme.dart';
 import '../screens/bodies/template_body.dart' show pickTags;
@@ -17,6 +18,7 @@ import 'episode_grid.dart' show episodeLabel, episodeWord;
 import 'star_rating.dart';
 import 'mark_watched.dart';
 import 'watch_day.dart';
+import 'toasts.dart' show Toasts, ToastAction;
 
 const titleStatuses = [
   'Может быть',
@@ -260,6 +262,39 @@ class TitleHeader extends StatelessWidget {
       }
     }
     onChanged();
+    if (r.isNotEmpty && context.mounted) _offerStatusFolder(context, r);
+  }
+
+  /// Titles sorted in folders by status («Смотрел», «Забросил»): the new
+  /// status offers its folder. Only when the title sits in such a folder
+  /// now — a universe or «Аниме» folder is left alone.
+  void _offerStatusFolder(BuildContext context, String status) {
+    final vault = context.vault;
+    final parent = vault.get(node.parentId);
+    if (parent == null || statusOfFolderName(parent.title) == null) return;
+    if (statusOfFolderName(parent.title) == status) return;
+    final candidates = [
+      for (final f in vault.all)
+        if (f.isFolder &&
+            !vault.isHidden(f) &&
+            statusOfFolderName(f.title) == status)
+          f,
+    ];
+    if (candidates.isEmpty) return;
+    // A sibling of the folder it is in first.
+    candidates.sort(
+      (a, b) => (a.parentId == parent.parentId ? 0 : 1).compareTo(
+        b.parentId == parent.parentId ? 0 : 1,
+      ),
+    );
+    final to = candidates.first;
+    Toasts.instance.show(
+      'Перенести в «${to.displayTitle}»?',
+      action: ToastAction('ПЕРЕНЕСТИ', () async {
+        await vault.move([node.id], to.id);
+        Toasts.instance.show('Теперь в «${to.displayTitle}»');
+      }),
+    );
   }
 
   Future<void> _rate(BuildContext context) async {
@@ -888,8 +923,17 @@ class ContinueCard extends StatelessWidget {
                   icon: const Icon(Icons.add),
                   label: Text('1 ${episodeWord(node).toLowerCase()}'),
                   onPressed: () {
+                    final saved = jsonClone(node.data);
                     toggleWatched(node, next);
                     onChanged();
+                    // A tap by mistake is one «ОТМЕНИТЬ» away.
+                    Toasts.instance.show(
+                      '${episodeLabel(node, next)} ✓',
+                      action: ToastAction('ОТМЕНИТЬ', () {
+                        node.data = jsonClone(saved);
+                        onChanged();
+                      }),
+                    );
                   },
                 ),
             ],

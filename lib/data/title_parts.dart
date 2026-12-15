@@ -622,3 +622,60 @@ void unfinish(Node t) {
   refreshDone(t);
   if (t.str('status') == 'Завершено') t.data['status'] = 'В процессе';
 }
+
+/// Where you stopped, for a list line: «на 2 сезон, 5» for a dropped or
+/// paused title, «до 2 сезон» after «Хватит — закончить здесь».
+String? stoppedWhere(Node t) {
+  if (t.data['stoppedAt'] case final String at when at.isNotEmpty) {
+    return 'до: $at';
+  }
+  final status = t.str('status');
+  if (status != 'Брошено' && status != 'Отложено') return null;
+  if (watchedTotal(t) == 0) return null;
+  final last = nextEpisode(t) - 1;
+  if (last <= 0) return null;
+  final at = partOf(t, last);
+  if (at == null) return 'на $last';
+  return 'на ${partLabel(t, at.$1.part)}, ${at.$2}';
+}
+
+/// Folder names people give their status lists.
+const statusFolderNames = {
+  'Брошено': [
+    'забросил',
+    'заброшено',
+    'заброшенное',
+    'брошено',
+    'брошенное',
+    'дропнул',
+    'дроп',
+  ],
+  'Завершено': [
+    'смотрел',
+    'посмотрел',
+    'просмотрено',
+    'просмотренное',
+    'завершено',
+    'прочитано',
+    'прочитал',
+    'читал',
+    'пройдено',
+    'прошёл',
+  ],
+  'В процессе': ['смотрю', 'читаю', 'играю', 'в процессе'],
+  'Хочу': ['хочу', 'хочу посмотреть', 'в планах', 'планы', 'запланировано'],
+  'Отложено': ['отложено', 'отложил', 'на паузе'],
+  'Может быть': ['может быть', 'может посмотрю'],
+  'Жду': ['жду', 'жду продолжения'],
+};
+
+String _norm(String s) => s.trim().toLowerCase().replaceAll('ё', 'е');
+
+/// The status a folder is named after, if any («Забросил» → Брошено).
+String? statusOfFolderName(String name) {
+  final n = _norm(name);
+  for (final e in statusFolderNames.entries) {
+    if (e.value.any((v) => _norm(v) == n)) return e.key;
+  }
+  return null;
+}

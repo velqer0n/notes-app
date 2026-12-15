@@ -9,6 +9,7 @@ import '../../core/card_utils.dart';
 import '../../data/criteria.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../data/title_parts.dart';
 import '../../data/vault.dart';
 import '../theme.dart';
 import 'item_icon.dart';
@@ -288,13 +289,14 @@ String nodeSummary(Vault v, Node n) {
       switch (n.template?.id) {
         case 'title':
           final p = progressOf(n);
+          final where = stoppedWhere(n);
           return join([
             n.str('kind'),
-            n.str('status'),
-            if (partsOf(n).done > 0)
+            n.str('status') + (where == null ? '' : ' $where'),
+            if (where == null && partsOf(n).done > 0)
               '${partsOf(n).done}${partsOf(n).total > 0 ? '/${partsOf(n).total}' : ''} '
                   '${progressUnits(n.str('kind')).partsShort}',
-            if (p.done > 0)
+            if (where == null && p.done > 0)
               '${p.total > 0 ? '${p.done}/${p.total}' : p.done} '
                   '${progressUnits(n.str('kind')).itemsShort}',
             ...((n.data['genres'] as List?) ?? []).whereType<String>().take(3),
