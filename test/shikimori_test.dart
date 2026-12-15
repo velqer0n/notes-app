@@ -334,6 +334,20 @@ void main() {
     services.graphql = (body) {
       final q = '${(body as Map)['query']}';
       if (!q.contains('animes(')) return null;
+      // Each part's description, one request for all of them.
+      if (q.contains('description')) {
+        return {
+          'data': {
+            'animes': [
+              {
+                'id': '40591',
+                'description': 'Второй сезон [b]войны[/b] признаний.',
+                'airedOn': {'year': 2020, 'month': 4, 'day': 11},
+              },
+            ],
+          },
+        };
+      }
       return {
         'data': {
           'animes': [
@@ -416,6 +430,8 @@ void main() {
     expect(parts.map((p) => p.kind), ['Сезон', 'Сезон', 'Фильм']);
     expect(parts.map((p) => p.count), [12, 12, 4]);
     expect(parts[1].rating, 9);
+    expect(parts[1].about, 'Второй сезон войны признаний.');
+    expect(parts[0].about, '');
     expect(parts[2].name, 'Госпожа Кагуя: Первый поцелуй');
     expect(parts.map((p) => p.src), ['a37999', 'a40591', 'a43608']);
     expect(progressOf(n), (done: 15, total: 28));

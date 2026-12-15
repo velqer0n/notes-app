@@ -551,9 +551,13 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final soon = part?.ahead(episodeClock()) ?? false;
     final sub = soon
         ? [
-            if (part!.year.isNotEmpty) part.year,
-            if (part.kind != 'Сезон') part.kind,
-            'анонс — ещё не вышел',
+            if (part!.kind != 'Сезон') part.kind,
+            if (part.expected.isNotEmpty && part.out.isNotEmpty)
+              'выйдет ${part.expected}'
+            else if (part.year.isNotEmpty)
+              'ожидается в ${part.year}'
+            else
+              'дата выхода пока неизвестна',
           ].join(' · ')
         : [
             if (part != null && part.year.isNotEmpty) part.year,
@@ -674,13 +678,13 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           InkWell(
             key: Key('season_$b'),
             borderRadius: BorderRadius.circular(10),
-            onTap: single || n <= 0 || soon
-                ? (ro || part == null
+            // A tap opens the part; the arrow shows its episodes.
+            onTap: ro || part == null
+                ? (single || n <= 0 || soon
                       ? null
-                      : () => editTitlePart(context, t, g.partIndex))
-                : () => setState(() => open ? _open.remove(b) : _open.add(b)),
-            onLongPress: ro || part == null
-                ? null
+                      : () => setState(
+                          () => open ? _open.remove(b) : _open.add(b),
+                        ))
                 : () => editTitlePart(context, t, g.partIndex),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
@@ -781,7 +785,13 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                       ),
                     )
                   else if (n > 0 && !soon)
-                    Icon(open ? Icons.expand_less : Icons.expand_more),
+                    IconButton(
+                      key: Key('seasonOpen_$b'),
+                      tooltip: open ? 'Свернуть серии' : 'Серии',
+                      onPressed: () =>
+                          setState(() => open ? _open.remove(b) : _open.add(b)),
+                      icon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                    ),
                 ],
               ),
             ),

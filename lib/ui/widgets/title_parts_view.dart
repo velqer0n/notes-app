@@ -288,6 +288,7 @@ class _PartScreenState extends State<PartScreen> {
   );
   late final _year = TextEditingController(text: widget.initial.year);
   late final _note = TextEditingController(text: widget.initial.note);
+  late final _about = TextEditingController(text: widget.initial.about);
   late final _season = TextEditingController(text: widget.initial.season);
   late String _kind = widget.initial.kind;
   late int _rating = widget.initial.rating;
@@ -330,6 +331,7 @@ class _PartScreenState extends State<PartScreen> {
     _count.dispose();
     _year.dispose();
     _note.dispose();
+    _about.dispose();
     _season.dispose();
     _seasonNo.dispose();
     super.dispose();
@@ -350,6 +352,7 @@ class _PartScreenState extends State<PartScreen> {
     year: _year.text.trim(),
     rating: _rating,
     note: _note.text.trim(),
+    about: _about.text.trim(),
     src: widget.initial.src,
     poster: _poster,
     rewatches: _rewatches,
@@ -889,6 +892,16 @@ class _PartScreenState extends State<PartScreen> {
                 ),
               ),
             ],
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('partAbout'),
+              controller: _about,
+              minLines: 1,
+              maxLines: 12,
+              decoration: const InputDecoration(
+                labelText: 'Описание — о чём эта часть',
+              ),
+            ),
             const SizedBox(height: 8),
             TextField(
               key: const Key('partNote'),

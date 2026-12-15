@@ -92,7 +92,7 @@ void main() {
       scrollable: list,
     );
     await tester.pumpAndSettle();
-    await tester.longPress(find.byKey(const Key('season_2')));
+    await tester.tap(find.byKey(const Key('season_2')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('partJoinPrev')));
     await tester.tap(find.byKey(const Key('partJoinPrev')));

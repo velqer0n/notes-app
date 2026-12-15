@@ -2,6 +2,8 @@
 /// Only what is typed into the search goes out; nothing from the notebook.
 library;
 
+import 'dart:math' as math;
+
 /// The addresses Shikimori answers on: a domain gets blocked now and then,
 /// so the others are tried and the one that answered is used next.
 /// shikimori.io first: Shikimori moved there, .one now answers 403.
@@ -38,6 +40,219 @@ String shikiSearchUrl(String query, {bool manga = false}) =>
     // Shikimori hides 18+ titles from the API unless asked: a search for
     // one then finds some other, loosely similar title instead.
     '&censored=false';
+
+/// What to look for on Shikimori without a name: genres in or out, kind,
+/// years, status, a lowest score and the order of the results.
+class ShikiFilter {
+  final Set<int> genres;
+  final Set<int> notGenres;
+  final Set<String> kinds;
+  final int from;
+  final int to;
+  final String status;
+  final int score;
+  final String order;
+  const ShikiFilter({
+    this.genres = const {},
+    this.notGenres = const {},
+    this.kinds = const {},
+    this.from = 0,
+    this.to = 0,
+    this.status = '',
+    this.score = 0,
+    this.order = 'popularity',
+  });
+
+  /// Anything besides the order chosen.
+  int get count =>
+      genres.length +
+      notGenres.length +
+      kinds.length +
+      (from > 0 || to > 0 ? 1 : 0) +
+      (status.isEmpty ? 0 : 1) +
+      (score > 0 ? 1 : 0);
+  bool get active => count > 0;
+
+  ShikiFilter copyWith({
+    Set<int>? genres,
+    Set<int>? notGenres,
+    Set<String>? kinds,
+    int? from,
+    int? to,
+    String? status,
+    int? score,
+    String? order,
+  }) => ShikiFilter(
+    genres: genres ?? this.genres,
+    notGenres: notGenres ?? this.notGenres,
+    kinds: kinds ?? this.kinds,
+    from: from ?? this.from,
+    to: to ?? this.to,
+    status: status ?? this.status,
+    score: score ?? this.score,
+    order: order ?? this.order,
+  );
+
+  /// The query part of the address ("&genre=4,!22&kind=tv…").
+  String get query {
+    final g = [...genres.map((x) => '$x'), ...notGenres.map((x) => '!$x')];
+    final years = from > 0 || to > 0
+        ? from > 0 && to > 0
+              ? from == to
+                    ? '$from'
+                    : '${math.min(from, to)}_${math.max(from, to)}'
+              : from > 0
+              ? '${from}_${DateTime.now().year + 5}'
+              : '1917_$to'
+        : '';
+    return [
+      if (g.isNotEmpty) 'genre=${g.join(',')}',
+      if (kinds.isNotEmpty) 'kind=${kinds.join(',')}',
+      if (years.isNotEmpty) 'season=$years',
+      if (status.isNotEmpty) 'status=$status',
+      if (score > 0) 'score=$score',
+      'order=$order',
+    ].map((e) => '&$e').join();
+  }
+}
+
+/// Search by name, by [f], or both; [page] from 1.
+String shikiFindUrl(
+  String query,
+  ShikiFilter f, {
+  bool manga = false,
+  int page = 1,
+}) =>
+    // A plain search by name stays the address it always was.
+    !f.active && page == 1 && f.order == 'popularity' && query.trim().isNotEmpty
+    ? shikiSearchUrl(query, manga: manga)
+    : '$shikiBase/api/${manga ? 'mangas' : 'animes'}?limit=30&page=$page'
+          '${query.trim().isEmpty ? '' : '&search=${Uri.encodeQueryComponent(query.trim())}'}'
+          '${f.query}&censored=false';
+
+/// Shikimori genres (ids differ for anime and manga), by Russian name.
+const shikiAnimeGenres = {
+  5: 'Безумие',
+  17: 'Боевые искусства',
+  32: 'Вампиры',
+  38: 'Военное',
+  35: 'Гарем',
+  543: 'Гурман',
+  6: 'Демоны',
+  7: 'Детектив',
+  15: 'Детское',
+  43: 'Дзёсей',
+  8: 'Драма',
+  11: 'Игры',
+  13: 'Исторический',
+  4: 'Комедия',
+  29: 'Космос',
+  16: 'Магия',
+  3: 'Машины',
+  18: 'Меха',
+  19: 'Музыка',
+  20: 'Пародия',
+  36: 'Повседневность',
+  39: 'Полиция',
+  2: 'Приключения',
+  40: 'Психологическое',
+  541: 'Работа',
+  22: 'Романтика',
+  21: 'Самураи',
+  37: 'Сверхъестественное',
+  30: 'Спорт',
+  31: 'Супер сила',
+  42: 'Сэйнэн',
+  25: 'Сёдзё',
+  26: 'Сёдзё-ай',
+  27: 'Сёнен',
+  28: 'Сёнен-ай',
+  41: 'Триллер',
+  14: 'Ужасы',
+  24: 'Фантастика',
+  10: 'Фэнтези',
+  12: 'Хентай',
+  23: 'Школа',
+  1: 'Экшен',
+  539: 'Эротика',
+  9: 'Этти',
+  34: 'Юри',
+  33: 'Яой',
+};
+const shikiMangaGenres = {
+  90: 'Безумие',
+  66: 'Боевые искусства',
+  64: 'Вампиры',
+  70: 'Военное',
+  71: 'Гарем',
+  544: 'Гурман',
+  72: 'Демоны',
+  46: 'Детектив',
+  77: 'Детское',
+  87: 'Дзёсей',
+  61: 'Додзинси',
+  50: 'Драма',
+  79: 'Игры',
+  69: 'Исторический',
+  49: 'Комедия',
+  85: 'Космос',
+  58: 'Магия',
+  84: 'Машины',
+  83: 'Меха',
+  78: 'Музыка',
+  86: 'Пародия',
+  54: 'Повседневность',
+  89: 'Полиция',
+  68: 'Приключения',
+  67: 'Психологическое',
+  542: 'Работа',
+  62: 'Романтика',
+  88: 'Самураи',
+  48: 'Сверхъестественное',
+  74: 'Смена пола',
+  76: 'Спорт',
+  82: 'Супер сила',
+  52: 'Сэйнэн',
+  63: 'Сёдзё',
+  73: 'Сёдзё-ай',
+  47: 'Сёнен',
+  55: 'Сёнен-ай',
+  81: 'Триллер',
+  80: 'Ужасы',
+  53: 'Фантастика',
+  57: 'Фэнтези',
+  59: 'Хентай',
+  60: 'Школа',
+  56: 'Экшен',
+  540: 'Эротика',
+  51: 'Этти',
+  75: 'Юри',
+  65: 'Яой',
+};
+const shikiAnimeKinds = {
+  'tv': 'Сериал',
+  'movie': 'Фильм',
+  'ova': 'OVA',
+  'ona': 'ONA',
+  'special': 'Спешл',
+};
+const shikiMangaKinds = {
+  'manga': 'Манга',
+  'manhwa': 'Манхва',
+  'manhua': 'Маньхуа',
+  'light_novel': 'Ранобэ',
+  'one_shot': 'Ваншот',
+};
+const shikiStatuses = {
+  'released': 'Вышло',
+  'ongoing': 'Выходит',
+  'anons': 'Анонс',
+};
+const shikiOrders = {
+  'popularity': 'Популярное',
+  'ranked': 'По оценке',
+  'aired_on': 'Новые',
+};
 
 String shikiItemUrl(ShikiRef r) => '$shikiBase/api/${r.path}/${r.id}';
 String shikiRolesUrl(ShikiRef r) => '${shikiItemUrl(r)}/roles';
@@ -99,6 +314,9 @@ class ShikiItem {
   /// The first day it aired or airs (yyyy-MM-dd), if Shikimori knows it.
   final String airedOn;
 
+  /// Shikimori's score (0 = none yet).
+  final double score;
+
   const ShikiItem({
     required this.ref,
     required this.name,
@@ -111,6 +329,7 @@ class ShikiItem {
     this.image,
     this.status = '',
     this.airedOn = '',
+    this.score = 0,
   });
 
   String get title => russian.isNotEmpty ? russian : name;
@@ -156,6 +375,7 @@ class ShikiItem {
       image: img is Map ? _abs(img['original'] ?? img['preview']) : null,
       status: _str(j['status']),
       airedOn: aired.length == 10 ? aired : '',
+      score: double.tryParse('${j['score']}') ?? 0,
     );
   }
 }
@@ -596,6 +816,87 @@ Set<int> shikiApartIds(Object? json, int from) {
   };
 }
 
+/// The franchise entries that are the main story of [from]: what sequel
+/// and prequel links chain to it (Avatar of the King 1, 2, 3 and its film,
+/// all ONA), and TV or films told as a side story of one of those («Святое
+/// королевство»). Not main: recaps (summary, full story), spin-offs and
+/// what is linked only as «other» (chibi «Пле-пле-плеяды», «Урок хороших
+/// манер»), specials and adverts even inside the chain. Null when the
+/// graph has no links: then the kind decides ([shikiMainPart]).
+Set<int>? shikiStoryIds(Object? json, int from) {
+  if (json is! Map || from == 0) return null;
+  final links = json['links'];
+  final nodes = json['nodes'];
+  if (links is! List || links.isEmpty || nodes is! List) return null;
+  final kinds = <int, String>{};
+  final names = <int, String>{};
+  for (final n in nodes) {
+    if (n is! Map) continue;
+    kinds[_int(n['id'])] = _str(n['kind']).toLowerCase();
+    names[_int(n['id'])] = _str(n['name']).toLowerCase();
+  }
+  final chain = <int, Set<int>>{};
+  final side = <int, Set<int>>{};
+  for (final l in links) {
+    if (l is! Map) continue;
+    final rel = _str(l['relation']).toLowerCase().trim();
+    final a = _int(l['source_id'] ?? l['source']);
+    final b = _int(l['target_id'] ?? l['target']);
+    if (a == 0 || b == 0) continue;
+    final to = switch (rel) {
+      'sequel' || 'prequel' => chain,
+      'side_story' || 'parent_story' || 'alternative_version' => side,
+      _ => null,
+    };
+    to?.putIfAbsent(a, () => {}).add(b);
+    to?.putIfAbsent(b, () => {}).add(a);
+  }
+  bool special(int id) {
+    final n = names[id] ?? '';
+    // ONA are not here: Chinese series are ONA, seasons and all.
+    return const {
+          'cm',
+          'pv',
+          'music',
+          'special',
+          'ova',
+          'реклама',
+          'проморолик',
+          'клип',
+          'спецвыпуск',
+          'спешл',
+        }.contains(kinds[id]) ||
+        RegExp(r'спецвыпуск|special|рекап|recap|chibi|чиби|мини-театр')
+            .hasMatch(n);
+  }
+
+  bool big(int id) => const {
+    'tv сериал',
+    'tv',
+    'фильм',
+    'movie',
+    'tv спецвыпуск',
+    'tv_special',
+  }.contains(kinds[id]);
+  final story = {from};
+  final todo = [from];
+  while (todo.isNotEmpty) {
+    for (final n in chain[todo.removeLast()] ?? const <int>{}) {
+      if (story.add(n)) todo.add(n);
+    }
+  }
+  // TV and films hanging on the chain as its side story.
+  final more = {
+    for (final s in story)
+      for (final n in side[s] ?? const <int>{})
+        if (!story.contains(n) && big(n) && !special(n)) n,
+  };
+  return {
+    for (final id in {...story, ...more})
+      if (!special(id)) id,
+  };
+}
+
 /// Anime of a franchise in order of release (TV, films, OVA…), for parts.
 /// All of it: what looks like another title is told by [shikiApartIds].
 List<ShikiItem> parseShikiFranchise(Object? json) {
@@ -978,6 +1279,43 @@ Map<int, String> parseShikiPosters(Object? json, {String kind = 'animes'}) {
     if (id == 0 || p is! Map) continue;
     final url = _abs(p['originalUrl'] ?? p['mainUrl']);
     if (url != null && !url.contains('missing')) out[id] = url;
+  }
+  return out;
+}
+
+/// Descriptions and release dates of several anime at once (GraphQL).
+Map<String, Object> shikiPartInfoQuery(Iterable<int> ids) {
+  final list = ids.toSet().toList();
+  return {
+    'query':
+        '{ animes(ids: "${list.join(',')}", limit: ${list.length}) '
+        '{ id description airedOn { year month day } } }',
+  };
+}
+
+/// id → (description, release day as far as known: yyyy, yyyy-MM or
+/// yyyy-MM-dd).
+Map<int, (String, String)> parseShikiPartInfo(Object? json) {
+  final out = <int, (String, String)>{};
+  final data = json is Map ? json['data'] : null;
+  final list = data is Map ? data['animes'] : null;
+  if (list is! List) return out;
+  String two(int n) => n.toString().padLeft(2, '0');
+  for (final x in list) {
+    if (x is! Map) continue;
+    final id = _int(x['id']);
+    if (id == 0) continue;
+    final a = x['airedOn'];
+    var when = '';
+    if (a is Map && _int(a['year']) > 0) {
+      final y = _int(a['year']), m = _int(a['month']), d = _int(a['day']);
+      when = m == 0
+          ? '$y'
+          : d == 0
+          ? '$y-${two(m)}'
+          : '$y-${two(m)}-${two(d)}';
+    }
+    out[id] = (cleanShikiText(_str(x['description'])), when);
   }
   return out;
 }
