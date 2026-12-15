@@ -5,7 +5,6 @@ import 'package:notty/data/shikimori.dart';
 import 'package:notty/ui/shikimori_import.dart';
 
 import 'fakes.dart';
-import 'helpers.dart';
 
 void main() {
   test('filters make the address; a plain name search stays as it was', () {
