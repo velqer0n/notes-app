@@ -1418,6 +1418,7 @@ String _partsYear(Node node) {
 /// «Ещё выходит» only makes sense for a title that may still be airing:
 /// nothing announced ahead, not finished on purpose, and recent enough.
 bool _mayStillAir(Node node, DateTime now, List<String> ahead) {
+  if (isMovie(node)) return false;
   if (ahead.isNotEmpty || node.data['stoppedAt'] is String) return false;
   final ys = _years(node).toList();
   if (ys.isEmpty) return true;
