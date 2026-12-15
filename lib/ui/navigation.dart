@@ -21,7 +21,13 @@ import 'widgets/episode_grid.dart' show episodeLabel;
 import 'widgets/item_icon.dart' show emblemById;
 import 'widgets/relations_view.dart' show addRelationFlow;
 
-Future<void> openNode(BuildContext context, Node node) async {
+/// [around]: the notes shown next to [node] (a folder's list), in that
+/// order: a character's swipe goes through these.
+Future<void> openNode(
+  BuildContext context,
+  Node node, {
+  List<String>? around,
+}) async {
   final vault = context.vault;
   final target = node.isFolder ? node : vault.get(node.parentId);
   if (target != null && !await ensureFolderOpen(context, vault, target)) return;
@@ -36,7 +42,9 @@ Future<void> openNode(BuildContext context, Node node) async {
   } else {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
+      MaterialPageRoute(
+        builder: (_) => EditorScreen(nodeId: node.id, around: around),
+      ),
     );
   }
 }

@@ -203,8 +203,16 @@ class _FolderScreenState extends State<FolderScreen> {
                           ? _selected.toList()
                           : [n.id],
                       selected: _selected,
-                      onTap: (n) =>
-                          _selecting ? _toggle(n.id) : openNode(context, n),
+                      onTap: (n) => _selecting
+                          ? _toggle(n.id)
+                          : openNode(
+                              context,
+                              n,
+                              around: [
+                                for (final x in items)
+                                  if (!x.isFolder) x.id,
+                              ],
+                            ),
                       onLongPress: (n) => _selecting
                           ? _toggle(n.id)
                           : showItemActions(
