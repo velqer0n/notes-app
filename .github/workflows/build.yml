@@ -95,10 +95,14 @@ jobs:
             fi
           done
 
+      # Only a spare copy: the release below is the download. A full
+      # artifact quota must not stop the release.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: notty-apk
           path: notty-*.apk
+          retention-days: 1
 
       # A release is the easiest way to download the APK on the phone.
       - uses: softprops/action-gh-release@v2
