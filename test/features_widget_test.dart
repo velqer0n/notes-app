@@ -406,8 +406,7 @@ void main() {
     await goBack(tester);
     await tester.tap(find.text('Наруто').last);
     await settle(tester);
-    await tester.tap(find.byKey(const Key('titleDetails')));
-    await settle(tester);
+    // «Подробнее» stays open as it was left.
     await scrollTo(tester, const Key('partsValue'));
     expect(find.text('Тома'), findsOneWidget);
     expect(find.text('Главы'), findsWidgets);
