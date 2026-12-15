@@ -537,6 +537,97 @@ void main() {
     expect(find.text('Фильм · 2020 · 4 эп.'), findsOneWidget);
   });
 
+  testWidgets('another film in the graph: listed apart, not ticked', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    _internet(services);
+    _kaguyaFranchise(services);
+    // Shikimori links one more film, only by «прочее».
+    final fr = services.web[shikiFranchiseUrl(_s1)] as Map;
+    final nodes = [
+      ...fr['nodes'] as List,
+      {
+        'id': 205,
+        'date': 1900000000,
+        'name': 'Дитя погоды',
+        'kind': 'Фильм',
+        'url': '$shikiBase/animes/205',
+        'year': 2019,
+      },
+    ];
+    services.web[shikiFranchiseUrl(_s1)] = {
+      'nodes': nodes,
+      'links': [
+        for (final n in nodes)
+          if (n['id'] != _s1.id && n['id'] != 205)
+            {'source_id': _s1.id, 'target_id': n['id'], 'relation': 'sequel'},
+        {'source_id': _s1.id, 'target_id': 205, 'relation': 'other'},
+      ],
+    };
+    final ids = parseShikiFranchise(services.web[shikiFranchiseUrl(_s1)])
+        .where((f) => f.kind != 'music')
+        .map((f) => f.ref.id);
+    final old = parseShikiFranchise(fr)
+        .where((f) => f.kind != 'music')
+        .map((f) => f.ref.id);
+    services.web[shikiAnimesUrl(ids)] = [
+      ...services.web[shikiAnimesUrl(old)] as List,
+      {
+        'id': 205,
+        'name': '205',
+        'kind': 'movie',
+        'episodes': 1,
+        'status': 'released',
+        'aired_on': '2019-07-19',
+      },
+    ];
+    await tester.runAsync(
+      () => app.vault.createNode(
+        NodeType.note,
+        null,
+        title: 'Кагуя',
+        template: 'title',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Кагуя').first);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shikiButton')));
+    await pumpUntil(tester, find.byKey(Key('shikiResult_${_s1.id}')));
+    await tester.tap(find.byKey(Key('shikiResult_${_s1.id}')));
+    await pumpUntil(tester, find.byKey(const Key('shikiApply')));
+    // The same as without it: seasons, the film and the TV special.
+    expect(find.text('Будет частей: 4 · 30 эп.'), findsOneWidget);
+    tester.view.physicalSize = const Size(1080, 6000);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pump();
+    expect(find.byKey(const Key('shikiApart')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('shikiPartsMore')));
+    await tester.pump();
+    expect(
+      find.text('Похоже, другой тайтл (связан рекламой или камео)'),
+      findsOneWidget,
+    );
+    final row = find.byKey(const Key('shikiPart_205'));
+    expect(row, findsOneWidget);
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.check_box)),
+      findsNothing,
+    );
+    // Still one tap to take it in.
+    await tester.tap(row);
+    await tester.pump();
+    expect(find.text('Будет частей: 5 · 31 эп.'), findsOneWidget);
+    // Its characters are being loaded: let that finish.
+    for (var i = 0; i < 5; i++) {
+      await pumpIo(tester);
+      await tester.pump(const Duration(seconds: 1));
+    }
+  });
+
   testWidgets('a title with a season: it stays, nothing new is ticked', (
     tester,
   ) async {
@@ -637,7 +728,7 @@ void main() {
     expect(app.vault.get(t.id)!.data['shiki'], isNull);
   });
 
-  test('franchise: another film sharing an advert is not a part', () {
+  test('franchise: all loaded, another film told apart, Naruto films kept', () {
     Map<String, Object> node(int id, String kind, String name, int year) => {
       'id': id,
       'date': year * 1000,
@@ -653,21 +744,35 @@ void main() {
         node(2, 'cm', 'x Suntory', 2016),
         node(3, 'movie', 'Дитя погоды', 2019),
         node(4, 'special', 'Твоё имя: спешл', 2017),
+        node(5, 'cm', 'Дитя погоды: Рекламные ролики', 2019),
       ],
       'links': [
         {'source_id': 1, 'target_id': 2, 'relation': 'other'},
         {'source_id': 2, 'target_id': 3, 'relation': 'other'},
         {'source_id': 3, 'target_id': 1, 'relation': 'character'},
         {'source_id': 1, 'target_id': 4, 'relation': 'side_story'},
+        {'source_id': 3, 'target_id': 5, 'relation': 'other'},
       ],
     };
-    expect(parseShikiFranchise(json, from: 1).map((f) => f.name), [
-      'Твоё имя',
-      'Твоё имя: спешл',
-    ]);
-    // From the other film, it is a title of its own.
-    expect(parseShikiFranchise(json, from: 3).map((f) => f.name), [
-      'Дитя погоды',
-    ]);
+    // Everything is loaded, as before…
+    expect(parseShikiFranchise(json), hasLength(5));
+    // …but the other film and its adverts are told apart; its own advert
+    // and special are not.
+    expect(shikiApartIds(json, 1), {3, 5});
+    // From the other film it is the other way round.
+    expect(shikiApartIds(json, 3), {1, 4});
+    // Naruto's films: linked loosely, but named alike — one story.
+    final naruto = {
+      'nodes': [
+        node(10, 'tv', 'Наруто', 2002),
+        node(11, 'movie', 'Наруто 1: Махач на снежной принцессе', 2004),
+        node(12, 'ova', 'Наруто: Найти красный клевер', 2003),
+      ],
+      'links': [
+        {'source_id': 10, 'target_id': 11, 'relation': 'other'},
+        {'source_id': 10, 'target_id': 12, 'relation': 'side_story'},
+      ],
+    };
+    expect(shikiApartIds(naruto, 10), isEmpty);
   });
 }
