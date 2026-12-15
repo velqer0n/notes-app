@@ -488,38 +488,99 @@ const _looseLinks = {
   'адаптация',
 };
 
-/// Ids reachable from [from] by story links only (sequel, prequel,
-/// side story, summary…). Null when the graph has no links to go by.
-Set<int>? _storyIds(Map json, int from) {
+/// Kinds that are extras of whatever they hang on, never a story of
+/// their own.
+const _extraKinds = {
+  'cm',
+  'pv',
+  'music',
+  'special',
+  'tv_special',
+  'ova',
+  'ona',
+  'реклама',
+  'проморолик',
+  'клип',
+  'спешл',
+  'tv спецвыпуск',
+  'tv спешл',
+};
+
+/// The word a franchise is known by: «Наруто», «Твоё имя» → «твое».
+String _stem(String name) {
+  final words = name
+      .toLowerCase()
+      .replaceAll('ё', 'е')
+      .split(RegExp(r'[^a-zа-я0-9]+'))
+      .where((w) => w.isNotEmpty)
+      .toList();
+  return words.firstWhere((w) => w.length >= 4, orElse: () => words.join());
+}
+
+/// Entries of a franchise graph that look like another title: linked to
+/// [from] only loosely («прочее», a cameo, a shared advert) and named
+/// differently — «Дитя погоды» in the graph of «Твоё имя» — and their own
+/// adverts and specials. Naruto's films are linked loosely too, but are
+/// called «Наруто…», so they stay. Empty when the graph has no links.
+Set<int> shikiApartIds(Object? json, int from) {
+  if (json is! Map || from == 0) return const {};
   final links = json['links'];
-  if (links is! List || links.isEmpty || from == 0) return null;
-  final next = <int, Set<int>>{};
+  final nodes = json['nodes'];
+  if (links is! List || links.isEmpty || nodes is! List) return const {};
+  final kinds = <int, String>{};
+  final names = <int, String>{};
+  for (final n in nodes) {
+    if (n is! Map) continue;
+    kinds[_int(n['id'])] = _str(n['kind']).toLowerCase();
+    names[_int(n['id'])] = _str(n['name']);
+  }
+  final story = <int, Set<int>>{};
+  final any = <int, Set<int>>{};
   for (final l in links) {
     if (l is! Map) continue;
     final rel = _str(l['relation']).toLowerCase().trim();
-    if (_looseLinks.contains(rel)) continue;
     final a = _int(l['source_id'] ?? l['source']);
     final b = _int(l['target_id'] ?? l['target']);
     if (a == 0 || b == 0) continue;
-    next.putIfAbsent(a, () => {}).add(b);
-    next.putIfAbsent(b, () => {}).add(a);
+    any.putIfAbsent(a, () => {}).add(b);
+    any.putIfAbsent(b, () => {}).add(a);
+    if (_looseLinks.contains(rel)) continue;
+    story.putIfAbsent(a, () => {}).add(b);
+    story.putIfAbsent(b, () => {}).add(a);
   }
-  final seen = {from};
-  final todo = [from];
+  final stem = _stem(names[from] ?? '');
+  bool named(int id) =>
+      stem.isNotEmpty &&
+      (names[id] ?? '').toLowerCase().replaceAll('ё', 'е').contains(stem);
+  // One story: the found title, everything named like it, and what story
+  // links reach from those.
+  final ours = {
+    from,
+    for (final id in names.keys)
+      if (named(id)) id,
+  };
+  final todo = [...ours];
   while (todo.isNotEmpty) {
-    for (final n in next[todo.removeLast()] ?? const <int>{}) {
-      if (seen.add(n)) todo.add(n);
+    for (final n in story[todo.removeLast()] ?? const <int>{}) {
+      if (ours.add(n)) todo.add(n);
     }
   }
-  return seen;
+  // Extras hanging straight on it (its adverts, clips) are its own.
+  ours.addAll([
+    for (final s in ours)
+      for (final n in any[s] ?? const <int>{})
+        if (_extraKinds.contains(kinds[n])) n,
+  ]);
+  return {
+    for (final id in names.keys)
+      if (!ours.contains(id)) id,
+  };
 }
 
 /// Anime of a franchise in order of release (TV, films, OVA…), for parts.
-/// With [from], only what is one story with it: another film that merely
-/// shares an advert or a cameo is its own title, not a part.
-List<ShikiItem> parseShikiFranchise(Object? json, {int from = 0}) {
+/// All of it: what looks like another title is told by [shikiApartIds].
+List<ShikiItem> parseShikiFranchise(Object? json) {
   if (json is! Map || json['nodes'] is! List) return const [];
-  final story = _storyIds(json, from == 0 ? _int(json['current_id']) : from);
   final out = <(int, ShikiItem)>[];
   for (final n in json['nodes'] as List) {
     if (n is! Map) continue;
@@ -528,7 +589,6 @@ List<ShikiItem> parseShikiFranchise(Object? json, {int from = 0}) {
     if (!url.contains('/animes/')) continue;
     final id = _int(n['id']);
     if (id == 0) continue;
-    if (story != null && !story.contains(id)) continue;
     final kind = _str(n['kind']).toLowerCase();
     out.add((
       _int(n['date']),

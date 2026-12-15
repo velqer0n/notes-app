@@ -263,12 +263,15 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
   @override
   Widget build(BuildContext context) {
     final found = _found;
+    final screen = MediaQuery.sizeOf(context);
     return AlertDialog(
       title: const Text('Найти на Shikimori'),
+      // Nearly the whole screen: long names and their details fit.
+      insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       content: SizedBox(
-        width: 480,
-        height: 560,
+        width: screen.width,
+        height: screen.height * 0.72,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -432,8 +435,16 @@ class ShikiBundle {
 
   /// Characters of each franchise entry, loaded when it gets checked.
   final Map<int, List<ShikiCharacter>> roles;
-  ShikiBundle(this.details, this.franchise, this.characters)
-    : roles = {details.item.ref.id: characters};
+
+  /// Franchise entries that look like another title (another film linked
+  /// only by an advert or a cameo): listed apart, not ticked.
+  final Set<int> apart;
+  ShikiBundle(
+    this.details,
+    this.franchise,
+    this.characters, {
+    this.apart = const {},
+  }) : roles = {details.item.ref.id: characters};
 
   /// The entries whose characters are wanted: the checked parts, or the
   /// title found when none is checked.
@@ -495,13 +506,15 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
   );
   if (details == null || shikiStopped) return null;
   var franchise = <ShikiItem>[];
+  var apart = const <int>{};
   if (!item.ref.manga) {
     try {
       await Future.delayed(shikiPause);
-      franchise = parseShikiFranchise(
-        await shikiFetch(s, shikiFranchiseUrl(item.ref)),
-        from: item.ref.id,
-      ).where((f) => f.kind != 'music').toList();
+      final json = await shikiFetch(s, shikiFranchiseUrl(item.ref));
+      franchise = parseShikiFranchise(json)
+          .where((f) => f.kind != 'music')
+          .toList();
+      apart = shikiApartIds(json, item.ref.id);
     } catch (_) {}
     // The franchise has no episode counts or status: ask for them at once.
     if (franchise.length > 1) {
@@ -534,6 +547,7 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
     details,
     franchise.length > 1 ? franchise : const [],
     chars,
+    apart: apart,
   );
 }
 
@@ -731,7 +745,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
       ..._o.have.keys,
       if (!t.hasParts)
         for (final f in widget.bundle.franchise)
-          if (_main(f)) f.ref.id,
+          if (_main(f) && !widget.bundle.apart.contains(f.ref.id)) f.ref.id,
     };
   }
 
@@ -852,15 +866,21 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final all = b.charactersFor(_o.parts);
     final main = all.where((c) => c.main).toList();
     final rest = all.where((c) => !c.main).toList();
-    final seasons = b.franchise.where(_main).toList();
-    final extras = b.franchise.where((f) => !_main(f) && !f.announced).toList();
-    final soon = b.franchise.where((f) => f.announced).toList();
+    bool ours(ShikiItem f) => !b.apart.contains(f.ref.id);
+    final seasons = b.franchise.where((f) => ours(f) && _main(f)).toList();
+    final extras = b.franchise
+        .where((f) => ours(f) && !_main(f) && !f.announced)
+        .toList();
+    final soon = b.franchise.where((f) => ours(f) && f.announced).toList();
+    final apart = b.franchise.where((f) => !ours(f)).toList();
     final dim = TextStyle(color: NColors.textDim, fontSize: 12.5);
     final vault = context.vault;
     final knownMain = _known(main);
     final knownRest = _known(rest);
-    final groups = shikiSeasonGroups(b.franchise);
-    final seasonNo = shikiSeasonNumbers(b.franchise);
+    // Seasons are counted in this title's own story only.
+    final story = b.franchise.where(ours).toList();
+    final groups = shikiSeasonGroups(story);
+    final seasonNo = shikiSeasonNumbers(story);
     String label(ShikiItem f) {
       if (f.kind != 'tv') {
         return shortPartName(f.title, [d.item.title, d.item.russian]);
@@ -956,6 +976,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final newSeasons = seasons.where(isNew).toList();
     final newExtras = extras.where(isNew).toList();
     final newSoon = soon.where(isNew).toList();
+    final newApart = apart.where(isNew).toList();
     final inNote = [
       for (final f in b.franchise)
         if (have.containsKey(f.ref.id)) f,
@@ -1103,6 +1124,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                   ('Сезоны, фильмы, ТВ-спецвыпуски', seasons),
                   ('OVA, спешлы, реклама, промо', extras),
                   ('Анонсы — ещё не вышли', soon),
+                  ('Похоже, другой тайтл (связан рекламой или камео)', apart),
                 ])
                   if (l.isNotEmpty) ...[
                     Padding(
@@ -1174,6 +1196,18 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                     inNote.isEmpty ? 'Анонсы' : 'Новое: анонсы',
                     newSoon,
                   ),
+                if (newApart.isNotEmpty) ...[
+                  Padding(
+                    key: const Key('shikiApart'),
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      'Похоже, другой тайтл — на Shikimori связан только '
+                      'рекламой или камео. Отметь, если это всё же сюда:',
+                      style: dim,
+                    ),
+                  ),
+                  for (final f in newApart) partRow(f),
+                ],
               ],
               if (inNote.isNotEmpty)
                 Container(
@@ -1680,8 +1714,13 @@ Future<ShikiReport> applyShiki(
     for (final f in b.franchise)
       if (o.parts.contains(f.ref.id)) f,
   ];
+  // Seasons counted in this title's own story (as the dialog showed).
+  final own = [
+    for (final f in b.franchise)
+      if (!b.apart.contains(f.ref.id)) f,
+  ];
   if (chosen.isNotEmpty) {
-    final groups = shikiSeasonGroups(b.franchise);
+    final groups = shikiSeasonGroups(own);
     final parts = <TitlePart>[];
     final old = t.titleParts;
     final used = <String>{};
@@ -1750,7 +1789,7 @@ Future<ShikiReport> applyShiki(
     }
     // "2 сезон" as on Shikimori when the first season is not checked.
     final ordered = seasonsTogether(parts);
-    final numbers = shikiSeasonNumbers(b.franchise);
+    final numbers = shikiSeasonNumbers(own);
     for (final (a, z) in seasonRuns(ordered)) {
       if (ordered[a].kind != 'Сезон' && ordered[a].season.isEmpty) continue;
       final run = ordered.sublist(a, z + 1);
