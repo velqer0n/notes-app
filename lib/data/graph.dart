@@ -49,7 +49,7 @@ class GraphFilter {
   const GraphFilter({
     this.roots = const {},
     this.hide = const {},
-    this.depth = 2,
+    this.depth = 1,
     this.links = true,
   });
 
@@ -79,7 +79,7 @@ class GraphFilter {
       : GraphFilter(
           roots: {...?(j['roots'] as List?)?.whereType<String>()},
           hide: {...?(j['hide'] as List?)?.whereType<String>()},
-          depth: ((j['depth'] as int?) ?? 2).clamp(1, 3),
+          depth: ((j['depth'] as int?) ?? 1).clamp(1, 3),
           links: (j['links'] as bool?) ?? true,
         );
 }
@@ -176,13 +176,23 @@ RelGraph buildGraph(
     var frontier = starts;
     for (var d = 0; d < depth && picked.length < maxNodes; d++) {
       final next = <String>{};
+      final ends = <String>{};
       for (final id in frontier) {
         for (final e in all[id] ?? const <GEdge>[]) {
           final o = e.from == id ? e.to : e.from;
-          if (picked.length + next.length >= maxNodes) break;
-          if (!picked.contains(o)) next.add(o);
+          if (picked.length + next.length + ends.length >= maxNodes) break;
+          if (picked.contains(o)) continue;
+          // The title a note is from is shown, but the walk stops there:
+          // otherwise one step on it pulls in everything from that title.
+          if (e.kind == EdgeKind.source && e.to == o) {
+            ends.add(o);
+          } else {
+            next.add(o);
+          }
         }
       }
+      ends.removeAll(next);
+      picked.addAll(ends);
       picked.addAll(next);
       frontier = next;
       if (next.isEmpty) break;
