@@ -1,0 +1,18 @@
+# Коммит, CI, APK
+
+- Ветка разработки задаётся сессией (см. системные указания); пуш
+  `git push -u origin <ветка>` с повтором при сетевой ошибке.
+- В коммит: `git add -A lib test README.md` (+ `.github`, `android`,
+  `.claude/skills` если менялись). Никогда: keystore, пароли подписи.
+- Каждый пуш собирает APK 1.0.<номер запуска> (≈40 мин). Статус:
+
+```bash
+gh api "repos/velqer0n/notes-app/actions/runs?branch=<ветка>&per_page=1" \
+  --jq '.workflow_runs[0]|"\(.head_sha) \(.run_number) \(.status) \(.conclusion)"'
+```
+
+- Ждать в фоне (run_in_background) циклом `until … head_sha == мой && completed`,
+  затем проверить ссылку `curl -sIL -o /dev/null -w "%{http_code}"`:
+  `https://github.com/velqer0n/notty-releases/releases/download/v1.0.N/notty-1.0.N-arm64-v8a.apk`
+- Новый пуш до конца сборки — старое ожидание остановить, ждать новое.
+- Пользователю — ссылку на APK и коротко, что в сборке.

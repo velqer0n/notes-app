@@ -493,8 +493,8 @@ IconData templateIcon(Node n) {
         'Аниме' => Icons.auto_awesome,
         'Фильм' || 'Мультфильм' => Icons.movie,
         'Сериал' || 'Дорама' => Icons.tv,
-        'Книга' || 'Фанфик' => Icons.menu_book,
-        'Манга' || 'Манхва' => Icons.import_contacts,
+        'Книга' || 'Фанфик' || 'Ранобэ' => Icons.menu_book,
+        'Манга' || 'Манхва' || 'Маньхуа' => Icons.import_contacts,
         'Игра' => Icons.sports_esports,
         _ => Icons.local_movies,
       };

@@ -748,23 +748,24 @@ class ContinueCard extends StatelessWidget {
                         movie
                             ? 'Просмотрено${_lastDay(node)}'
                                   '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}'
-                            : '${read ? 'Прочитано' : 'Просмотрено'} '
+                            : '${read ? 'Прочитано' : 'Просмотрено'}'
                                   '${node.data['stoppedAt'] is String
-                                      ? 'до выбранного места'
+                                      ? ''
                                       : extrasLeft > 0
-                                      ? 'основное'
+                                      ? ' основное'
                                       : ahead.isEmpty
-                                      ? 'всё'
-                                      : 'вышедшее'} · $total'
+                                      ? ' всё'
+                                      : ' вышедшее'} · $total'
                                   '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
                         key: const Key('doneLine'),
                         style: const TextStyle(fontSize: 15),
                       ),
                       if (node.data['stoppedAt'] is String)
                         Text(
-                          '${read ? 'Дочитал' : 'Досмотрел'}'
-                          '${node.str('stoppedAt').isEmpty ? '' : ' до: ${node.str('stoppedAt')}'}'
-                          ' · дальше не стал',
+                          node.str('stoppedAt').isEmpty
+                              ? 'Дальше не стал'
+                              : 'Остановился на: ${node.str('stoppedAt')}'
+                                    ' · дальше не стал',
                           key: const Key('stoppedLine'),
                           style: TextStyle(
                             color: NColors.textDim,

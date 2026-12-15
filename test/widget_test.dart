@@ -125,6 +125,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('под паролем'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '0000');
+    await tester.pump();
     await tester.tap(find.text('ОТКРЫТЬ'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
@@ -134,6 +135,7 @@ void main() {
     await tester.tap(find.text('Money'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '1234');
+    await tester.pump();
     await tester.tap(find.text('ОТКРЫТЬ'));
     await pumpIo(tester);
     await tester.pumpAndSettle();

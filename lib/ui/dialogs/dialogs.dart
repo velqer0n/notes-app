@@ -54,6 +54,7 @@ Future<String?> promptText(
   bool obscure = false,
   String ok = 'СОХРАНИТЬ',
   TextInputType? keyboard,
+  bool required = false,
 }) {
   return showDialog<String>(
     context: context,
@@ -64,6 +65,7 @@ Future<String?> promptText(
       obscure: obscure,
       ok: ok,
       keyboard: keyboard,
+      required: required,
     ),
   );
 }
@@ -72,6 +74,10 @@ class _TextPrompt extends StatefulWidget {
   final String title, initial, hint, ok;
   final bool obscure;
   final TextInputType? keyboard;
+
+  /// The OK button waits for some text (a password): an empty one would
+  /// otherwise close the dialog like «Отмена».
+  final bool required;
   const _TextPrompt({
     required this.title,
     required this.initial,
@@ -79,6 +85,7 @@ class _TextPrompt extends StatefulWidget {
     required this.obscure,
     required this.ok,
     this.keyboard,
+    this.required = false,
   });
 
   @override
@@ -88,6 +95,8 @@ class _TextPrompt extends StatefulWidget {
 class _TextPromptState extends State<_TextPrompt> {
   late final _c = TextEditingController(text: widget.initial);
   late bool _hidden = widget.obscure;
+
+  bool get _empty => widget.required && _c.text.isEmpty;
 
   @override
   void dispose() {
@@ -113,7 +122,10 @@ class _TextPromptState extends State<_TextPrompt> {
                 )
               : null,
         ),
-        onSubmitted: (v) => Navigator.pop(context, v),
+        onChanged: widget.required ? (_) => setState(() {}) : null,
+        onSubmitted: (v) {
+          if (!_empty) Navigator.pop(context, v);
+        },
       ),
       actions: [
         TextButton(
@@ -121,7 +133,8 @@ class _TextPromptState extends State<_TextPrompt> {
           child: const Text('ОТМЕНА'),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context, _c.text),
+          key: const Key('promptOk'),
+          onPressed: _empty ? null : () => Navigator.pop(context, _c.text),
           child: Text(widget.ok),
         ),
       ],
@@ -143,6 +156,7 @@ Future<bool> ensureFolderOpen(
       'Папка «${f.displayTitle}» под паролем',
       hint: 'Пароль папки',
       obscure: true,
+      required: true,
       ok: 'ОТКРЫТЬ',
     );
     if (pw == null) return false;
