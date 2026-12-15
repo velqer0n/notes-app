@@ -135,6 +135,21 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       parts.length > 1 &&
       parts.map((p) => _kindGroup(p.kind)).toSet().length > 1;
 
+  /// Parts by release: the year of each, the order of the note inside;
+  /// null when that is the note's own order (nothing to choose then).
+  static List<int>? _yearOrder(List<TitlePart> parts) {
+    int year(int i) => int.tryParse(parts[i].year.trim()) ?? 9999;
+    final order = List.generate(parts.length, (i) => i)
+      ..sort((a, b) {
+        final d = year(a).compareTo(year(b));
+        return d != 0 ? d : a.compareTo(b);
+      });
+    for (var i = 0; i < order.length; i++) {
+      if (order[i] != i) return order;
+    }
+    return null;
+  }
+
   /// "Основная история 85% · дополнительно 1 из 4": seasons apart from
   /// films and OVA, skipped episodes not counted.
   String? _storyLine() {
@@ -271,9 +286,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final (v, key, label) in const [
+                for (final (v, key, label) in [
                   (0, 'partsByOrder', 'По порядку'),
-                  (1, 'partsByYear', 'По выходу'),
+                  if (_yearOrder(t.titleParts) != null)
+                    (1, 'partsByYear', 'По выходу'),
                   (2, 'partsByKind', 'По типу'),
                 ])
                   ChoiceChip(
@@ -281,7 +297,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     label: Text(label, style: const TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    selected: _partsView == v,
+                    // «По выходу» left out: its cards are «По порядку».
+                    selected:
+                        _partsView == v ||
+                        (v == 0 &&
+                            _partsView == 1 &&
+                            _yearOrder(t.titleParts) == null),
                     onSelected: (_) {
                       setState(() => EpisodeGrid.views[t.id] = v);
                       // The choice stays for every title, after a restart
@@ -414,14 +435,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     }
     final view = _showViews(parts) ? (_partsView) : 0;
     if (view == 1) {
-      // By release: the year of each part, the order of the note inside.
-      int year(int i) => int.tryParse(parts[i].year.trim()) ?? 9999;
-      final order = List.generate(parts.length, (i) => i)
-        ..sort((a, b) {
-          final d = year(a).compareTo(year(b));
-          return d != 0 ? d : a.compareTo(b);
-        });
-      return [for (final i in order) _card(context, i, groups[i], marks)];
+      if (_yearOrder(parts) case final order?) {
+        return [for (final i in order) _card(context, i, groups[i], marks)];
+      }
     }
     if (view == 2) {
       // By kind: seasons, films, OVA… each with how many are done.

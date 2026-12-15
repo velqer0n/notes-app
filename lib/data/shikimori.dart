@@ -1320,6 +1320,68 @@ Map<int, (String, String)> parseShikiPartInfo(Object? json) {
   return out;
 }
 
+/// What the library update needs of one anime.
+class ShikiAnimeNow {
+  final int id;
+  final String status;
+
+  /// tv, movie, ova… as in the search.
+  final String kind;
+  final int episodes;
+  final String description;
+
+  /// yyyy, yyyy-MM or yyyy-MM-dd.
+  final String due;
+
+  /// The full-size poster, if there is one.
+  final String? poster;
+  const ShikiAnimeNow({
+    required this.id,
+    this.status = '',
+    this.kind = '',
+    this.episodes = 0,
+    this.description = '',
+    this.due = '',
+    this.poster,
+  });
+}
+
+Map<String, Object> shikiNowQuery(Iterable<int> ids) {
+  final list = ids.toSet().toList();
+  return {
+    'query':
+        '{ animes(ids: "${list.join(',')}", limit: ${list.length}) '
+        '{ id status kind episodes episodesAired description '
+        'airedOn { year month day } poster { originalUrl mainUrl } } }',
+  };
+}
+
+Map<int, ShikiAnimeNow> parseShikiNow(Object? json) {
+  final out = <int, ShikiAnimeNow>{};
+  final info = parseShikiPartInfo(json);
+  final posters = parseShikiPosters(json);
+  final data = json is Map ? json['data'] : null;
+  final list = data is Map ? data['animes'] : null;
+  if (list is! List) return out;
+  for (final x in list) {
+    if (x is! Map) continue;
+    final id = _int(x['id']);
+    if (id == 0) continue;
+    final eps = _int(x['episodes']);
+    final (text, due) = info[id] ?? ('', '');
+    out[id] = ShikiAnimeNow(
+      id: id,
+      status: _str(x['status']),
+      kind: _str(x['kind']),
+      episodes: eps > 0 ? eps : _int(x['episodesAired']),
+      description: text,
+      due: due,
+      poster: posters[id],
+    );
+  }
+  return out;
+}
+
 /// The profile line where the voice actors go.
 const seyuProfileKey = 'Озвучка (сэйю)';
 
