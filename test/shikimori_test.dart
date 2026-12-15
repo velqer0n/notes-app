@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/settings.dart';
 import 'package:notty/data/profile.dart';
 import 'package:notty/data/shikimori.dart';
 import 'package:notty/data/templates.dart';
@@ -594,6 +595,23 @@ void main() {
     // The TV special is main story, though its kind is «OVA / спешл».
     final special = parts.firstWhere((p) => p.src.endsWith('203'));
     expect(special.extra, isFalse);
+    // The ticks used are the defaults next time.
+    expect(v.settings.shikiDefaults['main'], isTrue);
+  });
+
+  test('own default ticks: kept in settings, used by the dialog', () {
+    final o = ShikiOptions()
+      ..main = false
+      ..charDetails = 'none'
+      ..supportingLimit = 100;
+    final s = AppSettings.fromJson(
+      const AppSettings().copyWith(shikiDefaults: o.defaults).toJson(),
+    );
+    final n = ShikiOptions()..useDefaults(s.shikiDefaults);
+    expect(n.main, isFalse);
+    expect(n.charDetails, 'none');
+    expect(n.supportingLimit, 100);
+    expect(n.charSeyu, isTrue);
   });
 
   testWidgets('no internet: a clear message, nothing changes', (tester) async {

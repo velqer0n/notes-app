@@ -78,6 +78,12 @@ class AppSettings {
   /// What the graph of links shows.
   final GraphFilter graph;
 
+  /// How a title's parts are shown: 0 по порядку, 1 по выходу, 2 по типу.
+  final int partsView;
+
+  /// Own default ticks of «Заполнить из Shikimori» (the last ones used).
+  final Map<String, Object> shikiDefaults;
+
   static const textScales = [0.85, 1.0, 1.15, 1.3, 1.5];
 
   const AppSettings({
@@ -109,6 +115,8 @@ class AppSettings {
     this.textScale = 1.0,
     this.graph = const GraphFilter(),
     this.criteriaSets = const {},
+    this.shikiDefaults = const {},
+    this.partsView = 0,
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -144,6 +152,8 @@ class AppSettings {
     double? textScale,
     GraphFilter? graph,
     Map<String, List<String>>? criteriaSets,
+    Map<String, Object>? shikiDefaults,
+    int? partsView,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -173,6 +183,8 @@ class AppSettings {
     textScale: textScale ?? this.textScale,
     graph: graph ?? this.graph,
     criteriaSets: criteriaSets ?? this.criteriaSets,
+    shikiDefaults: shikiDefaults ?? this.shikiDefaults,
+    partsView: partsView ?? this.partsView,
   );
 
   Map<String, dynamic> toJson() => {
@@ -204,6 +216,8 @@ class AppSettings {
     'textScale': textScale,
     'graph': graph.toJson(),
     if (criteriaSets.isNotEmpty) 'criteriaSets': criteriaSets,
+    if (shikiDefaults.isNotEmpty) 'shikiDefaults': shikiDefaults,
+    if (partsView != 0) 'partsView': partsView,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -257,6 +271,13 @@ class AppSettings {
       graph: GraphFilter.fromJson(
         (j['graph'] as Map?)?.cast<String, dynamic>(),
       ),
+      partsView: ((j['partsView'] as num?)?.toInt() ?? 0).clamp(0, 2),
+      shikiDefaults: {
+        for (final e in ((j['shikiDefaults'] as Map?) ?? {}).entries)
+          if (e.key is String &&
+              (e.value is bool || e.value is num || e.value is String))
+            e.key as String: e.value as Object,
+      },
       criteriaSets: {
         for (final e in ((j['criteriaSets'] as Map?) ?? {}).entries)
           if (e.key is String && e.value is List)

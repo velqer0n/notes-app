@@ -106,6 +106,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     ];
   }
 
+  int get _partsView =>
+      EpisodeGrid.views[t.id] ?? context.vault.settings.partsView;
+
   Future<void> _save() async {
     await context.vault.save(t);
     if (mounted) setState(() {});
@@ -280,9 +283,18 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     label: Text(label, style: const TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    selected: (EpisodeGrid.views[t.id] ?? 0) == v,
-                    onSelected: (_) =>
-                        setState(() => EpisodeGrid.views[t.id] = v),
+                    selected: _partsView == v,
+                    onSelected: (_) {
+                      setState(() => EpisodeGrid.views[t.id] = v);
+                      // The choice stays for every title, after a restart
+                      // too.
+                      final app = context.app;
+                      if (app.vault.settings.partsView != v) {
+                        app.updateSettings(
+                          app.vault.settings.copyWith(partsView: v),
+                        );
+                      }
+                    },
                   ),
               ],
             ),
@@ -402,7 +414,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (parts.length != groups.length) {
       return [for (final (i, g) in groups.indexed) _card(context, i, g, marks)];
     }
-    final view = _showViews(parts) ? (EpisodeGrid.views[t.id] ?? 0) : 0;
+    final view = _showViews(parts) ? (_partsView) : 0;
     if (view == 1) {
       // By release: the year of each part, the order of the note inside.
       int year(int i) => int.tryParse(parts[i].year.trim()) ?? 9999;
@@ -757,7 +769,14 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     IconButton(
                       key: Key('seasonCheck_$b'),
                       tooltip: all ? watchWords(t).didNot : watchWords(t).did,
-                      onPressed: ro ? null : () => _tap(g.from),
+                      // A tick on a one-episode part takes it off right
+                      // away («ОТМЕНИТЬ» in the toast); its card is a tap
+                      // on the row.
+                      onPressed: ro
+                          ? null
+                          : () => isWatched(t, g.from)
+                                ? _unwatch(g.from)
+                                : _tap(g.from),
                       icon: Icon(
                         all ? Icons.check_circle : Icons.check_circle_outline,
                         color: all ? NColors.ok : null,

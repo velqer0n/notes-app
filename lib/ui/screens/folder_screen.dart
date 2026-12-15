@@ -29,6 +29,9 @@ class FolderScreen extends StatefulWidget {
 }
 
 class _FolderScreenState extends State<FolderScreen> {
+  /// Left once the folder was gone: never pop a second screen.
+  bool _left = false;
+
   final Set<String> _selected = {};
   final List<FieldFilter> _filters = [];
 
@@ -58,9 +61,10 @@ class _FolderScreenState extends State<FolderScreen> {
         if (widget.folderId != null &&
             (folder == null || vault.isHidden(folder))) {
           // Deleted while open (e.g. from another screen): leave.
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) Navigator.maybePop(context);
-          });
+          if (!_left) {
+            _left = true;
+            leaveGone(context);
+          }
           return const Scaffold();
         }
         final all = vault.children(widget.folderId);
