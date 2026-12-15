@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/episodes.dart';
 import '../data/models.dart';
 import '../data/smart.dart';
 import '../data/templates.dart' show TemplateNode, customTemplates;
@@ -16,6 +17,7 @@ import 'screens/folder_screen.dart';
 import 'screens/smart_folder_screen.dart';
 import 'theme.dart';
 import 'widgets/icon_picker.dart';
+import 'widgets/episode_grid.dart' show episodeLabel;
 import 'widgets/item_icon.dart' show emblemById;
 import 'widgets/relations_view.dart' show addRelationFlow;
 
@@ -596,6 +598,17 @@ Future<void> showItemActions(
               subtitle: Text(_pathLabel(vault, node)),
             ),
             const Divider(height: 1),
+            // A title being watched: the next episode right from the list.
+            if (node.data['template'] == 'title' &&
+                node.hasEpisodes &&
+                !allDone(node) &&
+                node.str('status') != 'Может быть')
+              _action(
+                c,
+                'plusOne',
+                Icons.add_circle_outline,
+                '+1: ${episodeLabel(node, nextEpisode(node))}',
+              ),
             _action(c, 'open', Icons.open_in_new, 'Открыть'),
             _action(
               c,
@@ -664,6 +677,18 @@ Future<void> showItemActions(
   );
   if (action == null || !context.mounted) return;
   switch (action) {
+    case 'plusOne':
+      final i = nextEpisode(node);
+      final saved = jsonClone(node.data);
+      toggleWatched(node, i);
+      await vault.save(node);
+      Toasts.instance.show(
+        '${episodeLabel(node, i)} ✓',
+        action: ToastAction('ОТМЕНИТЬ', () async {
+          node.data = jsonClone(saved);
+          await vault.save(node);
+        }),
+      );
     case 'open':
       await openNode(context, node);
     case 'rename':

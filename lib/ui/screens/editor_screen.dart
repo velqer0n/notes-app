@@ -617,7 +617,11 @@ class _EditorScreenState extends State<EditorScreen> {
       node.type == NodeType.note && node.template?.id == 'character';
 
   /// Tab of a character: Обзор, Связи, Путь, Фото.
-  int _charTab = 0;
+  /// A character's tab (Обзор, Связи…) stays as it was left while the
+  /// app runs.
+  static final _charTabs = <String, int>{};
+  int get _charTab => _charTabs[node.id] ?? 0;
+  set _charTab(int v) => _charTabs[node.id] = v;
 
   List<Widget> _characterTabs() {
     final allRels = withoutRepeats(_vault.relationsOf(node));

@@ -33,13 +33,30 @@ class _FolderScreenState extends State<FolderScreen> {
   bool _left = false;
 
   final Set<String> _selected = {};
-  final List<FieldFilter> _filters = [];
+
+  /// Filters, «inside subfolders» and the kind chip of each folder stay
+  /// as they were left while the app runs.
+  static final _savedFilters = <String, List<FieldFilter>>{};
+  static final _savedDeep = <String, bool>{};
+  static final _savedKind = <String, String>{};
+  // Per vault too: another vault (or after a lock) starts clean.
+  String get _key =>
+      '${identityHashCode(context.vault)}:${widget.folderId ?? ''}';
+
+  late final List<FieldFilter> _filters = _savedFilters.putIfAbsent(
+    _key,
+    () => [],
+  );
 
   /// Filter inside subfolders too; null = default (yes on the home screen).
-  bool? _deep;
+  bool? get _deep => _savedDeep[_key];
+  set _deep(bool? v) =>
+      v == null ? _savedDeep.remove(_key) : _savedDeep[_key] = v;
 
   /// Only this kind of note shown ('Персонажи', 'Тайтлы'…); null = all.
-  String? _kind;
+  String? get _kind => _savedKind[_key];
+  set _kind(String? v) =>
+      v == null ? _savedKind.remove(_key) : _savedKind[_key] = v;
   bool get _selecting => _selected.isNotEmpty;
 
   Future<void> _drop(List<String> ids, String? folderId) async {
