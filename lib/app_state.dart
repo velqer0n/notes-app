@@ -15,6 +15,7 @@ import 'data/templates.dart';
 import 'data/vault.dart';
 import 'data/vault_store.dart';
 import 'services/platform_services.dart';
+import 'data/exported_packs.dart';
 
 enum LockStatus { loading, needsSetup, locked, unlocked }
 
@@ -203,6 +204,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _applySecure();
     await rescheduleReminders();
     unawaited(maybeAutoBackup());
+    // Folder files exported over a day ago go.
+    unawaited(services.appDir().then(purgeExports).catchError((_) {}));
   }
 
   AppSettings? _settingsBeforeUnlock;

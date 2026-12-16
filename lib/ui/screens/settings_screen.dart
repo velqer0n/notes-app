@@ -21,6 +21,7 @@ import '../widgets/update_section.dart';
 import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
 import '../folder_pack_ui.dart';
+import 'exports_screen.dart';
 import '../library_refresh.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
@@ -402,6 +403,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'Файл .notty, выгруженный из папки (удержание папки → «Выгрузить»)',
         ),
         onTap: () => importFolderFlow(context, null),
+      ),
+      ListTile(
+        key: const Key('exportsList'),
+        leading: const Icon(Icons.folder_zip),
+        title: const Text('Выгруженные файлы'),
+        subtitle: const Text(
+          'Файлы папок за последние сутки: отправить или сохранить ещё раз',
+        ),
+        onTap: () => openExports(context),
       ),
       ListTile(
         key: const Key('autoBackup'),

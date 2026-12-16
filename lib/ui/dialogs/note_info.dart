@@ -42,7 +42,10 @@ Future<void> showNoteInfo(BuildContext context, Node node) async {
   final files = node.attachments
       .where((a) => a.kind == AttachmentKind.file)
       .length;
-  final links = node.attachments.length - photos - audio - files;
+  final videos = node.attachments
+      .where((a) => a.kind == AttachmentKind.video)
+      .length;
+  final links = node.attachments.length - photos - audio - files - videos;
   final relations = vault.relationsOf(node).length;
   final backlinks = vault.backlinks(node.id).length;
   final total = sizes.note + sizes.files + sizes.history;
@@ -91,6 +94,7 @@ Future<void> showNoteInfo(BuildContext context, Node node) async {
                 'Вложения',
                 [
                   if (photos > 0) 'фото $photos',
+                  if (videos > 0) 'видео $videos',
                   if (audio > 0) 'аудио $audio',
                   if (files > 0) 'файлы $files',
                   if (links > 0) 'ссылки $links',
