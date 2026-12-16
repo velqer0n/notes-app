@@ -35,5 +35,21 @@
 {"name": "ev_isshin_white", "src": "sakuga:213223", "start": 0, "dur": 0},
 {"name": "masaki_shot", "src": "sakuga:254996", "start": 2, "dur": 5},
 {"name": "zangetsu_new", "src": "sakuga:214166", "start": 0, "dur": 0},
-{"name": "ev_ichigo_ebern", "src": "sakuga:207164", "start": 0, "dur": 5}
+{"name": "ev_ichigo_ebern", "src": "sakuga:207164", "start": 0, "dur": 5},
+{"name": "hueco_prisoners", "src": "sakuga:208026", "start": 0, "dur": 0},
+{"name": "tres_bestias", "src": "sakuga:208029", "start": 3, "dur": 5},
+{"name": "ayon", "src": "sakuga:208519", "start": 2, "dur": 6},
+{"name": "ichigo_ep1", "src": "sakuga:207163", "start": 20, "dur": 5},
+{"name": "ryujin_pillar", "src": "sakuga:210346", "start": 0, "dur": 5},
+{"name": "yama_eye", "src": "sakuga:210615", "start": 49, "dur": 5},
+{"name": "yhwach_fire", "src": "sakuga:210351", "start": 8, "dur": 5},
+{"name": "sankt_zwinger", "src": "sakuga:210352", "start": 9, "dur": 6},
+{"name": "zanka_s_2", "src": "sakuga:210353", "start": 3, "dur": 6},
+{"name": "zanka_n_2", "src": "sakuga:210382", "start": 2, "dur": 6},
+{"name": "kenpachi_unohana_2", "src": "sakuga:227393", "start": 10, "dur": 5},
+{"name": "kenpachi_unohana_3", "src": "sakuga:227396", "start": 16, "dur": 5},
+{"name": "forge", "src": "sakuga:214165", "start": 3, "dur": 5},
+{"name": "forge_2", "src": "sakuga:227399", "start": 8, "dur": 5},
+{"name": "daiguren_cang", "src": "https://media.tenor.com/YmxE9bFlL5MAAAPo/bleach-thousand-year-blood-war.mp4", "start": 0, "dur": 0},
+{"name": "daiguren_ice", "src": "https://media.tenor.com/p1F_wKWYUZUAAAPo/bleach-thousand-year-blood-war.mp4", "start": 0, "dur": 0}
 ]

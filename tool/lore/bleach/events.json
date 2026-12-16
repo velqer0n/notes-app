@@ -134,7 +134,10 @@
   "text": "Ванденрейх захватил Уэко Мундо и держит Харрибел в плену. Нелл приводит Ичиго, Урахару, Орихиме и Чада на помощь арранкарам.",
   "result": "Ичиго отправляется в Уэко Мундо.",
   "imgs": [
-   "anim:ev_quilge_arrancar",
+   "anim:hueco_prisoners",
+   "Ep368PrisonersWall.jpg",
+   "Ep368PrisonerChain.jpg",
+   "Ep368ArrancarImpaled.png",
    "Ep368HarribelDefeated.png",
    "Ep368YhwachArmyVictorious.png"
   ]
@@ -162,10 +165,14 @@
    "loly": "ранена"
   },
   "imgs": [
+   "anim:tres_bestias",
    "anim:ev_quilge_arrancar",
+   "Ep368TresBestiasArrive.png",
    "Ep368LolyMenolyCounterattack.png",
    "Ep368QuilgeDisarmsMenoly.png",
-   "Ep368QuilgeDefeatsTresBestias.png"
+   "Ep368QuilgeDefeatsTresBestias.png",
+   "anim:ayon",
+   "Ep369AyonAttacksQuilge.png"
   ],
   "text": "Лоли и Меноли бросаются на Квилге, тот обезоруживает их одним движением и велит наказать, но не убивать — Яхве нужны смелые арранкары. Апаччи сносит Пульсера Куэрно головы десяткам солдат, но Трес Бестиас тоже проигрывают.",
   "result": "Арранкары разбиты, Ичиго появляется в Уэко Мундо.",
@@ -211,7 +218,13 @@
    "Ep369IchigoHoldsHeiligPfeil.png",
    "Ep370IchigoOverpowersQuilge.png"
   ],
-  "how": "Ичиго давит Квилге с явным перевесом — даже Фольштендиг не спасает. Квилге же расправился с Айоном и Трес Бестиас играючи."
+  "how": "Ичиго давит Квилге с явным перевесом — даже Фольштендиг не спасает. Квилге же расправился с Айоном и Трес Бестиас играючи.",
+  "audio": [
+   {
+    "name": "tensa_bankai.mp3",
+    "title": "«Банкай! Тенса Зангецу» — Ичиго"
+   }
+  ]
  },
  {
   "id": "e12",
@@ -282,7 +295,13 @@
    "Ep371ByakuyaEngulfedPetals.png",
    "Ep371ByakuyaWounded.png"
   ],
-  "how": "Для Бьякуи — тяжёлое поражение: Ас неуязвим для лепестков, а украденный банкай режет хозяина. Ас почти не напрягается."
+  "how": "Для Бьякуи — тяжёлое поражение: Ас неуязвим для лепестков, а украденный банкай режет хозяина. Ас почти не напрягается.",
+  "audio": [
+   {
+    "name": "kageyoshi_bankai.mp3",
+    "title": "«Банкай. Сенбонзакура Кагэёси» — Бьякуя"
+   }
+  ]
  },
  {
   "id": "e8",
@@ -306,10 +325,17 @@
   "text": "Хицугая выпускает банкай, и Цан Ду забирает его медальоном.",
   "result": "Хицугая через Рангику предупреждает всех капитанов: не использовать банкай.",
   "imgs": [
+   "anim:daiguren_cang",
    "Ep370CangConfrontsHitsugaya.png",
    "Ep370HitsugayaLosesBankai.png"
   ],
-  "how": "Короткий бой, прерванный кражей банкая. Реванш с Цан Ду — во 2-й части."
+  "how": "Короткий бой, прерванный кражей банкая. Реванш с Цан Ду — во 2-й части.",
+  "audio": [
+   {
+    "name": "daiguren_bankai.mp3",
+    "title": "«Банкай! Дайгурен Хьёринмару» — Хицугая"
+   }
+  ]
  },
  {
   "id": "e9",
@@ -336,7 +362,13 @@
    "Ep370SuiFengFailsStab.png",
    "Ep370BG9StealsBankai.png"
   ],
-  "how": "Сой Фон теряет банкай почти сразу."
+  "how": "Сой Фон теряет банкай почти сразу.",
+  "audio": [
+   {
+    "name": "jakuho_bankai.mp3",
+    "title": "«Банкай! Дзякухо Райкобэн» — Сой Фон"
+   }
+  ]
  },
  {
   "id": "e10",
@@ -685,11 +717,19 @@
   "result": "«Яхве» оказывается подделкой — Ройдом. Ямамото добивает его, и за спиной появляется настоящий Яхве.",
   "imgs": [
    "anim:ev_yama_royd",
+   "anim:zanka_n_2",
    "anim:zanka_s",
+   "Ep372YamamotoVowsKill.png",
    "Ep372ZankaNoTachiHigashiKyokujitsujin.png",
    "Ep372RoydDismembered.png"
   ],
-  "how": "Не быстро, но легко: Ямамото методично разбирает «Яхве» всеми четырьмя сторонами банкая. Цена — силы и время, которые ждал настоящий Яхве."
+  "how": "Не быстро, но легко: Ямамото методично разбирает «Яхве» всеми четырьмя сторонами банкая. Цена — силы и время, которые ждал настоящий Яхве.",
+  "audio": [
+   {
+    "name": "zanka_bankai.mp3",
+    "title": "«Банкай. Занка-но Тачи» — Ямамото"
+   }
+  ]
  },
  {
   "id": "e20",
@@ -717,7 +757,9 @@
   "text": "Пока Ямамото сражался с подделкой, настоящий Яхве ждал. Он крадёт Занка-но Тачи медальоном.",
   "result": "Яхве рассекает Ямамото надвое его же банкаем.",
   "imgs": [
+   "anim:yhwach_fire",
    "anim:medallion_yhwach",
+   "Ep372YhwachObliteratesRoyd.png",
    "Ep372YhwachStealsBankai.png",
    "Ep373YamamotoBifurcated.png"
   ],
@@ -770,6 +812,8 @@
   "result": "Время Ванденрейха вышло, и он уходит. На прощание Хашвальт ломает Тенса Зангецу надвое.",
   "imgs": [
    "anim:tensa_broken",
+   "Ep373IchigoYhwachClash.png",
+   "Ep373IchigoReiatsuEnraged.png",
    "Ep373IchigoVsYhwach.png",
    "Ep373IchigoBlutVene.png",
    "Ep373IchigoBrokenSword.png"
@@ -841,11 +885,19 @@
   "result": "Зараки вспоминает, каким был, слышит свой меч и убивает Унохану. Она умирает счастливой.",
   "imgs": [
    "anim:ev_unohana_kenpachi",
+   "anim:kenpachi_unohana_2",
    "anim:minazuki_b_2",
    "Ep375KenpachiVsUnohana.png",
-   "Ep376KenpachiUnohanaClash.png"
+   "Ep376KenpachiUnohanaClash.png",
+   "Ep376KenpachiSuppressesPower.png"
   ],
-  "how": "Долгий бой на пределе: Унохана убивает и лечит Зараки снова и снова, пока он не перестаёт сдерживаться."
+  "how": "Долгий бой на пределе: Унохана убивает и лечит Зараки снова и снова, пока он не перестаёт сдерживаться.",
+  "audio": [
+   {
+    "name": "minazuki_bankai.mp3",
+    "title": "«Банкай. Минадзуки» — Унохана"
+   }
+  ]
  },
  {
   "id": "e26",
@@ -919,6 +971,7 @@
   "result": "Иссин остаётся в мире людей с Масаки. Позже в 1994 году Аусвелен Яхве лишит её сил, и Масаки погибнет.",
   "imgs": [
    "Ep378IsshinSavesMasaki.png",
+   "Ep378MasakiSun.png",
    "Ep378SpecialGigai.png"
   ]
  },
