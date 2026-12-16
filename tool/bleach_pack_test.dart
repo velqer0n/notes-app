@@ -368,5 +368,6 @@ void main() {
     final notes = v.all.where((n) => !n.isFolder).length;
     // ignore: avoid_print
     print('${out.path}: $notes notes, ${out.lengthSync() ~/ 1024} KB');
-  });
+    // Hundreds of full-size frames, animations and sounds to encrypt.
+  }, timeout: const Timeout(Duration(minutes: 20)));
 }

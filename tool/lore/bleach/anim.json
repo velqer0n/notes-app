@@ -40,7 +40,7 @@
 {"name": "tres_bestias", "src": "sakuga:208029", "start": 3, "dur": 5},
 {"name": "ayon", "src": "sakuga:208519", "start": 2, "dur": 6},
 {"name": "ichigo_ep1", "src": "sakuga:207163", "start": 20, "dur": 5},
-{"name": "ryujin_pillar", "src": "sakuga:210346", "start": 0, "dur": 5},
+{"name": "ryujin_pillar", "src": "sakuga:210346", "start": 1.3, "dur": 4},
 {"name": "yama_eye", "src": "sakuga:210615", "start": 49, "dur": 5},
 {"name": "yhwach_fire", "src": "sakuga:210351", "start": 8, "dur": 5},
 {"name": "sankt_zwinger", "src": "sakuga:210352", "start": 9, "dur": 6},

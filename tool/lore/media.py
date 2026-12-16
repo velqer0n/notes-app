@@ -3,7 +3,8 @@
 #                               at most 1920 px wide, JPEG quality 92
 #   names in extra.json      -> OUT/files/<name>.jpg too: {"name", "url"}
 #                               (a picture elsewhere, e.g. a Shikimori
-#                               screenshot) or {"name", "clip", "at"} (one
+#                               screenshot), {"name", "file"} (a wiki
+#                               file) or {"name", "clip", "at"} (one
 #                               frame of a clip, at that second); "crop":
 #                               "WxH+X+Y" cuts a part (a face) out of it
 #   "anim:<name>"            -> OUT/anim/<name>.webp, cut from anim.json
@@ -68,7 +69,11 @@ for name in [f for f in files if f in extra]:
         continue
     x = extra[name]
     raw = f'{out}/files/_raw'
-    if 'url' in x:
+    if 'file' in x:  # a wiki file, e.g. to crop a face out of it
+        r = api(dict(action='query', titles='File:' + x['file'], prop='imageinfo', iiprop='url'))
+        url = r['query']['pages'][0]['imageinfo'][0]['url']
+        open(raw, 'wb').write(fetch(url + ('&' if '?' in url else '?') + 'format=original'))
+    elif 'url' in x:
         open(raw, 'wb').write(fetch(x['url']))
     else:
         mp4 = clip_file(x['clip'].replace(':', '_'), x['clip'])
