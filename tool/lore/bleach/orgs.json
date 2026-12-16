@@ -195,7 +195,10 @@
   ],
   "kind": "Отряд",
   "text": "Королевская гвардия: пятеро охраняют Короля душ. Каждый из них сильнее всего Готэй 13.",
-  "wiki": "Royal Guard"
+  "wiki": "Royal Guard",
+  "imgs": [
+   "Ep374RoyalGuardArrive.png"
+  ]
  },
  {
   "id": "hueco",
@@ -205,7 +208,14 @@
   ],
   "kind": "Группа",
   "text": "Арранкары, оставшиеся в Уэко Мундо после поражения Айзена. Ими правит Тиа Харрибел; в 1-й части их мир захвачен Ванденрейхом.",
-  "wiki": "Hueco Mundo"
+  "wiki": "Hueco Mundo",
+  "imgs": [
+   "anim:hueco_prisoners",
+   "Ep368PrisonersWall.jpg",
+   "Ep368PrisonerChain.jpg",
+   "Ep368ArrancarImpaled.png",
+   "Ep368TresBestiasArrive.png"
+  ]
  },
  {
   "id": "shiba",

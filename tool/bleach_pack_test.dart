@@ -77,6 +77,23 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     if (ids.isNotEmpty) n.gallery = ids;
   }
 
+  // "audio": [{"name": file in audio/ (tool/lore/bleach/sounds.json), "title":
+  // what is said}] -> audio attachments, played from the note.
+  Future<void> sounds(Node n, Object? audio) async {
+    if (images == null) return;
+    for (final s in (audio as List?) ?? const []) {
+      final m = s as Map;
+      final file = File('$images/audio/${m['name']}');
+      if (!file.existsSync()) throw StateError('no sound ${file.path}');
+      await v.addFileAttachment(
+        n,
+        file,
+        kind: AttachmentKind.audio,
+        name: '${m['title']}.mp3',
+      );
+    }
+  }
+
   Future<Node> note(
     List<String> path,
     String name,
@@ -88,6 +105,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     Map<String, String> spoilers = const {},
     String? wiki,
     Object? imgs,
+    Object? audio,
   }) async {
     final dir = await folder(path);
     final n = await v.createNode(
@@ -115,6 +133,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     }
     n.sections = secs;
     await photo(n, wiki, imgs == null ? null : _strs(imgs));
+    await sounds(n, audio);
     await v.save(n);
     return n;
   }
@@ -156,6 +175,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       text: o['text'] ?? '',
       wiki: o['wiki'],
       imgs: o['imgs'],
+      audio: o['audio'],
     );
   }
   for (final o in _load('orgs')) {
@@ -199,6 +219,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       },
       wiki: c['wiki'],
       imgs: c['imgs'],
+      audio: c['audio'],
     );
   }
   for (final c in chars) {
@@ -251,6 +272,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       spoilers: {if (t['spoiler'] != null) 'Что с ним станет': t['spoiler']},
       wiki: t['wiki'],
       imgs: t['imgs'],
+      audio: t['audio'],
     );
     techs[t['id']] = n;
     for (var i = 0; i < owners.length; i++) {
@@ -293,6 +315,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         if (e['result'] != null) 'Итог': e['result'],
       },
       imgs: e['imgs'] ?? const [],
+      audio: e['audio'],
     );
     events[e['id']] = n;
   }

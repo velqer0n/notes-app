@@ -1,7 +1,15 @@
 # Downloads every picture the lore JSON names in "imgs" into OUT:
-#   wiki files (Ep367….png)  -> OUT/files/<name>.jpg, at most 1280 px wide
+#   wiki files (Ep367….png)  -> OUT/files/<name>.jpg, the original file,
+#                               at most 1920 px wide, JPEG quality 92
+#   names in extra.json      -> OUT/files/<name>.jpg too: {"name", "url"}
+#                               (a picture elsewhere, e.g. a Shikimori
+#                               screenshot) or {"name", "clip", "at"} (one
+#                               frame of a clip, at that second); "crop":
+#                               "WxH+X+Y" cuts a part (a face) out of it
 #   "anim:<name>"            -> OUT/anim/<name>.webp, cut from anim.json
 # anim.json: [{name, src, start, dur}], src = mp4 URL or "sakuga:<post id>".
+#   sounds.json              -> OUT/audio/<name>: [{name, url, start, dur}],
+#                               cut (dur 0 = to the end) and evened in loudness
 # Needs ffmpeg (libwebp_anim) and ImageMagick's convert.
 #   python3 -I tool/lore/media.py tool/lore/bleach OUT
 import json, os, subprocess, sys, urllib.parse, urllib.request
@@ -25,7 +33,54 @@ for f in ['orgs', 'characters', 'techniques', 'events']:
     for x in json.load(open(f'{d}/{f}.json')):
         wanted += [i for i in x.get('imgs') or [] if i not in wanted]
 
+extra = {}
+if os.path.exists(f'{d}/extra.json'):
+    extra = {x['name']: x for x in json.load(open(f'{d}/extra.json'))}
+
+
+def to_jpg(raw, dst):
+    subprocess.run(['convert', raw + '[0]', '-resize', '1920x1920>', '-quality', '92', dst],
+                   check=True)
+
+
+def clip_url(src):
+    if src.startswith('sakuga:'):
+        post = json.loads(fetch('https://www.sakugabooru.com/post.json?tags=id:' + src[7:]))
+        return post[0]['file_url']
+    return src
+
+
+os.makedirs(f'{out}/anim/src', exist_ok=True)
+
+
+def clip_file(key, src):
+    mp4 = f'{out}/anim/src/{key}.mp4'
+    if not os.path.exists(mp4):
+        open(mp4, 'wb').write(fetch(clip_url(src)))
+    return mp4
+
+
 files = [i for i in wanted if not i.startswith('anim:')]
+os.makedirs(f'{out}/files', exist_ok=True)
+for name in [f for f in files if f in extra]:
+    dst = f'{out}/files/{name.rsplit(".", 1)[0]}.jpg'
+    if os.path.exists(dst):
+        continue
+    x = extra[name]
+    raw = f'{out}/files/_raw'
+    if 'url' in x:
+        open(raw, 'wb').write(fetch(x['url']))
+    else:
+        mp4 = clip_file(x['clip'].replace(':', '_'), x['clip'])
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-ss', str(x['at']), '-i', mp4,
+                        '-frames:v', '1', '-f', 'image2', '-c:v', 'png', raw], check=True)
+    if 'crop' in x:  # "WxH+X+Y" of the source: a face out of a wide shot
+        subprocess.run(['convert', raw + '[0]', '-crop', x['crop'], '+repage', raw + '.png'],
+                       check=True)
+        os.replace(raw + '.png', raw)
+    to_jpg(raw, dst)
+    os.remove(raw)
+files = [f for f in files if f not in extra]
 os.makedirs(f'{out}/files', exist_ok=True)
 todo = [f for f in files if not os.path.exists(f'{out}/files/{f.rsplit(".", 1)[0]}.jpg')]
 for i in range(0, len(todo), 40):
@@ -38,14 +93,16 @@ for i in range(0, len(todo), 40):
             print('missing', name)
             continue
         raw = f'{out}/files/_raw'
-        open(raw, 'wb').write(fetch(ii[0]['url']))
+        # The file as uploaded: without format=original the wiki serves a
+        # recompressed WebP.
+        url = ii[0]['url']
+        open(raw, 'wb').write(fetch(url + ('&' if '?' in url else '?') + 'format=original'))
         dst = f'{out}/files/{name.rsplit(".", 1)[0]}.jpg'
-        subprocess.run(['convert', raw + '[0]', '-resize', '1280x1280>', '-quality', '85', dst], check=True)
+        to_jpg(raw, dst)
         os.remove(raw)
 print('files', len(files))
 
 spec = {a['name']: a for a in json.load(open(f'{d}/anim.json'))}
-os.makedirs(f'{out}/anim/src', exist_ok=True)
 for i in wanted:
     if not i.startswith('anim:'):
         continue
@@ -53,16 +110,27 @@ for i in wanted:
     dst = f'{out}/anim/{a["name"]}.webp'
     if os.path.exists(dst):
         continue
-    src = a['src']
-    if src.startswith('sakuga:'):
-        post = json.loads(fetch('https://www.sakugabooru.com/post.json?tags=id:' + src[7:]))
-        src = post[0]['file_url']
-    mp4 = f'{out}/anim/src/{a["name"]}.mp4'
-    if not os.path.exists(mp4):
-        open(mp4, 'wb').write(fetch(src))
+    mp4 = clip_file(a['src'].replace(':', '_').replace('/', '_')[-60:], a['src'])
     cut = ['-ss', str(a['start'])] + (['-t', str(a['dur'])] if a['dur'] else [])
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *cut, '-i', mp4,
-                    '-vf', 'fps=15,scale=540:-2:flags=lanczos', '-an',
-                    '-c:v', 'libwebp_anim', '-q:v', '55', '-compression_level', '6',
+                    # The clip's own size (480p), smoother and cleaner than
+                    # before (was 540 px wide, 15 fps, quality 55).
+                    '-vf', 'fps=20,scale=-2:480:flags=lanczos', '-an',
+                    '-c:v', 'libwebp_anim', '-q:v', '78', '-compression_level', '6',
                     '-loop', '0', dst], check=True)
 print('anim', len(spec))
+
+os.makedirs(f'{out}/audio', exist_ok=True)
+snd = json.load(open(f'{d}/sounds.json')) if os.path.exists(f'{d}/sounds.json') else []
+for a in snd:
+    dst = f'{out}/audio/{a["name"]}'
+    if os.path.exists(dst):
+        continue
+    raw = f'{out}/audio/_raw'
+    open(raw, 'wb').write(fetch(a['url']))
+    cut = ['-ss', str(a.get('start', 0))] + (['-t', str(a['dur'])] if a.get('dur') else [])
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *cut, '-i', raw,
+                    '-af', 'loudnorm=I=-16:TP=-1.5', '-ar', '44100', '-ac', '2',
+                    '-c:a', 'libmp3lame', '-b:a', '160k', dst], check=True)
+    os.remove(raw)
+print('audio', len(snd))
