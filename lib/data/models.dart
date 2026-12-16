@@ -10,7 +10,8 @@ enum NodeType { folder, note, checklist, account, person }
 NodeType _typeFromName(String s) =>
     NodeType.values.firstWhere((t) => t.name == s, orElse: () => NodeType.note);
 
-enum AttachmentKind { image, audio, file, link, noteLink }
+// video is last: older app versions read an unknown kind as a file.
+enum AttachmentKind { image, audio, file, link, noteLink, video }
 
 class Attachment {
   final String id;
@@ -35,6 +36,7 @@ class Attachment {
   bool get hasBlob =>
       kind == AttachmentKind.image ||
       kind == AttachmentKind.audio ||
+      kind == AttachmentKind.video ||
       kind == AttachmentKind.file;
 
   Map<String, dynamic> toJson() => {

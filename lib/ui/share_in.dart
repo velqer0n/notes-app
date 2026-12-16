@@ -164,6 +164,8 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
             ? AttachmentKind.image
             : f.isAudio
             ? AttachmentKind.audio
+            : f.isVideo
+            ? AttachmentKind.video
             : AttachmentKind.file,
         name: name,
       );

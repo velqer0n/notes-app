@@ -91,6 +91,7 @@ class SharedFile {
   const SharedFile(this.path, this.name, this.mime);
   bool get isImage => mime.startsWith('image/');
   bool get isAudio => mime.startsWith('audio/');
+  bool get isVideo => mime.startsWith('video/');
 }
 
 abstract class PlatformServices {
