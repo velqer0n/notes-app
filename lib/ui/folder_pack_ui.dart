@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/crypto.dart';
+import '../data/exported_packs.dart';
 import '../data/folder_pack.dart';
 import '../data/models.dart';
 import 'app_scope.dart';
@@ -81,7 +82,9 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
         dir,
       ),
     );
-    await services.shareFile(f, text: 'Папка Notty: ${folder.displayTitle}');
+    // Kept a day: it can be sent or saved again from «Выгруженные файлы».
+    final kept = await keepExport(await services.appDir(), folder.id, f);
+    await services.shareFile(kept, text: 'Папка Notty: ${folder.displayTitle}');
   } catch (e) {
     if (context.mounted) showSnack(context, 'Не удалось: $e');
   }

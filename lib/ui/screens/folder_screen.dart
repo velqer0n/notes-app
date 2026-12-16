@@ -6,6 +6,7 @@ import '../../data/suggest.dart';
 import '../widgets/universe_hub.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
+import '../dialogs/selection_info.dart';
 import '../dialogs/mass_edit.dart';
 import '../dialogs/to_universe.dart';
 import '../navigation.dart';
@@ -475,21 +476,37 @@ class _FolderScreenState extends State<FolderScreen> {
         ),
       ),
       actions: [
-        IconButton(
-          tooltip: 'В избранное',
-          icon: const Icon(Icons.star),
-          onPressed: () async {
+        PopupMenuButton<String>(
+          key: const Key('selMore'),
+          onSelected: (v) async {
             final ids = _selected.toList();
-            final allStarred = ids.every(
-              (id) => vault.get(id)?.starred ?? false,
-            );
-            for (final id in ids) {
-              final n = vault.get(id);
-              if (n != null && n.starred == allStarred) {
-                await vault.toggleStar(id);
-              }
+            switch (v) {
+              case 'info':
+                await showSelectionInfo(context, ids);
+              case 'star':
+                final allStarred = ids.every(
+                  (id) => vault.get(id)?.starred ?? false,
+                );
+                for (final id in ids) {
+                  final n = vault.get(id);
+                  if (n != null && n.starred == allStarred) {
+                    await vault.toggleStar(id);
+                  }
+                }
             }
           },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              key: Key('selInfo'),
+              value: 'info',
+              child: Text('Сведения'),
+            ),
+            PopupMenuItem(
+              key: Key('selStar'),
+              value: 'star',
+              child: Text('В избранное / убрать'),
+            ),
+          ],
         ),
         IconButton(
           key: const Key('massEdit'),

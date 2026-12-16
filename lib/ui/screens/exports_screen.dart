@@ -1,0 +1,160 @@
+import 'dart:async';
+
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/exported_packs.dart';
+import '../app_scope.dart';
+import '../dialogs/note_info.dart' show humanSize;
+import '../theme.dart';
+import '../widgets/toasts.dart';
+
+/// «Выгруженные файлы»: folder files exported in the last day, to send or
+/// save again. [folderId] narrows the list to one folder.
+class ExportsScreen extends StatefulWidget {
+  final String? folderId;
+  const ExportsScreen({super.key, this.folderId});
+
+  @override
+  State<ExportsScreen> createState() => _ExportsScreenState();
+}
+
+class _ExportsScreenState extends State<ExportsScreen> {
+  Future<List<ExportedPack>>? _f;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _f ??= _load();
+  }
+
+  Future<List<ExportedPack>> _load() async {
+    final all = await listExports(await context.services.appDir());
+    return [
+      for (final p in all)
+        if (widget.folderId == null || p.folderId == widget.folderId) p,
+    ];
+  }
+
+  void _reload() => setState(() => _f = _load());
+
+  String _left(ExportedPack p) {
+    final d = p.expires.difference(DateTime.now());
+    if (d.inHours >= 1) return 'удалится через ${d.inHours} ч';
+    return 'удалится через ${d.inMinutes.clamp(1, 59)} мин';
+  }
+
+  Future<void> _save(ExportedPack p) async {
+    final services = context.services;
+    try {
+      final s = await services.saveToDevice(p.file, p.name, image: false);
+      Toasts.instance.show(
+        'Сохранено «${s.name}»\nГде: ${s.place}',
+        action: s.uri.isEmpty
+            ? null
+            : ToastAction('ОТКРЫТЬ', () => services.openSaved(s)),
+      );
+    } catch (e) {
+      Toasts.instance.show('Не удалось сохранить: $e');
+    }
+  }
+
+  Future<void> _delete(ExportedPack p) async {
+    await p.file.parent.delete(recursive: true);
+    _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    final fmt = DateFormat('d MMM, HH:mm', 'ru');
+    return Scaffold(
+      appBar: AppBar(title: const Text('Выгруженные файлы')),
+      body: FutureBuilder<List<ExportedPack>>(
+        future: _f,
+        builder: (c, s) {
+          if (!s.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final list = s.data!;
+          if (list.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Пусто. Файл папки (удержание папки → «Выгрузить в файл») '
+                  'хранится здесь сутки: его можно отправить или сохранить '
+                  'ещё раз.',
+                  key: const Key('exportsEmpty'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: NColors.textDim),
+                ),
+              ),
+            );
+          }
+          return ListView(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  'Последний файл каждой папки хранится сутки после выгрузки.',
+                  style: TextStyle(color: NColors.textDim, fontSize: 13),
+                ),
+              ),
+              for (final p in list)
+                ListTile(
+                  key: Key('export_${p.folderId}'),
+                  leading: const Icon(Icons.folder_zip),
+                  title: Text(
+                    vault.get(p.folderId)?.displayTitle ?? p.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${fmt.format(p.made)} · '
+                    '${humanSize(p.file.lengthSync())} · ${_left(p)}',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        key: Key('exportShare_${p.folderId}'),
+                        tooltip: 'Отправить',
+                        icon: const Icon(Icons.share),
+                        onPressed: () => context.services.shareFile(
+                          p.file,
+                          text:
+                              'Папка Notty: '
+                              '${vault.get(p.folderId)?.displayTitle ?? p.name}',
+                        ),
+                      ),
+                      IconButton(
+                        key: Key('exportSave_${p.folderId}'),
+                        tooltip: 'Сохранить на телефон',
+                        icon: const Icon(Icons.download),
+                        onPressed: () => _save(p),
+                      ),
+                      IconButton(
+                        key: Key('exportDelete_${p.folderId}'),
+                        tooltip: 'Удалить',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _delete(p),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+Future<void> openExports(BuildContext context, {String? folderId}) =>
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ExportsScreen(folderId: folderId),
+      ),
+    );

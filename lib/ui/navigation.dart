@@ -10,6 +10,9 @@ import 'folder_pack_ui.dart';
 import 'pdf_export.dart' show sharePdf;
 import 'dialogs/dialogs.dart';
 import 'dialogs/note_info.dart';
+import 'dialogs/selection_info.dart';
+import '../data/exported_packs.dart';
+import 'screens/exports_screen.dart';
 import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
 import 'screens/compare_screen.dart' show compareWith;
 import 'screens/editor_screen.dart';
@@ -590,6 +593,11 @@ Future<void> showItemActions(
   VoidCallback? onSelect,
 }) async {
   final vault = context.vault;
+  final services = context.services;
+  // Shown once known: the menu itself opens at once.
+  final kept = node.isFolder
+      ? services.appDir().then((d) => exportOf(d, node.id))
+      : null;
   final action = await showModalBottomSheet<String>(
     context: context,
     builder: (c) => SafeArea(
@@ -626,8 +634,7 @@ Future<void> showItemActions(
             ),
             if (!node.isFolder)
               _action(c, 'icon', Icons.palette, 'Значок и цвет'),
-            if (!node.isFolder)
-              _action(c, 'info', Icons.info_outline, 'Сведения'),
+            _action(c, 'info', Icons.info_outline, 'Сведения'),
             _action(
               c,
               'star',
@@ -655,6 +662,21 @@ Future<void> showItemActions(
                 'packOut',
                 Icons.ios_share,
                 'Выгрузить в файл (с паролем)',
+              ),
+            if (kept != null)
+              FutureBuilder<ExportedPack?>(
+                future: kept,
+                builder: (c2, snap) {
+                  final p = snap.data;
+                  if (p == null) return const SizedBox.shrink();
+                  return _action(
+                    c,
+                    'packLast',
+                    Icons.folder_zip,
+                    'Выгруженный файл (хранится ещё '
+                        '${p.expires.difference(DateTime.now()).inHours} ч)',
+                  );
+                },
               ),
             if (node.isFolder)
               _action(c, 'pdf', Icons.picture_as_pdf, 'Сохранить всё в PDF'),
@@ -709,7 +731,13 @@ Future<void> showItemActions(
     case 'icon':
       if (await pickNoteIcon(context, node)) await vault.save(node);
     case 'info':
-      await showNoteInfo(context, node);
+      if (node.isFolder) {
+        await showSelectionInfo(context, [node.id], title: node.displayTitle);
+      } else {
+        await showNoteInfo(context, node);
+      }
+    case 'packLast':
+      await openExports(context, folderId: node.id);
     case 'star':
       await vault.toggleStar(node.id);
     case 'pin':
