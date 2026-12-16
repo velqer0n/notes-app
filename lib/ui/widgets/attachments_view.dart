@@ -19,6 +19,7 @@ import '../theme.dart';
 import '../ocr.dart';
 import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
+import 'video_view.dart';
 
 String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes Б';
@@ -223,7 +224,13 @@ class AttachmentsView extends StatelessWidget {
         .toList();
     if (all.isEmpty) return const SizedBox.shrink();
     final images = all.where((a) => a.kind == AttachmentKind.image).toList();
-    final others = all.where((a) => a.kind != AttachmentKind.image).toList();
+    final videos = all.where((a) => a.kind == AttachmentKind.video).toList();
+    final others = all
+        .where(
+          (a) =>
+              a.kind != AttachmentKind.image && a.kind != AttachmentKind.video,
+        )
+        .toList();
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
@@ -255,6 +262,42 @@ class AttachmentsView extends StatelessWidget {
                     ),
                   ),
               ],
+            ),
+          if (videos.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: GridView.count(
+                key: const Key('videoGrid'),
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+                childAspectRatio: 16 / 9,
+                children: [
+                  for (var i = 0; i < videos.length; i++)
+                    GestureDetector(
+                      key: Key('videoThumb_$i'),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => VideoViewer(
+                            node: node,
+                            videos: videos,
+                            initial: i,
+                          ),
+                        ),
+                      ),
+                      onLongPress: readOnly
+                          ? null
+                          : () => _attachmentMenu(context, videos[i]),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: VideoThumb(attachment: videos[i]),
+                      ),
+                    ),
+                ],
+              ),
             ),
           for (final a in others)
             switch (a.kind) {
@@ -491,12 +534,21 @@ class AudioTile extends StatefulWidget {
   State<AudioTile> createState() => _AudioTileState();
 }
 
-class _AudioTileState extends State<AudioTile> {
+class _AudioTileState extends State<AudioTile>
+    with AutomaticKeepAliveClientMixin {
   AudioPlayer? _player;
+  String? _path;
   PlayerState _state = PlayerState.stopped;
   Duration _pos = Duration.zero, _dur = Duration.zero;
   final List<StreamSubscription<Object?>> _subs = [];
   bool _loading = false;
+  double _rate = 1;
+  bool _loop = false;
+
+  /// A started player stays alive while the note is open: scrolled out of
+  /// sight, the list would otherwise drop the tile and its player.
+  @override
+  bool get wantKeepAlive => _player != null;
 
   @override
   void dispose() {
@@ -507,46 +559,64 @@ class _AudioTileState extends State<AudioTile> {
     super.dispose();
   }
 
-  Future<void> _toggle() async {
-    if (_player == null) {
-      setState(() => _loading = true);
-      try {
-        final f = await decryptToTemp(context, widget.attachment);
-        final p = AudioPlayer();
-        _subs
-          ..add(
-            p.onPlayerStateChanged.listen(
-              (s) => mounted ? setState(() => _state = s) : null,
-            ),
-          )
-          ..add(
-            p.onPositionChanged.listen(
-              (d) => mounted ? setState(() => _pos = d) : null,
-            ),
-          )
-          ..add(
-            p.onDurationChanged.listen(
-              (d) => mounted ? setState(() => _dur = d) : null,
-            ),
-          );
-        _player = p;
-        await p.play(DeviceFileSource(f.path));
-      } catch (e) {
-        if (mounted) showSnack(context, 'Не удалось воспроизвести');
-      } finally {
-        if (mounted) setState(() => _loading = false);
-      }
-      return;
+  Future<void> _start() async {
+    setState(() => _loading = true);
+    try {
+      final f = await decryptToTemp(context, widget.attachment);
+      final p = AudioPlayer();
+      _subs
+        ..add(
+          p.onPlayerStateChanged.listen(
+            (s) => mounted ? setState(() => _state = s) : null,
+          ),
+        )
+        ..add(
+          p.onPositionChanged.listen(
+            (d) => mounted ? setState(() => _pos = d) : null,
+          ),
+        )
+        ..add(
+          p.onDurationChanged.listen(
+            (d) => mounted ? setState(() => _dur = d) : null,
+          ),
+        );
+      // Keep the file after the end, so it can be played again.
+      await p.setReleaseMode(_loop ? ReleaseMode.loop : ReleaseMode.stop);
+      _player = p;
+      _path = f.path;
+      updateKeepAlive();
+      await p.play(DeviceFileSource(f.path));
+      if (_rate != 1) await p.setPlaybackRate(_rate);
+    } catch (e) {
+      if (mounted) showSnack(context, 'Не удалось воспроизвести');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _toggle() async {
+    final p = _player;
+    if (p == null) return _start();
     if (_state == PlayerState.playing) {
-      await _player!.pause();
+      await p.pause();
     } else if (_state == PlayerState.completed ||
         _state == PlayerState.stopped) {
-      await _player!.seek(Duration.zero);
-      await _player!.resume();
+      // From the start again.
+      await p.play(DeviceFileSource(_path!));
+      if (_rate != 1) await p.setPlaybackRate(_rate);
     } else {
-      await _player!.resume();
+      await p.resume();
     }
+  }
+
+  Future<void> _setRate(double r) async {
+    setState(() => _rate = r);
+    await _player?.setPlaybackRate(r);
+  }
+
+  Future<void> _setLoop() async {
+    setState(() => _loop = !_loop);
+    await _player?.setReleaseMode(_loop ? ReleaseMode.loop : ReleaseMode.stop);
   }
 
   String _fmt(Duration d) =>
@@ -554,8 +624,10 @@ class _AudioTileState extends State<AudioTile> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final playing = _state == PlayerState.playing;
     final max = _dur.inMilliseconds.toDouble();
+    final dim = TextStyle(fontSize: 12, color: NColors.textDim);
     return Card(
       color: NColors.panel,
       margin: const EdgeInsets.only(top: 6),
@@ -564,6 +636,7 @@ class _AudioTileState extends State<AudioTile> {
         child: Row(
           children: [
             IconButton(
+              key: Key('audioPlay_${widget.attachment.id}'),
               icon: _loading
                   ? const SizedBox(
                       width: 20,
@@ -587,33 +660,102 @@ class _AudioTileState extends State<AudioTile> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (_player != null && max > 0)
-                    Slider(
-                      value: _pos.inMilliseconds
-                          .clamp(0, max.toInt())
-                          .toDouble(),
-                      max: max,
-                      onChanged: (v) =>
-                          _player!.seek(Duration(milliseconds: v.round())),
-                    )
-                  else
-                    Text(
-                      formatSize(widget.attachment.size),
-                      style: TextStyle(fontSize: 12, color: NColors.textDim),
+                    SliderTheme(
+                      data: SliderTheme.of(
+                        context,
+                      ).copyWith(overlayShape: SliderComponentShape.noOverlay),
+                      child: Slider(
+                        value: _pos.inMilliseconds
+                            .clamp(0, max.toInt())
+                            .toDouble(),
+                        max: max,
+                        onChanged: (v) =>
+                            _player!.seek(Duration(milliseconds: v.round())),
+                      ),
                     ),
+                  Row(
+                    children: [
+                      Text(
+                        _player != null && max > 0
+                            ? '${_fmt(_pos)} / ${_fmt(_dur)}'
+                            : formatSize(widget.attachment.size),
+                        style: dim,
+                      ),
+                      const Spacer(),
+                      SpeedButton(
+                        key: Key('audioSpeed_${widget.attachment.id}'),
+                        rate: _rate,
+                        onChanged: _setRate,
+                      ),
+                      IconButton(
+                        key: Key('audioLoop_${widget.attachment.id}'),
+                        tooltip: 'По кругу',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          Icons.repeat,
+                          size: 20,
+                          color: _loop ? NColors.yellow : NColors.textDim,
+                        ),
+                        onPressed: _setLoop,
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            if (_player != null && max > 0)
-              Text(
-                '${_fmt(_pos)} / ${_fmt(_dur)}',
-                style: const TextStyle(fontSize: 12),
-              ),
             if (widget.onMenu != null)
               IconButton(
                 icon: const Icon(Icons.more_vert),
                 onPressed: widget.onMenu,
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Playback speeds offered for audio and video.
+const playbackRates = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+String rateLabel(double r) =>
+    '${r == r.roundToDouble() ? r.toInt() : r.toString().replaceAll('.', ',')}×';
+
+/// «1×» — opens the list of speeds.
+class SpeedButton extends StatelessWidget {
+  final double rate;
+  final ValueChanged<double> onChanged;
+  final Color? color;
+  const SpeedButton({
+    super.key,
+    required this.rate,
+    required this.onChanged,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<double>(
+      tooltip: 'Скорость',
+      initialValue: rate,
+      onSelected: onChanged,
+      itemBuilder: (_) => [
+        for (final r in playbackRates)
+          PopupMenuItem(
+            key: Key('rate_$r'),
+            value: r,
+            child: Text(rateLabel(r)),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Text(
+          rateLabel(rate),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: rate == 1 ? (color ?? NColors.textDim) : NColors.yellow,
+          ),
         ),
       ),
     );
@@ -725,11 +867,17 @@ class ZoomablePhoto extends StatefulWidget {
   final String attachmentId;
   final ValueChanged<bool> onZoom;
   final VoidCallback onClose;
+
+  /// Shown in place of the photo (a playing video), zoomed the same way.
+  final Widget? child;
+  final VoidCallback? onTap;
   const ZoomablePhoto({
     super.key,
     required this.attachmentId,
     required this.onZoom,
     required this.onClose,
+    this.child,
+    this.onTap,
   });
 
   @override
@@ -799,6 +947,7 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
       key: Key('zoomPhoto_${widget.attachmentId}'),
       onDoubleTapDown: (d) => _tap = d.localPosition,
       onDoubleTap: _doubleTap,
+      onTap: widget.onTap,
       child: InteractiveViewer(
         transformationController: _t,
         maxScale: 8,
@@ -806,11 +955,13 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
         // page.
         panEnabled: _zoomed,
         child: SizedBox.expand(
-          child: EncryptedImage(
-            attachmentId: widget.attachmentId,
-            fit: BoxFit.contain,
-            cacheWidth: null,
-          ),
+          child:
+              widget.child ??
+              EncryptedImage(
+                attachmentId: widget.attachmentId,
+                fit: BoxFit.contain,
+                cacheWidth: null,
+              ),
         ),
       ),
     );
@@ -969,6 +1120,9 @@ class AttachmentBar extends StatelessWidget {
       'amr',
     ].contains(ext)) {
       return AttachmentKind.audio;
+    }
+    if (const ['mp4', 'm4v', 'mkv', 'webm', 'mov', '3gp'].contains(ext)) {
+      return AttachmentKind.video;
     }
     return AttachmentKind.file;
   }
