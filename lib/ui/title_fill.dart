@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'widgets/net_image.dart';
 import '../data/models.dart';
 import '../data/templates.dart';
 import '../data/title_parts.dart' show readKinds;
@@ -246,11 +247,10 @@ class _SearchDialogState extends State<_SearchDialog> {
                         height: 52,
                         child: f.poster.isEmpty
                             ? Container(color: NColors.panel)
-                            : Image.network(
+                            : NetImage(
                                 f.poster,
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    Container(color: NColors.panel),
+                                fallback: Container(color: NColors.panel),
                               ),
                       ),
                       title: Text(f.title),

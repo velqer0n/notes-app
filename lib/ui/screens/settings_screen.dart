@@ -297,11 +297,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         leading: const Icon(Icons.sync),
         title: const Text('Обновить библиотеку из Shikimori'),
         subtitle: const Text(
-          'Описания частей, постеры (где нет или мелкие), даты анонсов, '
-          'сезоны и допы. Ваше — оценки, просмотры, свои фото и галочки — '
-          'не меняется',
+          'Вся библиотека или одна папка: описания частей, постеры (где '
+          'нет или мелкие), даты анонсов, сезоны и допы. Ваше — оценки, '
+          'просмотры, свои фото и галочки — не меняется',
         ),
-        onTap: () => runLibraryRefresh(context),
+        onTap: () => pickLibraryRefresh(context),
       ),
       ListTile(
         title: const Text('Хранить удалённое в корзине'),

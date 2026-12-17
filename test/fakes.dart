@@ -239,6 +239,9 @@ class FakeServices extends PlatformServices {
   Object? webError;
   final downloads = <String>[];
 
+  /// Where each address was last downloaded to.
+  final downloadTargets = <String, String>{};
+
   /// GraphQL answers by request body; bodies sent are kept.
   final posted = <Object>[];
   Object? Function(Object body)? graphql;
@@ -287,6 +290,7 @@ class FakeServices extends PlatformServices {
     void Function(int received, int total)? onProgress,
   }) async {
     downloads.add(url);
+    downloadTargets[url] = target.path;
     if (downloadError != null) throw downloadError!;
     onProgress?.call(50, 100);
     onProgress?.call(100, 100);

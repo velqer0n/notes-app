@@ -9,6 +9,8 @@ import '../data/title_parts.dart';
 import '../data/vault.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
+import 'dialogs/dialogs.dart' show pickFolder;
+import 'dialogs/selection_info.dart' show selectionContents;
 import 'shikimori_import.dart';
 
 /// What the library update did.
@@ -321,5 +323,29 @@ Future<void> runLibraryRefresh(
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
       ],
     ),
+  );
+}
+
+/// Whether [folder] holds an anime from Shikimori, anywhere inside.
+bool hasShikiAnime(Vault vault, String folder) => selectionContents(vault, [
+  folder,
+]).any((n) => ShikiRef.parse(n.data['shiki'])?.manga == false);
+
+/// «Обновить из Shikimori» from the settings: the user picks a folder (the
+/// home screen = the whole library), then only the anime in it are asked
+/// for — a big library no longer has to wait for all of it.
+Future<void> pickLibraryRefresh(BuildContext context) async {
+  final vault = context.vault;
+  final r = await pickFolder(
+    context,
+    vault,
+    title: 'Что обновить? (Главная — всё)',
+    okLabel: 'ОБНОВИТЬ',
+  );
+  if (r == null || !context.mounted) return;
+  final folder = r.$2;
+  await runLibraryRefresh(
+    context,
+    only: folder == null ? null : selectionContents(vault, [folder]),
   );
 }
