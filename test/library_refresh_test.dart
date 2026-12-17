@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/shikimori.dart';
 import 'package:notty/data/title_parts.dart';
@@ -170,6 +171,59 @@ void main() {
     final r = await refreshLibrary(v, s);
     expect(r.offline, isTrue);
     expect(r.summary, contains('проверьте интернет'));
+  });
+
+  testWidgets('a folder is refreshed alone, from its menu', (tester) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final asked = <String>[];
+    services.graphql = (body) {
+      asked.add(jsonEncode(body));
+      return {
+        'data': {'animes': []},
+      };
+    };
+    await tester.runAsync(() async {
+      final f = await v.createNode(NodeType.folder, null, title: 'Сёнен');
+      for (final (title, id, folder) in [
+        ('Наруто', 'a20', f.id),
+        ('Тетрадь смерти', 'a1535', null),
+      ]) {
+        final t = await v.createNode(
+          NodeType.note,
+          folder,
+          title: title,
+          template: 'title',
+        );
+        t.data['shiki'] = id;
+        await v.save(t);
+      }
+      await v.createNode(NodeType.folder, null, title: 'Пусто');
+    });
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    // A folder without anime from Shikimori does not offer it.
+    await tester.longPress(find.text('Пусто'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('action_shikiRefresh')), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Сёнен'));
+    await tester.pumpAndSettle();
+    final item = find.byKey(const Key('action_shikiRefresh'));
+    await tester.ensureVisible(item);
+    await tester.pumpAndSettle();
+    await tester.tap(item);
+    for (var i = 0; i < 5; i++) {
+      await pumpIo(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('libraryReport')), findsOneWidget);
+    // Only the folder's anime went out.
+    expect(asked.join(), contains('20'));
+    expect(asked.join(), isNot(contains('1535')));
   });
 }
 

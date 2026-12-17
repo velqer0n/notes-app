@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'widgets/net_image.dart';
 import '../data/models.dart';
 import '../data/anilist.dart';
 import '../data/char_facts.dart';
@@ -724,12 +725,12 @@ class ShikiPoster extends StatelessWidget {
     if (u == null) return box;
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
-      child: Image.network(
+      child: NetImage(
         u,
         width: 40,
         height: 56,
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => box,
+        fallback: box,
       ),
     );
   }
@@ -1174,10 +1175,10 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                         color: NColors.panelLight,
                         child: const Icon(Icons.person, size: 18),
                       )
-                    : Image.network(
+                    : NetImage(
                         c.image!,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => ColoredBox(
+                        fallback: ColoredBox(
                           color: NColors.panelLight,
                           child: const Icon(Icons.person, size: 18),
                         ),
@@ -1332,11 +1333,10 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                   height: 112,
                   child: d.item.image == null
                       ? ColoredBox(color: NColors.panel)
-                      : Image.network(
+                      : NetImage(
                           d.item.image!,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              ColoredBox(color: NColors.panel),
+                          fallback: ColoredBox(color: NColors.panel),
                         ),
                 ),
               ),
@@ -1915,11 +1915,10 @@ class _CharPickerState extends State<_CharPicker> {
                       height: 40,
                       child: c.image == null
                           ? const Icon(Icons.person)
-                          : Image.network(
+                          : NetImage(
                               c.image!,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const Icon(Icons.person),
+                              fallback: const Icon(Icons.person),
                             ),
                     ),
                   ),
@@ -2445,6 +2444,8 @@ Future<T> _shikiTry<T>(String url, Future<T> Function(String) go) async {
       }
       return r;
     } catch (e) {
+      // Not there is the answer on every address: no use asking them.
+      if ('$e'.contains('HTTP 404')) rethrow;
       last = e;
     }
   }

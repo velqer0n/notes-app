@@ -215,7 +215,7 @@ class RealPlatformServices extends PlatformServices {
   final _auth = LocalAuthentication();
   final _secure = const FlutterSecureStorage();
   final _picker = ImagePicker();
-  final _recorder = AudioRecorder();
+  late final _recorder = AudioRecorder(); // made on the first recording
   static const _bioKey = 'notty_biometric_key';
 
   @override
@@ -604,7 +604,10 @@ class RealPlatformServices extends PlatformServices {
       req.headers.set('Accept', 'application/json');
       req.write(jsonEncode(body));
       final res = await req.close().timeout(const Duration(seconds: 15));
-      final text = await res.transform(utf8.decoder).join();
+      final text = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
@@ -628,7 +631,10 @@ class RealPlatformServices extends PlatformServices {
             : 'application/json',
       );
       final res = await req.close().timeout(const Duration(seconds: 15));
-      final body = await res.transform(utf8.decoder).join();
+      final body = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
@@ -646,7 +652,10 @@ class RealPlatformServices extends PlatformServices {
           .getUrl(Uri.parse(url))
           .timeout(const Duration(seconds: 20));
       final res = await req.close().timeout(const Duration(seconds: 20));
-      final body = await res.transform(utf8.decoder).join();
+      final body = await res
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
@@ -663,10 +672,15 @@ class RealPlatformServices extends PlatformServices {
     void Function(int received, int total)? onProgress,
   }) async {
     // What came is kept in ".part": a cut connection goes on from there.
+    // Some providers cut every connection to a site after a few kilobytes
+    // (Shikimori's pictures behind Cloudflare in Russia): as long as each
+    // try brings more, it goes on at once; only tries that bring nothing
+    // count, and wait a little.
     final part = File('${target.path}.part');
     Object? last;
-    for (var attempt = 0; attempt < 5; attempt++) {
-      if (attempt > 0) await Future.delayed(Duration(seconds: 2 * attempt));
+    var empty = 0;
+    for (var tries = 0; tries < 200 && empty < 4; tries++) {
+      final before = await part.exists() ? await part.length() : 0;
       try {
         await _downloadOnce(url, part, onProgress);
         await part.rename(target.path);
@@ -675,6 +689,13 @@ class RealPlatformServices extends PlatformServices {
         rethrow;
       } catch (e) {
         last = e;
+      }
+      final after = await part.exists() ? await part.length() : 0;
+      if (after > before) {
+        empty = 0;
+      } else {
+        empty++;
+        await Future.delayed(Duration(seconds: 2 * empty));
       }
     }
     throw last ?? const HttpException('Загрузка прервалась');
@@ -716,7 +737,8 @@ class RealPlatformServices extends PlatformServices {
       }
       onProgress?.call(got, total);
       try {
-        await for (final chunk in res.timeout(const Duration(seconds: 60))) {
+        // A cut connection often just goes quiet: try again soon.
+        await for (final chunk in res.timeout(const Duration(seconds: 15))) {
           sink.add(chunk);
           got += chunk.length;
           onProgress?.call(got, total);

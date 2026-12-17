@@ -11,6 +11,7 @@ import 'pdf_export.dart' show sharePdf;
 import 'dialogs/dialogs.dart';
 import 'dialogs/note_info.dart';
 import 'dialogs/selection_info.dart';
+import 'library_refresh.dart';
 import '../data/exported_packs.dart';
 import 'screens/exports_screen.dart';
 import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
@@ -635,6 +636,8 @@ Future<void> showItemActions(
             if (!node.isFolder)
               _action(c, 'icon', Icons.palette, 'Значок и цвет'),
             _action(c, 'info', Icons.info_outline, 'Сведения'),
+            if (node.isFolder && hasShikiAnime(vault, node.id))
+              _action(c, 'shikiRefresh', Icons.sync, 'Обновить из Shikimori'),
             _action(
               c,
               'star',
@@ -738,6 +741,11 @@ Future<void> showItemActions(
       }
     case 'packLast':
       await openExports(context, folderId: node.id);
+    case 'shikiRefresh':
+      await runLibraryRefresh(
+        context,
+        only: selectionContents(vault, [node.id]),
+      );
     case 'star':
       await vault.toggleStar(node.id);
     case 'pin':

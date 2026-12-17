@@ -6,12 +6,10 @@ import 'dart:math' as math;
 
 /// The addresses Shikimori answers on: a domain gets blocked now and then,
 /// so the others are tried and the one that answered is used next.
-/// shikimori.io first: Shikimori moved there, .one now answers 403.
-const shikiMirrors = [
-  'https://shikimori.io',
-  'https://shikimori.one',
-  'https://shikimori.me',
-];
+/// shikimori.io first: Shikimori moved there, .one sends on to it. .me is
+/// left out: it hangs for 20 s and fails, which made every failed picture
+/// cost minutes.
+const shikiMirrors = ['https://shikimori.io', 'https://shikimori.one'];
 
 /// The address in use: the last one that answered.
 String shikiBase = shikiMirrors.first;

@@ -443,9 +443,10 @@ void main() {
       services.downloads,
       contains('$shikiBase/uploads/poster/animes/37999/big.jpg'),
     );
+    // The small picture is only fetched for the search list's thumbnail.
     expect(
-      services.downloads,
-      isNot(contains('$shikiBase/system/animes/original/37999.jpg')),
+      services.downloadTargets['$shikiBase/system/animes/original/37999.jpg'],
+      anyOf(isNull, contains('/web_pics/')),
     );
     expect(services.posted, isNotEmpty);
 

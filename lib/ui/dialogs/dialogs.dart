@@ -386,12 +386,18 @@ Future<(bool, String?)?> pickFolder(
   Set<String> moving = const {},
   String title = 'Переместить в…',
   String? start,
+  String okLabel = 'СЮДА',
 }) {
   start ??= moving.isEmpty ? null : vault.get(moving.first)?.parentId;
   return showDialog<(bool, String?)>(
     context: context,
-    builder: (_) =>
-        _FolderPicker(vault: vault, moving: moving, title: title, start: start),
+    builder: (_) => _FolderPicker(
+      vault: vault,
+      moving: moving,
+      title: title,
+      start: start,
+      okLabel: okLabel,
+    ),
   );
 }
 
@@ -400,11 +406,13 @@ class _FolderPicker extends StatefulWidget {
   final Set<String> moving;
   final String title;
   final String? start;
+  final String okLabel;
   const _FolderPicker({
     required this.vault,
     required this.moving,
     required this.title,
     this.start,
+    this.okLabel = 'СЮДА',
   });
   @override
   State<_FolderPicker> createState() => _FolderPickerState();
@@ -652,7 +660,7 @@ class _FolderPickerState extends State<_FolderPicker> {
           onPressed: _allowed(_current) && !_alreadyThere(_current)
               ? () => Navigator.pop(context, (true, _current))
               : null,
-          child: Text(_alreadyThere(_current) ? 'УЖЕ ЗДЕСЬ' : 'СЮДА'),
+          child: Text(_alreadyThere(_current) ? 'УЖЕ ЗДЕСЬ' : widget.okLabel),
         ),
       ],
     );
