@@ -36,9 +36,16 @@ class NetImage extends StatefulWidget {
   /// thirty connections.
   static const _parallel = 4;
 
-  /// How long one picture may keep its place in the queue.
+  /// How long one picture may keep its place in the queue: a small copy
+  /// (5–10 KB) that has not come by then is stuck, a full-size poster gets
+  /// longer, as on a stalling line it comes in pieces.
   @visibleForTesting
-  static var wait = const Duration(seconds: 40);
+  static var wait = const Duration(seconds: 25);
+  @visibleForTesting
+  static var waitSmall = const Duration(seconds: 15);
+
+  static bool _small(String url) =>
+      url.contains('/x96/') || url.contains('/x48/');
 
   /// Downloads still going, by address: asking again waits for the same one
   /// instead of starting a second into the same file.
@@ -73,7 +80,7 @@ class NetImage extends StatefulWidget {
             _going.remove(url);
           },
         );
-        await going.timeout(wait);
+        await going.timeout(_small(url) ? waitSmall : wait);
         return f;
       } catch (_) {
         // Next time the picture is shown, it is tried again.

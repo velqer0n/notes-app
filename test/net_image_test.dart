@@ -24,7 +24,7 @@ class _Stuck extends FakeServices {
 void main() {
   test('stuck pictures do not keep the next ones waiting forever', () async {
     NetImage.wait = const Duration(milliseconds: 200);
-    addTearDown(() => NetImage.wait = const Duration(seconds: 40));
+    addTearDown(() => NetImage.wait = const Duration(seconds: 25));
     final s = _Stuck(await tempDir());
     // More stuck pictures than downloads run at once.
     final stuck = [
@@ -38,5 +38,20 @@ void main() {
     expect(await poster!.exists(), isTrue);
     // The stuck ones gave up their places and will be tried again later.
     expect(await Future.wait(stuck), everyElement(isNull));
+  });
+
+  test('a small copy gives up sooner than a full-size poster', () async {
+    NetImage.waitSmall = const Duration(milliseconds: 100);
+    NetImage.wait = const Duration(seconds: 30);
+    addTearDown(() {
+      NetImage.waitSmall = const Duration(seconds: 15);
+      NetImage.wait = const Duration(seconds: 25);
+    });
+    final s = _Stuck(await tempDir());
+    final small = await NetImage.fetchWith(
+      s,
+      'https://x/system/animes/x96/stuck.jpg',
+    ).timeout(const Duration(seconds: 5));
+    expect(small, isNull);
   });
 }
