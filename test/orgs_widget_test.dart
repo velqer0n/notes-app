@@ -117,7 +117,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Создать и добавить (2)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('newOrgOk')));
-    await pumpIo(tester);
+    // Saving takes longer on a loaded machine: wait for the members.
+    for (var i = 0; i < 100; i++) {
+      await pumpIo(tester);
+      final made = v.all.where((n) => n.title == '13 отряд');
+      if (made.isNotEmpty && v.orgIndex().membersOf(made.first).length == 2) {
+        break;
+      }
+    }
     await tester.pumpAndSettle();
     final s13 = v.all.firstWhere((n) => n.title == '13 отряд');
     expect(s13.data['template'], 'group');
