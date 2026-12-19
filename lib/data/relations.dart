@@ -67,6 +67,22 @@ const relTypes = <RelType>[
   RelType('ally', 'союзник', 'Союзники', 'ally', RelGroup.social),
   RelType('rival', 'соперник', 'Соперники', 'rival', RelGroup.hostile),
   RelType('enemy', 'враг', 'Враги', 'enemy', RelGroup.hostile),
+  // «A — контрпик для B»: stored on B as `counteredBy` A, or on A as
+  // `counters` B; both pages show it.
+  RelType(
+    'counters',
+    'его контрит',
+    'Контрпик для',
+    'counteredBy',
+    RelGroup.hostile,
+  ),
+  RelType(
+    'counteredBy',
+    'контрпик',
+    'Его контрят',
+    'counters',
+    RelGroup.hostile,
+  ),
   RelType('technique', 'техника', 'Техники', 'usedBy', RelGroup.other),
   RelType('usedBy', 'владелец', 'Владельцы', 'technique', RelGroup.other),
   RelType(
@@ -155,6 +171,13 @@ class Relation {
   /// Side in a battle (1 or 2); 0 = none.
   int side;
 
+  /// When it held: «серии 1–20», «до войны».
+  String period;
+
+  /// For a side (organisation): '' loyal, `switched` went over,
+  /// `feigned` was never loyal, waited for the moment.
+  String loyalty;
+
   Relation({
     String? id,
     required this.type,
@@ -167,6 +190,8 @@ class Relation {
     this.source = '',
     this.spoiler = '',
     this.side = 0,
+    this.period = '',
+    this.loyalty = '',
   }) : id = id ?? newId();
 
   RelType get kind => relType(type);
@@ -183,6 +208,8 @@ class Relation {
     if (source.isNotEmpty) 'source': source,
     if (spoiler.isNotEmpty) 'spoiler': spoiler,
     if (side != 0) 'side': side,
+    if (period.isNotEmpty) 'period': period,
+    if (loyalty.isNotEmpty) 'loyalty': loyalty,
   };
 
   factory Relation.fromJson(Map<String, dynamic> j) => Relation(
@@ -197,6 +224,8 @@ class Relation {
     source: (j['source'] as String?) ?? '',
     spoiler: (j['spoiler'] as String?) ?? '',
     side: (j['side'] as num?)?.toInt() ?? 0,
+    period: (j['period'] as String?) ?? '',
+    loyalty: (j['loyalty'] as String?) ?? '',
   );
 }
 
@@ -267,6 +296,8 @@ class RelView {
   String get source => rel.source;
   String get spoiler => rel.spoiler;
   int get side => rel.side;
+  String get period => rel.period;
+  String get loyalty => rel.loyalty;
 
   /// Header the line is grouped under.
   String get header => kind.id == 'custom'
@@ -322,3 +353,11 @@ extension NodeWiki on Node {
   }
   return (start: open, query: q);
 }
+
+/// Kinds of loyalty to a side, with their labels.
+const loyaltyLabels = {
+  'switched': 'перешёл на другую сторону',
+  'feigned': 'не был верен, ждал момента',
+};
+
+const orgRelTypes = {'member', 'hasMember', 'leader', 'leads'};

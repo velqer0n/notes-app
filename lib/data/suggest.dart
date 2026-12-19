@@ -32,6 +32,8 @@ bool fitsRelation(Node owner, String type, Node n) {
     'member' || 'leads' || 'partOf' || 'subOrg' => t == 'group',
     // Characters and organisations can both be allies or enemies.
     'ally' || 'rival' || 'enemy' => person() || t == 'group',
+    // A technique can counter another one (Котэндзайсин против лучей).
+    'counters' || 'counteredBy' => person() || t == 'technique',
     'technique' => t == 'technique',
     'participant' =>
       t == 'character' || t == 'group' || n.type == NodeType.person,

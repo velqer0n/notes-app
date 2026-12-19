@@ -11,6 +11,7 @@ import 'item_tile.dart' show CoverIcon;
 import 'note_multi_picker.dart';
 import 'entity_header.dart' show episodeText;
 import 'relations_view.dart' show addRelationFlow;
+import 'fight_view.dart';
 
 const winColor = Color(0xFF81C784);
 const lossColor = Color(0xFFE57373);
@@ -202,6 +203,7 @@ class EventHub extends StatelessWidget {
               ],
             ),
           ],
+          if (battle) FightExtras(event: event, viewMode: viewMode),
           if (arcEvents.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text('События арки', style: TextStyle(color: NColors.textDim)),
@@ -595,6 +597,10 @@ class CharacterEvents extends StatelessWidget {
                     stat('statLosses', 'Поражений', rec.losses, lossColor),
                     if (rec.draws > 0)
                       stat('statDraws', 'Ничьих', rec.draws, drawColor),
+                    if (rec.dryWins > 0)
+                      stat('statDry', 'Всухую', rec.dryWins, winColor),
+                    if (rec.slivs > 0)
+                      stat('statSlivs', 'Слили', rec.slivs, lossColor),
                   ],
                   if (rec.kills > 0)
                     stat('statKills', 'Победил насмерть', rec.kills, lossColor),

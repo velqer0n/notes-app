@@ -232,6 +232,8 @@ class _RelChipState extends State<_RelChip> {
     final extra = [
       if (view.former) 'бывш.',
       if (view.role.isNotEmpty) view.role,
+      if (view.period.isNotEmpty) view.period,
+      if (view.loyalty.isNotEmpty) loyaltyLabels[view.loyalty] ?? '',
       if (view.note.isNotEmpty) view.note,
     ].join(' · ');
     if (widget.card) return _card(context, hidden, extra);
@@ -416,7 +418,7 @@ class _RelChipState extends State<_RelChip> {
             ListTile(
               key: const Key('relMore'),
               leading: const Icon(Icons.tune),
-              title: const Text('Бывшая, источник, спойлер…'),
+              title: const Text('Бывший, когда, верность, источник, спойлер…'),
               onTap: () => Navigator.pop(c, 'more'),
             ),
             ListTile(
@@ -467,6 +469,8 @@ Future<void> editRelationDetails(BuildContext context, RelView view) async {
     x.role = r.role;
     x.source = r.source;
     x.spoiler = r.spoiler;
+    x.period = r.period;
+    x.loyalty = r.loyalty;
   });
 }
 
@@ -487,10 +491,13 @@ class _RelDetailsDialogState extends State<_RelDetailsDialog> {
   late final spoiler = TextEditingController(
     text: view.spoiler == '!' ? '' : view.spoiler,
   );
+  late final period = TextEditingController(text: view.period);
+  late String loyalty = view.loyalty;
 
   @override
   void dispose() {
     spoiler.dispose();
+    period.dispose();
     super.dispose();
   }
 
@@ -536,6 +543,36 @@ class _RelDetailsDialogState extends State<_RelDetailsDialog> {
                       selected: role == x,
                       onSelected: (_) =>
                           setState(() => role = role == x ? '' : x),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+              key: const Key('relPeriod'),
+              controller: period,
+              decoration: const InputDecoration(
+                labelText: 'Когда',
+                hintText: 'серии 1–20, до войны…',
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (orgRelTypes.contains(view.kind.id)) ...[
+              Text('Верность', style: TextStyle(color: NColors.textDim)),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final (k, l) in [
+                    ('', 'верен'),
+                    for (final e in loyaltyLabels.entries) (e.key, e.value),
+                  ])
+                    ChoiceChip(
+                      key: Key('relLoyalty_$k'),
+                      label: Text(l),
+                      selected: loyalty == k,
+                      onSelected: (_) => setState(() => loyalty = k),
                     ),
                 ],
               ),
@@ -599,6 +636,8 @@ class _RelDetailsDialogState extends State<_RelDetailsDialog> {
                 role: role,
                 source: source,
                 spoiler: isSpoiler ? (until.isEmpty ? '!' : until) : '',
+                period: period.text.trim(),
+                loyalty: orgRelTypes.contains(view.kind.id) ? loyalty : '',
               ),
             );
           },
@@ -692,6 +731,19 @@ Future<void> addRelationFlow(
       showSnack(context, 'Такая связь уже есть');
       return;
     }
+    if (type == 'counters' || type == 'counteredBy') {
+      // A counter-pick says little without the reason.
+      final why = await promptText(
+        context,
+        'Почему контрит?',
+        hint: 'например: банкай отменяет её силу',
+        ok: 'ГОТОВО',
+      );
+      if (why != null && why.trim().isNotEmpty) {
+        await vault.updateRelation(node.id, r.id, (x) => x.note = why.trim());
+      }
+      if (!context.mounted) return;
+    }
     final kind = relType(type);
     showSnack(
       context,
@@ -758,7 +810,12 @@ Future<String?> _pickType(BuildContext context, String question) {
               'teammate',
               'ally',
             ]),
-            group(c, 'Противники', ['rival', 'enemy']),
+            group(c, 'Противники', [
+              'rival',
+              'enemy',
+              'counteredBy',
+              'counters',
+            ]),
             group(c, 'Мир', [
               'technique',
               'usedBy',
@@ -800,6 +857,8 @@ String _typeLabel(String id) => switch (id) {
   'ally' => 'Союзник',
   'rival' => 'Соперник',
   'enemy' => 'Враг',
+  'counteredBy' => 'Контрпик (контрит его)',
+  'counters' => 'Он контрпик для…',
   'technique' => 'Владеет техникой…',
   'usedBy' => 'Владелец (для техники)',
   'owns' => 'Владеет предметом / оружием…',

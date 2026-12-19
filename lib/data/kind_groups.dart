@@ -71,6 +71,10 @@ List<KindSub> kindSubs(String kind, List<Node> notes, OrgIndex orgs) {
         );
       }
     }
+    final turn = notes.where((n) => isTurncoat(n, orgs)).length;
+    if (turn > 0) {
+      out.add(KindSub('turncoat', 'Сменили сторону', 'Сторона', 0, turn));
+    }
     out.addAll(
       _field(notes, 'gender', 'Пол', const {
         'Мужской': 'Мужские',
@@ -123,6 +127,7 @@ Iterable<String> _values(Node n, String key) {
 
 /// Whether [n] is in the line [sub] of [kindSubs].
 bool fitsKindSub(Node n, String sub, OrgIndex orgs) {
+  if (sub == 'turncoat') return isTurncoat(n, orgs);
   if (sub.startsWith('org:')) {
     final g = orgs.group(sub.substring(4));
     return g != null && orgs.allMemberIds(g).contains(n.id);
@@ -135,3 +140,7 @@ bool fitsKindSub(Node n, String sub, OrgIndex orgs) {
   }
   return false;
 }
+
+/// Went over to the other side, or was never loyal (Базз-Би, Исида).
+bool isTurncoat(Node n, OrgIndex orgs) =>
+    orgs.groupsOf(n).any((m) => m.turncoat);
