@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart';
 import 'media_grid.dart';
+import 'similar_media.dart';
 import 'video_view.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
@@ -530,13 +531,6 @@ class _AlbumsTab extends StatelessWidget {
         sort: GallerySort.size,
         note: 'Самые большие файлы: что удалить, чтобы освободить место',
       ),
-      _Set(
-        'Похожие',
-        Icons.filter_none,
-        sameFiles(all),
-        sort: GallerySort.size,
-        note: 'Одинакового размера — скорее всего одно и то же',
-      ),
     ];
 
     // Made by themselves: by episode, folder and kind of note.
@@ -624,6 +618,7 @@ class _AlbumsTab extends StatelessWidget {
                         '«⋮ › Вернуть в галерею»',
                   ),
                 ),
+              const _SimilarCard(),
               _TrashCard(count: v.media.trash.length),
             ],
           ),
@@ -650,19 +645,6 @@ class _AlbumsTab extends StatelessWidget {
 List<MediaItem> albumItems(Vault v, MediaAlbum al) => [
   for (final r in al.items) ?v.resolveMedia(r),
 ];
-
-/// Files of the same size and kind, by size: most likely copies.
-List<MediaItem> sameFiles(List<MediaItem> all) {
-  final by = <String, List<MediaItem>>{};
-  for (final it in all) {
-    if (it.$2.size <= 0) continue;
-    (by['${it.$2.kind.name}:${it.$2.size}'] ??= []).add(it);
-  }
-  return [
-    for (final l in by.values)
-      if (l.length > 1) ...l,
-  ];
-}
 
 class _SectionTitle extends StatelessWidget {
   final String text;
@@ -771,6 +753,53 @@ class _NewAlbumCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             const Text('Новый альбом'),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _SimilarCard extends StatelessWidget {
+  const _SimilarCard();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: SizedBox(
+      width: 124,
+      child: InkWell(
+        key: const Key('albumSimilar'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SimilarScreen()),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: NColors.panel,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.filter_none,
+                  color: NColors.textDim,
+                  size: 36,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text('Похожие'),
+            Text(
+              'одинаковые кадры',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
           ],
         ),
       ),

@@ -143,7 +143,9 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         n,
         file,
         kind: AttachmentKind.image,
-        name: f == null ? null : 'Серия ${int.parse(f[1]!)} · ${f[2]}:${f[3]!.split('.').first}',
+        name: f == null
+            ? null
+            : 'Серия ${int.parse(f[1]!)} · ${f[2]}:${f[3]!.split('.').first}',
       );
       ids.add(a.id);
       if (imgs != null) media['${n.id}|${imgs[k]}'] = a.id;
@@ -535,6 +537,30 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
   return root;
 }
 
+/// No two files of one note share a name: when the pack is put in again
+/// the app moves albums and hearts to new files by note title and name.
+Future<void> uniqueNames(Vault v) async {
+  for (final n in v.all.toList()) {
+    final seen = <String>{};
+    var changed = false;
+    for (final a in n.attachments) {
+      var name = a.name;
+      final dot = name.lastIndexOf('.');
+      final (base, ext) = dot > 0
+          ? (name.substring(0, dot), name.substring(dot))
+          : (name, '');
+      for (var i = 2; !seen.add(name); i++) {
+        name = '$base ($i)$ext';
+      }
+      if (name != a.name) {
+        a.name = name;
+        changed = true;
+      }
+    }
+    if (changed) await v.save(n);
+  }
+}
+
 void main() {
   test('build the Bleach pack', () async {
     final tmp = await Directory.systemTemp.createTemp('bleach_');
@@ -543,6 +569,7 @@ void main() {
     final v = await Vault.open(store, key);
     final images = Platform.environment['BLEACH_IMG'];
     final dir = await buildBleach(v, images: images);
+    await uniqueNames(v);
     final out = File(
       Platform.environment['PACK_OUT'] ?? 'build/Блич_ТКВ.notty',
     );

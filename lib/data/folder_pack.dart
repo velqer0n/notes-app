@@ -323,6 +323,8 @@ Future<Node> importFolder(
 
     nodes.forEach(add);
     await v.insertNodes(ordered);
+    // A pack put in again: albums and hearts move to its new files.
+    await v.relinkMedia();
     return byId[rootId]!;
   } finally {
     await dir.delete(recursive: true);

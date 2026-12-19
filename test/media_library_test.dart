@@ -146,4 +146,40 @@ void main() {
       expect((await v.restoreMedia(v.media.trash.single)).id, to.id);
     },
   );
+
+  test(
+    'a pack put in again: albums and hearts move to its new files',
+    () async {
+      final (store, v) = await newVault();
+      Future<(Node, Attachment)> pack() async {
+        final n = await v.createNode(NodeType.note, null, title: 'Ичиго');
+        final a = await _photo(v, n, 'x');
+        a.name = 'Серия 8 · 05:55';
+        await v.save(n);
+        // Another photo of that name in another note is not it.
+        final m = await v.createNode(NodeType.note, null, title: 'Ренджи');
+        final b = await _photo(v, m, 'y');
+        b.name = 'Серия 8 · 05:55';
+        await v.save(m);
+        return (n, a);
+      }
+
+      final (n, a) = await pack();
+      final al = await v.createAlbum('Банкаи', items: [MediaRef(n.id, a.id)]);
+      await v.toggleFavorite(a.id);
+      v.media.marks[a.id] = [40000];
+      await v.saveMedia();
+      // The old pack deleted, the new one put in.
+      for (final x in v.all.where((x) => !x.isFolder).toList()) {
+        await v.purge(x.id);
+      }
+      final (n2, a2) = await pack();
+      await v.flush();
+      final v2 = await reopen(store);
+      final al2 = v2.media.album(al.id)!;
+      expect(al2.items.single, MediaRef(n2.id, a2.id));
+      expect(v2.media.favorites, {a2.id});
+      expect(v2.media.marks[a2.id], [40000]);
+    },
+  );
 }

@@ -124,6 +124,56 @@ class MediaLibrary {
   /// Kept in their notes but not shown in the gallery (posters, maps).
   final Set<String> hidden;
 
+  /// A small fingerprint of each picture, for «Похожие» (made once).
+  final Map<String, int> hashes;
+
+  /// «note title · file name» of every file referred to above: when a pack
+  /// is put in again its files are new, and these names find them.
+  final Map<String, String> names;
+
+  /// Every file id something here refers to.
+  Set<String> get referred => {
+    for (final a in albums) ...[for (final r in a.items) r.att, ?a.cover],
+    ...favorites,
+    ...resume.keys,
+    ...marks.keys,
+    ...hidden,
+  };
+
+  /// Moves everything from old file ids to new ones ([to]: old → (note,
+  /// file)).
+  void moveTo(Map<String, (String, String)> to) {
+    if (to.isEmpty) return;
+    for (final a in albums) {
+      a.items = [
+        for (final r in a.items)
+          if (to[r.att] case (final n, final f)) MediaRef(n, f) else r,
+      ];
+      if (to[a.cover] case (_, final f)) a.cover = f;
+    }
+    String id(String x) => to[x]?.$2 ?? x;
+    final fav = {for (final x in favorites) id(x)};
+    favorites
+      ..clear()
+      ..addAll(fav);
+    final hid = {for (final x in hidden) id(x)};
+    hidden
+      ..clear()
+      ..addAll(hid);
+    final res = {for (final e in resume.entries) id(e.key): e.value};
+    resume
+      ..clear()
+      ..addAll(res);
+    final mk = {for (final e in marks.entries) id(e.key): e.value};
+    marks
+      ..clear()
+      ..addAll(mk);
+    for (final e in to.entries) {
+      final n = names.remove(e.key);
+      if (n != null) names[e.value.$2] = n;
+    }
+  }
+
   MediaLibrary({
     List<MediaAlbum>? albums,
     Set<String>? favorites,
@@ -131,7 +181,11 @@ class MediaLibrary {
     Map<String, int>? resume,
     Map<String, List<int>>? marks,
     Set<String>? hidden,
+    Map<String, String>? names,
+    Map<String, int>? hashes,
   }) : hidden = hidden ?? {},
+       hashes = hashes ?? {},
+       names = names ?? {},
        albums = albums ?? [],
        favorites = favorites ?? {},
        trash = trash ?? [],
@@ -145,6 +199,8 @@ class MediaLibrary {
     if (resume.isNotEmpty) 'resume': resume,
     if (marks.isNotEmpty) 'marks': marks,
     if (hidden.isNotEmpty) 'hide': hidden.toList(),
+    if (names.isNotEmpty) 'names': names,
+    if (hashes.isNotEmpty) 'hash': hashes,
   };
 
   factory MediaLibrary.fromJson(Map<String, dynamic> j) => MediaLibrary(
@@ -162,6 +218,14 @@ class MediaLibrary {
         if (e.value is int) e.key as String: e.value as int,
     },
     hidden: {...((j['hide'] as List?) ?? const []).whereType<String>()},
+    hashes: {
+      for (final e in ((j['hash'] as Map?) ?? const {}).entries)
+        if (e.value is int) e.key as String: e.value as int,
+    },
+    names: {
+      for (final e in ((j['names'] as Map?) ?? const {}).entries)
+        if (e.value is String) e.key as String: e.value as String,
+    },
     marks: {
       for (final e in ((j['marks'] as Map?) ?? const {}).entries)
         if (e.value is List)

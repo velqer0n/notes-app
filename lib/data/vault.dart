@@ -90,6 +90,7 @@ class Vault extends ChangeNotifier {
     );
     v.media = MediaLibrary.fromJson(await store.readMedia(cipher));
     await v.purgeExpiredTrash();
+    await v.relinkMedia();
     return v;
   }
 
@@ -1273,8 +1274,61 @@ class Vault extends ChangeNotifier {
 
   Future<void> saveMedia() async {
     notifyListeners();
+    _rememberNames();
     final json = media.toJson();
     await _enqueue(() => store.writeMedia(cipher, json));
+  }
+
+  static String _nameKey(Node n, Attachment a) => '${n.title}\u0001${a.name}';
+
+  /// Notes that are here, not in the trash, with their files by id.
+  Map<String, (Node, Attachment)> _liveFiles() => {
+    for (final n in all)
+      if (!n.isTrashed)
+        for (final a in n.attachments) a.id: (n, a),
+  };
+
+  void _rememberNames() {
+    final want = media.referred;
+    final live = _liveFiles();
+    for (final id in want) {
+      final f = live[id];
+      if (f != null) media.names[id] = _nameKey(f.$1, f.$2);
+    }
+    media.names.removeWhere((id, _) => !want.contains(id));
+  }
+
+  /// Albums, hearts, marks and the rest whose files are gone (an old pack
+  /// deleted) move to a file of the same name in a note of the same title
+  /// (the pack put in again). Only an unmistakable match: one such file.
+  Future<int> relinkMedia() async {
+    final live = _liveFiles();
+    // A file in the media trash is not lost: «Восстановить» brings it.
+    final trashed = {for (final t in media.trash) t.attachment.id};
+    final lost = [
+      for (final id in media.referred)
+        if (!live.containsKey(id) &&
+            !trashed.contains(id) &&
+            media.names.containsKey(id))
+          id,
+    ];
+    if (lost.isEmpty) return 0;
+    final byName = <String, List<(Node, Attachment)>>{};
+    for (final f in live.values) {
+      (byName[_nameKey(f.$1, f.$2)] ??= []).add(f);
+    }
+    final taken = media.referred;
+    final to = <String, (String, String)>{};
+    for (final id in lost) {
+      final l = byName[media.names[id]!];
+      if (l == null || l.length != 1 || taken.contains(l.single.$2.id)) {
+        continue;
+      }
+      to[id] = (l.single.$1.id, l.single.$2.id);
+    }
+    media.moveTo(to);
+    if (to.isNotEmpty) await saveMedia();
+    return to.length;
   }
 
   /// The note and attachment an album points at, or null when either is
@@ -1361,6 +1415,7 @@ class Vault extends ChangeNotifier {
     media.favorites.removeAll(ids);
     media.hidden.removeAll(ids);
     for (final id in ids) {
+      media.hashes.remove(id);
       media.resume.remove(id);
       media.marks.remove(id);
     }
