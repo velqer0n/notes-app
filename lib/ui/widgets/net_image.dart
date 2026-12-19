@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/platform_services.dart';
 import '../app_scope.dart';
 
 /// A picture from the web, fetched by the app's own download (which goes on
@@ -34,11 +35,21 @@ class NetImage extends StatefulWidget {
   /// At most this many downloads at once: a page of results does not open
   /// thirty connections.
   static const _parallel = 4;
+
+  /// How long one picture may keep its place in the queue.
+  @visibleForTesting
+  static var wait = const Duration(seconds: 40);
+
+  /// Downloads still going, by address: asking again waits for the same one
+  /// instead of starting a second into the same file.
+  static final _going = <String, Future<void>>{};
   static var _running = 0;
   static final _waiting = <Completer<void>>[];
 
-  static Future<File?> fetch(BuildContext context, String url) {
-    final services = context.services;
+  static Future<File?> fetch(BuildContext context, String url) =>
+      fetchWith(context.services, url);
+
+  static Future<File?> fetchWith(PlatformServices services, String url) {
     return _files[url] ??= () async {
       while (_running >= _parallel) {
         final c = Completer<void>();
@@ -51,7 +62,18 @@ class NetImage extends StatefulWidget {
         await dir.create(recursive: true);
         final f = File('${dir.path}/${url.hashCode.toUnsigned(32)}');
         if (await f.exists() && await f.length() > 0) return f;
-        await services.download(url, f);
+        // A picture stuck on a stalling line must not hold its place in the
+        // queue for minutes: everything behind it (the poster of the chosen
+        // title too) then never showed. After [wait] the place is given to
+        // the next one; the download itself goes on and, once whole, is
+        // found in the folder the next time.
+        final going = _going[url] ??= services.download(url, f).whenComplete(
+          () {
+            // Not "=> remove": that returns this very future to wait on.
+            _going.remove(url);
+          },
+        );
+        await going.timeout(wait);
         return f;
       } catch (_) {
         // Next time the picture is shown, it is tried again.
