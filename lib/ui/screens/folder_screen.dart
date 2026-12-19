@@ -2,6 +2,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/kind_groups.dart';
+import '../../data/orgs.dart' show OrgIndex;
 import '../../data/suggest.dart';
 import '../widgets/universe_hub.dart';
 import '../../data/templates.dart';
@@ -116,16 +118,35 @@ class _FolderScreenState extends State<FolderScreen> {
             ? all
             : scope.where((n) => matchesAll(n, _filters)).toList();
         // Kinds chips when a folder mixes several (a universe: titles,
-        // characters, organisations, events…).
-        final kinds = <String, int>{};
-        for (final n in unfiltered) {
-          kinds[kindGroupOf(n)] = (kinds[kindGroupOf(n)] ?? 0) + 1;
+        // characters, organisations, events…). A kind gathers its notes from
+        // the subfolders too, without copies; folders stay this folder's own.
+        final deepPool = _filters.isEmpty
+            ? vault.notesUnder(widget.folderId)
+            : scope.where((n) => !n.isFolder).toList();
+        final byKind = <String, List<Node>>{};
+        for (final n in deepPool) {
+          byKind.putIfAbsent(kindGroupOf(n), () => []).add(n);
         }
-        final showKinds = kinds.length > 1 && unfiltered.length >= 8;
-        if (!showKinds || !kinds.containsKey(_kind)) _kind = null;
-        final items = _kind == null
-            ? unfiltered
-            : unfiltered.where((n) => kindGroupOf(n) == _kind).toList();
+        final folders = all.where((n) => n.isFolder).toList();
+        if (folders.isNotEmpty) byKind['Папки'] = folders;
+        final shown = byKind.values.fold(0, (a, l) => a + l.length);
+        final showKinds = byKind.length > 1 && shown >= 8;
+        final kindParts = (_kind ?? '').split('|');
+        var kind = kindParts.first.isEmpty ? null : kindParts.first;
+        var sub = kindParts.length > 1 ? kindParts[1] : null;
+        if (!showKinds || !byKind.containsKey(kind)) kind = sub = null;
+        final orgs = vault.orgIndex();
+        var items = kind == null ? unfiltered : byKind[kind]!;
+        if (sub != null) {
+          final s = sub;
+          final fit = items.where((n) => fitsKindSub(n, s, orgs)).toList();
+          if (fit.isEmpty) {
+            sub = null;
+          } else {
+            items = fit;
+          }
+        }
+        _kind = kind == null ? null : (sub == null ? kind : '$kind|$sub');
         _selected.removeWhere((id) => !items.any((n) => n.id == id));
         final isRoot = widget.folderId == null;
         final asList = vault.listViewFor(widget.folderId);
@@ -173,21 +194,28 @@ class _FolderScreenState extends State<FolderScreen> {
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
                         children: [
-                          for (final (k, label) in [
-                            (null, 'Все ${unfiltered.length}'),
-                            for (final g in kindGroups)
-                              if (kinds.containsKey(g)) (g, '$g ${kinds[g]}'),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                key: Key('kind_${k ?? 'all'}'),
-                                label: Text(label),
-                                selected: _kind == k,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(() => _kind = k),
-                              ),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              key: const Key('kind_all'),
+                              label: Text('Все ${unfiltered.length}'),
+                              selected: kind == null,
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) => setState(() => _kind = null),
                             ),
+                          ),
+                          for (final g in kindGroups)
+                            if (byKind.containsKey(g))
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: _kindChip(
+                                  g,
+                                  byKind[g]!,
+                                  orgs,
+                                  kind == g ? sub : null,
+                                  selected: kind == g,
+                                ),
+                              ),
                         ],
                       ),
                     ),
@@ -449,6 +477,100 @@ class _FolderScreenState extends State<FolderScreen> {
       ),
     );
   }
+
+  /// A kind's chip; one whose notes split (organisations, gender, type)
+  /// opens the list of lines instead of a row of more chips.
+  Widget _kindChip(
+    String g,
+    List<Node> notes,
+    OrgIndex orgs,
+    String? sub, {
+    required bool selected,
+  }) {
+    final subs = kindSubs(g, notes, orgs);
+    final current = sub == null
+        ? null
+        : subs.where((s) => s.id == sub).firstOrNull;
+    final label = current == null
+        ? '$g ${notes.length}'
+        : '$g: ${current.label} ${current.count}';
+    return ChoiceChip(
+      key: Key('kind_$g'),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          if (subs.isNotEmpty) const Icon(Icons.arrow_drop_down, size: 18),
+        ],
+      ),
+      selected: selected,
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) async {
+        if (subs.isEmpty) {
+          setState(() => _kind = g);
+          return;
+        }
+        final picked = await _pickKindSub(g, notes.length, subs, sub);
+        if (picked == null || !mounted) return;
+        setState(() => _kind = picked.isEmpty ? g : '$g|$picked');
+      },
+    );
+  }
+
+  /// '' = the whole kind, null = closed.
+  Future<String?> _pickKindSub(
+    String g,
+    int total,
+    List<KindSub> subs,
+    String? current,
+  ) => showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) {
+      final sections = <String>[];
+      for (final s in subs) {
+        if (!sections.contains(s.section)) sections.add(s.section);
+      }
+      return DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.92,
+        builder: (ctx, scroll) => ListView(
+          key: const Key('kindSubs'),
+          controller: scroll,
+          children: [
+            ListTile(
+              key: const Key('kindSub_all'),
+              title: Text('Все: ${g.toLowerCase()}'),
+              trailing: Text('$total'),
+              selected: current == null,
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+            for (final sec in sections) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(sec, style: Theme.of(ctx).textTheme.labelLarge),
+              ),
+              for (final s in subs.where((s) => s.section == sec))
+                ListTile(
+                  key: Key('kindSub_${s.label}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.only(
+                    left: 16.0 + 18 * s.depth,
+                    right: 16,
+                  ),
+                  title: Text(s.label),
+                  trailing: Text('${s.count}'),
+                  selected: s.id == current,
+                  onTap: () => Navigator.pop(ctx, s.id),
+                ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
 
   PreferredSizeWidget _selectionBar(List<Node> items) {
     final vault = context.vault;
@@ -723,29 +845,4 @@ class _BirthdayBanner extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Groups of notes for the kind chips of a folder, in this order.
-const kindGroups = [
-  'Папки',
-  'Тайтлы',
-  'Персонажи',
-  'Организации',
-  'События',
-  'Техники',
-  'Места',
-  'Другое',
-];
-
-String kindGroupOf(Node n) {
-  if (n.isFolder) return 'Папки';
-  return switch (n.template?.id) {
-    'title' => 'Тайтлы',
-    'character' => 'Персонажи',
-    'group' => 'Организации',
-    'event' => 'События',
-    'technique' => 'Техники',
-    'location' || 'place' => 'Места',
-    _ => 'Другое',
-  };
 }
