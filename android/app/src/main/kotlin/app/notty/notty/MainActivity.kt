@@ -17,12 +17,13 @@ import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.view.WindowManager
 import java.io.File
-import io.flutter.embedding.android.FlutterFragmentActivity
+import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-// FlutterFragmentActivity is required by local_auth (fingerprint).
-class MainActivity : FlutterFragmentActivity() {
+// Audio keeps playing with the screen off and shows its controls in the
+// notification shade (audio_service); a FragmentActivity, as local_auth needs.
+class MainActivity : AudioServiceFragmentActivity() {
     private var channel: MethodChannel? = null
 
     /** What another app shared and Flutter hasn't picked up yet. */

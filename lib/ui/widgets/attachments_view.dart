@@ -20,6 +20,7 @@ import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
 import 'media_gallery.dart';
 import 'video_view.dart';
+import 'audio_player.dart';
 import 'now_playing.dart';
 
 String formatSize(int bytes) {
@@ -318,6 +319,7 @@ class AttachmentsView extends StatelessWidget {
                   if (a.kind == AttachmentKind.audio) a,
               ],
               from: node.title,
+              noteId: node.id,
             ),
           for (final a in others)
             switch (a.kind) {
@@ -325,6 +327,11 @@ class AttachmentsView extends StatelessWidget {
                 key: ValueKey(a.id),
                 attachment: a,
                 from: node.title,
+                noteId: node.id,
+                siblings: [
+                  for (final s in others)
+                    if (s.kind == AttachmentKind.audio) s,
+                ],
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
               ),
               _ => _OtherTile(
@@ -558,11 +565,18 @@ class AudioTile extends StatefulWidget {
 
   /// The note's title, for the bar shown when the note is left.
   final String from;
+  final String? noteId;
+
+  /// All the note's sounds, this one among them: after it the next ones
+  /// play, like an album.
+  final List<Attachment> siblings;
   const AudioTile({
     super.key,
     required this.attachment,
     this.onMenu,
     this.from = '',
+    this.noteId,
+    this.siblings = const [],
   });
 
   @override
@@ -594,7 +608,19 @@ class _AudioTileState extends State<AudioTile> {
     setState(() => _loading = true);
     try {
       final f = await decryptToTemp(context, widget.attachment);
-      await _np.play([(widget.attachment, f.path)], 0, from: widget.from);
+      final me = widget.attachment;
+      final list = widget.siblings.any((a) => a.id == me.id)
+          ? widget.siblings
+          : [me];
+      await _np.playTracks([
+        for (final a in list)
+          NpTrack(
+            a,
+            from: widget.from,
+            noteId: widget.noteId,
+            path: a.id == me.id ? f.path : null,
+          ),
+      ], list.indexWhere((a) => a.id == me.id));
     } catch (e) {
       if (mounted) showSnack(context, 'Не удалось воспроизвести');
     } finally {
@@ -675,6 +701,14 @@ class _AudioTileState extends State<AudioTile> {
                         rate: _np.rate,
                         onChanged: _np.setRate,
                       ),
+                      if (mine)
+                        IconButton(
+                          key: Key('audioOpen_${widget.attachment.id}'),
+                          tooltip: 'Весь плеер',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.open_in_full, size: 20),
+                          onPressed: () => openAudioPlayer(context),
+                        ),
                       IconButton(
                         key: Key('audioLoop_${widget.attachment.id}'),
                         tooltip: 'По кругу',
@@ -682,7 +716,9 @@ class _AudioTileState extends State<AudioTile> {
                         icon: Icon(
                           Icons.repeat,
                           size: 20,
-                          color: _np.loop ? NColors.yellow : NColors.textDim,
+                          color: _np.loop && (mine || !_np.started)
+                              ? NColors.yellow
+                              : NColors.textDim,
                         ),
                         onPressed: () => _np.setLoop(!_np.loop),
                       ),
@@ -707,7 +743,13 @@ class _AudioTileState extends State<AudioTile> {
 class PlayAllButton extends StatelessWidget {
   final List<Attachment> sounds;
   final String from;
-  const PlayAllButton({super.key, required this.sounds, this.from = ''});
+  final String? noteId;
+  const PlayAllButton({
+    super.key,
+    required this.sounds,
+    this.from = '',
+    this.noteId,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -720,11 +762,17 @@ class PlayAllButton extends StatelessWidget {
         label: Text('Играть все (${sounds.length})'),
         onPressed: () async {
           try {
-            final files = [
+            // The first at once; the rest as each comes up.
+            final first = await decryptToTemp(context, sounds.first);
+            await np.playTracks([
               for (final a in sounds)
-                (a, (await decryptToTemp(context, a)).path),
-            ];
-            await np.play(files, 0, from: from);
+                NpTrack(
+                  a,
+                  from: from,
+                  noteId: noteId,
+                  path: a == sounds.first ? first.path : null,
+                ),
+            ], np.shuffle ? -1 : 0);
           } catch (_) {
             if (context.mounted) showSnack(context, 'Не удалось воспроизвести');
           }

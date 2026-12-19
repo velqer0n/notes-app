@@ -13,6 +13,7 @@ import 'data/models.dart';
 import 'data/settings.dart';
 import 'data/templates.dart';
 import 'data/vault.dart';
+import 'ui/widgets/now_playing.dart';
 import 'data/vault_store.dart';
 import 'services/platform_services.dart';
 import 'data/exported_packs.dart';
@@ -233,6 +234,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       throw const WrongPasswordException();
     }
     _vault = v;
+    _attachSounds(v);
     try {
       final f = _placeFile;
       pendingPlace = await f.exists() ? (await f.readAsString()).trim() : null;
@@ -589,6 +591,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         : v.settings;
     _decoy = false;
     _vault = null;
+    // A sound playing goes on, but nothing more is read or kept.
+    NowPlaying.instance
+      ..vault = null
+      ..opener = null;
     status = LockStatus.locked;
     _secureHolds = 0;
     notifyListeners();
@@ -658,6 +664,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       biometricsReady = false;
     }
     await lock();
+  }
+
+  /// The sound player reads files of this vault, and keeps where long
+  /// sounds were left and own marks in it.
+  void _attachSounds(Vault v) {
+    NowPlaying.instance
+      ..vault = v
+      ..opener = (a) async {
+        final dir = await services.tempDir();
+        final safe = a.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+        final id = a.id.length > 8 ? a.id.substring(0, 8) : a.id;
+        final f = File('${dir.path}/${id}_$safe');
+        if (await f.exists() && await f.length() == a.size) return f.path;
+        return (await v.exportAttachment(a.id, f)).path;
+      };
   }
 
   @override

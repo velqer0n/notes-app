@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
 import 'data/settings.dart';
+import 'services/audio_handler.dart';
 import 'services/platform_services.dart';
+import 'ui/widgets/audio_player.dart';
 import 'ui/widgets/drawer_swipe.dart';
 import 'ui/widgets/now_playing.dart';
 import 'ui/app_scope.dart';
@@ -21,6 +25,7 @@ Future<void> main() async {
   final app = AppState(RealPlatformServices());
   WidgetsBinding.instance.addObserver(app);
   await app.init();
+  unawaited(startAudioService());
   runApp(NottyApp(app: app));
 }
 
@@ -172,7 +177,17 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
               final mq = MediaQuery.of(context);
               // Horizontal lists win over the side menu's swipe.
               final body = DrawerSwipeFilter(
-                child: ToastHost(child: NowPlayingBar(child: child!)),
+                child: ToastHost(
+                  child: NowPlayingBar(
+                    private: !app.isUnlocked,
+                    onOpen: () => _navigator.currentState?.push(
+                      MaterialPageRoute(
+                        builder: (_) => const AudioPlayerScreen(),
+                      ),
+                    ),
+                    child: child!,
+                  ),
+                ),
               );
               if (s.textScale == 1.0) return body;
               return MediaQuery(

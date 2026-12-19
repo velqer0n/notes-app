@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   archive: ^4.7.1
+  audio_service: ^0.18.19
   audioplayers: ^6.8.1
   cryptography: ^2.9.0
   cryptography_flutter: ^2.3.4

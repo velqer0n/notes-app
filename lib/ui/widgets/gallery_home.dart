@@ -14,6 +14,7 @@ import 'attachments_view.dart';
 import 'media_gallery.dart';
 import 'media_grid.dart';
 import 'similar_media.dart';
+import 'sounds_tab.dart';
 import 'video_view.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
@@ -286,7 +287,7 @@ class _GalleryHomeState extends State<GalleryHome>
   static String _kind = 'all';
 
   late final TabController _tab = TabController(
-    length: 2,
+    length: 3,
     vsync: this,
     initialIndex: _tabIndex,
   )..addListener(() => _tabIndex = _tab.index);
@@ -382,6 +383,7 @@ class _GalleryHomeState extends State<GalleryHome>
       tabs: const [
         Tab(key: Key('galleryTabAll'), text: 'Все'),
         Tab(key: Key('galleryTabAlbums'), text: 'Альбомы'),
+        Tab(key: Key('galleryTabSounds'), text: 'Звуки'),
       ],
     ),
   );
@@ -438,6 +440,7 @@ class _GalleryHomeState extends State<GalleryHome>
                   ),
                 ),
                 const _AlbumsTab(),
+                SoundsTab(query: _query.text),
               ],
             ),
           ),
