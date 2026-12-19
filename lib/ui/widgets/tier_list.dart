@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/criteria.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../data/vault.dart' show jsonClone;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
@@ -62,10 +63,61 @@ class _TierListViewState extends State<TierListView> {
     });
   }
 
-  bool get _hasAuto {
-    final a = tierAuto(widget.node);
-    return a.mark.isNotEmpty || _rows.any((r) => r.min != null);
+  bool get _hasAuto =>
+      tierGathers(widget.node) || _rows.any((r) => r.min != null);
+
+  bool get _hasItems =>
+      _pool.isNotEmpty || _rows.any((r) => r.items.isNotEmpty);
+
+  /// «Сбросить» / «Очистить», with a way back.
+  void _wipe({required bool clear}) {
+    final n = widget.node;
+    final before = {
+      for (final k in const ['tiers', 'tierPool', 'tierOut'])
+        if (n.data.containsKey(k)) k: jsonClone(n.data[k]),
+    };
+    clear ? clearTier(n, context.vault) : resetTier(n);
+    _rows = tierRows(n);
+    _pool = tierPool(n);
+    widget.onChanged();
+    setState(() {});
+    Toasts.instance.show(
+      clear ? 'Список очищен' : 'Все снова не распределены',
+      action: ToastAction('ОТМЕНИТЬ', () {
+        for (final k in const ['tiers', 'tierPool', 'tierOut']) {
+          n.data.remove(k);
+        }
+        n.data.addAll(before);
+        if (!mounted) return;
+        _rows = tierRows(n);
+        _pool = tierPool(n);
+        widget.onChanged();
+        setState(() {});
+      }),
+    );
   }
+
+  Widget _wipeBar() => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        TextButton.icon(
+          key: const Key('tierReset'),
+          icon: const Icon(Icons.restart_alt, size: 18),
+          label: const Text('Сбросить'),
+          onPressed: () => _wipe(clear: false),
+        ),
+        TextButton.icon(
+          key: const Key('tierClear'),
+          icon: const Icon(Icons.clear_all, size: 18),
+          label: const Text('Очистить'),
+          style: TextButton.styleFrom(foregroundColor: NColors.danger),
+          onPressed: () => _wipe(clear: true),
+        ),
+      ],
+    ),
+  );
 
   void _commit() {
     setTiers(widget.node, _rows, _pool);
@@ -297,6 +349,15 @@ class _TierListViewState extends State<TierListView> {
       }
     } else if (r == 'remove') {
       _list(rowId).removeWhere((x) => x.id == e.id);
+      // One the list gathers by itself would come straight back.
+      if (e.targetId != null && tierGathers(widget.node)) {
+        final out = [
+          ...((widget.node.data['tierOut'] as List?) ?? const [])
+              .whereType<String>(),
+          e.targetId!,
+        ];
+        widget.node.data['tierOut'] = out;
+      }
       _commit();
     }
   }
@@ -434,6 +495,7 @@ class _TierListViewState extends State<TierListView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_editable || (_hasAuto && !widget.forImage)) _autoBar(),
+        if (_editable && _hasItems) _wipeBar(),
         for (final row in _rows) _row(row),
         if (_pool.isNotEmpty || _editable) _poolArea(),
         if (_editable &&
@@ -653,9 +715,14 @@ class _TierListViewState extends State<TierListView> {
   Widget _autoBar() {
     final a = tierAuto(widget.node);
     final steps = _rows.where((r) => r.min != null).length;
+    final folder = context.vault.get(a.folder);
     final parts = [
+      if (folder != null) 'из «${folder.displayTitle}»',
+      if (a.kind.isNotEmpty) (tierKinds[a.kind] ?? a.kind).toLowerCase(),
       if (a.mark.isNotEmpty)
-        a.type.isEmpty ? 'все с меткой «${a.mark}»' : '«${a.mark}» · ${a.type}',
+        a.type.isNotEmpty
+            ? '«${a.mark}» · ${a.type}'
+            : '${folder == null && a.kind.isEmpty ? 'все ' : ''}с меткой «${a.mark}»',
       if (steps > 0)
         'по ${a.score == ScoreKind.personal ? 'личной оценке' : 'критериям'}',
     ];
@@ -677,7 +744,7 @@ class _TierListViewState extends State<TierListView> {
               Expanded(
                 child: Text(
                   parts.isEmpty
-                      ? 'Раскладывать само: по метке и оценкам'
+                      ? 'Набирать и раскладывать само: папка, вид, метка, оценки'
                       : 'Авто: ${parts.join(' · ')}',
                   style: TextStyle(
                     color: parts.isEmpty ? NColors.textDim : NColors.text,
@@ -710,6 +777,8 @@ class _TierListViewState extends State<TierListView> {
     var mark = cur.mark;
     var type = cur.type;
     var score = cur.score;
+    var folder = cur.folder;
+    var kind = cur.kind;
     final ctrls = {
       for (final r in _rows)
         r.id: TextEditingController(
@@ -739,9 +808,64 @@ class _TierListViewState extends State<TierListView> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Все с меткой попадут в «Не распределены»',
+                      'Кто войдёт: всё, что подходит под выбранное '
+                      '(папка с подпапками, вид, метка), попадёт в '
+                      '«Не распределены»',
                       style: dim,
                     ),
+                    const SizedBox(height: 6),
+                    Text('Из папки', style: dim),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        ChoiceChip(
+                          key: const Key('tierFolder_any'),
+                          label: const Text('Любая'),
+                          selected: folder.isEmpty,
+                          onSelected: (_) => set(() => folder = ''),
+                        ),
+                        ActionChip(
+                          key: const Key('tierFolder_pick'),
+                          avatar: const Icon(Icons.folder, size: 18),
+                          label: Text(
+                            v.get(folder)?.displayTitle ?? 'Выбрать…',
+                          ),
+                          onPressed: () async {
+                            final p = await pickFolder(
+                              c,
+                              v,
+                              title: 'Из какой папки',
+                              okLabel: 'ВЫБРАТЬ',
+                              start: folder.isEmpty ? null : folder,
+                            );
+                            if (p != null) set(() => folder = p.$2 ?? '');
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('Что', style: dim),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        ChoiceChip(
+                          key: const Key('tierKind_any'),
+                          label: const Text('Всё'),
+                          selected: kind.isEmpty,
+                          onSelected: (_) => set(() => kind = ''),
+                        ),
+                        for (final e in tierKinds.entries)
+                          ChoiceChip(
+                            key: Key('tierKind_${e.key}'),
+                            label: Text(e.value),
+                            selected: kind == e.key,
+                            onSelected: (_) => set(() => kind = e.key),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('С меткой', style: dim),
                     Wrap(
                       spacing: 6,
                       runSpacing: 4,
@@ -892,8 +1016,13 @@ class _TierListViewState extends State<TierListView> {
     final n = widget.node;
     void put(String key, String value) =>
         value.isEmpty ? n.data.remove(key) : n.data[key] = value;
+    final gatheredBefore = (cur.mark, cur.folder, cur.kind, cur.type);
     put('tierTag', mark);
     put('tierType', type);
+    put('tierFolder', folder);
+    put('tierKind', kind);
+    // Gathered anew: those kept out after «Очистить» may come back.
+    if (gatheredBefore != (mark, folder, kind, type)) n.data.remove('tierOut');
     put('tierScore', score == ScoreKind.criteria ? 'criteria' : '');
     for (final row in _rows) {
       final t = ctrls[row.id]!.text.trim().replaceAll(',', '.');

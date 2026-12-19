@@ -1637,6 +1637,9 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('tierAuto')));
     await tester.tap(find.byKey(const Key('tierAuto')));
     await tester.pumpAndSettle();
+    // Folder and kind come first in the dialog now: scroll to the marks.
+    await tester.ensureVisible(find.byKey(const Key('tierMark_Вайфу')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tierMark_Вайфу')));
     await tester.pump();
     expect(find.byKey(const Key('tierType_Уютная')), findsOneWidget);
