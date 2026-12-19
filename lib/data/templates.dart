@@ -461,6 +461,12 @@ const templates = <NoteTemplate>[
     fields: [
       TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
       TemplateField(
+        'firstEp',
+        'Появляется с серии',
+        FieldKind.number,
+        hint: 'номер через все части — чтобы скрывать спойлеры',
+      ),
+      TemplateField(
         'role',
         'Роль',
         FieldKind.choice,
@@ -510,6 +516,12 @@ const templates = <NoteTemplate>[
     fields: [
       TemplateField('kind', 'Тип', FieldKind.choice, options: groupKinds),
       TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField(
+        'firstEp',
+        'Появляется с серии',
+        FieldKind.number,
+        hint: 'номер через все части — чтобы скрывать спойлеры',
+      ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
     ],
     defaultSections: ['Описание', 'История', 'Цели'],
@@ -791,6 +803,12 @@ const templates = <NoteTemplate>[
     fields: [
       TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
       TemplateField(
+        'firstEp',
+        'Появляется с серии',
+        FieldKind.number,
+        hint: 'номер через все части — чтобы скрывать спойлеры',
+      ),
+      TemplateField(
         'kind',
         'Тип',
         FieldKind.choice,
@@ -905,6 +923,12 @@ const templates = <NoteTemplate>[
     fields: [
       TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
       TemplateField(
+        'firstEp',
+        'Появляется с серии',
+        FieldKind.number,
+        hint: 'номер через все части — чтобы скрывать спойлеры',
+      ),
+      TemplateField(
         'kind',
         'Вид',
         FieldKind.choice,
@@ -944,6 +968,12 @@ const templates = <NoteTemplate>[
     contentHint: 'Коротко о предмете…',
     fields: [
       TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
+      TemplateField(
+        'firstEp',
+        'Появляется с серии',
+        FieldKind.number,
+        hint: 'номер через все части — чтобы скрывать спойлеры',
+      ),
       TemplateField(
         'kind',
         'Что это',

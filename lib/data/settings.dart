@@ -16,6 +16,12 @@ class AppSettings {
 
   /// After unlocking, open the folder or note that was open last.
   final bool reopenLast;
+
+  /// Blur notes that first appear after the episode reached in their title.
+  final bool hideSpoilers;
+
+  /// Names of the title's characters in episode notes shown as links.
+  final bool linkNames;
   final SecureMode secureMode;
   final int trashDays;
   final int gridColumns;
@@ -94,6 +100,8 @@ class AppSettings {
     this.biometrics = false,
     this.openInViewMode = false,
     this.reopenLast = true,
+    this.hideSpoilers = false,
+    this.linkNames = true,
     this.secureMode = SecureMode.sensitive,
     this.trashDays = 30,
     this.gridColumns = 4,
@@ -130,6 +138,8 @@ class AppSettings {
     bool? biometrics,
     bool? openInViewMode,
     bool? reopenLast,
+    bool? hideSpoilers,
+    bool? linkNames,
     SecureMode? secureMode,
     int? trashDays,
     int? gridColumns,
@@ -164,6 +174,8 @@ class AppSettings {
     biometrics: biometrics ?? this.biometrics,
     openInViewMode: openInViewMode ?? this.openInViewMode,
     reopenLast: reopenLast ?? this.reopenLast,
+    hideSpoilers: hideSpoilers ?? this.hideSpoilers,
+    linkNames: linkNames ?? this.linkNames,
     secureMode: secureMode ?? this.secureMode,
     trashDays: trashDays ?? this.trashDays,
     gridColumns: gridColumns ?? this.gridColumns,
@@ -198,6 +210,8 @@ class AppSettings {
     'biometrics': biometrics,
     'openInViewMode': openInViewMode,
     'reopenLast': reopenLast,
+    'hideSpoilers': hideSpoilers,
+    'linkNames': linkNames,
     'secureMode': secureMode.name,
     'trashDays': trashDays,
     'gridColumns': gridColumns,
@@ -234,6 +248,8 @@ class AppSettings {
       biometrics: (j['biometrics'] as bool?) ?? d.biometrics,
       openInViewMode: (j['openInViewMode'] as bool?) ?? d.openInViewMode,
       reopenLast: (j['reopenLast'] as bool?) ?? d.reopenLast,
+      hideSpoilers: (j['hideSpoilers'] as bool?) ?? d.hideSpoilers,
+      linkNames: (j['linkNames'] as bool?) ?? d.linkNames,
       secureMode: SecureMode.values.firstWhere(
         (m) => m.name == j['secureMode'],
         // Older versions had an on/off switch.

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/episodes.dart';
+import '../../data/mentions.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
@@ -402,6 +403,19 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                   Text(
                     'чаще всего ${emotions.take(3).map((e) => '${e.$1}×${e.$2}').join(' ')}',
                     key: const Key('episodeEmotions'),
+                  ),
+                if (s.rated > 0 || emotions.isNotEmpty)
+                  InkWell(
+                    key: const Key('episodeFilter'),
+                    onTap: () => _filterSheet([for (final e in emotions) e.$1]),
+                    child: Text(
+                      'подборка серий',
+                      style: TextStyle(
+                        color: context.accent,
+                        fontSize: 12,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -1006,6 +1020,99 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     list[g.partIndex].rating = v;
     t.titleParts = list;
     await _save();
+  }
+
+  /// Episodes by score and emotion; a tap opens the episode's card.
+  Future<void> _filterSheet(List<String> emotions) async {
+    (int, int)? score;
+    String? emotion;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final eps = filterEpisodes(t, score: score, emotion: emotion);
+          final marks = t.episodeMarks;
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.7,
+            maxChildSize: 0.95,
+            builder: (c, scroll) => ListView(
+              key: const Key('episodeFilterList'),
+              controller: scroll,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final e in episodeScoreRanges.entries)
+                      ChoiceChip(
+                        key: Key('epScore_${e.key}'),
+                        label: Text(e.key),
+                        selected: score == e.value,
+                        onSelected: (_) => set(
+                          () => score = score == e.value ? null : e.value,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final e in emotions)
+                      ChoiceChip(
+                        key: Key('epEmotion_$e'),
+                        label: Text(e),
+                        selected: emotion == e,
+                        onSelected: (_) =>
+                            set(() => emotion = emotion == e ? null : e),
+                      ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    eps.isEmpty ? 'Таких серий нет' : 'Серий: ${eps.length}',
+                    style: TextStyle(color: NColors.textDim),
+                  ),
+                ),
+                for (final i in eps)
+                  ListTile(
+                    key: Key('epFound_$i'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: marks[i]!.rating > 0
+                        ? Text(
+                            '★${marks[i]!.rating}',
+                            style: TextStyle(
+                              color: episodeColor(marks[i]!.rating),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          )
+                        : null,
+                    title: Text(episodeLabel(t, i)),
+                    subtitle: Text(
+                      [
+                        marks[i]!.emotions.join(' '),
+                        marks[i]!.best,
+                        marks[i]!.note,
+                      ].where((x) => x.isNotEmpty).join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => Navigator.pop(c, i),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null && mounted) await _edit(context, picked);
   }
 
   /// Tap: an unwatched episode is marked; a watched one opens its card
@@ -1624,6 +1731,40 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
                 'Заметка',
                 'коротко: лучший бой, тут умер…',
               ),
+              if (vault.settings.linkNames)
+                ListenableBuilder(
+                  listenable: Listenable.merge([_note, _events, _best, _quote]),
+                  builder: (context, _) {
+                    final named = mentionedIn(
+                      [
+                        _note.text,
+                        _events.text,
+                        _best.text,
+                        _quote.text,
+                      ].join('\n'),
+                      vault.workCharacters(widget.node),
+                    );
+                    if (named.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Wrap(
+                        key: const Key('epNamed'),
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final n in named)
+                            ActionChip(
+                              key: Key('epNamed_${n.displayTitle}'),
+                              avatar: const Icon(Icons.person, size: 16),
+                              label: Text(n.displayTitle),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => openNode(context, n),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               if (!_more)
                 Align(
                   alignment: Alignment.centerLeft,

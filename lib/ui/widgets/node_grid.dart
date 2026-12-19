@@ -5,6 +5,7 @@ import '../app_scope.dart';
 import '../theme.dart';
 import 'drag_drop.dart';
 import 'item_tile.dart';
+import 'spoiler_veil.dart';
 
 class NodeGrid extends StatelessWidget {
   final List<Node> nodes;
@@ -66,13 +67,16 @@ class NodeGrid extends StatelessWidget {
           return _dnd(
             context,
             n,
-            (hold) => ItemRow(
-              key: ValueKey(n.id),
+            (hold) => SpoilerVeil(
               node: n,
-              vault: vault,
-              selected: selected.contains(n.id),
-              onTap: () => onTap(n),
-              onLongPress: hold,
+              child: ItemRow(
+                key: ValueKey(n.id),
+                node: n,
+                vault: vault,
+                selected: selected.contains(n.id),
+                onTap: () => onTap(n),
+                onLongPress: hold,
+              ),
             ),
             radius: 0,
           );
@@ -94,13 +98,16 @@ class NodeGrid extends StatelessWidget {
         return _dnd(
           context,
           n,
-          (hold) => ItemTile(
-            key: ValueKey(n.id),
+          (hold) => SpoilerVeil(
             node: n,
-            vault: vault,
-            selected: selected.contains(n.id),
-            onTap: () => onTap(n),
-            onLongPress: hold,
+            child: ItemTile(
+              key: ValueKey(n.id),
+              node: n,
+              vault: vault,
+              selected: selected.contains(n.id),
+              onTap: () => onTap(n),
+              onLongPress: hold,
+            ),
           ),
         );
       },

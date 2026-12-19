@@ -921,3 +921,34 @@ bool fixDiaryOverlaps(Node n) {
   if (changed) n.diary = out;
   return changed;
 }
+
+/// Score ranges of the episode filter: label → (from, to).
+const episodeScoreRanges = {
+  '★9–10': (9, 10),
+  '★7–8': (7, 8),
+  '★5–6': (5, 6),
+  '★1–4': (1, 4),
+};
+
+/// Episodes with a card that fit: score within [score] and the emotion
+/// [emotion] (null = any), in order.
+List<int> filterEpisodes(Node t, {(int, int)? score, String? emotion}) {
+  final out = <int>[];
+  final marks = t.episodeMarks;
+  final keys = marks.keys.toList()..sort();
+  for (final i in keys) {
+    final m = marks[i]!;
+    if (score != null && (m.rating < score.$1 || m.rating > score.$2)) {
+      continue;
+    }
+    if (emotion != null && !m.emotions.contains(emotion)) continue;
+    if (score == null &&
+        emotion == null &&
+        m.rating == 0 &&
+        m.emotions.isEmpty) {
+      continue;
+    }
+    out.add(i);
+  }
+  return out;
+}
