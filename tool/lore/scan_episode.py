@@ -71,6 +71,8 @@ def sheets(video, times, out):
     paths = [os.path.join(tdir, f'{i:04d}.jpg') for i in range(len(times))]
     with ThreadPoolExecutor(8) as ex:
         list(ex.map(lambda p: thumb(video, p[0], p[1]), zip(times, paths)))
+    # A shot right at the end of the file can yield no frame.
+    paths = [p for p in paths if os.path.exists(p)]
     for n in range(0, len(paths), 36):
         run(['montage', *paths[n:n + 36], '-tile', '6x6', '-geometry',
              '+2+2', '-background', 'black', '-quality', '80',
