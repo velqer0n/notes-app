@@ -7,6 +7,7 @@ import '../../../data/title_faces.dart';
 import '../../../data/title_parts.dart';
 import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
+import '../../dialogs/selection_info.dart' show selectionContents;
 import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/star_rating.dart';
@@ -1347,6 +1348,64 @@ class _TemplateBodyState extends State<TemplateBody> {
                   commit();
                 },
               ),
+              TextButton.icon(
+                key: const Key('addPlaceFromFolder'),
+                icon: const Icon(Icons.folder_copy_outlined),
+                label: const Text('Из папки'),
+                onPressed: () async {
+                  // Everyone of the top's kind in a folder and its
+                  // subfolders: a whole squad or faction at once.
+                  final p = await pickFolder(
+                    context,
+                    vault,
+                    title: 'Из какой папки (с подпапками)',
+                    okLabel: 'ДОБАВИТЬ',
+                  );
+                  if (p == null || p.$2 == null || !mounted) return;
+                  final kind = pickKindFor(node.str('category'));
+                  final have = {for (final e in entries) ?e.targetId};
+                  final add = [
+                    for (final n in selectionContents(vault, [p.$2!]))
+                      if (!n.isFolder &&
+                          n.id != node.id &&
+                          !have.contains(n.id) &&
+                          switch (kind) {
+                            PickKind.characters =>
+                              n.data['template'] == 'character',
+                            PickKind.titles => n.data['template'] == 'title',
+                            _ => true,
+                          })
+                        RankEntry(text: n.displayTitle, targetId: n.id),
+                  ];
+                  if (add.isEmpty) {
+                    if (mounted) {
+                      showSnack(context, 'В этой папке подходящих нет');
+                    }
+                    return;
+                  }
+                  entries.addAll(add);
+                  commit();
+                },
+              ),
+              if (entries.isNotEmpty)
+                TextButton.icon(
+                  key: const Key('clearPlaces'),
+                  icon: const Icon(Icons.clear_all),
+                  label: const Text('Очистить'),
+                  style: TextButton.styleFrom(foregroundColor: NColors.danger),
+                  onPressed: () {
+                    final saved = [for (final e in entries) e.toJson()];
+                    entries.clear();
+                    commit();
+                    Toasts.instance.show(
+                      'Топ очищен',
+                      action: ToastAction('ОТМЕНИТЬ', () {
+                        _set(f.key, saved);
+                        if (mounted) setState(() {});
+                      }),
+                    );
+                  },
+                ),
             ],
           ),
         if (entries.length > 1 && !widget.viewMode)

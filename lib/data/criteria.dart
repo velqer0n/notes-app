@@ -393,14 +393,49 @@ String scoreText(double v) => v == v.roundToDouble()
 /// Whether [n] carries [mark] in "Метки" or its tags (any case).
 bool hasMark(Node n, String mark) => _marks(n).contains(mark.toLowerCase());
 
-/// A tier list's automatic settings.
-({String mark, String type, ScoreKind score}) tierAuto(Node tier) => (
+/// A tier list's automatic settings: who joins it (a mark, a folder with
+/// its subfolders, a kind of note — all that are set must fit) and by
+/// which score it is laid out.
+({String mark, String type, ScoreKind score, String folder, String kind})
+tierAuto(Node tier) => (
   mark: tier.str('tierTag'),
   type: tier.str('tierType'),
   score: tier.str('tierScore') == 'criteria'
       ? ScoreKind.criteria
       : ScoreKind.personal,
+  folder: tier.str('tierFolder'),
+  kind: tier.str('tierKind'),
 );
+
+/// Whether a tier list gathers its members by itself.
+bool tierGathers(Node tier) {
+  final a = tierAuto(tier);
+  return a.mark.isNotEmpty || a.folder.isNotEmpty || a.kind.isNotEmpty;
+}
+
+/// The kinds a tier list can gather, by template, as the user calls them.
+const tierKinds = <String, String>{
+  'character': 'Персонажи',
+  'technique': 'Техники',
+  'event': 'Бои и события',
+  'group': 'Организации',
+  'title': 'Тайтлы',
+  'creature': 'Существа',
+  'item': 'Предметы',
+};
+
+/// Whether [n] fits a tier list's gathering rules (which are not empty).
+bool tierFits(Node tier, Node n, Vault v) {
+  final a = tierAuto(tier);
+  if (a.mark.isNotEmpty && !hasMark(n, a.mark)) return false;
+  if (a.type.isNotEmpty && !archetypesOf(n).contains(a.type)) return false;
+  if (a.kind.isNotEmpty && n.data['template'] != a.kind) return false;
+  if (a.folder.isNotEmpty &&
+      (n.id == a.folder || !v.isDescendantOrSelf(n.id, a.folder))) {
+    return false;
+  }
+  return true;
+}
 
 /// Brings a tier list up to date: notes with its mark join "не
 /// распределены", and every item not placed by hand goes to the highest
@@ -415,17 +450,19 @@ bool syncTier(Node tier, Vault v, {bool relayout = false}) {
   var changed = false;
   final all = [pool, for (final r in rows) r.items];
 
-  if (auto.mark.isNotEmpty) {
+  if (tierGathers(tier)) {
     final present = {
       for (final l in all)
         for (final e in l) ?e.targetId,
     };
+    final out = {
+      ...((tier.data['tierOut'] as List?) ?? const []).whereType<String>(),
+    };
     for (final n in v.all) {
-      if (n.isFolder || v.isHidden(n) || present.contains(n.id)) continue;
-      if (n.id == tier.id || !hasMark(n, auto.mark)) continue;
-      if (auto.type.isNotEmpty && !archetypesOf(n).contains(auto.type)) {
-        continue;
-      }
+      if (n.isFolder || v.isHidden(n) || v.isBehindLock(n)) continue;
+      if (present.contains(n.id) || out.contains(n.id)) continue;
+      if (n.id == tier.id || n.data['template'] == 'tier') continue;
+      if (n.data['template'] == 'top' || !tierFits(tier, n, v)) continue;
       pool.add(RankEntry(text: n.displayTitle, targetId: n.id));
       changed = true;
     }
@@ -477,4 +514,35 @@ bool syncTier(Node tier, Vault v, {bool relayout = false}) {
   }
   if (changed) setTiers(tier, rows, pool);
   return changed;
+}
+
+/// «Сбросить»: everything goes back to «не распределены», unpinned, to be
+/// placed again.
+void resetTier(Node tier) {
+  final rows = tierRows(tier);
+  final pool = tierPool(tier);
+  for (final r in rows) {
+    pool.addAll(r.items);
+    r.items = [];
+  }
+  for (final e in pool) {
+    e.pinned = false;
+  }
+  setTiers(tier, rows, pool);
+}
+
+/// «Очистить»: nobody is left. Gathered members would come straight back,
+/// so they are kept out until the list is gathered anew.
+void clearTier(Node tier, Vault v) {
+  final rows = tierRows(tier);
+  for (final r in rows) {
+    r.items = [];
+  }
+  setTiers(tier, rows, []);
+  if (tierGathers(tier)) {
+    tier.data['tierOut'] = [
+      for (final n in v.all)
+        if (!n.isFolder && n.id != tier.id && tierFits(tier, n, v)) n.id,
+    ];
+  }
 }
