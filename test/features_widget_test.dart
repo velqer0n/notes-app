@@ -453,7 +453,22 @@ void main() {
     await settle(tester);
     await tester.enterText(find.byKey(const Key('contentField')), 'испорчено');
     await autosave(tester);
-    await menu(tester, 'История версий');
+    await tester.tap(find.byKey(const Key('editorMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('История версий'));
+    // The list is read from files while a spinner turns: on a slow CI that
+    // outlasts pumpAndSettle, so wait for the list itself.
+    for (
+      var i = 0;
+      i < 100 && find.byKey(const Key('version_0')).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('version_0')));
     await tester.pumpAndSettle();
     expect(find.textContaining('первый вариант'), findsOneWidget);
