@@ -12,6 +12,7 @@ import 'ui/widgets/drawer_swipe.dart';
 import 'ui/widgets/now_playing.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
+import 'ui/shikimori_import.dart' show shikiPicturesLater;
 import 'ui/widgets/toasts.dart';
 import 'ui/navigation.dart';
 import 'ui/screens/folder_screen.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
   WidgetsBinding.instance.addObserver(app);
   await app.init();
   unawaited(startAudioService());
+  shikiPicturesLater = true;
   runApp(NottyApp(app: app));
 }
 

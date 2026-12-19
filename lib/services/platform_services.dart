@@ -230,6 +230,10 @@ abstract class PlatformServices {
   /// phone has none.
   Future<bool> enterPip(int width, int height) async => false;
 
+  /// Whether connections to [url]'s site were being cut lately (a small
+  /// copy of a picture is then the better ask).
+  bool lineCuts(String url) => false;
+
   /// Downloads [url] into [target], reporting bytes received / total.
   /// A cut download is continued where it stopped, on its own a few times
   /// and on the next call. While [cancelled] says so it gives up at once
@@ -724,8 +728,14 @@ class RealPlatformServices extends PlatformServices {
 
   /// Hosts whose connections went quiet halfway, with the piece size that
   /// comes whole: their files are fetched in such pieces, a new connection
-  /// each, from then on.
+  /// each. Only for a while ([_pieceFor]): the line may be fine again (a
+  /// VPN turned on), and pieces on a good line only cost time.
   static final _pieceHosts = <String, int>{};
+  static final _stalledAt = <String, DateTime>{};
+
+  /// The smallest piece that stalled lately: pieces grow while they come
+  /// whole, up to just under it.
+  static final _ceil = <String, (int, DateTime)>{};
 
   /// A provider stalls connections to sites behind Cloudflare in Russia at
   /// about 16 KB, counted with the connection's own start (the site's
@@ -734,6 +744,42 @@ class RealPlatformServices extends PlatformServices {
   /// halves the size for that host, down to [_minPiece].
   static const _piece = 8 * 1024;
   static const _minPiece = 2 * 1024;
+  static const _maxPiece = 512 * 1024;
+  static const _pieceFor = Duration(minutes: 2);
+  static const _ceilFor = Duration(minutes: 1);
+
+  static bool _cutting(String host) {
+    final at = _stalledAt[host];
+    if (at == null) return false;
+    if (DateTime.now().difference(at) < _pieceFor) return true;
+    _stalledAt.remove(host);
+    _pieceHosts.remove(host);
+    return false;
+  }
+
+  static void _stalled(String host, int piece) {
+    _stalledAt[host] = DateTime.now();
+    final c = _ceil[host];
+    if (c == null || piece < c.$1 || _old(c.$2, _ceilFor)) {
+      _ceil[host] = (piece, DateTime.now());
+    }
+  }
+
+  static bool _old(DateTime at, Duration d) =>
+      DateTime.now().difference(at) >= d;
+
+  /// The next piece after one came whole: twice as big, as long as it stays
+  /// under the size that stalled lately.
+  static int _grown(String host, int piece) {
+    final next = piece * 2;
+    if (next > _maxPiece) return piece;
+    final c = _ceil[host];
+    if (c != null && !_old(c.$2, _ceilFor) && next >= c.$1) return piece;
+    return next;
+  }
+
+  @override
+  bool lineCuts(String url) => _cutting(Uri.parse(url).host);
 
   @override
   Future<Object?> postJson(String url, Object body) async {
@@ -819,7 +865,7 @@ class RealPlatformServices extends PlatformServices {
       final before = await part.exists() ? await part.length() : 0;
       final host = Uri.parse(url).host;
       try {
-        if (_pieceHosts.containsKey(host)) {
+        if (_cutting(host)) {
           await _downloadPieces(url, part, onProgress, stop);
         } else {
           await _downloadOnce(url, part, onProgress, stop);
@@ -834,10 +880,12 @@ class RealPlatformServices extends PlatformServices {
       } on _NoRanges {
         // The site does not give pieces: back to whole answers.
         _pieceHosts.remove(host);
+        _stalledAt.remove(host);
       } on TimeoutException catch (e) {
         // Went quiet halfway: the line is cut after some kilobytes.
         last = e;
         _pieceHosts[host] ??= _piece;
+        _stalledAt[host] = DateTime.now();
       } catch (e) {
         last = e;
       }
@@ -904,6 +952,7 @@ class RealPlatformServices extends PlatformServices {
         await part.writeAsBytes(bytes, mode: FileMode.append, flush: true);
         have += bytes.length;
         fails = 0;
+        _pieceHosts[host] = _grown(host, piece);
         onProgress?.call(have, total);
         if (total < 0) return; // the site did not say how much: take it
       } on _Refused {
@@ -914,6 +963,7 @@ class RealPlatformServices extends PlatformServices {
         rethrow;
       } on TimeoutException {
         // Even this piece stalled: smaller ones from now on.
+        _stalled(host, piece);
         if (piece > _minPiece) _pieceHosts[host] = piece ~/ 2;
         if (++fails >= 5) rethrow;
       } catch (_) {

@@ -13,6 +13,10 @@ import 'helpers.dart';
 class _Stalling extends FakeServices {
   _Stalling(super.root);
   final gaveUp = <String>[];
+  bool cutting = false;
+
+  @override
+  bool lineCuts(String url) => cutting;
 
   @override
   Future<void> download(
@@ -87,5 +91,54 @@ void main() {
     expect(s.downloads, ['https://x/big.jpg']);
     await Future.delayed(const Duration(milliseconds: 100));
     expect(s.gaveUp, ['https://x/big.jpg']);
+  });
+
+  test('a line that cuts: the small picture at once, no waiting', () async {
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir())..cutting = true;
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    shikiBigLimit = const Duration(minutes: 5);
+    final got = await shikiPicture(
+      v,
+      s,
+      t,
+      'https://x/big.jpg',
+      'Постер',
+      fallback: 'https://x/small.jpg',
+    );
+    expect(got!.first, isFalse);
+    expect(s.downloads, ['https://x/small.jpg']);
+  });
+
+  test('pictures come a few at once, all of them', () async {
+    var running = 0;
+    var most = 0;
+    var done = 0;
+    final jobs = [
+      for (var i = 0; i < 7; i++)
+        () async {
+          running++;
+          if (running > most) most = running;
+          await Future.delayed(const Duration(milliseconds: 30));
+          running--;
+          done++;
+          if (i == 2) throw StateError('one fails');
+        },
+    ];
+    final steps = <String>[];
+    await shikiRunPictures(jobs, onStep: steps.add);
+    expect(done, 7);
+    expect(most, shikiPicturesAtOnce);
+    expect(steps.last, 'Картинки: 7 из 7');
+  });
+
+  test('in the background: queued, then fetched by shikiRunLater', () async {
+    var ran = 0;
+    shikiLater.add(() async => ran++);
+    shikiLater.add(() async => ran++);
+    final s = FakeServices(await tempDir());
+    await shikiRunLater(s);
+    expect(ran, 2);
+    expect(shikiLater, isEmpty);
   });
 }

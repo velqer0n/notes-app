@@ -113,6 +113,8 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
     'Заполняю…',
     (step) => applyShiki(vault, services, target, bundle, opts, onStep: step),
   );
+  final pictures = shikiLater.isNotEmpty;
+  unawaited(shikiRunLater(services));
   if (!context.mounted) return report == null ? null : target;
   showSnack(
     context,
@@ -120,6 +122,8 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
         ? 'Заполнено не до конца — проверьте интернет'
         : report.stopped
         ? 'Остановлено. ${report.summary}'
+        : pictures
+        ? '${report.summary}. Картинки догружаются.'
         : report.summary,
     // Many characters at once: offer to put them into organisations.
     action: report != null && report.created >= 8
@@ -2228,6 +2232,9 @@ Future<ShikiReport> applyShiki(
   // Pictures from Shikimori are swapped for better ones; the user's own
   // never are. Old ones nobody shows any more go away after.
   final replaced = <String>{};
+  // Pictures of parts and characters: fetched after the text, in the
+  // background once the dialog is closed ([shikiPicturesLater]).
+  final later = <Future<void> Function()>[];
   if (o.poster && li.image != null && !shikiStopped) {
     final cur = t.str('photoId');
     final has = cur.isNotEmpty && t.attachments.any((a) => a.id == cur);
@@ -2269,11 +2276,8 @@ Future<ShikiReport> applyShiki(
     final parts = t.titleParts;
     var changed = false;
     final have = {for (final a in t.attachments) a.id};
-    final withSrc = parts.where((p) => p.src.isNotEmpty).length;
-    var at = 0;
     for (final p in parts) {
       if (p.src.isEmpty) continue;
-      at++;
       final cur = p.poster;
       final has = have.contains(cur);
       final curShiki = has ? shikiPicBig(t, cur, partLabel(t, p)) : null;
@@ -2294,38 +2298,47 @@ Future<ShikiReport> applyShiki(
       final small = f?.image ?? (ref == li.ref ? li.image : null);
       final url = big[ref?.id] ?? small;
       if (url == null || url.contains('missing')) continue;
-      if (shikiStopped) break;
-      onStep?.call(
-        withSrc > 1 ? 'Постеры частей: $at из $withSrc' : 'Постер части…',
-      );
-      final got = await shikiPicture(
-        vault,
-        s,
-        t,
-        url,
-        partLabel(t, p),
-        fallback: small != null && !small.contains('missing') ? small : null,
-      );
-      if (got != null) {
-        // A small one that stood in is swapped later (library refresh).
-        if (has && !got.first && curShiki == false) {
+      final partId = p.id;
+      final label = partLabel(t, p);
+      final fallback = small != null && !small.contains('missing')
+          ? small
+          : null;
+      later.add(() async {
+        final got = await shikiPicture(
+          vault,
+          s,
+          t,
+          url,
+          label,
+          fallback: fallback,
+        );
+        if (got == null) return;
+        // Read again: the user may have changed the parts meanwhile.
+        final now = t.titleParts;
+        final q = now.where((x) => x.id == partId).firstOrNull;
+        if (q == null ||
+            q.poster != cur ||
+            // A small one that stood in for a small one: nothing gained
+            // (the full-size one comes with «Обновить всю библиотеку»).
+            (has && !got.first && curShiki == false)) {
           await vault.removeAttachment(t, got.id);
-          continue;
+          return;
         }
         noteShikiPic(t, got.id, isBig && got.first);
-        if (has) replaced.add(cur);
-        p.poster = got.id;
-        changed = true;
-      }
+        q.poster = got.id;
+        t.titleParts = now;
+        if (has && !_picUsed(t, cur)) {
+          await vault.removeAttachment(t, cur);
+          final m = t.data['shikiImg'];
+          if (m is Map) m.remove(cur);
+        }
+        await vault.save(t);
+      });
     }
     if (changed) t.titleParts = parts;
   }
   for (final id in replaced) {
-    final used =
-        t.str('photoId') == id ||
-        t.titleParts.any((p) => p.poster == id) ||
-        episodePhotoIds(t).contains(id);
-    if (!used) {
+    if (!_picUsed(t, id)) {
       await vault.removeAttachment(t, id);
       final m = t.data['shikiImg'];
       if (m is Map) m.remove(id);
@@ -2428,15 +2441,21 @@ Future<ShikiReport> applyShiki(
       n.data['aliases'] = [c.name];
     }
     if (o.charPhotos && c.image != null) {
-      final id = (await shikiPicture(
-        vault,
-        s,
-        n,
-        bigChars[c.id] ?? c.image!,
-        c.title,
-        fallback: c.image,
-      ))?.id;
-      if (id != null) n.data['photoId'] = id;
+      final url = bigChars[c.id] ?? c.image!;
+      later.add(() async {
+        final got = await shikiPicture(
+          vault,
+          s,
+          n,
+          url,
+          c.title,
+          fallback: c.image,
+        );
+        if (got == null) return;
+        // The user put a photo of their own meanwhile: theirs stays first.
+        if (n.str('photoId').isEmpty) n.data['photoId'] = got.id;
+        await vault.save(n);
+      });
     }
     await details(n, c);
     await vault.save(n);
@@ -2464,6 +2483,11 @@ Future<ShikiReport> applyShiki(
       onStep: onStep,
     ),
   );
+  if (shikiPicturesLater) {
+    shikiLater.addAll(later);
+  } else {
+    await shikiRunPictures(later, onStep: onStep);
+  }
   r.stopped = shikiStopped;
   // Characters came into its folder: the title stays on top, not lost
   // among them.
@@ -2638,6 +2662,57 @@ Future<Map<int, (String, String)>> shikiPartInfo(
   return out;
 }
 
+/// Pictures of parts and characters wait for the rest of a load and come
+/// in the background, a few at once, with the dialog already closed: the
+/// text is there at once, the pictures show up as they come. Off in tests,
+/// where everything is fetched before the load ends.
+bool shikiPicturesLater = false;
+
+/// Pictures left to fetch in the background ([shikiRunLater]).
+final shikiLater = <Future<void> Function()>[];
+
+/// How many pictures are fetched at once.
+const shikiPicturesAtOnce = 3;
+
+/// Runs [jobs], [shikiPicturesAtOnce] at a time; one that fails does not
+/// stop the rest.
+Future<void> shikiRunPictures(
+  List<Future<void> Function()> jobs, {
+  void Function(String)? onStep,
+}) async {
+  var next = 0;
+  var done = 0;
+  Future<void> worker() async {
+    while (next < jobs.length && !shikiStopped) {
+      final job = jobs[next++];
+      try {
+        await job();
+      } catch (_) {}
+      done++;
+      onStep?.call('Картинки: $done из ${jobs.length}');
+    }
+  }
+
+  if (jobs.isEmpty) return;
+  onStep?.call('Картинки: 0 из ${jobs.length}');
+  await Future.wait([for (var i = 0; i < shikiPicturesAtOnce; i++) worker()]);
+}
+
+/// Fetches the pictures [shikiLater] holds, in the background.
+Future<void> shikiRunLater(PlatformServices s) async {
+  final jobs = List.of(shikiLater);
+  shikiLater.clear();
+  if (jobs.isEmpty) return;
+  try {
+    await s.whileBusy(() => shikiRunPictures(jobs));
+  } catch (_) {}
+}
+
+bool _picUsed(Node t, String id) =>
+    t.str('photoId') == id ||
+    t.titleParts.any((p) => p.poster == id) ||
+    episodePhotoIds(t).contains(id);
+
 /// How long a full-size picture may take when a small one can stand in:
 /// on lines that cut connections it comes in tiny pieces, minutes long.
 Duration shikiBigLimit = const Duration(seconds: 10);
@@ -2664,6 +2739,12 @@ Future<({String id, bool first})?> shikiPicture(
 }) async {
   if (shikiStopped) return null;
   final alt = fallback != null && fallback != url ? fallback : null;
+  // The line cuts every connection after some kilobytes: a full-size
+  // picture would come in dozens of pieces, the small one in a few.
+  if (alt != null && s.lineCuts(url)) {
+    final small = await _shikiPic(vault, s, n, alt, name, null);
+    return small == null ? null : (id: small, first: false);
+  }
   final id = await _shikiPic(
     vault,
     s,

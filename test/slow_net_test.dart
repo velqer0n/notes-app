@@ -125,7 +125,10 @@ void main() {
       // Whole first (it stalls), then 8 KB pieces from where it stopped.
       expect(ranges.first, '');
       expect(ranges[1], 'bytes=16384-24575');
-      expect(ranges.length, 1 + (60 - 16) ~/ 8 + 1);
+      // Pieces that come whole grow (twice as big each time) up to just
+      // under the size that stalled: fewer connections than 8 KB each.
+      expect(ranges[2], 'bytes=24576-40959');
+      expect(ranges.length, lessThan(1 + (60 - 16) ~/ 8 + 1));
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
