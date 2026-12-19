@@ -97,6 +97,7 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_beforeCopy == null) _app.enterPlace(node.id);
     _beforeCopy ??= node.clone();
     _initialData ??= jsonEncode(node.data);
     _last ??= _state();
@@ -183,6 +184,7 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void dispose() {
     _app.beforeLock.remove(_flushNow);
+    _app.leavePlace(node.id);
     _debounce?.cancel();
     _histTimer?.cancel();
     // Notifying listeners while the tree is being torn down is not allowed.
@@ -1613,13 +1615,54 @@ class _TitleHubState extends State<_TitleHub> {
   }
 }
 
-/// "Связано": everything that links to this note.
-class _Backlinks extends StatelessWidget {
+/// "Связано": everything that links to this note, by kind. A long list
+/// (a title with a whole universe around it) starts folded to a few, each
+/// kind folds on its own, and a search box finds one among many.
+class _Backlinks extends StatefulWidget {
   final Node node;
   const _Backlinks({required this.node});
 
   @override
+  State<_Backlinks> createState() => _BacklinksState();
+}
+
+/// The kinds "Связано" is split into, in this order.
+const backlinkKinds = <(String, Set<String>)>[
+  ('Персонажи', {'character'}),
+  ('Бои и события', {'event'}),
+  ('Техники', {'technique'}),
+  ('Организации', {'group'}),
+  ('Тайтлы', {'title'}),
+  ('Места', {'location', 'map', 'place'}),
+];
+
+/// Which kind of [n] "Связано" puts it under.
+String backlinkKind(Node n) {
+  final t = n.data['template'];
+  for (final (name, ids) in backlinkKinds) {
+    if (ids.contains(t)) return name;
+  }
+  return 'Другое';
+}
+
+class _BacklinksState extends State<_Backlinks> {
+  /// Kept while the app is open: what was folded or unfolded, per note
+  /// and kind.
+  static final _folded = <String>{};
+  final _search = TextEditingController();
+
+  /// Lists longer than this start folded.
+  static const _few = 5;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final node = widget.node;
     final vault = context.vault;
     final isTitle = node.template?.id == 'title';
     final links = vault
@@ -1633,6 +1676,31 @@ class _Backlinks extends StatelessWidget {
         )
         .toList();
     if (links.isEmpty) return const SizedBox.shrink();
+    final key = node.id;
+    // A short list is just shown; a long one starts closed.
+    final shut = links.length > _few
+        ? !_folded.contains('$key:open')
+        : _folded.contains(key);
+    final q = _search.text.trim().toLowerCase();
+    final shown = q.isEmpty
+        ? links
+        : links.where((n) => n.displayTitle.toLowerCase().contains(q)).toList();
+    final groups = <String, List<Node>>{};
+    for (final n in shown) {
+      (groups[backlinkKind(n)] ??= []).add(n);
+    }
+    final order = [
+      for (final (name, _) in backlinkKinds)
+        if (groups.containsKey(name)) name,
+      if (groups.containsKey('Другое')) 'Другое',
+    ];
+    Widget tile(Node n) => ListTile(
+      dense: true,
+      leading: SizedBox(width: 32, child: ItemIcon(node: n, size: 28)),
+      title: Text(n.displayTitle),
+      subtitle: Text(pathLabel(vault, n)),
+      onTap: () => openNode(context, n),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Material(
@@ -1641,24 +1709,101 @@ class _Backlinks extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Text(
-                'Связано',
-                style: TextStyle(color: NColors.textDim, fontSize: 12),
+            InkWell(
+              key: const Key('backlinksHead'),
+              onTap: () => setState(() {
+                if (links.length > _few) {
+                  shut ? _folded.add('$key:open') : _folded.remove('$key:open');
+                } else {
+                  shut ? _folded.remove(key) : _folded.add(key);
+                }
+              }),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Связано · ${links.length}',
+                        style: TextStyle(color: NColors.textDim, fontSize: 12),
+                      ),
+                    ),
+                    Icon(
+                      shut ? Icons.expand_more : Icons.expand_less,
+                      size: 20,
+                      color: NColors.textDim,
+                    ),
+                  ],
+                ),
               ),
             ),
-            for (final n in links)
-              ListTile(
-                dense: true,
-                leading: SizedBox(
-                  width: 32,
-                  child: ItemIcon(node: n, size: 28),
+            if (shut) ...[
+              for (final n in links.take(links.length > _few ? 3 : 0)) tile(n),
+              if (links.length > _few)
+                TextButton(
+                  key: const Key('backlinksAll'),
+                  onPressed: () => setState(() => _folded.add('$key:open')),
+                  child: Text('Показать все (${links.length})'),
                 ),
-                title: Text(n.displayTitle),
-                subtitle: Text(pathLabel(vault, n)),
-                onTap: () => openNode(context, n),
-              ),
+            ] else ...[
+              if (links.length > 20)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                  child: TextField(
+                    key: const Key('backlinksSearch'),
+                    controller: _search,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      prefixIcon: Icon(Icons.search, size: 20),
+                      hintText: 'Найти среди связанных',
+                    ),
+                  ),
+                ),
+              for (final g in order) ...[
+                if (order.length > 1 || g != 'Другое')
+                  InkWell(
+                    key: Key('backlinksKind_$g'),
+                    onTap: () => setState(() {
+                      final k = '$key:$g';
+                      _folded.contains(k) ? _folded.remove(k) : _folded.add(k);
+                    }),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 4, 2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '$g · ${groups[g]!.length}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            _folded.contains('$key:$g')
+                                ? Icons.chevron_right
+                                : Icons.expand_more,
+                            size: 18,
+                            color: NColors.textDim,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (!_folded.contains('$key:$g'))
+                  for (final n in groups[g]!) tile(n),
+              ],
+              if (shown.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    'Ничего не нашлось',
+                    style: TextStyle(color: NColors.textDim),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

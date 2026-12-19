@@ -92,7 +92,9 @@ void main() {
     await pumpUntil(tester, find.text('Games'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Games'), findsOneWidget);
+    // The app opens where it was left: inside Games.
+    expect(find.text('Games'), findsWidgets);
+    expect(find.text('Characters girls'), findsOneWidget);
     final note = app.vault.allNotes().single;
     expect(note.title, 'Characters girls');
     expect(note.text, contains('Элизабет'));

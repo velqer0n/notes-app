@@ -111,14 +111,23 @@ class VaultStore {
     final nodes = <Node>[];
     final broken = <String>[];
     if (!await nodesDir.exists()) return (nodes: nodes, broken: broken);
-    await for (final e in nodesDir.list()) {
-      if (e is! File || !e.path.endsWith('.bin')) continue;
+    final files = [
+      await for (final e in nodesDir.list())
+        if (e is File && e.path.endsWith('.bin')) e,
+    ];
+    // Many at once: one by one, a big vault (a whole universe pack) waited
+    // on each file and each decryption in turn, which made opening slow.
+    Future<void> one(File e) async {
       try {
         final json = await c.decryptString(await e.readAsBytes());
         nodes.add(Node.fromJson(jsonDecode(json) as Map<String, dynamic>));
       } catch (_) {
         broken.add(p.basename(e.path));
       }
+    }
+
+    for (var i = 0; i < files.length; i += 32) {
+      await Future.wait(files.skip(i).take(32).map(one));
     }
     return (nodes: nodes, broken: broken);
   }

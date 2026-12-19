@@ -261,6 +261,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) =>
             app.updateSettings(vault.settings.copyWith(openInViewMode: v)),
       ),
+      SwitchListTile(
+        key: const Key('reopenLast'),
+        title: const Text('Открывать там, где остановились'),
+        subtitle: const Text(
+          'После входа — последняя открытая папка или заметка '
+          '(папку с паролем спросит, когда зайдёте)',
+        ),
+        value: s.reopenLast,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(reopenLast: v)),
+      ),
       ListTile(
         title: const Text('Колонок в сетке'),
         trailing: SegmentedButton<int>(

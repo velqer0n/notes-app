@@ -53,6 +53,28 @@ Future<void> openNode(
   }
 }
 
+/// Opens the folder or note [id] the app was left at, with the folders
+/// above it under it, so "back" walks up as it did. Stops before a folder
+/// with a password: that is asked for only when the user goes in.
+void restorePlace(BuildContext context, String id) {
+  final vault = context.vault;
+  final n = vault.get(id);
+  if (n == null || vault.isHidden(n)) return;
+  final nav = Navigator.of(context);
+  for (final f in vault.path(n.isFolder ? n.id : n.parentId)) {
+    if (!f.isFolder || vault.needsUnlock(f)) return;
+    nav.push(folderRoute(f.id));
+  }
+  if (n.isFolder) return;
+  nav.push(
+    MaterialPageRoute<void>(
+      builder: (_) => n.isSmart
+          ? SmartFolderScreen(nodeId: n.id)
+          : EditorScreen(nodeId: n.id),
+    ),
+  );
+}
+
 MaterialPageRoute<void> folderRoute(String id) => MaterialPageRoute(
   settings: RouteSettings(name: 'folder:$id'),
   builder: (_) => FolderScreen(folderId: id),

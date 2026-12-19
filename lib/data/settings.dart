@@ -13,6 +13,9 @@ class AppSettings {
   final int autoLockSeconds;
   final bool biometrics;
   final bool openInViewMode;
+
+  /// After unlocking, open the folder or note that was open last.
+  final bool reopenLast;
   final SecureMode secureMode;
   final int trashDays;
   final int gridColumns;
@@ -90,6 +93,7 @@ class AppSettings {
     this.autoLockSeconds = 60,
     this.biometrics = false,
     this.openInViewMode = false,
+    this.reopenLast = true,
     this.secureMode = SecureMode.sensitive,
     this.trashDays = 30,
     this.gridColumns = 4,
@@ -125,6 +129,7 @@ class AppSettings {
     int? autoLockSeconds,
     bool? biometrics,
     bool? openInViewMode,
+    bool? reopenLast,
     SecureMode? secureMode,
     int? trashDays,
     int? gridColumns,
@@ -158,6 +163,7 @@ class AppSettings {
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
     openInViewMode: openInViewMode ?? this.openInViewMode,
+    reopenLast: reopenLast ?? this.reopenLast,
     secureMode: secureMode ?? this.secureMode,
     trashDays: trashDays ?? this.trashDays,
     gridColumns: gridColumns ?? this.gridColumns,
@@ -191,6 +197,7 @@ class AppSettings {
     'autoLockSeconds': autoLockSeconds,
     'biometrics': biometrics,
     'openInViewMode': openInViewMode,
+    'reopenLast': reopenLast,
     'secureMode': secureMode.name,
     'trashDays': trashDays,
     'gridColumns': gridColumns,
@@ -226,6 +233,7 @@ class AppSettings {
       autoLockSeconds: (j['autoLockSeconds'] as int?) ?? d.autoLockSeconds,
       biometrics: (j['biometrics'] as bool?) ?? d.biometrics,
       openInViewMode: (j['openInViewMode'] as bool?) ?? d.openInViewMode,
+      reopenLast: (j['reopenLast'] as bool?) ?? d.reopenLast,
       secureMode: SecureMode.values.firstWhere(
         (m) => m.name == j['secureMode'],
         // Older versions had an on/off switch.
