@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -110,6 +111,27 @@ class MainActivity : FlutterFragmentActivity() {
                     } catch (e: Exception) {
                         result.success(false)
                     }
+                } else if (call.method == "videoFrame") {
+                    // The frame on screen of a paused video, as a JPEG file.
+                    Thread {
+                        val r = MediaMetadataRetriever()
+                        try {
+                            r.setDataSource(call.argument<String>("path")!!)
+                            val us = (call.argument<Number>("ms") ?: 0).toLong() * 1000
+                            val bmp = r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)
+                            val out = File(call.argument<String>("out")!!)
+                            if (bmp == null) {
+                                runOnUiThread { result.success(false) }
+                            } else {
+                                out.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                runOnUiThread { result.success(true) }
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.success(false) }
+                        } finally {
+                            r.release()
+                        }
+                    }.start()
                 } else if (call.method == "takeShared") {
                     result.success(pendingShare)
                     pendingShare = null

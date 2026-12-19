@@ -201,6 +201,10 @@ abstract class PlatformServices {
   Future<String> fetchText(String url) async =>
       throw UnsupportedError('fetchText');
 
+  /// The frame of the video at [path] at [at], written to [out] as JPEG;
+  /// false when the phone cannot take it.
+  Future<bool> videoFrame(String path, Duration at, File out) async => false;
+
   /// Downloads [url] into [target], reporting bytes received / total.
   /// A cut download is continued where it stopped, on its own a few times
   /// and on the next call.
@@ -446,6 +450,20 @@ class RealPlatformServices extends PlatformServices {
           throw const SaveError('нужна новая версия приложения');
         }
       });
+
+  @override
+  Future<bool> videoFrame(String path, Duration at, File out) async {
+    try {
+      return await _window.invokeMethod<bool>('videoFrame', {
+            'path': path,
+            'ms': at.inMilliseconds,
+            'out': out.path,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Future<bool> openSaved(SavedFile f) async {

@@ -5,6 +5,7 @@ import 'app_state.dart';
 import 'data/settings.dart';
 import 'services/platform_services.dart';
 import 'ui/widgets/drawer_swipe.dart';
+import 'ui/widgets/now_playing.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
 import 'ui/widgets/toasts.dart';
@@ -170,7 +171,9 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             builder: (context, child) {
               final mq = MediaQuery.of(context);
               // Horizontal lists win over the side menu's swipe.
-              final body = DrawerSwipeFilter(child: ToastHost(child: child!));
+              final body = DrawerSwipeFilter(
+                child: ToastHost(child: NowPlayingBar(child: child!)),
+              );
               if (s.textScale == 1.0) return body;
               return MediaQuery(
                 data: mq.copyWith(

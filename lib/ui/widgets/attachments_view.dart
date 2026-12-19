@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +19,7 @@ import '../ocr.dart';
 import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
 import 'video_view.dart';
+import 'now_playing.dart';
 
 String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes Б';
@@ -299,11 +299,20 @@ class AttachmentsView extends StatelessWidget {
                 ],
               ),
             ),
+          if (others.where((a) => a.kind == AttachmentKind.audio).length > 1)
+            PlayAllButton(
+              sounds: [
+                for (final a in others)
+                  if (a.kind == AttachmentKind.audio) a,
+              ],
+              from: node.title,
+            ),
           for (final a in others)
             switch (a.kind) {
               AttachmentKind.audio => AudioTile(
                 key: ValueKey(a.id),
                 attachment: a,
+                from: node.title,
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
               ),
               _ => _OtherTile(
@@ -528,65 +537,46 @@ class _OtherTile extends StatelessWidget {
 class AudioTile extends StatefulWidget {
   final Attachment attachment;
   final VoidCallback? onMenu;
-  const AudioTile({super.key, required this.attachment, this.onMenu});
+
+  /// The note's title, for the bar shown when the note is left.
+  final String from;
+  const AudioTile({
+    super.key,
+    required this.attachment,
+    this.onMenu,
+    this.from = '',
+  });
 
   @override
   State<AudioTile> createState() => _AudioTileState();
 }
 
-class _AudioTileState extends State<AudioTile>
-    with AutomaticKeepAliveClientMixin {
-  AudioPlayer? _player;
-  String? _path;
-  PlayerState _state = PlayerState.stopped;
-  Duration _pos = Duration.zero, _dur = Duration.zero;
-  final List<StreamSubscription<Object?>> _subs = [];
+/// A sound of the note. It plays through [NowPlaying]: one sound at a time
+/// in the whole app, going on when the note is left.
+class _AudioTileState extends State<AudioTile> {
+  final _np = NowPlaying.instance;
   bool _loading = false;
-  double _rate = 1;
-  bool _loop = false;
 
-  /// A started player stays alive while the note is open: scrolled out of
-  /// sight, the list would otherwise drop the tile and its player.
   @override
-  bool get wantKeepAlive => _player != null;
+  void initState() {
+    super.initState();
+    _np.show(widget.attachment.id);
+  }
 
   @override
   void dispose() {
-    for (final s in _subs) {
-      s.cancel();
-    }
-    _player?.dispose();
+    _np.hide(widget.attachment.id);
     super.dispose();
   }
 
-  Future<void> _start() async {
+  bool get _mine => _np.current?.id == widget.attachment.id;
+
+  Future<void> _toggle() async {
+    if (_mine) return _np.toggle();
     setState(() => _loading = true);
     try {
       final f = await decryptToTemp(context, widget.attachment);
-      final p = AudioPlayer();
-      _subs
-        ..add(
-          p.onPlayerStateChanged.listen(
-            (s) => mounted ? setState(() => _state = s) : null,
-          ),
-        )
-        ..add(
-          p.onPositionChanged.listen(
-            (d) => mounted ? setState(() => _pos = d) : null,
-          ),
-        )
-        ..add(
-          p.onDurationChanged.listen(
-            (d) => mounted ? setState(() => _dur = d) : null,
-          ),
-        );
-      // Keep the file after the end, so it can be played again.
-      await p.setReleaseMode(_loop ? ReleaseMode.loop : ReleaseMode.stop);
-      _player = p;
-      _path = f.path;
-      updateKeepAlive();
-      await p.play(DeviceFileSource(f.path));
-      if (_rate != 1) await p.setPlaybackRate(_rate);
+      await _np.play([(widget.attachment, f.path)], 0, from: widget.from);
     } catch (e) {
       if (mounted) showSnack(context, 'Не удалось воспроизвести');
     } finally {
@@ -594,39 +584,19 @@ class _AudioTileState extends State<AudioTile>
     }
   }
 
-  Future<void> _toggle() async {
-    final p = _player;
-    if (p == null) return _start();
-    if (_state == PlayerState.playing) {
-      await p.pause();
-    } else if (_state == PlayerState.completed ||
-        _state == PlayerState.stopped) {
-      // From the start again.
-      await p.play(DeviceFileSource(_path!));
-      if (_rate != 1) await p.setPlaybackRate(_rate);
-    } else {
-      await p.resume();
-    }
-  }
-
-  Future<void> _setRate(double r) async {
-    setState(() => _rate = r);
-    await _player?.setPlaybackRate(r);
-  }
-
-  Future<void> _setLoop() async {
-    setState(() => _loop = !_loop);
-    await _player?.setReleaseMode(_loop ? ReleaseMode.loop : ReleaseMode.stop);
-  }
-
   String _fmt(Duration d) =>
       '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final playing = _state == PlayerState.playing;
-    final max = _dur.inMilliseconds.toDouble();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _np,
+    builder: (context, _) => _tile(context),
+  );
+
+  Widget _tile(BuildContext context) {
+    final mine = _mine;
+    final playing = mine && _np.playing;
+    final max = mine ? _np.duration.inMilliseconds.toDouble() : 0.0;
     final dim = TextStyle(fontSize: 12, color: NColors.textDim);
     return Card(
       color: NColors.panel,
@@ -659,33 +629,33 @@ class _AudioTileState extends State<AudioTile>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (_player != null && max > 0)
+                  if (mine && max > 0)
                     SliderTheme(
                       data: SliderTheme.of(
                         context,
                       ).copyWith(overlayShape: SliderComponentShape.noOverlay),
                       child: Slider(
-                        value: _pos.inMilliseconds
+                        value: _np.position.inMilliseconds
                             .clamp(0, max.toInt())
                             .toDouble(),
                         max: max,
                         onChanged: (v) =>
-                            _player!.seek(Duration(milliseconds: v.round())),
+                            _np.seek(Duration(milliseconds: v.round())),
                       ),
                     ),
                   Row(
                     children: [
                       Text(
-                        _player != null && max > 0
-                            ? '${_fmt(_pos)} / ${_fmt(_dur)}'
+                        mine && max > 0
+                            ? '${_fmt(_np.position)} / ${_fmt(_np.duration)}'
                             : formatSize(widget.attachment.size),
                         style: dim,
                       ),
                       const Spacer(),
                       SpeedButton(
                         key: Key('audioSpeed_${widget.attachment.id}'),
-                        rate: _rate,
-                        onChanged: _setRate,
+                        rate: _np.rate,
+                        onChanged: _np.setRate,
                       ),
                       IconButton(
                         key: Key('audioLoop_${widget.attachment.id}'),
@@ -694,9 +664,9 @@ class _AudioTileState extends State<AudioTile>
                         icon: Icon(
                           Icons.repeat,
                           size: 20,
-                          color: _loop ? NColors.yellow : NColors.textDim,
+                          color: _np.loop ? NColors.yellow : NColors.textDim,
                         ),
-                        onPressed: _setLoop,
+                        onPressed: () => _np.setLoop(!_np.loop),
                       ),
                     ],
                   ),
@@ -710,6 +680,37 @@ class _AudioTileState extends State<AudioTile>
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "Играть все": a note's sounds one after another.
+class PlayAllButton extends StatelessWidget {
+  final List<Attachment> sounds;
+  final String from;
+  const PlayAllButton({super.key, required this.sounds, this.from = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final np = NowPlaying.instance;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('audioPlayAll'),
+        icon: const Icon(Icons.playlist_play),
+        label: Text('Играть все (${sounds.length})'),
+        onPressed: () async {
+          try {
+            final files = [
+              for (final a in sounds)
+                (a, (await decryptToTemp(context, a)).path),
+            ];
+            await np.play(files, 0, from: from);
+          } catch (_) {
+            if (context.mounted) showSnack(context, 'Не удалось воспроизвести');
+          }
+        },
       ),
     );
   }
@@ -871,6 +872,15 @@ class ZoomablePhoto extends StatefulWidget {
   /// Shown in place of the photo (a playing video), zoomed the same way.
   final Widget? child;
   final VoidCallback? onTap;
+
+  /// A double tap not zoomed in, with where it was across (0 left, 1
+  /// right): true when it was taken (a video skips back or ahead), else
+  /// it zooms in.
+  final bool Function(double across)? onDoubleTapAt;
+
+  /// A finger held down and lifted (a video plays faster meanwhile).
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
   const ZoomablePhoto({
     super.key,
     required this.attachmentId,
@@ -878,6 +888,9 @@ class ZoomablePhoto extends StatefulWidget {
     required this.onClose,
     this.child,
     this.onTap,
+    this.onDoubleTapAt,
+    this.onHoldStart,
+    this.onHoldEnd,
   });
 
   @override
@@ -933,6 +946,8 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
       _animateTo(Matrix4.identity());
       return;
     }
+    final w = context.size?.width ?? 0;
+    if (w > 0 && (widget.onDoubleTapAt?.call(_tap.dx / w) ?? false)) return;
     const k = 2.5;
     // The tapped spot stays under the finger.
     final m = Matrix4.identity()
@@ -948,6 +963,12 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
       onDoubleTapDown: (d) => _tap = d.localPosition,
       onDoubleTap: _doubleTap,
       onTap: widget.onTap,
+      onLongPressStart: widget.onHoldStart == null
+          ? null
+          : (_) => widget.onHoldStart!(),
+      onLongPressEnd: widget.onHoldEnd == null
+          ? null
+          : (_) => widget.onHoldEnd!(),
       child: InteractiveViewer(
         transformationController: _t,
         maxScale: 8,

@@ -15,6 +15,7 @@ class _FakeVideo extends VideoPlayerPlatform {
   final speeds = <double>[];
   final looping = <bool>[];
   final volumes = <double>[];
+  final seeks = <Duration>[];
   int plays = 0, pauses = 0;
   int _next = 0;
   final _events = <int, StreamController<VideoEvent>>{};
@@ -51,7 +52,8 @@ class _FakeVideo extends VideoPlayerPlatform {
   @override
   Future<void> setVolume(int playerId, double v) async => volumes.add(v);
   @override
-  Future<void> seekTo(int playerId, Duration position) async {}
+  Future<void> seekTo(int playerId, Duration position) async =>
+      seeks.add(position);
   @override
   Future<void> setPlaybackSpeed(int playerId, double s) async => speeds.add(s);
   @override
@@ -81,7 +83,7 @@ void main() {
     expect(n.gallery, isEmpty);
   });
 
-  testWidgets('a video plays round at 1×; speed, loop and sound change', (
+  testWidgets('a video plays once at 1×; speed, loop and sound change', (
     tester,
   ) async {
     final fake = _FakeVideo();
@@ -110,7 +112,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(fake.plays, 1);
-    expect(fake.looping.last, isTrue);
+    // A clip plays once and stops, not round like a gif.
+    expect(fake.looping.last, isFalse);
     expect(fake.speeds.last, 1);
     expect(find.text('1×'), findsOneWidget);
 
@@ -123,7 +126,29 @@ void main() {
 
     await tester.tap(find.byKey(const Key('videoLoop')));
     await tester.pump();
-    expect(fake.looping.last, isFalse);
+    expect(fake.looping.last, isTrue);
+
+    // A double tap at the right side skips 5 s ahead, not zooms in.
+    final box = tester.getRect(
+      find.byKey(Key('zoomPhoto_${n.attachments.first.id}')),
+    );
+    final right = Offset(box.right - 20, box.center.dy);
+    await tester.tapAt(right);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(right);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.seeks.last, const Duration(seconds: 5));
+    expect(find.text('+5 с'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+
+    // Held down: twice as fast, back to the chosen speed when let go.
+    final g = await tester.startGesture(box.center);
+    await tester.pump(const Duration(seconds: 1));
+    expect(fake.speeds.last, 2);
+    expect(find.text('2× ▶▶'), findsOneWidget);
+    await g.up();
+    await tester.pump();
+    expect(fake.speeds.last, 0.5);
 
     await tester.tap(find.byKey(const Key('videoMute')));
     await tester.pump();
