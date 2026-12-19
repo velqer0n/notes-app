@@ -1,0 +1,291 @@
+/// Work that goes on while the user does other things: filling a title from
+/// Shikimori, its pictures, a library refresh, downloading an update.
+///
+/// Nothing of it is tied to a screen: leaving the note or the app does not
+/// stop it. While any runs, auto-lock waits, and Android is told the app
+/// is busy (a notification in the shade), so it is not frozen in the
+/// background. A bar at the bottom shows what runs, with «Стоп»; what did
+/// not come can be tried again.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'platform_services.dart';
+
+class WorkTask {
+  /// What it is, e.g. «Shikimori: Ребёнок идола».
+  final String title;
+
+  /// What it does now, e.g. «Картинки: 2 из 7».
+  String line = '';
+
+  /// 0..1 when the share done is known (a download).
+  double? progress;
+
+  bool running = true;
+  bool stopping = false;
+
+  /// How it ended, shown in the bar until closed.
+  String? result;
+
+  /// Pieces that did not come (pictures): tried again by «Повторить».
+  final retry = <Future<bool> Function()>[];
+
+  /// A button for what to do next, shown with [result] (e.g. «РАЗЛОЖИТЬ»
+  /// many new characters into organisations).
+  String? actionLabel;
+  void Function(BuildContext context)? action;
+
+  final VoidCallback? onStop;
+
+  /// Run before «Повторить» starts (a stop flag is lowered).
+  final VoidCallback? beforeRetry;
+  WorkTask(this.title, {this.onStop, this.beforeRetry});
+}
+
+class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
+  BackgroundWork._();
+  static final instance = BackgroundWork._();
+
+  PlatformServices? _services;
+  final tasks = <WorkTask>[];
+
+  /// The download journal: what came, how long it took, what failed.
+  final log = <String>[];
+  static const logSize = 300;
+
+  /// Whether the app is on screen (an installer cannot be opened from the
+  /// background).
+  bool inFront = true;
+  final _whenInFront = <VoidCallback>[];
+  bool _observing = false;
+
+  bool get idle => tasks.every((t) => !t.running);
+  bool get running => tasks.any((t) => t.running);
+
+  void note(String line) {
+    final now = DateTime.now();
+    String two(int x) => x.toString().padLeft(2, '0');
+    log.add('${two(now.hour)}:${two(now.minute)}:${two(now.second)} $line');
+    if (log.length > logSize) log.removeRange(0, log.length - logSize);
+  }
+
+  WorkTask start(
+    PlatformServices s,
+    String title, {
+    VoidCallback? onStop,
+    VoidCallback? beforeRetry,
+  }) {
+    _services = s;
+    if (!_observing) {
+      _observing = true;
+      WidgetsBinding.instance.addObserver(this);
+    }
+    // One bar per kind of work: an older ended one with the same title goes.
+    tasks.removeWhere((t) => !t.running && t.title == title);
+    final t = WorkTask(title, onStop: onStop, beforeRetry: beforeRetry);
+    tasks.add(t);
+    s.busy++; // no auto-lock while it runs, even in background
+    note('▶ $title');
+    _changed(force: true);
+    return t;
+  }
+
+  void update(WorkTask t, {String? line, double? progress}) {
+    if (line != null) t.line = line;
+    t.progress = progress;
+    _changed();
+  }
+
+  void finish(WorkTask t, {String? result}) {
+    if (!t.running) return;
+    t.running = false;
+    t.result = result;
+    t.progress = null;
+    _services?.busy--;
+    note('■ ${t.title}${result == null ? '' : ': $result'}');
+    _changed(force: true);
+  }
+
+  void stop(WorkTask t) {
+    if (!t.running || t.stopping) return;
+    t.stopping = true;
+    t.line = 'Останавливаю…';
+    t.onStop?.call();
+    _changed(force: true);
+  }
+
+  void dismiss(WorkTask t) {
+    if (t.running) return;
+    tasks.remove(t);
+    _changed(force: true);
+  }
+
+  /// Runs [job] as background work titled [title]; its steps show in the
+  /// bar, [summary] of its result at the end ([after] may add a button).
+  WorkTask run<T>(
+    PlatformServices s,
+    String title,
+    Future<T> Function(void Function(String line) step) job, {
+    required String Function(T result) summary,
+    void Function(WorkTask task, T result)? after,
+    VoidCallback? onStop,
+    VoidCallback? beforeRetry,
+  }) {
+    final t = start(s, title, onStop: onStop, beforeRetry: beforeRetry);
+    unawaited(() async {
+      try {
+        final r = await job((line) => update(t, line: line));
+        after?.call(t, r);
+        finish(t, result: summary(r));
+      } catch (e) {
+        finish(t, result: 'Не вышло — проверьте интернет');
+      }
+    }());
+    return t;
+  }
+
+  /// «Повторить»: what did not come is asked for again, as new work.
+  void retryFailed(WorkTask t) {
+    final s = _services;
+    if (s == null || t.running || t.retry.isEmpty) return;
+    final jobs = List.of(t.retry);
+    t.beforeRetry?.call();
+    var stop = false;
+    final again = start(
+      s,
+      t.title,
+      onStop: () {
+        stop = true;
+        t.onStop?.call();
+      },
+      beforeRetry: t.beforeRetry,
+    );
+    unawaited(() async {
+      final missed = await runPieces(
+        jobs,
+        stopped: () => stop,
+        onProgress: (n, all) => update(again, line: 'Картинки: $n из $all'),
+      );
+      again.retry.addAll(missed);
+      finish(
+        again,
+        result: missed.isEmpty
+            ? 'Всё дошло'
+            : 'Не дошло: ${missed.length} из ${jobs.length}',
+      );
+    }());
+  }
+
+  /// Runs [f] now if the app is on screen, else once it comes back.
+  void whenInFront(VoidCallback f) {
+    if (inFront) {
+      f();
+    } else {
+      _whenInFront.add(f);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        inFront = true;
+        final todo = List.of(_whenInFront);
+        _whenInFront.clear();
+        for (final f in todo) {
+          f();
+        }
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        inFront = false;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  DateTime _shown = DateTime(0);
+  bool _noticeOn = false;
+
+  void _changed({bool force = false}) {
+    notifyListeners();
+    final s = _services;
+    if (s == null) return;
+    final now = DateTime.now();
+    // The shade is not told of every picture: twice a second at most.
+    if (!force && now.difference(_shown) < const Duration(milliseconds: 500)) {
+      return;
+    }
+    _shown = now;
+    final run = tasks.where((t) => t.running).toList();
+    if (run.isEmpty) {
+      if (_noticeOn) {
+        _noticeOn = false;
+        unawaited(s.hideWork());
+      }
+      return;
+    }
+    final first = run.first;
+    final text = [
+      for (final t in run) t.line.isEmpty ? t.title : '${t.title} · ${t.line}',
+    ].join('\n');
+    final p = run.length == 1 ? first.progress : null;
+    unawaited(
+      s.showWork(
+        run.length == 1 ? 'Notty: загрузка' : 'Notty: загрузок ${run.length}',
+        text,
+        percent: p == null ? null : (p * 100).round(),
+        start: !_noticeOn,
+      ),
+    );
+    _noticeOn = true;
+  }
+
+  /// For tests: forgets everything.
+  @visibleForTesting
+  void reset() {
+    final s = _services;
+    if (s != null) s.busy -= tasks.where((t) => t.running).length;
+    tasks.clear();
+    log.clear();
+    _whenInFront.clear();
+    inFront = true;
+    _noticeOn = false;
+    notifyListeners();
+  }
+}
+
+/// Runs [jobs], [atOnce] at a time; one that fails does not stop the rest.
+/// Jobs answer whether their piece came; those that did not are returned.
+Future<List<Future<bool> Function()>> runPieces(
+  List<Future<bool> Function()> jobs, {
+  int atOnce = 3,
+  bool Function()? stopped,
+  void Function(int done, int all)? onProgress,
+}) async {
+  var next = 0;
+  var done = 0;
+  final failed = <Future<bool> Function()>[];
+  Future<void> worker() async {
+    while (next < jobs.length && !(stopped?.call() ?? false)) {
+      final job = jobs[next++];
+      var ok = false;
+      try {
+        ok = await job();
+      } catch (_) {}
+      if (!ok) failed.add(job);
+      done++;
+      onProgress?.call(done, jobs.length);
+    }
+  }
+
+  if (jobs.isEmpty) return failed;
+  onProgress?.call(0, jobs.length);
+  await Future.wait([for (var i = 0; i < atOnce; i++) worker()]);
+  // Not started because of a stop: not come either.
+  failed.addAll(jobs.skip(next));
+  return failed;
+}

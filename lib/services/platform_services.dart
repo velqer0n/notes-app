@@ -191,6 +191,24 @@ abstract class PlatformServices {
   /// Replaces every scheduled notification with [items].
   Future<void> replaceNotifications(List<ScheduledNote> items);
 
+  /// The shade's line while background work runs ([BackgroundWork]); on
+  /// Android it keeps the app from being frozen meanwhile. [percent]: a
+  /// progress bar, null for a running one. [start]: the first call.
+  Future<void> showWork(
+    String title,
+    String text, {
+    int? percent,
+    bool start = false,
+  }) async {}
+  Future<void> hideWork() async {}
+
+  /// A one-off notification (an update ready to install); tapping it opens
+  /// the app.
+  Future<void> notifyDone(String title, String text) async {}
+
+  /// Told of every picture or file download: how it went (the journal).
+  void Function(String line)? netLog;
+
   /// Where automatic backups go: Documents/Notty when the phone allows it.
   Future<Directory> backupDir();
 
@@ -674,11 +692,109 @@ class RealPlatformServices extends PlatformServices {
     }
   }
 
+  static const _workId = 7001;
+  static const _doneId = 7002;
+
+  AndroidNotificationDetails _workDetails(int? percent) =>
+      AndroidNotificationDetails(
+        'work',
+        'Фоновые загрузки',
+        channelDescription:
+            'Пока идёт загрузка из Shikimori или скачивание обновления',
+        importance: Importance.low,
+        priority: Priority.low,
+        icon: 'ic_notification',
+        ongoing: true,
+        onlyAlertOnce: true,
+        showWhen: false,
+        showProgress: true,
+        maxProgress: 100,
+        progress: percent ?? 0,
+        indeterminate: percent == null,
+        visibility: NotificationVisibility.private,
+        category: AndroidNotificationCategory.progress,
+      );
+
+  @override
+  Future<void> showWork(
+    String title,
+    String text, {
+    int? percent,
+    bool start = false,
+  }) async {
+    if (!_notesReady) return;
+    final details = _workDetails(percent);
+    try {
+      if (start) {
+        // A foreground service: Android does not freeze the app while it
+        // runs, even with another app on screen.
+        await _android?.startForegroundService(
+          id: _workId,
+          title: title,
+          body: text,
+          notificationDetails: details,
+          startType: AndroidServiceStartType.startNotSticky,
+          foregroundServiceTypes: {
+            AndroidServiceForegroundType.foregroundServiceTypeDataSync,
+          },
+        );
+        return;
+      }
+    } catch (_) {
+      // Not allowed now: the line in the shade at least.
+    }
+    try {
+      await _notes.show(
+        id: _workId,
+        title: title,
+        body: text,
+        notificationDetails: NotificationDetails(android: details),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> hideWork() async {
+    if (!_notesReady) return;
+    try {
+      await _android?.stopForegroundService();
+    } catch (_) {}
+    try {
+      await _notes.cancel(id: _workId);
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> notifyDone(String title, String text) async {
+    if (!_notesReady) return;
+    try {
+      await _notes.show(
+        id: _doneId,
+        title: title,
+        body: text,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'work_done',
+            'Загрузка готова',
+            channelDescription: 'Обновление скачано и ждёт установки',
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: 'ic_notification',
+          ),
+        ),
+      );
+    } catch (_) {}
+  }
+
   @override
   Future<void> replaceNotifications(List<ScheduledNote> items) async {
     if (!_notesReady) return;
     try {
-      await _notes.cancelAll();
+      // Only the scheduled ones: the line of a running download and «update
+      // ready» stay.
+      for (final r in await _notes.pendingNotificationRequests()) {
+        await _notes.cancel(id: r.id);
+      }
       final exact = await _android?.canScheduleExactNotifications() ?? false;
       const details = NotificationDetails(
         android: AndroidNotificationDetails(
@@ -852,6 +968,43 @@ class RealPlatformServices extends PlatformServices {
     bool Function()? cancelled,
   }) async {
     final stop = cancelled ?? () => false;
+    final st = _DlStats();
+    final clock = Stopwatch()..start();
+    try {
+      await _download(url, target, onProgress, stop, st);
+      final kb = (await target.length()) ~/ 1024;
+      netLog?.call(
+        '${_short(url)}: $kb КБ за ${_secs(clock)}'
+        '${st.pieces > 0 ? ', кусков ${st.pieces}' : ''}'
+        '${st.stalls > 0 ? ', обрывов ${st.stalls}' : ''}',
+      );
+    } catch (e) {
+      netLog?.call(
+        '${_short(url)}: ${e is _Cancelled ? 'брошено' : 'не скачалось ($e)'}'
+        ' за ${_secs(clock)}'
+        '${st.pieces > 0 ? ', кусков ${st.pieces}' : ''}'
+        '${st.stalls > 0 ? ', обрывов ${st.stalls}' : ''}',
+      );
+      rethrow;
+    }
+  }
+
+  static String _short(String url) {
+    final u = Uri.parse(url);
+    final name = u.pathSegments.isEmpty ? '' : u.pathSegments.last;
+    return '${u.host}/…/${name.length > 24 ? '${name.substring(0, 24)}…' : name}';
+  }
+
+  static String _secs(Stopwatch w) =>
+      '${(w.elapsedMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} с';
+
+  Future<void> _download(
+    String url,
+    File target,
+    void Function(int received, int total)? onProgress,
+    bool Function() stop,
+    _DlStats st,
+  ) async {
     // What came is kept in ".part": a cut connection goes on from there.
     // Some providers cut every connection to a site after a few kilobytes
     // (Shikimori's pictures behind Cloudflare in Russia): as long as each
@@ -866,7 +1019,7 @@ class RealPlatformServices extends PlatformServices {
       final host = Uri.parse(url).host;
       try {
         if (_cutting(host)) {
-          await _downloadPieces(url, part, onProgress, stop);
+          await _downloadPieces(url, part, onProgress, stop, st);
         } else {
           await _downloadOnce(url, part, onProgress, stop);
         }
@@ -884,6 +1037,7 @@ class RealPlatformServices extends PlatformServices {
       } on TimeoutException catch (e) {
         // Went quiet halfway: the line is cut after some kilobytes.
         last = e;
+        st.stalls++;
         _pieceHosts[host] ??= _piece;
         _stalledAt[host] = DateTime.now();
       } catch (e) {
@@ -913,6 +1067,7 @@ class RealPlatformServices extends PlatformServices {
     File part,
     void Function(int received, int total)? onProgress,
     bool Function() stop,
+    _DlStats st,
   ) async {
     final host = Uri.parse(url).host;
     var total = -1;
@@ -952,6 +1107,7 @@ class RealPlatformServices extends PlatformServices {
         await part.writeAsBytes(bytes, mode: FileMode.append, flush: true);
         have += bytes.length;
         fails = 0;
+        st.pieces++;
         _pieceHosts[host] = _grown(host, piece);
         onProgress?.call(have, total);
         if (total < 0) return; // the site did not say how much: take it
@@ -963,6 +1119,7 @@ class RealPlatformServices extends PlatformServices {
         rethrow;
       } on TimeoutException {
         // Even this piece stalled: smaller ones from now on.
+        st.stalls++;
         _stalled(host, piece);
         if (piece > _minPiece) _pieceHosts[host] = piece ~/ 2;
         if (++fails >= 5) rethrow;
@@ -1094,6 +1251,11 @@ String _mimeOf(String name) {
 /// The server says no (no such file): asking again will not help.
 /// A site that answered a request for a piece with the whole file.
 class _NoRanges implements Exception {}
+
+class _DlStats {
+  int pieces = 0;
+  int stalls = 0;
+}
 
 /// The caller no longer wants the file.
 class _Cancelled implements Exception {

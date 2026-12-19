@@ -23,10 +23,10 @@ import 'shikimori_character.dart'
         originalNameKey,
         putShikiCharInfo,
         shikiCharNotes;
+import '../services/background_work.dart';
 import 'dialogs/dialogs.dart' show showSnack;
 import 'screens/org_sort_screen.dart' show openOrgSort;
 import 'theme.dart';
-import 'widgets/toasts.dart' show ToastAction;
 
 /// Pause between requests: Shikimori allows about 5 a second.
 Duration shikiPause = const Duration(milliseconds: 250);
@@ -108,30 +108,54 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   );
   if (chosen == null || !context.mounted) return null;
   final (opts, target) = chosen;
-  final report = await runBusy<ShikiReport?>(
-    context,
-    'Заполняю…',
-    (step) => applyShiki(vault, services, target, bundle, opts, onStep: step),
+  // In the background: the note can be left, the app too; the bar at the
+  // bottom shows how it goes.
+  final work = BackgroundWork.instance;
+  shikiStopped = false;
+  final task = work.start(
+    services,
+    'Shikimori: ${item.title.isNotEmpty ? item.title : title.displayTitle}',
+    onStop: () => shikiStopped = true,
+    beforeRetry: () => shikiStopped = false,
   );
-  final pictures = shikiLater.isNotEmpty;
-  unawaited(shikiRunLater(services));
-  if (!context.mounted) return report == null ? null : target;
-  showSnack(
-    context,
-    report == null
-        ? 'Заполнено не до конца — проверьте интернет'
-        : report.stopped
-        ? 'Остановлено. ${report.summary}'
-        : pictures
-        ? '${report.summary}. Картинки догружаются.'
-        : report.summary,
-    // Many characters at once: offer to put them into organisations.
-    action: report != null && report.created >= 8
-        ? ToastAction('РАЗЛОЖИТЬ', () {
-            if (context.mounted) openOrgSort(context, target);
-          })
-        : null,
-  );
+  unawaited(() async {
+    try {
+      final pictures = <Future<bool> Function()>[];
+      final report = await applyShiki(
+        vault,
+        services,
+        target,
+        bundle,
+        opts,
+        onStep: (line) => work.update(task, line: line),
+        pictures: pictures,
+      );
+      if (!shikiStopped && pictures.isNotEmpty) {
+        final missed = await runPieces(
+          pictures,
+          stopped: () => shikiStopped,
+          onProgress: (n, all) =>
+              work.update(task, line: 'Картинки: $n из $all'),
+        );
+        report.picturesMissed = missed.length;
+        task.retry.addAll(missed);
+      }
+      report.stopped = shikiStopped;
+      // Many characters at once: offer to put them into organisations.
+      if (report.created >= 8) {
+        task.actionLabel = 'РАЗЛОЖИТЬ';
+        task.action = (c) => openOrgSort(c, target);
+      }
+      work.finish(
+        task,
+        result: report.stopped
+            ? 'Остановлено. ${report.summary}'
+            : report.summary,
+      );
+    } catch (_) {
+      work.finish(task, result: 'Заполнено не до конца — проверьте интернет');
+    }
+  }());
   return target;
 }
 
@@ -1628,7 +1652,9 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                       const SizedBox(width: 10),
-                      Text('Персонажи отмеченных частей…', style: dim),
+                      Expanded(
+                        child: Text('Персонажи отмеченных частей…', style: dim),
+                      ),
                     ],
                   ),
                 ),
@@ -1965,6 +1991,9 @@ class ShikiReport {
   int linked = 0;
   bool poster = false;
 
+  /// Pictures that did not come.
+  int picturesMissed = 0;
+
   /// Filled in characters' «Анкета», sections and appearances.
   final facts = FactsCount();
 
@@ -1987,6 +2016,7 @@ class ShikiReport {
             '${elsewhere.length > 3 ? '…' : ''}',
     ];
     if (smallPoster) bits.add('постер маленький — Shikimori не дал большой');
+    if (picturesMissed > 0) bits.add('не дошло картинок: $picturesMissed');
     return bits.isEmpty
         ? 'Заполнено из Shikimori'
         : 'Заполнено из Shikimori — ${bits.join(', ')}';
@@ -2042,6 +2072,9 @@ Future<ShikiReport> applyShiki(
   ShikiBundle b,
   ShikiOptions o, {
   void Function(String)? onStep,
+  // Pictures are put here to be fetched by the caller (in the background)
+  // instead of before this returns.
+  List<Future<bool> Function()>? pictures,
 }) async {
   final r = ShikiReport();
   final d = b.details;
@@ -2234,7 +2267,7 @@ Future<ShikiReport> applyShiki(
   final replaced = <String>{};
   // Pictures of parts and characters: fetched after the text, in the
   // background once the dialog is closed ([shikiPicturesLater]).
-  final later = <Future<void> Function()>[];
+  final later = <Future<bool> Function()>[];
   // Parts that are the anime of the title itself, with the poster they had:
   // they get the title's poster once it has come.
   final titlesParts = <(String, String)>[];
@@ -2260,11 +2293,11 @@ Future<ShikiReport> applyShiki(
           'Постер',
           fallback: small,
         );
-        if (got == null) return;
+        if (got == null) return false;
         // The user put another poster meanwhile: theirs stays.
         if (t.str('photoId') != cur) {
           await vault.removeAttachment(t, got.id);
-          return;
+          return true;
         }
         noteShikiPic(t, got.id, isBig && got.first);
         if (!has || curShiki != null) {
@@ -2300,6 +2333,7 @@ Future<ShikiReport> applyShiki(
           }
         }
         await vault.save(t);
+        return true;
       });
     }
   }
@@ -2349,7 +2383,7 @@ Future<ShikiReport> applyShiki(
           label,
           fallback: fallback,
         );
-        if (got == null) return;
+        if (got == null) return false;
         // Read again: the user may have changed the parts meanwhile.
         final now = t.titleParts;
         final q = now.where((x) => x.id == partId).firstOrNull;
@@ -2359,7 +2393,7 @@ Future<ShikiReport> applyShiki(
             // (the full-size one comes with «Обновить всю библиотеку»).
             (has && !got.first && curShiki == false)) {
           await vault.removeAttachment(t, got.id);
-          return;
+          return true;
         }
         noteShikiPic(t, got.id, isBig && got.first);
         q.poster = got.id;
@@ -2370,6 +2404,7 @@ Future<ShikiReport> applyShiki(
           if (m is Map) m.remove(cur);
         }
         await vault.save(t);
+        return true;
       });
     }
     if (changed) t.titleParts = parts;
@@ -2488,10 +2523,11 @@ Future<ShikiReport> applyShiki(
           c.title,
           fallback: c.image,
         );
-        if (got == null) return;
+        if (got == null) return false;
         // The user put a photo of their own meanwhile: theirs stays first.
         if (n.str('photoId').isEmpty) n.data['photoId'] = got.id;
         await vault.save(n);
+        return true;
       });
     }
     await details(n, c);
@@ -2520,10 +2556,14 @@ Future<ShikiReport> applyShiki(
       onStep: onStep,
     ),
   );
-  if (shikiPicturesLater) {
-    shikiLater.addAll(later);
+  if (pictures != null) {
+    pictures.addAll(later);
   } else {
-    await shikiRunPictures(later, onStep: onStep);
+    r.picturesMissed = (await runPieces(
+      later,
+      stopped: () => shikiStopped,
+      onProgress: (n, all) => onStep?.call('Картинки: $n из $all'),
+    )).length;
   }
   r.stopped = shikiStopped;
   // Characters came into its folder: the title stays on top, not lost
@@ -2699,52 +2739,6 @@ Future<Map<int, (String, String)>> shikiPartInfo(
   return out;
 }
 
-/// Pictures of parts and characters wait for the rest of a load and come
-/// in the background, a few at once, with the dialog already closed: the
-/// text is there at once, the pictures show up as they come. Off in tests,
-/// where everything is fetched before the load ends.
-bool shikiPicturesLater = false;
-
-/// Pictures left to fetch in the background ([shikiRunLater]).
-final shikiLater = <Future<void> Function()>[];
-
-/// How many pictures are fetched at once.
-const shikiPicturesAtOnce = 3;
-
-/// Runs [jobs], [shikiPicturesAtOnce] at a time; one that fails does not
-/// stop the rest.
-Future<void> shikiRunPictures(
-  List<Future<void> Function()> jobs, {
-  void Function(String)? onStep,
-}) async {
-  var next = 0;
-  var done = 0;
-  Future<void> worker() async {
-    while (next < jobs.length && !shikiStopped) {
-      final job = jobs[next++];
-      try {
-        await job();
-      } catch (_) {}
-      done++;
-      onStep?.call('Картинки: $done из ${jobs.length}');
-    }
-  }
-
-  if (jobs.isEmpty) return;
-  onStep?.call('Картинки: 0 из ${jobs.length}');
-  await Future.wait([for (var i = 0; i < shikiPicturesAtOnce; i++) worker()]);
-}
-
-/// Fetches the pictures [shikiLater] holds, in the background.
-Future<void> shikiRunLater(PlatformServices s) async {
-  final jobs = List.of(shikiLater);
-  shikiLater.clear();
-  if (jobs.isEmpty) return;
-  try {
-    await s.whileBusy(() => shikiRunPictures(jobs));
-  } catch (_) {}
-}
-
 bool _picUsed(Node t, String id) =>
     t.str('photoId') == id ||
     t.titleParts.any((p) => p.poster == id) ||
@@ -2779,6 +2773,7 @@ Future<({String id, bool first})?> shikiPicture(
   // The line cuts every connection after some kilobytes: a full-size
   // picture would come in dozens of pieces, the small one in a few.
   if (alt != null && s.lineCuts(url)) {
+    s.netLog?.call('«$name»: связь режется — сразу маленькая картинка');
     final small = await _shikiPic(vault, s, n, alt, name, null);
     return small == null ? null : (id: small, first: false);
   }
@@ -2792,6 +2787,10 @@ Future<({String id, bool first})?> shikiPicture(
   );
   if (id != null) return (id: id, first: true);
   if (alt == null || shikiStopped) return null;
+  s.netLog?.call(
+    '«$name»: большая не пришла за ${shikiBigLimit.inSeconds} с — '
+    'беру маленькую',
+  );
   final small = await _shikiPic(vault, s, n, alt, name, null);
   return small == null ? null : (id: small, first: false);
 }
@@ -3028,92 +3027,97 @@ Future<void> enrichTitleCharacters(BuildContext context, Node t) async {
     ),
   );
   if (go != true || !context.mounted) return;
-  final report = await runBusy<ShikiReport>(context, 'Дополняю…', (step) async {
-    final r = ShikiReport();
-    final mentions = <(Node, List<ShikiMention>)>[];
-    final info = ShikiCharOptions(photo: false);
-    final cast = <(Node, ShikiCharacter)>[];
-    var i = 0;
-    for (final ch in chars) {
-      i++;
-      final id = ch.data['shikiChar'] as int;
-      if (texts && ch.text.trim().isEmpty && !shikiStopped) {
-        step('Описания: $i из ${chars.length}…');
-        try {
-          await Future.delayed(shikiPause);
-          final d = ShikiCharDetails.fromJson(
-            await shikiFetch(services, shikiCharUrl(id)),
-          );
-          if (d != null) {
-            putShikiCharInfo(ch, d, info);
-            mentions.add((ch, d.mentions));
-            r.detailed++;
-          }
-        } catch (_) {}
-      }
-      final aliases = [
-        for (final a in (ch.data['aliases'] as List?) ?? const []) '$a',
+  shikiStopped = false;
+  BackgroundWork.instance.run<ShikiReport>(
+    services,
+    'Дополняю персонажей: ${t.displayTitle}',
+    onStop: () => shikiStopped = true,
+    summary: (report) {
+      final bits = [
+        if (report.detailed > 0) 'описаний: ${report.detailed}',
+        if (report.relations > 0) 'связей: ${report.relations}',
+        ...report.facts.bits,
       ];
-      cast.add((
-        ch,
-        ShikiCharacter(
-          id: id,
-          name: aliases.firstOrNull ?? '',
-          russian: ch.title,
+      final what = bits.isEmpty
+          ? 'Нового не нашлось — всё, что есть, уже заполнено'
+          : 'Дополнено — ${bits.join(', ')}';
+      return report.stopped ? 'Остановлено. $what' : what;
+    },
+    (step) async {
+      final r = ShikiReport();
+      final mentions = <(Node, List<ShikiMention>)>[];
+      final info = ShikiCharOptions(photo: false);
+      final cast = <(Node, ShikiCharacter)>[];
+      var i = 0;
+      for (final ch in chars) {
+        i++;
+        final id = ch.data['shikiChar'] as int;
+        if (texts && ch.text.trim().isEmpty && !shikiStopped) {
+          step('Описания: $i из ${chars.length}…');
+          try {
+            await Future.delayed(shikiPause);
+            final d = ShikiCharDetails.fromJson(
+              await shikiFetch(services, shikiCharUrl(id)),
+            );
+            if (d != null) {
+              putShikiCharInfo(ch, d, info);
+              mentions.add((ch, d.mentions));
+              r.detailed++;
+            }
+          } catch (_) {}
+        }
+        final aliases = [
+          for (final a in (ch.data['aliases'] as List?) ?? const []) '$a',
+        ];
+        cast.add((
+          ch,
+          ShikiCharacter(
+            id: id,
+            name: aliases.firstOrNull ?? '',
+            russian: ch.title,
+          ),
+        ));
+      }
+      // The casts of the parts, for «Появления».
+      final ids = <int>[
+        for (final p in t.titleParts)
+          if (ShikiRef.parse(p.src) case final pr? when pr.manga == ref.manga)
+            pr.id,
+      ];
+      if (ids.isEmpty) ids.add(ref.id);
+      final roles = <int, List<ShikiCharacter>>{};
+      if (t.hasParts) {
+        for (final id in ids) {
+          if (shikiStopped) break;
+          step('Кто в каких частях…');
+          try {
+            await Future.delayed(shikiPause);
+            roles[id] = parseShikiRoles(
+              await shikiFetch(services, shikiRolesUrl(ShikiRef(id))),
+            );
+          } catch (_) {}
+        }
+      }
+      r.facts.add(
+        await enrichCast(
+          vault,
+          services,
+          t,
+          cast,
+          roles: roles,
+          animeIds: ids,
+          manga: ref.manga,
+          onStep: step,
         ),
-      ));
-    }
-    // The casts of the parts, for «Появления».
-    final ids = <int>[
-      for (final p in t.titleParts)
-        if (ShikiRef.parse(p.src) case final pr? when pr.manga == ref.manga)
-          pr.id,
-    ];
-    if (ids.isEmpty) ids.add(ref.id);
-    final roles = <int, List<ShikiCharacter>>{};
-    if (t.hasParts) {
-      for (final id in ids) {
-        if (shikiStopped) break;
-        step('Кто в каких частях…');
-        try {
-          await Future.delayed(shikiPause);
-          roles[id] = parseShikiRoles(
-            await shikiFetch(services, shikiRolesUrl(ShikiRef(id))),
-          );
-        } catch (_) {}
+      );
+      if (mentions.isNotEmpty) {
+        final known = shikiCharNotes(vault);
+        for (final (ch, ms) in mentions) {
+          r.relations += await linkShikiMentions(vault, ch, ms, known: known);
+        }
       }
-    }
-    r.facts.add(
-      await enrichCast(
-        vault,
-        services,
-        t,
-        cast,
-        roles: roles,
-        animeIds: ids,
-        manga: ref.manga,
-        onStep: step,
-      ),
-    );
-    if (mentions.isNotEmpty) {
-      final known = shikiCharNotes(vault);
-      for (final (ch, ms) in mentions) {
-        r.relations += await linkShikiMentions(vault, ch, ms, known: known);
-      }
-    }
-    r.stopped = shikiStopped;
-    return r;
-  });
-  if (!context.mounted || report == null) return;
-  final bits = [
-    if (report.detailed > 0) 'описаний: ${report.detailed}',
-    if (report.relations > 0) 'связей: ${report.relations}',
-    ...report.facts.bits,
-  ];
-  showSnack(
-    context,
-    bits.isEmpty
-        ? 'Нового не нашлось — всё, что есть, уже заполнено'
-        : 'Дополнено — ${bits.join(', ')}',
+      r.stopped = shikiStopped;
+      return r;
+    },
   );
 }

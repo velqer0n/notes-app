@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/ui/widgets/toasts.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/main.dart';
+import 'package:notty/services/background_work.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/navigation.dart' show resetCreateMenu;
 import 'package:notty/ui/theme.dart' show NColors;
@@ -330,6 +331,24 @@ class FakeServices extends PlatformServices {
 
   final openedFiles = <String>[];
 
+  /// What the shade showed: «start …», «show …», «hide», «done …».
+  final shade = <String>[];
+
+  @override
+  Future<void> showWork(
+    String title,
+    String text, {
+    int? percent,
+    bool start = false,
+  }) async => shade.add('${start ? 'start' : 'show'} $title: $text');
+
+  @override
+  Future<void> hideWork() async => shade.add('hide');
+
+  @override
+  Future<void> notifyDone(String title, String text) async =>
+      shade.add('done $title');
+
   /// How much a download writes (it says 100): less = a cut download.
   int downloadBytes = 100;
 }
@@ -381,6 +400,7 @@ Future<(AppState, FakeServices)> startApp(
   await initializeDateFormatting('ru');
   resetCreateMenu();
   Toasts.instance.clear();
+  BackgroundWork.instance.reset();
   NColors.light = false;
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);
@@ -396,6 +416,15 @@ Future<(AppState, FakeServices)> startApp(
   await tester.pumpWidget(NottyApp(app: app));
   await tester.pump();
   return (app, services);
+}
+
+/// Pumps until all background work (Shikimori, update) has ended.
+Future<void> waitWork(WidgetTester tester) async {
+  for (var i = 0; i < 300 && !BackgroundWork.instance.idle; i++) {
+    await pumpIo(tester, rounds: 10);
+  }
+  expect(BackgroundWork.instance.idle, isTrue, reason: 'work did not end');
+  await tester.pumpAndSettle();
 }
 
 Future<void> setupVault(WidgetTester tester, {String pw = 'master'}) async {

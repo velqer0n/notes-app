@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/updates.dart';
+import '../../services/background_work.dart';
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../theme.dart';
@@ -99,6 +100,15 @@ class UpdateJob extends ChangeNotifier {
       stage = UpdateStage.downloading;
       progress = null;
     });
+    // A line in the bar and the shade: it keeps going with another app on
+    // screen, and «Стоп» there drops it.
+    final work = BackgroundWork.instance;
+    var stopped = false;
+    final task = work.start(
+      services,
+      'Обновление Notty ${r.version}',
+      onStop: () => stopped = true,
+    );
     try {
       // No auto-lock while downloading, even in background.
       final apk = await services.whileBusy(() async {
@@ -129,10 +139,17 @@ class UpdateJob extends ChangeNotifier {
         await services.download(
           r.apkUrl,
           part,
+          cancelled: () => stopped,
           onProgress: (got, all) {
             if (all <= 0) return;
             total = all;
             _set(() => progress = got / all);
+            work.update(
+              task,
+              line:
+                  '${(got / all * 100).round()}% · ${_mb(got)} из ${_mb(all)} МБ',
+              progress: got / all,
+            );
           },
         );
         _set(() => stage = UpdateStage.verifying);
@@ -148,6 +165,7 @@ class UpdateJob extends ChangeNotifier {
         return part.rename(done.path);
       });
       if (apk == null) {
+        work.finish(task, result: 'Файл скачался не целиком');
         _set(() {
           stage = UpdateStage.failed;
           error = 'Файл скачался не целиком. Нажмите «Проверить» и ещё раз';
@@ -155,8 +173,31 @@ class UpdateJob extends ChangeNotifier {
         return;
       }
       file = apk;
-      await _open(services, apk);
+      task.actionLabel = 'УСТАНОВИТЬ';
+      task.action = (_) => unawaited(_open(services, apk));
+      work.finish(task, result: 'Скачано — можно ставить');
+      if (work.inFront) {
+        await _open(services, apk);
+      } else {
+        // Android opens no installer over another app: it waits until
+        // Notty is back, and the shade says so.
+        _set(() => stage = UpdateStage.ready);
+        await services.notifyDone(
+          'Обновление Notty скачано',
+          'Откройте Notty — сразу откроется установка',
+        );
+        work.whenInFront(() => unawaited(_open(services, apk)));
+      }
     } catch (e) {
+      if (stopped) {
+        work.finish(task, result: 'Остановлено');
+        _set(() {
+          stage = UpdateStage.available;
+          progress = null;
+        });
+        return;
+      }
+      work.finish(task, result: 'Прервалось: ${_why(e)}');
       _set(() {
         stage = UpdateStage.failed;
         error =
@@ -165,6 +206,9 @@ class UpdateJob extends ChangeNotifier {
       });
     }
   }
+
+  static String _mb(int bytes) =>
+      (bytes / 1048576).toStringAsFixed(1).replaceAll('.', ',');
 
   static String _why(Object e) {
     final t = '$e';

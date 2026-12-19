@@ -1,0 +1,238 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/background_work.dart';
+import '../theme.dart';
+
+/// The bar at the bottom while background work runs (or has just ended):
+/// what it is, how far it got, «Стоп»; at the end how it went, «Повторить»
+/// what did not come, ×. A tap opens the details with the journal.
+class WorkBar extends StatelessWidget {
+  final Widget child;
+
+  /// Locked: no titles shown.
+  final bool private;
+  final NavigatorState? Function() navigator;
+  const WorkBar({
+    super.key,
+    required this.child,
+    required this.navigator,
+    this.private = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final w = BackgroundWork.instance;
+    return ListenableBuilder(
+      listenable: w,
+      builder: (context, _) {
+        final t =
+            w.tasks.where((t) => t.running).lastOrNull ?? w.tasks.lastOrNull;
+        return Column(
+          children: [
+            Expanded(child: child),
+            if (t != null) _bar(context, w, t),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _bar(BuildContext context, BackgroundWork w, WorkTask t) {
+    final others = w.tasks.length - 1;
+    final missed = t.retry.length;
+    final line = t.running ? t.line : (t.result ?? 'Готово');
+    return Material(
+      key: const Key('workBar'),
+      color: NColors.panel,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: t.running
+                    ? CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        value: t.progress,
+                        color: NColors.yellow,
+                      )
+                    : Icon(
+                        missed > 0 ? Icons.error_outline : Icons.check_circle,
+                        color: missed > 0 ? NColors.yellow : NColors.ok,
+                        size: 22,
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: GestureDetector(
+                  key: const Key('workOpen'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: private ? null : () => _open(),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        private
+                            ? (t.running
+                                  ? 'Идёт загрузка'
+                                  : 'Загрузка закончена')
+                            : t.title + (others > 0 ? '  +$others' : ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                      if (!private && line.isNotEmpty)
+                        Text(
+                          line,
+                          key: const Key('workLine'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: NColors.textDim,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (t.running)
+                TextButton(
+                  key: const Key('workStop'),
+                  onPressed: t.stopping ? null : () => w.stop(t),
+                  child: const Text('СТОП'),
+                )
+              else ...[
+                if (missed > 0 && !private)
+                  TextButton(
+                    key: const Key('workRetry'),
+                    onPressed: () => w.retryFailed(t),
+                    child: const Text('ПОВТОРИТЬ'),
+                  ),
+                if (t.action != null && !private)
+                  TextButton(
+                    key: const Key('workAction'),
+                    onPressed: () {
+                      final c = navigator()?.context;
+                      if (c != null) t.action!(c);
+                      w.dismiss(t);
+                    },
+                    child: Text(t.actionLabel ?? 'ОТКРЫТЬ'),
+                  ),
+                IconButton(
+                  // No tooltip: this bar is above the navigator's overlay.
+                  key: const Key('workClose'),
+                  icon: const Icon(Icons.close),
+                  onPressed: () => w.dismiss(t),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _open() =>
+      navigator()?.push(MaterialPageRoute(builder: (_) => const WorkScreen()));
+}
+
+/// Everything that runs or ran, and the journal of downloads.
+class WorkScreen extends StatelessWidget {
+  const WorkScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = BackgroundWork.instance;
+    return Scaffold(
+      key: const Key('workScreen'),
+      appBar: AppBar(
+        title: const Text('Загрузки'),
+        actions: [
+          IconButton(
+            key: const Key('workCopy'),
+            tooltip: 'Скопировать журнал',
+            icon: const Icon(Icons.copy),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: w.log.join('\n')));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Журнал скопирован')),
+                );
+              }
+            },
+          ),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: w,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            for (final t in w.tasks.reversed)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(t.title, style: const TextStyle(fontSize: 15)),
+                      const SizedBox(height: 4),
+                      Text(
+                        t.running ? t.line : (t.result ?? 'Готово'),
+                        style: TextStyle(color: NColors.textDim),
+                      ),
+                      if (t.running && t.progress != null) ...[
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(value: t.progress),
+                      ],
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (t.running)
+                            TextButton(
+                              onPressed: t.stopping ? null : () => w.stop(t),
+                              child: const Text('СТОП'),
+                            ),
+                          if (!t.running && t.retry.isNotEmpty)
+                            TextButton(
+                              onPressed: () => w.retryFailed(t),
+                              child: Text('ПОВТОРИТЬ (${t.retry.length})'),
+                            ),
+                          if (!t.running)
+                            TextButton(
+                              onPressed: () => w.dismiss(t),
+                              child: const Text('УБРАТЬ'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              'Журнал загрузки',
+              style: TextStyle(color: NColors.textDim, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            if (w.log.isEmpty)
+              Text('Пока пусто', style: TextStyle(color: NColors.textDim))
+            else
+              SelectableText(
+                w.log.reversed.join('\n'),
+                key: const Key('workLog'),
+                style: const TextStyle(fontSize: 12, height: 1.4),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

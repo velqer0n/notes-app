@@ -136,7 +136,15 @@ void main() {
     await tap(tester, 'updateInstall');
     await tester.pump(const Duration(seconds: 3));
     expect(s.openedFiles, isEmpty);
-    expect(find.textContaining('не целиком'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(UpdateSection),
+        matching: find.textContaining('не целиком'),
+      ),
+      findsOneWidget,
+    );
+    // The bar under the screen says it too, for any other screen.
+    expect(find.byKey(const Key('workLine')), findsOneWidget);
   });
 
   testWidgets('no internet: a clear message, can retry', (tester) async {
@@ -204,7 +212,15 @@ void main() {
     await tap(tester, 'updateCheck');
     await tap(tester, 'updateInstall');
     await tester.pump(const Duration(seconds: 3));
-    expect(find.textContaining('нет связи'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(UpdateSection),
+        matching: find.textContaining('нет связи'),
+      ),
+      findsOneWidget,
+    );
+    // The bar under the screen says it too, for any other screen.
+    expect(find.byKey(const Key('workLine')), findsOneWidget);
     await tap(tester, 'updateBrowser');
     expect(s.opened.last, endsWith('notty-1.0.15.apk'));
     s.downloadError = null;

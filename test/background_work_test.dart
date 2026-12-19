@@ -1,0 +1,128 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/updates.dart';
+import 'package:notty/services/background_work.dart';
+import 'package:notty/ui/widgets/update_section.dart';
+
+import 'fakes.dart';
+
+void main() {
+  final work = BackgroundWork.instance;
+
+  testWidgets('the bar: progress, stop, the shade and no auto-lock', (
+    tester,
+  ) async {
+    final (_, s) = await startApp(tester);
+    await setupVault(tester);
+    var stop = false;
+    final t = work.start(s, 'Shikimori: Кагуя', onStop: () => stop = true);
+    work.update(t, line: 'Картинки: 2 из 7');
+    await tester.pump();
+    expect(find.byKey(const Key('workBar')), findsOneWidget);
+    expect(find.text('Shikimori: Кагуя'), findsOneWidget);
+    expect(find.text('Картинки: 2 из 7'), findsOneWidget);
+    expect(s.busy, greaterThan(0));
+    expect(s.shade.first, startsWith('start Notty: загрузка'));
+
+    await tester.tap(find.byKey(const Key('workStop')));
+    await tester.pump();
+    expect(stop, isTrue);
+    expect(find.text('Останавливаю…'), findsOneWidget);
+    work.finish(t, result: 'Остановлено');
+    await tester.pump();
+    expect(s.busy, 0);
+    expect(s.shade.last, 'hide');
+    expect(find.text('Остановлено'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('workClose')));
+    await tester.pump();
+    expect(find.byKey(const Key('workBar')), findsNothing);
+  });
+
+  testWidgets('«Повторить» asks again only for what did not come', (
+    tester,
+  ) async {
+    final (_, s) = await startApp(tester);
+    await setupVault(tester);
+    var asked = 0;
+    final t = work.start(s, 'Shikimori: Кагуя');
+    t.retry.addAll([
+      () async {
+        asked++;
+        return true;
+      },
+      () async {
+        asked++;
+        return true;
+      },
+    ]);
+    work.finish(t, result: 'не дошло картинок: 2');
+    await tester.pump();
+    expect(find.byKey(const Key('workRetry')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('workRetry')));
+    await waitWork(tester);
+    expect(asked, 2);
+    expect(find.text('Всё дошло'), findsOneWidget);
+    expect(find.byKey(const Key('workRetry')), findsNothing);
+    // One bar for it, not a second one.
+    expect(work.tasks, hasLength(1));
+  });
+
+  testWidgets('the journal: what each download did', (tester) async {
+    final (_, s) = await startApp(tester);
+    await setupVault(tester);
+    final t = work.start(s, 'Shikimori: Кагуя');
+    work.note('shikimori.io/…/big.jpg: 210 КБ за 3,1 с, кусков 4, обрывов 2');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('workOpen')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('workScreen')), findsOneWidget);
+    final log = tester.widget<SelectableText>(find.byKey(const Key('workLog')));
+    expect(log.data, contains('кусков 4, обрывов 2'));
+    expect(log.data, contains('▶ Shikimori: Кагуя'));
+    work.finish(t);
+  });
+
+  testWidgets('the update downloads in the background; the installer waits '
+      'for the app to come back', (tester) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    s.web[releasesApi] = {
+      'tag_name': 'v1.0.15',
+      'assets': [
+        {
+          'name': 'notty-1.0.15.apk',
+          'browser_download_url': 'https://x/notty-1.0.15.apk',
+          'size': 100,
+        },
+      ],
+    };
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: UpdateSection(buildNo: 12)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('updateCheck')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    // Another app on screen while it downloads.
+    work.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await tester.tap(find.byKey(const Key('updateInstall')));
+    await waitWork(tester);
+    expect(s.openedFiles, isEmpty);
+    expect(s.shade, contains('done Обновление Notty скачано'));
+    expect(find.byKey(const Key('workAction')), findsOneWidget);
+    // Back in Notty: the installer opens by itself.
+    work.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await tester.pump();
+    await pumpIo(tester);
+    expect(s.openedFiles, hasLength(1));
+    expect(app.isUnlocked, isTrue);
+  });
+}

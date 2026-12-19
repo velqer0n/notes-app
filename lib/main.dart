@@ -6,13 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'app_state.dart';
 import 'data/settings.dart';
 import 'services/audio_handler.dart';
+import 'services/background_work.dart';
 import 'services/platform_services.dart';
 import 'ui/widgets/audio_player.dart';
 import 'ui/widgets/drawer_swipe.dart';
 import 'ui/widgets/now_playing.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
-import 'ui/shikimori_import.dart' show shikiPicturesLater;
+import 'ui/widgets/work_bar.dart';
 import 'ui/widgets/toasts.dart';
 import 'ui/navigation.dart';
 import 'ui/screens/folder_screen.dart';
@@ -23,11 +24,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // cryptography_flutter registers itself: native AES/PBKDF2 on Android.
   await initializeDateFormatting('ru');
-  final app = AppState(RealPlatformServices());
+  // Every download writes a line into the journal of background work.
+  final services = RealPlatformServices()
+    ..netLog = BackgroundWork.instance.note;
+  final app = AppState(services);
   WidgetsBinding.instance.addObserver(app);
   await app.init();
   unawaited(startAudioService());
-  shikiPicturesLater = true;
   runApp(NottyApp(app: app));
 }
 
@@ -180,14 +183,18 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
               // Horizontal lists win over the side menu's swipe.
               final body = DrawerSwipeFilter(
                 child: ToastHost(
-                  child: NowPlayingBar(
+                  child: WorkBar(
                     private: !app.isUnlocked,
-                    onOpen: () => _navigator.currentState?.push(
-                      MaterialPageRoute(
-                        builder: (_) => const AudioPlayerScreen(),
+                    navigator: () => _navigator.currentState,
+                    child: NowPlayingBar(
+                      private: !app.isUnlocked,
+                      onOpen: () => _navigator.currentState?.push(
+                        MaterialPageRoute(
+                          builder: (_) => const AudioPlayerScreen(),
+                        ),
                       ),
+                      child: child!,
                     ),
-                    child: child!,
                   ),
                 ),
               );

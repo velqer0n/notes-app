@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/shikimori_import.dart';
 
 import 'fakes.dart';
@@ -110,11 +111,11 @@ void main() {
     expect(s.downloads, ['https://x/small.jpg']);
   });
 
-  test('pictures come a few at once, all of them', () async {
+  test('pictures come a few at once; the failed ones are given back', () async {
     var running = 0;
     var most = 0;
     var done = 0;
-    final jobs = [
+    final jobs = <Future<bool> Function()>[
       for (var i = 0; i < 7; i++)
         () async {
           running++;
@@ -123,22 +124,34 @@ void main() {
           running--;
           done++;
           if (i == 2) throw StateError('one fails');
+          return i != 4;
         },
     ];
     final steps = <String>[];
-    await shikiRunPictures(jobs, onStep: steps.add);
+    final failed = await runPieces(
+      jobs,
+      onProgress: (n, all) => steps.add('$n из $all'),
+    );
     expect(done, 7);
-    expect(most, shikiPicturesAtOnce);
-    expect(steps.last, 'Картинки: 7 из 7');
+    expect(most, 3);
+    expect(steps.last, '7 из 7');
+    expect(failed, [jobs[2], jobs[4]]);
   });
 
-  test('in the background: queued, then fetched by shikiRunLater', () async {
-    var ran = 0;
-    shikiLater.add(() async => ran++);
-    shikiLater.add(() async => ran++);
-    final s = FakeServices(await tempDir());
-    await shikiRunLater(s);
-    expect(ran, 2);
-    expect(shikiLater, isEmpty);
+  test('a stop leaves the rest unstarted and given back', () async {
+    var started = 0;
+    var stop = false;
+    final jobs = <Future<bool> Function()>[
+      for (var i = 0; i < 9; i++)
+        () async {
+          started++;
+          await Future.delayed(Duration.zero);
+          stop = true;
+          return true;
+        },
+    ];
+    final failed = await runPieces(jobs, stopped: () => stop);
+    expect(started, 3);
+    expect(failed.length, 6);
   });
 }

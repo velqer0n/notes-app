@@ -324,14 +324,9 @@ void main() {
     expect(parseShikiList({'error': 'x'}), isEmpty);
   });
 
-  for (final later in [false, true]) {
-    testWidgets('a title is filled from Shikimori: parts, characters, poster'
-        '${later ? ' (pictures in the background)' : ''}', (tester) async {
-      shikiPicturesLater = later;
-      addTearDown(() {
-        shikiPicturesLater = false;
-        shikiLater.clear();
-      });
+  {
+    testWidgets('a title is filled from Shikimori: parts, characters, poster '
+        '(in the background)', (tester) async {
       final (app, services) = await startApp(tester);
       await setupVault(tester);
       _internet(services);
@@ -422,22 +417,14 @@ void main() {
       await tester.tap(find.byKey(const Key('shikiOptSupporting')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('shikiApply')));
-      for (var i = 0; i < 100; i++) {
-        await pumpIo(tester, rounds: 10);
-        if (find.byKey(const Key('shikiBusy')).evaluate().isEmpty) break;
-      }
-      await tester.pumpAndSettle();
-      if (later) {
-        // The dialog closed before the pictures: they come after it.
-        expect(find.textContaining('Картинки догружаются'), findsOneWidget);
-        for (var i = 0; i < 100 && v.get(t.id)!.data['photoId'] == null; i++) {
-          await pumpIo(tester, rounds: 10);
-        }
-        for (var i = 0; i < 20; i++) {
-          await pumpIo(tester, rounds: 10);
-        }
-        await tester.pumpAndSettle();
-      }
+      // The dialog goes at once; the bar under the screen shows the work.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const Key('shikiApply')), findsNothing);
+      expect(find.byKey(const Key('workBar')), findsOneWidget);
+      await waitWork(tester);
+      // How it ended stays in the bar until closed.
+      expect(find.byKey(const Key('workClose')), findsOneWidget);
 
       final n = v.get(t.id)!;
       expect(n.title, 'Госпожа Кагуя: в любви как на войне');
@@ -716,9 +703,7 @@ void main() {
     expect(find.textContaining('уже в заметке'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('shikiApply')));
-    for (var i = 0; i < 100 && v.get(t.id)!.titleParts.length < 4; i++) {
-      await pumpIo(tester, rounds: 10);
-    }
+    await waitWork(tester);
     final parts = v.get(t.id)!.titleParts;
     expect(parts.length, 4);
     final first = parts.firstWhere((p) => p.id == mine);

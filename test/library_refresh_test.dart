@@ -215,10 +215,11 @@ void main() {
     await tester.ensureVisible(item);
     await tester.pumpAndSettle();
     await tester.tap(item);
-    for (var i = 0; i < 5; i++) {
-      await pumpIo(tester);
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await tester.pump();
+    // In the background: the bar shows it, its «ИТОГ» opens the report.
+    expect(find.byKey(const Key('workBar')), findsOneWidget);
+    await waitWork(tester);
+    await tester.tap(find.byKey(const Key('workAction')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('libraryReport')), findsOneWidget);
     // Only the folder's anime went out.

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/background_work.dart';
+
 import '../core/image_size.dart';
 import '../data/episodes.dart';
 import '../data/models.dart';
@@ -319,21 +321,30 @@ Future<void> runLibraryRefresh(
 }) async {
   final vault = context.vault;
   final services = context.services;
-  final r = await runBusy<LibraryReport>(
-    context,
-    'Обновляю из Shikimori…',
+  shikiStopped = false;
+  // In the background: it can take a while for a big library.
+  BackgroundWork.instance.run<LibraryReport>(
+    services,
+    'Обновление из Shikimori',
     (step) => refreshLibrary(vault, services, only: only, onStep: step),
-  );
-  if (r == null || !context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Обновление из Shikimori'),
-      content: Text(r.summary, key: const Key('libraryReport')),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
-      ],
-    ),
+    onStop: () => shikiStopped = true,
+    summary: (r) => r.summary.split('\n').first,
+    after: (task, r) {
+      task.actionLabel = 'ИТОГ';
+      task.action = (c) => showDialog<void>(
+        context: c,
+        builder: (c) => AlertDialog(
+          title: const Text('Обновление из Shikimori'),
+          content: Text(r.summary, key: const Key('libraryReport')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 
