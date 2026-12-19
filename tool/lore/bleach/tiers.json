@@ -1,0 +1,1945 @@
+[
+ {
+  "id": "power",
+  "title": "Сила — все",
+  "category": "Персонажи",
+  "text": "Кто кого сильнее к концу войны.",
+  "rows": {
+   "S+": [
+    [
+     "yhwach",
+     "Всемогущий и сила Короля Душ"
+    ],
+    [
+     "ichigo",
+     "финальный Гэцуга разрубил Яхве"
+    ],
+    [
+     "aizen",
+     "бессмертен, Кёка Суйгэцу обманул даже Яхве"
+    ]
+   ],
+   "S": [
+    [
+     "zaraki",
+     "банкай, режет «Чудо» и метеорит"
+    ],
+    [
+     "ichibe",
+     "держал Яхве, урезал силу вдвое"
+    ],
+    [
+     "yamamoto",
+     "Дзанка но Тачи сжигает всё"
+    ],
+    [
+     "kyoraku",
+     "банкай-трагедия и Кагэ-они"
+    ],
+    [
+     "gerard",
+     "растёт от каждой раны"
+    ],
+    [
+     "lille",
+     "«посланник Бога»"
+    ]
+   ],
+   "A": [
+    [
+     "urahara",
+     "переиграл Аскина"
+    ],
+    [
+     "byakuya",
+     "три штернриттера разом"
+    ],
+    [
+     "hitsugaya",
+     "взрослый банкай"
+    ],
+    [
+     "mayuri",
+     "разобрал Перниду и зомби"
+    ],
+    [
+     "haschwalth",
+     "Баланс"
+    ],
+    [
+     "uryu",
+     "Антитезис"
+    ],
+    [
+     "askin",
+     "смертельная доза"
+    ],
+    [
+     "senjumaru",
+     "станок шести мотков"
+    ],
+    [
+     "unohana",
+     "первый Кенпачи"
+    ],
+    [
+     "pernida",
+     "рука Короля Душ"
+    ]
+   ],
+   "B": [
+    [
+     "rukia",
+     "абсолютный ноль"
+    ],
+    [
+     "renji",
+     "Сōō Забимару"
+    ],
+    [
+     "soifon"
+    ],
+    [
+     "kensei"
+    ],
+    [
+     "rose"
+    ],
+    [
+     "hirako"
+    ],
+    [
+     "yoruichi"
+    ],
+    [
+     "grimmjow"
+    ],
+    [
+     "bazzb"
+    ],
+    [
+     "asnodt"
+    ],
+    [
+     "mask"
+    ],
+    [
+     "gremmy"
+    ],
+    [
+     "bambietta"
+    ],
+    [
+     "candice"
+    ],
+    [
+     "giselle"
+    ],
+    [
+     "liltotto"
+    ],
+    [
+     "nanao",
+     "Хаккёкэн против божьей силы"
+    ]
+   ],
+   "C": [
+    [
+     "ikkaku"
+    ],
+    [
+     "yumichika"
+    ],
+    [
+     "iba"
+    ],
+    [
+     "hisagi"
+    ],
+    [
+     "rangiku"
+    ],
+    [
+     "isane"
+    ],
+    [
+     "meninas"
+    ],
+    [
+     "nianzol"
+    ],
+    [
+     "robert"
+    ],
+    [
+     "cangdu"
+    ],
+    [
+     "bg9"
+    ],
+    [
+     "driscoll"
+    ],
+    [
+     "quilge"
+    ],
+    [
+     "pepe"
+    ],
+    [
+     "nanana"
+    ],
+    [
+     "jerome"
+    ],
+    [
+     "berenice"
+    ],
+    [
+     "royd"
+    ],
+    [
+     "loyd"
+    ]
+   ],
+   "D": [
+    [
+     "omaeda"
+    ],
+    [
+     "kira"
+    ],
+    [
+     "hinamori"
+    ],
+    [
+     "ganju"
+    ],
+    [
+     "kon"
+    ],
+    [
+     "ebern"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_shinigami",
+  "title": "Сила — шинигами",
+  "category": "Персонажи",
+  "text": "",
+  "rows": {
+   "S+": [
+    [
+     "ichigo",
+     "все три крови"
+    ],
+    [
+     "aizen"
+    ]
+   ],
+   "S": [
+    [
+     "yamamoto"
+    ],
+    [
+     "ichibe"
+    ],
+    [
+     "zaraki"
+    ],
+    [
+     "kyoraku"
+    ],
+    [
+     "unohana"
+    ]
+   ],
+   "A": [
+    [
+     "urahara"
+    ],
+    [
+     "byakuya"
+    ],
+    [
+     "hitsugaya"
+    ],
+    [
+     "mayuri"
+    ],
+    [
+     "senjumaru"
+    ],
+    [
+     "yoruichi"
+    ]
+   ],
+   "B": [
+    [
+     "rukia"
+    ],
+    [
+     "renji"
+    ],
+    [
+     "soifon"
+    ],
+    [
+     "kensei"
+    ],
+    [
+     "rose"
+    ],
+    [
+     "hirako"
+    ],
+    [
+     "komamura"
+    ],
+    [
+     "oetsu"
+    ],
+    [
+     "kirio"
+    ],
+    [
+     "tenjiro"
+    ],
+    [
+     "isshin"
+    ],
+    [
+     "nanao"
+    ]
+   ],
+   "C": [
+    [
+     "ikkaku"
+    ],
+    [
+     "iba"
+    ],
+    [
+     "hisagi"
+    ],
+    [
+     "rangiku"
+    ],
+    [
+     "isane"
+    ],
+    [
+     "nemu"
+    ],
+    [
+     "yachiru"
+    ],
+    [
+     "lisa"
+    ],
+    [
+     "love"
+    ],
+    [
+     "hiyori"
+    ],
+    [
+     "mashiro"
+    ],
+    [
+     "yumichika"
+    ]
+   ],
+   "D": [
+    [
+     "omaeda"
+    ],
+    [
+     "kira"
+    ],
+    [
+     "hinamori"
+    ],
+    [
+     "sasakibe",
+     "погиб в первой серии"
+    ],
+    [
+     "hanataro"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_quincy",
+  "title": "Сила — квинси",
+  "category": "Персонажи",
+  "text": "",
+  "rows": {
+   "S+": [
+    [
+     "yhwach"
+    ]
+   ],
+   "S": [
+    [
+     "gerard"
+    ],
+    [
+     "lille"
+    ],
+    [
+     "uryu",
+     "Антитезис и стрела Рюкена"
+    ]
+   ],
+   "A": [
+    [
+     "haschwalth"
+    ],
+    [
+     "askin"
+    ],
+    [
+     "pernida"
+    ],
+    [
+     "bazzb"
+    ]
+   ],
+   "B": [
+    [
+     "asnodt"
+    ],
+    [
+     "mask"
+    ],
+    [
+     "gremmy"
+    ],
+    [
+     "bambietta"
+    ],
+    [
+     "candice"
+    ],
+    [
+     "giselle"
+    ],
+    [
+     "liltotto"
+    ],
+    [
+     "masaki"
+    ]
+   ],
+   "C": [
+    [
+     "quilge"
+    ],
+    [
+     "meninas"
+    ],
+    [
+     "nianzol"
+    ],
+    [
+     "robert"
+    ],
+    [
+     "cangdu"
+    ],
+    [
+     "bg9"
+    ],
+    [
+     "driscoll"
+    ],
+    [
+     "pepe"
+    ],
+    [
+     "nanana"
+    ],
+    [
+     "ryuken"
+    ]
+   ],
+   "D": [
+    [
+     "jerome"
+    ],
+    [
+     "berenice"
+    ],
+    [
+     "royd"
+    ],
+    [
+     "loyd"
+    ],
+    [
+     "katagiri"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_sternritter",
+  "title": "Сила — штернриттеры",
+  "category": "Персонажи",
+  "text": "Без Яхве.",
+  "rows": {
+   "S": [
+    [
+     "gerard",
+     "«M» — Чудо"
+    ],
+    [
+     "lille",
+     "«X» — Ось"
+    ],
+    [
+     "pernida",
+     "«C»"
+    ]
+   ],
+   "A": [
+    [
+     "haschwalth",
+     "«B» — Баланс"
+    ],
+    [
+     "askin",
+     "«D» — смертельная доза"
+    ],
+    [
+     "uryu",
+     "«A» — Антитезис"
+    ],
+    [
+     "bazzb",
+     "«H» — Жар"
+    ]
+   ],
+   "B": [
+    [
+     "asnodt",
+     "«F» — Страх"
+    ],
+    [
+     "mask",
+     "«S» — Звезда"
+    ],
+    [
+     "gremmy",
+     "«V» — Воображение"
+    ],
+    [
+     "bambietta",
+     "«E» — Взрыв"
+    ],
+    [
+     "candice",
+     "«T» — Гром"
+    ],
+    [
+     "giselle",
+     "«Z» — Зомби"
+    ],
+    [
+     "liltotto",
+     "«G» — Обжора"
+    ]
+   ],
+   "C": [
+    [
+     "quilge",
+     "«J» — Тюрьма"
+    ],
+    [
+     "meninas",
+     "«P» — Сила"
+    ],
+    [
+     "nianzol",
+     "«W» — Ветер"
+    ],
+    [
+     "robert",
+     "«N»"
+    ],
+    [
+     "cangdu",
+     "«I» — Железо"
+    ],
+    [
+     "bg9",
+     "«K»"
+    ],
+    [
+     "driscoll",
+     "«O» — Превышение"
+    ],
+    [
+     "pepe",
+     "«L» — Любовь"
+    ],
+    [
+     "nanana",
+     "«U» — Неизвестное"
+    ]
+   ],
+   "D": [
+    [
+     "jerome",
+     "«R» — Рёв"
+    ],
+    [
+     "berenice",
+     "«Q» — Вопрос"
+    ],
+    [
+     "royd",
+     "«Y» — Ты сам"
+    ],
+    [
+     "loyd",
+     "«Y»"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_arrancar",
+  "title": "Сила — арранкары",
+  "category": "Персонажи",
+  "text": "",
+  "rows": {
+   "S": [
+    [
+     "harribel",
+     "королева Уэко Мундо"
+    ]
+   ],
+   "A": [
+    [
+     "grimmjow",
+     "добил Квилге"
+    ],
+    [
+     "nel",
+     "Ланзадор Верде"
+    ]
+   ],
+   "B": [
+    [
+     "apacci"
+    ],
+    [
+     "milarose"
+    ],
+    [
+     "sungsun"
+    ],
+    [
+     "ayon",
+     "химера Трес Бестиас"
+    ],
+    [
+     "dordoni"
+    ],
+    [
+     "cirucci"
+    ]
+   ],
+   "C": [
+    [
+     "loly"
+    ],
+    [
+     "menoly"
+    ],
+    [
+     "luppi"
+    ],
+    [
+     "charlotte"
+    ],
+    [
+     "pesche"
+    ],
+    [
+     "dondochakka"
+    ],
+    [
+     "ebern"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_captains",
+  "title": "Сила — капитаны",
+  "category": "Персонажи",
+  "text": "Капитаны Готэй 13 во время войны.",
+  "rows": {
+   "S+": [
+    [
+     "yamamoto"
+    ]
+   ],
+   "S": [
+    [
+     "zaraki"
+    ],
+    [
+     "kyoraku"
+    ],
+    [
+     "unohana"
+    ]
+   ],
+   "A": [
+    [
+     "byakuya"
+    ],
+    [
+     "hitsugaya"
+    ],
+    [
+     "mayuri"
+    ]
+   ],
+   "B": [
+    [
+     "soifon"
+    ],
+    [
+     "kensei"
+    ],
+    [
+     "rose"
+    ],
+    [
+     "hirako"
+    ],
+    [
+     "komamura"
+    ],
+    [
+     "ukitake"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_lieutenants",
+  "title": "Сила — лейтенанты",
+  "category": "Персонажи",
+  "text": "Маширо — супер-лейтенант.",
+  "rows": {
+   "S": [
+    [
+     "mashiro",
+     "супер-лейтенант, сильнее многих капитанов"
+    ],
+    [
+     "rukia",
+     "банкай Хакка но Тогамэ"
+    ],
+    [
+     "renji",
+     "банкай Сōō Забимару"
+    ]
+   ],
+   "A": [
+    [
+     "nanao",
+     "меч без лезвия Хаккёкэн"
+    ],
+    [
+     "nemu",
+     "400 секунд против Перниды"
+    ],
+    [
+     "yachiru",
+     "шикай Санпо Кенджу"
+    ]
+   ],
+   "B": [
+    [
+     "hisagi"
+    ],
+    [
+     "rangiku"
+    ],
+    [
+     "isane"
+    ],
+    [
+     "iba"
+    ]
+   ],
+   "C": [
+    [
+     "omaeda"
+    ],
+    [
+     "kira"
+    ],
+    [
+     "hinamori"
+    ],
+    [
+     "sasakibe"
+    ],
+    [
+     "okikiba"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_zero",
+  "title": "Сила — Нулевой отряд",
+  "category": "Персонажи",
+  "text": "",
+  "rows": {
+   "S": [
+    [
+     "ichibe",
+     "держал Яхве"
+    ]
+   ],
+   "A": [
+    [
+     "senjumaru",
+     "станок шести мотков"
+    ]
+   ],
+   "B": [
+    [
+     "oetsu",
+     "Сирафуси"
+    ],
+    [
+     "kirio"
+    ]
+   ],
+   "C": [
+    [
+     "tenjiro",
+     "проиграл Аскину"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_fullbring",
+  "title": "Сила — фулбрингеры",
+  "category": "Персонажи",
+  "text": "",
+  "rows": {
+   "S": [
+    [
+     "ginjo"
+    ]
+   ],
+   "A": [
+    [
+     "chad",
+     "La Muerte"
+    ],
+    [
+     "tsukishima"
+    ]
+   ],
+   "B": [
+    [
+     "riruka"
+    ],
+    [
+     "yukio"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "power_villains",
+  "title": "Сила — злодеи",
+  "category": "Персонажи",
+  "text": "Враги Готэя в этой войне.",
+  "rows": {
+   "S+": [
+    [
+     "yhwach"
+    ]
+   ],
+   "S": [
+    [
+     "gerard"
+    ],
+    [
+     "lille"
+    ],
+    [
+     "aizen",
+     "в оковах, но на стороне Яхве не был"
+    ]
+   ],
+   "A": [
+    [
+     "haschwalth"
+    ],
+    [
+     "askin"
+    ],
+    [
+     "pernida"
+    ]
+   ],
+   "B": [
+    [
+     "asnodt"
+    ],
+    [
+     "mask"
+    ],
+    [
+     "gremmy"
+    ],
+    [
+     "bambietta"
+    ],
+    [
+     "candice"
+    ],
+    [
+     "giselle"
+    ],
+    [
+     "liltotto"
+    ]
+   ],
+   "C": [
+    [
+     "quilge"
+    ],
+    [
+     "meninas"
+    ],
+    [
+     "nianzol"
+    ],
+    [
+     "robert"
+    ],
+    [
+     "cangdu"
+    ],
+    [
+     "bg9"
+    ],
+    [
+     "driscoll"
+    ],
+    [
+     "pepe"
+    ],
+    [
+     "nanana"
+    ]
+   ],
+   "D": [
+    [
+     "jerome"
+    ],
+    [
+     "berenice"
+    ],
+    [
+     "royd"
+    ],
+    [
+     "loyd"
+    ],
+    [
+     "ebern"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "cheat",
+  "title": "Уровень чита",
+  "category": "Персонажи",
+  "text": "Насколько способность ломает правила.",
+  "rows": {
+   "S+": [
+    [
+     "yhwach",
+     "видит и меняет будущее"
+    ],
+    [
+     "aizen",
+     "бессмертие и иллюзия"
+    ]
+   ],
+   "S": [
+    [
+     "gremmy",
+     "всё, что вообразит"
+    ],
+    [
+     "gerard",
+     "чем больнее, тем сильнее"
+    ],
+    [
+     "ichibe",
+     "стирает имена и смысл"
+    ],
+    [
+     "askin",
+     "смертельная доза чего угодно"
+    ]
+   ],
+   "A": [
+    [
+     "haschwalth",
+     "перекладывает несчастье"
+    ],
+    [
+     "lille",
+     "пуля проходит сквозь всё"
+    ],
+    [
+     "uryu",
+     "меняет местами раны"
+    ],
+    [
+     "urahara",
+     "переписывает строение"
+    ],
+    [
+     "mayuri",
+     "лекарства на всё"
+    ],
+    [
+     "giselle",
+     "зомби из любого"
+    ]
+   ],
+   "B": [
+    [
+     "bazzb"
+    ],
+    [
+     "asnodt"
+    ],
+    [
+     "mask"
+    ],
+    [
+     "candice"
+    ],
+    [
+     "liltotto"
+    ],
+    [
+     "pepe"
+    ],
+    [
+     "nanana"
+    ],
+    [
+     "senjumaru"
+    ],
+    [
+     "unohana"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "beauty_f",
+  "title": "Красота — женщины",
+  "category": "Красота",
+  "text": "Моё мнение. Без Жизель.",
+  "rows": {
+   "S+": [
+    [
+     "orihime",
+     "Орихимэ — вне конкуренции"
+    ]
+   ],
+   "S": [
+    [
+     "yoruichi"
+    ],
+    [
+     "rangiku"
+    ],
+    [
+     "harribel"
+    ],
+    [
+     "nel"
+    ],
+    [
+     "rukia"
+    ],
+    [
+     "masaki"
+    ]
+   ],
+   "A": [
+    [
+     "unohana"
+    ],
+    [
+     "senjumaru"
+    ],
+    [
+     "nanao"
+    ],
+    [
+     "soifon"
+    ],
+    [
+     "candice"
+    ],
+    [
+     "bambietta"
+    ],
+    [
+     "isane"
+    ],
+    [
+     "lisa"
+    ]
+   ],
+   "B": [
+    [
+     "meninas"
+    ],
+    [
+     "liltotto"
+    ],
+    [
+     "hinamori"
+    ],
+    [
+     "kirio"
+    ],
+    [
+     "nemu"
+    ],
+    [
+     "mashiro"
+    ],
+    [
+     "riruka"
+    ],
+    [
+     "tatsuki"
+    ],
+    [
+     "cirucci"
+    ]
+   ],
+   "C": [
+    [
+     "hiyori"
+    ],
+    [
+     "yachiru"
+    ],
+    [
+     "kukaku"
+    ],
+    [
+     "apacci"
+    ],
+    [
+     "milarose"
+    ],
+    [
+     "sungsun"
+    ],
+    [
+     "loly"
+    ],
+    [
+     "menoly"
+    ],
+    [
+     "katagiri"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "beauty_m",
+  "title": "Красота — мужчины",
+  "category": "Красота",
+  "text": "Моё мнение. Без Юсиро.",
+  "rows": {
+   "S": [
+    [
+     "byakuya"
+    ],
+    [
+     "aizen"
+    ],
+    [
+     "ichigo"
+    ],
+    [
+     "hitsugaya"
+    ],
+    [
+     "kyoraku"
+    ],
+    [
+     "uryu"
+    ]
+   ],
+   "A": [
+    [
+     "haschwalth"
+    ],
+    [
+     "urahara"
+    ],
+    [
+     "grimmjow"
+    ],
+    [
+     "hirako"
+    ],
+    [
+     "ukitake"
+    ],
+    [
+     "gin"
+    ],
+    [
+     "renji"
+    ],
+    [
+     "hisagi"
+    ]
+   ],
+   "B": [
+    [
+     "bazzb"
+    ],
+    [
+     "isshin"
+    ],
+    [
+     "rose"
+    ],
+    [
+     "kensei"
+    ],
+    [
+     "askin"
+    ],
+    [
+     "yhwach"
+    ],
+    [
+     "ginjo"
+    ],
+    [
+     "tsukishima"
+    ]
+   ],
+   "C": [
+    [
+     "zaraki"
+    ],
+    [
+     "ikkaku"
+    ],
+    [
+     "yumichika"
+    ],
+    [
+     "mayuri"
+    ],
+    [
+     "oetsu"
+    ],
+    [
+     "ichibe"
+    ],
+    [
+     "iba"
+    ],
+    [
+     "love"
+    ]
+   ],
+   "D": [
+    [
+     "mask"
+    ],
+    [
+     "driscoll"
+    ],
+    [
+     "pepe"
+    ],
+    [
+     "omaeda"
+    ],
+    [
+     "gerard"
+    ],
+    [
+     "nianzol"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "shikai",
+  "title": "Шикаи",
+  "category": "Техники",
+  "text": "Что сильнее и интереснее.",
+  "rows": {
+   "S": [
+    [
+     "ryujin",
+     "Рюдзин Дзякка"
+    ],
+    [
+     "kyoka_suigetsu"
+    ],
+    [
+     "katen",
+     "детские игры насмерть"
+    ],
+    [
+     "ichimonji",
+     "чёрные чернила стирают"
+    ]
+   ],
+   "A": [
+    [
+     "senbon"
+    ],
+    [
+     "hyorinmaru"
+    ],
+    [
+     "sode_no_shirayuki",
+     "настоящий — её тело"
+    ],
+    [
+     "ashisogi_jizo"
+    ],
+    [
+     "nozarashi"
+    ],
+    [
+     "zangetsu_true"
+    ]
+   ],
+   "B": [
+    [
+     "zabimaru"
+    ],
+    [
+     "suzumebachi"
+    ],
+    [
+     "sakanade"
+    ],
+    [
+     "haineko"
+    ],
+    [
+     "sogyo"
+    ],
+    [
+     "minazuki_s"
+    ],
+    [
+     "kazeshini"
+    ],
+    [
+     "engetsu"
+    ],
+    [
+     "zangetsu"
+    ]
+   ],
+   "C": [
+    [
+     "gonryomaru"
+    ],
+    [
+     "sanpo_kenju"
+    ],
+    [
+     "hyoketsu"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "bankai",
+  "title": "Банкаи",
+  "category": "Техники",
+  "text": "",
+  "rows": {
+   "S+": [
+    [
+     "zanka",
+     "Дзанка но Тачи"
+    ],
+    [
+     "shirafude_ichimonji"
+    ]
+   ],
+   "S": [
+    [
+     "kyoraku_bankai"
+    ],
+    [
+     "kenpachi_bankai"
+    ],
+    [
+     "hakka_no_togame",
+     "абсолютный ноль"
+    ],
+    [
+     "shigaraminotsuji"
+    ],
+    [
+     "daiguren",
+     "взрослая форма"
+    ],
+    [
+     "ichigo_true_bankai"
+    ]
+   ],
+   "A": [
+    [
+     "kageyoshi"
+    ],
+    [
+     "senkei"
+    ],
+    [
+     "mayuri_bankai"
+    ],
+    [
+     "minazuki_b"
+    ],
+    [
+     "tensa"
+    ],
+    [
+     "soo_zabimaru"
+    ],
+    [
+     "kokujo"
+    ],
+    [
+     "tekken_tachikaze"
+    ],
+    [
+     "kinshara"
+    ],
+    [
+     "sakashima"
+    ]
+   ],
+   "B": [
+    [
+     "tenken"
+    ],
+    [
+     "jakuho"
+    ],
+    [
+     "koko"
+    ],
+    [
+     "hakuteiken"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "schrift",
+  "title": "Шрифты",
+  "category": "Техники",
+  "text": "",
+  "rows": {
+   "S+": [
+    [
+     "almighty",
+     "«A» Яхве — Всемогущий"
+    ]
+   ],
+   "S": [
+    [
+     "the_miracle"
+    ],
+    [
+     "antithesis"
+    ],
+    [
+     "balance"
+    ]
+   ],
+   "A": [
+    [
+     "fear"
+    ],
+    [
+     "heat"
+    ],
+    [
+     "explode"
+    ],
+    [
+     "love"
+    ]
+   ],
+   "B": [
+    [
+     "iron"
+    ],
+    [
+     "jail"
+    ],
+    [
+     "overkill"
+    ],
+    [
+     "yourself"
+    ]
+   ],
+   "C": [
+    [
+     "roar"
+    ],
+    [
+     "question"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "vollstandig",
+  "title": "Фолльштендиги",
+  "category": "Техники",
+  "text": "",
+  "rows": {
+   "S": [
+    [
+     "lille_vollstandig",
+     "посланник Бога"
+    ],
+    [
+     "uryu_vollstandig"
+    ]
+   ],
+   "A": [
+    [
+     "hass_heine"
+    ],
+    [
+     "tatar_foras"
+    ]
+   ],
+   "B": [
+    [
+     "vollstandig",
+     "Квилге"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "resurreccion",
+  "title": "Ресуррексьоны",
+  "category": "Техники",
+  "text": "",
+  "rows": {
+   "A": [
+    [
+     "cascada"
+    ],
+    [
+     "lanzador_verde"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "fullbring",
+  "title": "Фулбринги",
+  "category": "Техники",
+  "text": "",
+  "rows": {
+   "S": [
+    [
+     "la_muerte"
+    ]
+   ],
+   "A": [
+    [
+     "brazo_izquierda"
+    ]
+   ],
+   "B": [
+    [
+     "brazo"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kido",
+  "title": "Кидо",
+  "category": "Техники",
+  "text": "",
+  "rows": {
+   "S": [
+    [
+     "kurohitsugi",
+     "Курохицуги сквозь оковы"
+    ],
+    [
+     "senri_tsutensho"
+    ]
+   ],
+   "A": [
+    [
+     "hakudan_keppeki"
+    ]
+   ],
+   "B": [
+    [
+     "tenteikura"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "fights",
+  "title": "Бои — по моему мнению",
+  "category": "Бои",
+  "text": "Насколько хорошим был бой: зрелище, напряжение, смысл.",
+  "rows": {
+   "S+": [
+    [
+     "ichibe_yhwach",
+     "имена, чернила, «разделись надвое»"
+    ],
+    [
+     "e25",
+     "Кенпачи против Уноханы"
+    ],
+    [
+     "ichigo_yhwach_final",
+     "финал войны"
+    ]
+   ],
+   "S": [
+    [
+     "e20",
+     "Ямамото против Яхве"
+    ],
+    [
+     "rukia_asnodt",
+     "абсолютный ноль"
+    ],
+    [
+     "kenpachi_gremmy",
+     "метеорит и Нозараши"
+    ],
+    [
+     "senjumaru_schutzstaffel",
+     "станок"
+    ],
+    [
+     "mayuri_pernida",
+     "жертва Нэму"
+    ],
+    [
+     "kyoraku_lille"
+    ],
+    [
+     "e19",
+     "Ямамото против Ройда"
+    ]
+   ],
+   "A": [
+    [
+     "mask_kensei_rose"
+    ],
+    [
+     "senjumaru_uryu"
+    ],
+    [
+     "bazzb_jugram"
+    ],
+    [
+     "uryu_jugram"
+    ],
+    [
+     "urahara_askin"
+    ],
+    [
+     "hitsugaya_gerard"
+    ],
+    [
+     "kenpachi_gerard"
+    ],
+    [
+     "ichigo_yhwach_palace"
+    ],
+    [
+     "e11",
+     "Кёраку против Аккутрона"
+    ],
+    [
+     "e6",
+     "Кенпачи против трёх"
+    ],
+    [
+     "e7",
+     "Ас Нодт крадёт банкай"
+    ]
+   ],
+   "B": [
+    [
+     "hitsugaya_bazzb"
+    ],
+    [
+     "ichigo_femritter"
+    ],
+    [
+     "ichigo_uryu"
+    ],
+    [
+     "renji_uryu"
+    ],
+    [
+     "aizen_mask"
+    ],
+    [
+     "gotei_gerard"
+    ],
+    [
+     "mayuri_hitsugaya"
+    ],
+    [
+     "e5"
+    ],
+    [
+     "e8"
+    ],
+    [
+     "e9"
+    ],
+    [
+     "e10"
+    ],
+    [
+     "e13"
+    ],
+    [
+     "e14"
+    ],
+    [
+     "e17"
+    ]
+   ],
+   "C": [
+    [
+     "hirako_bambietta"
+    ],
+    [
+     "mask_lieutenants"
+    ],
+    [
+     "byakuya_three"
+    ],
+    [
+     "oetsu_gerard"
+    ],
+    [
+     "tenjiro_askin"
+    ],
+    [
+     "yoruichi_askin"
+    ],
+    [
+     "kenpachi_pernida"
+    ],
+    [
+     "e15"
+    ],
+    [
+     "e16"
+    ],
+    [
+     "e12"
+    ]
+   ],
+   "D": [
+    [
+     "rose_nanana"
+    ],
+    [
+     "yachiru_gremmy"
+    ],
+    [
+     "byakuya_pepe"
+    ],
+    [
+     "pepe_zombies"
+    ],
+    [
+     "senjumaru_nianzol"
+    ],
+    [
+     "kirio_lille"
+    ],
+    [
+     "kirio_uryu"
+    ],
+    [
+     "lille_zero"
+    ],
+    [
+     "grimmjow_askin"
+    ],
+    [
+     "ichigo_team_askin"
+    ],
+    [
+     "senjumaru_gerard"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "epic",
+  "title": "Эпичные моменты",
+  "category": "Бои",
+  "text": "",
+  "rows": {
+   "S+": [
+    [
+     "ichigo_yhwach_final"
+    ],
+    [
+     "e20"
+    ],
+    [
+     "ichibe_yhwach"
+    ]
+   ],
+   "S": [
+    [
+     "e25"
+    ],
+    [
+     "rukia_asnodt"
+    ],
+    [
+     "senjumaru_schutzstaffel"
+    ],
+    [
+     "kenpachi_gremmy"
+    ],
+    [
+     "mayuri_pernida"
+    ]
+   ],
+   "A": [
+    [
+     "hitsugaya_gerard"
+    ],
+    [
+     "kenpachi_gerard"
+    ],
+    [
+     "kyoraku_lille"
+    ],
+    [
+     "mask_kensei_rose"
+    ],
+    [
+     "senjumaru_uryu"
+    ],
+    [
+     "bazzb_jugram"
+    ],
+    [
+     "urahara_askin"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "sliv",
+  "title": "Сливы",
+  "category": "Бои",
+  "text": "Где персонажа слили сильнее, чем он заслуживал.",
+  "rows": {
+   "S+": [
+    [
+     "rose_nanana",
+     "Роуза убрали за кадром"
+    ],
+    [
+     "mask_lieutenants",
+     "трое лейтенантов в ноль"
+    ]
+   ],
+   "S": [
+    [
+     "grimmjow_askin",
+     "Гриммджо снова ни с чем"
+    ],
+    [
+     "tenjiro_askin"
+    ],
+    [
+     "kirio_lille"
+    ],
+    [
+     "oetsu_gerard"
+    ]
+   ],
+   "A": [
+    [
+     "byakuya_pepe"
+    ],
+    [
+     "yachiru_gremmy"
+    ],
+    [
+     "senjumaru_gerard"
+    ],
+    [
+     "gotei_gerard"
+    ]
+   ]
+  }
+ }
+]

@@ -18,9 +18,60 @@ import 'package:notty/data/vault_store.dart';
 
 const packPassword = '1';
 
-List<Map<String, dynamic>> _load(String name) =>
-    (jsonDecode(File('tool/lore/bleach/$name.json').readAsStringSync()) as List)
-        .cast<Map<String, dynamic>>();
+List<Map<String, dynamic>> _load(String name) {
+  final list = (jsonDecode(
+    File('tool/lore/bleach/$name.json').readAsStringSync(),
+  ) as List).cast<Map<String, dynamic>>();
+  final key = const {
+    'characters': 'ch',
+    'techniques': 'te',
+    'events': 'ev',
+  }[name];
+  if (key == null) return list;
+  for (final x in list) {
+    _withMedia(x, _media['$key:${x['id']}'], portrait: key == 'ch');
+  }
+  return list;
+}
+
+/// media.json (tool/lore/attach_media.py): frames and clips cut from the
+/// episodes, per note.
+final Map<String, dynamic> _media = () {
+  final f = File('tool/lore/bleach/media.json');
+  return f.existsSync()
+      ? jsonDecode(f.readAsStringSync()) as Map<String, dynamic>
+      : <String, dynamic>{};
+}();
+
+/// Frames from the episodes take the place of the wiki pictures; the wiki
+/// animations stay only while the note has no clip with sound. A character
+/// keeps one wiki picture first, as the portrait.
+void _withMedia(
+  Map<String, dynamic> x,
+  Map<String, dynamic>? m, {
+  required bool portrait,
+}) {
+  if (m == null) return;
+  final frames = _strs(m['imgs']);
+  final clips = _strs(m['clips']);
+  if (frames.isNotEmpty) {
+    final old = x['imgs'] == null ? null : _strs(x['imgs']);
+    final anim = [
+      if (clips.isEmpty && (x['clips'] as List?) == null)
+        ...?old?.where((i) => i.startsWith('anim:')),
+    ];
+    final face = portrait
+        ? (old == null
+              ? ['wiki']
+              : old.where((i) => !i.startsWith('anim:')).take(1).toList())
+        : const <String>[];
+    x['imgs'] = [...face, ...frames, ...anim];
+  }
+  if (clips.isNotEmpty) {
+    x['clips'] = {..._strs(x['clips']), ...clips}.toList();
+  }
+  if (x['phases'] == null && m['phases'] != null) x['phases'] = m['phases'];
+}
 
 /// The cour an episode is in: folders of battles follow the user's parts.
 String _part(int ep) => switch (ep) {
@@ -83,11 +134,14 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
   // Without "imgs" the wiki page's own picture is used; [] means none.
   Future<void> photo(Node n, String? wiki, List<String>? imgs) async {
     if (images == null) return;
+    imgs = imgs?.where((i) => i != 'wiki' || pics[wiki] != null).toList();
     final files = imgs == null
         ? [if (pics[wiki] != null) '$images/${pics[wiki]}']
         : [
             for (final i in imgs)
-              if (i.startsWith('anim:'))
+              if (i == 'wiki')
+                '$images/${pics[wiki]}'
+              else if (i.startsWith('anim:'))
                 '$images/anim/${i.substring(5)}.webp'
               else if (_frame.hasMatch(i))
                 '$images/files/${_frameFile(i)}'

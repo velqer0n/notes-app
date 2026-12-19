@@ -113,20 +113,24 @@ def score(img):
             - (200 if light < 22 else 0)), letters
 
 
-def best_time(src, at):
-    """The best still within a second and a half of the asked time."""
+def best_time(src, at, reach=1.5):
+    """The best still within [reach] seconds of the asked time; when all of
+    them carry a subtitle, a wider look."""
     import numpy as np
-    a = max(0, at - 1.5)
+    a = max(0, at - reach)
     raw = subprocess.run(
         ['ffmpeg', '-nostdin', '-loglevel', 'error', '-ss', f'{a:.3f}',
-         '-i', src, '-t', '3', '-vf', f'fps=6,scale={W}:{H}',
+         '-i', src, '-t', f'{2 * reach}', '-vf', f'fps=6,scale={W}:{H}',
          '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
         check=True, capture_output=True).stdout
     n = len(raw) // (W * H * 3)
     if not n:
         return at
     imgs = np.frombuffer(raw[:n * W * H * 3], np.uint8).reshape(n, H, W, 3)
-    scores = [score(i.astype(np.float64))[0] for i in imgs]
+    scored = [score(i.astype(np.float64)) for i in imgs]
+    scores = [x for x, _ in scored]
+    if reach < 4 and all(letters > 60 for _, letters in scored):
+        return best_time(src, at, 4)
     # Ties go to the time closest to the one asked for.
     k = max(range(n), key=lambda i: (scores[i], -abs(a + i / 6 - at)))
     return a + k / 6 + 1 / 12
@@ -266,7 +270,8 @@ for ep in sorted(need):
     rows = subs(ep)
     lines = []
     for j in need[ep]:
-        spans = j.get('cut') or [(j['at'], j['at'])]
+        spans = j.get('cut') or ([j['auto']] if j.get('auto')
+                                 else [(j['at'], j['at'])])
         hit = [t for a, b, t in rows
                if any(a <= y and x <= b for x, y in spans)]
         if hit:
