@@ -1,3 +1,4 @@
+import 'fights.dart';
 import 'models.dart';
 import 'relations.dart';
 import 'templates.dart';
@@ -137,6 +138,9 @@ class BattleRecord {
   int wins = 0, losses = 0, draws = 0, unfinished = 0, battles = 0;
   int deaths = 0, kills = 0;
 
+  /// Won without a scratch, lost so, lost as a «слив», group battles.
+  int dryWins = 0, dryLosses = 0, slivs = 0, group = 0;
+
   double get winRate => wins + losses == 0 ? 0 : wins / (wins + losses);
 }
 
@@ -145,6 +149,13 @@ BattleRecord battleRecord(Vault v, Node n) {
   for (final p in eventsOf(v, n)) {
     if (p.event.isBattle) {
       r.battles++;
+      final tags = p.event.fightTags;
+      if (tags.contains('Групповой')) r.group++;
+      if (tags.contains('Всухую')) {
+        if (p.won) r.dryWins++;
+        if (p.lost) r.dryLosses++;
+      }
+      if (tags.contains('Слив') && p.lost) r.slivs++;
       switch (p.result) {
         case Outcome.side1:
           r.wins++;

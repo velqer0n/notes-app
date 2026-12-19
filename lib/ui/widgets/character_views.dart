@@ -219,6 +219,10 @@ class CharacterPath extends StatelessWidget {
                   stat('statLosses', 'Поражений', rec.losses, lossColor),
                   if (rec.draws > 0)
                     stat('statDraws', 'Ничьих', rec.draws, drawColor),
+                  if (rec.dryWins > 0)
+                    stat('statDry', 'Всухую', rec.dryWins, winColor),
+                  if (rec.slivs > 0)
+                    stat('statSlivs', 'Слили', rec.slivs, lossColor),
                 ],
                 if (rec.kills > 0)
                   stat('statKills', 'Победил насмерть', rec.kills, lossColor),

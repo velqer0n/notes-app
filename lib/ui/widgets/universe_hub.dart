@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/family.dart';
+import '../../data/kind_groups.dart' show isTurncoat;
+import '../../data/relations.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/world_map.dart';
@@ -107,6 +109,9 @@ class _UniverseHubState extends State<UniverseHub> {
     final inTree = chars.where((c) => kin.has(c.id)).toList();
     final mentors = KinGraph.of(vault, kind: TreeKind.mentor);
     final inMentors = chars.where((c) => mentors.has(c.id)).toList();
+    final counters = counterPicks(vault, all);
+    final orgs = vault.orgIndex();
+    final turncoats = chars.where((c) => isTurncoat(c, orgs)).toList();
     final dim = TextStyle(color: NColors.textDim, fontSize: 12);
     return Container(
       key: const Key('universeHub'),
@@ -204,6 +209,20 @@ class _UniverseHubState extends State<UniverseHub> {
                       icon: Icons.pets,
                       label: 'Бестиарий',
                       onTap: () => showBestiary(context, bestiary),
+                    ),
+                  if (counters.isNotEmpty)
+                    _HubButton(
+                      key: const Key('universeCounters'),
+                      icon: Icons.shield_outlined,
+                      label: 'Контрпики',
+                      onTap: () => showCounterPicks(context, counters),
+                    ),
+                  if (turncoats.isNotEmpty)
+                    _HubButton(
+                      key: const Key('universeTurncoats'),
+                      icon: Icons.swap_horiz,
+                      label: 'Сменили сторону',
+                      onTap: () => showTurncoats(context, turncoats),
                     ),
                   for (final m in maps)
                     _HubButton(
@@ -461,6 +480,108 @@ Future<void> showBestiary(BuildContext context, List<Node> notes) {
                   },
                 ),
             ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// «A — контрпик для B, потому что…», each pair once.
+typedef CounterPick = ({Node counter, Node victim, String why});
+
+List<CounterPick> counterPicks(Vault v, List<Node> notes) {
+  final ids = {for (final n in notes) n.id};
+  final out = <CounterPick>[];
+  for (final n in notes) {
+    for (final r in n.relations) {
+      final other = v.get(r.targetId);
+      if (other == null || !ids.contains(other.id) || v.isHidden(other)) {
+        continue;
+      }
+      // `counteredBy`: the target counters the owner; `counters`: the other
+      // way round.
+      if (r.type == 'counteredBy') {
+        out.add((counter: other, victim: n, why: r.note));
+      } else if (r.type == 'counters') {
+        out.add((counter: n, victim: other, why: r.note));
+      }
+    }
+  }
+  out.sort((a, b) => a.victim.displayTitle.compareTo(b.victim.displayTitle));
+  return out;
+}
+
+Future<void> showCounterPicks(BuildContext context, List<CounterPick> list) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(c).height * 0.8,
+          ),
+          child: ListView(
+            key: const Key('counterPicks'),
+            shrinkWrap: true,
+            children: [
+              ListTile(title: Text('Контрпики · ${list.length}')),
+              for (final p in list)
+                ListTile(
+                  key: Key('counter_${p.counter.id}_${p.victim.id}'),
+                  leading: CoverIcon(
+                    node: p.counter,
+                    vault: context.vault,
+                    size: 40,
+                  ),
+                  title: Text(
+                    '${p.counter.displayTitle} — контрпик для '
+                    '${p.victim.displayTitle}',
+                  ),
+                  subtitle: p.why.isEmpty ? null : Text(p.why),
+                  onTap: () {
+                    Navigator.pop(c);
+                    openNode(context, p.victim);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+Future<void> showTurncoats(BuildContext context, List<Node> people) {
+  final orgs = context.vault.orgIndex();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(c).height * 0.8,
+        ),
+        child: ListView(
+          key: const Key('turncoats'),
+          shrinkWrap: true,
+          children: [
+            ListTile(title: Text('Сменили сторону · ${people.length}')),
+            for (final n in people)
+              ListTile(
+                key: Key('turncoat_${n.id}'),
+                leading: CoverIcon(node: n, vault: context.vault, size: 40),
+                title: Text(n.displayTitle),
+                subtitle: Text(
+                  [
+                    for (final m in orgs.groupsOf(n))
+                      '${m.group.displayTitle}'
+                          '${m.label.isEmpty ? '' : ': ${m.label}'}',
+                  ].join('\n'),
+                ),
+                onTap: () {
+                  Navigator.pop(c);
+                  openNode(context, n);
+                },
+              ),
           ],
         ),
       ),

@@ -11,7 +11,13 @@ class Membership {
   bool former;
   final String ownerId;
   final String relationId;
+
+  /// «серии 1–20»; '' / `switched` / `feigned` (see loyaltyLabels).
+  String period;
+  String loyalty;
   Membership({
+    this.period = '',
+    this.loyalty = '',
     required this.member,
     required this.group,
     required this.role,
@@ -23,10 +29,16 @@ class Membership {
 
   /// "капитан", "лидер", "бывш. участник"…
   String get label {
-    final r = role.isNotEmpty ? role : (leader ? 'лидер' : '');
-    if (!former) return r;
-    return r.isEmpty ? 'бывш.' : 'бывш. $r';
+    var r = role.isNotEmpty ? role : (leader ? 'лидер' : '');
+    if (former) r = r.isEmpty ? 'бывш.' : 'бывш. $r';
+    return [
+      r,
+      period,
+      loyaltyLabels[loyalty] ?? '',
+    ].where((s) => s.isNotEmpty).join(' · ');
   }
+
+  bool get turncoat => loyalty.isNotEmpty;
 }
 
 final _top = RegExp(
@@ -90,6 +102,8 @@ class OrgIndex {
         // The same person twice (member and leader): one line.
         if (leader) have.leader = true;
         if (have.role.isEmpty) have.role = r.role;
+        if (have.period.isEmpty) have.period = r.period;
+        if (have.loyalty.isEmpty) have.loyalty = r.loyalty;
         have.former = have.former && r.former;
         return;
       }
@@ -97,6 +111,8 @@ class OrgIndex {
         member: m,
         group: g,
         role: r.role,
+        period: r.period,
+        loyalty: r.loyalty,
         leader: leader,
         former: r.former,
         ownerId: ownerId,
