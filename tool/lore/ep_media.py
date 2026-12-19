@@ -230,15 +230,24 @@ def episode(ep):
     raise RuntimeError(f'e{ep:02d}: download broken')
 
 
+# The sound of every episode is kept (small): openings, endings and lines
+# are found and cut from it later without fetching the video again.
+AUD = os.environ.get('KEEP_AUDIO')
+if AUD:
+    os.makedirs(AUD, exist_ok=True)
+
 done = 0
-for ep in sorted(need):
-    todo = [j for j in need[ep] if not os.path.exists(j['dst'])]
-    if not todo:
+for ep in sorted(set(need) | (set(ids) if AUD else set())):
+    todo = [j for j in need.get(ep, []) if not os.path.exists(j['dst'])]
+    aud = f'{AUD}/e{ep:02d}.m4a' if AUD else None
+    if not todo and (not aud or os.path.exists(aud)):
         continue
     src = episode(ep)
     if src is None:
         print(f'e{ep:02d}: Drive limit, later', flush=True)
         continue
+    if aud and not os.path.exists(aud):
+        run(['-i', src, '-vn', '-map', '0:a:0', '-c:a', 'copy', aud])
     for j in todo:
         {'frame': frame, 'clip': clip, 'sound': sound}[j['kind']](src, j)
         done += 1
@@ -271,7 +280,8 @@ for ep in sorted(need):
     lines = []
     for j in need[ep]:
         spans = j.get('cut') or ([j['auto']] if j.get('auto')
-                                 else [(j['at'], j['at'])])
+                                 else [(j['at'], j['at'])] if 'at' in j
+                                 else [])
         hit = [t for a, b, t in rows
                if any(a <= y and x <= b for x, y in spans)]
         if hit:
