@@ -309,6 +309,9 @@ void main() {
     expect(fr.map((f) => f.ref.id), [_s1.id, _s2.id, 98, _film.id]);
     expect(fr.map((f) => f.kind), ['tv', 'tv', 'music', 'movie']);
     expect(shikiPartKind('movie'), 'Фильм');
+    // An ONA in the main story is a season (Chinese web series).
+    expect(shikiPartKind('ona'), 'OVA / спешл');
+    expect(shikiPartKind('ona', main: true), 'Сезон');
 
     expect(ShikiRef.parse(_s1.key), _s1);
     expect(ShikiRef.parse('m5'), const ShikiRef(5, manga: true));

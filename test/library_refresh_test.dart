@@ -51,6 +51,7 @@ void main() {
         'animes': [
           {
             'id': '37932',
+            'kind': 'ona',
             'status': 'released',
             'episodes': 12,
             'description': 'Близится [b]чемпионат[/b].',
@@ -65,6 +66,7 @@ void main() {
           },
           {
             'id': '33926',
+            'kind': 'ona',
             'status': 'released',
             'episodes': 12,
             'poster': {'originalUrl': '/uploads/poster/animes/33926/b.jpg'},
@@ -78,6 +80,10 @@ void main() {
     // Seasons by the sequel chain; the mini-theatre stays an extra, the
     // part marked by hand keeps its tick, the announcement waits.
     expect(p.map((x) => x.extra), [false, false, false, true, true, true]);
+    // Web seasons of the main story are seasons, not «OVA / спешл».
+    expect(p[0].kind, 'Сезон');
+    expect(p[2].kind, 'Сезон');
+    expect(p[5].kind, 'OVA / спешл');
     expect(p[2].about, 'Близится чемпионат.');
     expect(p[2].note, 'моё');
     expect(p[1].rating, 8);

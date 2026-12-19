@@ -132,12 +132,26 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
         pictures: pictures,
       );
       if (!shikiStopped && pictures.isNotEmpty) {
-        final missed = await runPieces(
+        var missed = await runPieces(
           pictures,
           stopped: () => shikiStopped,
           onProgress: (n, all) =>
               work.update(task, line: 'Картинки: $n из $all'),
         );
+        // What did not come is asked once more, one at a time: a line that
+        // cuts many connections at once often lets a single one through.
+        if (missed.isNotEmpty && !shikiStopped) {
+          services.netLog?.call(
+            'ещё раз по одной: ${missed.length} не дошедших',
+          );
+          missed = await runPieces(
+            missed,
+            atOnce: 1,
+            stopped: () => shikiStopped,
+            onProgress: (n, all) =>
+                work.update(task, line: 'Ещё раз по одной: $n из $all'),
+          );
+        }
         report.picturesMissed = missed.length;
         task.retry.addAll(missed);
       }
@@ -1040,7 +1054,8 @@ Map<int, String> shikiPartsInNote(List<TitlePart> parts, List<ShikiItem> all) {
       for (final f in all)
         if (!out.containsKey(f.ref.id) &&
             !f.announced &&
-            shikiPartKind(f.kind) == p.kind)
+            (shikiPartKind(f.kind) == p.kind ||
+                shikiPartKind(f.kind, main: true) == p.kind))
           f,
     ];
     if (free.isEmpty) continue;
@@ -2060,7 +2075,8 @@ Future<ShikiDetails?> shikiLeadDetails(
 /// The one part of an anime that is a single film or season; null for
 /// what is neither (a clip, an advert).
 TitlePart? singlePart(ShikiRef ref, String kind, int count, int year) {
-  final k = shikiPartKind(kind);
+  // A single ONA series is a season too.
+  final k = shikiPartKind(kind, main: true);
   if (k != 'Сезон' && k != 'Фильм') return null;
   return TitlePart(
     kind: k,
@@ -2169,7 +2185,7 @@ Future<ShikiReport> applyShiki(
           info = ShikiItem.fromJson(await shikiFetch(s, shikiItemUrl(f.ref)));
         } catch (_) {}
       }
-      final kind = shikiPartKind(f.kind);
+      final kind = shikiPartKind(f.kind, main: b.isMain(f));
       final key = f.ref.key;
       // The part it already is (as the dialog showed), else by its link;
       // by kind only when nothing was matched beforehand.
@@ -2190,9 +2206,16 @@ Future<ShikiReport> applyShiki(
       if (mine == null && b.isMain(f) == extraKinds.contains(kind)) {
         part.extraSet = !b.isMain(f);
       }
+      // An ONA season written as «OVA / спешл» before: a season now.
+      final fixKind =
+          mine != null &&
+          kind == 'Сезон' &&
+          mine.kind == 'OVA / спешл' &&
+          f.kind == 'ona' &&
+          !mine.extra;
       part
         ..src = key
-        ..kind = mine?.kind ?? kind;
+        ..kind = mine == null || fixKind ? kind : mine.kind;
       if (groups[f.ref.id] case final g? when part.season.isEmpty) {
         part.season = g.season;
         if (part.name.isEmpty) part.name = g.name;
@@ -2607,9 +2630,15 @@ Future<ShikiReport> applyShiki(
 
 /// Runs [go] on [url], and when it fails, on Shikimori's other addresses;
 /// the one that answered is used from then on.
-Future<T> _shikiTry<T>(String url, Future<T> Function(String) go) async {
+Future<T> _shikiTry<T>(
+  String url,
+  Future<T> Function(String) go, {
+  bool Function()? given,
+}) async {
   Object? last;
   for (final u in shikiTries(url)) {
+    // Given up (time is out, «Стоп»): the other address is not asked.
+    if (given?.call() ?? false) break;
     try {
       final r = await go(u);
       _keep(u);
@@ -2710,11 +2739,28 @@ String shikiErrorText(Object e) {
 
 /// GET from Shikimori, trying its other addresses when one is blocked.
 Future<Object?> shikiFetch(PlatformServices s, String url) =>
-    _shikiRace(url, s.fetchJson);
+    _slow(s, url, _shikiRace(url, s.fetchJson));
 
 /// POST to Shikimori (GraphQL), the same way.
 Future<Object?> shikiPost(PlatformServices s, String url, Object body) =>
-    _shikiRace(url, (u) => s.postJson(u, body));
+    _slow(s, url, _shikiRace(url, (u) => s.postJson(u, body)));
+
+/// A request that took long goes into the journal: what the wait before
+/// the pictures was spent on.
+Future<T> _slow<T>(PlatformServices s, String url, Future<T> f) async {
+  final w = Stopwatch()..start();
+  try {
+    return await f;
+  } finally {
+    if (w.elapsed > const Duration(seconds: 2)) {
+      final u = Uri.parse(url);
+      s.netLog?.call(
+        'запрос ${u.path.replaceFirst('/api/', '')}: '
+        '${(w.elapsedMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} с',
+      );
+    }
+  }
+}
 
 /// Full-size pictures by id from Shikimori's GraphQL, 50 at a time; what
 /// it cannot give stays out (the small REST pictures are used then).
@@ -2777,7 +2823,7 @@ bool _picUsed(Node t, String id) =>
 
 /// How long a full-size picture may take when a small one can stand in:
 /// on lines that cut connections it comes in tiny pieces, minutes long.
-Duration shikiBigLimit = const Duration(seconds: 10);
+Duration shikiBigLimit = const Duration(seconds: 5);
 
 /// Downloads a picture into [n]'s photos; null if it did not work.
 Future<String?> shikiPhoto(
@@ -2790,10 +2836,10 @@ Future<String?> shikiPhoto(
 }) async => (await shikiPicture(vault, s, n, url, name, backup: backup))?.id;
 
 /// How long Shikimori's small copy may take before it is given up.
-Duration shikiSmallLimit = const Duration(seconds: 10);
+Duration shikiSmallLimit = const Duration(seconds: 6);
 
 /// How long a picture from AniList may take.
-Duration shikiAniLimit = const Duration(seconds: 15);
+Duration shikiAniLimit = const Duration(seconds: 10);
 
 /// Shikimori's pictures that got stuck lately: after two, the rest are
 /// asked of AniList first, for a minute (the line may get better).
@@ -2952,6 +2998,7 @@ Future<String?> _shikiPic(
     _shikiTry(
       url,
       (u) => s.download(u, f, cancelled: () => over || shikiStopped),
+      given: () => over || shikiStopped,
     ).then((_) => end(true), onError: (_) => end(false));
     if (!await done.future) return null;
     final ext = url.split('?').first.split('.').last.toLowerCase();

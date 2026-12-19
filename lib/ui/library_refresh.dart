@@ -198,6 +198,11 @@ Future<bool> _refreshTitle(
       r.about++;
       partsChanged = true;
     }
+    // A web series' season (ONA, the main story) written as an OVA before.
+    if (x.kind == 'ona' && p.kind == 'OVA / спешл' && !p.extra) {
+      p.kind = 'Сезон';
+      partsChanged = true;
+    }
     // Episode length for honest watch time; one set by hand stays.
     if (!p.ownMinutes && x.minutes > 0 && p.minutes != x.minutes) {
       p.minutes = x.minutes;

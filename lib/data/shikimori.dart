@@ -490,9 +490,12 @@ bool shikiRecap(ShikiItem f) {
   return t.contains('рекап') || t.contains('recap');
 }
 
-/// A part's kind for a franchise entry.
-String shikiPartKind(String kind) => switch (kind) {
+/// A part's kind for a franchise entry. [main]: it is the main story
+/// (the sequel chain): an ONA there is a season — Chinese and other web
+/// series come out as ONA, seasons and all («Маг на полную ставку»).
+String shikiPartKind(String kind, {bool main = false}) => switch (kind) {
   'tv' => 'Сезон',
+  'ona' when main => 'Сезон',
   'movie' => 'Фильм',
   'ova' || 'ona' || 'special' || 'tv_special' => 'OVA / спешл',
   _ => 'Другое',

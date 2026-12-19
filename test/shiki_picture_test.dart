@@ -72,6 +72,22 @@ void main() {
     expect(s.gaveUp, ['https://x/big.jpg']);
   });
 
+  test('given up on time: the other Shikimori address is not asked', () async {
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir());
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    await shikiPicture(
+      v,
+      s,
+      t,
+      'https://shikimori.io/system/big.jpg',
+      'Постер',
+      fallback: 'https://x/small.jpg',
+    );
+    await Future.delayed(const Duration(milliseconds: 100));
+    expect(s.downloads.where((u) => u.contains('shikimori.one')), isEmpty);
+  });
+
   test('«Отмена» ends a stalled picture at once', () async {
     final (_, v) = await newVault();
     final s = _Stalling(await tempDir());
