@@ -44,6 +44,42 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Called right before the vault is closed, so screens can be popped.
   VoidCallback? onLock;
 
+  // ------------------------------------------------- where the user was
+  // Folder and note screens say when they open and close; the top one is
+  // kept in a small file (an id, nothing readable), and after unlocking
+  // the app opens there again.
+  final _places = <String>[];
+  bool _placeFrozen = true;
+
+  /// Where to go once unlocked: the folder or note open last time.
+  String? pendingPlace;
+
+  File get _placeFile => File('${store.root.path}/place');
+
+  void enterPlace(String id) {
+    if (_placeFrozen) return;
+    _places.add(id);
+    _savePlace();
+  }
+
+  void leavePlace(String id) {
+    if (_placeFrozen) return;
+    final i = _places.lastIndexOf(id);
+    if (i >= 0) _places.removeAt(i);
+    _savePlace();
+  }
+
+  void _savePlace() {
+    final f = _placeFile;
+    final top = _places.isEmpty ? null : _places.last;
+    unawaited(
+      (top == null ? f.delete().then((_) {}) : f.writeAsString(top)).then(
+        (_) {},
+        onError: (_) {},
+      ),
+    );
+  }
+
   /// Open editors register here to write unsaved edits before locking.
   final Set<VoidCallback> beforeLock = {};
 
@@ -197,6 +233,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       throw const WrongPasswordException();
     }
     _vault = v;
+    try {
+      final f = _placeFile;
+      pendingPlace = await f.exists() ? (await f.readAsString()).trim() : null;
+      if (pendingPlace?.isEmpty ?? false) pendingPlace = null;
+    } catch (_) {
+      pendingPlace = null;
+    }
+    _places.clear();
+    _placeFrozen = false;
     status = LockStatus.unlocked;
     v.addListener(_onVaultChanged);
     notifyListeners();
@@ -534,6 +579,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (v == null) return;
     await services.clearSessionKey();
     _flushEditors();
+    // Screens closing now must not count as the user leaving them.
+    _placeFrozen = true;
     onLock?.call();
     await v.flush();
     v.removeListener(_onVaultChanged);

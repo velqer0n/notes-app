@@ -103,6 +103,21 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _openById(id));
   }
 
+  /// After unlocking: back to the folder or note open last time (unless a
+  /// reminder or something shared asks for another place).
+  void _openPlace() {
+    final app = widget.app;
+    final id = app.pendingPlace;
+    if (id == null || !app.isUnlocked) return;
+    app.pendingPlace = null;
+    if (app.pendingOpenId != null || app.pendingShare != null) return;
+    if (!app.settings.reopenLast) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _navigator.currentContext;
+      if (ctx != null) restorePlace(ctx, id);
+    });
+  }
+
   /// Shows "Сохранить в Notty" for something shared from another app.
   void _sharePending() {
     final app = widget.app;
@@ -132,6 +147,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             _navigator = GlobalKey<NavigatorState>();
             _messenger = GlobalKey<ScaffoldMessengerState>();
           }
+          _openPlace();
           _openPending();
           _sharePending();
           final s = app.settings;

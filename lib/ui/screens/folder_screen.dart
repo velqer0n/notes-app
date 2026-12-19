@@ -60,6 +60,24 @@ class _FolderScreenState extends State<FolderScreen> {
       v == null ? _savedKind.remove(_key) : _savedKind[_key] = v;
   bool get _selecting => _selected.isNotEmpty;
 
+  late final _app = context.app;
+  bool _entered = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_entered && widget.folderId != null) {
+      _entered = true;
+      _app.enterPlace(widget.folderId!);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_entered) _app.leavePlace(widget.folderId!);
+    super.dispose();
+  }
+
   Future<void> _drop(List<String> ids, String? folderId) async {
     await dropInto(context, ids, folderId);
     if (mounted) setState(_selected.clear);
