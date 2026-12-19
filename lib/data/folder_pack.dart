@@ -141,25 +141,36 @@ class NotAPackException implements Exception {
   String toString() => 'Это не файл папки Notty';
 }
 
-Future<Directory> _unpack(File pack, Directory temp) async {
+/// Unpacks [pack] into a new folder under [temp], file by file from disk:
+/// a pack with videos can be larger than the phone's memory. With [only],
+/// just that entry (the pack's description).
+Future<Directory> _unpack(File pack, Directory temp, {String? only}) async {
   final dir = Directory(
     p.join(temp.path, 'unpack_${DateTime.now().microsecondsSinceEpoch}'),
   );
   await dir.create(recursive: true);
+  InputFileStream? input;
   try {
-    final bytes = await pack.readAsBytes();
-    final zip = ZipDecoder().decodeBytes(bytes);
+    input = InputFileStream(pack.path);
+    final zip = ZipDecoder().decodeStream(input);
     for (final f in zip.files) {
       if (!f.isFile) continue;
       final name = p.normalize(f.name);
       if (name.startsWith('..') || p.isAbsolute(name)) continue;
+      if (only != null && name != only) continue;
       final out = File(p.join(dir.path, name));
       await out.parent.create(recursive: true);
-      await out.writeAsBytes(f.content as List<int>);
+      final sink = OutputFileStream(out.path);
+      f.writeContent(sink);
+      await sink.close();
     }
   } catch (_) {
+    await input?.close();
+    input = null;
     await dir.delete(recursive: true);
     throw const NotAPackException();
+  } finally {
+    await input?.close();
   }
   return dir;
 }
@@ -176,7 +187,7 @@ Future<Map<String, dynamic>> _meta(Directory dir) async {
 
 /// Title and counts, without the password (for the confirmation).
 Future<PackInfo> readPackInfo(File pack, Directory temp) async {
-  final dir = await _unpack(pack, temp);
+  final dir = await _unpack(pack, temp, only: 'pack.json');
   try {
     final m = await _meta(dir);
     return PackInfo(

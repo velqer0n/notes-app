@@ -89,6 +89,35 @@ void main() {
     expect(relType('member').id, 'member');
   });
 
+  test('a big video is unpacked from disk, intact', () async {
+    // Several chunks and not a multiple of the zip buffer: the pack is
+    // read entry by entry from the file, not whole into memory.
+    final (_, v) = await newVault();
+    final tmp = await tempDir();
+    final world = await v.createNode(NodeType.folder, null, title: 'Мир');
+    final fight = await v.createNode(
+      NodeType.note,
+      world.id,
+      title: 'Бой',
+      template: 'event',
+    );
+    final bytes = List<int>.generate(3 * 1024 * 1024 + 17, (i) => i * 7 % 251);
+    final clip = File('${tmp.path}/c.mp4')..writeAsBytesSync(bytes);
+    await v.addFileAttachment(fight, clip, kind: AttachmentKind.video);
+    final pack = File('${tmp.path}/w.$packExtension');
+    await exportFolder(v, world, '1', pack, tmp, iterations: 1000);
+    expect((await readPackInfo(pack, tmp)).files, 1);
+    final (_, w) = await newVault();
+    await importFolder(w, pack, '1', null, tmp);
+    final f = w.all.firstWhere((n) => n.title == 'Бой');
+    final a = f.attachments.single;
+    expect(a.kind, AttachmentKind.video);
+    expect(await w.readAttachment(a.id), bytes);
+    // Nothing left behind in the temp folder but the pack and the clip.
+    final left = tmp.listSync().map((e) => e.path.split('/').last).toSet();
+    expect(left.where((n) => n.startsWith('unpack_')), isEmpty);
+  });
+
   test('a photo two notes share is packed once, each gets its own', () async {
     final (_, v) = await newVault();
     final tmp = await tempDir();
