@@ -67,10 +67,15 @@ def walk(x):
             dst=f'{out}/files/{frame_name(x)}', what=x)
 
 
-for f in ['orgs', 'characters', 'techniques', 'events']:
+for f in ['orgs', 'characters', 'techniques', 'events', 'moments']:
     walk(load(f))
 for c in load('clips'):
-    job(c['ep'], 'clip', cut=[(sec(a), sec(b)) for a, b in c['cut']],
+    # "auto": [from, to] with "len": no time points at the moment, so the
+    # loudest "len" seconds of that stretch are taken (the shout, the blow).
+    job(c['ep'], 'clip',
+        cut=[(sec(a), sec(b)) for a, b in c.get('cut', [])],
+        auto=[sec(x) for x in c['auto']] if 'auto' in c else None,
+        len=c.get('len', 20),
         dst=f'{out}/video/{c["name"]}.mp4', what=c['name'])
 for s in load('sounds'):
     if 'ep' in s:
@@ -87,21 +92,85 @@ def run(args):
                    check=True)
 
 
+W, H = 480, 270
+
+
+def score(img):
+    """How good a still is: sharp and lit, and above all without a
+    burned-in subtitle (white letters with a dark outline at the bottom)."""
+    import numpy as np
+    g = img.mean(axis=2)
+    band = g[int(H * 0.78):int(H * 0.97)]
+    white = band > 215
+    dark = band < 70
+    # White next to dark, a pixel or two apart: the outline of letters.
+    edge = (white[:, 2:] & dark[:, :-2]) | (white[:, :-2] & dark[:, 2:])
+    letters = int(edge.sum())
+    lap = np.abs(4 * g[1:-1, 1:-1] - g[:-2, 1:-1] - g[2:, 1:-1]
+                 - g[1:-1, :-2] - g[1:-1, 2:]).mean()
+    light = g.mean()
+    return (lap - (1000 if letters > 60 else 0)
+            - (200 if light < 22 else 0)), letters
+
+
+def best_time(src, at):
+    """The best still within a second and a half of the asked time."""
+    import numpy as np
+    a = max(0, at - 1.5)
+    raw = subprocess.run(
+        ['ffmpeg', '-nostdin', '-loglevel', 'error', '-ss', f'{a:.3f}',
+         '-i', src, '-t', '3', '-vf', f'fps=6,scale={W}:{H}',
+         '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+        check=True, capture_output=True).stdout
+    n = len(raw) // (W * H * 3)
+    if not n:
+        return at
+    imgs = np.frombuffer(raw[:n * W * H * 3], np.uint8).reshape(n, H, W, 3)
+    scores = [score(i.astype(np.float64))[0] for i in imgs]
+    # Ties go to the time closest to the one asked for.
+    k = max(range(n), key=lambda i: (scores[i], -abs(a + i / 6 - at)))
+    return a + k / 6 + 1 / 12
+
+
 def frame(src, j):
     raw = j['dst'] + '.png'
-    run(['-ss', f'{j["at"]:.3f}', '-i', src, '-frames:v', '1', raw])
+    at = best_time(src, j['at'])
+    run(['-ss', f'{at:.3f}', '-i', src, '-frames:v', '1', raw])
     subprocess.run(['convert', raw, '-quality', '92', j['dst']], check=True)
     os.remove(raw)
 
 
+def loudest(src, a, b, n):
+    """Start of the loudest n seconds between a and b."""
+    import numpy as np
+    raw = subprocess.run(
+        ['ffmpeg', '-nostdin', '-loglevel', 'error', '-ss', f'{a:.3f}',
+         '-i', src, '-t', f'{b - a:.3f}', '-vn', '-ac', '1', '-ar', '8000',
+         '-f', 's16le', '-'], check=True, capture_output=True).stdout
+    x = np.frombuffer(raw, dtype=np.int16).astype(np.float64)
+    step = 2000  # a quarter of a second
+    k = len(x) // step
+    if k * step / 8000 <= n:
+        return a
+    rms = np.sqrt((x[:k * step].reshape(k, step) ** 2).mean(axis=1))
+    w = int(n * 4)
+    sums = np.convolve(rms, np.ones(w), 'valid')
+    return a + int(sums.argmax()) / 4
+
+
 def clip(src, j):
+    if j.get('auto'):
+        a, b = j['auto']
+        n = min(j['len'], b - a)
+        start = loudest(src, a, b, n)
+        j['cut'] = [(start, start + n)]
     parts = []
     for k, (a, b) in enumerate(j['cut']):
         part = f'{j["dst"]}.{k}.mp4'
         # Re-encoded, so a cut starts on the asked frame, not a keyframe.
         run(['-ss', f'{a:.3f}', '-i', src, '-t', f'{b - a:.3f}',
              '-map', '0:v:0', '-map', '0:a:0',
-             '-c:v', 'libx264', '-preset', 'slow', '-crf', '21',
+             '-c:v', 'libx264', '-preset', 'medium', '-crf', '21',
              '-tune', 'animation', '-pix_fmt', 'yuv420p',
              '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', part])
         parts.append(part)
@@ -135,15 +204,26 @@ def episode(ep):
         return src
     url = ('https://drive.usercontent.google.com/download?id='
            f'{ids[ep]}&export=download&confirm=t')
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=120) as r, open(src + '.part', 'wb') as f:
-        while True:
-            b = r.read(1 << 22)
-            if not b:
-                break
-            f.write(b)
-    os.replace(src + '.part', src)
-    return src
+    # Drive sometimes ends a big download early: check the file plays to
+    # its end and fetch it again if not.
+    for attempt in range(5):
+        subprocess.run(['curl', '-sS', '-L', '-C', '-', '--retry', '5',
+                        '-A', UA['User-Agent'], '-o', src + '.part', url])
+        head = open(src + '.part', 'rb').read(200) if os.path.exists(
+            src + '.part') else b''
+        if head.lstrip().startswith(b'<'):
+            # A page instead of the video: Drive's daily limit for this
+            # file ("Quota exceeded"). Left for another day.
+            os.remove(src + '.part')
+            return None
+        ok = subprocess.run(
+            ['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+             '-of', 'csv=p=0', src + '.part'],
+            capture_output=True, text=True).stdout.strip()
+        if ok:
+            os.replace(src + '.part', src)
+            return src
+    raise RuntimeError(f'e{ep:02d}: download broken')
 
 
 done = 0
@@ -152,6 +232,9 @@ for ep in sorted(need):
     if not todo:
         continue
     src = episode(ep)
+    if src is None:
+        print(f'e{ep:02d}: Drive limit, later', flush=True)
+        continue
     for j in todo:
         {'frame': frame, 'clip': clip, 'sound': sound}[j['kind']](src, j)
         done += 1
