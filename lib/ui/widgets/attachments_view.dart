@@ -18,6 +18,7 @@ import '../theme.dart';
 import '../ocr.dart';
 import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
+import 'media_gallery.dart';
 import 'video_view.dart';
 import 'now_playing.dart';
 
@@ -197,6 +198,9 @@ Set<String> picturesInParts(Node node) => {
 };
 
 class AttachmentsView extends StatelessWidget {
+  /// Up to this many photos and videos are shown whole; more go into a
+  /// strip and the gallery.
+  static const _gridMax = 4;
   final Node node;
   final bool readOnly;
 
@@ -236,7 +240,15 @@ class AttachmentsView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (images.isNotEmpty)
+          // Many pictures and clips (frames of a battle) make one strip
+          // with a gallery behind it, not a long grid.
+          if (images.length + videos.length > _gridMax)
+            MediaStrip(
+              node: node,
+              items: [...videos, ...images],
+              onMenu: readOnly ? null : (a) => _attachmentMenu(context, a),
+            ),
+          if (images.length + videos.length <= _gridMax && images.isNotEmpty)
             GridView.count(
               crossAxisCount: 3,
               shrinkWrap: true,
@@ -263,7 +275,7 @@ class AttachmentsView extends StatelessWidget {
                   ),
               ],
             ),
-          if (videos.isNotEmpty)
+          if (images.length + videos.length <= _gridMax && videos.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: GridView.count(
@@ -803,60 +815,173 @@ class ImageViewer extends StatefulWidget {
 class _ImageViewerState extends State<ImageViewer> {
   late final _page = PageController(initialPage: widget.initial);
   late int _index = widget.initial;
+  final _thumbs = ScrollController();
 
   /// The shown photo is zoomed in: a sideways drag moves it, not the page.
   bool _zoomed = false;
 
+  /// Bars and thumbnails shown; a tap on the photo hides them.
+  bool _ui = true;
+
+  /// How far the photo is pulled down; let go far enough and it closes.
+  double _drag = 0;
+
+  static const _thumb = 64.0;
+
   @override
   void dispose() {
     _page.dispose();
+    _thumbs.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _center(_index));
+  }
+
+  void _turned(int i) {
+    setState(() {
+      _index = i;
+      _zoomed = false;
+    });
+    _center(i);
+  }
+
+  /// Keeps the current thumbnail in the middle of the strip.
+  void _center(int i) {
+    if (mounted && _thumbs.hasClients) {
+      final w = MediaQuery.sizeOf(context).width;
+      final to = (i * (_thumb + 6) - (w - _thumb) / 2).clamp(
+        0.0,
+        _thumbs.position.maxScrollExtent,
+      );
+      _thumbs.animateTo(
+        to,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _dragEnd(DragEndDetails d) {
+    if (_drag.abs() > 120 || (d.primaryVelocity ?? 0).abs() > 900) {
+      Navigator.maybePop(context);
+    } else {
+      setState(() => _drag = 0);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final a = widget.images[_index];
+    final many = widget.images.length > 1;
+    final fade = (1 - _drag.abs() / 400).clamp(0.3, 1.0);
     return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: Text('${_index + 1} / ${widget.images.length}'),
-        actions: [
-          IconButton(
-            key: const Key('viewerOcr'),
-            tooltip: 'Текст с фото',
-            icon: const Icon(Icons.document_scanner),
-            onPressed: () => ocrAttachment(context, widget.node, a),
+      backgroundColor: Colors.black.withValues(alpha: fade),
+      appBar: !_ui
+          ? null
+          : AppBar(
+              backgroundColor: Colors.black,
+              title: Text('${_index + 1} / ${widget.images.length}'),
+              actions: [
+                IconButton(
+                  key: const Key('viewerOcr'),
+                  tooltip: 'Текст с фото',
+                  icon: const Icon(Icons.document_scanner),
+                  onPressed: () => ocrAttachment(context, widget.node, a),
+                ),
+                IconButton(
+                  key: const Key('viewerDownload'),
+                  tooltip: 'Скачать на телефон',
+                  icon: const Icon(Icons.download),
+                  onPressed: () => downloadAttachments(context, [a]),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.share),
+                  onPressed: () => shareAttachment(context, a),
+                ),
+              ],
+            ),
+      body: Column(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              key: const Key('viewerPull'),
+              onVerticalDragUpdate: _zoomed
+                  ? null
+                  : (d) => setState(() => _drag += d.delta.dy),
+              onVerticalDragEnd: _zoomed ? null : _dragEnd,
+              child: Transform.translate(
+                offset: Offset(0, _drag),
+                child: PageView.builder(
+                  key: const Key('viewerPages'),
+                  controller: _page,
+                  physics: _zoomed
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  itemCount: widget.images.length,
+                  onPageChanged: _turned,
+                  itemBuilder: (c, i) => ZoomablePhoto(
+                    key: ValueKey(widget.images[i].id),
+                    attachmentId: widget.images[i].id,
+                    onZoom: (z) {
+                      if (i == _index && z != _zoomed) {
+                        setState(() => _zoomed = z);
+                      }
+                    },
+                    onTap: () => setState(() => _ui = !_ui),
+                    onClose: () => Navigator.maybePop(context),
+                  ),
+                ),
+              ),
+            ),
           ),
-          IconButton(
-            key: const Key('viewerDownload'),
-            tooltip: 'Скачать на телефон',
-            icon: const Icon(Icons.download),
-            onPressed: () => downloadAttachments(context, [a]),
-          ),
-          IconButton(
-            icon: const Icon(Icons.share),
-            onPressed: () => shareAttachment(context, a),
-          ),
+          if (_ui && many && _drag == 0)
+            SafeArea(
+              top: false,
+              child: SizedBox(
+                height: _thumb + 16,
+                child: ListView.separated(
+                  key: const Key('viewerThumbs'),
+                  controller: _thumbs,
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  itemCount: widget.images.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (c, i) => GestureDetector(
+                    key: Key('viewerThumb_$i'),
+                    onTap: () => _page.jumpToPage(i),
+                    child: Container(
+                      width: _thumb,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(
+                          color: i == _index
+                              ? context.accent
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: Opacity(
+                          opacity: i == _index ? 1 : 0.6,
+                          child: EncryptedImage(
+                            attachmentId: widget.images[i].id,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
-      ),
-      body: PageView.builder(
-        key: const Key('viewerPages'),
-        controller: _page,
-        physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-        itemCount: widget.images.length,
-        onPageChanged: (i) => setState(() {
-          _index = i;
-          _zoomed = false;
-        }),
-        itemBuilder: (c, i) => ZoomablePhoto(
-          key: ValueKey(widget.images[i].id),
-          attachmentId: widget.images[i].id,
-          onZoom: (z) {
-            if (i == _index && z != _zoomed) setState(() => _zoomed = z);
-          },
-          onClose: () => Navigator.maybePop(context),
-        ),
       ),
     );
   }

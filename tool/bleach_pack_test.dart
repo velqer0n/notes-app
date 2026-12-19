@@ -137,7 +137,14 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     for (var k = 0; k < files.length; k++) {
       final file = File(files[k]);
       if (!file.existsSync()) throw StateError('no picture ${files[k]}');
-      final a = await v.addFileAttachment(n, file, kind: AttachmentKind.image);
+      // Frames of the episodes are named so the gallery groups them.
+      final f = imgs == null ? null : _frame.firstMatch(imgs[k]);
+      final a = await v.addFileAttachment(
+        n,
+        file,
+        kind: AttachmentKind.image,
+        name: f == null ? null : 'Серия ${int.parse(f[1]!)} · ${f[2]}:${f[3]!.split('.').first}',
+      );
       ids.add(a.id);
       if (imgs != null) media['${n.id}|${imgs[k]}'] = a.id;
     }
@@ -157,7 +164,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         n,
         file,
         kind: AttachmentKind.video,
-        name: '${spec['title']}.mp4',
+        name: 'Серия ${spec['ep']} · ${spec['title']}.mp4',
       );
       media['${n.id}|clip:$c'] = a.id;
     }

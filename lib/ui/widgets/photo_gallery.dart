@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
+import 'media_gallery.dart' show openGalleryScreen;
 
 /// Templates whose notes get a photo gallery at the top.
 const galleryTemplates = {
@@ -170,6 +171,36 @@ class PhotoGallery extends StatelessWidget {
                               ),
                             ),
                           ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            if (ids.length > 4)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: InkWell(
+                  key: const Key('galleryAll'),
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => openGalleryScreen(context, node),
+                  child: Container(
+                    width: compact ? 72 : 96,
+                    decoration: BoxDecoration(
+                      color: NColors.panel,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.grid_view, color: NColors.textDim),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Все ${ids.length}',
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -474,6 +505,13 @@ class _PhotoGridState extends State<PhotoGrid> {
                   style: dim,
                 ),
               ),
+              if (!_order && ids.length > 4)
+                IconButton(
+                  key: const Key('photoGallery'),
+                  tooltip: 'Галерея',
+                  icon: const Icon(Icons.grid_view),
+                  onPressed: () => openGalleryScreen(context, node),
+                ),
               if (!widget.readOnly && ids.length > 1)
                 TextButton.icon(
                   key: const Key('photoOrder'),
