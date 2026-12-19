@@ -602,13 +602,18 @@ class RealPlatformServices extends PlatformServices {
       .join()
       .timeout(const Duration(minutes: 3));
 
-  /// Hosts whose connections went quiet halfway: their files are fetched
-  /// in small pieces, a new connection each, from then on.
-  static final _pieceHosts = <String>{};
+  /// Hosts whose connections went quiet halfway, with the piece size that
+  /// comes whole: their files are fetched in such pieces, a new connection
+  /// each, from then on.
+  static final _pieceHosts = <String, int>{};
 
-  /// Small enough to come whole before a provider cuts the connection
-  /// (seen at about 16 KB for sites behind Cloudflare in Russia).
-  static const _piece = 12 * 1024;
+  /// A provider stalls connections to sites behind Cloudflare in Russia at
+  /// about 16 KB, counted with the connection's own start (the site's
+  /// certificates, some 4–5 KB) and the answer's headers: a 12 KB piece did
+  /// not fit and every one of them stalled. A piece that still stalls
+  /// halves the size for that host, down to [_minPiece].
+  static const _piece = 8 * 1024;
+  static const _minPiece = 2 * 1024;
 
   @override
   Future<Object?> postJson(String url, Object body) async {
@@ -691,7 +696,7 @@ class RealPlatformServices extends PlatformServices {
       final before = await part.exists() ? await part.length() : 0;
       final host = Uri.parse(url).host;
       try {
-        if (_pieceHosts.contains(host)) {
+        if (_pieceHosts.containsKey(host)) {
           await _downloadPieces(url, part, onProgress);
         } else {
           await _downloadOnce(url, part, onProgress);
@@ -706,7 +711,7 @@ class RealPlatformServices extends PlatformServices {
       } on TimeoutException catch (e) {
         // Went quiet halfway: the line is cut after some kilobytes.
         last = e;
-        _pieceHosts.add(host);
+        _pieceHosts[host] ??= _piece;
       } catch (e) {
         last = e;
       }
@@ -728,10 +733,12 @@ class RealPlatformServices extends PlatformServices {
     File part,
     void Function(int received, int total)? onProgress,
   ) async {
+    final host = Uri.parse(url).host;
     var total = -1;
     var have = await part.exists() ? await part.length() : 0;
     var fails = 0;
     while (total < 0 || have < total) {
+      final piece = _pieceHosts[host] ?? _piece;
       final client = HttpClient()
         ..userAgent = _agent
         ..connectionTimeout = const Duration(seconds: 20);
@@ -739,7 +746,7 @@ class RealPlatformServices extends PlatformServices {
         final req = await client
             .getUrl(Uri.parse(url))
             .timeout(const Duration(seconds: 20));
-        req.headers.set('Range', 'bytes=$have-${have + _piece - 1}');
+        req.headers.set('Range', 'bytes=$have-${have + piece - 1}');
         final res = await req.close().timeout(const Duration(seconds: 20));
         if (res.statusCode == 416 && have > 0) {
           await res.drain<void>();
@@ -768,6 +775,10 @@ class RealPlatformServices extends PlatformServices {
         rethrow;
       } on _NoRanges {
         rethrow;
+      } on TimeoutException {
+        // Even this piece stalled: smaller ones from now on.
+        if (piece > _minPiece) _pieceHosts[host] = piece ~/ 2;
+        if (++fails >= 5) rethrow;
       } catch (_) {
         // A piece cut short is fetched again; what came of it is dropped.
         if (++fails >= 5) rethrow;

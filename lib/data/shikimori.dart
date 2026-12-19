@@ -292,6 +292,15 @@ String? _abs(Object? path) {
   return path.startsWith('http') ? path : '$shikiBase$path';
 }
 
+/// A smaller copy of a Shikimori picture for a small box: lists and dialogs
+/// stay light. Some providers stall every connection to the site after about
+/// 16 KB, so a full-size poster (30–70 KB) came only after minutes of retries
+/// while the small ones (5–10 KB) come whole at once.
+String? shikiSized(String? url, {String size = 'x96'}) {
+  if (url == null || !url.contains('/system/')) return url;
+  return url.replaceFirst('/original/', '/$size/');
+}
+
 int _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 
 String _str(Object? v) => v is String ? v.trim() : '';

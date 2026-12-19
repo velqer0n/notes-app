@@ -46,7 +46,9 @@ Future<(ServerSocket, List<int>, List<String>)> _cuttingServer() async {
 
 /// Like a provider that lets 16 KB through on each connection and then
 /// goes silent, without closing it. Pieces asked for by range come whole.
-Future<(ServerSocket, List<int>, List<String>)> _stallingServer() async {
+Future<(ServerSocket, List<int>, List<String>)> _stallingServer({
+  int limit = 16 * 1024,
+}) async {
   final body = List<int>.generate(60 * 1024, (i) => (i * 7) % 253);
   final ranges = <String>[];
   final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -75,8 +77,8 @@ Future<(ServerSocket, List<int>, List<String>)> _stallingServer() async {
             .codeUnits,
       );
       // 16 KB, then silence: the connection stays open with nothing on it.
-      sock.add(send.take(16 * 1024).toList());
-      if (send.length <= 16 * 1024) sock.flush().then((_) => sock.destroy());
+      sock.add(send.take(limit).toList());
+      if (send.length <= limit) sock.flush().then((_) => sock.destroy());
     });
   });
   return (server, body, ranges);
@@ -120,13 +122,44 @@ void main() {
         await server.close();
       }
       expect(f.readAsBytesSync(), body);
-      // Whole first (it stalls), then 12 KB pieces from where it stopped.
+      // Whole first (it stalls), then 8 KB pieces from where it stopped.
       expect(ranges.first, '');
-      expect(ranges[1], 'bytes=16384-28671');
-      expect(ranges.length, 1 + (60 - 16) ~/ 12 + 1);
+      expect(ranges[1], 'bytes=16384-24575');
+      expect(ranges.length, 1 + (60 - 16) ~/ 8 + 1);
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test('a line too tight even for a piece: the pieces get smaller', () async {
+    // The provider counts the connection's start and headers too, so on
+    // a real line a piece can stall where a picture of that size passes.
+    final (server, body, ranges) = await _stallingServer(limit: 6 * 1024);
+    final dir = await tempDir();
+    final f = File('${dir.path}/poster3.jpg');
+    try {
+      await RealPlatformServices().download(
+        'http://127.0.0.1:${server.port}/poster3.jpg',
+        f,
+      );
+    } finally {
+      await server.close();
+    }
+    expect(f.readAsBytesSync(), body);
+    final m = RegExp(r'bytes=(\d+)-(\d+)').firstMatch(ranges.last)!;
+    expect(int.parse(m.group(2)!) - int.parse(m.group(1)!) + 1, 4096);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('small boxes ask Shikimori for small pictures', () {
+    const big = 'https://shikimori.io/system/animes/original/33.jpg?1';
+    expect(shikiSized(big), 'https://shikimori.io/system/animes/x96/33.jpg?1');
+    expect(
+      shikiSized(big, size: 'preview'),
+      'https://shikimori.io/system/animes/preview/33.jpg?1',
+    );
+    expect(shikiSized(null), isNull);
+    // Pictures from elsewhere stay as they are.
+    expect(shikiSized('https://e.org/original/1.jpg'), contains('original'));
+  });
 
   test('a silent address: the next one is asked too, and kept', () async {
     shikiHedge = const Duration(milliseconds: 50);

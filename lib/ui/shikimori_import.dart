@@ -727,7 +727,7 @@ class ShikiPoster extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
       child: NetImage(
-        u,
+        shikiSized(u)!,
         width: 40,
         height: 56,
         fit: BoxFit.cover,
@@ -1177,7 +1177,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                         child: const Icon(Icons.person, size: 18),
                       )
                     : NetImage(
-                        c.image!,
+                        shikiSized(c.image)!,
                         fit: BoxFit.cover,
                         fallback: ColoredBox(
                           color: NColors.panelLight,
@@ -1335,7 +1335,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                   child: d.item.image == null
                       ? ColoredBox(color: NColors.panel)
                       : NetImage(
-                          d.item.image!,
+                          shikiSized(d.item.image, size: 'preview')!,
                           fit: BoxFit.cover,
                           fallback: ColoredBox(color: NColors.panel),
                         ),
@@ -1917,7 +1917,7 @@ class _CharPickerState extends State<_CharPicker> {
                       child: c.image == null
                           ? const Icon(Icons.person)
                           : NetImage(
-                              c.image!,
+                              shikiSized(c.image)!,
                               fit: BoxFit.cover,
                               fallback: const Icon(Icons.person),
                             ),
