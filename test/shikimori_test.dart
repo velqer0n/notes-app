@@ -324,185 +324,208 @@ void main() {
     expect(parseShikiList({'error': 'x'}), isEmpty);
   });
 
-  testWidgets('a title is filled from Shikimori: parts, characters, poster', (
-    tester,
-  ) async {
-    final (app, services) = await startApp(tester);
-    await setupVault(tester);
-    _internet(services);
-    // Full-size poster for the first season only.
-    services.graphql = (body) {
-      final q = '${(body as Map)['query']}';
-      if (!q.contains('animes(')) return null;
-      // Each part's description, one request for all of them.
-      if (q.contains('description')) {
+  for (final later in [false, true]) {
+    testWidgets('a title is filled from Shikimori: parts, characters, poster'
+        '${later ? ' (pictures in the background)' : ''}', (tester) async {
+      shikiPicturesLater = later;
+      addTearDown(() {
+        shikiPicturesLater = false;
+        shikiLater.clear();
+      });
+      final (app, services) = await startApp(tester);
+      await setupVault(tester);
+      _internet(services);
+      // Full-size poster for the first season only.
+      services.graphql = (body) {
+        final q = '${(body as Map)['query']}';
+        if (!q.contains('animes(')) return null;
+        // Each part's description, one request for all of them.
+        if (q.contains('description')) {
+          return {
+            'data': {
+              'animes': [
+                {
+                  'id': '40591',
+                  'description': 'Второй сезон [b]войны[/b] признаний.',
+                  'airedOn': {'year': 2020, 'month': 4, 'day': 11},
+                },
+              ],
+            },
+          };
+        }
         return {
           'data': {
             'animes': [
               {
-                'id': '40591',
-                'description': 'Второй сезон [b]войны[/b] признаний.',
-                'airedOn': {'year': 2020, 'month': 4, 'day': 11},
+                'id': '37999',
+                'poster': {
+                  'originalUrl': '/uploads/poster/animes/37999/big.jpg',
+                },
               },
             ],
           },
         };
-      }
-      return {
-        'data': {
-          'animes': [
-            {
-              'id': '37999',
-              'poster': {'originalUrl': '/uploads/poster/animes/37999/big.jpg'},
-            },
-          ],
-        },
       };
-    };
-    final v = app.vault;
-    // Watched part of season 2 by hand already, with a rated episode.
-    final t = (await tester.runAsync(
-      () =>
-          v.createNode(NodeType.note, null, title: 'Кагуя', template: 'title'),
-    ))!;
-    t.data['kind'] = 'Аниме';
-    t.data['genres'] = ['Школа'];
-    t.titleParts = [
-      TitlePart(kind: 'Сезон', count: 12),
-      TitlePart(kind: 'Сезон', count: 12, rating: 9),
-    ];
-    t.setEpisode(14, EpisodeMark(rating: 10));
-    setProgress(t, 15);
-    // Kaguya is already in the notebook, under her short name as alias.
-    final kaguya = (await tester.runAsync(
-      () => v.createNode(
-        NodeType.note,
-        null,
-        title: 'Кагуя-сама',
-        template: 'character',
-      ),
-    ))!;
-    kaguya.data['aliases'] = ['Кагуя Синомия'];
-    await tester.runAsync(() => v.save(t));
-    await tester.runAsync(() => v.save(kaguya));
-    await tester.pumpAndSettle();
+      final v = app.vault;
+      // Watched part of season 2 by hand already, with a rated episode.
+      final t = (await tester.runAsync(
+        () => v.createNode(
+          NodeType.note,
+          null,
+          title: 'Кагуя',
+          template: 'title',
+        ),
+      ))!;
+      t.data['kind'] = 'Аниме';
+      t.data['genres'] = ['Школа'];
+      t.titleParts = [
+        TitlePart(kind: 'Сезон', count: 12),
+        TitlePart(kind: 'Сезон', count: 12, rating: 9),
+      ];
+      t.setEpisode(14, EpisodeMark(rating: 10));
+      setProgress(t, 15);
+      // Kaguya is already in the notebook, under her short name as alias.
+      final kaguya = (await tester.runAsync(
+        () => v.createNode(
+          NodeType.note,
+          null,
+          title: 'Кагуя-сама',
+          template: 'character',
+        ),
+      ))!;
+      kaguya.data['aliases'] = ['Кагуя Синомия'];
+      await tester.runAsync(() => v.save(t));
+      await tester.runAsync(() => v.save(kaguya));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Кагуя').first);
-    await pumpIo(tester);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('shikiButton')));
-    await pumpUntil(tester, find.byKey(Key('shikiResult_${_s1.id}')));
-    await tester.tap(find.byKey(Key('shikiResult_${_s1.id}')));
-    await pumpUntil(tester, find.byKey(const Key('shikiApply')));
+      await tester.tap(find.text('Кагуя').first);
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shikiButton')));
+      await pumpUntil(tester, find.byKey(Key('shikiResult_${_s1.id}')));
+      await tester.tap(find.byKey(Key('shikiResult_${_s1.id}')));
+      await pumpUntil(tester, find.byKey(const Key('shikiApply')));
 
-    // The opening clip is left out; the film and both seasons are offered.
-    await tester.tap(find.byKey(const Key('shikiPartsMore')));
-    await tester.pump();
-    expect(find.byKey(const Key('shikiPart_98')), findsNothing);
-    expect(find.byKey(Key('shikiPart_${_film.id}')), findsOneWidget);
-    // Both seasons are in the note already; the film is new: ticked here.
-    expect(find.textContaining('уже в заметке'), findsNWidgets(2));
-    await tester.tap(find.byKey(Key('shikiPart_${_film.id}')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('shikiOptName')));
-    await tester.pump();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('shikiOptSupporting')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('shikiApply')));
-    for (var i = 0; i < 100; i++) {
-      await pumpIo(tester, rounds: 10);
-      if (find.byKey(const Key('shikiBusy')).evaluate().isEmpty) break;
-    }
-    await tester.pumpAndSettle();
+      // The opening clip is left out; the film and both seasons are offered.
+      await tester.tap(find.byKey(const Key('shikiPartsMore')));
+      await tester.pump();
+      expect(find.byKey(const Key('shikiPart_98')), findsNothing);
+      expect(find.byKey(Key('shikiPart_${_film.id}')), findsOneWidget);
+      // Both seasons are in the note already; the film is new: ticked here.
+      expect(find.textContaining('уже в заметке'), findsNWidgets(2));
+      await tester.tap(find.byKey(Key('shikiPart_${_film.id}')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('shikiOptName')));
+      await tester.pump();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shikiOptSupporting')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('shikiApply')));
+      for (var i = 0; i < 100; i++) {
+        await pumpIo(tester, rounds: 10);
+        if (find.byKey(const Key('shikiBusy')).evaluate().isEmpty) break;
+      }
+      await tester.pumpAndSettle();
+      if (later) {
+        // The dialog closed before the pictures: they come after it.
+        expect(find.textContaining('Картинки догружаются'), findsOneWidget);
+        for (var i = 0; i < 100 && v.get(t.id)!.data['photoId'] == null; i++) {
+          await pumpIo(tester, rounds: 10);
+        }
+        for (var i = 0; i < 20; i++) {
+          await pumpIo(tester, rounds: 10);
+        }
+        await tester.pumpAndSettle();
+      }
 
-    final n = v.get(t.id)!;
-    expect(n.title, 'Госпожа Кагуя: в любви как на войне');
-    expect(n.data['shiki'], 'a37999');
-    expect(n.str('year'), '2019');
-    expect(n.str('author'), 'A-1 Pictures');
-    expect(n.data['genres'], ['Школа', 'Комедия', 'Романтика']);
-    expect(n.data['aliases'], ['Kaguya-sama wa Kokurasetai']);
-    expect(n.text, contains('Война признаний'));
-    // Hand-made seasons were matched in order; the film was added.
-    final parts = n.titleParts;
-    expect(parts.map((p) => p.kind), ['Сезон', 'Сезон', 'Фильм']);
-    expect(parts.map((p) => p.count), [12, 12, 4]);
-    expect(parts[1].rating, 9);
-    expect(parts[1].about, 'Второй сезон войны признаний.');
-    expect(parts[0].about, '');
-    expect(parts[2].name, 'Госпожа Кагуя: Первый поцелуй');
-    expect(parts.map((p) => p.src), ['a37999', 'a40591', 'a43608']);
-    expect(progressOf(n), (done: 15, total: 28));
-    expect(n.episodeMarks[14]?.rating, 10);
-    expect(n.data['photoId'], isNotNull);
-    // The title's own season reuses its poster.
-    expect(parts[0].poster, n.data['photoId']);
-    expect(
-      services.downloads,
-      contains('$shikiBase/uploads/poster/animes/37999/big.jpg'),
-    );
-    // The small picture is only fetched for the search list's thumbnail.
-    expect(
-      services.downloadTargets['$shikiBase/system/animes/original/37999.jpg'],
-      anyOf(isNull, contains('/web_pics/')),
-    );
-    expect(services.posted, isNotEmpty);
-
-    // Kaguya was found by her alias; the others were made.
-    expect(v.get(kaguya.id)!.data['sourceId'], t.id);
-    final chars = v.charactersOf(t.id);
-    expect(chars.length, 3);
-    final miyuki = chars.firstWhere((c) => c.title == 'Миюки Сироганэ');
-    expect(miyuki.str('role'), 'Главный герой');
-    expect(miyuki.data['aliases'], ['Miyuki Shirogane', '白銀 御行']);
-    expect(miyuki.data['photoId'], isNull); // Shikimori had no picture
-    // Main heroes get details by default: description, voice, names.
-    expect(miyuki.text, 'Президент студсовета. Влюблён в Кагую.');
-    // The link in his description became a relation.
-    expect(v.hasRelation(miyuki, 'partner', v.get(kaguya.id)!), isTrue);
-    expect(
-      miyuki.profile.map((p) => p.value),
-      containsAll(['Макото Фурукава', '白銀 御行']),
-    );
-    final chika = chars.firstWhere((c) => c.title == 'Тика Фудзивара');
-    expect(chika.str('role'), 'Второстепенный');
-    expect(chika.data['photoId'], isNotNull);
-
-    // Its characters came into the folder: the title is pinned on top.
-    expect(v.get(t.id)!.pinned, isTrue);
-
-    // The screen was reopened with the new title, and the button is gone.
-    expect(find.text('Госпожа Кагуя: в любви как на войне'), findsWidgets);
-    expect(find.byKey(const Key('shikiButton')), findsNothing);
-
-    // Again: nothing is duplicated.
-    var done = false;
-    () async {
-      final again = await loadShiki(
-        services,
-        parseShikiList(services.web[shikiSearchUrl('Кагуя')]).single,
+      final n = v.get(t.id)!;
+      expect(n.title, 'Госпожа Кагуя: в любви как на войне');
+      expect(n.data['shiki'], 'a37999');
+      expect(n.str('year'), '2019');
+      expect(n.str('author'), 'A-1 Pictures');
+      expect(n.data['genres'], ['Школа', 'Комедия', 'Романтика']);
+      expect(n.data['aliases'], ['Kaguya-sama wa Kokurasetai']);
+      expect(n.text, contains('Война признаний'));
+      // Hand-made seasons were matched in order; the film was added.
+      final parts = n.titleParts;
+      expect(parts.map((p) => p.kind), ['Сезон', 'Сезон', 'Фильм']);
+      expect(parts.map((p) => p.count), [12, 12, 4]);
+      expect(parts[1].rating, 9);
+      expect(parts[1].about, 'Второй сезон войны признаний.');
+      expect(parts[0].about, '');
+      expect(parts[2].name, 'Госпожа Кагуя: Первый поцелуй');
+      expect(parts.map((p) => p.src), ['a37999', 'a40591', 'a43608']);
+      expect(progressOf(n), (done: 15, total: 28));
+      expect(n.episodeMarks[14]?.rating, 10);
+      expect(n.data['photoId'], isNotNull);
+      // The title's own season reuses its poster.
+      expect(parts[0].poster, n.data['photoId']);
+      expect(
+        services.downloads,
+        contains('$shikiBase/uploads/poster/animes/37999/big.jpg'),
       );
-      await applyShiki(
-        v,
-        services,
-        n,
-        again!,
-        ShikiOptions()
-          ..supporting = true
-          ..parts = {_s1.id, _s2.id, _film.id},
+      // The small picture is only fetched for the search list's thumbnail.
+      expect(
+        services.downloadTargets['$shikiBase/system/animes/original/37999.jpg'],
+        anyOf(isNull, contains('/web_pics/')),
       );
-      done = true;
-    }();
-    for (var i = 0; i < 100 && !done; i++) {
-      await pumpIo(tester, rounds: 10);
-    }
-    expect(done, isTrue);
-    expect(v.charactersOf(t.id).length, 3);
-    expect(v.get(t.id)!.titleParts.length, 3);
-    expect(v.get(t.id)!.pinned, isTrue); // not unpinned the second time
-  });
+      expect(services.posted, isNotEmpty);
+
+      // Kaguya was found by her alias; the others were made.
+      expect(v.get(kaguya.id)!.data['sourceId'], t.id);
+      final chars = v.charactersOf(t.id);
+      expect(chars.length, 3);
+      final miyuki = chars.firstWhere((c) => c.title == 'Миюки Сироганэ');
+      expect(miyuki.str('role'), 'Главный герой');
+      expect(miyuki.data['aliases'], ['Miyuki Shirogane', '白銀 御行']);
+      expect(miyuki.data['photoId'], isNull); // Shikimori had no picture
+      // Main heroes get details by default: description, voice, names.
+      expect(miyuki.text, 'Президент студсовета. Влюблён в Кагую.');
+      // The link in his description became a relation.
+      expect(v.hasRelation(miyuki, 'partner', v.get(kaguya.id)!), isTrue);
+      expect(
+        miyuki.profile.map((p) => p.value),
+        containsAll(['Макото Фурукава', '白銀 御行']),
+      );
+      final chika = chars.firstWhere((c) => c.title == 'Тика Фудзивара');
+      expect(chika.str('role'), 'Второстепенный');
+      expect(chika.data['photoId'], isNotNull);
+
+      // Its characters came into the folder: the title is pinned on top.
+      expect(v.get(t.id)!.pinned, isTrue);
+
+      // The screen was reopened with the new title, and the button is gone.
+      expect(find.text('Госпожа Кагуя: в любви как на войне'), findsWidgets);
+      expect(find.byKey(const Key('shikiButton')), findsNothing);
+
+      // Again: nothing is duplicated.
+      var done = false;
+      () async {
+        final again = await loadShiki(
+          services,
+          parseShikiList(services.web[shikiSearchUrl('Кагуя')]).single,
+        );
+        await applyShiki(
+          v,
+          services,
+          n,
+          again!,
+          ShikiOptions()
+            ..supporting = true
+            ..parts = {_s1.id, _s2.id, _film.id},
+        );
+        done = true;
+      }();
+      for (var i = 0; i < 100 && !done; i++) {
+        await pumpIo(tester, rounds: 10);
+      }
+      expect(done, isTrue);
+      expect(v.charactersOf(t.id).length, 3);
+      expect(v.get(t.id)!.titleParts.length, 3);
+      expect(v.get(t.id)!.pinned, isTrue); // not unpinned the second time
+    });
+  }
 
   testWidgets('franchise: episodes shown, only the story checked', (
     tester,

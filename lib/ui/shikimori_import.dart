@@ -2235,6 +2235,9 @@ Future<ShikiReport> applyShiki(
   // Pictures of parts and characters: fetched after the text, in the
   // background once the dialog is closed ([shikiPicturesLater]).
   final later = <Future<void> Function()>[];
+  // Parts that are the anime of the title itself, with the poster they had:
+  // they get the title's poster once it has come.
+  final titlesParts = <(String, String)>[];
   if (o.poster && li.image != null && !shikiStopped) {
     final cur = t.str('photoId');
     final has = cur.isNotEmpty && t.attachments.any((a) => a.id == cur);
@@ -2244,17 +2247,25 @@ Future<ShikiReport> applyShiki(
       // Already the best there is.
       posterId = cur;
     } else {
-      onStep?.call('Постер…');
-      final got = await shikiPicture(
-        vault,
-        s,
-        t,
-        big[li.ref.id] ?? li.image!,
-        'Постер',
-        fallback: li.image,
-      );
-      posterId = got?.id;
-      if (got != null) {
+      final url = big[li.ref.id] ?? li.image!;
+      final small = li.image;
+      r.poster = true;
+      r.smallPoster = !isBig;
+      later.add(() async {
+        final got = await shikiPicture(
+          vault,
+          s,
+          t,
+          url,
+          'Постер',
+          fallback: small,
+        );
+        if (got == null) return;
+        // The user put another poster meanwhile: theirs stays.
+        if (t.str('photoId') != cur) {
+          await vault.removeAttachment(t, got.id);
+          return;
+        }
         noteShikiPic(t, got.id, isBig && got.first);
         if (!has || curShiki != null) {
           // First in the gallery: setting only photoId left the old one
@@ -2264,11 +2275,32 @@ Future<ShikiReport> applyShiki(
             for (final g in t.gallery)
               if (g != cur && g != got.id) g,
           ];
-          if (has) replaced.add(cur);
         }
-        r.poster = true;
-        r.smallPoster = !isBig;
-      }
+        // Parts that are this very anime show the same picture.
+        if (titlesParts.isNotEmpty) {
+          final now = t.titleParts;
+          var changed = false;
+          for (final (id, was) in titlesParts) {
+            final q = now.where((x) => x.id == id).firstOrNull;
+            if (q != null && q.poster == was) {
+              q.poster = got.id;
+              changed = true;
+            }
+          }
+          if (changed) t.titleParts = now;
+        }
+        for (final old in {
+          if (has && curShiki != null) cur,
+          for (final (_, was) in titlesParts) was,
+        }) {
+          if (old.isNotEmpty && !_picUsed(t, old)) {
+            await vault.removeAttachment(t, old);
+            final m = t.data['shikiImg'];
+            if (m is Map) m.remove(old);
+          }
+        }
+        await vault.save(t);
+      });
     }
   }
   // Every part gets its own poster (the title's own one is reused).
@@ -2292,6 +2324,11 @@ Future<ShikiReport> applyShiki(
           p.poster = posterId;
           changed = true;
         }
+        continue;
+      }
+      if (ref == li.ref && r.poster) {
+        // The title's poster is on its way: it goes here too.
+        titlesParts.add((p.id, cur));
         continue;
       }
       final f = b.franchise.where((x) => x.ref == ref).firstOrNull;

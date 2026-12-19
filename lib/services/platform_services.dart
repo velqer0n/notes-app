@@ -1013,8 +1013,10 @@ class RealPlatformServices extends PlatformServices {
       }
       onProgress?.call(got, total);
       try {
-        // A cut connection often just goes quiet: try again soon.
-        await for (final chunk in res.timeout(const Duration(seconds: 15))) {
+        // A cut connection often just goes quiet: noticed after a few
+        // seconds, then the rest comes in pieces (a good line is rarely
+        // silent that long in the middle of a file).
+        await for (final chunk in res.timeout(const Duration(seconds: 6))) {
           if (stop()) throw const _Cancelled();
           sink.add(chunk);
           got += chunk.length;
