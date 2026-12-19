@@ -146,55 +146,59 @@ class MainActivity : FlutterFragmentActivity() {
                             runOnUiThread { result.success(false) }
                         }
                     }.start()
-                } else if (call.method == "videoAudio") {
-                    // The sound track of a video copied as it is into an
-                    // .m4a: no re-encoding, so quick and no loss.
+                } else if (call.method == "videoAudio" || call.method == "videoCut") {
+                    // Copies tracks as they are (no re-encoding: quick, no
+                    // loss): the sound alone as .m4a, or a piece of the video.
+                    val audioOnly = call.method == "videoAudio"
+                    val from = (call.argument<Number>("fromMs")?.toLong() ?: 0L) * 1000
+                    val to = call.argument<Number>("toMs")?.toLong()?.times(1000)
                     Thread {
-                        val ex = android.media.MediaExtractor()
-                        var mux: android.media.MediaMuxer? = null
-                        try {
-                            ex.setDataSource(call.argument<String>("path")!!)
-                            var track = -1
-                            for (i in 0 until ex.trackCount) {
-                                val mime = ex.getTrackFormat(i)
-                                    .getString(android.media.MediaFormat.KEY_MIME) ?: ""
-                                if (mime.startsWith("audio/")) { track = i; break }
-                            }
-                            if (track < 0) {
-                                runOnUiThread { result.success("none") }
-                            } else {
-                                ex.selectTrack(track)
-                                val format = ex.getTrackFormat(track)
-                                val m = android.media.MediaMuxer(
-                                    call.argument<String>("out")!!,
-                                    android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4,
-                                )
-                                mux = m
-                                val t = m.addTrack(format)
-                                m.start()
-                                val size = if (format.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE))
-                                    format.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE) else 1 shl 20
-                                val buf = java.nio.ByteBuffer.allocate(maxOf(size, 1 shl 16))
-                                val info = android.media.MediaCodec.BufferInfo()
-                                while (true) {
-                                    info.size = ex.readSampleData(buf, 0)
-                                    if (info.size < 0) break
-                                    info.offset = 0
-                                    info.presentationTimeUs = ex.sampleTime
-                                    info.flags = ex.sampleFlags
-                                    m.writeSampleData(t, buf, info)
-                                    ex.advance()
-                                }
-                                m.stop()
-                                runOnUiThread { result.success("ok") }
-                            }
-                        } catch (e: Exception) {
-                            runOnUiThread { result.success("error") }
-                        } finally {
-                            try { mux?.release() } catch (_: Exception) {}
-                            ex.release()
-                        }
+                        val r = remux(
+                            call.argument<String>("path")!!,
+                            call.argument<String>("out")!!,
+                            audioOnly, from, to,
+                        )
+                        runOnUiThread { result.success(r) }
                     }.start()
+                } else if (call.method == "setBrightness") {
+                    // Only this window; null gives it back to the phone.
+                    val v = call.argument<Double>("value")
+                    val lp = window.attributes
+                    lp.screenBrightness = v?.toFloat()
+                        ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    window.attributes = lp
+                    result.success(true)
+                } else if (call.method == "getBrightness") {
+                    val v = window.attributes.screenBrightness
+                    result.success(
+                        if (v >= 0) v.toDouble() else try {
+                            android.provider.Settings.System.getInt(
+                                contentResolver,
+                                android.provider.Settings.System.SCREEN_BRIGHTNESS,
+                            ) / 255.0
+                        } catch (e: Exception) { 0.5 }
+                    )
+                } else if (call.method == "enterPip") {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        val w = call.argument<Int>("w") ?: 16
+                        val h = call.argument<Int>("h") ?: 9
+                        // Android allows 2.39:1 at the widest.
+                        val ratio = android.util.Rational(w, h)
+                        val clamped = when {
+                            ratio.toFloat() > 2.39f -> android.util.Rational(239, 100)
+                            ratio.toFloat() < 1 / 2.39f -> android.util.Rational(100, 239)
+                            else -> ratio
+                        }
+                        val ok = try {
+                            enterPictureInPictureMode(
+                                android.app.PictureInPictureParams.Builder()
+                                    .setAspectRatio(clamped).build()
+                            )
+                        } catch (e: Exception) { false }
+                        result.success(ok)
+                    } else {
+                        result.success(false)
+                    }
                 } else if (call.method == "takeShared") {
                     result.success(pendingShare)
                     pendingShare = null
@@ -392,5 +396,60 @@ class MainActivity : FlutterFragmentActivity() {
             return path
         }
         return out.path
+    }
+
+    /** "ok", "none" (no such track) or "error". */
+    private fun remux(path: String, out: String, audioOnly: Boolean, fromUs: Long, toUs: Long?): String {
+        val ex = android.media.MediaExtractor()
+        var mux: android.media.MediaMuxer? = null
+        try {
+            ex.setDataSource(path)
+            val m = android.media.MediaMuxer(out, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            mux = m
+            val map = HashMap<Int, Int>()
+            var maxSize = 1 shl 16
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                val mime = f.getString(android.media.MediaFormat.KEY_MIME) ?: ""
+                val take = mime.startsWith("audio/") || (!audioOnly && mime.startsWith("video/"))
+                if (!take) continue
+                if (audioOnly && map.isNotEmpty()) continue
+                ex.selectTrack(i)
+                map[i] = m.addTrack(f)
+                if (!audioOnly && mime.startsWith("video/") && f.containsKey("rotation-degrees")) {
+                    m.setOrientationHint(f.getInteger("rotation-degrees"))
+                }
+                if (f.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                    maxSize = maxOf(maxSize, f.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE))
+                }
+            }
+            if (map.isEmpty()) return "none"
+            // A piece starts at the key frame before it, or the picture
+            // would be grey until the next one.
+            if (fromUs > 0) ex.seekTo(fromUs, android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            m.start()
+            val buf = java.nio.ByteBuffer.allocate(maxOf(maxSize, 1 shl 20))
+            val info = android.media.MediaCodec.BufferInfo()
+            var base = -1L
+            while (true) {
+                info.size = ex.readSampleData(buf, 0)
+                if (info.size < 0) break
+                val t = ex.sampleTime
+                if (toUs != null && t > toUs) break
+                if (base < 0) base = t
+                info.offset = 0
+                info.presentationTimeUs = maxOf(0L, t - base)
+                info.flags = ex.sampleFlags
+                m.writeSampleData(map[ex.sampleTrackIndex]!!, buf, info)
+                ex.advance()
+            }
+            m.stop()
+            return "ok"
+        } catch (e: Exception) {
+            return "error"
+        } finally {
+            try { mux?.release() } catch (_: Exception) {}
+            ex.release()
+        }
     }
 }

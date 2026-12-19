@@ -115,18 +115,30 @@ class MediaLibrary {
   final Set<String> favorites;
   final List<TrashedMedia> trash;
 
+  /// Where a long video or sound was left, in ms: it goes on from there.
+  final Map<String, int> resume;
+
+  /// Own marks of moments in a video or sound, in ms, in order.
+  final Map<String, List<int>> marks;
+
   MediaLibrary({
     List<MediaAlbum>? albums,
     Set<String>? favorites,
     List<TrashedMedia>? trash,
+    Map<String, int>? resume,
+    Map<String, List<int>>? marks,
   }) : albums = albums ?? [],
        favorites = favorites ?? {},
-       trash = trash ?? [];
+       trash = trash ?? [],
+       resume = resume ?? {},
+       marks = marks ?? {};
 
   Map<String, dynamic> toJson() => {
     'albums': [for (final a in albums) a.toJson()],
     'fav': favorites.toList(),
     'trash': [for (final t in trash) t.toJson()],
+    if (resume.isNotEmpty) 'resume': resume,
+    if (marks.isNotEmpty) 'marks': marks,
   };
 
   factory MediaLibrary.fromJson(Map<String, dynamic> j) => MediaLibrary(
@@ -139,6 +151,15 @@ class MediaLibrary {
       for (final t in (j['trash'] as List?) ?? const [])
         if (t is Map) TrashedMedia.fromJson(t.cast<String, dynamic>()),
     ],
+    resume: {
+      for (final e in ((j['resume'] as Map?) ?? const {}).entries)
+        if (e.value is int) e.key as String: e.value as int,
+    },
+    marks: {
+      for (final e in ((j['marks'] as Map?) ?? const {}).entries)
+        if (e.value is List)
+          e.key as String: [...(e.value as List).whereType<int>()],
+    },
   );
 
   MediaAlbum? album(String id) {

@@ -213,6 +213,23 @@ abstract class PlatformServices {
   /// 'none' (a silent video) or 'error'.
   Future<String> videoAudio(String path, File out) async => 'error';
 
+  /// A piece of a video into [out] (.mp4), picture and sound as they are;
+  /// it starts at the key frame before [from]: 'ok' or 'error'.
+  Future<String> videoCut(
+    String path,
+    File out,
+    Duration from,
+    Duration to,
+  ) async => 'error';
+
+  /// This app's screen brightness 0..1; null gives it back to the phone.
+  Future<void> setBrightness(double? value) async {}
+  Future<double> brightness() async => 0.5;
+
+  /// A small window over other apps (picture in picture): false when the
+  /// phone has none.
+  Future<bool> enterPip(int width, int height) async => false;
+
   /// Downloads [url] into [target], reporting bytes received / total.
   /// A cut download is continued where it stopped, on its own a few times
   /// and on the next call.
@@ -465,6 +482,55 @@ class RealPlatformServices extends PlatformServices {
       return await _window.invokeMethod<bool>('setWallpaper', {
             'path': picture.path,
             'which': which,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<String> videoCut(
+    String path,
+    File out,
+    Duration from,
+    Duration to,
+  ) async {
+    try {
+      return await _window.invokeMethod<String>('videoCut', {
+            'path': path,
+            'out': out.path,
+            'fromMs': from.inMilliseconds,
+            'toMs': to.inMilliseconds,
+          }) ??
+          'error';
+    } catch (_) {
+      return 'error';
+    }
+  }
+
+  @override
+  Future<void> setBrightness(double? value) async {
+    try {
+      await _window.invokeMethod<bool>('setBrightness', {'value': value});
+    } catch (_) {}
+  }
+
+  @override
+  Future<double> brightness() async {
+    try {
+      return await _window.invokeMethod<double>('getBrightness') ?? 0.5;
+    } catch (_) {
+      return 0.5;
+    }
+  }
+
+  @override
+  Future<bool> enterPip(int width, int height) async {
+    try {
+      return await _window.invokeMethod<bool>('enterPip', {
+            'w': width,
+            'h': height,
           }) ??
           false;
     } catch (_) {

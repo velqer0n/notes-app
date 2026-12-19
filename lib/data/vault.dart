@@ -1330,6 +1330,10 @@ class Vault extends ChangeNotifier {
     final ids = {for (final t in list) t.attachment.id};
     media.trash.removeWhere((t) => ids.contains(t.attachment.id));
     media.favorites.removeAll(ids);
+    for (final id in ids) {
+      media.resume.remove(id);
+      media.marks.remove(id);
+    }
     for (final al in media.albums) {
       al.items.removeWhere((r) => ids.contains(r.att));
     }

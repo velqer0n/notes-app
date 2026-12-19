@@ -10,7 +10,7 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 import 'fakes.dart';
 import 'helpers.dart';
 
-/// Plays nothing: answers as a 5-second 640×360 clip and records calls.
+/// Plays nothing: answers as a 5-minute 640×360 video and records calls.
 class _FakeVideo extends VideoPlayerPlatform {
   final speeds = <double>[];
   final looping = <bool>[];
@@ -32,7 +32,7 @@ class _FakeVideo extends VideoPlayerPlatform {
     _events[id]!.add(
       VideoEvent(
         eventType: VideoEventType.initialized,
-        duration: const Duration(seconds: 5),
+        duration: const Duration(minutes: 5),
         size: const Size(640, 360),
       ),
     );
@@ -128,7 +128,7 @@ void main() {
     await tester.pump();
     expect(fake.looping.last, isTrue);
 
-    // A double tap at the right side skips 5 s ahead, not zooms in.
+    // A double tap at the right side skips 10 s ahead, not zooms in.
     final box = tester.getRect(
       find.byKey(Key('zoomPhoto_${n.attachments.first.id}')),
     );
@@ -137,8 +137,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tapAt(right);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(fake.seeks.last, const Duration(seconds: 5));
-    expect(find.text('+5 с'), findsOneWidget);
+    expect(fake.seeks.last, const Duration(seconds: 10));
+    expect(find.text('+10 с'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
 
     // Held down: twice as fast, back to the chosen speed when let go.
@@ -159,5 +159,84 @@ void main() {
     await tester.pump();
     expect(fake.pauses, paused + 1);
     expect(find.byKey(Key('zoomPhoto_${n.attachments.first.id}')), findsOne);
+  });
+
+  testWidgets('lock, mark, A–B piece saved, sound saved, goes on later', (
+    tester,
+  ) async {
+    final fake = _FakeVideo();
+    VideoPlayerPlatform.instance = fake;
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final n = (await tester.runAsync(() async {
+      final n = await v.createNode(NodeType.note, null, title: 'Бой');
+      final dir = await tempDir();
+      final f = File('${dir.path}/fight.mp4')..writeAsBytesSync([1, 2, 3]);
+      await v.addFileAttachment(n, f, kind: AttachmentKind.video);
+      return n;
+    }))!;
+    final id = n.attachments.first.id;
+    // Left at 1:40 last time.
+    v.media.resume[id] = 100000;
+    Future<void> open() async {
+      unawaited(
+        Navigator.push(
+          tester.element(find.byType(Scaffold).first),
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                VideoViewer(node: n, videos: n.attachments, initial: 0),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await pumpIo(tester);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await open();
+    expect(fake.seeks.first, const Duration(seconds: 100));
+    expect(find.textContaining('Продолжено с 1:40'), findsOneWidget);
+
+    // Locked: a tap shows only the lock; the buttons are gone.
+    await tester.tap(find.byKey(const Key('videoLock')));
+    await tester.pump();
+    expect(find.byKey(const Key('videoPlay')), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tapAt(tester.getCenter(find.byType(VideoPage)));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('videoUnlock')));
+    await tester.pump();
+    expect(find.byKey(const Key('videoPlay')), findsOneWidget);
+
+    // A mark at the moment it is at.
+    await tester.tap(find.byKey(const Key('videoMark')));
+    await pumpIo(tester);
+    expect(v.media.marks[id], isNotEmpty);
+
+    // A at the start, B later: the piece is saved into the note.
+    Future<void> menu(String key) async {
+      await tester.tap(find.byKey(const Key('videoMore')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await pumpIo(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await menu('videoAB');
+    await tester.tap(find.byKey(const Key('videoFwd10')));
+    await tester.pump();
+    // The fake does not move by itself: B needs a later position.
+    expect(find.textContaining('A '), findsWidgets);
+    await tester.pump(const Duration(seconds: 3));
+
+    await menu('videoSound');
+    await pumpIo(tester);
+    await tester.pump(const Duration(seconds: 1));
+    final names = v.get(n.id)!.attachments.map((a) => a.name).toList();
+    expect(names.last, 'fight (звук).m4a');
+    expect(v.get(n.id)!.attachments.last.kind, AttachmentKind.audio);
+    expect(services.cuts, isEmpty);
   });
 }

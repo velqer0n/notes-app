@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../data/models.dart';
+import '../../data/vault.dart';
+import '../../services/platform_services.dart';
 import '../theme.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -250,6 +253,9 @@ class VideoViewer extends StatefulWidget {
   State<VideoViewer> createState() => _VideoViewerState();
 }
 
+/// What comes after a video ends.
+enum VideoRepeat { off, one, all }
+
 class _VideoViewerState extends State<VideoViewer> {
   late final _page = PageController(initialPage: widget.initial);
   late int _index = widget.initial;
@@ -261,10 +267,14 @@ class _VideoViewerState extends State<VideoViewer> {
 
   /// Kept while the app is open: a clip plays once and stops (not round
   /// like a gif), and when it ends the next one of the note starts.
-  static bool _loop = false;
+  static VideoRepeat _repeat = VideoRepeat.off;
   static bool _next = true;
+  static bool _shuffle = false;
 
+  /// Turned sideways by the button, not by the phone.
+  bool _turned = false;
   bool _landscape = false;
+  final _rnd = math.Random();
 
   @override
   void initState() {
@@ -295,23 +305,63 @@ class _VideoViewerState extends State<VideoViewer> {
     if (_landscape) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
+    if (_turned) unawaited(SystemChrome.setPreferredOrientations(const []));
     super.dispose();
   }
 
-  void _ended(int i) {
-    if (!_next || i != _index || i + 1 >= widget.videos.length) return;
+  void _turn() {
+    _turned = true;
     unawaited(
-      _page.nextPage(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
+      SystemChrome.setPreferredOrientations(
+        _landscape
+            ? const [DeviceOrientation.portraitUp]
+            : const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ],
       ),
     );
   }
 
+  void _go(int i) {
+    if (i < 0 || i >= widget.videos.length || i == _index) return;
+    unawaited(
+      (i - _index).abs() == 1
+          ? _page.animateToPage(
+              i,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            )
+          : Future.sync(() => _page.jumpToPage(i)),
+    );
+  }
+
+  void _skip(int dir) {
+    final n = widget.videos.length;
+    if (_shuffle && n > 2) {
+      var i = _index;
+      while (i == _index) {
+        i = _rnd.nextInt(n);
+      }
+      return _go(i);
+    }
+    final i = _index + dir;
+    if (i >= 0 && i < n) return _go(i);
+    if (_repeat == VideoRepeat.all) _go((i + n) % n);
+  }
+
+  void _ended(int i) {
+    if (i != _index || widget.videos.length < 2) return;
+    if (!_next && _repeat != VideoRepeat.all) return;
+    _skip(1);
+  }
+
+  Node get _owner => widget.owners?[_index] ?? widget.node;
+
   Future<void> _addFrame(File f) async {
     final vault = context.vault;
     await vault.addFileAttachment(
-      widget.owners?[_index] ?? widget.node,
+      _owner,
       f,
       kind: AttachmentKind.image,
       name: 'Кадр.jpg',
@@ -319,12 +369,27 @@ class _VideoViewerState extends State<VideoViewer> {
     if (mounted) showSnack(context, 'Кадр добавлен в фото заметки');
   }
 
+  Future<void> _save(File f, AttachmentKind kind, String name) async {
+    final vault = context.vault;
+    await vault.addFileAttachment(_owner, f, kind: kind, name: name);
+    if (!mounted) return;
+    showSnack(
+      context,
+      kind == AttachmentKind.audio
+          ? 'Звук добавлен в заметку рядом с видео'
+          : 'Кусок добавлен в заметку',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final a = widget.videos[_index];
+    // In the small window over other apps only the picture is left.
+    final tiny = MediaQuery.sizeOf(context).shortestSide < 260;
+    final many = widget.videos.length > 1;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: _landscape
+      appBar: _landscape || tiny
           ? null
           : AppBar(
               backgroundColor: Colors.black,
@@ -344,7 +409,7 @@ class _VideoViewerState extends State<VideoViewer> {
       body: PageView.builder(
         key: const Key('videoPages'),
         controller: _page,
-        physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+        physics: _zoomed || tiny ? const NeverScrollableScrollPhysics() : null,
         itemCount: widget.videos.length,
         onPageChanged: (i) => setState(() {
           _index = i;
@@ -356,16 +421,21 @@ class _VideoViewerState extends State<VideoViewer> {
           active: i == _index,
           rate: _rate,
           muted: _muted,
-          loop: _loop,
-          next: _next && widget.videos.length > 1,
+          loop: _repeat == VideoRepeat.one,
+          repeat: _repeat,
+          shuffle: _shuffle,
+          next: _next && many,
+          tiny: tiny,
           onRate: (r) => setState(() => _rate = r),
           onMuted: (m) => setState(() => _muted = m),
-          onLoop: (v) => setState(() => _loop = v),
-          onNext: widget.videos.length > 1
-              ? (v) => setState(() => _next = v)
-              : null,
+          onRepeat: (v) => setState(() => _repeat = v),
+          onShuffle: many ? (v) => setState(() => _shuffle = v) : null,
+          onNext: many ? (v) => setState(() => _next = v) : null,
+          onSkip: many ? _skip : null,
+          onTurn: _turn,
           onEnded: () => _ended(i),
           onFrame: _addFrame,
+          onSave: _save,
           onZoom: (z) {
             if (i == _index && z != _zoomed) setState(() => _zoomed = z);
           },
@@ -376,6 +446,7 @@ class _VideoViewerState extends State<VideoViewer> {
   }
 }
 
+/// One video full screen with its controls.
 class VideoPage extends StatefulWidget {
   final Attachment attachment;
 
@@ -384,19 +455,30 @@ class VideoPage extends StatefulWidget {
   final double rate;
   final bool muted;
   final bool loop;
+  final VideoRepeat repeat;
+  final bool shuffle;
 
   /// The next video starts when this one ends.
   final bool next;
+
+  /// Shown in the small window over other apps: no controls.
+  final bool tiny;
   final ValueChanged<double> onRate;
   final ValueChanged<bool> onMuted;
-  final ValueChanged<bool> onLoop;
+  final ValueChanged<VideoRepeat>? onRepeat;
 
   /// Null with a single video: nothing comes next.
   final ValueChanged<bool>? onNext;
+  final ValueChanged<bool>? onShuffle;
+  final ValueChanged<int>? onSkip;
+  final VoidCallback? onTurn;
   final VoidCallback? onEnded;
 
   /// The paused frame, saved as a picture, to add to the note.
   final Future<void> Function(File)? onFrame;
+
+  /// A piece or the sound of the video, to add to the note.
+  final Future<void> Function(File, AttachmentKind, String)? onSave;
   final ValueChanged<bool> onZoom;
   final VoidCallback onClose;
   const VideoPage({
@@ -410,17 +492,34 @@ class VideoPage extends StatefulWidget {
     required this.onZoom,
     required this.onClose,
     this.loop = false,
+    this.repeat = VideoRepeat.off,
+    this.shuffle = false,
     this.next = false,
-    this.onLoop = _ignore,
+    this.tiny = false,
+    this.onRepeat,
     this.onNext,
+    this.onShuffle,
+    this.onSkip,
+    this.onTurn,
     this.onEnded,
     this.onFrame,
+    this.onSave,
   });
-
-  static void _ignore(bool _) {}
 
   @override
   State<VideoPage> createState() => _VideoPageState();
+}
+
+/// How the picture fills the screen.
+enum VideoFit {
+  contain('Вписать', Icons.fit_screen, BoxFit.contain),
+  cover('Заполнить', Icons.crop_free, BoxFit.cover),
+  fill('Растянуть', Icons.aspect_ratio, BoxFit.fill);
+
+  final String label;
+  final IconData icon;
+  final BoxFit fit;
+  const VideoFit(this.label, this.icon, this.fit);
 }
 
 class _VideoPageState extends State<VideoPage> {
@@ -429,19 +528,61 @@ class _VideoPageState extends State<VideoPage> {
   bool _failed = false;
   bool _controls = true;
   bool _endSeen = false;
+  late Vault _vault;
+  late PlatformServices _services;
 
   /// Held down: twice as fast until let go.
   bool _fast = false;
 
-  /// "−5 с" / "+5 с" for a moment after a double tap at a side.
+  /// "−10 с" / "+10 с" for a moment after a double tap at a side.
   String? _skip;
   Timer? _skipTimer;
+
+  /// Locked: no buttons and no gestures until the lock is tapped.
+  bool _locked = false;
+  bool _lockShown = false;
+  Timer? _lockTimer;
+
+  static VideoFit _fit = VideoFit.contain;
+
+  /// The piece played round and round, A to B.
+  Duration? _a, _b;
+
+  /// Seek bar dragged: the time shown large.
+  Duration? _scrub;
+
+  /// A word from the player over the picture, not over its buttons.
+  String? _say;
+  (String, VoidCallback)? _sayAction;
+  Timer? _sayTimer;
+
+  void _tell(String text, {(String, VoidCallback)? action, int seconds = 3}) {
+    _sayTimer?.cancel();
+    setState(() {
+      _say = text;
+      _sayAction = action;
+    });
+    _sayTimer = Timer(Duration(seconds: seconds), () {
+      if (mounted) setState(() => _say = _sayAction = null);
+    });
+  }
+
+  /// Swipes: left side brightness, right side sound.
+  double? _bright;
+  double _volume = 1;
+  String? _swipeSide;
+  String? _swipeLabel;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _vault = context.vault;
+    _services = context.services;
     if (_c == null && !_failed) unawaited(_load());
   }
+
+  String get _id => widget.attachment.id;
+  List<int> get _marks => _vault.media.marks[_id] ?? const [];
 
   Future<void> _load() async {
     try {
@@ -452,9 +593,21 @@ class _VideoPageState extends State<VideoPage> {
       _path = f.path;
       await c.setLooping(widget.loop);
       await c.setPlaybackSpeed(widget.rate);
-      await c.setVolume(widget.muted ? 0 : 1);
+      await c.setVolume(widget.muted ? 0 : _volume);
+      // A long video goes on where it was left.
+      final at = _vault.media.resume[_id];
+      if (at != null && at > 0 && at < c.value.duration.inMilliseconds) {
+        await c.seekTo(Duration(milliseconds: at));
+      }
       c.addListener(_tick);
       setState(() => _c = c);
+      if (at != null && at > 0) {
+        _tell(
+          'Продолжено с ${_fmt(Duration(milliseconds: at))}',
+          action: ('С НАЧАЛА', () => unawaited(c.seekTo(Duration.zero))),
+          seconds: 6,
+        );
+      }
       if (widget.active) await c.play();
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -463,7 +616,12 @@ class _VideoPageState extends State<VideoPage> {
 
   void _tick() {
     if (!mounted) return;
-    final v = _c!.value;
+    final c = _c!;
+    final v = c.value;
+    final a = _a, b = _b;
+    if (a != null && b != null && v.isPlaying && v.position >= b) {
+      unawaited(c.seekTo(a));
+    }
     final end =
         v.duration > Duration.zero && !v.isPlaying && v.position >= v.duration;
     if (end && !_endSeen && widget.active && !widget.loop) {
@@ -473,17 +631,44 @@ class _VideoPageState extends State<VideoPage> {
     setState(() {});
   }
 
-  bool _doubleTapAt(double across) {
+  /// Keeps where a long video was left; a short clip starts over anyway.
+  void _remember() {
     final c = _c;
-    if (c == null || (across > 0.35 && across < 0.65)) return false;
-    final back = across <= 0.35;
+    if (c == null || !c.value.isInitialized) return;
+    final d = c.value.duration, p = c.value.position;
+    final keep =
+        d > const Duration(minutes: 2) &&
+        p > const Duration(seconds: 10) &&
+        p < d - const Duration(seconds: 10);
+    final was = _vault.media.resume[_id];
+    if (keep) {
+      if (was != null && (was - p.inMilliseconds).abs() < 2000) return;
+      _vault.media.resume[_id] = p.inMilliseconds;
+    } else {
+      if (was == null) return;
+      _vault.media.resume.remove(_id);
+    }
+    unawaited(_vault.saveMedia());
+  }
+
+  void _seekBy(Duration by) {
+    final c = _c;
+    if (c == null) return;
     final v = c.value;
-    var to = v.position + Duration(seconds: back ? -5 : 5);
+    var to = v.position + by;
     if (to < Duration.zero) to = Duration.zero;
     if (to > v.duration) to = v.duration;
     unawaited(c.seekTo(to));
+  }
+
+  bool _doubleTapAt(double across) {
+    if (_c == null || _locked || (across > 0.35 && across < 0.65)) {
+      return false;
+    }
+    final back = across <= 0.35;
+    _seekBy(Duration(seconds: back ? -10 : 10));
     _skipTimer?.cancel();
-    setState(() => _skip = back ? '−5 с' : '+5 с');
+    setState(() => _skip = back ? '−10 с' : '+10 с');
     _skipTimer = Timer(const Duration(milliseconds: 700), () {
       if (mounted) setState(() => _skip = null);
     });
@@ -492,9 +677,48 @@ class _VideoPageState extends State<VideoPage> {
 
   void _hold(bool down) {
     final c = _c;
-    if (c == null) return;
+    if (c == null || _locked) return;
     setState(() => _fast = down);
     unawaited(c.setPlaybackSpeed(down ? 2 : widget.rate));
+  }
+
+  void _tap() {
+    if (!_locked) return setState(() => _controls = !_controls);
+    _lockTimer?.cancel();
+    setState(() => _lockShown = true);
+    _lockTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _lockShown = false);
+    });
+  }
+
+  Future<void> _swipeStart(DragStartDetails d) async {
+    final w = context.size?.width ?? 1;
+    _swipeSide = d.localPosition.dx < w / 2 ? 'bright' : 'sound';
+    if (_swipeSide == 'bright') _bright ??= await _services.brightness();
+  }
+
+  void _swipe(DragUpdateDetails d) {
+    final h = context.size?.height ?? 600;
+    // A full screen height goes from none to all.
+    final by = -d.delta.dy / (h * 0.7);
+    if (_swipeSide == 'bright') {
+      final b = ((_bright ?? 0.5) + by).clamp(0.01, 1.0);
+      _bright = b;
+      unawaited(_services.setBrightness(b));
+      setState(() => _swipeLabel = '☀ ${(b * 100).round()}%');
+    } else if (_swipeSide == 'sound') {
+      _volume = (_volume + by).clamp(0.0, 1.0);
+      if (widget.muted && _volume > 0) widget.onMuted(false);
+      unawaited(_c?.setVolume(_volume));
+      setState(() => _swipeLabel = '🔊 ${(_volume * 100).round()}%');
+    }
+  }
+
+  void _swipeEnd(DragEndDetails _) {
+    _swipeSide = null;
+    Timer(const Duration(milliseconds: 600), () {
+      if (mounted && _swipeSide == null) setState(() => _swipeLabel = null);
+    });
   }
 
   Future<void> _frame() async {
@@ -502,16 +726,155 @@ class _VideoPageState extends State<VideoPage> {
     final path = _path;
     final save = widget.onFrame;
     if (c == null || path == null || save == null) return;
-    final services = context.services;
     await c.pause();
-    final dir = await services.tempDir();
+    final dir = await _services.tempDir();
     final out = File(
       '${dir.path}/frame_${DateTime.now().millisecondsSinceEpoch}.jpg',
     );
-    final ok = await services.videoFrame(path, c.value.position, out);
+    final ok = await _services.videoFrame(path, c.value.position, out);
     if (!mounted) return;
     if (!ok) return showSnack(context, 'Не удалось взять кадр');
     await save(out);
+  }
+
+  String get _base =>
+      widget.attachment.name.replaceFirst(RegExp(r'\.\w+$'), '');
+
+  Future<void> _sound() async {
+    final path = _path, save = widget.onSave;
+    if (path == null || save == null) return;
+    _tell('Достаю звук…');
+    final dir = await _services.tempDir();
+    final out = File('${dir.path}/${_id}_sound.m4a');
+    final r = await _services.videoAudio(path, out);
+    if (!mounted) return;
+    if (r != 'ok') {
+      return showSnack(
+        context,
+        r == 'none' ? 'В этом видео нет звука' : 'Не удалось достать звук',
+      );
+    }
+    await save(out, AttachmentKind.audio, '$_base (звук).m4a');
+  }
+
+  Future<void> _cut() async {
+    final path = _path, save = widget.onSave, a = _a, b = _b;
+    if (path == null || save == null || a == null || b == null) return;
+    _tell('Вырезаю кусок…');
+    final dir = await _services.tempDir();
+    final out = File(
+      '${dir.path}/cut_${DateTime.now().millisecondsSinceEpoch}.mp4',
+    );
+    final r = await _services.videoCut(path, out, a, b);
+    if (!mounted) return;
+    if (r != 'ok') return showSnack(context, 'Не удалось вырезать кусок');
+    await save(out, AttachmentKind.video, '$_base · ${_fmt(a)}–${_fmt(b)}.mp4');
+  }
+
+  void _ab() {
+    final c = _c;
+    if (c == null) return;
+    final p = c.value.position;
+    setState(() {
+      if (_a == null) {
+        _a = p;
+      } else if (_b == null && p > _a!) {
+        _b = p;
+      } else {
+        _a = _b = null;
+      }
+    });
+    _tell(
+      _a == null
+          ? 'Повтор куска выключен'
+          : _b == null
+          ? 'Начало куска ${_fmt(_a!)} — нажмите ещё раз на его конце'
+          : 'Кусок ${_fmt(_a!)}–${_fmt(_b!)} по кругу; «⋮» — сохранить',
+    );
+  }
+
+  Future<void> _mark() async {
+    final c = _c;
+    if (c == null) return;
+    final ms = c.value.position.inMilliseconds;
+    final l = [..._marks];
+    // Two taps on one moment are one mark.
+    if (l.any((m) => (m - ms).abs() < 1500)) return;
+    l
+      ..add(ms)
+      ..sort();
+    _vault.media.marks[_id] = l;
+    await _vault.saveMedia();
+    _tell('Метка ${_fmt(Duration(milliseconds: ms))}');
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _marksSheet() async {
+    final c = _c;
+    if (c == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (s) => StatefulBuilder(
+        builder: (s, set) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('Метки')),
+              if (_marks.isEmpty)
+                const ListTile(
+                  title: Text('Пока нет: кнопка с флажком ставит метку'),
+                ),
+              for (final m in _marks)
+                ListTile(
+                  key: Key('videoMarkAt_$m'),
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text(_fmt(Duration(milliseconds: m))),
+                  onTap: () {
+                    unawaited(c.seekTo(Duration(milliseconds: m)));
+                    Navigator.pop(s);
+                  },
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () async {
+                      _vault.media.marks[_id] = [..._marks]..remove(m);
+                      if (_marks.isEmpty) _vault.media.marks.remove(_id);
+                      await _vault.saveMedia();
+                      set(() {});
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _more(String v) async {
+    final c = _c;
+    switch (v) {
+      case 'turn':
+        widget.onTurn?.call();
+      case 'pip':
+        if (c == null) return;
+        final s = c.value.size;
+        final ok = await _services.enterPip(
+          math.max(1, s.width.round()),
+          math.max(1, s.height.round()),
+        );
+        if (!ok && mounted) {
+          showSnack(context, 'Этот телефон не умеет мини-окно');
+        }
+      case 'marks':
+        await _marksSheet();
+      case 'ab':
+        _ab();
+      case 'cut':
+        await _cut();
+      case 'sound':
+        await _sound();
+    }
   }
 
   @override
@@ -520,16 +883,25 @@ class _VideoPageState extends State<VideoPage> {
     final c = _c;
     if (c == null) return;
     if (old.active != widget.active) {
-      widget.active ? c.play() : c.pause();
+      if (widget.active) {
+        unawaited(c.play());
+      } else {
+        unawaited(c.pause());
+        _remember();
+      }
     }
     if (old.loop != widget.loop) c.setLooping(widget.loop);
     if (old.rate != widget.rate && !_fast) c.setPlaybackSpeed(widget.rate);
-    if (old.muted != widget.muted) c.setVolume(widget.muted ? 0 : 1);
+    if (old.muted != widget.muted) c.setVolume(widget.muted ? 0 : _volume);
   }
 
   @override
   void dispose() {
+    _remember();
+    if (_bright != null) unawaited(_services.setBrightness(null));
     _skipTimer?.cancel();
+    _lockTimer?.cancel();
+    _sayTimer?.cancel();
     _c?.removeListener(_tick);
     _c?.dispose();
     super.dispose();
@@ -541,6 +913,7 @@ class _VideoPageState extends State<VideoPage> {
     final v = c.value;
     if (v.isPlaying) {
       await c.pause();
+      _remember();
     } else {
       // Played to the end without looping: start over.
       if (v.position >= v.duration) await c.seekTo(Duration.zero);
@@ -549,8 +922,25 @@ class _VideoPageState extends State<VideoPage> {
     }
   }
 
-  String _fmt(Duration d) =>
-      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+  static String _fmt(Duration d) {
+    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
+    if (d.inHours > 0) {
+      return '${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')}:$s';
+    }
+    return '${d.inMinutes}:$s';
+  }
+
+  Widget _pill(String text, {double size = 16}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    decoration: BoxDecoration(
+      color: Colors.black54,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(color: Colors.white, fontSize: size),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -565,23 +955,34 @@ class _VideoPageState extends State<VideoPage> {
           )
         : !ready
         ? const Center(child: CircularProgressIndicator())
-        : Center(
-            child: AspectRatio(
-              aspectRatio: c.value.aspectRatio,
-              child: VideoPlayer(c),
+        : SizedBox.expand(
+            child: FittedBox(
+              fit: _fit.fit,
+              clipBehavior: Clip.hardEdge,
+              child: SizedBox(
+                width: c.value.size.width,
+                height: c.value.size.height,
+                child: VideoPlayer(c),
+              ),
             ),
           );
+    final bars = ready && _controls && !_locked && !widget.tiny;
     return Stack(
       children: [
-        ZoomablePhoto(
-          attachmentId: widget.attachment.id,
-          onZoom: widget.onZoom,
-          onClose: widget.onClose,
-          onTap: () => setState(() => _controls = !_controls),
-          onDoubleTapAt: ready ? _doubleTapAt : null,
-          onHoldStart: ready ? () => _hold(true) : null,
-          onHoldEnd: ready ? () => _hold(false) : null,
-          child: video,
+        GestureDetector(
+          onVerticalDragStart: ready && !_locked ? _swipeStart : null,
+          onVerticalDragUpdate: ready && !_locked ? _swipe : null,
+          onVerticalDragEnd: ready && !_locked ? _swipeEnd : null,
+          child: ZoomablePhoto(
+            attachmentId: _id,
+            onZoom: widget.onZoom,
+            onClose: widget.onClose,
+            onTap: _tap,
+            onDoubleTapAt: ready ? _doubleTapAt : null,
+            onHoldStart: ready ? () => _hold(true) : null,
+            onHoldEnd: ready ? () => _hold(false) : null,
+            child: video,
+          ),
         ),
         if (_skip != null || _fast)
           Align(
@@ -589,25 +990,170 @@ class _VideoPageState extends State<VideoPage> {
                 ? Alignment.topCenter
                 : Alignment(_skip!.startsWith('−') ? -0.6 : 0.6, 0),
             child: IgnorePointer(
-              child: Container(
-                margin: const EdgeInsets.only(top: 16),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  _fast ? '2× ▶▶' : _skip!,
-                  style: const TextStyle(color: Colors.white, fontSize: 16),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: _pill(_fast ? '2× ▶▶' : _skip!),
+              ),
+            ),
+          ),
+        if (_swipeLabel != null || _scrub != null)
+          Align(
+            alignment: const Alignment(0, -0.3),
+            child: IgnorePointer(
+              child: _pill(
+                _scrub != null
+                    ? '${_fmt(_scrub!)} / ${_fmt(c!.value.duration)}'
+                    : _swipeLabel!,
+                size: 22,
+              ),
+            ),
+          ),
+        if (ready && _a != null && !widget.tiny)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: IgnorePointer(
+              child: _pill(
+                _b == null
+                    ? 'A ${_fmt(_a!)} → …'
+                    : 'A–B ${_fmt(_a!)}–${_fmt(_b!)}',
+                size: 13,
+              ),
+            ),
+          ),
+        if (_say != null && !widget.tiny)
+          Align(
+            alignment: Alignment.topCenter,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 56),
+                child: Container(
+                  key: const Key('videoSay'),
+                  padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black87,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _say!,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      if (_sayAction != null)
+                        TextButton(
+                          onPressed: () {
+                            _sayAction!.$2();
+                            setState(() => _say = _sayAction = null);
+                          },
+                          child: Text(_sayAction!.$1),
+                        )
+                      else
+                        const SizedBox(width: 10, height: 36),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        if (ready && _controls)
+        if (_locked && _lockShown)
+          Center(
+            child: IconButton.filled(
+              key: const Key('videoUnlock'),
+              iconSize: 36,
+              style: IconButton.styleFrom(backgroundColor: Colors.black54),
+              icon: const Icon(Icons.lock_open, color: Colors.white),
+              onPressed: () => setState(() {
+                _locked = false;
+                _lockShown = false;
+                _controls = true;
+              }),
+            ),
+          ),
+        if (bars) ...[
+          Positioned(top: 0, right: 0, child: SafeArea(child: _topBar(c))),
           Positioned(left: 0, right: 0, bottom: 0, child: _bar(c)),
+        ],
+      ],
+    );
+  }
+
+  Widget _topBar(VideoPlayerController c) {
+    const w = Colors.white;
+    return Row(
+      children: [
+        IconButton(
+          key: const Key('videoLock'),
+          tooltip: 'Замок: ничего не нажмётся случайно',
+          icon: const Icon(Icons.lock_outline, color: w),
+          onPressed: () => setState(() {
+            _locked = true;
+            _lockShown = true;
+            _lockTimer?.cancel();
+            _lockTimer = Timer(const Duration(seconds: 2), () {
+              if (mounted) setState(() => _lockShown = false);
+            });
+          }),
+        ),
+        IconButton(
+          key: const Key('videoFit'),
+          tooltip: _fit.label,
+          icon: Icon(_fit.icon, color: w),
+          onPressed: () {
+            setState(() => _fit = VideoFit.values[(_fit.index + 1) % 3]);
+            _tell(_fit.label, seconds: 1);
+          },
+        ),
+        if (widget.onTurn != null)
+          IconButton(
+            key: const Key('videoTurn'),
+            tooltip: 'Повернуть',
+            icon: const Icon(Icons.screen_rotation, color: w),
+            onPressed: widget.onTurn,
+          ),
+        PopupMenuButton<String>(
+          key: const Key('videoMore'),
+          icon: const Icon(Icons.more_vert, color: w),
+          onSelected: _more,
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              key: Key('videoPip'),
+              value: 'pip',
+              child: Text('Мини-окно'),
+            ),
+            const PopupMenuItem(
+              key: Key('videoMarks'),
+              value: 'marks',
+              child: Text('Метки'),
+            ),
+            PopupMenuItem(
+              key: const Key('videoAB'),
+              value: 'ab',
+              child: Text(
+                _a == null
+                    ? 'Повтор куска: начало (A)'
+                    : _b == null
+                    ? 'Повтор куска: конец (B)'
+                    : 'Выключить повтор куска',
+              ),
+            ),
+            if (_a != null && _b != null && widget.onSave != null)
+              const PopupMenuItem(
+                key: Key('videoCut'),
+                value: 'cut',
+                child: Text('Сохранить кусок A–B'),
+              ),
+            if (widget.onSave != null)
+              const PopupMenuItem(
+                key: Key('videoSound'),
+                value: 'sound',
+                child: Text('Сохранить звук'),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -616,6 +1162,23 @@ class _VideoPageState extends State<VideoPage> {
     final v = c.value;
     final max = v.duration.inMilliseconds.toDouble();
     const white = TextStyle(color: Colors.white, fontSize: 12);
+    const w = Colors.white;
+    final paused = !v.isPlaying;
+    Widget btn(
+      String key,
+      IconData icon,
+      String tip,
+      VoidCallback? on, {
+      Color color = w,
+      double size = 24,
+    }) => IconButton(
+      key: Key(key),
+      tooltip: tip,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(icon, color: on == null ? Colors.white24 : color, size: size),
+      onPressed: on,
+    );
+    final repeat = widget.repeat;
     return Container(
       color: Colors.black54,
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
@@ -625,73 +1188,166 @@ class _VideoPageState extends State<VideoPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (max > 0)
-              Slider(
-                key: const Key('videoSeek'),
-                value: v.position.inMilliseconds.clamp(0, max).toDouble(),
-                max: max,
-                onChanged: (x) => c.seekTo(Duration(milliseconds: x.round())),
+              LayoutBuilder(
+                builder: (_, box) => Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Slider(
+                      key: const Key('videoSeek'),
+                      value: (_scrub ?? v.position).inMilliseconds
+                          .clamp(0, max)
+                          .toDouble(),
+                      max: max,
+                      onChangeStart: (x) => setState(
+                        () => _scrub = Duration(milliseconds: x.round()),
+                      ),
+                      onChanged: (x) {
+                        final d = Duration(milliseconds: x.round());
+                        setState(() => _scrub = d);
+                        unawaited(c.seekTo(d));
+                      },
+                      onChangeEnd: (_) => setState(() => _scrub = null),
+                    ),
+                    // Own marks and the A–B piece on the bar.
+                    for (final m in [
+                      ..._marks,
+                      if (_a != null) _a!.inMilliseconds,
+                      if (_b != null) _b!.inMilliseconds,
+                    ])
+                      Positioned(
+                        left:
+                            24 +
+                            (box.maxWidth - 48) * (m / max).clamp(0, 1) -
+                            1.5,
+                        top: 8,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 3,
+                            height: 10,
+                            color: _marks.contains(m)
+                                ? NColors.yellow
+                                : Colors.lightBlueAccent,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             Row(
               children: [
+                const SizedBox(width: 12),
+                Text('${_fmt(v.position)} / ${_fmt(v.duration)}', style: white),
+                const Spacer(),
+                if (paused) ...[
+                  // Frame by frame, only while stopped.
+                  btn(
+                    'videoStepBack',
+                    Icons.chevron_left,
+                    'Кадр назад',
+                    () => _seekBy(const Duration(milliseconds: -42)),
+                  ),
+                  btn(
+                    'videoStep',
+                    Icons.chevron_right,
+                    'Кадр вперёд',
+                    () => _seekBy(const Duration(milliseconds: 42)),
+                  ),
+                ],
+                btn('videoMark', Icons.flag_outlined, 'Поставить метку', _mark),
+                SpeedButton(
+                  key: const Key('videoSpeed'),
+                  rate: widget.rate,
+                  color: w,
+                  onChanged: widget.onRate,
+                ),
+              ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                if (widget.onShuffle != null)
+                  btn(
+                    'videoShuffle',
+                    Icons.shuffle,
+                    'Вперемешку',
+                    () => widget.onShuffle!(!widget.shuffle),
+                    color: widget.shuffle ? NColors.yellow : Colors.white54,
+                  ),
+                btn(
+                  'videoPrev',
+                  Icons.skip_previous,
+                  'Предыдущее',
+                  widget.onSkip == null ? null : () => widget.onSkip!(-1),
+                ),
+                btn(
+                  'videoBack10',
+                  Icons.replay_10,
+                  '−10 с',
+                  () => _seekBy(const Duration(seconds: -10)),
+                ),
                 IconButton(
                   key: const Key('videoPlay'),
                   icon: Icon(
-                    v.isPlaying ? Icons.pause : Icons.play_arrow,
-                    color: Colors.white,
-                    size: 30,
+                    v.isPlaying ? Icons.pause_circle : Icons.play_circle,
+                    color: w,
+                    size: 44,
                   ),
                   onPressed: _playPause,
                 ),
-                Text('${_fmt(v.position)} / ${_fmt(v.duration)}', style: white),
-                const Spacer(),
+                btn(
+                  'videoFwd10',
+                  Icons.forward_10,
+                  '+10 с',
+                  () => _seekBy(const Duration(seconds: 10)),
+                ),
+                btn(
+                  'videoNextOne',
+                  Icons.skip_next,
+                  'Следующее',
+                  widget.onSkip == null ? null : () => widget.onSkip!(1),
+                ),
+                btn(
+                  'videoLoop',
+                  repeat == VideoRepeat.one ? Icons.repeat_one : Icons.repeat,
+                  switch (repeat) {
+                    VideoRepeat.off => 'Повтор выключен',
+                    VideoRepeat.one => 'Повтор этого',
+                    VideoRepeat.all => 'Повтор всех',
+                  },
+                  widget.onRepeat == null
+                      ? null
+                      : () => widget.onRepeat!(
+                          VideoRepeat.values[(repeat.index + 1) % 3],
+                        ),
+                  color: repeat == VideoRepeat.off
+                      ? Colors.white54
+                      : NColors.yellow,
+                ),
               ],
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                SpeedButton(
-                  key: const Key('videoSpeed'),
-                  rate: widget.rate,
-                  color: Colors.white,
-                  onChanged: widget.onRate,
-                ),
-                if (widget.onFrame != null)
-                  IconButton(
-                    key: const Key('videoFrame'),
-                    tooltip: 'Кадр в фото заметки',
-                    icon: const Icon(
-                      Icons.photo_camera_outlined,
-                      color: Colors.white,
-                    ),
-                    onPressed: _frame,
-                  ),
                 if (widget.onNext != null)
-                  IconButton(
-                    key: const Key('videoNext'),
-                    tooltip: 'Следующее само',
-                    icon: Icon(
-                      Icons.playlist_play,
-                      color: widget.next ? NColors.yellow : Colors.white54,
-                    ),
-                    onPressed: () => widget.onNext!(!widget.next),
+                  btn(
+                    'videoNext',
+                    Icons.playlist_play,
+                    'Следующее само',
+                    () => widget.onNext!(!widget.next),
+                    color: widget.next ? NColors.yellow : Colors.white54,
                   ),
-                IconButton(
-                  key: const Key('videoLoop'),
-                  tooltip: 'По кругу',
-                  icon: Icon(
-                    Icons.repeat,
-                    color: widget.loop ? NColors.yellow : Colors.white54,
+                if (widget.onFrame != null)
+                  btn(
+                    'videoFrame',
+                    Icons.photo_camera_outlined,
+                    'Кадр в фото заметки',
+                    _frame,
                   ),
-                  onPressed: () => widget.onLoop(!widget.loop),
-                ),
-                IconButton(
-                  key: const Key('videoMute'),
-                  tooltip: widget.muted ? 'Включить звук' : 'Без звука',
-                  icon: Icon(
-                    widget.muted ? Icons.volume_off : Icons.volume_up,
-                    color: Colors.white,
-                  ),
-                  onPressed: () => widget.onMuted(!widget.muted),
+                btn(
+                  'videoMute',
+                  widget.muted ? Icons.volume_off : Icons.volume_up,
+                  widget.muted ? 'Включить звук' : 'Без звука',
+                  () => widget.onMuted(!widget.muted),
                 ),
               ],
             ),

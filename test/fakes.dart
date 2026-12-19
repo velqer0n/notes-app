@@ -119,6 +119,30 @@ class FakeServices extends PlatformServices {
     return ocrText!;
   }
 
+  /// Cuts asked for: from and to.
+  final cuts = <(Duration, Duration)>[];
+  @override
+  Future<String> videoCut(
+    String path,
+    File out,
+    Duration from,
+    Duration to,
+  ) async {
+    cuts.add((from, to));
+    await out.writeAsBytes([9, 9, 9]);
+    return 'ok';
+  }
+
+  @override
+  Future<String> videoAudio(String path, File out) async {
+    await out.writeAsBytes([7, 7]);
+    return 'ok';
+  }
+
+  double? brightnessSet = -1;
+  @override
+  Future<void> setBrightness(double? value) async => brightnessSet = value;
+
   @override
   Future<List<File>> pickFiles() async => [];
   @override
