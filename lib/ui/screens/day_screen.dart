@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/item_icon.dart';
 import '../widgets/toasts.dart';
 import '../widgets/watch_day.dart';
+import 'watch_calendar_screen.dart';
 
 /// «Сегодня посмотрел»: everything marked on one day, across all titles,
 /// to check it and put right a wrong day or a wrong mark. Arrows go to
@@ -93,6 +94,17 @@ class _DayScreenState extends State<DayScreen> {
           appBar: AppBar(
             title: Text(_title(), key: const Key('dayTitle')),
             actions: [
+              IconButton(
+                key: const Key('dayCalendar'),
+                tooltip: 'Календарь просмотров',
+                icon: const Icon(Icons.calendar_month),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const WatchCalendarScreen(),
+                  ),
+                ),
+              ),
               IconButton(
                 key: const Key('dayPrev'),
                 tooltip: 'День раньше',

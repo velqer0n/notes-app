@@ -1287,7 +1287,7 @@ Map<String, Object> shikiPartInfoQuery(Iterable<int> ids) {
   return {
     'query':
         '{ animes(ids: "${list.join(',')}", limit: ${list.length}) '
-        '{ id description airedOn { year month day } } }',
+        '{ id description duration airedOn { year month day } } }',
   };
 }
 
@@ -1318,6 +1318,20 @@ Map<int, (String, String)> parseShikiPartInfo(Object? json) {
   return out;
 }
 
+/// id → minutes an episode (a film: all of it), as Shikimori gives it.
+Map<int, int> parseShikiMinutes(Object? json) {
+  final out = <int, int>{};
+  final data = json is Map ? json['data'] : null;
+  final list = data is Map ? data['animes'] : null;
+  if (list is! List) return out;
+  for (final x in list) {
+    if (x is! Map) continue;
+    final id = _int(x['id']), m = _int(x['duration']);
+    if (id > 0 && m > 0) out[id] = m;
+  }
+  return out;
+}
+
 /// What the library update needs of one anime.
 class ShikiAnimeNow {
   final int id;
@@ -1333,7 +1347,11 @@ class ShikiAnimeNow {
 
   /// The full-size poster, if there is one.
   final String? poster;
+
+  /// Minutes an episode; 0 = not known.
+  final int minutes;
   const ShikiAnimeNow({
+    this.minutes = 0,
     required this.id,
     this.status = '',
     this.kind = '',
@@ -1349,7 +1367,7 @@ Map<String, Object> shikiNowQuery(Iterable<int> ids) {
   return {
     'query':
         '{ animes(ids: "${list.join(',')}", limit: ${list.length}) '
-        '{ id status kind episodes episodesAired description '
+        '{ id status kind episodes episodesAired duration description '
         'airedOn { year month day } poster { originalUrl mainUrl } } }',
   };
 }
@@ -1375,6 +1393,7 @@ Map<int, ShikiAnimeNow> parseShikiNow(Object? json) {
       description: text,
       due: due,
       poster: posters[id],
+      minutes: _int(x['duration']),
     );
   }
   return out;

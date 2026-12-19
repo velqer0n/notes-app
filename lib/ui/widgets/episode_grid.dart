@@ -1559,6 +1559,9 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
   late final _photos = List.of(widget.mark.photos);
   late final _people = List.of(widget.mark.people);
   late final _note = TextEditingController(text: widget.mark.note);
+  late final _minutes = TextEditingController(
+    text: widget.mark.minutes > 0 ? '${widget.mark.minutes}' : '',
+  );
   late final _events = TextEditingController(text: widget.mark.events);
   late final _best = TextEditingController(text: widget.mark.best);
   late final _quote = TextEditingController(text: widget.mark.quote);
@@ -1572,6 +1575,7 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
   @override
   void dispose() {
     _note.dispose();
+    _minutes.dispose();
     _events.dispose();
     _best.dispose();
     _quote.dispose();
@@ -1584,6 +1588,7 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
     // Rated means seen: then it is not skipped.
     skip: _skip && _rating == 0,
     note: _note.text.trim(),
+    minutes: int.tryParse(_minutes.text.trim()) ?? 0,
     emotions: _emotions,
     events: _events.text.trim(),
     best: _best.text.trim(),
@@ -1785,6 +1790,17 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
                 ),
                 _text('epBest', _best, 'Лучший момент', 'сцена на крыше'),
                 _text('epQuote', _quote, 'Цитата', '«О, как мило»'),
+                if (!isRead(widget.node))
+                  TextField(
+                    key: const Key('epMinutes'),
+                    controller: _minutes,
+                    readOnly: ro,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Длительность, мин',
+                      hintText: 'если не как у остальных серий',
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 Text('Кто запомнился', style: dim),
                 Wrap(

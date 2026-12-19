@@ -2096,7 +2096,11 @@ Future<ShikiReport> applyShiki(
     final used = <String>{};
     // What each part is about and when announced ones come out: one
     // request for all of them.
-    final about = await shikiPartInfo(s, [for (final f in chosen) f.ref.id]);
+    final minutes = <int, int>{};
+    final about = await shikiPartInfo(s, [
+      for (final f in chosen) f.ref.id,
+    ], minutes: minutes);
+    if (minutes[item.ref.id] case final m?) t.data['epMin'] = m;
     for (final f in chosen) {
       onStep?.call('Части: ${parts.length + 1} из ${chosen.length}…');
       var info = f.ref == item.ref
@@ -2143,6 +2147,10 @@ Future<ShikiReport> applyShiki(
       final count = info?.count ?? 0;
       // A number set by hand stays (e.g. a special aired in two halves).
       if (count > 0 && !part.ownCount && !part.soon) part.count = count;
+      // Length from Shikimori unless set by hand.
+      if (minutes[f.ref.id] case final m? when !part.ownMinutes) {
+        part.minutes = m;
+      }
       final year = (info?.year ?? 0) > 0 ? info!.year : f.year;
       if (year > 0) part.year = '$year';
       // An announced part with its day: «Сегодня выходит» on that day.
@@ -2575,8 +2583,9 @@ Future<Map<int, String>> shikiBigPictures(
 /// Description and release day of each anime (see [parseShikiPartInfo]).
 Future<Map<int, (String, String)>> shikiPartInfo(
   PlatformServices s,
-  List<int> ids,
-) async {
+  List<int> ids, {
+  Map<int, int>? minutes,
+}) async {
   final out = <int, (String, String)>{};
   final all = ids.where((i) => i > 0).toSet().toList();
   // Ten at a time: with descriptions, fifty make ~36 KB even packed, more
@@ -2585,15 +2594,13 @@ Future<Map<int, (String, String)>> shikiPartInfo(
     if (shikiStopped) break;
     try {
       await Future.delayed(shikiPause);
-      out.addAll(
-        parseShikiPartInfo(
-          await shikiPost(
-            s,
-            shikiGraphqlUrl,
-            shikiPartInfoQuery(all.skip(i).take(shikiTextBatch)),
-          ),
-        ),
+      final json = await shikiPost(
+        s,
+        shikiGraphqlUrl,
+        shikiPartInfoQuery(all.skip(i).take(shikiTextBatch)),
       );
+      out.addAll(parseShikiPartInfo(json));
+      minutes?.addAll(parseShikiMinutes(json));
     } catch (_) {}
   }
   return out;

@@ -302,6 +302,9 @@ class _PartScreenState extends State<PartScreen> {
   late final _seasonNo = TextEditingController(
     text: widget.initial.seasonNo > 0 ? '${widget.initial.seasonNo}' : '',
   );
+  late final _minutes = TextEditingController(
+    text: widget.initial.minutes > 0 ? '${widget.initial.minutes}' : '',
+  );
 
   bool get _isNew => widget.index < 0;
 
@@ -334,6 +337,7 @@ class _PartScreenState extends State<PartScreen> {
     _about.dispose();
     _season.dispose();
     _seasonNo.dispose();
+    _minutes.dispose();
     super.dispose();
   }
 
@@ -367,6 +371,11 @@ class _PartScreenState extends State<PartScreen> {
         widget.initial.ownCount ||
         (!_isNew &&
             (int.tryParse(_count.text.trim()) ?? 0) != widget.initial.count),
+    minutes: int.tryParse(_minutes.text.trim()) ?? 0,
+    // Same for the length.
+    ownMinutes:
+        widget.initial.ownMinutes ||
+        (int.tryParse(_minutes.text.trim()) ?? 0) != widget.initial.minutes,
   );
 
   /// Where this part's episodes are in the title (null for a new one).
@@ -638,6 +647,18 @@ class _PartScreenState extends State<PartScreen> {
                 ),
               ],
             ),
+            if (!isRead(widget.title))
+              TextField(
+                key: const Key('partMinutes'),
+                controller: _minutes,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: _kind == 'Фильм'
+                      ? 'Длительность, мин'
+                      : 'Минут в серии',
+                  hintText: 'из Shikimori; для календаря и статистики',
+                ),
+              ),
             TextField(
               key: const Key('partSeason'),
               controller: _season,

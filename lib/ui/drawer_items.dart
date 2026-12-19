@@ -4,6 +4,7 @@ import '../data/models.dart';
 import 'screens/app_drawer.dart' show WithDrawer;
 import 'screens/calendar_screen.dart';
 import 'screens/day_screen.dart';
+import 'screens/watch_calendar_screen.dart';
 import 'screens/folders_screen.dart';
 import 'screens/list_screen.dart';
 import 'screens/settings_screen.dart';
@@ -180,6 +181,13 @@ final drawerItems = <DrawerItem>[
     const Color(0xFF81C784),
     'Сегодня посмотрел',
     (c) => _push(c, const DayScreen()),
+  ),
+  DrawerItem(
+    'watchCalendar',
+    Icons.calendar_month,
+    const Color(0xFF81C784),
+    'Календарь просмотров',
+    (c) => _push(c, const WatchCalendarScreen()),
   ),
   DrawerItem(
     'waiting',

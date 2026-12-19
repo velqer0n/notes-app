@@ -134,6 +134,12 @@ Future<bool> _refreshTitle(
   // franchise kept as one list).
   final self = ShikiRef.parse(t.data['shiki'])!;
   final x0 = parts.isEmpty ? now[self.id] : null;
+  if (now[self.id]?.minutes case final m? when m > 0) {
+    if (t.data['epMin'] != m) {
+      t.data['epMin'] = m;
+      changed = true;
+    }
+  }
   if (x0 case final x?) {
     final total = progressOf(t).total;
     if (total == 0 || x.episodes == 0 || total == x.episodes) {
@@ -188,6 +194,11 @@ Future<bool> _refreshTitle(
     if (p.about.isEmpty && x.description.isNotEmpty) {
       p.about = x.description;
       r.about++;
+      partsChanged = true;
+    }
+    // Episode length for honest watch time; one set by hand stays.
+    if (!p.ownMinutes && x.minutes > 0 && p.minutes != x.minutes) {
+      p.minutes = x.minutes;
       partsChanged = true;
     }
     if (p.soon && x.status.isNotEmpty && x.status != 'anons') {

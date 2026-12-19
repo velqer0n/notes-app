@@ -26,6 +26,9 @@ class EpisodeMark {
   /// "Не смотрю": not going to watch it (a filler…). Not watched, not
   /// counted in what is left, does not hold the title from "Завершено".
   bool skip;
+
+  /// Own length in minutes (a long finale); 0 = as its part says.
+  int minutes;
   EpisodeMark({
     this.rating = 0,
     this.filler = false,
@@ -38,6 +41,7 @@ class EpisodeMark {
     List<String>? people,
     this.seen = false,
     this.skip = false,
+    this.minutes = 0,
   }) : emotions = emotions ?? [],
        photos = photos ?? [],
        people = people ?? [];
@@ -53,7 +57,8 @@ class EpisodeMark {
       photos.isEmpty &&
       people.isEmpty &&
       !seen &&
-      !skip;
+      !skip &&
+      minutes == 0;
 
   /// Has more than a rating: worth a dot on the grid.
   bool get hasStory =>
@@ -76,6 +81,7 @@ class EpisodeMark {
     if (people.isNotEmpty) 'c': people,
     if (seen) 'w': true,
     if (skip) 'x': true,
+    if (minutes > 0) 'm': minutes,
   };
 
   static List<String> _list(Object? v) => [
@@ -94,6 +100,7 @@ class EpisodeMark {
     people: _list(j['c']),
     seen: j['w'] == true,
     skip: j['x'] == true,
+    minutes: (j['m'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -951,4 +958,81 @@ List<int> filterEpisodes(Node t, {(int, int)? score, String? emotion}) {
     out.add(i);
   }
   return out;
+}
+
+/// Minutes of episode [i] of [t]: its own, else its part's, else the
+/// title's; null when nobody knows.
+int? episodeMinutes(Node t, int i) => _Lengths(t).of(i);
+
+/// [episodeMinutes] for many episodes of one title, read once.
+int? Function(int) episodeLengths(Node t) => _Lengths(t).of;
+
+/// What lengths a title knows, read once for many episodes.
+class _Lengths {
+  final Map<int, EpisodeMark> marks;
+  final List<PartRange> ranges;
+  final int title;
+  _Lengths(Node t)
+    : marks = t.episodeMarks,
+      ranges = t.partRanges,
+      title = (t.data['epMin'] as num?)?.toInt() ?? 0;
+
+  int? of(int i) {
+    final own = marks[i]?.minutes ?? 0;
+    if (own > 0) return own;
+    for (final r in ranges) {
+      if (i >= r.from && i <= r.to) {
+        if (r.part.minutes > 0) return r.part.minutes;
+        break;
+      }
+    }
+    return title > 0 ? title : null;
+  }
+}
+
+/// One day of the watch calendar, across all titles.
+class WatchDay {
+  int episodes = 0, chapters = 0, minutes = 0;
+
+  /// Episodes whose length nobody knows (not in [minutes]).
+  int unknown = 0;
+  final List<(Node, DiaryEntry)> lines = [];
+}
+
+/// Days from [from] to [to] (yyyy-MM-dd, [to] not included) with what was
+/// watched on each: episodes, chapters, minutes as far as known.
+Map<String, WatchDay> watchDays(Iterable<Node> titles, String from, String to) {
+  final out = <String, WatchDay>{};
+  for (final t in titles) {
+    if (t.data['template'] != 'title') continue;
+    final read = isRead(t);
+    _Lengths? lengths;
+    for (final e in t.diary) {
+      if (e.day.compareTo(from) < 0 || e.day.compareTo(to) >= 0) continue;
+      final d = out.putIfAbsent(e.day, WatchDay.new);
+      d.lines.add((t, e));
+      if (read) {
+        d.chapters += e.count;
+        continue;
+      }
+      d.episodes += e.count;
+      lengths ??= _Lengths(t);
+      for (var i = e.from; i <= e.to; i++) {
+        final m = lengths.of(i);
+        if (m == null) {
+          d.unknown++;
+        } else {
+          d.minutes += m;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/// «1 ч 12 мин», «45 мин».
+String minutesText(int m) {
+  if (m < 60) return '$m мин';
+  final h = m ~/ 60, r = m % 60;
+  return r == 0 ? '$h ч' : '$h ч $r мин';
 }

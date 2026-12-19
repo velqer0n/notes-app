@@ -28,8 +28,10 @@ class PeriodStats {
   int bestDayCount = 0;
   PeriodStats(this.period, this.from, this.to);
 
-  /// About 24 minutes an episode.
-  int get hours => (watched * 24 / 60).round();
+  /// Minutes watched: each episode's length where known, else about 24.
+  int minutes = 0;
+
+  int get hours => (minutes / 60).round();
   int get total => watched + read;
 }
 
@@ -109,10 +111,16 @@ PeriodStats periodStats(Iterable<Node> all, Period p, DateTime at) {
   }
   for (final n in all.where(_isTitle)) {
     final reading = isRead(n);
+    final length = reading ? null : episodeLengths(n);
     var mine = 0;
     for (final e in n.diary) {
       if (!_inPeriod(e.day, from, to, p)) continue;
       mine += e.count;
+      if (length != null) {
+        for (var i = e.from; i <= e.to; i++) {
+          s.minutes += length(i) ?? 24;
+        }
+      }
       if (e.day.length == 10) {
         s.days.add(e.day);
         perDay[e.day] = (perDay[e.day] ?? 0) + e.count;

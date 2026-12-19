@@ -57,6 +57,11 @@ class TitlePart {
   /// are extras). An extra left unwatched does not keep the title from
   /// being «Просмотрено».
   bool? extraSet;
+
+  /// Minutes an episode (a film: the whole film); from Shikimori unless
+  /// set by hand ([ownMinutes]), then a refresh keeps it.
+  int minutes;
+  bool ownMinutes;
   TitlePart({
     String? id,
     this.name = '',
@@ -76,6 +81,8 @@ class TitlePart {
     this.out = '',
     this.about = '',
     this.extraSet,
+    this.minutes = 0,
+    this.ownMinutes = false,
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
 
@@ -98,6 +105,8 @@ class TitlePart {
     if (out.isNotEmpty) 'od': out,
     if (about.isNotEmpty) 'ab': about,
     if (extraSet != null) 'x': extraSet,
+    if (minutes > 0) 'm': minutes,
+    if (ownMinutes) 'mo': true,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -119,6 +128,8 @@ class TitlePart {
     out: '${j['od'] ?? ''}',
     about: '${j['ab'] ?? ''}',
     extraSet: j['x'] is bool ? j['x'] as bool : null,
+    minutes: (j['m'] as num?)?.toInt() ?? 0,
+    ownMinutes: j['mo'] == true,
   );
 
   /// When an announced part comes out, as far as known: «14 января 2027»,
