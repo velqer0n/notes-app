@@ -232,11 +232,13 @@ abstract class PlatformServices {
 
   /// Downloads [url] into [target], reporting bytes received / total.
   /// A cut download is continued where it stopped, on its own a few times
-  /// and on the next call.
+  /// and on the next call. While [cancelled] says so it gives up at once
+  /// and keeps nothing.
   Future<void> download(
     String url,
     File target, {
     void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
   });
 }
 
@@ -801,7 +803,9 @@ class RealPlatformServices extends PlatformServices {
     String url,
     File target, {
     void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
   }) async {
+    final stop = cancelled ?? () => false;
     // What came is kept in ".part": a cut connection goes on from there.
     // Some providers cut every connection to a site after a few kilobytes
     // (Shikimori's pictures behind Cloudflare in Russia): as long as each
@@ -811,18 +815,22 @@ class RealPlatformServices extends PlatformServices {
     Object? last;
     var empty = 0;
     for (var tries = 0; tries < 200 && empty < 4; tries++) {
+      if (stop()) break;
       final before = await part.exists() ? await part.length() : 0;
       final host = Uri.parse(url).host;
       try {
         if (_pieceHosts.containsKey(host)) {
-          await _downloadPieces(url, part, onProgress);
+          await _downloadPieces(url, part, onProgress, stop);
         } else {
-          await _downloadOnce(url, part, onProgress);
+          await _downloadOnce(url, part, onProgress, stop);
         }
+        if (stop()) break;
         await part.rename(target.path);
         return;
       } on _Refused {
         rethrow;
+      } on _Cancelled {
+        break;
       } on _NoRanges {
         // The site does not give pieces: back to whole answers.
         _pieceHosts.remove(host);
@@ -838,8 +846,14 @@ class RealPlatformServices extends PlatformServices {
         empty = 0;
       } else {
         empty++;
-        await Future.delayed(Duration(seconds: 2 * empty));
+        for (var i = 0; i < 10 * empty && !stop(); i++) {
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
       }
+    }
+    if (stop()) {
+      if (await part.exists()) await part.delete();
+      throw const _Cancelled();
     }
     throw last ?? const HttpException('Загрузка прервалась');
   }
@@ -850,12 +864,14 @@ class RealPlatformServices extends PlatformServices {
     String url,
     File part,
     void Function(int received, int total)? onProgress,
+    bool Function() stop,
   ) async {
     final host = Uri.parse(url).host;
     var total = -1;
     var have = await part.exists() ? await part.length() : 0;
     var fails = 0;
     while (total < 0 || have < total) {
+      if (stop()) throw const _Cancelled();
       final piece = _pieceHosts[host] ?? _piece;
       final client = HttpClient()
         ..userAgent = _agent
@@ -882,6 +898,7 @@ class RealPlatformServices extends PlatformServices {
         total = int.tryParse(range.split('/').last) ?? -1;
         final bytes = <int>[];
         await for (final c in res.timeout(const Duration(seconds: 10))) {
+          if (stop()) throw const _Cancelled();
           bytes.addAll(c);
         }
         await part.writeAsBytes(bytes, mode: FileMode.append, flush: true);
@@ -890,6 +907,8 @@ class RealPlatformServices extends PlatformServices {
         onProgress?.call(have, total);
         if (total < 0) return; // the site did not say how much: take it
       } on _Refused {
+        rethrow;
+      } on _Cancelled {
         rethrow;
       } on _NoRanges {
         rethrow;
@@ -911,6 +930,7 @@ class RealPlatformServices extends PlatformServices {
     String url,
     File part,
     void Function(int received, int total)? onProgress,
+    bool Function() stop,
   ) async {
     final client = HttpClient()
       ..userAgent = _agent
@@ -945,6 +965,7 @@ class RealPlatformServices extends PlatformServices {
       try {
         // A cut connection often just goes quiet: try again soon.
         await for (final chunk in res.timeout(const Duration(seconds: 15))) {
+          if (stop()) throw const _Cancelled();
           sink.add(chunk);
           got += chunk.length;
           onProgress?.call(got, total);
@@ -1021,6 +1042,11 @@ String _mimeOf(String name) {
 /// The server says no (no such file): asking again will not help.
 /// A site that answered a request for a piece with the whole file.
 class _NoRanges implements Exception {}
+
+/// The caller no longer wants the file.
+class _Cancelled implements Exception {
+  const _Cancelled();
+}
 
 class _Refused extends HttpException {
   const _Refused(super.message);

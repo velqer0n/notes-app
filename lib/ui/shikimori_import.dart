@@ -32,8 +32,19 @@ import 'widgets/toasts.dart' show ToastAction;
 Duration shikiPause = const Duration(milliseconds: 250);
 
 /// «Отмена» in the busy dialog: the running load stops at its next step
-/// (what is done by then is kept).
-bool shikiStopped = false;
+/// (what is done by then is kept); a picture on its way is dropped at once.
+bool get shikiStopped => _shikiStopped;
+set shikiStopped(bool v) {
+  _shikiStopped = v;
+  if (v) {
+    for (final f in List.of(_onShikiStop)) {
+      f();
+    }
+  }
+}
+
+bool _shikiStopped = false;
+final _onShikiStop = <void Function()>[];
 
 /// Whether a title can be looked up on Shikimori (anime, manga, ranobe).
 /// Anime, manga and ranobe; an anime film too (Shikimori has those), but
@@ -2227,22 +2238,24 @@ Future<ShikiReport> applyShiki(
       posterId = cur;
     } else {
       onStep?.call('Постер…');
-      posterId = await shikiPhoto(
+      final got = await shikiPicture(
         vault,
         s,
         t,
         big[li.ref.id] ?? li.image!,
         'Постер',
+        fallback: li.image,
       );
-      if (posterId != null) {
-        noteShikiPic(t, posterId, isBig);
+      posterId = got?.id;
+      if (got != null) {
+        noteShikiPic(t, got.id, isBig && got.first);
         if (!has || curShiki != null) {
           // First in the gallery: setting only photoId left the old one
           // shown first when the note had a gallery.
           t.gallery = [
-            posterId,
+            got.id,
             for (final g in t.gallery)
-              if (g != cur && g != posterId) g,
+              if (g != cur && g != got.id) g,
           ];
           if (has) replaced.add(cur);
         }
@@ -2256,8 +2269,11 @@ Future<ShikiReport> applyShiki(
     final parts = t.titleParts;
     var changed = false;
     final have = {for (final a in t.attachments) a.id};
+    final withSrc = parts.where((p) => p.src.isNotEmpty).length;
+    var at = 0;
     for (final p in parts) {
       if (p.src.isEmpty) continue;
+      at++;
       final cur = p.poster;
       final has = have.contains(cur);
       final curShiki = has ? shikiPicBig(t, cur, partLabel(t, p)) : null;
@@ -2275,15 +2291,30 @@ Future<ShikiReport> applyShiki(
         continue;
       }
       final f = b.franchise.where((x) => x.ref == ref).firstOrNull;
-      final url = big[ref?.id] ?? f?.image ?? (ref == li.ref ? li.image : null);
+      final small = f?.image ?? (ref == li.ref ? li.image : null);
+      final url = big[ref?.id] ?? small;
       if (url == null || url.contains('missing')) continue;
       if (shikiStopped) break;
-      onStep?.call('Постеры частей…');
-      final id = await shikiPhoto(vault, s, t, url, partLabel(t, p));
-      if (id != null) {
-        noteShikiPic(t, id, isBig);
+      onStep?.call(
+        withSrc > 1 ? 'Постеры частей: $at из $withSrc' : 'Постер части…',
+      );
+      final got = await shikiPicture(
+        vault,
+        s,
+        t,
+        url,
+        partLabel(t, p),
+        fallback: small != null && !small.contains('missing') ? small : null,
+      );
+      if (got != null) {
+        // A small one that stood in is swapped later (library refresh).
+        if (has && !got.first && curShiki == false) {
+          await vault.removeAttachment(t, got.id);
+          continue;
+        }
+        noteShikiPic(t, got.id, isBig && got.first);
         if (has) replaced.add(cur);
-        p.poster = id;
+        p.poster = got.id;
         changed = true;
       }
     }
@@ -2397,13 +2428,14 @@ Future<ShikiReport> applyShiki(
       n.data['aliases'] = [c.name];
     }
     if (o.charPhotos && c.image != null) {
-      final id = await shikiPhoto(
+      final id = (await shikiPicture(
         vault,
         s,
         n,
         bigChars[c.id] ?? c.image!,
         c.title,
-      );
+        fallback: c.image,
+      ))?.id;
       if (id != null) n.data['photoId'] = id;
     }
     await details(n, c);
@@ -2606,6 +2638,10 @@ Future<Map<int, (String, String)>> shikiPartInfo(
   return out;
 }
 
+/// How long a full-size picture may take when a small one can stand in:
+/// on lines that cut connections it comes in tiny pieces, minutes long.
+Duration shikiBigLimit = const Duration(seconds: 10);
+
 /// Downloads a picture into [n]'s photos; null if it did not work.
 Future<String?> shikiPhoto(
   Vault vault,
@@ -2613,12 +2649,68 @@ Future<String?> shikiPhoto(
   Node n,
   String url,
   String name,
+) async => (await shikiPicture(vault, s, n, url, name))?.id;
+
+/// [url] into [n]'s photos; when it does not come within [shikiBigLimit],
+/// [fallback] (the small copy) instead. «Отмена» drops the download at
+/// once. [first]: [url] is the one that came.
+Future<({String id, bool first})?> shikiPicture(
+  Vault vault,
+  PlatformServices s,
+  Node n,
+  String url,
+  String name, {
+  String? fallback,
+}) async {
+  if (shikiStopped) return null;
+  final alt = fallback != null && fallback != url ? fallback : null;
+  final id = await _shikiPic(
+    vault,
+    s,
+    n,
+    url,
+    name,
+    alt == null ? null : shikiBigLimit,
+  );
+  if (id != null) return (id: id, first: true);
+  if (alt == null || shikiStopped) return null;
+  final small = await _shikiPic(vault, s, n, alt, name, null);
+  return small == null ? null : (id: small, first: false);
+}
+
+Future<String?> _shikiPic(
+  Vault vault,
+  PlatformServices s,
+  Node n,
+  String url,
+  String name,
+  Duration? limit,
 ) async {
   final dir = await s.tempDir();
   final f = File('${dir.path}/shiki_${DateTime.now().microsecondsSinceEpoch}');
+  var over = false;
+  final done = Completer<bool>();
+  void end(bool ok) {
+    if (!done.isCompleted) done.complete(ok);
+  }
+
+  // A plain clock, outside any test's fake one: it ends on its own.
+  final timer = limit == null
+      ? null
+      : Zone.root.createTimer(limit, () {
+          over = true;
+          end(false);
+        });
+  void stop() => end(false);
+  _onShikiStop.add(stop);
   try {
     await Future.delayed(shikiPause);
-    await _shikiTry(url, (u) => s.download(u, f));
+    if (shikiStopped) return null;
+    _shikiTry(
+      url,
+      (u) => s.download(u, f, cancelled: () => over || shikiStopped),
+    ).then((_) => end(true), onError: (_) => end(false));
+    if (!await done.future) return null;
     final ext = url.split('?').first.split('.').last.toLowerCase();
     final a = await vault.addFileAttachment(
       n,
@@ -2630,6 +2722,9 @@ Future<String?> shikiPhoto(
   } catch (_) {
     return null;
   } finally {
+    over = true;
+    timer?.cancel();
+    _onShikiStop.remove(stop);
     if (f.existsSync()) f.deleteSync();
   }
 }

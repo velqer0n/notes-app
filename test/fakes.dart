@@ -312,6 +312,7 @@ class FakeServices extends PlatformServices {
     String url,
     File target, {
     void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
   }) async {
     downloads.add(url);
     downloadTargets[url] = target.path;

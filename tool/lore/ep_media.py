@@ -237,7 +237,7 @@ if AUD:
     os.makedirs(AUD, exist_ok=True)
 
 done = 0
-for ep in sorted(set(need) | (set(ids) if AUD else set())):
+for ep in sorted((set(need) | (set(ids) if AUD else set())) & set(ids)):
     todo = [j for j in need.get(ep, []) if not os.path.exists(j['dst'])]
     aud = f'{AUD}/e{ep:02d}.m4a' if AUD else None
     if not todo and (not aud or os.path.exists(aud)):

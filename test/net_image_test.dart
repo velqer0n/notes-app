@@ -15,6 +15,7 @@ class _Stuck extends FakeServices {
     String url,
     File target, {
     void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
   }) {
     if (url.contains('stuck')) return Completer<void>().future;
     return super.download(url, target, onProgress: onProgress);
