@@ -88,6 +88,12 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     final t = WorkTask(title, onStop: onStop, beforeRetry: beforeRetry);
     tasks.add(t);
     s.busy++; // no auto-lock while it runs, even in background
+    if (!_askedNotes) {
+      // Without the permission Android hides the line in the shade (the
+      // work goes on, unseen): asked once, at the first work.
+      _askedNotes = true;
+      unawaited(s.requestNotificationPermission());
+    }
     note('▶ $title');
     _changed(force: true);
     return t;
@@ -207,6 +213,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  bool _askedNotes = false;
   DateTime _shown = DateTime(0);
   bool _noticeOn = false;
 
@@ -254,6 +261,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     _whenInFront.clear();
     inFront = true;
     _noticeOn = false;
+    _askedNotes = false;
     notifyListeners();
   }
 }

@@ -704,6 +704,13 @@ void main() {
 
     await tester.tap(find.byKey(const Key('shikiApply')));
     await waitWork(tester);
+    // Asked once, so the line in the shade is seen.
+    expect(services.permissionAsks, 1);
+    // Shikimori had only small posters for some parts and AniList had none
+    // (not answered here): it says so, and offers the big ones later.
+    expect(services.posted.map((b) => '$b'), anyElement(contains('idMal_in')));
+    expect(find.textContaining('маленьких постеров'), findsOneWidget);
+    expect(find.text('ЗАМЕНИТЬ НА БОЛЬШИЕ'), findsOneWidget);
     final parts = v.get(t.id)!.titleParts;
     expect(parts.length, 4);
     final first = parts.firstWhere((p) => p.id == mine);

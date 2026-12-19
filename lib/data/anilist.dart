@@ -14,8 +14,8 @@ Map<String, Object> anilistCharactersQuery(
       r'query($id:Int,$type:MediaType,$page:Int){Media(idMal:$id,type:$type){'
       r'characters(page:$page,perPage:50,sort:[ROLE,RELEVANCE,ID]){'
       r'pageInfo{hasNextPage}'
-      r'nodes{id name{full native alternative} gender age bloodType '
-      r'dateOfBirth{month day} description}}}}',
+      r'nodes{id name{full native alternative} image{large} gender age '
+      r'bloodType dateOfBirth{month day} description}}}}',
   'variables': {'id': malId, 'type': manga ? 'MANGA' : 'ANIME', 'page': page},
 };
 
@@ -23,8 +23,8 @@ Map<String, Object> anilistCharactersQuery(
 Map<String, Object> anilistCharacterSearch(String name) => {
   'query':
       r'query($s:String){Page(perPage:10){characters(search:$s){'
-      r'id name{full native alternative} gender age bloodType '
-      r'dateOfBirth{month day} description}}}',
+      r'id name{full native alternative} image{large} gender age '
+      r'bloodType dateOfBirth{month day} description}}}',
   'variables': {'s': name},
 };
 
@@ -53,6 +53,9 @@ class AniChar {
   final int month;
   final int day;
   final String description;
+
+  /// The picture (about 230×345), empty when AniList has none.
+  final String image;
   const AniChar({
     required this.id,
     this.full = '',
@@ -64,6 +67,7 @@ class AniChar {
     this.month = 0,
     this.day = 0,
     this.description = '',
+    this.image = '',
   });
 
   /// Gender, age, birthday and blood type, and what its description lists
@@ -95,6 +99,42 @@ String _unmark(String s) => s
     .replaceAll(RegExp(r'__|\*\*'), '')
     .replaceAll(RegExp(r'<[^>]+>'), '\n');
 
+/// A real picture's address: AniList's «default.jpg» means none.
+String _picture(Object? m, String size) {
+  final u = m is Map ? _str(m[size]) : '';
+  return u.startsWith('http') && !u.contains('/default.') ? u : '';
+}
+
+/// Posters of several anime (or manga) at once, by MyAnimeList id: the
+/// second source when Shikimori's pictures do not come.
+Map<String, Object> anilistCoversQuery(
+  List<int> malIds, {
+  bool manga = false,
+}) => {
+  'query':
+      r'query($ids:[Int],$type:MediaType){Page(perPage:50){'
+      r'media(idMal_in:$ids,type:$type){idMal coverImage{extraLarge large}}}}',
+  'variables': {'ids': malIds, 'type': manga ? 'MANGA' : 'ANIME'},
+};
+
+/// MyAnimeList id → the biggest poster AniList has (about 460×650).
+Map<int, String> parseAnilistCovers(Object? json) {
+  final page = json is Map && json['data'] is Map
+      ? (json['data'] as Map)['Page']
+      : null;
+  final list = page is Map ? page['media'] : null;
+  final out = <int, String>{};
+  for (final m in list is List ? list : const []) {
+    if (m is! Map || _int(m['idMal']) == 0) continue;
+    final url = _picture(m['coverImage'], 'extraLarge');
+    final alt = _picture(m['coverImage'], 'large');
+    if (url.isNotEmpty || alt.isNotEmpty) {
+      out[_int(m['idMal'])] = url.isNotEmpty ? url : alt;
+    }
+  }
+  return out;
+}
+
 int _int(Object? v) => v is num ? v.toInt() : 0;
 String _str(Object? v) => v is String ? v.trim() : '';
 
@@ -125,6 +165,7 @@ String _str(Object? v) => v is String ? v.trim() : '';
         month: _int(dob['month']),
         day: _int(dob['day']),
         description: _str(n['description']),
+        image: _picture(n['image'], 'large'),
       ),
     );
   }

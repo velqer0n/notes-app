@@ -6,6 +6,7 @@ import 'package:tesseract_ocr/ocr_engine_config.dart';
 import 'package:tesseract_ocr/tesseract_ocr.dart';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -844,8 +845,10 @@ class RealPlatformServices extends PlatformServices {
 
   /// Hosts whose connections went quiet halfway, with the piece size that
   /// comes whole: their files are fetched in such pieces, a new connection
-  /// each. Only for a while ([_pieceFor]): the line may be fine again (a
-  /// VPN turned on), and pieces on a good line only cost time.
+  /// each. Only for a while ([_pieceFor] after the last stall), and at once
+  /// no more when a file comes quickly and whole: the line is fine again (a
+  /// VPN turned on), and pieces or small pictures on it only cost quality
+  /// and time.
   static final _pieceHosts = <String, int>{};
   static final _stalledAt = <String, DateTime>{};
 
@@ -861,8 +864,12 @@ class RealPlatformServices extends PlatformServices {
   static const _piece = 8 * 1024;
   static const _minPiece = 2 * 1024;
   static const _maxPiece = 512 * 1024;
-  static const _pieceFor = Duration(minutes: 2);
-  static const _ceilFor = Duration(minutes: 1);
+  static const _pieceFor = Duration(seconds: 30);
+
+  /// How long a stalled size holds pieces under it; after that they try
+  /// bigger again (the line may be fine).
+  @visibleForTesting
+  static Duration ceilFor = const Duration(seconds: 20);
 
   static bool _cutting(String host) {
     final at = _stalledAt[host];
@@ -876,7 +883,7 @@ class RealPlatformServices extends PlatformServices {
   static void _stalled(String host, int piece) {
     _stalledAt[host] = DateTime.now();
     final c = _ceil[host];
-    if (c == null || piece < c.$1 || _old(c.$2, _ceilFor)) {
+    if (c == null || piece < c.$1 || _old(c.$2, ceilFor)) {
       _ceil[host] = (piece, DateTime.now());
     }
   }
@@ -890,7 +897,7 @@ class RealPlatformServices extends PlatformServices {
     final next = piece * 2;
     if (next > _maxPiece) return piece;
     final c = _ceil[host];
-    if (c != null && !_old(c.$2, _ceilFor) && next >= c.$1) return piece;
+    if (c != null && !_old(c.$2, ceilFor) && next >= c.$1) return piece;
     return next;
   }
 
@@ -973,6 +980,18 @@ class RealPlatformServices extends PlatformServices {
     try {
       await _download(url, target, onProgress, stop, st);
       final kb = (await target.length()) ~/ 1024;
+      // More than the line let through when it was cut (16 KB), on one
+      // connection, quickly and without a stall: it is fine now. Small
+      // pieces coming quickly prove nothing: that is what they are for.
+      final whole = st.pieces == 0 ? kb >= 20 : st.biggest >= 32 * 1024;
+      if (st.stalls == 0 && whole && clock.elapsed.inSeconds < 4) {
+        final host = Uri.parse(url).host;
+        if (_stalledAt.remove(host) != null) {
+          netLog?.call('$host: связь снова в порядке — большие картинки');
+        }
+        _pieceHosts.remove(host);
+        _ceil.remove(host);
+      }
       netLog?.call(
         '${_short(url)}: $kb КБ за ${_secs(clock)}'
         '${st.pieces > 0 ? ', кусков ${st.pieces}' : ''}'
@@ -1108,6 +1127,7 @@ class RealPlatformServices extends PlatformServices {
         have += bytes.length;
         fails = 0;
         st.pieces++;
+        if (bytes.length > st.biggest) st.biggest = bytes.length;
         _pieceHosts[host] = _grown(host, piece);
         onProgress?.call(have, total);
         if (total < 0) return; // the site did not say how much: take it
@@ -1255,6 +1275,9 @@ class _NoRanges implements Exception {}
 class _DlStats {
   int pieces = 0;
   int stalls = 0;
+
+  /// The biggest piece that came whole.
+  int biggest = 0;
 }
 
 /// The caller no longer wants the file.

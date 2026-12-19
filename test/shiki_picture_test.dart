@@ -40,6 +40,7 @@ class _Stalling extends FakeServices {
 
 void main() {
   setUp(() {
+    resetShikiPictures();
     shikiPause = Duration.zero;
     shikiStopped = false;
     shikiBigLimit = const Duration(milliseconds: 200);
@@ -109,6 +110,123 @@ void main() {
     );
     expect(got!.first, isFalse);
     expect(s.downloads, ['https://x/small.jpg']);
+  });
+
+  test('Shikimori stalls: AniList\'s picture, not the small one', () async {
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir());
+    final log = <String>[];
+    s.netLog = log.add;
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    final got = await shikiPicture(
+      v,
+      s,
+      t,
+      'https://x/big.jpg',
+      'Постер',
+      fallback: 'https://x/small.jpg',
+      backup: () async => 'https://s4.anilist.co/cover.jpg',
+    );
+    expect(got!.ani, isTrue);
+    expect(s.downloads.last, 'https://s4.anilist.co/cover.jpg');
+    expect(s.downloads, isNot(contains('https://x/small.jpg')));
+    expect(log.join('\n'), contains('беру с AniList'));
+  });
+
+  test('two stuck in a row: the next ones go to AniList at once', () async {
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir());
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    for (var i = 0; i < 2; i++) {
+      await shikiPicture(
+        v,
+        s,
+        t,
+        'https://x/big$i.jpg',
+        'Постер',
+        backup: () async => 'https://s4.anilist.co/c$i.jpg',
+      );
+    }
+    s.downloads.clear();
+    final watch = Stopwatch()..start();
+    final got = await shikiPicture(
+      v,
+      s,
+      t,
+      'https://x/big2.jpg',
+      'Постер',
+      backup: () async => 'https://s4.anilist.co/c2.jpg',
+    );
+    expect(got!.ani, isTrue);
+    // Shikimori was not asked at all: no waiting for it.
+    expect(s.downloads, ['https://s4.anilist.co/c2.jpg']);
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 150)));
+  });
+
+  test('Shikimori has only a small poster: AniList\'s big one first', () async {
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir());
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    final got = await shikiPicture(
+      v,
+      s,
+      t,
+      'https://x/small.jpg',
+      'Постер',
+      backup: () async => 'https://s4.anilist.co/cover.jpg',
+      preferBackup: true,
+    );
+    expect(got!.ani, isTrue);
+    expect(s.downloads, ['https://s4.anilist.co/cover.jpg']);
+  });
+
+  test('AniList has nothing either: Shikimori\'s small one', () async {
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir())..cutting = true;
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    final got = await shikiPicture(
+      v,
+      s,
+      t,
+      'https://x/big.jpg',
+      'Постер',
+      fallback: 'https://x/small.jpg',
+      backup: () async => null,
+    );
+    expect(got!.first, isFalse);
+    expect(got.ani, isFalse);
+    expect(s.downloads, ['https://x/small.jpg']);
+  });
+
+  test('AniList posters: one request for several ids', () async {
+    final s = FakeServices(await tempDir());
+    var asked = 0;
+    s.graphql = (body) {
+      asked++;
+      return {
+        'data': {
+          'Page': {
+            'media': [
+              {
+                'idMal': 1,
+                'coverImage': {'extraLarge': 'https://s4.anilist.co/1.jpg'},
+              },
+              {
+                'idMal': 2,
+                'coverImage': {
+                  'extraLarge': 'https://s4.anilist.co/default.jpg',
+                  'large': 'https://s4.anilist.co/2.jpg',
+                },
+              },
+            ],
+          },
+        },
+      };
+    };
+    expect(await aniCover(s, 1, also: [2, 3]), 'https://s4.anilist.co/1.jpg');
+    expect(await aniCover(s, 2), 'https://s4.anilist.co/2.jpg');
+    expect(await aniCover(s, 3), isNull);
+    expect(asked, 1);
   });
 
   test('pictures come a few at once; the failed ones are given back', () async {

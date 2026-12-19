@@ -133,6 +133,47 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  test(
+    'the line is fine again (a VPN on): big pictures at once again',
+    () async {
+      final (bad, _, _) = await _stallingServer();
+      final s = RealPlatformServices();
+      final log = <String>[];
+      s.netLog = log.add;
+      final dir = await tempDir();
+      try {
+        await s.download(
+          'http://127.0.0.1:${bad.port}/a.jpg',
+          File('${dir.path}/a.jpg'),
+        );
+      } finally {
+        await bad.close();
+      }
+      final url = 'http://127.0.0.1:${bad.port}/b.jpg';
+      expect(s.lineCuts(url), isTrue);
+      // A size that stalled holds pieces under it only for a while.
+      RealPlatformServices.ceilFor = Duration.zero;
+      addTearDown(
+        () => RealPlatformServices.ceilFor = const Duration(seconds: 20),
+      );
+      // The same site, now answering whole and quickly.
+      final (good, body, ranges) = await _stallingServer(limit: 1 << 30);
+      final f = File('${dir.path}/b.jpg');
+      try {
+        await s.download('http://127.0.0.1:${good.port}/b.jpg', f);
+      } finally {
+        await good.close();
+      }
+      expect(f.readAsBytesSync(), body);
+      expect(s.lineCuts(url), isFalse);
+      expect(log.join('\n'), contains('связь снова в порядке'));
+      // Pieces still (the line was cut a moment ago), but they grew past
+      // what used to stall, and that proves the line.
+      expect(ranges, hasLength(lessThan(6)));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
   test('a line too tight even for a piece: the pieces get smaller', () async {
     // The provider counts the connection's start and headers too, so on
     // a real line a piece can stall where a picture of that size passes.

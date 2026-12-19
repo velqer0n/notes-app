@@ -231,7 +231,15 @@ Future<bool> _refreshTitle(
       final has = have.contains(p.poster);
       final shiki = has ? shikiPicBig(t, p.poster, partLabel(t, p)) : null;
       if (!has || shiki == false) {
-        final id = await shikiPhoto(vault, s, t, url, partLabel(t, p));
+        final mal = ref?.id;
+        final id = await shikiPhoto(
+          vault,
+          s,
+          t,
+          url,
+          partLabel(t, p),
+          backup: mal == null ? null : () => aniCover(s, mal, also: now.keys),
+        );
         if (id != null) {
           noteShikiPic(t, id, true);
           if (has) await _dropIfShiki(vault, t, p.poster, parts);
@@ -261,7 +269,14 @@ Future<bool> _refreshTitle(
       } catch (_) {}
     }
     if (replace) {
-      final id = await shikiPhoto(vault, s, t, url, 'Постер');
+      final id = await shikiPhoto(
+        vault,
+        s,
+        t,
+        url,
+        'Постер',
+        backup: () => aniCover(s, self.id, also: now.keys),
+      );
       if (id != null) {
         noteShikiPic(t, id, true);
         final theirs = cur != null && shikiPicBig(t, cur, 'Постер') != null;

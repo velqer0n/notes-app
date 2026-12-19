@@ -11,6 +11,7 @@ import 'package:notty/main.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/navigation.dart' show resetCreateMenu;
+import 'package:notty/ui/shikimori_import.dart' show resetShikiPictures;
 import 'package:notty/ui/theme.dart' show NColors;
 
 import 'helpers.dart';
@@ -249,7 +250,12 @@ class FakeServices extends PlatformServices {
   }
 
   @override
-  Future<bool> requestNotificationPermission() async => notificationsAllowed;
+  Future<bool> requestNotificationPermission() async {
+    permissionAsks++;
+    return notificationsAllowed;
+  }
+
+  int permissionAsks = 0;
 
   @override
   Future<void> replaceNotifications(List<ScheduledNote> items) async =>
@@ -401,6 +407,7 @@ Future<(AppState, FakeServices)> startApp(
   resetCreateMenu();
   Toasts.instance.clear();
   BackgroundWork.instance.reset();
+  resetShikiPictures();
   NColors.light = false;
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);
@@ -424,6 +431,8 @@ Future<void> waitWork(WidgetTester tester) async {
     await pumpIo(tester, rounds: 10);
   }
   expect(BackgroundWork.instance.idle, isTrue, reason: 'work did not end');
+  // The pictures that came are read (real IO) before the screen settles.
+  await pumpIo(tester);
   await tester.pumpAndSettle();
 }
 

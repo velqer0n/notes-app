@@ -25,6 +25,7 @@ import 'shikimori_character.dart'
         shikiCharNotes;
 import '../services/background_work.dart';
 import 'dialogs/dialogs.dart' show showSnack;
+import 'library_refresh.dart' show runLibraryRefresh;
 import 'screens/org_sort_screen.dart' show openOrgSort;
 import 'theme.dart';
 
@@ -141,8 +142,13 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
         task.retry.addAll(missed);
       }
       report.stopped = shikiStopped;
-      // Many characters at once: offer to put them into organisations.
-      if (report.created >= 8) {
+      // Posters came small (a cut line): one tap fetches the big ones once
+      // the line is better (a VPN on).
+      if (report.smallPics > 0 && !report.stopped) {
+        task.actionLabel = 'ЗАМЕНИТЬ НА БОЛЬШИЕ';
+        task.action = (c) => runLibraryRefresh(c, only: [target]);
+      } else if (report.created >= 8) {
+        // Many characters at once: offer to put them into organisations.
         task.actionLabel = 'РАЗЛОЖИТЬ';
         task.action = (c) => openOrgSort(c, target);
       }
@@ -1997,8 +2003,9 @@ class ShikiReport {
   /// Filled in characters' «Анкета», sections and appearances.
   final facts = FactsCount();
 
-  /// Shikimori gave no full-size poster: the small one (~225 px) was used.
-  bool smallPoster = false;
+  /// Posters (title, parts) that came only small (~225 px): Shikimori had
+  /// no big one or the line cut it, and AniList did not help either.
+  int smallPics = 0;
 
   /// Found, but they belong to another title (shown via its franchise).
   final elsewhere = <String>[];
@@ -2015,7 +2022,7 @@ class ShikiReport {
         'уже у другого тайтла: ${elsewhere.take(3).join(', ')}'
             '${elsewhere.length > 3 ? '…' : ''}',
     ];
-    if (smallPoster) bits.add('постер маленький — Shikimori не дал большой');
+    if (smallPics > 0) bits.add('маленьких постеров: $smallPics');
     if (picturesMissed > 0) bits.add('не дошло картинок: $picturesMissed');
     return bits.isEmpty
         ? 'Заполнено из Shikimori'
@@ -2262,6 +2269,22 @@ Future<ShikiReport> applyShiki(
             if (ShikiRef.parse(p.src) case final r?) r.id,
         ], kind: item.ref.manga ? 'mangas' : 'animes')
       : const <int, String>{};
+  // AniList's posters by the same ids: the second source of pictures.
+  final manga = item.ref.manga;
+  final malIds = [
+    li.ref.id,
+    for (final p in t.titleParts)
+      if (ShikiRef.parse(p.src) case final r?) r.id,
+  ];
+  // Characters' pictures on AniList: asked for only when Shikimori's do not
+  // come, once for the whole title.
+  Future<List<AniChar>>? aniCast;
+  Future<String?> aniPhoto(ShikiCharacter c) async {
+    aniCast ??= anilistCast(s, malIds, manga: manga);
+    final m = matchAniChar(await aniCast!, [c.name, c.russian]);
+    return m == null || m.image.isEmpty ? null : m.image;
+  }
+
   // Pictures from Shikimori are swapped for better ones; the user's own
   // never are. Old ones nobody shows any more go away after.
   final replaced = <String>{};
@@ -2283,7 +2306,6 @@ Future<ShikiReport> applyShiki(
       final url = big[li.ref.id] ?? li.image!;
       final small = li.image;
       r.poster = true;
-      r.smallPoster = !isBig;
       later.add(() async {
         final got = await shikiPicture(
           vault,
@@ -2292,14 +2314,17 @@ Future<ShikiReport> applyShiki(
           url,
           'Постер',
           fallback: small,
+          backup: () => aniCover(s, li.ref.id, manga: manga, also: malIds),
+          preferBackup: !isBig,
         );
         if (got == null) return false;
+        if (!got.ani && !(isBig && got.first)) r.smallPics++;
         // The user put another poster meanwhile: theirs stays.
         if (t.str('photoId') != cur) {
           await vault.removeAttachment(t, got.id);
           return true;
         }
-        noteShikiPic(t, got.id, isBig && got.first);
+        noteShikiPic(t, got.id, got.ani || (isBig && got.first));
         if (!has || curShiki != null) {
           // First in the gallery: setting only photoId left the old one
           // shown first when the note had a gallery.
@@ -2351,7 +2376,6 @@ Future<ShikiReport> applyShiki(
       if (has && curShiki != false) continue;
       final ref = ShikiRef.parse(p.src);
       final isBig = big[ref?.id] != null;
-      if (has && !isBig) continue; // nothing better to get
       if (ref == li.ref && posterId != null) {
         if (cur != posterId) {
           if (has) replaced.add(cur);
@@ -2374,6 +2398,7 @@ Future<ShikiReport> applyShiki(
       final fallback = small != null && !small.contains('missing')
           ? small
           : null;
+      final mal = ref?.id;
       later.add(() async {
         final got = await shikiPicture(
           vault,
@@ -2382,8 +2407,13 @@ Future<ShikiReport> applyShiki(
           url,
           label,
           fallback: fallback,
+          backup: mal == null
+              ? null
+              : () => aniCover(s, mal, manga: manga, also: malIds),
+          preferBackup: !isBig,
         );
         if (got == null) return false;
+        if (!got.ani && !(isBig && got.first)) r.smallPics++;
         // Read again: the user may have changed the parts meanwhile.
         final now = t.titleParts;
         final q = now.where((x) => x.id == partId).firstOrNull;
@@ -2391,11 +2421,11 @@ Future<ShikiReport> applyShiki(
             q.poster != cur ||
             // A small one that stood in for a small one: nothing gained
             // (the full-size one comes with «Обновить всю библиотеку»).
-            (has && !got.first && curShiki == false)) {
+            (has && curShiki == false && !(got.ani || (isBig && got.first)))) {
           await vault.removeAttachment(t, got.id);
           return true;
         }
-        noteShikiPic(t, got.id, isBig && got.first);
+        noteShikiPic(t, got.id, got.ani || (isBig && got.first));
         q.poster = got.id;
         t.titleParts = now;
         if (has && !_picUsed(t, cur)) {
@@ -2522,6 +2552,7 @@ Future<ShikiReport> applyShiki(
           url,
           c.title,
           fallback: c.image,
+          backup: () => aniPhoto(c),
         );
         if (got == null) return false;
         // The user put a photo of their own meanwhile: theirs stays first.
@@ -2754,45 +2785,140 @@ Future<String?> shikiPhoto(
   PlatformServices s,
   Node n,
   String url,
-  String name,
-) async => (await shikiPicture(vault, s, n, url, name))?.id;
+  String name, {
+  Future<String?> Function()? backup,
+}) async => (await shikiPicture(vault, s, n, url, name, backup: backup))?.id;
 
-/// [url] into [n]'s photos; when it does not come within [shikiBigLimit],
-/// [fallback] (the small copy) instead. «Отмена» drops the download at
-/// once. [first]: [url] is the one that came.
-Future<({String id, bool first})?> shikiPicture(
+/// How long Shikimori's small copy may take before it is given up.
+Duration shikiSmallLimit = const Duration(seconds: 10);
+
+/// How long a picture from AniList may take.
+Duration shikiAniLimit = const Duration(seconds: 15);
+
+/// Shikimori's pictures that got stuck lately: after two, the rest are
+/// asked of AniList first, for a minute (the line may get better).
+int _shikiStuck = 0;
+DateTime _shikiStuckAt = DateTime(0);
+bool get _shikiCutOff =>
+    _shikiStuck >= 2 &&
+    DateTime.now().difference(_shikiStuckAt) < const Duration(minutes: 1);
+
+final _aniCovers = <String, Future<String?>>{};
+
+/// AniList's poster of the anime (or manga) [id] (MyAnimeList's, the same
+/// as Shikimori's); [also] are asked in the same request, for later.
+Future<String?> aniCover(
+  PlatformServices s,
+  int id, {
+  bool manga = false,
+  Iterable<int> also = const [],
+}) {
+  String key(int x) => '${manga ? 'm' : 'a'}$x';
+  final have = _aniCovers[key(id)];
+  if (have != null) return have;
+  final ids = [
+    id,
+    for (final x in also)
+      if (x != id && !_aniCovers.containsKey(key(x))) x,
+  ].take(50).toList();
+  final all = () async {
+    try {
+      return parseAnilistCovers(
+        await s.postJson(anilistUrl, anilistCoversQuery(ids, manga: manga)),
+      );
+    } catch (_) {
+      // Not kept: asked again next time.
+      for (final x in ids) {
+        _aniCovers.remove(key(x));
+      }
+      return const <int, String>{};
+    }
+  }();
+  for (final x in ids) {
+    _aniCovers[key(x)] = all.then((m) => m[x]);
+  }
+  return _aniCovers[key(id)]!;
+}
+
+/// For tests: forgets the state of the line and AniList's answers.
+@visibleForTesting
+void resetShikiPictures() {
+  _shikiStuck = 0;
+  _aniCovers.clear();
+}
+
+/// [url] into [n]'s photos. When it does not come within [shikiBigLimit]
+/// (or Shikimori's line is cut anyway): [backup] (AniList's picture), then
+/// [fallback] (Shikimori's small copy). [preferBackup]: AniList's is better
+/// than [url] (Shikimori has only a small one). «Отмена» drops the download
+/// at once. [first]: [url] is the one that came; [ani]: AniList's did.
+Future<({String id, bool first, bool ani})?> shikiPicture(
   Vault vault,
   PlatformServices s,
   Node n,
   String url,
   String name, {
   String? fallback,
+  Future<String?> Function()? backup,
+  bool preferBackup = false,
 }) async {
   if (shikiStopped) return null;
   final alt = fallback != null && fallback != url ? fallback : null;
-  // The line cuts every connection after some kilobytes: a full-size
-  // picture would come in dozens of pieces, the small one in a few.
-  if (alt != null && s.lineCuts(url)) {
-    s.netLog?.call('«$name»: связь режется — сразу маленькая картинка');
-    final small = await _shikiPic(vault, s, n, alt, name, null);
-    return small == null ? null : (id: small, first: false);
+  var aniTried = false;
+  Future<({String id, bool first, bool ani})?> fromAni(String why) async {
+    if (backup == null || shikiStopped || aniTried) return null;
+    aniTried = true;
+    String? u;
+    try {
+      u = await backup();
+    } catch (_) {}
+    if (u == null || u.isEmpty || shikiStopped) return null;
+    s.netLog?.call('«$name»: $why — беру с AniList');
+    final id = await _shikiPic(vault, s, n, u, name, shikiAniLimit);
+    if (id == null && !shikiStopped) {
+      s.netLog?.call('«$name»: AniList тоже не дал картинку');
+    }
+    return id == null ? null : (id: id, first: true, ani: true);
   }
+
+  Future<({String id, bool first, bool ani})?> small() async {
+    final id = await _shikiPic(vault, s, n, alt!, name, shikiSmallLimit);
+    return id == null ? null : (id: id, first: false, ani: false);
+  }
+
+  final cut = s.lineCuts(url) || _shikiCutOff;
+  if (backup != null && (cut || preferBackup)) {
+    final a = await fromAni(
+      cut ? 'связь с Shikimori режется' : 'у Shikimori только маленькая',
+    );
+    if (a != null) return a;
+  }
+  if (cut && alt != null) {
+    s.netLog?.call('«$name»: связь режется — маленькая с Shikimori');
+    return small();
+  }
+  final limited = alt != null || backup != null;
   final id = await _shikiPic(
     vault,
     s,
     n,
     url,
     name,
-    alt == null ? null : shikiBigLimit,
+    limited ? shikiBigLimit : null,
   );
-  if (id != null) return (id: id, first: true);
-  if (alt == null || shikiStopped) return null;
+  if (id != null) {
+    _shikiStuck = 0;
+    return (id: id, first: true, ani: false);
+  }
+  if (!limited || shikiStopped) return null;
+  _shikiStuck++;
+  _shikiStuckAt = DateTime.now();
   s.netLog?.call(
-    '«$name»: большая не пришла за ${shikiBigLimit.inSeconds} с — '
-    'беру маленькую',
+    '«$name»: с Shikimori не пришла за ${shikiBigLimit.inSeconds} с',
   );
-  final small = await _shikiPic(vault, s, n, alt, name, null);
-  return small == null ? null : (id: small, first: false);
+  final a = await fromAni('Shikimori не отвечает');
+  if (a != null) return a;
+  return alt == null ? null : small();
 }
 
 Future<String?> _shikiPic(
