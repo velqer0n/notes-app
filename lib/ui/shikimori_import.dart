@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -2439,9 +2440,7 @@ Future<T> _shikiTry<T>(String url, Future<T> Function(String) go) async {
   for (final u in shikiTries(url)) {
     try {
       final r = await go(u);
-      for (final m in shikiMirrors) {
-        if (u.startsWith(m)) shikiBase = m;
-      }
+      _keep(u);
       return r;
     } catch (e) {
       // Not there is the answer on every address: no use asking them.
@@ -2450,6 +2449,74 @@ Future<T> _shikiTry<T>(String url, Future<T> Function(String) go) async {
     }
   }
   throw last ?? StateError('Shikimori');
+}
+
+void _keep(String u) {
+  for (final m in shikiMirrors) {
+    if (u.startsWith(m)) shikiBase = m;
+  }
+}
+
+/// How many anime per request when descriptions come along.
+const shikiTextBatch = 10;
+
+/// How long the address in use may stay silent before the next one is
+/// asked too.
+Duration shikiHedge = const Duration(seconds: 5);
+
+/// For data (not files): asks the address in use, and when it has not
+/// answered within [shikiHedge], the next one as well; the first good
+/// answer wins and its address is kept. A blocked or slowed address then
+/// costs seconds, not the whole wait.
+Future<T> _shikiRace<T>(String url, Future<T> Function(String) go) {
+  final tries = shikiTries(url);
+  final done = Completer<T>();
+  var left = tries.length;
+  Object? last;
+  final timers = <Timer>[];
+  void stop() {
+    for (final t in timers) {
+      t.cancel();
+    }
+  }
+
+  done.future.then((_) => stop(), onError: (_) => stop());
+  void start(int i) {
+    if (i >= tries.length || done.isCompleted) return;
+    final u = tries[i];
+    var moved = false;
+    void next() {
+      if (moved) return;
+      moved = true;
+      start(i + 1);
+    }
+
+    timers.add(Timer(shikiHedge, next));
+    go(u).then(
+      (r) {
+        if (done.isCompleted) return;
+        _keep(u);
+        done.complete(r);
+      },
+      onError: (Object e) {
+        last = e;
+        left--;
+        if (done.isCompleted) return;
+        if ('$e'.contains('HTTP 404')) {
+          done.completeError(e);
+          return;
+        }
+        if (left == 0) {
+          done.completeError(last ?? StateError('Shikimori'));
+        } else {
+          next();
+        }
+      },
+    );
+  }
+
+  start(0);
+  return done.future;
 }
 
 /// What went wrong, for a person: no internet, or Shikimori said no.
@@ -2471,11 +2538,11 @@ String shikiErrorText(Object e) {
 
 /// GET from Shikimori, trying its other addresses when one is blocked.
 Future<Object?> shikiFetch(PlatformServices s, String url) =>
-    _shikiTry(url, s.fetchJson);
+    _shikiRace(url, s.fetchJson);
 
 /// POST to Shikimori (GraphQL), the same way.
 Future<Object?> shikiPost(PlatformServices s, String url, Object body) =>
-    _shikiTry(url, (u) => s.postJson(u, body));
+    _shikiRace(url, (u) => s.postJson(u, body));
 
 /// Full-size pictures by id from Shikimori's GraphQL, 50 at a time; what
 /// it cannot give stays out (the small REST pictures are used then).
@@ -2512,7 +2579,9 @@ Future<Map<int, (String, String)>> shikiPartInfo(
 ) async {
   final out = <int, (String, String)>{};
   final all = ids.where((i) => i > 0).toSet().toList();
-  for (var i = 0; i < all.length; i += 50) {
+  // Ten at a time: with descriptions, fifty make ~36 KB even packed, more
+  // than a cutting provider lets through in one answer.
+  for (var i = 0; i < all.length; i += shikiTextBatch) {
     if (shikiStopped) break;
     try {
       await Future.delayed(shikiPause);
@@ -2521,7 +2590,7 @@ Future<Map<int, (String, String)>> shikiPartInfo(
           await shikiPost(
             s,
             shikiGraphqlUrl,
-            shikiPartInfoQuery(all.skip(i).take(50)),
+            shikiPartInfoQuery(all.skip(i).take(shikiTextBatch)),
           ),
         ),
       );

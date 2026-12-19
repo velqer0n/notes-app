@@ -69,7 +69,7 @@ Future<LibraryReport> refreshLibrary(
     for (final n in only ?? vault.allNotes())
       if (anime(n)) n,
   ];
-  // Everything about all of them: a request per 50 anime.
+  // Everything about all of them: a request per [shikiTextBatch] anime.
   final ids = <int>{
     for (final t in titles) ...[
       ShikiRef.parse(t.data['shiki'])!.id,
@@ -79,7 +79,7 @@ Future<LibraryReport> refreshLibrary(
   }.toList();
   final now = <int, ShikiAnimeNow>{};
   var failed = 0;
-  for (var i = 0; i < ids.length; i += 50) {
+  for (var i = 0; i < ids.length; i += shikiTextBatch) {
     if (shikiStopped) break;
     onStep?.call('Shikimori: ${i ~/ 50 + 1} из ${(ids.length + 49) ~/ 50}…');
     try {
@@ -89,7 +89,7 @@ Future<LibraryReport> refreshLibrary(
           await shikiPost(
             s,
             shikiGraphqlUrl,
-            shikiNowQuery(ids.skip(i).take(50)),
+            shikiNowQuery(ids.skip(i).take(shikiTextBatch)),
           ),
         ),
       );

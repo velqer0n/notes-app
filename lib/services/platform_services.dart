@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -593,6 +594,22 @@ class RealPlatformServices extends PlatformServices {
 
   static const _agent = 'Notty-app';
 
+  /// The whole answer as text. A slow line is waited for as long as bytes
+  /// keep coming; only one that goes quiet for 30 s is given up.
+  static Future<String> _readAll(HttpClientResponse res) => res
+      .timeout(const Duration(seconds: 30))
+      .transform(utf8.decoder)
+      .join()
+      .timeout(const Duration(minutes: 3));
+
+  /// Hosts whose connections went quiet halfway: their files are fetched
+  /// in small pieces, a new connection each, from then on.
+  static final _pieceHosts = <String>{};
+
+  /// Small enough to come whole before a provider cuts the connection
+  /// (seen at about 16 KB for sites behind Cloudflare in Russia).
+  static const _piece = 12 * 1024;
+
   @override
   Future<Object?> postJson(String url, Object body) async {
     final client = HttpClient()..userAgent = _agent;
@@ -604,10 +621,7 @@ class RealPlatformServices extends PlatformServices {
       req.headers.set('Accept', 'application/json');
       req.write(jsonEncode(body));
       final res = await req.close().timeout(const Duration(seconds: 15));
-      final text = await res
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 20));
+      final text = await _readAll(res);
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
@@ -631,10 +645,7 @@ class RealPlatformServices extends PlatformServices {
             : 'application/json',
       );
       final res = await req.close().timeout(const Duration(seconds: 15));
-      final body = await res
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 20));
+      final body = await _readAll(res);
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
@@ -652,10 +663,7 @@ class RealPlatformServices extends PlatformServices {
           .getUrl(Uri.parse(url))
           .timeout(const Duration(seconds: 20));
       final res = await req.close().timeout(const Duration(seconds: 20));
-      final body = await res
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 20));
+      final body = await _readAll(res);
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
@@ -681,12 +689,24 @@ class RealPlatformServices extends PlatformServices {
     var empty = 0;
     for (var tries = 0; tries < 200 && empty < 4; tries++) {
       final before = await part.exists() ? await part.length() : 0;
+      final host = Uri.parse(url).host;
       try {
-        await _downloadOnce(url, part, onProgress);
+        if (_pieceHosts.contains(host)) {
+          await _downloadPieces(url, part, onProgress);
+        } else {
+          await _downloadOnce(url, part, onProgress);
+        }
         await part.rename(target.path);
         return;
       } on _Refused {
         rethrow;
+      } on _NoRanges {
+        // The site does not give pieces: back to whole answers.
+        _pieceHosts.remove(host);
+      } on TimeoutException catch (e) {
+        // Went quiet halfway: the line is cut after some kilobytes.
+        last = e;
+        _pieceHosts.add(host);
       } catch (e) {
         last = e;
       }
@@ -699,6 +719,63 @@ class RealPlatformServices extends PlatformServices {
       }
     }
     throw last ?? const HttpException('Загрузка прервалась');
+  }
+
+  /// [url] into [part] a piece at a time, each on a new connection, going
+  /// on from what [part] already holds.
+  Future<void> _downloadPieces(
+    String url,
+    File part,
+    void Function(int received, int total)? onProgress,
+  ) async {
+    var total = -1;
+    var have = await part.exists() ? await part.length() : 0;
+    var fails = 0;
+    while (total < 0 || have < total) {
+      final client = HttpClient()
+        ..userAgent = _agent
+        ..connectionTimeout = const Duration(seconds: 20);
+      try {
+        final req = await client
+            .getUrl(Uri.parse(url))
+            .timeout(const Duration(seconds: 20));
+        req.headers.set('Range', 'bytes=$have-${have + _piece - 1}');
+        final res = await req.close().timeout(const Duration(seconds: 20));
+        if (res.statusCode == 416 && have > 0) {
+          await res.drain<void>();
+          return;
+        }
+        if (res.statusCode == 404) {
+          await res.drain<void>();
+          throw _Refused('HTTP 404');
+        }
+        if (res.statusCode != 206) {
+          await res.drain<void>();
+          throw _NoRanges();
+        }
+        final range = res.headers.value('content-range') ?? '';
+        total = int.tryParse(range.split('/').last) ?? -1;
+        final bytes = <int>[];
+        await for (final c in res.timeout(const Duration(seconds: 10))) {
+          bytes.addAll(c);
+        }
+        await part.writeAsBytes(bytes, mode: FileMode.append, flush: true);
+        have += bytes.length;
+        fails = 0;
+        onProgress?.call(have, total);
+        if (total < 0) return; // the site did not say how much: take it
+      } on _Refused {
+        rethrow;
+      } on _NoRanges {
+        rethrow;
+      } catch (_) {
+        // A piece cut short is fetched again; what came of it is dropped.
+        if (++fails >= 5) rethrow;
+        await Future.delayed(Duration(seconds: fails));
+      } finally {
+        client.close(force: true);
+      }
+    }
   }
 
   Future<void> _downloadOnce(
@@ -813,6 +890,9 @@ String _mimeOf(String name) {
 }
 
 /// The server says no (no such file): asking again will not help.
+/// A site that answered a request for a piece with the whole file.
+class _NoRanges implements Exception {}
+
 class _Refused extends HttpException {
   const _Refused(super.message);
 }

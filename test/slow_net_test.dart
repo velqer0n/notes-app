@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +44,44 @@ Future<(ServerSocket, List<int>, List<String>)> _cuttingServer() async {
   return (server, body, ranges);
 }
 
+/// Like a provider that lets 16 KB through on each connection and then
+/// goes silent, without closing it. Pieces asked for by range come whole.
+Future<(ServerSocket, List<int>, List<String>)> _stallingServer() async {
+  final body = List<int>.generate(60 * 1024, (i) => (i * 7) % 253);
+  final ranges = <String>[];
+  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((sock) {
+    final got = <int>[];
+    sock.listen((data) {
+      got.addAll(data);
+      final head = String.fromCharCodes(got);
+      if (!head.contains('\r\n\r\n')) return;
+      final m = RegExp(
+        r'range: bytes=(\d+)-(\d*)',
+        caseSensitive: false,
+      ).firstMatch(head);
+      final from = m == null ? 0 : int.parse(m.group(1)!);
+      final to = (m == null || m.group(2)!.isEmpty)
+          ? body.length - 1
+          : int.parse(m.group(2)!).clamp(0, body.length - 1);
+      ranges.add(m == null ? '' : 'bytes=$from-${m.group(2)}');
+      final status = m != null ? '206 Partial Content' : '200 OK';
+      final send = body.sublist(from, to + 1);
+      sock.add(
+        ('HTTP/1.1 $status\r\n'
+                'content-length: ${send.length}\r\n'
+                '${m != null ? 'content-range: bytes $from-$to/${body.length}\r\n' : ''}'
+                '\r\n')
+            .codeUnits,
+      );
+      // 16 KB, then silence: the connection stays open with nothing on it.
+      sock.add(send.take(16 * 1024).toList());
+      if (send.length <= 16 * 1024) sock.flush().then((_) => sock.destroy());
+    });
+  });
+  return (server, body, ranges);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // The test binding answers every request with 400; this one needs the
@@ -67,6 +106,41 @@ void main() {
   });
 
   test(
+    'a line that goes silent after 16 KB: the rest comes in pieces',
+    () async {
+      final (server, body, ranges) = await _stallingServer();
+      final dir = await tempDir();
+      final f = File('${dir.path}/poster2.jpg');
+      try {
+        await RealPlatformServices().download(
+          'http://127.0.0.1:${server.port}/poster2.jpg',
+          f,
+        );
+      } finally {
+        await server.close();
+      }
+      expect(f.readAsBytesSync(), body);
+      // Whole first (it stalls), then 12 KB pieces from where it stopped.
+      expect(ranges.first, '');
+      expect(ranges[1], 'bytes=16384-28671');
+      expect(ranges.length, 1 + (60 - 16) ~/ 12 + 1);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test('a silent address: the next one is asked too, and kept', () async {
+    shikiHedge = const Duration(milliseconds: 50);
+    addTearDown(() {
+      shikiHedge = const Duration(seconds: 5);
+      shikiBase = shikiMirrors.first;
+    });
+    final s = _Silent(Directory.systemTemp);
+    final j = await shikiFetch(s, shikiSearchUrl('блич'));
+    expect(j, ['ok']);
+    expect(shikiBase, shikiMirrors[1]);
+  });
+
+  test(
     'a picture Shikimori does not have is not asked of the others',
     () async {
       final s = _NotThere(Directory.systemTemp);
@@ -87,5 +161,15 @@ class _NotThere extends FakeServices {
   Future<Object?> fetchJson(String url) async {
     tried.add(url);
     throw const HttpException('HTTP 404');
+  }
+}
+
+/// The first address never answers; the second does.
+class _Silent extends FakeServices {
+  _Silent(super.dir);
+  @override
+  Future<Object?> fetchJson(String url) {
+    if (url.startsWith(shikiMirrors.first)) return Completer<Object?>().future;
+    return Future.value(['ok']);
   }
 }
