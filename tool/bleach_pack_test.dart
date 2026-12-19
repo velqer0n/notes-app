@@ -9,8 +9,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/data/fights.dart';
 import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/templates.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/data/vault_store.dart';
 
@@ -20,11 +22,33 @@ List<Map<String, dynamic>> _load(String name) =>
     (jsonDecode(File('tool/lore/bleach/$name.json').readAsStringSync()) as List)
         .cast<Map<String, dynamic>>();
 
+/// The cour an episode is in: folders of battles follow the user's parts.
+String _part(int ep) => switch (ep) {
+  <= 13 => 'Часть 1 · серии 1–13',
+  <= 26 => 'Часть 2 · серии 14–26',
+  <= 40 => 'Часть 3 · серии 27–40',
+  _ => 'Часть 4 · серии 41–50',
+};
+
+List<Map<String, dynamic>> _loadOr(String name) =>
+    File('tool/lore/bleach/$name.json').existsSync() ? _load(name) : const [];
+
 List<String> _strs(Object? x) => [
   for (final e in (x as List?) ?? const []) '$e',
 ];
 
+final _frame = RegExp(r'^e(\d\d)@(\d+):(\d+(?:\.\d+)?)$');
+
+/// "e07@12:31.5" -> "e07_12-31.5.jpg", as tool/lore/ep_media.py names it.
+String _frameFile(String i) {
+  final m = _frame.firstMatch(i)!;
+  return 'e${m[1]}_${m[2]}-${m[3]}.jpg';
+}
+
 Future<Node> buildBleach(Vault v, {String? images}) async {
+  final clips = {for (final c in _loadOr('clips')) '${c['name']}': c};
+  // "<note id>|<imgs entry or clip:name>" -> attachment id, for phases.
+  final media = <String, String>{};
   final pics = images == null
       ? const <String, dynamic>{}
       : jsonDecode(File('$images/index.json').readAsStringSync())
@@ -63,18 +87,41 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         ? [if (pics[wiki] != null) '$images/${pics[wiki]}']
         : [
             for (final i in imgs)
-              i.startsWith('anim:')
-                  ? '$images/anim/${i.substring(5)}.webp'
-                  : '$images/files/${i.substring(0, i.lastIndexOf('.'))}.jpg',
+              if (i.startsWith('anim:'))
+                '$images/anim/${i.substring(5)}.webp'
+              else if (_frame.hasMatch(i))
+                '$images/files/${_frameFile(i)}'
+              else
+                '$images/files/${i.substring(0, i.lastIndexOf('.'))}.jpg',
           ];
     final ids = <String>[];
-    for (final f in files) {
-      final file = File(f);
-      if (!file.existsSync()) throw StateError('no picture $f');
+    for (var k = 0; k < files.length; k++) {
+      final file = File(files[k]);
+      if (!file.existsSync()) throw StateError('no picture ${files[k]}');
       final a = await v.addFileAttachment(n, file, kind: AttachmentKind.image);
       ids.add(a.id);
+      if (imgs != null) media['${n.id}|${imgs[k]}'] = a.id;
     }
     if (ids.isNotEmpty) n.gallery = ids;
+  }
+
+  // "clips": names in clips.json -> videos with sound, cut from the
+  // episodes (tool/lore/ep_media.py), titled as clips.json says.
+  Future<void> videos(Node n, Object? names) async {
+    if (images == null) return;
+    for (final c in _strs(names)) {
+      final spec = clips[c];
+      if (spec == null) throw StateError('no clip $c in clips.json');
+      final file = File('$images/video/$c.mp4');
+      if (!file.existsSync()) throw StateError('no clip ${file.path}');
+      final a = await v.addFileAttachment(
+        n,
+        file,
+        kind: AttachmentKind.video,
+        name: '${spec['title']}.mp4',
+      );
+      media['${n.id}|clip:$c'] = a.id;
+    }
   }
 
   // "audio": [{"name": file in audio/ (tool/lore/bleach/sounds.json), "title":
@@ -106,6 +153,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     String? wiki,
     Object? imgs,
     Object? audio,
+    Object? clipNames,
   }) async {
     final dir = await folder(path);
     final n = await v.createNode(
@@ -133,6 +181,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     }
     n.sections = secs;
     await photo(n, wiki, imgs == null ? null : _strs(imgs));
+    await videos(n, clipNames);
     await sounds(n, audio);
     await v.save(n);
     return n;
@@ -147,6 +196,8 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     int side = 0,
     String label = '',
     String inverseLabel = '',
+    String period = '',
+    String loyalty = '',
   }) async {
     final r = await v.addRelation(
       a,
@@ -156,10 +207,15 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       label: label,
       inverseLabel: inverseLabel,
     );
-    if (r == null || (role.isEmpty && side == 0)) return;
+    if (r == null ||
+        (role.isEmpty && side == 0 && period.isEmpty && loyalty.isEmpty)) {
+      return;
+    }
     await v.updateRelation(a.id, r.id, (x) {
       x.role = role;
       x.side = side;
+      x.period = period;
+      x.loyalty = loyalty;
     });
   }
 
@@ -171,11 +227,12 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       o['name'],
       'group',
       'org:${o['id']}',
-      {'kind': o['kind']},
+      {'kind': o['kind'], if (o['firstEp'] != null) 'firstEp': o['firstEp']},
       text: o['text'] ?? '',
       wiki: o['wiki'],
       imgs: o['imgs'],
       audio: o['audio'],
+      clipNames: o['clips'],
     );
   }
   for (final o in _load('orgs')) {
@@ -202,6 +259,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         if (c['gender'] != null) 'gender': c['gender'],
         if (c['aliases'] != null) 'aliases': _strs(c['aliases']),
         if (profile.isNotEmpty) 'profile': profile,
+        if (c['firstEp'] != null) 'firstEp': c['firstEp'],
       },
       text: c['text'] ?? '',
       sections: {
@@ -220,6 +278,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       wiki: c['wiki'],
       imgs: c['imgs'],
       audio: c['audio'],
+      clipNames: c['clips'],
     );
   }
   for (final c in chars) {
@@ -237,6 +296,18 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       if (org[0] == 'sternritter') {
         await rel(me, 'member', orgs['wandenreich']!);
       }
+    }
+    // Other sides over time: [{org, role, period, loyalty: switched|feigned}]
+    // (Урю у Яхве, Базз-Би против него).
+    for (final m in (c['orgs'] as List?) ?? const []) {
+      await rel(
+        me,
+        'member',
+        orgs[m['org']] ?? (throw StateError('no org ${m['org']}')),
+        role: '${m['role'] ?? ''}',
+        period: '${m['period'] ?? ''}',
+        loyalty: '${m['loyalty'] ?? ''}',
+      );
     }
     for (final r in (c['rel'] as List?) ?? const []) {
       final other = people[r[1]];
@@ -259,7 +330,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       t['name'],
       'technique',
       'tq:${t['id']}',
-      {'kind': t['kind'], 'ep': t['ep']},
+      {'kind': t['kind'], 'ep': t['ep'], 'firstEp': t['firstEp'] ?? t['ep']},
       text: t['text'],
       sections: {
         for (final (k, s) in [
@@ -273,6 +344,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       wiki: t['wiki'],
       imgs: t['imgs'],
       audio: t['audio'],
+      clipNames: t['clips'],
     );
     techs[t['id']] = n;
     for (var i = 0; i < owners.length; i++) {
@@ -286,6 +358,17 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     }
   }
 
+  // "counters": [[character or technique id, why]] -> «его контрит».
+  for (final (list, nodes) in [(chars, people), (_load('techniques'), techs)]) {
+    for (final x in list) {
+      for (final c in (x['counters'] as List?) ?? const []) {
+        final target = people[c[0]] ?? techs[c[0]];
+        if (target == null) throw StateError('no ${c[0]} for ${x['id']}');
+        await rel(nodes[x['id']]!, 'counters', target, note: '${c[1]}');
+      }
+    }
+  }
+
   // ------------------------------------------------------------ events
   final events = <String, Node>{};
   final evs = _load('events');
@@ -294,7 +377,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     final arc = e['kind'] == 'Арка' || e['kind'] == 'Война';
     // Battles sorted by episode in the folder; arcs one level up.
     final n = await note(
-      arc ? ['Бои и события'] : ['Бои и события', 'Часть 1 · серии 1–13'],
+      arc ? ['Бои и события'] : ['Бои и события', _part(ep)],
       arc ? e['title'] : '${'$ep'.padLeft(2, '0')} · ${e['title']}',
       'event',
       'ev:${e['id']}',
@@ -305,6 +388,9 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         'order': '$ep',
         if (e['episodes'] != null) 'episodes': e['episodes'],
         if (e['outcome'] != null) 'outcome': e['outcome'],
+        if (e['tags'] != null) 'fightTags': _strs(e['tags']),
+        if (e['why'] != null) 'fightWhy': e['why'],
+        if (e['rating'] != null) 'rating': e['rating'],
       },
       text: [
         if (e['format'] != null) 'Формат: ${e['format']}',
@@ -316,12 +402,30 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       },
       imgs: e['imgs'] ?? const [],
       audio: e['audio'],
+      clipNames: e['clips'],
     );
     events[e['id']] = n;
   }
   for (final e in evs) {
     final n = events[e['id']]!;
     if (e['arc'] != null) n.data['arcId'] = events[e['arc']]!.id;
+    // "phases": [{title, when, lead, text, media: [imgs entry | clip:name]}];
+    // the media must be in the event's own imgs / clips.
+    n.phases = [
+      for (final ph in (e['phases'] as List?) ?? const [])
+        FightPhase(
+          title: '${ph['title'] ?? ''}',
+          when: '${ph['when'] ?? ''}',
+          lead: (ph['lead'] as num?)?.toInt() ?? 0,
+          text: '${ph['text'] ?? ''}',
+          media: [
+            for (final m in _strs(ph['media']))
+              if (images != null)
+                media['${n.id}|$m'] ??
+                    (throw StateError('${e['id']}: $m not in imgs/clips')),
+          ],
+        ),
+    ];
     final mvp = people[e['mvp']];
     if (mvp != null) n.data['mvp'] = mvp.id;
     await v.save(n);
@@ -346,6 +450,41 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         inverseLabel: 'применялась в',
       );
     }
+  }
+  // ---------------------------------------------------------- tier lists
+  // tiers.json: [{id, title, category, text, rows: {"S": [[id, why]], …}}];
+  // ids of characters, techniques, battles or squads. Pinned: placed by
+  // judgment, not by a score.
+  final any = <String, Node>{...orgs, ...people, ...techs, ...events};
+  for (final t in _loadOr('tiers')) {
+    final n = await note(
+      ['Тир-листы'],
+      t['title'],
+      'tier',
+      'tier:${t['id']}',
+      {'category': t['category'] ?? 'Персонажи', 'sourceId': title.id},
+      text: t['text'] ?? '',
+    );
+    final rows = (t['rows'] as Map).cast<String, dynamic>();
+    setTiers(n, [
+      for (final r in defaultTiers())
+        TierRow(
+          name: r.name,
+          color: r.color,
+          items: [
+            for (final x in (rows[r.name] as List?) ?? const [])
+              RankEntry(
+                text:
+                    any[x[0]]?.title ??
+                    (throw StateError('tier ${t['id']}: no ${x[0]}')),
+                targetId: any[x[0]]!.id,
+                comment: x.length > 1 ? '${x[1]}' : '',
+                pinned: true,
+              ),
+          ],
+        ),
+    ], const []);
+    await v.save(n);
   }
   return root;
 }
