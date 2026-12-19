@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/episodes.dart';
+import '../../data/lyrics.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
@@ -219,11 +220,14 @@ class AttachmentsView extends StatelessWidget {
     // Gallery photos are shown at the top of the note already.
     final inGallery = hasGallery(node) ? node.gallery.toSet() : <String>{};
     final inSections = picturesInParts(node);
+    // A sound's text goes with the sound, not as a file of its own.
+    final texts = lyricsFiles(node);
     final all = node.attachments
         .where(
           (a) =>
               !inGallery.contains(a.id) &&
               !inSections.contains(a.id) &&
+              !texts.contains(a.id) &&
               !(noImages && a.kind == AttachmentKind.image),
         )
         .toList();
@@ -411,7 +415,16 @@ class AttachmentsView extends StatelessWidget {
       case 'rename':
         final t = await promptText(context, 'Название', initial: a.name);
         if (t != null && t.trim().isNotEmpty) {
+          // A sound's text file keeps going with it.
+          final text = a.kind == AttachmentKind.audio
+              ? lyricsFileOf(node, a)
+              : null;
           a.name = t.trim();
+          if (text != null) {
+            text.name =
+                '${a.name.replaceFirst(RegExp(r'\.[^.]+$'), '')}'
+                '${text.name.substring(text.name.lastIndexOf('.'))}';
+          }
           await vault.save(node);
         }
       case 'delete':

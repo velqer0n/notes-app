@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/lyrics.dart';
+import 'package:notty/ui/widgets/audio_player.dart';
 import 'package:notty/ui/widgets/gallery_home.dart';
 import 'package:notty/ui/widgets/now_playing.dart';
 
@@ -151,6 +153,100 @@ void main() {
     await tester.pumpAndSettle();
     expect(np.queue[np.queueIndex + 1].attachment.id, ids[2]);
 
+    for (var i = 0; i < 5; i++) {
+      await pumpIo(tester);
+      await tester.pump(const Duration(seconds: 1));
+    }
+  });
+
+  testWidgets('a sound gets its text: paste, times by ear, line by line', (
+    tester,
+  ) async {
+    final np = NowPlaying.instance;
+    await np.reset();
+    final fake = _Silent();
+    NowPlaying.makePlayer = () => fake;
+    addTearDown(np.reset);
+    tester.view.physicalSize = const Size(1080, 2400);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final n = (await tester.runAsync(() async {
+      final n = await v.createNode(NodeType.note, null, title: 'Банкай');
+      final dir = await tempDir();
+      final f = File('${dir.path}/b.mp3')..writeAsBytesSync([1, 2, 3]);
+      await v.addFileAttachment(
+        n,
+        f,
+        kind: AttachmentKind.audio,
+        name: 'Сэндзюмару.mp3',
+      );
+      return n;
+    }))!;
+    final a = v.get(n.id)!.attachments.single;
+    unawaited(np.playTracks([NpTrack(a, from: 'Банкай', noteId: n.id)], 0));
+    await pumpIo(tester);
+    unawaited(openAudioPlayer(tester.element(find.byType(Scaffold).first)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('audioAddText')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('lyricsField')),
+      'Банкай\nКинсёку Сайгё Сэндзюмару',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('lyricsSyncStart')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+
+    // By ear: tap as each line starts.
+    fake._pos.add(const Duration(seconds: 2));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('lyricsSyncTap')));
+    await tester.pump();
+    fake._pos.add(const Duration(seconds: 6));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('lyricsSyncTap')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final text = (await tester.runAsync(() => v.readLyrics(v.get(n.id)!, a)))!;
+    expect(text, '[00:02.00] Банкай\n[00:06.00] Кинсёку Сайгё Сэндзюмару');
+
+    // Back in the player: the line said now, and subtitles off and on.
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    fake._pos.add(const Duration(seconds: 3));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('audioLyricNow'))).data,
+      'Банкай',
+    );
+    fake._pos.add(const Duration(seconds: 7));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('audioLyricNow'))).data,
+      'Кинсёку Сайгё Сэндзюмару',
+    );
+    await tester.tap(find.byKey(const Key('audioCc')));
+    await tester.pump();
+    expect(find.byKey(const Key('audioLyricNow')), findsNothing);
+    await tester.tap(find.byKey(const Key('audioCc')));
+    await tester.pump();
+
+    // The whole text: a tap on a line goes there.
+    await tester.tap(find.byKey(const Key('audioLyrics')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lyricsLine_0')));
+    await tester.pump();
+    expect(np.position, const Duration(seconds: 2));
+
+    // The .lrc file is not a separate file in the note.
+    expect(lyricsFiles(v.get(n.id)!), hasLength(1));
     for (var i = 0; i < 5; i++) {
       await pumpIo(tester);
       await tester.pump(const Duration(seconds: 1));

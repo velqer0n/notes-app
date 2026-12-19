@@ -273,24 +273,25 @@ class _LyricsEditScreenState extends State<LyricsEditScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('lyricsFile'),
-                    icon: const Icon(Icons.file_open_outlined),
-                    label: const Text('Из файла'),
-                    onPressed: _fromFile,
+              SizedBox(
+                height: 48,
+                child: FilledButton.icon(
+                  key: const Key('lyricsSyncStart'),
+                  icon: const Icon(Icons.timer_outlined),
+                  label: Text(
+                    timed(lines)
+                        ? 'Поправить время строк'
+                        : 'Расставить время строк',
                   ),
-                  const Spacer(),
-                  FilledButton.icon(
-                    key: const Key('lyricsSyncStart'),
-                    icon: const Icon(Icons.timer_outlined),
-                    label: Text(
-                      timed(lines) ? 'Поправить время' : 'Расставить время',
-                    ),
-                    onPressed: lines.isEmpty ? null : () => _save(sync: true),
-                  ),
-                ],
+                  onPressed: lines.isEmpty ? null : () => _save(sync: true),
+                ),
+              ),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                key: const Key('lyricsFile'),
+                icon: const Icon(Icons.file_open_outlined),
+                label: const Text('Взять из файла (.lrc, .srt, .txt)'),
+                onPressed: _fromFile,
               ),
             ],
           ),
@@ -383,7 +384,7 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                 padding: const EdgeInsets.all(12),
                 child: Text(
                   'Слушайте и жмите большую кнопку, когда начинается '
-                  'жёлтая строка. Ошиблись — «Шаг назад».',
+                  'жёлтая строка. Ошиблись — ↶ (шаг назад).',
                   style: TextStyle(color: NColors.textDim),
                 ),
               ),
@@ -439,10 +440,12 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                       ),
                       onPressed: _np.toggle,
                     ),
-                    TextButton(
+                    IconButton(
                       key: const Key('lyricsSyncUndo'),
+                      tooltip: 'Шаг назад',
+                      iconSize: 30,
+                      icon: const Icon(Icons.undo),
                       onPressed: _i == 0 ? null : _undo,
-                      child: const Text('Шаг назад'),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -454,7 +457,9 @@ class _LyricsSyncScreenState extends State<LyricsSyncScreen> {
                           child: Text(
                             _i < lines.length
                                 ? 'Строка ${_i + 1} — сейчас'
-                                : 'Всё',
+                                : 'Готово',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 18),
                           ),
                         ),

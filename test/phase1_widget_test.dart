@@ -221,7 +221,15 @@ void main() {
     expect(find.text('Оригинал'), findsOneWidget);
     services.pickMany = 2;
     await tester.tap(find.text('Из галереи (можно несколько)'));
-    await pumpIo(tester);
+    // Writing two photos can take a while on a slow machine: wait for them,
+    // not for a fixed moment.
+    for (var i = 0; i < 50; i++) {
+      await pumpIo(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      if ((v.get(hero.id)?.sections.firstOrNull?.images.length ?? 0) >= 2) {
+        break;
+      }
+    }
     await tester.pumpAndSettle();
     expect(services.pickCompress.last, isFalse);
     expect(v.get(hero.id)!.sections.first.images, hasLength(2));

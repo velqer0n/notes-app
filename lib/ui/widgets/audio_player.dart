@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/lyrics.dart';
 import '../../data/media_library.dart';
+import '../../data/models.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
+import 'lyrics_view.dart';
 import 'media_grid.dart';
 import 'now_playing.dart';
 
@@ -50,10 +53,38 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
   /// Where the finger is while seeking: the sound jumps on release.
   double? _drag;
 
+  /// Subtitles on: kept while the app runs.
+  static bool _cc = true;
+
+  /// The text of what plays, read again when the sound or its text file
+  /// changes.
+  String? _textKey;
+  List<LyricLine> _lines = const [];
+  Node? _note;
+
+  void _loadText(BuildContext context) {
+    final t = _np.track;
+    final n = t == null ? null : noteOfTrack(context, t);
+    final f = n == null ? null : lyricsFileOf(n, t!.attachment);
+    final key = '${t?.attachment.id}|${f?.id}|${f?.size}|${f?.name}';
+    _note = n;
+    if (key == _textKey) return;
+    _textKey = key;
+    _lines = const [];
+    if (n == null || f == null) return;
+    final v = context.vault;
+    v.readLyrics(n, t!.attachment).then((text) {
+      if (mounted && _textKey == key) {
+        setState(() => _lines = parseLyrics(text ?? ''));
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _np,
+    listenable: Listenable.merge([_np, context.vault]),
     builder: (context, _) {
+      _loadText(context);
       final a = _np.current;
       if (a == null) {
         return Scaffold(
@@ -74,6 +105,16 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            if (_lines.isNotEmpty)
+              IconButton(
+                key: const Key('audioCc'),
+                tooltip: _cc ? 'Субтитры: выкл' : 'Субтитры: вкл',
+                icon: Icon(
+                  _cc ? Icons.closed_caption : Icons.closed_caption_off,
+                  color: _cc ? NColors.yellow : null,
+                ),
+                onPressed: () => setState(() => _cc = !_cc),
+              ),
             IconButton(
               key: const Key('audioQueue'),
               tooltip: 'Очередь',
@@ -116,6 +157,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                           style: TextStyle(color: NColors.textDim),
                         ),
                       ),
+                    _text(context, a),
                     if (_np.resumedFrom != null) _resumed(),
                     const SizedBox(height: 12),
                     _seekBar(context),
@@ -147,6 +189,69 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
         Icons.music_note,
         size: side * 0.45,
         color: _np.playing ? NColors.yellow : NColors.textDim,
+      ),
+    );
+  }
+
+  /// The line said now (and the next), or a way to add the text.
+  Widget _text(BuildContext context, Attachment a) {
+    final n = _note;
+    if (n == null) return const SizedBox.shrink();
+    if (_lines.isEmpty) {
+      return TextButton.icon(
+        key: const Key('audioAddText'),
+        icon: const Icon(Icons.subtitles_outlined, size: 18),
+        label: const Text('Добавить текст'),
+        onPressed: () => openLyricsEditor(context, n, a),
+      );
+    }
+    if (!_cc) return const SizedBox(height: 8);
+    final i = lineAt(_lines, _np.position);
+    final isTimed = timed(_lines);
+    final now = isTimed ? (i >= 0 ? _lines[i].text : '♪') : _lines.first.text;
+    final next = isTimed
+        ? (i + 1 < _lines.length ? _lines[i + 1].text : '')
+        : (_lines.length > 1 ? _lines[1].text : '');
+    return InkWell(
+      key: const Key('audioLyrics'),
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => showLyricsSheet(context, n, a, _lines),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Column(
+          children: [
+            Text(
+              now,
+              key: const Key('audioLyricNow'),
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: NColors.yellow,
+              ),
+            ),
+            if (next.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  next,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: NColors.textDim),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                isTimed ? 'весь текст' : 'весь текст · время не расставлено',
+                style: TextStyle(color: NColors.textDim, fontSize: 11),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
