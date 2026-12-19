@@ -29,7 +29,7 @@ List<Map<String, dynamic>> _load(String name) {
   }[name];
   if (key == null) return list;
   for (final x in list) {
-    _withMedia(x, _media['$key:${x['id']}'], portrait: key == 'ch');
+    _withMedia(x, _media['$key:${x['id']}']);
   }
   return list;
 }
@@ -43,33 +43,18 @@ final Map<String, dynamic> _media = () {
       : <String, dynamic>{};
 }();
 
-/// Frames from the episodes take the place of the wiki pictures; the wiki
-/// animations stay only while the note has no clip with sound. A character
-/// keeps one wiki picture first, as the portrait.
-void _withMedia(
-  Map<String, dynamic> x,
-  Map<String, dynamic>? m, {
-  required bool portrait,
-}) {
+/// Only the user's own episodes once they hold something for the note:
+/// their frames and clips take the place of every picture, animation and
+/// sound from the internet (wiki, Sakugabooru, Tenor, myinstants). A note
+/// with nothing cut yet keeps those until its episodes are.
+void _withMedia(Map<String, dynamic> x, Map<String, dynamic>? m) {
   if (m == null) return;
   final frames = _strs(m['imgs']);
   final clips = _strs(m['clips']);
-  if (frames.isNotEmpty) {
-    final old = x['imgs'] == null ? null : _strs(x['imgs']);
-    final anim = [
-      if (clips.isEmpty && (x['clips'] as List?) == null)
-        ...?old?.where((i) => i.startsWith('anim:')),
-    ];
-    final face = portrait
-        ? (old == null
-              ? ['wiki']
-              : old.where((i) => !i.startsWith('anim:')).take(1).toList())
-        : const <String>[];
-    x['imgs'] = [...face, ...frames, ...anim];
-  }
-  if (clips.isNotEmpty) {
-    x['clips'] = {..._strs(x['clips']), ...clips}.toList();
-  }
+  if (frames.isEmpty && clips.isEmpty) return;
+  x['imgs'] = frames;
+  x['clips'] = clips;
+  x.remove('audio');
   if (x['phases'] == null && m['phases'] != null) x['phases'] = m['phases'];
 }
 

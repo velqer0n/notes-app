@@ -32,9 +32,41 @@ ALL = {'orihime'}
 CAP = 14
 
 
+def norm(t):
+    t = t.lower().replace('ё', 'е').replace('э', 'е').replace('ō', 'о')
+    return re.sub(r'[^а-яa-z ]+', ' ', t)
+
+
+def core(name):
+    name = re.sub(r'^(шикай|банкай|фолльштендиг|фольштендиг)\s*:\s*', '',
+                  name, flags=re.I)
+    return norm(name.split(' (')[0]).split()
+
+
+# Names said in a moment's text count as marks: «Рычи, Хайнеко!» shows
+# Haineko even where the tags missed it. Characters by the given name
+# (surnames are shared by families), techniques by the first long word.
+SAID_CH = {}
+for c in chars.values():
+    for n in [c['name']] + (c.get('aliases') or []):
+        w = norm(n).split()
+        if w and len(w[0]) >= 4:
+            SAID_CH.setdefault(w[0], c['id'])
+SAID_TE = {}
+for t in techs.values():
+    w = [x for x in core(t['name']) if len(x) >= 6]
+    if w:
+        SAID_TE.setdefault(w[0], t['id'])
+
+
+def said(m, table):
+    words = norm(m['what']).split()
+    return [table[w] for w in words if w in table]
+
+
 def who(m):
     out = []
-    for w in m['who']:
+    for w in m['who'] + said(m, SAID_CH):
         w = alias['who'].get(w, w)
         if w in chars and w not in out:
             out.append(w)
@@ -43,7 +75,7 @@ def who(m):
 
 def tech(m):
     out = []
-    for t in m['tech']:
+    for t in m['tech'] + said(m, SAID_TE):
         if t in alias.get('skip_tech', []):
             continue
         t = alias['tech'].get(t, t)
