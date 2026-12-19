@@ -3,10 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
-import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
-import 'media_gallery.dart' show openGalleryScreen;
+import 'media_gallery.dart' show openGalleryScreen, trashMedia;
 
 /// Templates whose notes get a photo gallery at the top.
 const galleryTemplates = {
@@ -313,8 +312,8 @@ Future<void> photoMenu(
         ..insert(i + 1, id);
       node.gallery = ids;
     case 'delete':
-      if (!await confirm(context, 'Удалить фото?', ok: 'УДАЛИТЬ')) return;
-      await vault.removeAttachment(node, id);
+      final a = node.attachments.where((a) => a.id == id).firstOrNull;
+      if (a != null) await trashMedia(vault, [(node, a)]);
       onChanged();
       return;
   }

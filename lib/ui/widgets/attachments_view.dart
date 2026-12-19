@@ -408,7 +408,13 @@ class AttachmentsView extends StatelessWidget {
           await vault.save(node);
         }
       case 'delete':
-        if (await confirm(
+        // Photos, videos and sounds go to the trash (with «Отменить»);
+        // a link or a file has nothing to keep and is asked about.
+        if (a.kind == AttachmentKind.image ||
+            a.kind == AttachmentKind.video ||
+            a.kind == AttachmentKind.audio) {
+          await trashMedia(vault, [(node, a)]);
+        } else if (await confirm(
           context,
           'Удалить вложение?',
           message: a.name,

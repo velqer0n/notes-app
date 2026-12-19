@@ -11,6 +11,7 @@ import '../core/crypto.dart';
 import '../core/natural_sort.dart';
 import 'criteria.dart';
 import 'custom_templates.dart';
+import 'media_library.dart';
 import 'models.dart';
 import 'orgs.dart';
 import 'search_query.dart';
@@ -40,6 +41,12 @@ class Vault extends ChangeNotifier {
 
   /// Folders whose password was entered during this session.
   final Set<String> unlockedFolders = {};
+
+  /// Albums, playlists, favourites and deleted media.
+  MediaLibrary media = MediaLibrary();
+
+  /// Hidden albums opened during this session.
+  final Set<String> unlockedAlbums = {};
 
   Future<void> _queue = Future.value();
   bool _disposed = false;
@@ -81,6 +88,7 @@ class Vault extends ChangeNotifier {
       settings,
       clock ?? DateTime.now,
     );
+    v.media = MediaLibrary.fromJson(await store.readMedia(cipher));
     await v.purgeExpiredTrash();
     return v;
   }
@@ -1001,6 +1009,9 @@ class Vault extends ChangeNotifier {
     }
 
     collect(n);
+    final ids = {for (final d in doomed) d.id};
+    final orphans = media.trash.where((t) => ids.contains(t.nodeId)).toList();
+    if (orphans.isNotEmpty) await purgeMedia(orphans);
     for (final d in doomed) {
       _nodes.remove(d.id);
       unlockedFolders.remove(d.id);
@@ -1030,6 +1041,8 @@ class Vault extends ChangeNotifier {
     for (final n in trashed()) {
       if (n.deletedAt!.isBefore(limit)) await purge(n.id);
     }
+    final old = media.trash.where((t) => t.deletedAt.isBefore(limit));
+    if (old.isNotEmpty) await purgeMedia(old.toList());
   }
 
   // --------------------------------------------------------- folder lock
@@ -1066,6 +1079,7 @@ class Vault extends ChangeNotifier {
 
   void relockFolders() {
     unlockedFolders.clear();
+    unlockedAlbums.clear();
     notifyListeners();
   }
 
@@ -1228,7 +1242,11 @@ class Vault extends ChangeNotifier {
     return a;
   }
 
-  Future<void> removeAttachment(Node n, String attachmentId) async {
+  Future<void> removeAttachment(
+    Node n,
+    String attachmentId, {
+    bool keepFile = false,
+  }) async {
     final idx = n.attachments.indexWhere((a) => a.id == attachmentId);
     if (idx < 0) return;
     final g = n.gallery;
@@ -1246,8 +1264,150 @@ class Vault extends ChangeNotifier {
     }
     _remapEpisodePhoto(n, a.id, null);
     await save(n);
-    if (a.hasBlob) await _enqueue(() => store.deleteAttachment(a.id));
+    if (a.hasBlob && !keepFile) {
+      await _enqueue(() => store.deleteAttachment(a.id));
+    }
   }
+
+  // ------------------------------------------------- media library
+
+  Future<void> saveMedia() async {
+    notifyListeners();
+    final json = media.toJson();
+    await _enqueue(() => store.writeMedia(cipher, json));
+  }
+
+  /// The note and attachment an album points at, or null when either is
+  /// gone, deleted or behind a folder password.
+  (Node, Attachment)? resolveMedia(MediaRef r) {
+    final n = get(r.node);
+    if (n == null || isHidden(n) || isBehindLock(n)) return null;
+    for (final a in n.attachments) {
+      if (a.id == r.att) return (n, a);
+    }
+    return null;
+  }
+
+  /// Deletes a photo, video or sound into the media trash: gone from the
+  /// note, its file kept so «Восстановить» puts it back.
+  Future<void> trashAttachment(Node n, String attachmentId) async {
+    final a = n.attachments.where((a) => a.id == attachmentId).firstOrNull;
+    if (a == null) return;
+    if (!a.hasBlob) return removeAttachment(n, attachmentId);
+    final g = n.gallery;
+    media.trash.insert(
+      0,
+      TrashedMedia(
+        attachment: a,
+        nodeId: n.id,
+        deletedAt: clock(),
+        galleryIndex: g.indexOf(a.id),
+      ),
+    );
+    await removeAttachment(n, attachmentId, keepFile: true);
+    await saveMedia();
+  }
+
+  /// Back into its note (and its place in the gallery). False when the
+  /// note itself is gone.
+  Future<bool> restoreMedia(TrashedMedia t) async {
+    final n = get(t.nodeId);
+    if (n == null) return false;
+    media.trash.remove(t);
+    n.attachments.add(t.attachment);
+    if (t.galleryIndex >= 0) {
+      final g = n.gallery;
+      g.insert(t.galleryIndex.clamp(0, g.length), t.attachment.id);
+      n.gallery = g;
+    }
+    await save(n);
+    await saveMedia();
+    return true;
+  }
+
+  /// Deletes trashed media for good.
+  Future<void> purgeMedia(List<TrashedMedia> list) async {
+    final ids = {for (final t in list) t.attachment.id};
+    media.trash.removeWhere((t) => ids.contains(t.attachment.id));
+    media.favorites.removeAll(ids);
+    for (final al in media.albums) {
+      al.items.removeWhere((r) => ids.contains(r.att));
+    }
+    await saveMedia();
+    await _enqueue(() async {
+      for (final id in ids) {
+        await store.deleteAttachment(id);
+      }
+    });
+  }
+
+  Future<void> toggleFavorite(String attachmentId) async {
+    if (!media.favorites.remove(attachmentId)) {
+      media.favorites.add(attachmentId);
+    }
+    await saveMedia();
+  }
+
+  Future<MediaAlbum> createAlbum(
+    String name, {
+    String kind = 'album',
+    List<MediaRef> items = const [],
+  }) async {
+    final a = MediaAlbum(
+      id: newId(),
+      name: name,
+      kind: kind,
+      items: [...items],
+      createdAt: clock(),
+    );
+    media.albums.add(a);
+    await saveMedia();
+    return a;
+  }
+
+  /// Adds what the album lacks, at its end; returns how many were new.
+  Future<int> addToAlbum(MediaAlbum a, Iterable<MediaRef> refs) async {
+    final have = a.items.toSet();
+    final add = refs.where(have.add).toList();
+    a.items.addAll(add);
+    await saveMedia();
+    return add.length;
+  }
+
+  Future<void> deleteAlbum(MediaAlbum a) async {
+    media.albums.remove(a);
+    unlockedAlbums.remove(a.id);
+    await saveMedia();
+  }
+
+  Future<void> setAlbumPassword(MediaAlbum a, String? password) async {
+    if (password == null || password.isEmpty) {
+      a.lock = null;
+    } else {
+      a.lock = await PasswordHash.create(password);
+      unlockedAlbums.add(a.id);
+    }
+    await saveMedia();
+  }
+
+  Future<bool> unlockAlbum(MediaAlbum a, String password) async {
+    if (a.lock == null) return true;
+    final ok = await PasswordHash.verify(password, a.lock!);
+    if (ok) {
+      unlockedAlbums.add(a.id);
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  bool albumOpen(MediaAlbum a) => !a.isLocked || unlockedAlbums.contains(a.id);
+
+  /// Attachments inside hidden albums that are not open: kept out of the
+  /// common gallery.
+  Set<String> get hiddenMedia => {
+    for (final a in media.albums)
+      if (!albumOpen(a)) ...a.items.map((r) => r.att),
+  };
 
   /// Episode cards keep photos by id: follow a copy, or drop a deleted one.
   void _remapEpisodePhoto(Node n, String from, String? to) {

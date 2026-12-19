@@ -197,6 +197,23 @@ class VaultStore {
   Future<void> writeTemplates(Cipher c, List<Map<String, dynamic>> t) async =>
       writeAtomic(templatesFile, await c.encryptString(jsonEncode(t)));
 
+  // ---------------- albums, favourites, media trash ----------------
+
+  File get mediaFile => File(p.join(root.path, 'media.bin'));
+
+  Future<Map<String, dynamic>> readMedia(Cipher c) async {
+    try {
+      if (await mediaFile.exists()) {
+        final s = await c.decryptString(await mediaFile.readAsBytes());
+        return (jsonDecode(s) as Map?)?.cast<String, dynamic>() ?? {};
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> writeMedia(Cipher c, Map<String, dynamic> m) async =>
+      writeAtomic(mediaFile, await c.encryptString(jsonEncode(m)));
+
   // ---------------- settings ----------------
 
   Future<Map<String, dynamic>> readSettings() async {

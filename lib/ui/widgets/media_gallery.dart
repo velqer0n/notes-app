@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/vault.dart';
+import 'toasts.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
 import 'photo_gallery.dart' show allPhotoIds;
@@ -274,4 +276,35 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen> {
       ),
     );
   }
+}
+
+/// Deletes photos, videos or sounds into the media trash, with «Отменить»
+/// right away; files and links (no file kept) are removed as before.
+Future<void> trashMedia(Vault vault, List<(Node, Attachment)> list) async {
+  for (final (n, a) in list) {
+    await vault.trashAttachment(n, a.id);
+  }
+  if (list.isEmpty) return;
+  final kinds = {for (final (_, a) in list) a.kind};
+  final what = list.length > 1
+      ? 'Удалено: ${list.length}'
+      : switch (kinds.first) {
+          AttachmentKind.image => 'Фото в корзине',
+          AttachmentKind.video => 'Видео в корзине',
+          AttachmentKind.audio => 'Аудио в корзине',
+          _ => 'Файл в корзине',
+        };
+  final ids = {for (final (_, a) in list) a.id};
+  Toasts.instance.show(
+    what,
+    action: ToastAction('ОТМЕНИТЬ', () async {
+      for (final t
+          in vault.media.trash
+              .where((t) => ids.contains(t.attachment.id))
+              .toList()
+              .reversed) {
+        await vault.restoreMedia(t);
+      }
+    }),
+  );
 }
