@@ -132,6 +132,69 @@ class MainActivity : FlutterFragmentActivity() {
                             r.release()
                         }
                     }.start()
+                } else if (call.method == "setWallpaper") {
+                    // which: 1 home screen, 2 lock screen, 3 both.
+                    Thread {
+                        try {
+                            val wm = android.app.WallpaperManager.getInstance(this)
+                            val which = (call.argument<Number>("which") ?: 3).toInt()
+                            File(call.argument<String>("path")!!).inputStream().use {
+                                wm.setStream(it, null, true, which)
+                            }
+                            runOnUiThread { result.success(true) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.success(false) }
+                        }
+                    }.start()
+                } else if (call.method == "videoAudio") {
+                    // The sound track of a video copied as it is into an
+                    // .m4a: no re-encoding, so quick and no loss.
+                    Thread {
+                        val ex = android.media.MediaExtractor()
+                        var mux: android.media.MediaMuxer? = null
+                        try {
+                            ex.setDataSource(call.argument<String>("path")!!)
+                            var track = -1
+                            for (i in 0 until ex.trackCount) {
+                                val mime = ex.getTrackFormat(i)
+                                    .getString(android.media.MediaFormat.KEY_MIME) ?: ""
+                                if (mime.startsWith("audio/")) { track = i; break }
+                            }
+                            if (track < 0) {
+                                runOnUiThread { result.success("none") }
+                            } else {
+                                ex.selectTrack(track)
+                                val format = ex.getTrackFormat(track)
+                                val m = android.media.MediaMuxer(
+                                    call.argument<String>("out")!!,
+                                    android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4,
+                                )
+                                mux = m
+                                val t = m.addTrack(format)
+                                m.start()
+                                val size = if (format.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE))
+                                    format.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE) else 1 shl 20
+                                val buf = java.nio.ByteBuffer.allocate(maxOf(size, 1 shl 16))
+                                val info = android.media.MediaCodec.BufferInfo()
+                                while (true) {
+                                    info.size = ex.readSampleData(buf, 0)
+                                    if (info.size < 0) break
+                                    info.offset = 0
+                                    info.presentationTimeUs = ex.sampleTime
+                                    info.flags = ex.sampleFlags
+                                    m.writeSampleData(t, buf, info)
+                                    ex.advance()
+                                }
+                                m.stop()
+                                runOnUiThread { result.success("ok") }
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.success("error") }
+                        } finally {
+                            try { mux?.release() } catch (_: Exception) {}
+                            ex.release()
+                        }
+                    }.start()
                 } else if (call.method == "takeShared") {
                     result.success(pendingShare)
                     pendingShare = null

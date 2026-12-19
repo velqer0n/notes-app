@@ -205,6 +205,14 @@ abstract class PlatformServices {
   /// false when the phone cannot take it.
   Future<bool> videoFrame(String path, Duration at, File out) async => false;
 
+  /// Sets a picture as the phone's wallpaper: [which] 1 home screen,
+  /// 2 lock screen, 3 both.
+  Future<bool> setWallpaper(File picture, int which) async => false;
+
+  /// The sound track of a video into [out] (.m4a), as it is: 'ok',
+  /// 'none' (a silent video) or 'error'.
+  Future<String> videoAudio(String path, File out) async => 'error';
+
   /// Downloads [url] into [target], reporting bytes received / total.
   /// A cut download is continued where it stopped, on its own a few times
   /// and on the next call.
@@ -450,6 +458,32 @@ class RealPlatformServices extends PlatformServices {
           throw const SaveError('нужна новая версия приложения');
         }
       });
+
+  @override
+  Future<bool> setWallpaper(File picture, int which) async {
+    try {
+      return await _window.invokeMethod<bool>('setWallpaper', {
+            'path': picture.path,
+            'which': which,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<String> videoAudio(String path, File out) async {
+    try {
+      return await _window.invokeMethod<String>('videoAudio', {
+            'path': path,
+            'out': out.path,
+          }) ??
+          'error';
+    } catch (_) {
+      return 'error';
+    }
+  }
 
   @override
   Future<bool> videoFrame(String path, Duration at, File out) async {

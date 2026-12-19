@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/media_library.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
-import 'toasts.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import 'media_grid.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
 import 'photo_gallery.dart' show allPhotoIds;
@@ -307,4 +310,78 @@ Future<void> trashMedia(Vault vault, List<(Node, Attachment)> list) async {
       }
     }),
   );
+}
+
+/// «Добавить в альбом»: own albums (playlists for sounds) and a new one.
+Future<bool> pickAlbumFor(BuildContext context, List<MediaItem> items) async {
+  if (items.isEmpty) return false;
+  final vault = context.vault;
+  final sounds = items.every((it) => it.$2.kind == AttachmentKind.audio);
+  final kind = sounds ? 'playlist' : 'album';
+  final own = [
+    for (final al in vault.media.albums)
+      if (al.kind == kind && vault.albumOpen(al)) al,
+  ];
+  final r = await showModalBottomSheet<Object>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(c).height * 0.7,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text(
+                sounds
+                    ? 'В плейлист · ${items.length}'
+                    : 'В альбом · ${items.length}',
+              ),
+              subtitle: const Text('Без копии файла: заметки не меняются'),
+            ),
+            ListTile(
+              key: const Key('albumNew'),
+              leading: const Icon(Icons.add),
+              title: Text(sounds ? 'Новый плейлист' : 'Новый альбом'),
+              onTap: () => Navigator.pop(c, 'new'),
+            ),
+            for (final al in own)
+              ListTile(
+                key: Key('albumPick_${al.id}'),
+                leading: const Icon(Icons.photo_album_outlined),
+                title: Text(al.name),
+                trailing: Text('${al.items.length}'),
+                onTap: () => Navigator.pop(c, al),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (r == null || !context.mounted) return false;
+  final refs = [for (final (n, a) in items) MediaRef(n.id, a.id)];
+  MediaAlbum album;
+  if (r == 'new') {
+    final name = await promptText(
+      context,
+      sounds ? 'Новый плейлист' : 'Новый альбом',
+      hint: 'Название',
+      ok: 'СОЗДАТЬ',
+      required: true,
+    );
+    if (name == null || name.trim().isEmpty) return false;
+    album = await vault.createAlbum(name.trim(), kind: kind, items: refs);
+    Toasts.instance.show('«${album.name}»: ${refs.length}');
+    return true;
+  }
+  album = r as MediaAlbum;
+  final added = await vault.addToAlbum(album, refs);
+  Toasts.instance.show(
+    added == refs.length
+        ? '«${album.name}»: +$added'
+        : '«${album.name}»: +$added, остальные уже там',
+  );
+  return true;
 }

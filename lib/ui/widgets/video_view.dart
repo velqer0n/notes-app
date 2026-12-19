@@ -180,17 +180,70 @@ class _VideoThumbState extends State<VideoThumb> {
   }
 }
 
+/// A video as a still picture in a big grid: one frame taken once and
+/// kept for the session, so a hundred tiles don't start a hundred players.
+class VideoStill extends StatefulWidget {
+  final Attachment attachment;
+  const VideoStill({super.key, required this.attachment});
+
+  static final Map<String, Future<File?>> _frames = {};
+
+  @override
+  State<VideoStill> createState() => _VideoStillState();
+}
+
+class _VideoStillState extends State<VideoStill> {
+  Future<File?>? _f;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _f ??= VideoStill._frames.putIfAbsent(widget.attachment.id, () async {
+      final services = context.services;
+      final vault = context.vault;
+      final a = widget.attachment;
+      final dir = await services.tempDir();
+      final out = File('${dir.path}/${a.id}_still.jpg');
+      if (await out.exists()) return out;
+      final src = await vault.exportAttachment(
+        a.id,
+        File('${dir.path}/${a.id}_still_src'),
+      );
+      final ok = await services.videoFrame(
+        src.path,
+        const Duration(seconds: 1),
+        out,
+      );
+      // The whole video only lent its frame.
+      if (await src.exists()) await src.delete();
+      return ok ? out : null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<File?>(
+    future: _f,
+    builder: (c, s) => s.data == null
+        ? Icon(Icons.movie, color: NColors.textDim, size: 28)
+        : Image.file(s.data!, fit: BoxFit.cover, cacheWidth: 400),
+  );
+}
+
 /// Videos full screen, swiped like photos. Each one plays at once, round
 /// and round like a gif, with sound; speed, pause, seek and zoom below.
 class VideoViewer extends StatefulWidget {
   final Node node;
   final List<Attachment> videos;
   final int initial;
+
+  /// The note of each video, when they come from several (the gallery).
+  final List<Node>? owners;
   const VideoViewer({
     super.key,
     required this.node,
     required this.videos,
     required this.initial,
+    this.owners,
   });
 
   @override
@@ -258,7 +311,7 @@ class _VideoViewerState extends State<VideoViewer> {
   Future<void> _addFrame(File f) async {
     final vault = context.vault;
     await vault.addFileAttachment(
-      widget.node,
+      widget.owners?[_index] ?? widget.node,
       f,
       kind: AttachmentKind.image,
       name: 'Кадр.jpg',

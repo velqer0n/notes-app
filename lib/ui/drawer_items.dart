@@ -12,6 +12,7 @@ import 'screens/stats_screen.dart';
 import 'screens/tree_screen.dart' show openTree;
 import 'screens/timeline_screen.dart';
 import 'screens/trash_screen.dart';
+import 'widgets/gallery_home.dart';
 import 'theme.dart';
 import 'widgets/relations_view.dart' show openGraph;
 
@@ -65,6 +66,13 @@ final drawerItems = <DrawerItem>[
     NColors.yellow,
     'Избранное',
     (c) => _push(c, const ListScreen(kind: ListKind.favorites)),
+  ),
+  DrawerItem(
+    'gallery',
+    Icons.photo_library,
+    const Color(0xFF4FC3F7),
+    'Галерея',
+    (c) => _push(c, const GalleryHome()),
   ),
   DrawerItem(
     'accounts',
@@ -373,8 +381,20 @@ List<(String, List<DrawerItem>)> drawerGroups(List<String>? saved) {
   ];
 }
 
+/// Items added after a menu could be set up by hand, with the item they
+/// come after: shown once to whoever set the menu up before they existed.
+/// A hidden item is saved as «-id», so hiding it sticks.
+const _addedLater = {'gallery': 'favorites'};
+
 List<DrawerItem> visibleDrawerItems(List<String>? saved) {
-  final out = [for (final id in saved ?? defaultDrawerIds) ?drawerItemById(id)];
+  final ids = [...saved ?? defaultDrawerIds];
+  if (saved != null) {
+    for (final MapEntry(key: id, value: after) in _addedLater.entries) {
+      if (ids.contains(id) || ids.contains('-$id')) continue;
+      ids.insert(ids.indexOf(after) + 1, id);
+    }
+  }
+  final out = [for (final id in ids) ?drawerItemById(id)];
   for (final i in drawerItems) {
     if (i.required && !out.contains(i)) out.add(i);
   }

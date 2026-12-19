@@ -807,11 +807,15 @@ class ImageViewer extends StatefulWidget {
   final Node node;
   final List<Attachment> images;
   final int initial;
+
+  /// The note of each photo, when they come from several (the gallery).
+  final List<Node>? owners;
   const ImageViewer({
     super.key,
     required this.node,
     required this.images,
     required this.initial,
+    this.owners,
   });
 
   @override
@@ -836,6 +840,7 @@ class _ImageViewerState extends State<ImageViewer> {
 
   @override
   void dispose() {
+    _show?.cancel();
     _page.dispose();
     _thumbs.dispose();
     super.dispose();
@@ -871,12 +876,131 @@ class _ImageViewerState extends State<ImageViewer> {
     }
   }
 
+  Node _owner(int i) => widget.owners?[i] ?? widget.node;
+
+  /// Pulled down: closes; pushed up: what the photo is and where from.
   void _dragEnd(DragEndDetails d) {
-    if (_drag.abs() > 120 || (d.primaryVelocity ?? 0).abs() > 900) {
+    final v = d.primaryVelocity ?? 0;
+    if (_drag > 120 || v > 900) {
       Navigator.maybePop(context);
-    } else {
-      setState(() => _drag = 0);
+      return;
     }
+    final up = _drag < -80 || v < -900;
+    setState(() => _drag = 0);
+    if (up) _info();
+  }
+
+  Timer? _show;
+
+  /// Turns the pages by itself every 3 s; a touch stops it.
+  void _slideshow() {
+    _show?.cancel();
+    setState(() => _ui = false);
+    _show = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted) return;
+      final next = (_index + 1) % widget.images.length;
+      _page.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  void _stopShow() {
+    if (_show == null) return;
+    _show!.cancel();
+    _show = null;
+    setState(() => _ui = true);
+  }
+
+  Future<void> _info() async {
+    final a = widget.images[_index];
+    final n = _owner(_index);
+    final vault = context.vault;
+    final albums = [
+      for (final al in vault.media.albums)
+        if (al.items.any((r) => r.att == a.id)) al.name,
+    ];
+    final open = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(a.name, style: const TextStyle(fontSize: 16)),
+              const SizedBox(height: 8),
+              _infoRow(Icons.description, 'Заметка', n.displayTitle),
+              _infoRow(
+                Icons.event,
+                'Добавлено',
+                DateFormat('d MMM y, HH:mm', 'ru').format(a.createdAt),
+              ),
+              _infoRow(Icons.sd_storage, 'Размер', _size(a.size)),
+              if (albums.isNotEmpty)
+                _infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                key: const Key('viewerOpenNote'),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Открыть заметку'),
+                onPressed: () => Navigator.pop(c, true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (open == true && mounted) unawaited(openNode(context, n));
+  }
+
+  Widget _infoRow(IconData icon, String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: NColors.textDim),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 96,
+          child: Text(label, style: TextStyle(color: NColors.textDim)),
+        ),
+        Expanded(child: Text(value)),
+      ],
+    ),
+  );
+
+  static String _size(int b) => b >= 1 << 20
+      ? '${(b / (1 << 20)).toStringAsFixed(1)} МБ'
+      : '${(b / 1024).ceil()} КБ';
+
+  Future<void> _wallpaper() async {
+    final a = widget.images[_index];
+    final services = context.services;
+    final which = await showModalBottomSheet<int>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Поставить на обои')),
+            for (final (v, t) in const [
+              (1, 'Главный экран'),
+              (2, 'Экран блокировки'),
+              (3, 'Оба экрана'),
+            ])
+              ListTile(title: Text(t), onTap: () => Navigator.pop(c, v)),
+          ],
+        ),
+      ),
+    );
+    if (which == null || !mounted) return;
+    final f = await decryptToTemp(context, a);
+    final ok = await services.setWallpaper(f, which);
+    Toasts.instance.show(ok ? 'Обои поставлены' : 'Не удалось поставить обои');
   }
 
   @override
@@ -892,11 +1016,20 @@ class _ImageViewerState extends State<ImageViewer> {
               backgroundColor: Colors.black,
               title: Text('${_index + 1} / ${widget.images.length}'),
               actions: [
-                IconButton(
-                  key: const Key('viewerOcr'),
-                  tooltip: 'Текст с фото',
-                  icon: const Icon(Icons.document_scanner),
-                  onPressed: () => ocrAttachment(context, widget.node, a),
+                ListenableBuilder(
+                  listenable: context.vault,
+                  builder: (c, _) {
+                    final fav = c.vault.media.favorites.contains(a.id);
+                    return IconButton(
+                      key: const Key('viewerFavorite'),
+                      tooltip: fav ? 'Убрать из избранного' : 'В избранное',
+                      icon: Icon(
+                        fav ? Icons.favorite : Icons.favorite_border,
+                        color: fav ? NColors.danger : null,
+                      ),
+                      onPressed: () => c.vault.toggleFavorite(a.id),
+                    );
+                  },
                 ),
                 IconButton(
                   key: const Key('viewerDownload'),
@@ -905,8 +1038,41 @@ class _ImageViewerState extends State<ImageViewer> {
                   onPressed: () => downloadAttachments(context, [a]),
                 ),
                 IconButton(
+                  tooltip: 'Поделиться',
                   icon: const Icon(Icons.share),
                   onPressed: () => shareAttachment(context, a),
+                ),
+                PopupMenuButton<String>(
+                  key: const Key('viewerMore'),
+                  onSelected: (v) => switch (v) {
+                    'info' => _info(),
+                    'show' => _slideshow(),
+                    'album' => pickAlbumFor(context, [(_owner(_index), a)]),
+                    'wall' => _wallpaper(),
+                    'ocr' => ocrAttachment(context, _owner(_index), a),
+                    _ => null,
+                  },
+                  itemBuilder: (c) => [
+                    const PopupMenuItem(value: 'info', child: Text('Сведения')),
+                    if (many)
+                      const PopupMenuItem(
+                        value: 'show',
+                        child: Text('Слайд-шоу'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'album',
+                      child: Text('Добавить в альбом'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'wall',
+                      child: Text('Поставить на обои'),
+                    ),
+                    const PopupMenuItem(
+                      key: Key('viewerOcr'),
+                      value: 'ocr',
+                      child: Text('Текст с фото'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -937,7 +1103,9 @@ class _ImageViewerState extends State<ImageViewer> {
                         setState(() => _zoomed = z);
                       }
                     },
-                    onTap: () => setState(() => _ui = !_ui),
+                    onTap: () => _show != null
+                        ? _stopShow()
+                        : setState(() => _ui = !_ui),
                     onClose: () => Navigator.maybePop(context),
                   ),
                 ),

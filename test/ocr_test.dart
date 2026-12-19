@@ -56,6 +56,8 @@ void main() {
     await tester.tap(find.byType(EncryptedImage).first);
     await pumpIo(tester);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('viewerMore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('viewerOcr')));
     await pumpUntil(tester, find.byKey(const Key('ocrInsert')));
     await tester.pumpAndSettle();

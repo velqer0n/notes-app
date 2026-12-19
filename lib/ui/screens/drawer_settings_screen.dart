@@ -36,8 +36,7 @@ class DrawerSettingsScreen extends StatelessWidget {
       return app.updateSettings(
         app.vault.settings.copyWith(
           drawerItems: [
-            for (final id in order)
-              if (shown.contains(id)) id,
+            for (final id in order) shown.contains(id) ? id : '-$id',
           ],
         ),
       );

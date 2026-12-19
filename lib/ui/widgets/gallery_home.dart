@@ -1,0 +1,1188 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/media_library.dart';
+import '../../data/models.dart';
+import '../../data/vault.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../theme.dart';
+import 'attachments_view.dart';
+import 'media_gallery.dart';
+import 'media_grid.dart';
+import 'video_view.dart';
+
+/// Every photo and video of the vault (sounds with [audio]), outside the
+/// trash, locked folders and hidden albums that are not open.
+List<MediaItem> allMedia(Vault v, {bool audio = false}) {
+  final hidden = v.hiddenMedia;
+  return [
+    for (final n in v.all)
+      if (!n.isFolder && !v.isHidden(n) && !v.isBehindLock(n))
+        for (final a in n.attachments)
+          if ((a.kind == AttachmentKind.image ||
+                  a.kind == AttachmentKind.video ||
+                  (audio && a.kind == AttachmentKind.audio)) &&
+              !hidden.contains(a.id))
+            (n, a),
+  ];
+}
+
+/// How the gallery is ordered, and so grouped.
+enum GallerySort {
+  added('По дате добавления'),
+  note('По заметкам'),
+  episode('По сериям'),
+  size('По размеру');
+
+  final String label;
+  const GallerySort(this.label);
+}
+
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// Sorts [items] and says the heading of each, as [sort] wants.
+(List<MediaItem>, String? Function(MediaItem)?) sortMedia(
+  List<MediaItem> items,
+  GallerySort sort,
+) {
+  final l = [...items];
+  switch (sort) {
+    case GallerySort.added:
+      l.sort((a, b) => b.$2.createdAt.compareTo(a.$2.createdAt));
+      final f = DateFormat('LLLL y', 'ru');
+      return (l, (it) => _cap(f.format(it.$2.createdAt)));
+    case GallerySort.note:
+      final order = <String, int>{};
+      for (final (i, it) in items.indexed) {
+        order.putIfAbsent(it.$1.id, () => i);
+      }
+      l.sort((a, b) {
+        final t = a.$1.displayTitle.toLowerCase().compareTo(
+          b.$1.displayTitle.toLowerCase(),
+        );
+        return t != 0 ? t : items.indexOf(a).compareTo(items.indexOf(b));
+      });
+      return (l, (it) => it.$1.displayTitle);
+    case GallerySort.episode:
+      int ep(MediaItem it) => episodeOf(it.$2) ?? 1 << 20;
+      l.sort((a, b) {
+        final e = ep(a).compareTo(ep(b));
+        return e != 0 ? e : a.$2.name.compareTo(b.$2.name);
+      });
+      return (
+        l,
+        (it) =>
+            episodeOf(it.$2) == null ? 'Другое' : 'Серия ${episodeOf(it.$2)}',
+      );
+    case GallerySort.size:
+      l.sort((a, b) => b.$2.size.compareTo(a.$2.size));
+      return (l, null);
+  }
+}
+
+/// «Звук из видео»: the sound of each video as an ordinary audio of the
+/// same note, next to it; the video stays as it is.
+Future<void> extractAudio(BuildContext context, List<MediaItem> videos) async {
+  final vault = context.vault;
+  final services = context.services;
+  final list = [
+    for (final it in videos)
+      if (it.$2.kind == AttachmentKind.video) it,
+  ];
+  if (list.isEmpty) return;
+  Toasts.instance.show(
+    list.length == 1 ? 'Достаю звук…' : 'Достаю звук: ${list.length}…',
+  );
+  var ok = 0, silent = 0, failed = 0;
+  final dir = await services.tempDir();
+  for (final (n, a) in list) {
+    if (!context.mounted) return;
+    final src = await decryptToTemp(context, a);
+    final out = File('${dir.path}/${a.id}_sound.m4a');
+    final r = await services.videoAudio(src.path, out);
+    if (r == 'ok') {
+      final base = a.name.replaceFirst(RegExp(r'\.\w+$'), '');
+      await vault.addFileAttachment(
+        n,
+        out,
+        kind: AttachmentKind.audio,
+        name: '$base (звук).m4a',
+      );
+      ok++;
+    } else if (r == 'none') {
+      silent++;
+    } else {
+      failed++;
+    }
+  }
+  Toasts.instance.show(
+    [
+      if (ok > 0)
+        ok == 1 ? 'Звук добавлен рядом с видео' : 'Звук добавлен: $ok',
+      if (silent > 0) 'Без звука: $silent',
+      if (failed > 0) 'Не вышло: $failed',
+    ].join('\n'),
+  );
+}
+
+/// The bar while tiles are picked: what can be done with them.
+PreferredSizeWidget mediaSelectionBar(
+  BuildContext context,
+  MediaSelection sel,
+  List<MediaItem> items, {
+  MediaAlbum? album,
+}) {
+  final picked = sel.of(items);
+  final vault = context.vault;
+  final allFav =
+      picked.isNotEmpty &&
+      picked.every((it) => vault.media.favorites.contains(it.$2.id));
+  final videos = picked.where((it) => it.$2.kind == AttachmentKind.video);
+  return AppBar(
+    key: const Key('pickBar'),
+    leading: IconButton(
+      tooltip: 'Отменить выбор',
+      icon: const Icon(Icons.close),
+      onPressed: sel.clear,
+    ),
+    title: Text('Выбрано ${sel.length}'),
+    actions: [
+      IconButton(
+        key: const Key('pickAll'),
+        tooltip: 'Выбрать все',
+        icon: const Icon(Icons.select_all),
+        onPressed: () => sel.set([
+          for (final it in items) it.$2,
+        ], picked.length != items.length),
+      ),
+      IconButton(
+        key: const Key('pickFavorite'),
+        tooltip: allFav ? 'Убрать из избранного' : 'В избранное',
+        icon: Icon(allFav ? Icons.favorite : Icons.favorite_border),
+        onPressed: () async {
+          for (final it in picked) {
+            final has = vault.media.favorites.contains(it.$2.id);
+            if (has == allFav) {
+              allFav
+                  ? vault.media.favorites.remove(it.$2.id)
+                  : vault.media.favorites.add(it.$2.id);
+            }
+          }
+          await vault.saveMedia();
+        },
+      ),
+      IconButton(
+        key: const Key('pickAlbum'),
+        tooltip: 'В альбом',
+        icon: const Icon(Icons.photo_album_outlined),
+        onPressed: () async {
+          // Done with these: the next hold starts a new pick.
+          if (await pickAlbumFor(context, picked)) sel.clear();
+        },
+      ),
+      PopupMenuButton<String>(
+        key: const Key('pickMore'),
+        onSelected: (v) async {
+          switch (v) {
+            case 'download':
+              await downloadAttachments(context, [
+                for (final it in picked) it.$2,
+              ]);
+            case 'share':
+              await shareAttachment(context, picked.single.$2);
+            case 'sound':
+              await extractAudio(context, picked);
+            case 'cover':
+              album!.cover = picked.single.$2.id;
+              await vault.saveMedia();
+            case 'out':
+              final ids = {for (final it in picked) it.$2.id};
+              album!.items.removeWhere((r) => ids.contains(r.att));
+              await vault.saveMedia();
+              Toasts.instance.show('Убрано из альбома: ${ids.length}');
+            case 'trash':
+              await trashMedia(vault, picked);
+          }
+          sel.clear();
+        },
+        itemBuilder: (c) => [
+          const PopupMenuItem(value: 'download', child: Text('Скачать')),
+          if (picked.length == 1)
+            const PopupMenuItem(value: 'share', child: Text('Поделиться')),
+          if (videos.isNotEmpty)
+            PopupMenuItem(
+              key: const Key('pickSound'),
+              value: 'sound',
+              child: Text(
+                videos.length == 1
+                    ? 'Сохранить звук из видео'
+                    : 'Сохранить звук из видео (${videos.length})',
+              ),
+            ),
+          if (album != null && picked.length == 1)
+            const PopupMenuItem(
+              value: 'cover',
+              child: Text('Сделать обложкой альбома'),
+            ),
+          if (album != null)
+            const PopupMenuItem(
+              key: Key('pickOut'),
+              value: 'out',
+              child: Text('Убрать из альбома'),
+            ),
+          PopupMenuItem(
+            key: const Key('pickTrash'),
+            value: 'trash',
+            child: Text('В корзину', style: TextStyle(color: NColors.danger)),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// «Галерея» in the side menu: every photo and video of the notes in one
+/// place, and albums — own ones and those made by themselves.
+class GalleryHome extends StatefulWidget {
+  const GalleryHome({super.key});
+
+  @override
+  State<GalleryHome> createState() => _GalleryHomeState();
+}
+
+class _GalleryHomeState extends State<GalleryHome>
+    with SingleTickerProviderStateMixin {
+  // Kept while the app runs, like a phone's gallery.
+  static int _tabIndex = 0;
+  static GallerySort _sort = GallerySort.added;
+  static String _kind = 'all';
+
+  late final TabController _tab = TabController(
+    length: 2,
+    vsync: this,
+    initialIndex: _tabIndex,
+  )..addListener(() => _tabIndex = _tab.index);
+  final _sel = MediaSelection();
+  final _query = TextEditingController();
+  bool _searching = false;
+
+  @override
+  void dispose() {
+    _tab.dispose();
+    _sel.dispose();
+    _query.dispose();
+    super.dispose();
+  }
+
+  List<MediaItem> _filter(Vault v) {
+    final q = _query.text.trim().toLowerCase();
+    return [
+      for (final it in allMedia(v))
+        if ((_kind == 'all' ||
+                (_kind == 'photo' && it.$2.kind == AttachmentKind.image) ||
+                (_kind == 'video' && it.$2.kind == AttachmentKind.video) ||
+                (_kind == 'fav' && v.media.favorites.contains(it.$2.id))) &&
+            (q.isEmpty ||
+                it.$2.name.toLowerCase().contains(q) ||
+                it.$1.displayTitle.toLowerCase().contains(q)))
+          it,
+    ];
+  }
+
+  Widget _chip(String label, String kind, {IconData? icon}) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      key: Key('galleryKind_$kind'),
+      avatar: icon == null || _kind == kind ? null : Icon(icon, size: 18),
+      label: Text(label),
+      selected: _kind == kind,
+      onSelected: (_) => setState(() => _kind = kind),
+    ),
+  );
+
+  PreferredSizeWidget _bar(BuildContext context) => AppBar(
+    title: _searching
+        ? TextField(
+            key: const Key('gallerySearch'),
+            controller: _query,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Название или заметка',
+              border: InputBorder.none,
+            ),
+            onChanged: (_) => setState(() {}),
+          )
+        : const Text('Галерея'),
+    actions: [
+      IconButton(
+        tooltip: _searching ? 'Закрыть поиск' : 'Поиск',
+        icon: Icon(_searching ? Icons.close : Icons.search),
+        onPressed: () => setState(() {
+          _searching = !_searching;
+          if (!_searching) _query.clear();
+        }),
+      ),
+      PopupMenuButton<Object>(
+        key: const Key('galleryMenu'),
+        icon: const Icon(Icons.sort),
+        tooltip: 'Порядок',
+        onSelected: (v) {
+          if (v is GallerySort) setState(() => _sort = v);
+        },
+        itemBuilder: (c) => [
+          for (final s in GallerySort.values)
+            CheckedPopupMenuItem(
+              key: Key('gallerySort_${s.name}'),
+              value: s,
+              checked: _sort == s,
+              child: Text(s.label),
+            ),
+        ],
+      ),
+      IconButton(
+        key: const Key('galleryTrash'),
+        tooltip: 'Корзина',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MediaTrashScreen()),
+        ),
+      ),
+    ],
+    bottom: TabBar(
+      controller: _tab,
+      tabs: const [
+        Tab(key: Key('galleryTabAll'), text: 'Все'),
+        Tab(key: Key('galleryTabAlbums'), text: 'Альбомы'),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([context.vault, _sel]),
+      builder: (context, _) {
+        final v = context.vault;
+        final (items, groupOf) = sortMedia(_filter(v), _sort);
+        return PopScope(
+          canPop: !_sel.active,
+          onPopInvokedWithResult: (did, _) {
+            if (!did) _sel.clear();
+          },
+          child: Scaffold(
+            appBar: _sel.active
+                ? mediaSelectionBar(context, _sel, items)
+                : _bar(context),
+            body: TabBarView(
+              controller: _tab,
+              children: [
+                MediaGrid(
+                  items: items,
+                  selection: _sel,
+                  groupOf: groupOf,
+                  header: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                      child: Row(
+                        children: [
+                          _chip('Все', 'all'),
+                          _chip('Фото', 'photo'),
+                          _chip('Видео', 'video'),
+                          _chip('Избранное', 'fav', icon: Icons.favorite),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
+                      child: Text(
+                        'Щипок — крупнее или мельче · удержание — выбрать, '
+                        'ведите пальцем дальше',
+                        style: TextStyle(color: NColors.textDim, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                  empty: _Empty(
+                    _query.text.isNotEmpty
+                        ? 'Ничего не нашлось'
+                        : 'Фото и видео из заметок появятся здесь',
+                  ),
+                ),
+                const _AlbumsTab(),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  final String text;
+  const _Empty(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(32),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyle(color: NColors.textDim),
+    ),
+  );
+}
+
+/// A set of media to open as an album: own ([album]) or made by itself.
+class _Set {
+  final String title;
+  final IconData icon;
+  final List<MediaItem> items;
+  final MediaAlbum? album;
+
+  /// Opens in this order, with these headings.
+  final GallerySort? sort;
+  final String? note;
+  const _Set(
+    this.title,
+    this.icon,
+    this.items, {
+    this.album,
+    this.sort,
+    this.note,
+  });
+}
+
+class _AlbumsTab extends StatelessWidget {
+  const _AlbumsTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.vault;
+    final all = allMedia(v);
+    final byId = {for (final it in all) it.$2.id: it};
+    List<MediaItem> where(bool Function(MediaItem) f) => all.where(f).toList();
+
+    final own = [
+      for (final al in v.media.albums)
+        if (!al.isPlaylist)
+          _Set(
+            al.name,
+            Icons.photo_album,
+            v.albumOpen(al) ? albumItems(v, al) : const [],
+            album: al,
+          ),
+    ];
+    final heavy = [...all]..sort((a, b) => b.$2.size.compareTo(a.$2.size));
+    final picks = [
+      _Set(
+        'Избранное',
+        Icons.favorite,
+        where((it) => v.media.favorites.contains(it.$2.id)),
+      ),
+      _Set(
+        'Видео',
+        Icons.movie,
+        where((it) => it.$2.kind == AttachmentKind.video),
+      ),
+      _Set(
+        'Мои кадры',
+        Icons.crop_original,
+        where((it) => it.$2.name.startsWith('Кадр')),
+        note: 'Кадры, снятые кнопкой «кадр» в видео',
+      ),
+      _Set(
+        'Тяжёлые',
+        Icons.sd_storage,
+        heavy.take(100).toList(),
+        sort: GallerySort.size,
+        note: 'Самые большие файлы: что удалить, чтобы освободить место',
+      ),
+      _Set(
+        'Похожие',
+        Icons.filter_none,
+        sameFiles(all),
+        sort: GallerySort.size,
+        note: 'Одинакового размера — скорее всего одно и то же',
+      ),
+    ];
+
+    // Made by themselves: by episode, folder and kind of note.
+    final eps = <int, List<MediaItem>>{};
+    for (final it in all) {
+      final e = episodeOf(it.$2);
+      if (e != null) (eps[e] ??= []).add(it);
+    }
+    final folders = <String, List<MediaItem>>{};
+    final folderNames = <String, String>{};
+    for (final it in all) {
+      final top = v.path(it.$1.parentId).firstOrNull;
+      if (top == null) continue;
+      (folders[top.id] ??= []).add(it);
+      folderNames[top.id] = top.displayTitle;
+    }
+    List<_Set> byTemplate(String t) {
+      final m = <String, List<MediaItem>>{};
+      for (final it in all) {
+        if (it.$1.data['template'] == t) (m[it.$1.id] ??= []).add(it);
+      }
+      final l = [
+        for (final e in m.entries)
+          _Set(
+            byId[e.value.first.$2.id]!.$1.displayTitle,
+            Icons.person,
+            e.value,
+          ),
+      ]..sort((a, b) => b.items.length.compareTo(a.items.length));
+      return l;
+    }
+
+    final rows = <(String, List<_Set>)>[
+      (
+        'Серии',
+        [
+          for (final e in (eps.keys.toList()..sort()))
+            _Set('Серия $e', Icons.tv, eps[e]!, sort: GallerySort.episode),
+        ],
+      ),
+      (
+        'Папки',
+        [
+          for (final e in folders.entries)
+            _Set(folderNames[e.key]!, Icons.folder, e.value),
+        ]..sort((a, b) => b.items.length.compareTo(a.items.length)),
+      ),
+      ('Персонажи', byTemplate('character')),
+      ('Бои и события', byTemplate('event')),
+      ('Техники', byTemplate('technique')),
+    ];
+
+    return ListView(
+      key: const Key('albumsList'),
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        _SectionTitle('Мои альбомы'),
+        SizedBox(
+          height: 170,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            children: [_NewAlbumCard(), for (final s in own) _AlbumCard(s)],
+          ),
+        ),
+        _SectionTitle('Подборки'),
+        SizedBox(
+          height: 170,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            children: [
+              // An empty pick says nothing; favourites show how to fill.
+              for (final s in picks)
+                if (s.items.isNotEmpty || s.title == 'Избранное') _AlbumCard(s),
+              _TrashCard(count: v.media.trash.length),
+            ],
+          ),
+        ),
+        for (final (title, sets) in rows)
+          if (sets.isNotEmpty) ...[
+            _SectionTitle('$title · ${sets.length}'),
+            SizedBox(
+              height: 170,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                itemCount: sets.length,
+                itemBuilder: (_, i) => _AlbumCard(sets[i]),
+              ),
+            ),
+          ],
+      ],
+    );
+  }
+}
+
+/// What an own album points at that still exists, in its own order.
+List<MediaItem> albumItems(Vault v, MediaAlbum al) => [
+  for (final r in al.items) ?v.resolveMedia(r),
+];
+
+/// Files of the same size and kind, by size: most likely copies.
+List<MediaItem> sameFiles(List<MediaItem> all) {
+  final by = <String, List<MediaItem>>{};
+  for (final it in all) {
+    if (it.$2.size <= 0) continue;
+    (by['${it.$2.kind.name}:${it.$2.size}'] ??= []).add(it);
+  }
+  return [
+    for (final l in by.values)
+      if (l.length > 1) ...l,
+  ];
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String text;
+  const _SectionTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
+    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+  );
+}
+
+class _AlbumCard extends StatelessWidget {
+  final _Set set;
+  const _AlbumCard(this.set);
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.vault;
+    final al = set.album;
+    final locked = al != null && !v.albumOpen(al);
+    final items = set.items;
+    final coverId = al?.cover;
+    final cover =
+        items.where((it) => it.$2.id == coverId).firstOrNull ??
+        items.firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: SizedBox(
+        width: 124,
+        child: InkWell(
+          key: Key('albumCard_${set.title}'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _openSet(context, set),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    color: NColors.panel,
+                    child: locked || cover == null
+                        ? Icon(
+                            locked ? Icons.lock : set.icon,
+                            color: NColors.textDim,
+                            size: 36,
+                          )
+                        : cover.$2.kind == AttachmentKind.video
+                        ? VideoStill(attachment: cover.$2)
+                        : EncryptedImage(attachmentId: cover.$2.id),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(set.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                locked ? 'скрыт' : '${items.length}',
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NewAlbumCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: SizedBox(
+      width: 124,
+      child: InkWell(
+        key: const Key('albumCreate'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () async {
+          final vault = context.vault;
+          final name = await promptText(
+            context,
+            'Новый альбом',
+            hint: 'Название',
+            ok: 'СОЗДАТЬ',
+            required: true,
+          );
+          if (name == null || name.trim().isEmpty) return;
+          await vault.createAlbum(name.trim());
+          Toasts.instance.show(
+            'Альбом создан. Выберите фото в «Все» и нажмите «В альбом»',
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: NColors.panelLight, width: 2),
+                ),
+                child: Icon(Icons.add, color: NColors.textDim, size: 36),
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text('Новый альбом'),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _TrashCard extends StatelessWidget {
+  final int count;
+  const _TrashCard({required this.count});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: SizedBox(
+      width: 124,
+      child: InkWell(
+        key: const Key('albumTrash'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MediaTrashScreen()),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: NColors.panel,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.delete_outline,
+                  color: NColors.textDim,
+                  size: 36,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text('Корзина'),
+            Text(
+              '$count',
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _openSet(BuildContext context, _Set set) async {
+  final v = context.vault;
+  final al = set.album;
+  if (al != null && !v.albumOpen(al)) {
+    final pw = await promptText(
+      context,
+      'Пароль альбома',
+      obscure: true,
+      ok: 'ОТКРЫТЬ',
+    );
+    if (pw == null) return;
+    if (!await v.unlockAlbum(al, pw)) {
+      Toasts.instance.show('Неверный пароль');
+      return;
+    }
+  }
+  if (!context.mounted) return;
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => AlbumScreen(
+        title: set.title,
+        album: al,
+        items: al == null ? set.items : null,
+        sort: set.sort,
+        note: set.note,
+      ),
+    ),
+  );
+}
+
+/// One album: own ([album], its order, kept up to date) or a ready set.
+class AlbumScreen extends StatefulWidget {
+  final String title;
+  final MediaAlbum? album;
+  final List<MediaItem>? items;
+  final GallerySort? sort;
+  final String? note;
+  const AlbumScreen({
+    super.key,
+    required this.title,
+    this.album,
+    this.items,
+    this.sort,
+    this.note,
+  });
+
+  @override
+  State<AlbumScreen> createState() => _AlbumScreenState();
+}
+
+class _AlbumScreenState extends State<AlbumScreen> {
+  final _sel = MediaSelection();
+  bool _order = false;
+
+  @override
+  void dispose() {
+    _sel.dispose();
+    super.dispose();
+  }
+
+  MediaAlbum? get album => widget.album;
+
+  Future<void> _menu(String v) async {
+    final vault = context.vault;
+    final al = album!;
+    switch (v) {
+      case 'order':
+        setState(() => _order = true);
+      case 'shuffle':
+        al.items.shuffle(math.Random());
+        await vault.saveMedia();
+        Toasts.instance.show('Перемешано');
+      case 'episode' || 'added' || 'note':
+        final sort = GallerySort.values.byName(v);
+        final (sorted, _) = sortMedia(albumItems(vault, al), sort);
+        al.items = [for (final (n, a) in sorted) MediaRef(n.id, a.id)];
+        await vault.saveMedia();
+      case 'rename':
+        final t = await promptText(context, 'Название', initial: al.name);
+        if (t != null && t.trim().isNotEmpty) {
+          al.name = t.trim();
+          await vault.saveMedia();
+        }
+      case 'lock':
+        if (al.isLocked) {
+          await vault.setAlbumPassword(al, null);
+          Toasts.instance.show('Альбом больше не скрыт');
+          return;
+        }
+        final pw = await promptText(
+          context,
+          'Пароль для альбома',
+          hint: 'Скрытый альбом не виден в общей галерее',
+          obscure: true,
+          ok: 'СКРЫТЬ',
+          required: true,
+        );
+        if (pw == null || pw.isEmpty) return;
+        await vault.setAlbumPassword(al, pw);
+        Toasts.instance.show(
+          'Альбом скрыт: его фото не видны в «Все», пока он не открыт',
+        );
+      case 'delete':
+        if (!mounted) return;
+        if (await confirm(
+          context,
+          'Удалить альбом «${al.name}»?',
+          message: 'Фото и видео останутся в своих заметках.',
+          ok: 'УДАЛИТЬ',
+          danger: true,
+        )) {
+          await vault.deleteAlbum(al);
+          if (mounted) Navigator.pop(context);
+        }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([context.vault, _sel]),
+      builder: (context, _) {
+        final v = context.vault;
+        final al = album;
+        final raw = al == null ? widget.items! : albumItems(v, al);
+        final (items, groupOf) = widget.sort == null
+            ? (raw, null)
+            : sortMedia(raw, widget.sort!);
+        final bar = _sel.active
+            ? mediaSelectionBar(context, _sel, items, album: al)
+            : AppBar(
+                title: Text(al?.name ?? widget.title),
+                actions: [
+                  if (_order)
+                    TextButton(
+                      key: const Key('albumOrderDone'),
+                      onPressed: () => setState(() => _order = false),
+                      child: const Text('ГОТОВО'),
+                    ),
+                  if (al != null && !_order)
+                    PopupMenuButton<String>(
+                      key: const Key('albumMenu'),
+                      onSelected: _menu,
+                      itemBuilder: (c) => [
+                        const PopupMenuItem(
+                          value: 'order',
+                          child: Text('Поменять порядок'),
+                        ),
+                        const PopupMenuItem(
+                          key: Key('albumShuffle'),
+                          value: 'shuffle',
+                          child: Text('Перемешать'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'episode',
+                          child: Text('Упорядочить по сериям'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'note',
+                          child: Text('Упорядочить по заметкам'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'added',
+                          child: Text('Упорядочить по дате'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'rename',
+                          child: Text('Переименовать'),
+                        ),
+                        PopupMenuItem(
+                          value: 'lock',
+                          child: Text(
+                            al.isLocked ? 'Не скрывать' : 'Скрыть паролем',
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text(
+                            'Удалить альбом',
+                            style: TextStyle(color: NColors.danger),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              );
+        return PopScope(
+          canPop: !_sel.active,
+          onPopInvokedWithResult: (did, _) {
+            if (!did) _sel.clear();
+          },
+          child: Scaffold(
+            appBar: bar,
+            body: _order && al != null
+                ? _OrderList(album: al, items: items)
+                : MediaGrid(
+                    items: items,
+                    selection: _sel,
+                    groupOf: groupOf,
+                    header: [
+                      if (widget.note != null || al != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                          child: Text(
+                            widget.note ??
+                                '${items.length} · ссылки на файлы заметок: '
+                                    'порядок и удаление здесь заметки не '
+                                    'меняют',
+                            style: TextStyle(
+                              color: NColors.textDim,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                    ],
+                    empty: _Empty(
+                      al != null
+                          ? 'Пусто. В «Галерея → Все» выберите фото и нажмите '
+                                '«В альбом»'
+                          : 'Пусто',
+                    ),
+                  ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// «Поменять порядок»: rows to drag by the handle.
+class _OrderList extends StatelessWidget {
+  final MediaAlbum album;
+  final List<MediaItem> items;
+  const _OrderList({required this.album, required this.items});
+
+  @override
+  Widget build(BuildContext context) => ReorderableListView.builder(
+    key: const Key('albumOrder'),
+    itemCount: items.length,
+    onReorderItem: (from, to) async {
+      final vault = context.vault;
+      final l = [for (final (n, a) in items) MediaRef(n.id, a.id)];
+      l.insert(to, l.removeAt(from));
+      // Items that no longer resolve stay at the end.
+      final gone = album.items.where((x) => !l.contains(x));
+      album.items = [...l, ...gone];
+      await vault.saveMedia();
+    },
+    itemBuilder: (c, i) {
+      final (n, a) = items[i];
+      return ListTile(
+        key: ValueKey(a.id),
+        leading: SizedBox(
+          width: 72,
+          height: 48,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: a.kind == AttachmentKind.video
+                ? VideoStill(attachment: a)
+                : EncryptedImage(attachmentId: a.id),
+          ),
+        ),
+        title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(n.displayTitle, maxLines: 1),
+        trailing: ReorderableDragStartListener(
+          index: i,
+          child: const Icon(Icons.drag_handle),
+        ),
+      );
+    },
+  );
+}
+
+/// Deleted photos, videos and sounds: back to their notes, or gone for
+/// good; they go by themselves after the trash days of the settings.
+class MediaTrashScreen extends StatefulWidget {
+  const MediaTrashScreen({super.key});
+
+  @override
+  State<MediaTrashScreen> createState() => _MediaTrashScreenState();
+}
+
+class _MediaTrashScreenState extends State<MediaTrashScreen> {
+  final _sel = MediaSelection();
+
+  @override
+  void dispose() {
+    _sel.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restore(List<TrashedMedia> list) async {
+    final vault = context.vault;
+    var gone = 0;
+    for (final t in list) {
+      if (!await vault.restoreMedia(t)) gone++;
+    }
+    _sel.clear();
+    Toasts.instance.show(
+      gone == 0
+          ? 'Восстановлено: ${list.length}'
+          : 'Восстановлено: ${list.length - gone}; заметки остальных удалены',
+    );
+  }
+
+  Future<void> _purge(List<TrashedMedia> list) async {
+    if (!await confirm(
+      context,
+      list.length == 1
+          ? 'Удалить навсегда?'
+          : 'Удалить навсегда: ${list.length}?',
+      ok: 'УДАЛИТЬ',
+      danger: true,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await context.vault.purgeMedia(list);
+    _sel.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([context.vault, _sel]),
+      builder: (context, _) {
+        final v = context.vault;
+        final trash = v.media.trash;
+        final items = [
+          for (final t in trash)
+            (
+              v.get(t.nodeId) ??
+                  Node(id: t.nodeId, type: NodeType.note, title: '(удалена)'),
+              t.attachment,
+            ),
+        ];
+        final picked = [
+          for (final t in trash)
+            if (_sel.has(t.attachment)) t,
+        ];
+        final days = v.settings.trashDays;
+        return Scaffold(
+          appBar: _sel.active
+              ? AppBar(
+                  leading: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: _sel.clear,
+                  ),
+                  title: Text('Выбрано ${_sel.length}'),
+                  actions: [
+                    TextButton(
+                      key: const Key('trashRestore'),
+                      onPressed: () => _restore(picked),
+                      child: const Text('ВОССТАНОВИТЬ'),
+                    ),
+                    IconButton(
+                      key: const Key('trashPurge'),
+                      tooltip: 'Удалить навсегда',
+                      icon: Icon(Icons.delete_forever, color: NColors.danger),
+                      onPressed: () => _purge(picked),
+                    ),
+                  ],
+                )
+              : AppBar(
+                  title: const Text('Корзина фото и видео'),
+                  actions: [
+                    if (trash.isNotEmpty)
+                      TextButton(
+                        key: const Key('trashEmpty'),
+                        onPressed: () => _purge([...trash]),
+                        child: const Text('ОЧИСТИТЬ'),
+                      ),
+                  ],
+                ),
+          body: MediaGrid(
+            items: items,
+            selection: _sel,
+            // A tap picks: deleted things are restored or removed, not
+            // watched.
+            onOpen: (it) => _sel.toggle(it.$2),
+            groupOf: (it) => it.$1.displayTitle,
+            header: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                child: Text(
+                  days > 0
+                      ? 'Удалённое хранится $days дн., потом исчезает само. '
+                            'Нажмите, чтобы выбрать и восстановить.'
+                      : 'Удалённое хранится, пока корзину не очистить.',
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
+              ),
+            ],
+            empty: const _Empty('Корзина пуста'),
+          ),
+        );
+      },
+    );
+  }
+}

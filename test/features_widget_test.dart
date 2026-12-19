@@ -866,8 +866,10 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     var ids = app.vault.settings.drawerItems!;
+    // Hidden ones are kept as «-id», so they stay hidden.
     expect(ids, isNot(contains('trash')));
-    expect(ids.last, 'titles');
+    expect(ids, contains('-trash'));
+    expect(ids.where((i) => !i.startsWith('-')).last, 'titles');
 
     // Drag "Тайтлы" to the top of the list.
     await tester.scrollUntilVisible(
@@ -1298,9 +1300,8 @@ void main() {
     // Deleting one keeps the rest.
     await tester.longPress(find.byKey(const Key('galleryThumb_0')));
     await tester.pumpAndSettle();
+    // Straight to the media trash, with «ОТМЕНИТЬ» on the toast.
     await tester.tap(find.byKey(const Key('photoDelete')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('УДАЛИТЬ'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(v.get(hero.id)!.gallery, hasLength(2));

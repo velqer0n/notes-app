@@ -90,6 +90,9 @@ class AppSettings {
   /// How a title's parts are shown: 0 по порядку, 1 по выходу, 2 по типу.
   final int partsView;
 
+  /// Tiles a row in the gallery (2–5), changed by pinching.
+  final int galleryColumns;
+
   /// Own default ticks of «Заполнить из Shikimori» (the last ones used).
   final Map<String, Object> shikiDefaults;
 
@@ -129,6 +132,7 @@ class AppSettings {
     this.criteriaSets = const {},
     this.shikiDefaults = const {},
     this.partsView = 0,
+    this.galleryColumns = 3,
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -169,6 +173,7 @@ class AppSettings {
     Map<String, List<String>>? criteriaSets,
     Map<String, Object>? shikiDefaults,
     int? partsView,
+    int? galleryColumns,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -203,6 +208,7 @@ class AppSettings {
     criteriaSets: criteriaSets ?? this.criteriaSets,
     shikiDefaults: shikiDefaults ?? this.shikiDefaults,
     partsView: partsView ?? this.partsView,
+    galleryColumns: galleryColumns ?? this.galleryColumns,
   );
 
   Map<String, dynamic> toJson() => {
@@ -239,6 +245,7 @@ class AppSettings {
     if (criteriaSets.isNotEmpty) 'criteriaSets': criteriaSets,
     if (shikiDefaults.isNotEmpty) 'shikiDefaults': shikiDefaults,
     if (partsView != 0) 'partsView': partsView,
+    if (galleryColumns != 3) 'galleryColumns': galleryColumns,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -296,6 +303,7 @@ class AppSettings {
         (j['graph'] as Map?)?.cast<String, dynamic>(),
       ),
       partsView: ((j['partsView'] as num?)?.toInt() ?? 0).clamp(0, 2),
+      galleryColumns: ((j['galleryColumns'] as num?)?.toInt() ?? 3).clamp(2, 5),
       shikiDefaults: {
         for (final e in ((j['shikiDefaults'] as Map?) ?? {}).entries)
           if (e.key is String &&
