@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../widgets/spoiler_veil.dart';
 import '../widgets/lifestyle_view.dart';
 
 import 'dart:convert';
@@ -1476,10 +1477,13 @@ class _TitleHubState extends State<_TitleHub> {
           for (final c in nodes)
             SizedBox(
               width: 84,
-              child: ItemTile(
+              child: SpoilerVeil(
                 node: c,
-                vault: vault,
-                onTap: () => openNode(context, c),
+                child: ItemTile(
+                  node: c,
+                  vault: vault,
+                  onTap: () => openNode(context, c),
+                ),
               ),
             ),
         ],

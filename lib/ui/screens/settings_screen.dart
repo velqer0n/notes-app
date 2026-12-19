@@ -272,6 +272,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) =>
             app.updateSettings(vault.settings.copyWith(reopenLast: v)),
       ),
+      SwitchListTile(
+        key: const Key('hideSpoilers'),
+        title: const Text('Скрывать то, что дальше моей серии'),
+        subtitle: const Text(
+          'Персонажи, бои, техники, у которых «Появляется с серии» дальше '
+          'просмотренного в их тайтле, — размыты; нажатие открывает',
+        ),
+        value: s.hideSpoilers,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(hideSpoilers: v)),
+      ),
+      SwitchListTile(
+        key: const Key('linkNames'),
+        title: const Text('Имена в заметках серий — ссылками'),
+        subtitle: const Text(
+          'Под текстом серии — персонажи тайтла, которых он называет; '
+          'находит и тех, кого добавите позже',
+        ),
+        value: s.linkNames,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(linkNames: v)),
+      ),
       ListTile(
         title: const Text('Колонок в сетке'),
         trailing: SegmentedButton<int>(
