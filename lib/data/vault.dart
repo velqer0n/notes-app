@@ -1308,28 +1308,58 @@ class Vault extends ChangeNotifier {
     await saveMedia();
   }
 
-  /// Back into its note (and its place in the gallery). False when the
-  /// note itself is gone.
-  Future<bool> restoreMedia(TrashedMedia t) async {
-    final n = get(t.nodeId);
-    if (n == null) return false;
+  /// Back into its note (and its place in the gallery). When that note is
+  /// gone or in the trash, into the note «Восстановленное», made once, so
+  /// nothing deleted by mistake is lost. Returns the note it went to.
+  Future<Node> restoreMedia(TrashedMedia t) async {
+    var n = get(t.nodeId);
+    var index = t.galleryIndex;
+    if (n == null || n.isTrashed) {
+      n =
+          restoredNote ??
+          await createNode(NodeType.note, null, title: restoredTitle);
+      index = n.gallery.length;
+      // Albums follow the file to its new note.
+      for (final al in media.albums) {
+        al.items = [
+          for (final r in al.items)
+            r.node == t.nodeId && r.att == t.attachment.id
+                ? MediaRef(n.id, r.att)
+                : r,
+        ];
+      }
+    }
     media.trash.remove(t);
     n.attachments.add(t.attachment);
-    if (t.galleryIndex >= 0) {
+    if (index >= 0 && t.attachment.kind == AttachmentKind.image) {
       final g = n.gallery;
-      g.insert(t.galleryIndex.clamp(0, g.length), t.attachment.id);
+      g.insert(index.clamp(0, g.length), t.attachment.id);
       n.gallery = g;
     }
     await save(n);
     await saveMedia();
-    return true;
+    return n;
   }
+
+  static const restoredTitle = 'Восстановленное';
+
+  /// Where media of deleted notes is restored to.
+  Node? get restoredNote => all
+      .where(
+        (x) =>
+            !x.isTrashed &&
+            x.parentId == null &&
+            x.type == NodeType.note &&
+            x.title == restoredTitle,
+      )
+      .firstOrNull;
 
   /// Deletes trashed media for good.
   Future<void> purgeMedia(List<TrashedMedia> list) async {
     final ids = {for (final t in list) t.attachment.id};
     media.trash.removeWhere((t) => ids.contains(t.attachment.id));
     media.favorites.removeAll(ids);
+    media.hidden.removeAll(ids);
     for (final id in ids) {
       media.resume.remove(id);
       media.marks.remove(id);

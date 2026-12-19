@@ -121,13 +121,18 @@ class MediaLibrary {
   /// Own marks of moments in a video or sound, in ms, in order.
   final Map<String, List<int>> marks;
 
+  /// Kept in their notes but not shown in the gallery (posters, maps).
+  final Set<String> hidden;
+
   MediaLibrary({
     List<MediaAlbum>? albums,
     Set<String>? favorites,
     List<TrashedMedia>? trash,
     Map<String, int>? resume,
     Map<String, List<int>>? marks,
-  }) : albums = albums ?? [],
+    Set<String>? hidden,
+  }) : hidden = hidden ?? {},
+       albums = albums ?? [],
        favorites = favorites ?? {},
        trash = trash ?? [],
        resume = resume ?? {},
@@ -139,6 +144,7 @@ class MediaLibrary {
     'trash': [for (final t in trash) t.toJson()],
     if (resume.isNotEmpty) 'resume': resume,
     if (marks.isNotEmpty) 'marks': marks,
+    if (hidden.isNotEmpty) 'hide': hidden.toList(),
   };
 
   factory MediaLibrary.fromJson(Map<String, dynamic> j) => MediaLibrary(
@@ -155,6 +161,7 @@ class MediaLibrary {
       for (final e in ((j['resume'] as Map?) ?? const {}).entries)
         if (e.value is int) e.key as String: e.value as int,
     },
+    hidden: {...((j['hide'] as List?) ?? const []).whereType<String>()},
     marks: {
       for (final e in ((j['marks'] as Map?) ?? const {}).entries)
         if (e.value is List)

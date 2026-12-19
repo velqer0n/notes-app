@@ -17,8 +17,13 @@ import 'video_view.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
 /// trash, locked folders and hidden albums that are not open.
-List<MediaItem> allMedia(Vault v, {bool audio = false}) {
+List<MediaItem> allMedia(
+  Vault v, {
+  bool audio = false,
+  bool hiddenOnly = false,
+}) {
   final hidden = v.hiddenMedia;
+  final off = v.media.hidden;
   return [
     for (final n in v.all)
       if (!n.isFolder && !v.isHidden(n) && !v.isBehindLock(n))
@@ -26,7 +31,8 @@ List<MediaItem> allMedia(Vault v, {bool audio = false}) {
           if ((a.kind == AttachmentKind.image ||
                   a.kind == AttachmentKind.video ||
                   (audio && a.kind == AttachmentKind.audio)) &&
-              !hidden.contains(a.id))
+              !hidden.contains(a.id) &&
+              off.contains(a.id) == hiddenOnly)
             (n, a),
   ];
 }
@@ -135,6 +141,7 @@ PreferredSizeWidget mediaSelectionBar(
   MediaSelection sel,
   List<MediaItem> items, {
   MediaAlbum? album,
+  bool hiddenSet = false,
 }) {
   final picked = sel.of(items);
   final vault = context.vault;
@@ -199,6 +206,17 @@ PreferredSizeWidget mediaSelectionBar(
             case 'cover':
               album!.cover = picked.single.$2.id;
               await vault.saveMedia();
+            case 'hide':
+              vault.media.hidden.addAll([for (final it in picked) it.$2.id]);
+              await vault.saveMedia();
+              Toasts.instance.show(
+                'Скрыто из галереи: ${picked.length}. В заметках осталось; '
+                'вернуть — «Альбомы › Скрытые»',
+              );
+            case 'unhide':
+              vault.media.hidden.removeAll([for (final it in picked) it.$2.id]);
+              await vault.saveMedia();
+              Toasts.instance.show('Снова в галерее: ${picked.length}');
             case 'out':
               final ids = {for (final it in picked) it.$2.id};
               album!.items.removeWhere((r) => ids.contains(r.att));
@@ -223,6 +241,11 @@ PreferredSizeWidget mediaSelectionBar(
                     : 'Сохранить звук из видео (${videos.length})',
               ),
             ),
+          PopupMenuItem(
+            key: Key(hiddenSet ? 'pickUnhide' : 'pickHide'),
+            value: hiddenSet ? 'unhide' : 'hide',
+            child: Text(hiddenSet ? 'Вернуть в галерею' : 'Скрыть из галереи'),
+          ),
           if (album != null && picked.length == 1)
             const PopupMenuItem(
               value: 'cover',
@@ -448,6 +471,9 @@ class _Set {
   /// Opens in this order, with these headings.
   final GallerySort? sort;
   final String? note;
+
+  /// «Скрытые»: picked ones go back to the gallery.
+  final bool hiddenSet;
   const _Set(
     this.title,
     this.icon,
@@ -455,6 +481,7 @@ class _Set {
     this.album,
     this.sort,
     this.note,
+    this.hiddenSet = false,
   });
 }
 
@@ -585,6 +612,18 @@ class _AlbumsTab extends StatelessWidget {
               // An empty pick says nothing; favourites show how to fill.
               for (final s in picks)
                 if (s.items.isNotEmpty || s.title == 'Избранное') _AlbumCard(s),
+              if (v.media.hidden.isNotEmpty)
+                _AlbumCard(
+                  _Set(
+                    'Скрытые',
+                    Icons.visibility_off_outlined,
+                    allMedia(v, hiddenOnly: true),
+                    hiddenSet: true,
+                    note:
+                        'Есть в заметках, но не в галерее. Выберите и '
+                        '«⋮ › Вернуть в галерею»',
+                  ),
+                ),
               _TrashCard(count: v.media.trash.length),
             ],
           ),
@@ -811,6 +850,7 @@ Future<void> _openSet(BuildContext context, _Set set) async {
         items: al == null ? set.items : null,
         sort: set.sort,
         note: set.note,
+        hiddenSet: set.hiddenSet,
       ),
     ),
   );
@@ -823,6 +863,7 @@ class AlbumScreen extends StatefulWidget {
   final List<MediaItem>? items;
   final GallerySort? sort;
   final String? note;
+  final bool hiddenSet;
   const AlbumScreen({
     super.key,
     required this.title,
@@ -830,6 +871,7 @@ class AlbumScreen extends StatefulWidget {
     this.items,
     this.sort,
     this.note,
+    this.hiddenSet = false,
   });
 
   @override
@@ -910,12 +952,23 @@ class _AlbumScreenState extends State<AlbumScreen> {
       builder: (context, _) {
         final v = context.vault;
         final al = album;
-        final raw = al == null ? widget.items! : albumItems(v, al);
+        final raw = al != null
+            ? albumItems(v, al)
+            : widget.hiddenSet
+            // Kept fresh: one put back leaves the list at once.
+            ? allMedia(v, hiddenOnly: true)
+            : widget.items!;
         final (items, groupOf) = widget.sort == null
             ? (raw, null)
             : sortMedia(raw, widget.sort!);
         final bar = _sel.active
-            ? mediaSelectionBar(context, _sel, items, album: al)
+            ? mediaSelectionBar(
+                context,
+                _sel,
+                items,
+                album: al,
+                hiddenSet: widget.hiddenSet,
+              )
             : AppBar(
                 title: Text(al?.name ?? widget.title),
                 actions: [
@@ -1079,15 +1132,17 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
 
   Future<void> _restore(List<TrashedMedia> list) async {
     final vault = context.vault;
-    var gone = 0;
+    var moved = 0;
     for (final t in list) {
-      if (!await vault.restoreMedia(t)) gone++;
+      final n = await vault.restoreMedia(t);
+      if (n.id != t.nodeId) moved++;
     }
     _sel.clear();
     Toasts.instance.show(
-      gone == 0
+      moved == 0
           ? 'Восстановлено: ${list.length}'
-          : 'Восстановлено: ${list.length - gone}; заметки остальных удалены',
+          : 'Восстановлено: ${list.length}; $moved — в заметку '
+                '«${Vault.restoredTitle}»: их заметки удалены',
     );
   }
 

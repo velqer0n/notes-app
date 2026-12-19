@@ -26,6 +26,21 @@ void main() {
     expect(hid.map((d) => d.id), isNot(contains('gallery')));
   });
 
+  test('hidden from the gallery stays in its note and comes back', () async {
+    final (_, v) = await newVault();
+    final n = await v.createNode(NodeType.note, null, title: 'Тайтл');
+    final dir = await tempDir();
+    final f = File('${dir.path}/p.png')..writeAsBytesSync(_png);
+    final a = await v.addFileAttachment(n, f, kind: AttachmentKind.image);
+    expect(allMedia(v).map((it) => it.$2.id), [a.id]);
+    v.media.hidden.add(a.id);
+    expect(allMedia(v), isEmpty);
+    expect(allMedia(v, hiddenOnly: true).single.$2.id, a.id);
+    expect(v.get(n.id)!.attachments.single.id, a.id);
+    v.media.hidden.remove(a.id);
+    expect(allMedia(v), hasLength(1));
+  });
+
   testWidgets('pick, add to an own album, trash and restore', (tester) async {
     final (app, _) = await startApp(tester);
     await setupVault(tester);

@@ -36,7 +36,7 @@ void main() {
       // Kept after a restart too.
       final v2 = await reopen(store);
       final n2 = v2.get(n.id)!;
-      expect(await v2.restoreMedia(v2.media.trash.single), isTrue);
+      expect((await v2.restoreMedia(v2.media.trash.single)).id, isNotEmpty);
       expect(n2.gallery, [a.id, b.id, c.id]);
       expect(v2.media.trash, isEmpty);
     },
@@ -123,4 +123,27 @@ void main() {
     expect(v.media.trash, isEmpty);
     expect(store.attachmentFile(a.id).existsSync(), isFalse);
   });
+
+  test(
+    'a photo of a note in the trash comes back into «Восстановленное»',
+    () async {
+      final (_, v) = await newVault();
+      final n = await v.createNode(NodeType.note, null, title: 'Бой');
+      final a = await _photo(v, n, 'a');
+      final al = await v.createAlbum('Банкаи', items: [MediaRef(n.id, a.id)]);
+      await v.trashAttachment(n, a.id);
+      await v.trash(n.id);
+      final to = await v.restoreMedia(v.media.trash.single);
+      expect(to.title, Vault.restoredTitle);
+      expect(to.gallery, [a.id]);
+      // The album still shows it.
+      expect(v.resolveMedia(al.items.single)?.$2.id, a.id);
+      // A second one goes to the same note.
+      final m = await v.createNode(NodeType.note, null);
+      final b = await _photo(v, m, 'b');
+      await v.trashAttachment(m, b.id);
+      await v.trash(m.id);
+      expect((await v.restoreMedia(v.media.trash.single)).id, to.id);
+    },
+  );
 }

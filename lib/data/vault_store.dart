@@ -237,7 +237,13 @@ class VaultStore {
     final enc = ZipFileEncoder();
     // Contents are encrypted, compressing them only costs time.
     enc.create(target.path, level: ZipFileEncoder.store);
-    for (final name in ['meta.json', 'settings.json', 'templates.bin']) {
+    // media.bin: albums, favourites, marks, the media trash.
+    for (final name in [
+      'meta.json',
+      'settings.json',
+      'templates.bin',
+      'media.bin',
+    ]) {
       final f = File(p.join(root.path, name));
       if (await f.exists()) await enc.addFile(f, name);
     }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/core/crypto.dart';
+import 'package:notty/data/media_library.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/data/vault.dart';
@@ -403,6 +404,8 @@ void main() {
       final src = File('${(await tempDir()).path}/p.jpg')
         ..writeAsBytesSync([5, 5, 5]);
       final a = await v.addFileAttachment(n, src, kind: AttachmentKind.image);
+      await v.toggleFavorite(a.id);
+      await v.createAlbum('Банкаи', items: [MediaRef(n.id, a.id)]);
       await v.flush();
       final zip = File('${(await tempDir()).path}/backup.zip');
       await store.exportBackup(zip);
@@ -421,6 +424,9 @@ void main() {
       final restored = await reopen(other);
       expect(restored.allNotes().single.title, 'Важное');
       expect(await restored.readAttachment(a.id), [5, 5, 5]);
+      // Albums and favourites come back too.
+      expect(restored.media.favorites, {a.id});
+      expect(restored.media.albums.single.name, 'Банкаи');
     });
 
     test('random zip is rejected', () async {
