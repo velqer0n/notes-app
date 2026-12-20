@@ -29,10 +29,19 @@ def api(p):
     return json.loads(fetch('https://bleach.fandom.com/api.php?' + urllib.parse.urlencode(p)))
 
 
-wanted = []
+# A note with frames or clips cut from the user's own episodes (media.json,
+# tool/lore/attach_media.py, run first) shows only those: nothing from the
+# internet is fetched for it.
+own = json.load(open(f'{d}/media.json')) if os.path.exists(f'{d}/media.json') else {}
+KEY = {'characters': 'ch', 'techniques': 'te', 'events': 'ev'}
+wanted, heard = [], set()
 for f in ['orgs', 'characters', 'techniques', 'events']:
     for x in json.load(open(f'{d}/{f}.json')):
+        m = own.get(f'{KEY.get(f)}:{x["id"]}') or {}
+        if m.get('imgs') or m.get('clips'):
+            continue
         wanted += [i for i in x.get('imgs') or [] if i not in wanted]
+        heard |= {a['name'] for a in x.get('audio') or []}
 
 extra = {}
 if os.path.exists(f'{d}/extra.json'):
@@ -153,6 +162,7 @@ print('anim', len(spec))
 
 os.makedirs(f'{out}/audio', exist_ok=True)
 snd = json.load(open(f'{d}/sounds.json')) if os.path.exists(f'{d}/sounds.json') else []
+snd = [a for a in snd if a['name'] in heard]
 
 
 def one_sound(a):

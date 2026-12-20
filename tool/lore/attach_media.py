@@ -67,9 +67,11 @@ def said(m, table):
 def who(m):
     out = []
     for w in m['who'] + said(m, SAID_CH):
-        w = alias['who'].get(w, w)
-        if w in chars and w not in out:
-            out.append(w)
+        # A group tag ("tres_bestias") names each of its members.
+        ws = alias['who'].get(w, w)
+        for w in ws if isinstance(ws, list) else [ws]:
+            if w in chars and w not in out:
+                out.append(w)
     return out
 
 
