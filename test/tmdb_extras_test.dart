@@ -44,7 +44,7 @@ void main() {
     ],
     const [PosterSource.tmdb],
     const [PosterSource.kitsu],
-  ])
+  ]) {
     test('only ${order.map((x) => x.name).join(', ')}: nothing there for the '
         'extras, their posters stay', () async {
       posterSources = order;
@@ -130,4 +130,5 @@ void main() {
         expect(ids.contains(p.poster), isTrue, reason: p.src);
       }
     });
+  }
 }
