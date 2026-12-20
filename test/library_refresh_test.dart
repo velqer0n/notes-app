@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/core/image_size.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/shikimori.dart';
 import 'package:notty/data/title_parts.dart';
@@ -11,6 +12,32 @@ import 'package:notty/ui/shikimori_import.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
+
+/// A PNG header saying [w]×[h]: enough for the size check.
+List<int> _png(int w, int h) => [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+  0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, //
+  (w >> 24) & 255, (w >> 16) & 255, (w >> 8) & 255, w & 255, //
+  (h >> 24) & 255, (h >> 16) & 255, (h >> 8) & 255, h & 255, //
+  8, 6, 0, 0, 0, 0, 0, 0,
+];
+
+/// Pictures as wide as the number in their name ("…/w700.png").
+class _Sized extends FakeServices {
+  _Sized(super.root);
+
+  @override
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    downloads.add(url);
+    final w = int.parse(RegExp(r'w(\d+)').firstMatch(url)!.group(1)!);
+    await target.writeAsBytes(_png(w, w * 10 ~/ 7));
+  }
+}
 
 void main() {
   setUp(() => shikiPause = Duration.zero);
@@ -98,11 +125,18 @@ void main() {
     expect(r.about, greaterThanOrEqualTo(1));
     expect(r.extras, 2);
     expect(r.summary, contains('сезонов и допов разложено: 2'));
+    // Title by title, what changed.
+    final (name, lines) = r.changes[t.id]!;
+    expect(name, n.displayTitle);
+    expect(lines, anyElement(contains('описание')));
+    expect(lines, anyElement(contains('в основную историю')));
+    expect(lines, anyElement(contains('теперь «Сезон»')));
 
     // Again: nothing more to do.
     final again = await refreshLibrary(v, s);
     expect(again.extras, 0);
     expect(again.about, 0);
+    expect(again.changes, isEmpty);
   });
 
   test('a single film gets its card with the title\'s poster', () async {
@@ -144,6 +178,63 @@ void main() {
     expect(p.poster, n.gallery.first);
     expect(s.downloads, hasLength(1));
     expect(r.cards, 1);
+  });
+
+  test('AniList\'s smaller copy gives way to Shikimori\'s original; an old '
+      'one kept as full-size too, once, when Shikimori\'s is wider', () async {
+    final (_, v) = await newVault();
+    final s = _Sized(await tempDir());
+    Future<Node> title(String shiki, String file, int mark) async {
+      final t = await v.createNode(
+        NodeType.note,
+        null,
+        title: shiki,
+        template: 'title',
+      );
+      t.data['shiki'] = shiki;
+      final f = File('${(await tempDir()).path}/$file.png')
+        ..writeAsBytesSync(_png(460, 650));
+      final a = await v.addFileAttachment(
+        t,
+        f,
+        kind: AttachmentKind.image,
+        name: 'Постер.png',
+      );
+      t.gallery = [a.id];
+      noteShikiPic(t, a.id, mark == 1, ani: mark == 2);
+      await v.save(t);
+      return t;
+    }
+
+    final ani = await title('a1', 'w460', 2);
+    final old = await title('a2', 'w460', 1);
+    final same = await title('a3', 'w460', 1);
+    s.graphql = (_) => {
+      'data': {
+        'animes': [
+          for (final (id, w) in [(1, 700), (2, 700), (3, 426)])
+            {
+              'id': '$id',
+              'status': 'released',
+              'kind': 'tv',
+              'episodes': 12,
+              'poster': {'originalUrl': '/uploads/poster/animes/$id/w$w.png'},
+            },
+        ],
+      },
+    };
+    await refreshLibrary(v, s);
+    Future<int> width(Node t) async =>
+        imageSize(await v.readAttachment(v.get(t.id)!.gallery.first))!.$1;
+    expect(await width(ani), 700);
+    expect(await width(old), 700);
+    // Shikimori's own is no wider: the one there stays, and is not asked
+    // again next time.
+    expect(await width(same), 460);
+    expect(v.get(same.id)!.attachments, hasLength(1));
+    s.downloads.clear();
+    await refreshLibrary(v, s);
+    expect(s.downloads, isEmpty);
   });
 
   test('a franchise kept as one list is left as it is', () async {

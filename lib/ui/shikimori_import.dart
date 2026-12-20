@@ -2341,13 +2341,15 @@ Future<ShikiReport> applyShiki(
           preferBackup: !isBig,
         );
         if (got == null) return false;
-        if (!got.ani && !(isBig && got.first)) r.smallPics++;
-        // The user put another poster meanwhile: theirs stays.
-        if (t.str('photoId') != cur) {
+        if (got.ani || !(isBig && got.first)) r.smallPics++;
+        // The user put another poster meanwhile: theirs stays. AniList's
+        // in place of AniList's: nothing gained.
+        if (t.str('photoId') != cur ||
+            (has && shikiPicAni(t, cur) && got.ani)) {
           await vault.removeAttachment(t, got.id);
           return true;
         }
-        noteShikiPic(t, got.id, got.ani || (isBig && got.first));
+        noteShikiPic(t, got.id, isBig && got.first, ani: got.ani);
         if (!has || curShiki != null) {
           // First in the gallery: setting only photoId left the old one
           // shown first when the note had a gallery.
@@ -2436,7 +2438,7 @@ Future<ShikiReport> applyShiki(
           preferBackup: !isBig,
         );
         if (got == null) return false;
-        if (!got.ani && !(isBig && got.first)) r.smallPics++;
+        if (got.ani || !(isBig && got.first)) r.smallPics++;
         // Read again: the user may have changed the parts meanwhile.
         final now = t.titleParts;
         final q = now.where((x) => x.id == partId).firstOrNull;
@@ -2444,11 +2446,13 @@ Future<ShikiReport> applyShiki(
             q.poster != cur ||
             // A small one that stood in for a small one: nothing gained
             // (the full-size one comes with «Обновить всю библиотеку»).
-            (has && curShiki == false && !(got.ani || (isBig && got.first)))) {
+            (has && curShiki == false && !(got.ani || (isBig && got.first)) ||
+                // AniList's in place of AniList's.
+                (has && shikiPicAni(t, cur) && got.ani))) {
           await vault.removeAttachment(t, got.id);
           return true;
         }
-        noteShikiPic(t, got.id, got.ani || (isBig && got.first));
+        noteShikiPic(t, got.id, isBig && got.first, ani: got.ani);
         q.poster = got.id;
         t.titleParts = now;
         if (has && !_picUsed(t, cur)) {
@@ -2771,21 +2775,27 @@ Future<Map<int, String>> shikiBigPictures(
 }) async {
   final out = <int, String>{};
   final all = ids.where((i) => i > 0).toSet().toList();
-  for (var i = 0; i < all.length; i += 50) {
-    if (shikiStopped) break;
-    try {
-      await Future.delayed(shikiPause);
-      out.addAll(
-        parseShikiPosters(
-          await shikiPost(
-            s,
-            shikiGraphqlUrl,
-            shikiPostersQuery(all.skip(i).take(50), kind: kind),
+  // Asked again, ten at a time, for what a slow line lost: without these
+  // links only the small copies (or AniList's) are left.
+  for (final step in const [50, 10]) {
+    final ask = all.where((i) => !out.containsKey(i)).toList();
+    for (var i = 0; i < ask.length; i += step) {
+      if (shikiStopped) return out;
+      try {
+        await Future.delayed(shikiPause);
+        out.addAll(
+          parseShikiPosters(
+            await shikiPost(
+              s,
+              shikiGraphqlUrl,
+              shikiPostersQuery(ask.skip(i).take(step), kind: kind),
+            ),
+            kind: kind,
           ),
-          kind: kind,
-        ),
-      );
-    } catch (_) {}
+        );
+      } catch (_) {}
+    }
+    if (out.length == all.length) break;
   }
   return out;
 }
@@ -2841,14 +2851,6 @@ Duration shikiSmallLimit = const Duration(seconds: 6);
 /// How long a picture from AniList may take.
 Duration shikiAniLimit = const Duration(seconds: 10);
 
-/// Shikimori's pictures that got stuck lately: after two, the rest are
-/// asked of AniList first, for a minute (the line may get better).
-int _shikiStuck = 0;
-DateTime _shikiStuckAt = DateTime(0);
-bool get _shikiCutOff =>
-    _shikiStuck >= 2 &&
-    DateTime.now().difference(_shikiStuckAt) < const Duration(minutes: 1);
-
 final _aniCovers = <String, Future<String?>>{};
 
 /// AniList's poster of the anime (or manga) [id] (MyAnimeList's, the same
@@ -2889,12 +2891,11 @@ Future<String?> aniCover(
 /// For tests: forgets the state of the line and AniList's answers.
 @visibleForTesting
 void resetShikiPictures() {
-  _shikiStuck = 0;
   _aniCovers.clear();
 }
 
-/// [url] into [n]'s photos. When it does not come within [shikiBigLimit]
-/// (or Shikimori's line is cut anyway): [backup] (AniList's picture), then
+/// [url] into [n]'s photos. When it does not come within [shikiBigLimit]:
+/// [backup] (AniList's picture), then
 /// [fallback] (Shikimori's small copy). [preferBackup]: AniList's is better
 /// than [url] (Shikimori has only a small one). «Отмена» drops the download
 /// at once. [first]: [url] is the one that came; [ani]: AniList's did.
@@ -2932,14 +2933,16 @@ Future<({String id, bool first, bool ani})?> shikiPicture(
     return id == null ? null : (id: id, first: false, ani: false);
   }
 
-  final cut = s.lineCuts(url) || _shikiCutOff;
-  if (backup != null && (cut || preferBackup)) {
-    final a = await fromAni(
-      cut ? 'связь с Shikimori режется' : 'у Shikimori только маленькая',
-    );
+  // Shikimori's full-size picture is always asked first, even over a
+  // cutting line: AniList's is a smaller copy (460 px against Shikimori's
+  // 700) without the logo. Only when Shikimori has no full-size one is
+  // AniList's the better.
+  final cut = s.lineCuts(url);
+  if (backup != null && preferBackup) {
+    final a = await fromAni('у Shikimori только маленькая');
     if (a != null) return a;
   }
-  if (cut && alt != null) {
+  if (cut && alt != null && backup == null) {
     s.netLog?.call('«$name»: связь режется — маленькая с Shikimori');
     return small();
   }
@@ -2952,13 +2955,8 @@ Future<({String id, bool first, bool ani})?> shikiPicture(
     name,
     limited ? shikiBigLimit : null,
   );
-  if (id != null) {
-    _shikiStuck = 0;
-    return (id: id, first: true, ani: false);
-  }
+  if (id != null) return (id: id, first: true, ani: false);
   if (!limited || shikiStopped) return null;
-  _shikiStuck++;
-  _shikiStuckAt = DateTime.now();
   s.netLog?.call(
     '«$name»: с Shikimori не пришла за ${shikiBigLimit.inSeconds} с',
   );
@@ -3032,12 +3030,20 @@ bool? shikiPicBig(Node t, String id, String label) {
   return base == 'Постер' || base == label ? false : null;
 }
 
-void noteShikiPic(Node t, String id, bool big) {
+/// [ani]: AniList's copy, kept as not full-size: Shikimori's replaces it
+/// when it comes.
+void noteShikiPic(Node t, String id, bool big, {bool ani = false}) {
   final m = t.data['shikiImg'] is Map
       ? Map<String, dynamic>.from(t.data['shikiImg'] as Map)
       : <String, dynamic>{};
-  m[id] = big ? 1 : 0;
+  m[id] = ani ? 2 : (big ? 1 : 0);
   t.data['shikiImg'] = m;
+}
+
+/// The picture [id] came from AniList.
+bool shikiPicAni(Node t, String id) {
+  final m = t.data['shikiImg'];
+  return m is Map && m[id] == 2;
 }
 
 /// "Госпожа Кагуя: в любви как на войне — Первый поцелуй" → "Первый поцелуй".

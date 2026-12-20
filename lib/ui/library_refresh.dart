@@ -29,6 +29,12 @@ class LibraryReport {
   bool stopped = false;
   bool offline = false;
 
+  /// What changed, title by title: note id → (title, lines).
+  final changes = <String, (String, List<String>)>{};
+
+  void note(Node t, String what) =>
+      (changes[t.id] ??= (t.displayTitle, <String>[])).$2.add(what);
+
   bool get any => about + posters + released + dates + extras + cards > 0;
 
   String get summary {
@@ -156,6 +162,7 @@ Future<bool> _refreshTitle(
         part.soon = x.status == 'anons';
         parts.add(part);
         r.cards++;
+        r.note(t, 'карточка: ${part.kind.toLowerCase()}');
         partsChanged = true;
       }
     }
@@ -183,6 +190,10 @@ Future<bool> _refreshTitle(
         if (main == extraKinds.contains(p.kind)) {
           p.extraSet = !main;
           r.extras++;
+          r.note(
+            t,
+            '${partLabel(t, p)}: ${main ? 'в основную историю' : 'в допы'}',
+          );
           partsChanged = true;
         }
       }
@@ -196,11 +207,13 @@ Future<bool> _refreshTitle(
     if (p.about.isEmpty && x.description.isNotEmpty) {
       p.about = x.description;
       r.about++;
+      r.note(t, '${partLabel(t, p)}: описание');
       partsChanged = true;
     }
     // A web series' season (ONA, the main story) written as an OVA before.
     if (x.kind == 'ona' && p.kind == 'OVA / спешл' && !p.extra) {
       p.kind = 'Сезон';
+      r.note(t, '${partLabel(t, p)}: теперь «Сезон», а не «OVA / спешл»');
       partsChanged = true;
     }
     // Episode length for honest watch time; one set by hand stays.
@@ -214,6 +227,7 @@ Future<bool> _refreshTitle(
       p.out = '';
       if (!p.ownCount && x.episodes > 0) p.count = x.episodes;
       r.released++;
+      r.note(t, '${partLabel(t, p)}: вышел, больше не анонс');
       partsChanged = true;
     } else if (p.soon) {
       final out = x.due.length > 4 ? x.due : '';
@@ -222,6 +236,10 @@ Future<bool> _refreshTitle(
         if (out.length >= p.out.length) p.out = out;
         p.year = year;
         r.dates++;
+        r.note(
+          t,
+          '${partLabel(t, p)}: анонс — ${p.out.isNotEmpty ? _day(p.out) : year}',
+        );
         partsChanged = true;
       }
     } else if (p.count == 0 && !p.ownCount && x.episodes > 0) {
@@ -235,21 +253,25 @@ Future<bool> _refreshTitle(
     if (url != null && !own && !shikiStopped) {
       final has = have.contains(p.poster);
       final shiki = has ? shikiPicBig(t, p.poster, partLabel(t, p)) : null;
-      if (!has || shiki == false) {
+      final maybeAni = has && await _maybeAni(vault, t, p.poster);
+      if (!has || shiki == false || maybeAni) {
         final mal = ref?.id;
-        final id = await shikiPhoto(
+        final id = await _better(
           vault,
           s,
           t,
           url,
           partLabel(t, p),
-          backup: mal == null ? null : () => aniCover(s, mal, also: now.keys),
+          has ? p.poster : null,
+          backup: mal == null || maybeAni
+              ? null
+              : () => aniCover(s, mal, also: now.keys),
         );
         if (id != null) {
-          noteShikiPic(t, id, true);
           if (has) await _dropIfShiki(vault, t, p.poster, parts);
           p.poster = id;
           r.posters++;
+          r.note(t, '${partLabel(t, p)}: новый постер');
           partsChanged = true;
         }
       }
@@ -273,17 +295,18 @@ Future<bool> _refreshTitle(
         replace = size != null && size.$1 < _smallPoster;
       } catch (_) {}
     }
-    if (replace) {
-      final id = await shikiPhoto(
+    final maybeAni = !replace && cur != null && await _maybeAni(vault, t, cur);
+    if (replace || maybeAni) {
+      final id = await _better(
         vault,
         s,
         t,
         url,
         'Постер',
-        backup: () => aniCover(s, self.id, also: now.keys),
+        cur,
+        backup: maybeAni ? null : () => aniCover(s, self.id, also: now.keys),
       );
       if (id != null) {
-        noteShikiPic(t, id, true);
         final theirs = cur != null && shikiPicBig(t, cur, 'Постер') != null;
         t.gallery = [
           id,
@@ -292,6 +315,7 @@ Future<bool> _refreshTitle(
         ];
         if (theirs) await _dropIfShiki(vault, t, cur, t.titleParts);
         r.posters++;
+        r.note(t, 'новый постер');
         changed = true;
       }
     }
@@ -317,6 +341,70 @@ Future<bool> _refreshTitle(
 }
 
 /// Removes Shikimori's old picture [id] when nothing shows it any more.
+/// A picture kept as full-size that may be AniList's smaller copy (before
+/// those were told apart): 460 px wide or less, not looked at yet.
+Future<bool> _maybeAni(Vault vault, Node t, String id) async {
+  final m = t.data['shikiImg'];
+  if (m is! Map || m[id] != 1) return false;
+  final seen = t.data['shikiImgSeen'];
+  if (seen is List && seen.contains(id)) return false;
+  try {
+    final size = imageSize(await vault.readAttachment(id));
+    return size != null && size.$1 <= _aniWidth;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// "2026-12-11" → "11.12.2026".
+String _day(String iso) {
+  final p = iso.split('-');
+  return p.length == 3 ? '${p[2]}.${p[1]}.${p[0]}' : iso;
+}
+
+/// AniList's largest covers are this wide.
+const _aniWidth = 460;
+
+/// Shikimori's [url] (or [backup]'s) in place of [cur]: kept only when it
+/// is something better — not AniList's for AniList's, and wider than
+/// [cur]. [cur] is not looked at again when nothing better came.
+Future<String?> _better(
+  Vault vault,
+  PlatformServices s,
+  Node t,
+  String url,
+  String name,
+  String? cur, {
+  Future<String?> Function()? backup,
+}) async {
+  final got = await shikiPicture(vault, s, t, url, name, backup: backup);
+  if (got == null) return null;
+  var keep = cur == null;
+  if (!keep) {
+    if (got.ani && shikiPicAni(t, cur)) {
+      keep = false;
+    } else if (shikiPicBig(t, cur, name) == true) {
+      try {
+        final a = imageSize(await vault.readAttachment(cur));
+        final b = imageSize(await vault.readAttachment(got.id));
+        keep = a != null && b != null && b.$1 > a.$1;
+      } catch (_) {}
+    } else {
+      keep = true;
+    }
+  }
+  if (!keep) {
+    await vault.removeAttachment(t, got.id);
+    if (cur != null) {
+      final seen = t.data['shikiImgSeen'];
+      t.data['shikiImgSeen'] = [if (seen is List) ...seen, cur];
+    }
+    return null;
+  }
+  noteShikiPic(t, got.id, got.first && !got.ani, ani: got.ani);
+  return got.id;
+}
+
 Future<void> _dropIfShiki(
   Vault vault,
   Node t,
@@ -355,7 +443,27 @@ Future<void> runLibraryRefresh(
         context: c,
         builder: (c) => AlertDialog(
           title: const Text('Обновление из Shikimori'),
-          content: Text(r.summary, key: const Key('libraryReport')),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                Text(r.summary, key: const Key('libraryReport')),
+                for (final (name, lines) in r.changes.values) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    name,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  for (final l in lines)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8, top: 2),
+                      child: Text('· $l'),
+                    ),
+                ],
+              ],
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),

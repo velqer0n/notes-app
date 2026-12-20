@@ -38,6 +38,14 @@ class _Stalling extends FakeServices {
   }
 }
 
+/// A line that cuts, but lets pictures through.
+class _Cutting extends FakeServices {
+  _Cutting(super.root);
+
+  @override
+  bool lineCuts(String url) => true;
+}
+
 void main() {
   setUp(() {
     resetShikiPictures();
@@ -149,34 +157,37 @@ void main() {
     expect(log.join('\n'), contains('беру с AniList'));
   });
 
-  test('two stuck in a row: the next ones go to AniList at once', () async {
+  test('a cutting line, pictures stuck before: Shikimori\'s full-size one '
+      'is still asked first (AniList\'s is a smaller copy)', () async {
     final (_, v) = await newVault();
-    final s = _Stalling(await tempDir());
+    final s = FakeServices(await tempDir());
+    // Two stuck ones before, then the line says it cuts.
+    final stall = _Stalling(await tempDir());
     final t = await v.createNode(NodeType.note, null, template: 'title');
     for (var i = 0; i < 2; i++) {
       await shikiPicture(
         v,
-        s,
+        stall,
         t,
         'https://x/big$i.jpg',
         'Постер',
         backup: () async => 'https://s4.anilist.co/c$i.jpg',
       );
     }
-    s.downloads.clear();
-    final watch = Stopwatch()..start();
+    final cutting = _Cutting(await tempDir());
     final got = await shikiPicture(
       v,
-      s,
+      cutting,
       t,
-      'https://x/big2.jpg',
+      'https://x/full.jpg',
       'Постер',
+      fallback: 'https://x/small.jpg',
       backup: () async => 'https://s4.anilist.co/c2.jpg',
     );
-    expect(got!.ani, isTrue);
-    // Shikimori was not asked at all: no waiting for it.
-    expect(s.downloads, ['https://s4.anilist.co/c2.jpg']);
-    expect(watch.elapsed, lessThan(const Duration(milliseconds: 150)));
+    expect(got!.ani, isFalse);
+    expect(got.first, isTrue);
+    expect(cutting.downloads, ['https://x/full.jpg']);
+    expect(s.downloads, isEmpty);
   });
 
   test('Shikimori has only a small poster: AniList\'s big one first', () async {
@@ -198,7 +209,7 @@ void main() {
 
   test('AniList has nothing either: Shikimori\'s small one', () async {
     final (_, v) = await newVault();
-    final s = _Stalling(await tempDir())..cutting = true;
+    final s = _Stalling(await tempDir());
     final t = await v.createNode(NodeType.note, null, template: 'title');
     final got = await shikiPicture(
       v,
@@ -211,7 +222,7 @@ void main() {
     );
     expect(got!.first, isFalse);
     expect(got.ani, isFalse);
-    expect(s.downloads, ['https://x/small.jpg']);
+    expect(s.downloads, ['https://x/big.jpg', 'https://x/small.jpg']);
   });
 
   test('AniList posters: one request for several ids', () async {
