@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/kitsu.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/vault.dart';
+import 'package:notty/services/platform_services.dart';
 import 'package:notty/data/settings.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/shikimori_import.dart';
@@ -322,6 +323,58 @@ void main() {
       expect(got.first, isFalse);
       expect(s.downloads.last, 'https://x/small.jpg');
     });
+  });
+
+  test('Kitsu does not answer: said so, not «нет постера»; the next one; '
+      'Kitsu is asked with the Accept header it takes', () async {
+    expect(
+      PlatformServices.jsonAccept(kitsuMappingUrl(1)),
+      'application/vnd.api+json',
+    );
+    expect(
+      PlatformServices.jsonAccept('https://shikimori.io/api/x'),
+      'application/json',
+    );
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir());
+    final log = <String>[];
+    s.netLog = log.add;
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    final got = await shikiPicture(
+      v,
+      s,
+      t,
+      'https://x/big.jpg',
+      'Постер',
+      backup: () async => 'https://s4.anilist.co/a.jpg',
+      kitsu: () async => throw const HttpException('HTTP 406'),
+    );
+    expect(got!.src, PosterSource.anilist);
+    expect(log.join('\n'), contains('Kitsu не ответил'));
+    expect(log.join('\n'), isNot(contains('нет постера')));
+  });
+
+  test('AniList does not answer: an error, asked again next time', () async {
+    final s = FakeServices(await tempDir());
+    s.webError = const SocketException('cut');
+    await expectLater(
+      aniCover(s, 1, also: [2]),
+      throwsA(isA<SocketException>()),
+    );
+    s.webError = null;
+    s.graphql = (_) => {
+      'data': {
+        'Page': {
+          'media': [
+            {
+              'idMal': 1,
+              'coverImage': {'extraLarge': 'https://s4.anilist.co/1.jpg'},
+            },
+          ],
+        },
+      },
+    };
+    expect(await aniCover(s, 1), 'https://s4.anilist.co/1.jpg');
   });
 
   test('Kitsu: the poster by MyAnimeList id, asked once', () async {

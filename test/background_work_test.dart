@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/updates.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/widgets/update_section.dart';
+import 'package:notty/ui/widgets/work_bar.dart';
 
 import 'fakes.dart';
 
@@ -93,6 +94,28 @@ void main() {
     work.finish(t);
   });
 
+  testWidgets('a long press on the bar, or the journal\'s button: where '
+      'posters come from', (tester) async {
+    final (_, s) = await startApp(tester);
+    await setupVault(tester);
+    WorkBar.resetShown();
+    final t = work.start(s, 'Shikimori: Кагуя');
+    await tester.pump();
+    await tester.longPress(find.byKey(const Key('workOpen')));
+    await _settle(tester);
+    expect(find.byKey(const Key('posterSources')), findsOneWidget);
+    await tester.tap(find.text('Отмена'));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('workOpen')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('workSources')));
+    await _settle(tester);
+    expect(find.byKey(const Key('posterSources')), findsOneWidget);
+    await tester.tap(find.text('Отмена'));
+    await _settle(tester);
+    work.finish(t);
+  });
+
   testWidgets('the update downloads in the background; the installer waits '
       'for the app to come back', (tester) async {
     final (app, s) = await startApp(tester);
@@ -133,4 +156,11 @@ void main() {
     expect(s.openedFiles, hasLength(1));
     expect(app.isUnlocked, isTrue);
   });
+}
+
+/// A spinner keeps turning while a task runs: pumpAndSettle would not end.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }

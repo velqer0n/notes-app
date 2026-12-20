@@ -2918,11 +2918,12 @@ Future<String?> aniCover(
       for (final x in ids) {
         _aniCovers.remove(key(x));
       }
-      return const <int, String>{};
+      rethrow; // «не ответил», not «нет постера»
     }
   }();
   for (final x in ids) {
-    _aniCovers[key(x)] = all.then((m) => m[x]);
+    // Those asked along may never be awaited: their failure is not loose.
+    _aniCovers[key(x)] = all.then((m) => m[x])..ignore();
   }
   return _aniCovers[key(id)]!;
 }
@@ -2939,7 +2940,7 @@ Future<String?> kitsuCover(PlatformServices s, int mal, {bool manga = false}) {
       );
     } catch (_) {
       _kitsuCovers.remove(key); // asked again next time
-      return null;
+      rethrow; // «не ответил», not «нет постера»
     }
   }();
 }
@@ -3019,7 +3020,10 @@ Future<ShikiPic?> shikiPicture(
     } else {
       try {
         u = await (p == PosterSource.kitsu ? kitsu! : backup!)();
-      } catch (_) {}
+      } catch (e) {
+        s.netLog?.call('«$name»: ${p.label} не ответил ($e)');
+        continue;
+      }
       if (u == null || u.isEmpty) {
         s.netLog?.call('«$name»: у ${p.label} нет постера');
         continue;

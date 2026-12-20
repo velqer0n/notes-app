@@ -216,6 +216,14 @@ abstract class PlatformServices {
   /// GET a JSON document (app updates, Shikimori autofill).
   Future<Object?> fetchJson(String url);
 
+  /// The Accept header [url]'s site wants: Kitsu answers 406 to plain
+  /// "application/json".
+  static String jsonAccept(String url) => url.contains('api.github.com')
+      ? 'application/vnd.github+json'
+      : url.contains('kitsu.app')
+      ? 'application/vnd.api+json'
+      : 'application/json';
+
   /// GET a text page (the release feed when GitHub's API is out of reach).
   Future<String> fetchText(String url) async =>
       throw UnsupportedError('fetchText');
@@ -947,12 +955,7 @@ class RealPlatformServices extends PlatformServices {
       final req = await client
           .getUrl(Uri.parse(url))
           .timeout(const Duration(seconds: 15));
-      req.headers.set(
-        'Accept',
-        url.contains('api.github.com')
-            ? 'application/vnd.github+json'
-            : 'application/json',
-      );
+      req.headers.set('Accept', PlatformServices.jsonAccept(url));
       final res = await req.close().timeout(const Duration(seconds: 15));
       final body = await _readAll(res);
       if (res.statusCode != 200) {

@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/background_work.dart';
+import '../app_scope.dart';
+import '../dialogs/poster_sources.dart';
 import '../theme.dart';
 
 /// The bar at the bottom while background work runs (or has just ended):
@@ -73,6 +75,8 @@ class WorkBar extends StatelessWidget {
                   key: const Key('workOpen'),
                   behavior: HitTestBehavior.opaque,
                   onTap: private ? null : () => _open(),
+                  // A long press: where posters come from, straight away.
+                  onLongPress: private ? null : _sources,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,6 +146,16 @@ class WorkBar extends StatelessWidget {
   /// Open already: taps while it opens or is shown do not stack copies.
   static bool _shown = false;
 
+  /// For tests: a test that ends with the journal open leaves it marked.
+  @visibleForTesting
+  static void resetShown() => _shown = false;
+
+  Future<void> _sources() async {
+    final ctx = navigator()?.context;
+    if (ctx == null || !ctx.app.isUnlocked) return;
+    await pickPosterSources(ctx);
+  }
+
   Future<void> _open() async {
     final nav = navigator();
     if (_shown || nav == null) return;
@@ -166,6 +180,13 @@ class WorkScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Загрузки'),
         actions: [
+          if (context.app.isUnlocked)
+            IconButton(
+              key: const Key('workSources'),
+              tooltip: 'Откуда постеры',
+              icon: const Icon(Icons.image_search),
+              onPressed: () => pickPosterSources(context),
+            ),
           IconButton(
             key: const Key('workCopy'),
             tooltip: 'Скопировать журнал',

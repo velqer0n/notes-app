@@ -15,7 +15,7 @@ import 'package:notty/ui/screens/criteria_settings_screen.dart';
 import 'package:notty/ui/screens/drawer_settings_screen.dart';
 import 'package:notty/ui/screens/graph_screen.dart';
 import 'package:notty/ui/screens/settings_screen.dart'
-    show SettingsScreen, createLinkedSample;
+    show SettingsScreen, SettingsSection, createLinkedSample;
 import 'package:notty/ui/widgets/item_tile.dart' show ItemRow;
 
 import 'fakes.dart';
@@ -621,25 +621,69 @@ void main() {
       nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
     );
     await tester.pumpAndSettle();
+    // Found by search, from the first screen.
+    await tester.enterText(find.byKey(const Key('settingsSearch')), 'автоблок');
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('autoLock')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('lock_300')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.text('Через 5 мин'), findsOneWidget);
-    // Another switch on the same screen must not bring 1 minute back.
-    final sw = find.text('Открывать заметки в режиме просмотра');
-    await tester.scrollUntilVisible(
-      sw,
-      300,
-      scrollable: find.byType(Scrollable).last,
+    // Another switch must not bring 1 minute back.
+    await tester.enterText(
+      find.byKey(const Key('settingsSearch')),
+      'режиме просмотра',
     );
     await tester.pumpAndSettle();
+    final sw = find.text('Открывать заметки в режиме просмотра');
     await tester.tap(sw);
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(app.vault.settings.openInViewMode, isTrue);
     expect(app.vault.settings.autoLockSeconds, 300);
+  });
+
+  testWidgets('settings: sections with what is set; search finds a setting '
+      'in any section; a section opens its own page', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+    );
+    await tester.pumpAndSettle();
+    for (final sec in SettingsSection.values) {
+      await tester.scrollUntilVisible(
+        find.byKey(Key('section_${sec.name}')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+    }
+    // Settings themselves are not on the first screen.
+    expect(find.byKey(const Key('autoLock')), findsNothing);
+    expect(find.textContaining('Shikimori → Kitsu → AniList'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('settingsSearch')), 'постер');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('posterSourcesTile')), findsOneWidget);
+    expect(find.text('Аниме и тайтлы'), findsOneWidget);
+    expect(find.byKey(const Key('section_look')), findsNothing);
+    await tester.enterText(find.byKey(const Key('settingsSearch')), 'щщщ');
+    await tester.pumpAndSettle();
+    expect(find.text('Ничего не нашлось'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('settingsSearch')), '');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('section_security')),
+      -200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.byKey(const Key('section_security')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('autoLock')), findsOneWidget);
+    expect(find.text('Сменить мастер-пароль'), findsOneWidget);
+    expect(find.byKey(const Key('theme_light')), findsNothing);
+    expect(app.vault.settings.autoLockSeconds, isNot(-2));
   });
 
   testWidgets('settings: poster sources — order by dragging, one off; the '
@@ -649,7 +693,11 @@ void main() {
     addTearDown(() => posterSources = PosterSource.values);
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     unawaited(
-      nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const SettingsScreen(section: SettingsSection.anime),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     final tile = find.byKey(const Key('posterSourcesTile'));
@@ -1015,7 +1063,11 @@ void main() {
     await setupVault(tester);
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     unawaited(
-      nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const SettingsScreen(section: SettingsSection.look),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     final light = find.byKey(const Key('theme_light'));

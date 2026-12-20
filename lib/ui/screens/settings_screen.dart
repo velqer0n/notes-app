@@ -28,8 +28,11 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'bodies/account_body.dart' show clipboardLabel;
 
+/// Settings, in sections: the first screen lists them (with what is set
+/// now) and finds any setting by its words; [section] shows one.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.section});
+  final SettingsSection? section;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -64,76 +67,198 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() => _storageBytes = total);
   }
 
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.app;
     final vault = app.vault;
+    final section = widget.section;
     return Scaffold(
-      appBar: AppBar(title: const Text('Настройки')),
+      appBar: AppBar(title: Text(section?.label ?? 'Настройки')),
       body: ListenableBuilder(
-        listenable: Listenable.merge([vault, app]),
-        builder: (context, _) => _list(context, app, vault, vault.settings),
+        listenable: Listenable.merge([vault, app, _query]),
+        builder: (context, _) {
+          final s = vault.settings;
+          final items = _items(context, app, vault, s);
+          if (section != null) {
+            return ListView(
+              children: [
+                for (final i in items)
+                  if (i.sec == section) i.child,
+              ],
+            );
+          }
+          final q = _query.text.trim().toLowerCase();
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: TextField(
+                  key: const Key('settingsSearch'),
+                  controller: _query,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: 'Найти настройку',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    suffixIcon: q.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: _query.clear,
+                          ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: q.isEmpty
+                    ? ListView(
+                        children: [
+                          for (final sec in SettingsSection.values)
+                            ListTile(
+                              key: Key('section_${sec.name}'),
+                              leading: Icon(sec.icon),
+                              title: Text(sec.label),
+                              subtitle: Text(
+                                _summary(sec, app, vault, s),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => SettingsScreen(section: sec),
+                                ),
+                              ),
+                            ),
+                        ],
+                      )
+                    : _found(items, q),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _list(
+  /// Settings whose words have every word of [q], under their sections.
+  Widget _found(List<_I> items, String q) {
+    final parts = q.split(RegExp(r'\s+'));
+    final hits = [
+      for (final i in items)
+        if (parts.every(
+          (p) => '${i.sec.label} ${i.text}'.toLowerCase().contains(p),
+        ))
+          i,
+    ];
+    if (hits.isEmpty) {
+      return const Center(child: Text('Ничего не нашлось'));
+    }
+    return ListView(
+      children: [
+        for (final sec in SettingsSection.values)
+          if (hits.any((i) => i.sec == sec)) ...[
+            _Header(sec.label),
+            for (final i in hits)
+              if (i.sec == sec) i.child,
+          ],
+      ],
+    );
+  }
+
+  /// What is set now, for a section's line on the first screen.
+  String _summary(
+    SettingsSection sec,
+    AppState app,
+    Vault vault,
+    AppSettings s,
+  ) {
+    String on(bool v) => v ? 'вкл' : 'выкл';
+    return switch (sec) {
+      SettingsSection.look =>
+        '${switch (s.theme) {
+              ThemeChoice.dark => 'Тёмная',
+              ThemeChoice.light => 'Светлая',
+              ThemeChoice.system => 'Как в телефоне',
+            }} тема · текст ${(s.textScale * 100).round()}% · '
+            '${s.gridColumns} колонки',
+      SettingsSection.menus =>
+        'Меню «+», боковое меню, свои шаблоны (${vault.ownTemplates.length}), '
+            'критерии оценок',
+      SettingsSection.notes =>
+        'История версий ${s.history ? 'по ${s.historyKeep}' : 'выкл'} · '
+            'корзина ${s.trashDays} дн. · '
+            'просмотр при открытии ${on(s.openInViewMode)}',
+      SettingsSection.anime =>
+        'Постеры: ${posterSourcesLabel(s)} · '
+            'спойлеры ${s.hideSpoilers ? 'скрыты' : 'видны'}',
+      SettingsSection.storage =>
+        'Сжатие фото ${on(s.compressImages)}'
+            '${_storageBytes == null ? '' : ' · занято ${formatSize(_storageBytes!)}'}',
+      SettingsSection.reminders =>
+        'Дни рождения ${on(s.birthdayReminders)} · '
+            'персонажей ${on(s.characterBirthdays)}',
+      SettingsSection.security =>
+        'Отпечаток ${on(s.biometrics && app.biometricsReady)} · '
+            '${_lockLabel(s.autoLockSeconds).toLowerCase()}',
+      SettingsSection.backup => 'Автокопия: ${_autoBackupLabel(s)}',
+      SettingsSection.about =>
+        'Записей: ${vault.all.where((n) => !n.isFolder).length} · '
+            'обновление приложения',
+    };
+  }
+
+  /// Photos, videos, sounds and files in notes, by kind.
+  String _storageLabel(Vault vault) {
+    final by = <AttachmentKind, int>{};
+    for (final n in vault.all) {
+      for (final a in n.attachments) {
+        by[a.kind] = (by[a.kind] ?? 0) + a.size;
+      }
+    }
+    final parts = [
+      for (final (k, label) in const [
+        (AttachmentKind.image, 'фото'),
+        (AttachmentKind.video, 'видео'),
+        (AttachmentKind.audio, 'звук'),
+        (AttachmentKind.file, 'файлы'),
+      ])
+        if ((by[k] ?? 0) > 0) '$label ${formatSize(by[k]!)}',
+    ];
+    final all = _storageBytes == null
+        ? ''
+        : 'Всего ${formatSize(_storageBytes!)}';
+    if (parts.isEmpty) return all.isEmpty ? 'Вложений нет' : all;
+    return [if (all.isNotEmpty) all, parts.join(', ')].join(': ');
+  }
+
+  List<_I> _items(
     BuildContext context,
     AppState app,
     Vault vault,
     AppSettings s,
-  ) => ListView(
-    children: [
-      const _Header('Обновление'),
-      const UpdateSection(),
-      const _Header('Безопасность'),
-      _Tile(
-        title: 'Сменить мастер-пароль',
-        subtitle: 'Заметки перешифровывать не нужно — это мгновенно',
-        onTap: _changePassword,
-      ),
-      if (!app.isDecoy) const _DecoyTile(),
-      SwitchListTile(
-        title: const Text('Вход по отпечатку'),
-        subtitle: Text(
-          _bioAvailable == false ? 'На телефоне не настроен отпечаток' : 'Пароль всё равно нужно помнить: он понадобится после восстановления из копии',
-        ),
-        value: s.biometrics && app.biometricsReady,
-        onChanged: _bioAvailable == false
-            ? null
-            : (v) async {
-                final ok = await app.setBiometrics(v);
-                if (!ok && context.mounted) {
-                  showSnack(context, 'Отпечаток не подтверждён');
-                }
-                setState(() {});
-              },
-      ),
+  ) => [
+    _I(
+      _Sec.storage,
       ListTile(
-        key: const Key('autoLock'),
-        title: const Text('Автоблокировка'),
-        subtitle: Text(_lockLabel(s.autoLockSeconds)),
-        onTap: _pickAutoLock,
+        key: const Key('storageUse'),
+        leading: const Icon(Icons.pie_chart_outline),
+        title: const Text('Сколько занимает'),
+        subtitle: Text(_storageLabel(vault)),
       ),
-      ListTile(
-        key: const Key('secureMode'),
-        title: const Text('Запрет скриншотов'),
-        subtitle: Text(switch (s.secureMode) {
-          SecureMode.sensitive => 'Только на экранах с секретами: учётки, карты, папки с паролем, экран входа',
-          SecureMode.always => 'Везде',
-          SecureMode.off => 'Нигде',
-        }),
-        onTap: _pickSecureMode,
-      ),
-      ListTile(
-        key: const Key('clipboardClear'),
-        title: const Text('Очищать буфер после копирования пароля'),
-        subtitle: Text(
-          '${clipboardLabel(s.clipboardSeconds)} · пароли, PIN, CVV, номер карты',
-        ),
-        onTap: _pickClipboard,
-      ),
-      const _Header('Внешний вид'),
+      words: 'место память размер фото видео звук',
+    ),
+    _I(
+      _Sec.look,
       ListTile(
         title: const Text('Тема'),
         subtitle: Wrap(
@@ -154,6 +279,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
+    ),
+    _I(
+      _Sec.look,
       ListTile(
         title: const Text('Размер текста'),
         subtitle: Wrap(
@@ -170,60 +298,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
-      ListTile(
-        key: const Key('createMenuSettings'),
-        title: const Text('Меню «+»'),
-        subtitle: Text(
-          'Сразу видно: ${arrangeCreateOptions(s.createItems, s.createMore).$1.length}'
-          ' · остальное под «Ещё»',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const CreateSettingsScreen()),
-        ),
-      ),
-      ListTile(
-        key: const Key('ownTemplates'),
-        title: const Text('Свои шаблоны'),
-        subtitle: Text(
-          vault.ownTemplates.isEmpty
-              ? 'Свои виды карточек со своими полями'
-              : vault.ownTemplates.map((t) => t.name).join(', '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const OwnTemplatesScreen()),
-        ),
-      ),
-      ListTile(
-        key: const Key('drawerSettings'),
-        title: const Text('Боковое меню'),
-        subtitle: Text(
-          'Пунктов: ${visibleDrawerItems(s.drawerItems).length} · '
-          'убрать, добавить, поменять порядок',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const DrawerSettingsScreen()),
-        ),
-      ),
-      ListTile(
-        key: const Key('criteriaSettings'),
-        title: const Text('Критерии оценок'),
-        subtitle: const Text(
-          'Что оценивать у вайфу, злодеев, героев, аниме, манги…',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const CriteriaSettingsScreen()),
-        ),
-      ),
+    ),
+    _I(
+      _Sec.look,
       ListTile(
         title: const Text('Цвет акцента'),
         subtitle: Wrap(
@@ -246,6 +323,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
+    ),
+    _I(
+      _Sec.look,
       SwitchListTile(
         title: const Text('Главная списком'),
         subtitle: const Text(
@@ -255,46 +335,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) =>
             app.updateSettings(vault.settings.copyWith(rootList: v)),
       ),
-      SwitchListTile(
-        title: const Text('Открывать заметки в режиме просмотра'),
-        subtitle: const Text('Изменить можно после нажатия на карандаш'),
-        value: s.openInViewMode,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(openInViewMode: v)),
-      ),
-      SwitchListTile(
-        key: const Key('reopenLast'),
-        title: const Text('Открывать там, где остановились'),
-        subtitle: const Text(
-          'После входа — последняя открытая папка или заметка '
-          '(папку с паролем спросит, когда зайдёте)',
-        ),
-        value: s.reopenLast,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(reopenLast: v)),
-      ),
-      SwitchListTile(
-        key: const Key('hideSpoilers'),
-        title: const Text('Скрывать то, что дальше моей серии'),
-        subtitle: const Text(
-          'Персонажи, бои, техники, у которых «Появляется с серии» дальше '
-          'просмотренного в их тайтле, — размыты; нажатие открывает',
-        ),
-        value: s.hideSpoilers,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(hideSpoilers: v)),
-      ),
-      SwitchListTile(
-        key: const Key('linkNames'),
-        title: const Text('Имена в заметках серий — ссылками'),
-        subtitle: const Text(
-          'Под текстом серии — персонажи тайтла, которых он называет; '
-          'находит и тех, кого добавите позже',
-        ),
-        value: s.linkNames,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(linkNames: v)),
-      ),
+    ),
+    _I(
+      _Sec.look,
       ListTile(
         title: const Text('Колонок в сетке'),
         trailing: SegmentedButton<int>(
@@ -308,42 +351,113 @@ class _SettingsScreenState extends State<SettingsScreen> {
               app.updateSettings(vault.settings.copyWith(gridColumns: v.first)),
         ),
       ),
-      const _Header('Фото и место'),
+    ),
+    _I(
+      _Sec.menus,
+      ListTile(
+        key: const Key('createMenuSettings'),
+        title: const Text('Меню «+»'),
+        subtitle: Text(
+          'Сразу видно: ${arrangeCreateOptions(s.createItems, s.createMore).$1.length}'
+          ' · остальное под «Ещё»',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CreateSettingsScreen()),
+        ),
+      ),
+    ),
+    _I(
+      _Sec.menus,
+      ListTile(
+        key: const Key('ownTemplates'),
+        title: const Text('Свои шаблоны'),
+        subtitle: Text(
+          vault.ownTemplates.isEmpty
+              ? 'Свои виды карточек со своими полями'
+              : vault.ownTemplates.map((t) => t.name).join(', '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const OwnTemplatesScreen()),
+        ),
+      ),
+    ),
+    _I(
+      _Sec.menus,
+      ListTile(
+        key: const Key('drawerSettings'),
+        title: const Text('Боковое меню'),
+        subtitle: Text(
+          'Пунктов: ${visibleDrawerItems(s.drawerItems).length} · '
+          'убрать, добавить, поменять порядок',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const DrawerSettingsScreen()),
+        ),
+      ),
+    ),
+    _I(
+      _Sec.menus,
+      ListTile(
+        key: const Key('criteriaSettings'),
+        title: const Text('Критерии оценок'),
+        subtitle: const Text(
+          'Что оценивать у вайфу, злодеев, героев, аниме, манги…',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CriteriaSettingsScreen()),
+        ),
+      ),
+    ),
+    _I(
+      _Sec.notes,
       SwitchListTile(
-        title: const Text('Сжимать фото'),
-        subtitle: const Text(
-          'WebP до 2048 px: обычно в 3–10 раз меньше места, на экране '
-          'телефона разницы не видно. Уже маленькие фото остаются как есть.',
-        ),
-        value: s.compressImages,
+        title: const Text('Открывать заметки в режиме просмотра'),
+        subtitle: const Text('Изменить можно после нажатия на карандаш'),
+        value: s.openInViewMode,
         onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(compressImages: v)),
+            app.updateSettings(vault.settings.copyWith(openInViewMode: v)),
       ),
-      ListTile(
-        key: const Key('compressExisting'),
-        leading: const Icon(Icons.compress),
-        title: const Text('Сжать уже добавленные фото'),
-        subtitle: const Text('Освободить место, которое занимают старые фото'),
-        onTap: () => compressExistingPhotos(context),
-      ),
-      ListTile(
-        key: const Key('libraryRefresh'),
-        leading: const Icon(Icons.sync),
-        title: const Text('Обновить библиотеку из Shikimori'),
+    ),
+    _I(
+      _Sec.notes,
+      SwitchListTile(
+        key: const Key('reopenLast'),
+        title: const Text('Открывать там, где остановились'),
         subtitle: const Text(
-          'Вся библиотека или одна папка: описания частей, постеры (где '
-          'нет или мелкие), даты анонсов, сезоны и допы. Ваше — оценки, '
-          'просмотры, свои фото и галочки — не меняется',
+          'После входа — последняя открытая папка или заметка '
+          '(папку с паролем спросит, когда зайдёте)',
         ),
-        onTap: () => pickLibraryRefresh(context),
+        value: s.reopenLast,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(reopenLast: v)),
       ),
-      ListTile(
-        key: const Key('posterSourcesTile'),
-        leading: const Icon(Icons.image_search),
-        title: const Text('Откуда постеры'),
-        subtitle: Text(posterSourcesLabel(s)),
-        onTap: () => pickPosterSources(context),
+    ),
+    _I(
+      _Sec.notes,
+      SwitchListTile(
+        key: const Key('linkNames'),
+        title: const Text('Имена в заметках серий — ссылками'),
+        subtitle: const Text(
+          'Под текстом серии — персонажи тайтла, которых он называет; '
+          'находит и тех, кого добавите позже',
+        ),
+        value: s.linkNames,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(linkNames: v)),
       ),
+    ),
+    _I(
+      _Sec.notes,
       ListTile(
         title: const Text('Хранить удалённое в корзине'),
         subtitle: Text('${s.trashDays} дней'),
@@ -360,44 +474,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }
         },
       ),
-      const _Header('Напоминания'),
-      SwitchListTile(
-        title: const Text('Дни рождения'),
-        subtitle: const Text('Уведомление в 9:00 в день рождения человека'),
-        value: s.birthdayReminders,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(birthdayReminders: v)),
-      ),
-      SwitchListTile(
-        key: const Key('characterBirthdays'),
-        title: const Text('Дни рождения персонажей'),
-        subtitle: const Text('Из анкеты персонажа: «День рождения»'),
-        value: s.characterBirthdays,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(characterBirthdays: v)),
-      ),
-      SwitchListTile(
-        key: const Key('releaseBanner'),
-        title: const Text('«Сегодня выходит»'),
-        subtitle: const Text(
-          'На главной — новые серии и анонсы, которые выходят сегодня и '
-          'завтра; оттуда же можно добавить в календарь телефона',
-        ),
-        value: s.releaseBanner,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(releaseBanner: v)),
-      ),
-      SwitchListTile(
-        title: const Text('Название заметки в уведомлении'),
-        subtitle: const Text(
-          'Если выключить — будет просто «Напоминание». '
-          'На экране блокировки текст и так скрыт',
-        ),
-        value: s.notificationTitles,
-        onChanged: (v) =>
-            app.updateSettings(vault.settings.copyWith(notificationTitles: v)),
-      ),
-      const _Header('История'),
+    ),
+    _I(
+      _Sec.notes,
       SwitchListTile(
         title: const Text('Хранить прошлые версии заметок'),
         subtitle: const Text('Зашифрованы. Меню ⋮ → «История версий»'),
@@ -405,6 +484,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) =>
             app.updateSettings(vault.settings.copyWith(history: v)),
       ),
+    ),
+    _I(
+      _Sec.notes,
       ListTile(
         key: const Key('historyKeep'),
         enabled: s.history,
@@ -435,16 +517,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ),
-      const _Header('Резервная копия'),
-      ListTile(
-        key: const Key('packImport'),
-        leading: const Icon(Icons.download),
-        title: const Text('Загрузить папку из файла'),
+    ),
+    _I(
+      _Sec.anime,
+      SwitchListTile(
+        key: const Key('hideSpoilers'),
+        title: const Text('Скрывать то, что дальше моей серии'),
         subtitle: const Text(
-          'Файл .notty, выгруженный из папки (удержание папки → «Выгрузить»)',
+          'Персонажи, бои, техники, у которых «Появляется с серии» дальше '
+          'просмотренного в их тайтле, — размыты; нажатие открывает',
         ),
-        onTap: () => importFolderFlow(context, null),
+        value: s.hideSpoilers,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(hideSpoilers: v)),
       ),
+    ),
+    _I(
+      _Sec.anime,
+      ListTile(
+        key: const Key('libraryRefresh'),
+        leading: const Icon(Icons.sync),
+        title: const Text('Обновить библиотеку из Shikimori'),
+        subtitle: const Text(
+          'Вся библиотека или одна папка: описания частей, постеры (где '
+          'нет или мелкие), даты анонсов, сезоны и допы. Ваше — оценки, '
+          'просмотры, свои фото и галочки — не меняется',
+        ),
+        onTap: () => pickLibraryRefresh(context),
+      ),
+    ),
+    _I(
+      _Sec.anime,
+      ListTile(
+        key: const Key('posterSourcesTile'),
+        leading: const Icon(Icons.image_search),
+        title: const Text('Откуда постеры'),
+        subtitle: Text(posterSourcesLabel(s)),
+        onTap: () => pickPosterSources(context),
+      ),
+    ),
+    _I(
+      _Sec.anime,
+      SwitchListTile(
+        key: const Key('releaseBanner'),
+        title: const Text('«Сегодня выходит»'),
+        subtitle: const Text(
+          'На главной — новые серии и анонсы, которые выходят сегодня и '
+          'завтра; оттуда же можно добавить в календарь телефона',
+        ),
+        value: s.releaseBanner,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(releaseBanner: v)),
+      ),
+    ),
+    _I(
+      _Sec.storage,
+      SwitchListTile(
+        title: const Text('Сжимать фото'),
+        subtitle: const Text(
+          'WebP до 2048 px: обычно в 3–10 раз меньше места, на экране '
+          'телефона разницы не видно. Уже маленькие фото остаются как есть.',
+        ),
+        value: s.compressImages,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(compressImages: v)),
+      ),
+    ),
+    _I(
+      _Sec.storage,
+      ListTile(
+        key: const Key('compressExisting'),
+        leading: const Icon(Icons.compress),
+        title: const Text('Сжать уже добавленные фото'),
+        subtitle: const Text('Освободить место, которое занимают старые фото'),
+        onTap: () => compressExistingPhotos(context),
+      ),
+    ),
+    _I(
+      _Sec.storage,
       ListTile(
         key: const Key('exportsList'),
         leading: const Icon(Icons.folder_zip),
@@ -454,13 +604,131 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         onTap: () => openExports(context),
       ),
+    ),
+    _I(
+      _Sec.reminders,
+      SwitchListTile(
+        title: const Text('Дни рождения'),
+        subtitle: const Text('Уведомление в 9:00 в день рождения человека'),
+        value: s.birthdayReminders,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(birthdayReminders: v)),
+      ),
+    ),
+    _I(
+      _Sec.reminders,
+      SwitchListTile(
+        key: const Key('characterBirthdays'),
+        title: const Text('Дни рождения персонажей'),
+        subtitle: const Text('Из анкеты персонажа: «День рождения»'),
+        value: s.characterBirthdays,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(characterBirthdays: v)),
+      ),
+    ),
+    _I(
+      _Sec.reminders,
+      SwitchListTile(
+        title: const Text('Название заметки в уведомлении'),
+        subtitle: const Text(
+          'Если выключить — будет просто «Напоминание». '
+          'На экране блокировки текст и так скрыт',
+        ),
+        value: s.notificationTitles,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(notificationTitles: v)),
+      ),
+    ),
+    _I(
+      _Sec.security,
+      _Tile(
+        title: 'Сменить мастер-пароль',
+        subtitle: 'Заметки перешифровывать не нужно — это мгновенно',
+        onTap: _changePassword,
+      ),
+    ),
+    if (!app.isDecoy)
+      _I(
+        _Sec.security,
+        const _DecoyTile(),
+        words: 'Ложный пароль второй блокнот',
+      ),
+    _I(
+      _Sec.security,
+      SwitchListTile(
+        title: const Text('Вход по отпечатку'),
+        subtitle: Text(
+          _bioAvailable == false ? 'На телефоне не настроен отпечаток' : 'Пароль всё равно нужно помнить: он понадобится после восстановления из копии',
+        ),
+        value: s.biometrics && app.biometricsReady,
+        onChanged: _bioAvailable == false
+            ? null
+            : (v) async {
+                final ok = await app.setBiometrics(v);
+                if (!ok && context.mounted) {
+                  showSnack(context, 'Отпечаток не подтверждён');
+                }
+                setState(() {});
+              },
+      ),
+    ),
+    _I(
+      _Sec.security,
+      ListTile(
+        key: const Key('autoLock'),
+        title: const Text('Автоблокировка'),
+        subtitle: Text(_lockLabel(s.autoLockSeconds)),
+        onTap: _pickAutoLock,
+      ),
+    ),
+    _I(
+      _Sec.security,
+      ListTile(
+        key: const Key('secureMode'),
+        title: const Text('Запрет скриншотов'),
+        subtitle: Text(switch (s.secureMode) {
+          SecureMode.sensitive => 'Только на экранах с секретами: учётки, карты, папки с паролем, экран входа',
+          SecureMode.always => 'Везде',
+          SecureMode.off => 'Нигде',
+        }),
+        onTap: _pickSecureMode,
+      ),
+    ),
+    _I(
+      _Sec.security,
+      ListTile(
+        key: const Key('clipboardClear'),
+        title: const Text('Очищать буфер после копирования пароля'),
+        subtitle: Text(
+          '${clipboardLabel(s.clipboardSeconds)} · пароли, PIN, CVV, номер карты',
+        ),
+        onTap: _pickClipboard,
+      ),
+    ),
+    _I(
+      _Sec.backup,
+      ListTile(
+        key: const Key('packImport'),
+        leading: const Icon(Icons.download),
+        title: const Text('Загрузить папку из файла'),
+        subtitle: const Text(
+          'Файл .notty, выгруженный из папки (удержание папки → «Выгрузить»)',
+        ),
+        onTap: () => importFolderFlow(context, null),
+      ),
+    ),
+    _I(
+      _Sec.backup,
       ListTile(
         key: const Key('autoBackup'),
         title: const Text('Автоматическая копия'),
         subtitle: Text(_autoBackupLabel(s)),
         onTap: _pickAutoBackup,
       ),
-      if (s.autoBackupDays > 0)
+    ),
+    if (s.autoBackupDays > 0)
+      _I(
+        _Sec.backup,
         ListTile(
           title: const Text('Сколько копий хранить'),
           trailing: SegmentedButton<int>(
@@ -477,6 +745,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
+      ),
+    _I(
+      _Sec.backup,
       _Tile(
         title: app.backupRunning ? 'Делаю копию…' : 'Сделать автокопию сейчас',
         subtitle: _backupDir == null ? 'Папка для копий' : 'Папка: $_backupDir',
@@ -491,6 +762,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
         },
       ),
+    ),
+    _I(
+      _Sec.backup,
       _Tile(
         title: 'Создать резервную копию',
         subtitle:
@@ -498,12 +772,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Открыть его можно только текущим мастер-паролем.',
         onTap: _export,
       ),
+    ),
+    _I(
+      _Sec.backup,
       _Tile(
         title: 'Восстановить из копии',
         subtitle: 'Текущие данные будут заменены данными из файла',
         onTap: _import,
       ),
-      const _Header('О приложении'),
+    ),
+    _I(
+      _Sec.about,
+      const UpdateSection(),
+      words: 'Обновление приложения версия скачать установить',
+    ),
+    _I(
+      _Sec.about,
       ListTile(
         title: const Text('Notty'),
         subtitle: Text(
@@ -513,6 +797,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           '${vault.broken.isEmpty ? '' : '\nПовреждённых файлов: ${vault.broken.length}'}',
         ),
       ),
+    ),
+    _I(
+      _Sec.about,
       _Tile(
         title: 'Создать примеры шаблонов',
         subtitle: 'Папка «Примеры»: аниме, персонажи, рецепт и семья Учиха со связями',
@@ -523,8 +810,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }
         },
       ),
-    ],
-  );
+    ),
+  ];
 
   String? _backupDir;
 
@@ -1125,4 +1412,42 @@ class _DecoyTileState extends State<_DecoyTile> {
       onTap: _tap,
     ),
   );
+}
+
+/// The sections of the settings.
+enum SettingsSection {
+  look('Внешний вид', Icons.palette_outlined),
+  menus('Меню и шаблоны', Icons.menu),
+  notes('Заметки', Icons.notes),
+  anime('Аниме и тайтлы', Icons.movie_outlined),
+  storage('Фото и место', Icons.photo_library_outlined),
+  reminders('Напоминания', Icons.notifications_none),
+  security('Безопасность', Icons.lock_outline),
+  backup('Копии и перенос', Icons.backup_outlined),
+  about('О приложении и обновление', Icons.info_outline);
+
+  const SettingsSection(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+typedef _Sec = SettingsSection;
+
+/// One setting: its section and the words search finds it by.
+class _I {
+  _I(this.sec, this.child, {String? words}) : text = words ?? _words(child);
+  final SettingsSection sec;
+  final Widget child;
+  final String text;
+
+  static String _words(Widget w) {
+    String t(Widget? x) => x is Text ? (x.data ?? '') : '';
+    return switch (w) {
+      SwitchListTile(:final title, :final subtitle) =>
+        '${t(title)} ${t(subtitle)}',
+      ListTile(:final title, :final subtitle) => '${t(title)} ${t(subtitle)}',
+      _Tile(:final title, :final subtitle) => '$title $subtitle',
+      _ => '',
+    };
+  }
 }
