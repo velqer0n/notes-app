@@ -63,10 +63,24 @@ def clip_file(key, src):
 
 files = [i for i in wanted if not i.startswith('anim:')]
 os.makedirs(f'{out}/files', exist_ok=True)
-for name in [f for f in files if f in extra]:
+# A file the site cuts off halfway (Shikimori does) does not stop the rest:
+# it is named at the end and the exit code is 3, so the caller can try again
+# later; everything already made is skipped on the next run.
+failed = []
+
+
+def attempt(label, fn, *a):
+    try:
+        fn(*a)
+    except Exception as e:  # noqa: BLE001
+        failed.append(label)
+        print('failed', label, repr(e)[:200])
+
+
+def one_extra(name):
     dst = f'{out}/files/{name.rsplit(".", 1)[0]}.jpg'
     if os.path.exists(dst):
-        continue
+        return
     x = extra[name]
     raw = f'{out}/files/_raw'
     if 'file' in x:  # a wiki file, e.g. to crop a face out of it
@@ -85,8 +99,23 @@ for name in [f for f in files if f in extra]:
         os.replace(raw + '.png', raw)
     to_jpg(raw, dst)
     os.remove(raw)
+
+
+for name in [f for f in files if f in extra]:
+    attempt(name, one_extra, name)
 files = [f for f in files if f not in extra]
 os.makedirs(f'{out}/files', exist_ok=True)
+
+
+def one_file(name, url):
+    raw = f'{out}/files/_raw'
+    # The file as uploaded: without format=original the wiki serves a
+    # recompressed WebP.
+    open(raw, 'wb').write(fetch(url + ('&' if '?' in url else '?') + 'format=original'))
+    to_jpg(raw, f'{out}/files/{name.rsplit(".", 1)[0]}.jpg')
+    os.remove(raw)
+
+
 todo = [f for f in files if not os.path.exists(f'{out}/files/{f.rsplit(".", 1)[0]}.jpg')]
 for i in range(0, len(todo), 40):
     r = api(dict(action='query', titles='|'.join('File:' + f for f in todo[i:i + 40]),
@@ -97,24 +126,16 @@ for i in range(0, len(todo), 40):
         if not ii:
             print('missing', name)
             continue
-        raw = f'{out}/files/_raw'
-        # The file as uploaded: without format=original the wiki serves a
-        # recompressed WebP.
-        url = ii[0]['url']
-        open(raw, 'wb').write(fetch(url + ('&' if '?' in url else '?') + 'format=original'))
-        dst = f'{out}/files/{name.rsplit(".", 1)[0]}.jpg'
-        to_jpg(raw, dst)
-        os.remove(raw)
+        attempt(name, one_file, name, ii[0]['url'])
 print('files', len(files))
 
 spec = {a['name']: a for a in json.load(open(f'{d}/anim.json'))}
-for i in wanted:
-    if not i.startswith('anim:'):
-        continue
-    a = spec[i[5:]]
+
+
+def one_anim(a):
     dst = f'{out}/anim/{a["name"]}.webp'
     if os.path.exists(dst):
-        continue
+        return
     mp4 = clip_file(a['src'].replace(':', '_').replace('/', '_')[-60:], a['src'])
     cut = ['-ss', str(a['start'])] + (['-t', str(a['dur'])] if a['dur'] else [])
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *cut, '-i', mp4,
@@ -123,14 +144,21 @@ for i in wanted:
                     '-vf', 'fps=20,scale=-2:480:flags=lanczos', '-an',
                     '-c:v', 'libwebp_anim', '-q:v', '78', '-compression_level', '6',
                     '-loop', '0', dst], check=True)
+
+
+for i in wanted:
+    if i.startswith('anim:'):
+        attempt(i, one_anim, spec[i[5:]])
 print('anim', len(spec))
 
 os.makedirs(f'{out}/audio', exist_ok=True)
 snd = json.load(open(f'{d}/sounds.json')) if os.path.exists(f'{d}/sounds.json') else []
-for a in snd:
+
+
+def one_sound(a):
     dst = f'{out}/audio/{a["name"]}'
     if os.path.exists(dst):
-        continue
+        return
     raw = f'{out}/audio/_raw'
     open(raw, 'wb').write(fetch(a['url']))
     cut = ['-ss', str(a.get('start', 0))] + (['-t', str(a['dur'])] if a.get('dur') else [])
@@ -138,4 +166,11 @@ for a in snd:
                     '-af', 'loudnorm=I=-16:TP=-1.5', '-ar', '44100', '-ac', '2',
                     '-c:a', 'libmp3lame', '-b:a', '160k', dst], check=True)
     os.remove(raw)
+
+
+for a in snd:
+    attempt(a['name'], one_sound, a)
 print('audio', len(snd))
+if failed:
+    print('not downloaded yet:', ', '.join(failed))
+    sys.exit(3)
