@@ -2074,6 +2074,23 @@ Future<ShikiDetails?> shikiLeadDetails(
 
 /// The one part of an anime that is a single film or season; null for
 /// what is neither (a clip, an advert).
+/// Franchise entries the note has seen: those it lacks were left out.
+const shikiSeenKey = 'shikiSeen';
+
+/// "2 сезон" as on Shikimori when the first season is not in the note.
+void numberShikiSeasons(List<TitlePart> ordered, List<ShikiItem> own) {
+  final numbers = shikiSeasonNumbers(own);
+  for (final (a, z) in seasonRuns(ordered)) {
+    if (ordered[a].kind != 'Сезон' && ordered[a].season.isEmpty) continue;
+    final run = ordered.sublist(a, z + 1);
+    if (run.any((p) => p.seasonNo > 0)) continue;
+    final want = numbers[ShikiRef.parse(run.first.src)?.id] ?? 0;
+    if (want > 0 && seasonNumber(ordered, run.first) != want) {
+      run.first.seasonNo = want;
+    }
+  }
+}
+
 TitlePart? singlePart(ShikiRef ref, String kind, int count, int year) {
   // A single ONA series is a season too.
   final k = shikiPartKind(kind, main: true);
@@ -2185,7 +2202,14 @@ Future<ShikiReport> applyShiki(
           info = ShikiItem.fromJson(await shikiFetch(s, shikiItemUrl(f.ref)));
         } catch (_) {}
       }
-      final kind = shikiPartKind(f.kind, main: b.isMain(f));
+      // An announced season of the main story is a season, not an extra.
+      final isMain =
+          b.isMain(f) ||
+          (f.announced &&
+              !shikiRecap(f) &&
+              (b.story?.contains(f.ref.id) ??
+                  const {'tv', 'movie', 'tv_special'}.contains(f.kind)));
+      final kind = shikiPartKind(f.kind, main: isMain);
       final key = f.ref.key;
       // The part it already is (as the dialog showed), else by its link;
       // by kind only when nothing was matched beforehand.
@@ -2203,8 +2227,8 @@ Future<ShikiReport> applyShiki(
       final part = mine ?? TitlePart(kind: kind);
       // A new TV special is main story, a new ONA an extra — whatever
       // its kind here says.
-      if (mine == null && b.isMain(f) == extraKinds.contains(kind)) {
-        part.extraSet = !b.isMain(f);
+      if (mine == null && isMain == extraKinds.contains(kind)) {
+        part.extraSet = !isMain;
       }
       // An ONA season written as «OVA / спешл» before: a season now.
       final fixKind =
@@ -2250,18 +2274,8 @@ Future<ShikiReport> applyShiki(
     for (final p in old) {
       if (!used.contains(p.id)) parts.add(p);
     }
-    // "2 сезон" as on Shikimori when the first season is not checked.
     final ordered = seasonsTogether(parts);
-    final numbers = shikiSeasonNumbers(own);
-    for (final (a, z) in seasonRuns(ordered)) {
-      if (ordered[a].kind != 'Сезон' && ordered[a].season.isEmpty) continue;
-      final run = ordered.sublist(a, z + 1);
-      if (run.any((p) => p.seasonNo > 0)) continue;
-      final want = numbers[ShikiRef.parse(run.first.src)?.id] ?? 0;
-      if (want > 0 && seasonNumber(ordered, run.first) != want) {
-        run.first.seasonNo = want;
-      }
-    }
+    numberShikiSeasons(ordered, own);
     applyParts(t, ordered);
     r.parts = chosen.length;
   } else if (o.info && !t.hasParts && !item.ref.manga) {
@@ -2279,6 +2293,11 @@ Future<ShikiReport> applyShiki(
     }
   } else if (o.info && !t.hasParts && item.count > 0) {
     setProgressTotal(t, item.count);
+  }
+
+  // What the franchise had: the library update adds only what comes after.
+  if (b.franchise.isNotEmpty) {
+    t.data[shikiSeenKey] = [for (final f in b.franchise) f.ref.id];
   }
 
   String? posterId;

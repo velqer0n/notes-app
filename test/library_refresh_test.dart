@@ -42,6 +42,88 @@ class _Sized extends FakeServices {
 void main() {
   setUp(() => shikiPause = Duration.zero);
 
+  test('new seasons and extras are added; the first time only the newer '
+      'main story and announcements, old extras left out stay out', () async {
+    final (_, v) = await newVault();
+    final s = FakeServices(await tempDir());
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Аватар короля',
+      template: 'title',
+    );
+    t.data['shiki'] = 'a33926';
+    t.titleParts = [
+      TitlePart(kind: 'Сезон', count: 12, src: 'a33926', rating: 9),
+      TitlePart(kind: 'Фильм', count: 1, src: 'a40080'),
+      TitlePart(kind: 'Сезон', count: 12, src: 'a37932'),
+      TitlePart(kind: 'OVA / спешл', count: 12, src: 'a60513'),
+    ];
+    await v.save(t);
+    final graph = jsonDecode(jsonEncode(jsonFixture(33926))) as Map;
+    s.web[shikiFranchiseUrl(const ShikiRef(33926))] = graph;
+    s.graphql = (body) => {
+      'data': {
+        'animes': [
+          {'id': '49559', 'kind': 'ona', 'status': 'released', 'episodes': 12},
+          {
+            'id': '62244',
+            'kind': 'ona',
+            'status': 'anons',
+            'airedOn': {'year': 2027, 'month': 3},
+          },
+          {'id': '64735', 'kind': 'ona', 'status': 'released', 'episodes': 6},
+          {'id': '99999', 'kind': 'ova', 'status': 'released', 'episodes': 1},
+        ],
+      },
+    };
+    final r = await refreshLibrary(v, s);
+    var p = v.get(t.id)!.titleParts;
+    expect(p.map((x) => x.src), [
+      'a33926',
+      'a40080',
+      'a37932',
+      'a49559',
+      'a60513',
+      'a62244',
+    ]);
+    // The third season a season, the fourth an announcement of one.
+    expect(p[3].kind, 'Сезон');
+    expect(p[3].extra, isFalse);
+    expect(p[3].count, 12);
+    expect(p[5].soon, isTrue);
+    expect(p[5].extra, isFalse);
+    expect(p[5].expected, 'в марте 2027');
+    expect(p[0].rating, 9);
+    expect(r.added, 2);
+    expect(r.summary, contains('новых сезонов и допов: 2'));
+    final (_, lines) = r.changes[t.id]!;
+    expect(lines, anyElement(contains('добавлен')));
+    expect(lines, anyElement(contains('анонс')));
+
+    // Again: nothing new.
+    final again = await refreshLibrary(v, s);
+    expect(again.added, 0);
+    expect(v.get(t.id)!.titleParts, hasLength(6));
+
+    // Shikimori adds a special: it comes in, as an extra.
+    (graph['nodes'] as List).add({
+      'id': 99999,
+      'date': 1790000000,
+      'name': 'Аватар короля: Спешл',
+      'url': '//shikimori.io/animes/99999-x',
+      'year': 2026,
+      'kind': 'OVA',
+    });
+    final third = await refreshLibrary(v, s);
+    p = v.get(t.id)!.titleParts;
+    expect(third.added, 1);
+    // In Shikimori's order: before the announcement that comes later.
+    expect(p.map((x) => x.src).skip(5), ['a99999', 'a62244']);
+    expect(p[5].extra, isTrue);
+    expect(p[5].name, 'Спешл');
+  });
+
   test('the library is brought up to date; what is yours stays', () async {
     final (_, v) = await newVault();
     final tmp = await tempDir();

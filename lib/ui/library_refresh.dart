@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/background_work.dart';
@@ -24,6 +26,9 @@ class LibraryReport {
   int dates = 0;
   int extras = 0;
 
+  /// Seasons, films and extras that came out or were announced since.
+  int added = 0;
+
   /// Single films and seasons that got their card.
   int cards = 0;
   bool stopped = false;
@@ -35,11 +40,13 @@ class LibraryReport {
   void note(Node t, String what) =>
       (changes[t.id] ??= (t.displayTitle, <String>[])).$2.add(what);
 
-  bool get any => about + posters + released + dates + extras + cards > 0;
+  bool get any =>
+      about + posters + released + dates + extras + cards + added > 0;
 
   String get summary {
     if (offline) return 'Shikimori не ответил — проверьте интернет';
     final l = [
+      if (added > 0) 'новых сезонов и допов: $added',
       if (about > 0) 'описаний частей: $about',
       if (posters > 0) 'постеров: $posters',
       if (released > 0) 'вышло из анонсов: $released',
@@ -58,7 +65,8 @@ class LibraryReport {
 const _smallPoster = 300;
 
 /// Brings every anime from Shikimori up to date without touching what is
-/// yours: only what is empty is filled. Parts get their descriptions,
+/// yours: only what is empty is filled. New seasons, films and extras are
+/// added (see [_newParts]). Parts get their descriptions,
 /// announcements their dates (or become released), missing or small
 /// posters a full-size one, and parts nobody marked by hand go to the
 /// main story or the extras by Shikimori's sequel chain. The order of the
@@ -117,13 +125,16 @@ Future<LibraryReport> refreshLibrary(
       break;
     }
     onStep?.call('$i из ${titles.length}: ${t.displayTitle}');
-    if (await _refreshTitle(vault, s, t, now, r)) {
-      r.titles++;
-      await vault.save(t);
-    }
+    final seen = t.data[shikiSeenKey];
+    final changed = await _refreshTitle(vault, s, t, now, r);
+    if (changed) r.titles++;
+    if (changed || !_sameList(seen, t.data[shikiSeenKey])) await vault.save(t);
   }
   return r;
 }
+
+bool _sameList(Object? a, Object? b) =>
+    a is List && b is List && a.length == b.length && a.every(b.contains);
 
 Future<bool> _refreshTitle(
   Vault vault,
@@ -168,20 +179,42 @@ Future<bool> _refreshTitle(
     }
   }
 
-  // Seasons or extras by the sequel chain, for parts nobody marked.
+  // Seasons or extras by the sequel chain, for parts nobody marked (an
+  // announcement once it is out), and what came out since.
+  bool waits(TitlePart p) =>
+      p.soon && (now[ShikiRef.parse(p.src)?.id]?.status ?? 'anons') == 'anons';
   final open = parts
-      .where((p) => p.extraSet == null && !p.soon && p.src.isNotEmpty)
+      .where((p) => p.extraSet == null && !waits(p) && p.src.isNotEmpty)
       .toList();
-  if (open.isNotEmpty && !shikiStopped) {
-    final ref = ShikiRef.parse(t.data['shiki'])!;
+  final fresh = <String>{};
+  if (parts.isNotEmpty && !shikiStopped) {
+    Object? json;
     Set<int>? story;
     try {
       await Future.delayed(shikiPause);
-      story = shikiStoryIds(
-        await shikiFetch(s, shikiFranchiseUrl(ref)),
-        ref.id,
-      );
+      json = await shikiFetch(s, shikiFranchiseUrl(self));
+      story = shikiStoryIds(json, self.id);
     } catch (_) {}
+    if (json != null) {
+      final added = await _newParts(s, t, parts, json, story, now);
+      if (added.isNotEmpty) {
+        applyParts(t, parts);
+        parts
+          ..clear()
+          ..addAll(t.titleParts);
+        partsChanged = true;
+        for (final p in parts.where((p) => added.contains(p.id))) {
+          fresh.add(p.id);
+          r.added++;
+          r.note(
+            t,
+            '${partLabel(t, p)}: добавлен'
+            '${p.soon ? ', анонс${p.expected.isNotEmpty ? ' ${p.expected}' : ''}' : ''}'
+            '${p.extra ? ' (доп)' : ''}',
+          );
+        }
+      }
+    }
     if (story != null) {
       for (final p in open) {
         final id = ShikiRef.parse(p.src)?.id;
@@ -271,7 +304,9 @@ Future<bool> _refreshTitle(
           if (has) await _dropIfShiki(vault, t, p.poster, parts);
           p.poster = id;
           r.posters++;
-          r.note(t, '${partLabel(t, p)}: новый постер');
+          if (!fresh.contains(p.id)) {
+            r.note(t, '${partLabel(t, p)}: новый постер');
+          }
           partsChanged = true;
         }
       }
@@ -338,6 +373,133 @@ Future<bool> _refreshTitle(
     }
   }
   return changed;
+}
+
+/// Parts for franchise entries that came out or were announced since the
+/// note last saw the franchise ([shikiSeenKey]), put among the others in
+/// Shikimori's order; [parts] gets them, their ids are returned. With no
+/// such record (filled before it was kept) only the main story newer than
+/// what is there and what is announced or airing: old extras left out on
+/// purpose stay out. A film kept as its own title gets nothing.
+Future<Set<String>> _newParts(
+  PlatformServices s,
+  Node t,
+  List<TitlePart> parts,
+  Object json,
+  Set<int>? story,
+  Map<int, ShikiAnimeNow> now,
+) async {
+  final self = ShikiRef.parse(t.data['shiki'])!;
+  final all = parseShikiFranchise(json)
+      .where((f) => f.kind != 'music')
+      .toList();
+  if (all.length < 2) return const {};
+  final apart = shikiApartIds(json, self.id);
+  final own = [
+    for (final f in all)
+      if (!apart.contains(f.ref.id)) f,
+  ];
+  final have = shikiPartsInNote(parts, all);
+  if (have.isEmpty) return const {};
+  if (have.length == 1 &&
+      all.firstWhere((f) => have.containsKey(f.ref.id)).kind == 'movie') {
+    return const {};
+  }
+  final before = t.data[shikiSeenKey];
+  final seen = before is List
+      ? {
+          for (final x in before)
+            if (x is num) x.toInt(),
+        }
+      : null;
+  final latest = [
+    for (final f in all)
+      if (have.containsKey(f.ref.id)) f.year,
+  ].fold(0, max);
+  bool main(ShikiItem f) =>
+      !shikiRecap(f) &&
+      (story?.contains(f.ref.id) ??
+          const {'tv', 'movie', 'tv_special'}.contains(f.kind));
+  var want = [
+    for (final f in own)
+      if (!have.containsKey(f.ref.id) &&
+          !const {'cm', 'pv'}.contains(f.kind) &&
+          !shikiRecap(f) &&
+          (seen == null
+              ? f.year == 0 || f.year >= latest
+              : !seen.contains(f.ref.id)))
+        f,
+  ];
+  // What they are now: one request for all of them.
+  final ask = [
+    for (final f in want)
+      if (!now.containsKey(f.ref.id)) f.ref.id,
+  ];
+  if (ask.isNotEmpty) {
+    try {
+      await Future.delayed(shikiPause);
+      now.addAll(
+        parseShikiNow(await shikiPost(s, shikiGraphqlUrl, shikiNowQuery(ask))),
+      );
+    } catch (_) {
+      return const {}; // next time, the franchise not marked as seen
+    }
+  }
+  if (seen == null) {
+    want = [
+      for (final f in want)
+        if (main(f) ||
+            const {'anons', 'ongoing'}.contains(now[f.ref.id]?.status))
+          f,
+    ];
+  }
+  t.data[shikiSeenKey] = [for (final f in all) f.ref.id];
+  if (want.isEmpty) return const {};
+
+  final order = {for (var i = 0; i < all.length; i++) all[i].ref.id: i};
+  final at = {for (final e in have.entries) e.value: order[e.key]!};
+  final groups = shikiSeasonGroups(own);
+  final added = <String>{};
+  for (final f in want) {
+    final x = now[f.ref.id];
+    final isMain = main(f);
+    final kind = shikiPartKind(f.kind, main: isMain);
+    final p = TitlePart(kind: kind, src: f.ref.key);
+    if (isMain == extraKinds.contains(kind)) p.extraSet = !isMain;
+    final due = x?.due ?? '';
+    final year = f.year > 0 ? '${f.year}' : '';
+    if (x?.status == 'anons') {
+      p.soon = true;
+      p.out = due.length > 4 ? due : '';
+      p.year = due.length >= 4 ? due.substring(0, 4) : year;
+    } else {
+      p.year = year.isNotEmpty || due.length < 4 ? year : due.substring(0, 4);
+      final n = x?.episodes ?? 0;
+      p.count = n > 0 ? n : (kind == 'Фильм' ? 1 : 0);
+    }
+    if ((x?.minutes ?? 0) > 0) p.minutes = x!.minutes;
+    p.about = x?.description ?? '';
+    if (groups[f.ref.id] case final g?) {
+      p.season = g.season;
+      p.name = g.name;
+    }
+    if (p.name.isEmpty && kind != 'Сезон') {
+      p.name = shortPartName(f.title, [t.title]);
+    }
+    // Before the first part that comes after it on Shikimori.
+    final k = order[f.ref.id]!;
+    var pos = parts.indexWhere((q) => (at[q.id] ?? -1) > k);
+    if (pos < 0) pos = parts.length;
+    parts.insert(pos, p);
+    at[p.id] = k;
+    added.add(p.id);
+  }
+  final ordered = seasonsTogether(parts);
+  numberShikiSeasons(ordered, own);
+  parts
+    ..clear()
+    ..addAll(ordered);
+  return added;
 }
 
 /// Removes Shikimori's old picture [id] when nothing shows it any more.
