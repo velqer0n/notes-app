@@ -2929,6 +2929,7 @@ Future<({String id, bool first, bool ani})?> shikiPicture(
   String? fallback,
   Future<String?> Function()? backup,
   bool preferBackup = false,
+  Duration? limit,
 }) async {
   if (shikiStopped) return null;
   final alt = fallback != null && fallback != url ? fallback : null;
@@ -2974,7 +2975,7 @@ Future<({String id, bool first, bool ani})?> shikiPicture(
     n,
     url,
     name,
-    limited ? shikiBigLimit : null,
+    limited ? shikiBigLimit : limit,
   );
   if (id != null) return (id: id, first: true, ani: false);
   if (!limited || shikiStopped) return null;

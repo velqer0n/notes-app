@@ -79,6 +79,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const Key('workScreen')), findsOneWidget);
+    // Tapped again (the bar stays below): still one screen, not a stack.
+    await tester.tap(find.byKey(const Key('workOpen')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.byKey(const Key('workScreen'), skipOffstage: false),
+      findsOneWidget,
+    );
     final log = tester.widget<SelectableText>(find.byKey(const Key('workLog')));
     expect(log.data, contains('кусков 4, обрывов 2'));
     expect(log.data, contains('▶ Shikimori: Кагуя'));

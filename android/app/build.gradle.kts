@@ -51,6 +51,14 @@ android {
         }
     }
 
+    // Native libraries compressed in the APK: they are most of it (Flutter,
+    // the app, OCR), and stored as they are the download is twice the size.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")

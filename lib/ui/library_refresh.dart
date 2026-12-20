@@ -34,6 +34,10 @@ class LibraryReport {
   bool stopped = false;
   bool offline = false;
 
+  /// Titles to go through, and how far it got.
+  int total = 0;
+  int reached = 0;
+
   /// What changed, title by title: note id → (title, lines).
   final changes = <String, (String, List<String>)>{};
 
@@ -54,9 +58,12 @@ class LibraryReport {
       if (extras > 0) 'сезонов и допов разложено: $extras',
       if (cards > 0) 'карточек фильма или сезона: $cards',
     ];
-    final head = stopped ? 'Остановлено. ' : '';
+    if (stopped && l.isEmpty) {
+      return 'Остановлено на $reached из $total — изменений пока нет';
+    }
+    final head = stopped ? 'Остановлено на $reached из $total. ' : '';
     return l.isEmpty
-        ? '$headВсё уже на месте ($titles тайтлов)'
+        ? 'Всё уже на месте ($total тайтлов)'
         : '$headОбновлено в $titles тайтлах — ${l.join(', ')}';
   }
 }
@@ -126,9 +133,11 @@ Future<LibraryReport> refreshLibrary(
     return r;
   }
   _late.clear();
+  r.total = titles.length;
   var i = 0;
   for (final t in titles) {
     i++;
+    r.reached = i - 1;
     if (shikiStopped) {
       r.stopped = true;
       break;
@@ -144,6 +153,7 @@ Future<LibraryReport> refreshLibrary(
       await vault.save(t);
     }
   }
+  if (!r.stopped) r.reached = titles.length;
   await _upgradeLate(vault, s, r, onStep);
   return r;
 }
@@ -151,6 +161,11 @@ Future<LibraryReport> refreshLibrary(
 /// Posters AniList's copy stood in for because Shikimori's did not come in
 /// time: (note id, Shikimori's url, label).
 final _late = <(String, String, String)>[];
+
+/// How long one such poster may take: a line that cuts it for longer
+/// will not bring it whole anyway (minutes, then nothing).
+const _lateLimit = Duration(seconds: 90);
+const _lateAgain = Duration(days: 1);
 
 /// After everything else: Shikimori's full-size posters for those AniList
 /// stood in for, with no hurry now (a cutting line gets there in pieces).
@@ -177,17 +192,33 @@ Future<void> _upgradeLate(
         ? null
         : parts.where((p) => partLabel(t, p) == name).firstOrNull;
     final cur = part?.poster ?? t.gallery.firstOrNull;
-    if (cur == null || !shikiPicAni(t, cur)) continue;
+    if (cur == null ||
+        !(shikiPicAni(t, cur) || await _maybeAni(vault, t, cur))) {
+      continue;
+    }
     onStep?.call('Постеры с Shikimori в полном размере: $i из ${todo.length}…');
-    final got = await shikiPicture(vault, s, t, url, name);
-    if (got == null) continue;
-    noteShikiPic(t, got.id, got.first);
+    // One that did not come is asked again a day later, not every time.
+    final tried = t.data['shikiLateAt'];
+    final at = tried is Map ? DateTime.tryParse('${tried[cur]}') : null;
+    if (at != null && DateTime.now().difference(at) < _lateAgain) continue;
+    final got = await _better(vault, s, t, url, name, cur, limit: _lateLimit);
+    if (got == null) {
+      if (!shikiStopped) {
+        t.data['shikiLateAt'] = {
+          if (tried is Map) ...tried,
+          cur: DateTime.now().toIso8601String(),
+        };
+      }
+      await vault.save(t); // what was looked at is not asked again
+      continue;
+    }
     for (final p in parts) {
-      if (p.poster == cur) p.poster = got.id;
+      if (p.poster == cur) p.poster = got;
     }
     t.titleParts = parts;
-    t.gallery = [for (final g in t.gallery) g == cur ? got.id : g];
+    t.gallery = [for (final g in t.gallery) g == cur ? got : g];
     await _dropIfShiki(vault, t, cur, parts);
+    r.posters++;
     r.note(t, '$name: постер с Shikimori в полном размере');
     await vault.save(t);
   }
@@ -356,8 +387,13 @@ Future<bool> _refreshTitle(
     if (url != null && !own && !shikiStopped) {
       final has = have.contains(p.poster);
       final shiki = has ? shikiPicBig(t, p.poster, partLabel(t, p)) : null;
-      final maybeAni = has && await _maybeAni(vault, t, p.poster);
-      if (!has || shiki == false || maybeAni) {
+      final maybeAni =
+          has &&
+          (shikiPicAni(t, p.poster) || await _maybeAni(vault, t, p.poster));
+      if (maybeAni) {
+        // Only maybe smaller: tried at the end, not holding the rest up.
+        _late.add((t.id, url, partLabel(t, p)));
+      } else if (!has || shiki == false) {
         final mal = ref?.id;
         final id = await _better(
           vault,
@@ -366,9 +402,7 @@ Future<bool> _refreshTitle(
           url,
           partLabel(t, p),
           has ? p.poster : null,
-          backup: mal == null || maybeAni
-              ? null
-              : () => aniCover(s, mal, also: now.keys),
+          backup: mal == null ? null : () => aniCover(s, mal, also: now.keys),
         );
         if (id != null) {
           if (has) await _dropIfShiki(vault, t, p.poster, parts);
@@ -393,15 +427,19 @@ Future<bool> _refreshTitle(
   if (url != null && !shikiStopped) {
     final gallery = t.gallery;
     final cur = gallery.firstOrNull;
-    var replace = cur == null || shikiPicBig(t, cur, 'Постер') == false;
+    final ani = cur != null && shikiPicAni(t, cur);
+    var replace =
+        cur == null || (!ani && shikiPicBig(t, cur, 'Постер') == false);
     if (!replace) {
       try {
         final size = imageSize(await vault.readAttachment(cur));
         replace = size != null && size.$1 < _smallPoster;
       } catch (_) {}
     }
-    final maybeAni = !replace && cur != null && await _maybeAni(vault, t, cur);
-    if (replace || maybeAni) {
+    final maybeAni =
+        !replace && cur != null && (ani || await _maybeAni(vault, t, cur));
+    if (maybeAni) _late.add((t.id, url, 'Постер'));
+    if (replace) {
       final id = await _better(
         vault,
         s,
@@ -409,7 +447,7 @@ Future<bool> _refreshTitle(
         url,
         'Постер',
         cur,
-        backup: maybeAni ? null : () => aniCover(s, self.id, also: now.keys),
+        backup: () => aniCover(s, self.id, also: now.keys),
       );
       if (id != null) {
         final theirs = cur != null && shikiPicBig(t, cur, 'Постер') != null;
@@ -683,8 +721,17 @@ Future<String?> _better(
   String name,
   String? cur, {
   Future<String?> Function()? backup,
+  Duration? limit,
 }) async {
-  final got = await shikiPicture(vault, s, t, url, name, backup: backup);
+  final got = await shikiPicture(
+    vault,
+    s,
+    t,
+    url,
+    name,
+    backup: backup,
+    limit: limit,
+  );
   if (got == null) return null;
   if (got.ani) _late.add((t.id, url, name));
   var keep = cur == null;

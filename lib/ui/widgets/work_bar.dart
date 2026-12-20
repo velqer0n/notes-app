@@ -139,8 +139,19 @@ class WorkBar extends StatelessWidget {
     );
   }
 
-  void _open() =>
-      navigator()?.push(MaterialPageRoute(builder: (_) => const WorkScreen()));
+  /// Open already: taps while it opens or is shown do not stack copies.
+  static bool _shown = false;
+
+  Future<void> _open() async {
+    final nav = navigator();
+    if (_shown || nav == null) return;
+    _shown = true;
+    try {
+      await nav.push(MaterialPageRoute(builder: (_) => const WorkScreen()));
+    } finally {
+      _shown = false;
+    }
+  }
 }
 
 /// Everything that runs or ran, and the journal of downloads.

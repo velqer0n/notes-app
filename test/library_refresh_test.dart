@@ -399,6 +399,17 @@ void main() {
     expect(r.changes[t.id]!.$2, anyElement(contains('в полном размере')));
   });
 
+  test('stopped: says how far it got, not «всё уже на месте»', () {
+    final r = LibraryReport()
+      ..total = 7
+      ..reached = 3
+      ..stopped = true;
+    expect(r.summary, 'Остановлено на 3 из 7 — изменений пока нет');
+    r.posters = 2;
+    r.titles = 1;
+    expect(r.summary, startsWith('Остановлено на 3 из 7. Обновлено в 1'));
+  });
+
   test('a franchise kept as one list is left as it is', () async {
     final (_, v) = await newVault();
     final tmp = await tempDir();
