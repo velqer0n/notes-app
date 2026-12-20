@@ -2011,6 +2011,9 @@ class ShikiReport {
   /// Pictures that did not come.
   int picturesMissed = 0;
 
+  /// Posters that did not come, with why: label → «у TMDB нет постера».
+  final postersMissed = <String, String>{};
+
   /// Filled in characters' «Анкета», sections and appearances.
   final facts = FactsCount();
 
@@ -2034,7 +2037,20 @@ class ShikiReport {
             '${elsewhere.length > 3 ? '…' : ''}',
     ];
     if (smallPics > 0) bits.add('маленьких постеров: $smallPics');
-    if (picturesMissed > 0) bits.add('не дошло картинок: $picturesMissed');
+    if (picturesMissed > 0) {
+      final why = postersMissed.entries
+          .take(3)
+          .map(
+            (e) =>
+                '${e.key} — '
+                '${e.value.isEmpty ? 'не пришла' : e.value}',
+          );
+      bits.add(
+        'не дошло картинок: $picturesMissed'
+        '${why.isEmpty ? '' : ' (${why.join('; ')}'
+                  '${postersMissed.length > 3 ? '; …' : ''})'}',
+      );
+    }
     return bits.isEmpty
         ? 'Заполнено из Shikimori'
         : 'Заполнено из Shikimori — ${bits.join(', ')}';
@@ -2345,12 +2361,14 @@ Future<ShikiReport> applyShiki(
       final small = li.image;
       r.poster = true;
       later.add(() async {
+        final misses = <String>[];
         final got = await shikiPicture(
           vault,
           s,
           t,
           url,
           'Постер',
+          misses: misses,
           fallback: small,
           backup: () => aniCover(s, li.ref.id, manga: manga, also: malIds),
           kitsu: () => kitsuCover(s, li.ref.id, manga: manga),
@@ -2364,7 +2382,14 @@ Future<ShikiReport> applyShiki(
                 ),
           preferBackup: !isBig,
         );
-        if (got == null) return false;
+        if (got == null) {
+          r.postersMissed['постер тайтла'] = [
+            ...{...misses},
+            if (has) 'прежний оставлен',
+          ].join(', ');
+          return false;
+        }
+        r.postersMissed.remove('постер тайтла');
         if (!(isBig && got.first)) r.smallPics++;
         // The user put another poster meanwhile: theirs stays. Kitsu's or
         // AniList's in place of one as good: nothing gained.
@@ -2450,12 +2475,14 @@ Future<ShikiReport> applyShiki(
       final mal = ref?.id;
       final tm = f ?? (ref == li.ref ? li : null);
       later.add(() async {
+        final misses = <String>[];
         final got = await shikiPicture(
           vault,
           s,
           t,
           url,
           label,
+          misses: misses,
           fallback: fallback,
           backup: mal == null
               ? null
@@ -2471,7 +2498,14 @@ Future<ShikiReport> applyShiki(
                 ),
           preferBackup: !isBig,
         );
-        if (got == null) return false;
+        if (got == null) {
+          r.postersMissed[label] = [
+            ...{...misses},
+            if (has) 'прежний оставлен',
+          ].join(', ');
+          return false;
+        }
+        r.postersMissed.remove(label);
         if (!(isBig && got.first)) r.smallPics++;
         // Read again: the user may have changed the parts meanwhile.
         final now = t.titleParts;
@@ -2995,7 +3029,16 @@ Future<String?> tmdbCover(
             tmdbSearchUrl(key, n, movie: movie, year: year > 0 ? year : null),
           ),
         );
-        if (hits.isNotEmpty) return hits.first.poster;
+        if (hits.isEmpty) continue;
+        if (movie) return hits.first.poster;
+        // A series' own poster is its latest season's: the first season
+        // got the second's. This season's, or the series' when it has
+        // only the one.
+        final tv = await s.fetchJson(tmdbTvUrl(key, hits.first.id));
+        final p =
+            parseTmdbSeasonPoster(tv, year) ??
+            (tmdbSeasonCount(tv) <= 1 ? hits.first.poster : null);
+        if (p != null) return p;
       }
       if (!movie && year > 0) {
         final bases = {
@@ -3058,6 +3101,8 @@ Future<ShikiPic?> shikiPicture(
   bool preferBackup = false,
   Duration? limit,
   List<PosterSource>? sources,
+  // Why nothing came, site by site («у TMDB нет постера»), for the report.
+  List<String>? misses,
 }) async {
   if (shikiStopped) return null;
   final order = [...sources ?? posterSources];
@@ -3089,7 +3134,9 @@ Future<ShikiPic?> shikiPicture(
       alt != null &&
       s.lineCuts(url)) {
     s.netLog?.call('«$name»: связь режется — маленькая с Shikimori');
-    return small(false);
+    final got = await small(false);
+    if (got == null) misses?.add('связь режется, с Shikimori не пришла');
+    return got;
   }
   var late = false;
   String? why;
@@ -3109,10 +3156,12 @@ Future<ShikiPic?> shikiPicture(
         }();
       } catch (e) {
         s.netLog?.call('«$name»: ${p.label} не ответил ($e)');
+        misses?.add('${p.label} не ответил');
         continue;
       }
       if (u == null || u.isEmpty) {
         s.netLog?.call('«$name»: у ${p.label} нет постера');
+        misses?.add('у ${p.label} нет постера');
         continue;
       }
       if (shikiStopped) return null;
@@ -3133,9 +3182,21 @@ Future<ShikiPic?> shikiPicture(
         ? 'с ${p.label} не пришла'
         : 'с ${p.label} не пришла за ${wait.inSeconds} с';
     s.netLog?.call('«$name»: $why');
+    misses?.add(why);
   }
-  if (alt == null || shikiStopped) return null;
-  return small(late);
+  if (alt == null || shikiStopped) {
+    if (steps.isEmpty) {
+      misses?.add(
+        order.contains(PosterSource.tmdb) && tmdbKey.isEmpty
+            ? 'для TMDB нет ключа'
+            : 'включённым сайтам не по чему искать',
+      );
+    }
+    return null;
+  }
+  final got = await small(late);
+  if (got == null) misses?.add('маленькая с Shikimori не пришла');
+  return got;
 }
 
 Future<String?> _shikiPic(

@@ -92,3 +92,10 @@ String? parseTmdbSeasonPoster(Object? json, int year) {
   }
   return null;
 }
+
+/// How many seasons [json] (a series) has, specials not counted.
+int tmdbSeasonCount(Object? json) {
+  final s = json is Map ? json['seasons'] : null;
+  if (s is! List) return 0;
+  return s.where((x) => x is Map && x['season_number'] != 0).length;
+}

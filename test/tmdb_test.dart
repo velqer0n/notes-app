@@ -125,6 +125,60 @@ void main() {
     );
   });
 
+  test('the first season: its own poster, not the series\' (TMDB puts '
+      'the latest season\'s there)', () async {
+    final s = FakeServices(await tempDir());
+    s.web[tmdbSearchUrl(
+      _key,
+      'Sousou no Frieren',
+      movie: false,
+      year: 2023,
+    )] = _results([
+      {
+        'id': 209867,
+        'poster_path': '/season2-art.jpg',
+        'original_language': 'ja',
+        'first_air_date': '2023-09-29',
+      },
+    ]);
+    s.web[tmdbTvUrl(_key, 209867)] = {
+      'seasons': [
+        {
+          'season_number': 0,
+          'air_date': '2023-01-01',
+          'poster_path': '/sp.jpg',
+        },
+        {'season_number': 1, 'air_date': '2023-09-29', 'poster_path': '/1.jpg'},
+        {'season_number': 2, 'air_date': '2026-01-16', 'poster_path': '/2.jpg'},
+      ],
+    };
+    expect(
+      await tmdbCover(
+        s,
+        names: ['Sousou no Frieren'],
+        year: 2023,
+        movie: false,
+      ),
+      '$tmdbImage/1.jpg',
+    );
+    // One season and no poster of its own: the series' is that season's.
+    resetShikiPictures();
+    s.web[tmdbTvUrl(_key, 209867)] = {
+      'seasons': [
+        {'season_number': 1, 'air_date': '2023-09-29'},
+      ],
+    };
+    expect(
+      await tmdbCover(
+        s,
+        names: ['Sousou no Frieren'],
+        year: 2023,
+        movie: false,
+      ),
+      '$tmdbImage/season2-art.jpg',
+    );
+  });
+
   test('a second season: not a series of that name that year, so the '
       'series by its name and, in it, the season of that year', () async {
     final s = FakeServices(await tempDir());

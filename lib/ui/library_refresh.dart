@@ -16,6 +16,7 @@ import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show pickFolder;
 import 'dialogs/selection_info.dart' show selectionContents;
+import 'navigation.dart' show openNode;
 import 'shikimori_import.dart';
 
 /// What the library update did.
@@ -35,6 +36,9 @@ class LibraryReport {
   bool stopped = false;
   bool offline = false;
 
+  /// It got to fetching the full-size posters that stood in at the end.
+  bool late = false;
+
   /// Titles to go through, and how far it got.
   int total = 0;
   int reached = 0;
@@ -42,8 +46,24 @@ class LibraryReport {
   /// What changed, title by title: note id → (title, lines).
   final changes = <String, (String, List<String>)>{};
 
+  /// What was looked at and left as it was, with why (no better poster
+  /// on the sites asked), title by title.
+  final kept = <String, (String, List<String>)>{};
+
+  /// Every title gone through, in order: note id → its name.
+  final seen = <String, String>{};
+
   void note(Node t, String what) =>
       (changes[t.id] ??= (t.displayTitle, <String>[])).$2.add(what);
+
+  void keep(Node t, String what) =>
+      (kept[t.id] ??= (t.displayTitle, <String>[])).$2.add(what);
+
+  /// Titles gone through where nothing changed.
+  List<String> get untouched => [
+    for (final e in seen.entries)
+      if (!changes.containsKey(e.key)) e.value,
+  ];
 
   bool get any =>
       about + posters + released + dates + extras + cards + added > 0;
@@ -59,14 +79,38 @@ class LibraryReport {
       if (extras > 0) 'сезонов и допов разложено: $extras',
       if (cards > 0) 'карточек фильма или сезона: $cards',
     ];
+    final at = late && reached >= total
+        ? 'на докачке больших постеров'
+        : 'на $reached из $total';
     if (stopped && l.isEmpty) {
-      return 'Остановлено на $reached из $total — изменений пока нет';
+      return 'Остановлено $at — изменений пока нет';
     }
-    final head = stopped ? 'Остановлено на $reached из $total. ' : '';
-    return l.isEmpty
-        ? 'Всё уже на месте ($total тайтлов)'
-        : '$headОбновлено в $titles тайтлах — ${l.join(', ')}';
+    final head = stopped ? 'Остановлено $at. ' : '';
+    final misses = kept.values.fold(0, (n, k) => n + k.$2.length);
+    final one = seen.length == 1 ? '«${seen.values.single}»: ' : '';
+    final all = seen.length == 1 ? '' : ' (${titlesWord(total)})';
+    if (l.isEmpty) {
+      return misses == 0
+          ? '$headВсё уже на месте$all'
+          : '$head$oneизменений нет, оставлено как было: '
+                '$misses$all';
+    }
+    final where = seen.length == 1
+        ? one
+        : 'Обновлено в ${titlesWord(titles, inWhich: true)} — ';
+    return '$head$where${l.join(', ')}'
+        '${misses > 0 ? '; оставлено как было: $misses' : ''}';
   }
+}
+
+/// «1 тайтл», «3 тайтла», «5 тайтлов»; [inWhich]: «в 1 тайтле», «в 3
+/// тайтлах».
+String titlesWord(int n, {bool inWhich = false}) {
+  final m10 = n % 10, m100 = n % 100;
+  final one = m10 == 1 && m100 != 11;
+  if (inWhich) return '$n ${one ? 'тайтле' : 'тайтлах'}';
+  final few = m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14);
+  return '$n ${one ? 'тайтл' : (few ? 'тайтла' : 'тайтлов')}';
 }
 
 /// Pictures narrower than this are too small for a poster.
@@ -144,6 +188,10 @@ Future<LibraryReport> refreshLibrary(
       break;
     }
     onStep?.call('$i из ${titles.length}: ${t.displayTitle}');
+    r.seen[t.id] = t.displayTitle;
+    if (now[ShikiRef.parse(t.data['shiki'])!.id] == null) {
+      r.keep(t, 'Shikimori ничего о нём не прислал — пропущен');
+    }
     final seen = t.data[shikiSeenKey];
     final seenAt = t.data[_seenAtKey];
     final changed = await _refreshTitle(vault, s, t, now, r);
@@ -221,6 +269,21 @@ Future<void> _upgradeLate(
     final tried = t.data['shikiLateAt'];
     final at = tried is Map ? DateTime.tryParse('${tried[cur]}') : null;
     if (at != null && DateTime.now().difference(at) < _lateAgain) continue;
+    // The line cuts Shikimori right now: up to 90 s of waiting per poster
+    // for nothing (it looked hung). Next time, not marked as tried.
+    if (first == PosterSource.shiki && s.lineCuts(url)) {
+      r.keep(
+        t,
+        '${name == 'Постер' ? 'постер тайтла' : '$name: постер'} — большой с '
+        'Shikimori не ждал: связь с ним режется, попробую в следующий раз',
+      );
+      continue;
+    }
+    r.late = true;
+    s.netLog?.call(
+      '«$name»: жду большую с ${first.label} (до ${_lateLimit.inSeconds} с)',
+    );
+    final misses = <String>[];
     final got = await _better(
       vault,
       s,
@@ -232,8 +295,10 @@ Future<void> _upgradeLate(
       tm: tm,
       limit: _lateLimit,
       sources: [first],
+      misses: misses,
     );
     if (got == null) {
+      if (!shikiStopped) r.keep(t, _keptLine(name, true, misses));
       if (!shikiStopped) {
         t.data['shikiLateAt'] = {
           if (tried is Map) ...tried,
@@ -258,6 +323,14 @@ Future<void> _upgradeLate(
     );
     await vault.save(t);
   }
+}
+
+/// «2 сезон: постер прежний — у TMDB нет постера, у Kitsu нет постера».
+String _keptLine(String label, bool had, List<String> misses) {
+  final why = {...misses}.join(', ');
+  final what = label == 'Постер' ? 'постер тайтла' : '$label: постер';
+  return '$what ${had ? 'прежний' : 'так и не нашёлся'}'
+      '${why.isEmpty ? '' : ' — $why'}';
 }
 
 /// When the franchise was last looked at for new seasons.
@@ -433,6 +506,7 @@ Future<bool> _refreshTitle(
         // Only maybe smaller: tried at the end, not holding the rest up.
         _late.add((t.id, url, partLabel(t, p), mal, _tmdbOf(x)));
       } else if (!has || shiki == false && !_standInOk(t, p.poster)) {
+        final misses = <String>[];
         final id = await _better(
           vault,
           s,
@@ -443,7 +517,11 @@ Future<bool> _refreshTitle(
           mal: mal,
           tm: _tmdbOf(x),
           also: now.keys,
+          misses: misses,
         );
+        if (id == null && !shikiStopped) {
+          r.keep(t, _keptLine(partLabel(t, p), has, misses));
+        }
         if (id != null) {
           if (has) await _dropIfShiki(vault, t, p.poster, parts);
           p.poster = id;
@@ -489,6 +567,7 @@ Future<bool> _refreshTitle(
       _late.add((t.id, url, 'Постер', self.id, _tmdbOf(now[self.id])));
     }
     if (replace) {
+      final misses = <String>[];
       final id = await _better(
         vault,
         s,
@@ -499,7 +578,11 @@ Future<bool> _refreshTitle(
         mal: self.id,
         tm: _tmdbOf(now[self.id]),
         also: now.keys,
+        misses: misses,
       );
+      if (id == null && !shikiStopped) {
+        r.keep(t, _keptLine('Постер', cur != null, misses));
+      }
       if (id != null) {
         final theirs = cur != null && shikiPicBig(t, cur, 'Постер') != null;
         t.gallery = [
@@ -785,6 +868,7 @@ Future<String?> _better(
   Iterable<int> also = const [],
   Duration? limit,
   List<PosterSource>? sources,
+  List<String>? misses,
 }) async {
   final got = await shikiPicture(
     vault,
@@ -799,6 +883,7 @@ Future<String?> _better(
         : () => tmdbCover(s, names: tm.names, year: tm.year, movie: tm.movie),
     limit: limit,
     sources: sources,
+    misses: misses,
   );
   if (got == null) return null;
   if (got.late && got.src != PosterSource.shiki) {
@@ -819,6 +904,7 @@ Future<String?> _better(
     }
   }
   if (!keep) {
+    misses?.add('с ${got.src.label} не лучше нынешнего');
     await vault.removeAttachment(t, got.id);
     if (cur != null) {
       final seen = t.data['shikiImgSeen'];
@@ -866,39 +952,135 @@ Future<void> runLibraryRefresh(
       task.actionLabel = 'ИТОГ';
       task.action = (c) => showDialog<void>(
         context: c,
-        builder: (c) => AlertDialog(
-          title: const Text('Обновление из Shikimori'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                Text(r.summary, key: const Key('libraryReport')),
-                for (final (name, lines) in r.changes.values) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    name,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  for (final l in lines)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8, top: 2),
-                      child: Text('· $l'),
-                    ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
+        builder: (_) => LibraryReportDialog(report: r),
       );
     },
   );
+}
+
+/// The update's result, title by title: what changed (✓), what was looked
+/// at and left as it was and why (·), and the titles where all was in
+/// place. A name opens its note.
+class LibraryReportDialog extends StatelessWidget {
+  final LibraryReport report;
+  const LibraryReportDialog({super.key, required this.report});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = report;
+    final theme = Theme.of(context);
+    final dim = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    final ids = [
+      for (final id in r.seen.keys)
+        if (r.changes.containsKey(id) || r.kept.containsKey(id)) id,
+      // Lines of titles noted outside the walk (none so far): not lost.
+      for (final id in {...r.changes.keys, ...r.kept.keys})
+        if (!r.seen.containsKey(id)) id,
+    ];
+    final calm = [
+      for (final e in r.seen.entries)
+        if (!r.changes.containsKey(e.key) && !r.kept.containsKey(e.key)) e,
+    ];
+    void open(String id) {
+      final n = context.vault.get(id);
+      if (n == null) return;
+      // The dialog's own context is gone once it closes: the navigator's
+      // stays.
+      final nav = Navigator.of(context);
+      nav.pop();
+      openNode(nav.context, n);
+    }
+
+    Widget line(IconData icon, Color color, String text, {TextStyle? style}) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Expanded(child: Text(text, style: style)),
+            ],
+          ),
+        );
+
+    Widget name(String id, String title) => InkWell(
+      key: Key('reportTitle_$id'),
+      onTap: () => open(id),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 2),
+        child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      ),
+    );
+
+    return AlertDialog(
+      title: const Text('Обновление из Shikimori'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Text(r.summary, key: const Key('libraryReport')),
+            for (final id in ids) ...[
+              name(id, (r.changes[id] ?? r.kept[id])!.$1),
+              for (final l in r.changes[id]?.$2 ?? const <String>[])
+                line(Icons.check, theme.colorScheme.primary, l),
+              for (final l in r.kept[id]?.$2 ?? const <String>[])
+                line(
+                  Icons.remove,
+                  theme.colorScheme.onSurfaceVariant,
+                  l,
+                  style: dim,
+                ),
+            ],
+            if (calm.length == 1 && r.seen.length == 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'Проверено: части, постеры, описания, анонсы и даты — '
+                  'менять нечего.',
+                  key: const Key('reportCalm'),
+                  style: dim,
+                ),
+              )
+            else if (calm.isNotEmpty)
+              Theme(
+                data: theme.copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  key: const Key('reportCalm'),
+                  tilePadding: EdgeInsets.zero,
+                  title: Text('Всё на месте: ${titlesWord(calm.length)}'),
+                  children: [
+                    for (final e in calm)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(e.value),
+                        onTap: () => open(e.key),
+                      ),
+                  ],
+                ),
+              ),
+            if (r.stopped && r.reached < r.total)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'Не дошло до ${titlesWord(r.total - r.reached)} — '
+                  'остановлено.',
+                  style: dim,
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('OK'),
+        ),
+      ],
+    );
+  }
 }
 
 /// Whether [folder] holds an anime from Shikimori, anywhere inside.

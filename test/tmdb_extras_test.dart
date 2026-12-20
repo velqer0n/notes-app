@@ -129,6 +129,19 @@ void main() {
       for (final p in n.titleParts) {
         expect(ids.contains(p.poster), isTrue, reason: p.src);
       }
+      if (order.length == 1) {
+        // Nothing changed: the report says what was looked at and why it
+        // stayed, for this one title by name.
+        final why = 'у ${order.single.label} нет постера';
+        expect(r.kept[t.id]!.$2, [
+          for (final p in n.titleParts.skip(1))
+            '${partLabel(n, p)}: постер прежний — $why',
+        ]);
+        expect(
+          r.summary,
+          '«Сердцу хочется кричать»: изменений нет, оставлено как было: 2',
+        );
+      }
     });
   }
 }

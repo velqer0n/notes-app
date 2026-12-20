@@ -10,6 +10,7 @@ import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../data/title_parts.dart';
 import '../../data/vault.dart';
 import '../../services/platform_services.dart' show PlatformServices, SavedFile;
 import '../app_scope.dart';
@@ -219,20 +220,37 @@ class AttachmentsView extends StatelessWidget {
   Widget build(BuildContext context) {
     // Gallery photos are shown at the top of the note already.
     final inGallery = hasGallery(node) ? node.gallery.toSet() : <String>{};
+    // Every season's and film's poster is here, each once and in the
+    // parts' order — the one that is also the title's poster too: else
+    // that season looked as if it had lost its own.
+    final posters = [
+      ...{
+        for (final p in node.titleParts)
+          if (p.poster.isNotEmpty) p.poster,
+      },
+    ];
     final inSections = picturesInParts(node);
     // A sound's text goes with the sound, not as a file of its own.
     final texts = lyricsFiles(node);
     final all = node.attachments
         .where(
           (a) =>
-              !inGallery.contains(a.id) &&
+              (!inGallery.contains(a.id) || posters.contains(a.id)) &&
               !inSections.contains(a.id) &&
               !texts.contains(a.id) &&
               !(noImages && a.kind == AttachmentKind.image),
         )
         .toList();
     if (all.isEmpty) return const SizedBox.shrink();
-    final images = all.where((a) => a.kind == AttachmentKind.image).toList();
+    final images = all.where((a) => a.kind == AttachmentKind.image).toList()
+      ..sort((a, b) {
+        int at(Attachment x) {
+          final i = posters.indexOf(x.id);
+          return i < 0 ? posters.length : i;
+        }
+
+        return at(a).compareTo(at(b)); // stable: the rest keep their order
+      });
     final videos = all.where((a) => a.kind == AttachmentKind.video).toList();
     final others = all
         .where(

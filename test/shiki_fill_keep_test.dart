@@ -106,7 +106,7 @@ void main() {
         ..poster = true
         ..main = false
         ..supporting = false;
-      await applyShiki(v, s, t, b, o);
+      final r = await applyShiki(v, s, t, b, o);
       final n = v.get(t.id)!;
       final ids = {for (final a in n.attachments) a.id};
       if (!filmFound) expect(n.str('photoId'), film);
@@ -115,6 +115,13 @@ void main() {
       for (final p in n.titleParts) {
         expect(ids.contains(p.poster), isTrue, reason: p.src);
       }
+      // Which did not come and why, not only how many.
+      expect(r.summary, contains('не дошло картинок'));
+      expect(
+        r.postersMissed.values.first,
+        allOf(contains('у ${only.label} нет постера'), contains('прежний')),
+      );
+      expect(r.summary, contains(' — у ${only.label} нет постера'));
     });
   }
 }
