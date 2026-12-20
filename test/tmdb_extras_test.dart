@@ -35,15 +35,19 @@ class _Sized extends FakeServices {
 
 void main() {
   setUp(() => shikiPause = Duration.zero);
-  test(
-    'TMDB first, nothing on TMDB for the extras: their posters stay',
-    () async {
-      posterSources = const [
-        PosterSource.tmdb,
-        PosterSource.shiki,
-        PosterSource.kitsu,
-        PosterSource.anilist,
-      ];
+  for (final order in [
+    const [
+      PosterSource.tmdb,
+      PosterSource.shiki,
+      PosterSource.kitsu,
+      PosterSource.anilist,
+    ],
+    const [PosterSource.tmdb],
+    const [PosterSource.kitsu],
+  ])
+    test('only ${order.map((x) => x.name).join(', ')}: nothing there for the '
+        'extras, their posters stay', () async {
+      posterSources = order;
       tmdbKey = '0123456789abcdef0123456789abcdef';
       addTearDown(() {
         posterSources = PosterSource.values;
@@ -121,10 +125,9 @@ void main() {
       final r = await refreshLibrary(v, s);
       final n = v.get(t.id)!;
       final ids = {for (final a in n.attachments) a.id};
-      expect(r.changes[t.id]!.$2, isNotEmpty);
+      if (order.length > 1) expect(r.changes[t.id]!.$2, isNotEmpty);
       for (final p in n.titleParts) {
         expect(ids.contains(p.poster), isTrue, reason: p.src);
       }
-    },
-  );
+    });
 }
