@@ -39,6 +39,26 @@ class _Sized extends FakeServices {
   }
 }
 
+/// Shikimori's pictures do not come the first time (a cutting line).
+class _CutOnce extends _Sized {
+  _CutOnce(super.root);
+  final _tried = <String>{};
+
+  @override
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    if (url.contains('shikimori') && _tried.add(url)) {
+      downloads.add(url);
+      throw const SocketException('cut');
+    }
+    await super.download(url, target);
+  }
+}
+
 void main() {
   setUp(() => shikiPause = Duration.zero);
 
@@ -115,6 +135,13 @@ void main() {
       'year': 2026,
       'kind': 'OVA',
     });
+    // Looked for once a week: the same day, not asked again.
+    expect((await refreshLibrary(v, s)).added, 0);
+    final later = v.get(t.id)!;
+    later.data['shikiSeenAt'] = DateTime.now()
+        .subtract(const Duration(days: 8))
+        .toIso8601String();
+    await v.save(later);
     final third = await refreshLibrary(v, s);
     p = v.get(t.id)!.titleParts;
     expect(third.added, 1);
@@ -317,6 +344,59 @@ void main() {
     s.downloads.clear();
     await refreshLibrary(v, s);
     expect(s.downloads, isEmpty);
+  });
+
+  test('AniList stands in when Shikimori\'s poster does not come; at the end '
+      'Shikimori\'s full-size one replaces it; the title\'s own part shares '
+      'the title\'s poster, no copy', () async {
+    final (_, v) = await newVault();
+    final s = _CutOnce(await tempDir());
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Сердцу хочется кричать',
+      template: 'title',
+    );
+    t.data['shiki'] = 'a5';
+    t.titleParts = [TitlePart(kind: 'Фильм', count: 1, src: 'a5')];
+    await v.save(t);
+    s.graphql = (body) => '$body'.contains('coverImage')
+        ? {
+            'data': {
+              'Page': {
+                'media': [
+                  {
+                    'idMal': 5,
+                    'coverImage': {
+                      'extraLarge': 'https://s4.anilist.co/w460.png',
+                    },
+                  },
+                ],
+              },
+            },
+          }
+        : {
+            'data': {
+              'animes': [
+                {
+                  'id': '5',
+                  'status': 'released',
+                  'kind': 'movie',
+                  'episodes': 1,
+                  'poster': {
+                    'originalUrl': '/uploads/poster/animes/5/w700.png',
+                  },
+                },
+              ],
+            },
+          };
+    final r = await refreshLibrary(v, s);
+    final n = v.get(t.id)!;
+    final poster = n.gallery.single;
+    expect(imageSize(await v.readAttachment(poster))!.$1, 700);
+    expect(n.titleParts.single.poster, poster);
+    expect(n.attachments, hasLength(1));
+    expect(r.changes[t.id]!.$2, anyElement(contains('в полном размере')));
   });
 
   test('a franchise kept as one list is left as it is', () async {

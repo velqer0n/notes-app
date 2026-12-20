@@ -2682,7 +2682,9 @@ void _keep(String u) {
 }
 
 /// How many anime per request when descriptions come along.
-const shikiTextBatch = 10;
+/// Four: an answer of ten with descriptions passes the size a cutting
+/// provider stalls at, and each such request then costs its whole wait.
+const shikiTextBatch = 4;
 
 /// How long the address in use may stay silent before the next one is
 /// asked too.
@@ -2827,8 +2829,8 @@ Future<Map<int, (String, String)>> shikiPartInfo(
 }) async {
   final out = <int, (String, String)>{};
   final all = ids.where((i) => i > 0).toSet().toList();
-  // Ten at a time: with descriptions, fifty make ~36 KB even packed, more
-  // than a cutting provider lets through in one answer.
+  // A few at a time: with descriptions, fifty make ~36 KB even packed,
+  // more than a cutting provider lets through in one answer.
   for (var i = 0; i < all.length; i += shikiTextBatch) {
     if (shikiStopped) break;
     try {

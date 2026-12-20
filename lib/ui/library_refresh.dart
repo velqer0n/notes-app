@@ -95,28 +95,37 @@ Future<LibraryReport> refreshLibrary(
   }.toList();
   final now = <int, ShikiAnimeNow>{};
   var failed = 0;
-  for (var i = 0; i < ids.length; i += shikiTextBatch) {
-    if (shikiStopped) break;
-    onStep?.call('Shikimori: ${i ~/ 50 + 1} из ${(ids.length + 49) ~/ 50}…');
+  Future<bool> ask(Iterable<int> some) async {
     try {
       await Future.delayed(shikiPause);
       now.addAll(
-        parseShikiNow(
-          await shikiPost(
-            s,
-            shikiGraphqlUrl,
-            shikiNowQuery(ids.skip(i).take(shikiTextBatch)),
-          ),
-        ),
+        parseShikiNow(await shikiPost(s, shikiGraphqlUrl, shikiNowQuery(some))),
       );
+      return true;
     } catch (_) {
-      failed++;
+      return false;
+    }
+  }
+
+  for (var i = 0; i < ids.length; i += shikiTextBatch) {
+    if (shikiStopped) break;
+    onStep?.call(
+      'Shikimori: ${i + 1}–${min(i + shikiTextBatch, ids.length)} '
+      'из ${ids.length}…',
+    );
+    final some = ids.skip(i).take(shikiTextBatch).toList();
+    if (await ask(some)) continue;
+    // One at a time: a long description may be what did not get through.
+    for (final id in some) {
+      if (shikiStopped) break;
+      if (!await ask([id])) failed++;
     }
   }
   if (now.isEmpty && failed > 0) {
     r.offline = true;
     return r;
   }
+  _late.clear();
   var i = 0;
   for (final t in titles) {
     i++;
@@ -126,12 +135,66 @@ Future<LibraryReport> refreshLibrary(
     }
     onStep?.call('$i из ${titles.length}: ${t.displayTitle}');
     final seen = t.data[shikiSeenKey];
+    final seenAt = t.data[_seenAtKey];
     final changed = await _refreshTitle(vault, s, t, now, r);
     if (changed) r.titles++;
-    if (changed || !_sameList(seen, t.data[shikiSeenKey])) await vault.save(t);
+    if (changed ||
+        !_sameList(seen, t.data[shikiSeenKey]) ||
+        seenAt != t.data[_seenAtKey]) {
+      await vault.save(t);
+    }
   }
+  await _upgradeLate(vault, s, r, onStep);
   return r;
 }
+
+/// Posters AniList's copy stood in for because Shikimori's did not come in
+/// time: (note id, Shikimori's url, label).
+final _late = <(String, String, String)>[];
+
+/// After everything else: Shikimori's full-size posters for those AniList
+/// stood in for, with no hurry now (a cutting line gets there in pieces).
+/// Each replaces AniList's copy as it comes; «Стоп» keeps what is there.
+Future<void> _upgradeLate(
+  Vault vault,
+  PlatformServices s,
+  LibraryReport r,
+  void Function(String)? onStep,
+) async {
+  final todo = List.of(_late);
+  _late.clear();
+  var i = 0;
+  for (final (id, url, name) in todo) {
+    i++;
+    if (shikiStopped) {
+      r.stopped = true;
+      return;
+    }
+    final t = vault.get(id);
+    if (t == null) continue;
+    final parts = t.titleParts;
+    final part = name == 'Постер'
+        ? null
+        : parts.where((p) => partLabel(t, p) == name).firstOrNull;
+    final cur = part?.poster ?? t.gallery.firstOrNull;
+    if (cur == null || !shikiPicAni(t, cur)) continue;
+    onStep?.call('Постеры с Shikimori в полном размере: $i из ${todo.length}…');
+    final got = await shikiPicture(vault, s, t, url, name);
+    if (got == null) continue;
+    noteShikiPic(t, got.id, got.first);
+    for (final p in parts) {
+      if (p.poster == cur) p.poster = got.id;
+    }
+    t.titleParts = parts;
+    t.gallery = [for (final g in t.gallery) g == cur ? got.id : g];
+    await _dropIfShiki(vault, t, cur, parts);
+    r.note(t, '$name: постер с Shikimori в полном размере');
+    await vault.save(t);
+  }
+}
+
+/// When the franchise was last looked at for new seasons.
+const _seenAtKey = 'shikiSeenAt';
 
 bool _sameList(Object? a, Object? b) =>
     a is List && b is List && a.length == b.length && a.every(b.contains);
@@ -187,7 +250,13 @@ Future<bool> _refreshTitle(
       .where((p) => p.extraSet == null && !waits(p) && p.src.isNotEmpty)
       .toList();
   final fresh = <String>{};
-  if (parts.isNotEmpty && !shikiStopped) {
+  // New seasons are looked for once a week: the franchise is a request a
+  // title, and a long one; parts to sort out always ask.
+  final checked = DateTime.tryParse(t.str(_seenAtKey));
+  final due =
+      checked == null ||
+      DateTime.now().difference(checked) > const Duration(days: 7);
+  if ((open.isNotEmpty || (parts.isNotEmpty && due)) && !shikiStopped) {
     Object? json;
     Set<int>? story;
     try {
@@ -195,7 +264,8 @@ Future<bool> _refreshTitle(
       json = await shikiFetch(s, shikiFranchiseUrl(self));
       story = shikiStoryIds(json, self.id);
     } catch (_) {}
-    if (json != null) {
+    if (json != null && due) {
+      t.data[_seenAtKey] = DateTime.now().toIso8601String();
       final added = await _newParts(s, t, parts, json, story, now);
       if (added.isNotEmpty) {
         applyParts(t, parts);
@@ -282,7 +352,7 @@ Future<bool> _refreshTitle(
     // A part without a poster, or with Shikimori's small one.
     final url = x.poster;
     // The title's own part shows the title's poster (below).
-    final own = ref?.id == self.id && !have.contains(p.poster);
+    final own = ref?.id == self.id && now[self.id]?.poster != null;
     if (url != null && !own && !shikiStopped) {
       final has = have.contains(p.poster);
       final shiki = has ? shikiPicBig(t, p.poster, partLabel(t, p)) : null;
@@ -361,17 +431,28 @@ Future<bool> _refreshTitle(
     final ps = t.titleParts;
     final mine = {for (final a in t.attachments) a.id};
     var set = false;
+    final old = <String>[];
     for (final p in ps) {
-      if (ShikiRef.parse(p.src) == self && !mine.contains(p.poster)) {
-        p.poster = first;
-        set = true;
-      }
+      if (ShikiRef.parse(p.src) != self || p.poster == first) continue;
+      // Its own copy of the same poster (Shikimori's or AniList's): the
+      // title's one instead, the copy goes. A picture of yours stays.
+      final theirs =
+          !mine.contains(p.poster) ||
+          shikiPicBig(t, p.poster, partLabel(t, p)) != null;
+      if (!theirs) continue;
+      if (mine.contains(p.poster)) old.add(p.poster);
+      p.poster = first;
+      set = true;
     }
     if (set) {
       t.titleParts = ps;
+      for (final o in old) {
+        await _dropIfShiki(vault, t, o, ps);
+      }
       changed = true;
     }
   }
+  if (await _dedupe(vault, t)) changed = true;
   return changed;
 }
 
@@ -502,6 +583,70 @@ Future<Set<String>> _newParts(
   return added;
 }
 
+/// The same picture twice (a poster fetched again for a part and for the
+/// title, or kept beside its new copy): one stays, shown everywhere the
+/// other was. Only Shikimori's and AniList's, never two of yours.
+Future<bool> _dedupe(Vault vault, Node t) async {
+  final images = [
+    for (final a in t.attachments)
+      if (a.kind == AttachmentKind.image) a,
+  ];
+  if (images.length < 2) return false;
+  final bytes = <String, List<int>>{};
+  for (final a in images) {
+    try {
+      bytes[a.id] = await vault.readAttachment(a.id);
+    } catch (_) {}
+  }
+  bool theirs(Attachment a) {
+    final m = t.data['shikiImg'];
+    if (m is Map && m.containsKey(a.id)) return true;
+    final dot = a.name.lastIndexOf('.');
+    final base = dot > 0 ? a.name.substring(0, dot) : a.name;
+    return base == 'Постер' || t.titleParts.any((p) => partLabel(t, p) == base);
+  }
+
+  final gone = <String, String>{}; // copy → the one kept
+  for (var i = 0; i < images.length; i++) {
+    final a = images[i];
+    final x = bytes[a.id];
+    if (x == null || gone.containsKey(a.id)) continue;
+    for (var j = i + 1; j < images.length; j++) {
+      final b = images[j];
+      final y = bytes[b.id];
+      if (y == null || gone.containsKey(b.id) || y.length != x.length) {
+        continue;
+      }
+      if (!theirs(b) || !_same(x, y)) continue;
+      gone[b.id] = a.id;
+    }
+  }
+  if (gone.isEmpty) return false;
+  final parts = t.titleParts;
+  for (final p in parts) {
+    p.poster = gone[p.poster] ?? p.poster;
+  }
+  t.titleParts = parts;
+  t.gallery = [
+    ...{for (final g in t.gallery) gone[g] ?? g},
+  ];
+  final episodes = episodePhotoIds(t);
+  for (final id in gone.keys) {
+    if (episodes.contains(id)) continue;
+    await vault.removeAttachment(t, id);
+    final m = t.data['shikiImg'];
+    if (m is Map) m.remove(id);
+  }
+  return true;
+}
+
+bool _same(List<int> a, List<int> b) {
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 /// Removes Shikimori's old picture [id] when nothing shows it any more.
 /// A picture kept as full-size that may be AniList's smaller copy (before
 /// those were told apart): 460 px wide or less, not looked at yet.
@@ -541,6 +686,7 @@ Future<String?> _better(
 }) async {
   final got = await shikiPicture(vault, s, t, url, name, backup: backup);
   if (got == null) return null;
+  if (got.ani) _late.add((t.id, url, name));
   var keep = cur == null;
   if (!keep) {
     if (got.ani && shikiPicAni(t, cur)) {

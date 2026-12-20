@@ -836,9 +836,10 @@ class RealPlatformServices extends PlatformServices {
   static const _agent = 'Notty-app';
 
   /// The whole answer as text. A slow line is waited for as long as bytes
-  /// keep coming; only one that goes quiet for 30 s is given up.
+  /// keep coming; one that goes quiet for 10 s is given up (a provider
+  /// that stalls answers never sends the rest: waiting longer only costs).
   static Future<String> _readAll(HttpClientResponse res) => res
-      .timeout(const Duration(seconds: 30))
+      .timeout(const Duration(seconds: 10))
       .transform(utf8.decoder)
       .join()
       .timeout(const Duration(minutes: 3));
