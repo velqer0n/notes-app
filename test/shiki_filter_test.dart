@@ -51,9 +51,9 @@ void main() {
       () => app.vault.createNode(NodeType.note, null, template: 'title'),
     ))!;
     final ctx = tester.element(find.byType(Scaffold).first);
-    showDialog<ShikiItem>(
-      context: ctx,
-      builder: (_) => ShikiSearchDialog(title: t),
+    Navigator.push<ShikiItem>(
+      ctx,
+      MaterialPageRoute(builder: (_) => ShikiSearchDialog(title: t)),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('shikiFilters')));
@@ -79,6 +79,25 @@ void main() {
     await pumpUntil(tester, find.byKey(const Key('shikiResult_1')));
     expect(find.text('Романтика · без: Драма · Сериал'), findsOneWidget);
     expect(find.textContaining('★ 7.5'), findsWidgets);
+    // The keyboard up (on a phone-sized screen): several results still
+    // show, not one squeezed line as in the old dialog.
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    final shown = [
+      for (var i = 1; i <= 30; i++)
+        if (find
+            .byKey(Key('shikiResult_$i'))
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty)
+          i,
+    ];
+    expect(shown.length, greaterThanOrEqualTo(3), reason: '$shown');
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('shikiMore')),
       400,

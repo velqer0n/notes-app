@@ -78,9 +78,14 @@ bool _mangaKind(String kind) => readKinds.contains(kind);
 Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   final services = context.services;
   final vault = context.vault;
-  final item = await showDialog<ShikiItem>(
-    context: context,
-    builder: (_) => ShikiSearchDialog(title: title),
+  // A screen of its own: with the keyboard up, a dialog left room for
+  // one result.
+  final item = await Navigator.push<ShikiItem>(
+    context,
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => ShikiSearchDialog(title: title),
+    ),
   );
   if (item == null || !context.mounted) return null;
   final twins = {
@@ -348,20 +353,17 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
   @override
   Widget build(BuildContext context) {
     final found = _found;
-    final screen = MediaQuery.sizeOf(context);
-    return AlertDialog(
-      title: const Text('Найти на Shikimori'),
-      // Nearly the whole screen: long names and their details fit.
-      insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      content: SizedBox(
-        width: screen.width,
-        height: screen.height * 0.72,
+    return Scaffold(
+      appBar: AppBar(title: const Text('Найти на Shikimori')),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Kind and filters on one line: room for the results.
             Wrap(
               spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 ChoiceChip(
                   key: const Key('shikiAnime'),
@@ -381,10 +383,6 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
                     _search();
                   },
                 ),
-              ],
-            ),
-            Row(
-              children: [
                 TextButton.icon(
                   key: const Key('shikiFilters'),
                   icon: Icon(
@@ -488,22 +486,17 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
                       ],
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'В интернет уходит только текст поиска и фильтры.',
-                style: TextStyle(color: NColors.textDim, fontSize: 11),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  'В интернет уходит только текст поиска и фильтры.',
+                  style: TextStyle(color: NColors.textDim, fontSize: 11),
+                ),
               ),
-            ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('ОТМЕНА'),
-        ),
-      ],
     );
   }
 

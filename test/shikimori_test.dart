@@ -759,7 +759,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('shikiButton')));
     await pumpUntil(tester, find.byKey(const Key('shikiError')));
-    await tester.tap(find.text('ОТМЕНА'));
+    // A screen of its own now: closed by its back button.
+    await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     expect(app.vault.get(t.id)!.data['shiki'], isNull);
   });
