@@ -20,6 +20,7 @@ import 'drawer_settings_screen.dart';
 import '../widgets/update_section.dart';
 import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
+import '../dialogs/poster_sources.dart';
 import '../folder_pack_ui.dart';
 import 'exports_screen.dart';
 import '../library_refresh.dart';
@@ -335,6 +336,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'просмотры, свои фото и галочки — не меняется',
         ),
         onTap: () => pickLibraryRefresh(context),
+      ),
+      ListTile(
+        key: const Key('posterSourcesTile'),
+        leading: const Icon(Icons.image_search),
+        title: const Text('Откуда постеры'),
+        subtitle: Text(posterSourcesLabel(s)),
+        onTap: () => pickPosterSources(context),
       ),
       ListTile(
         title: const Text('Хранить удалённое в корзине'),

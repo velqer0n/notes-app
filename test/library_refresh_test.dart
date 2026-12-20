@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/core/image_size.dart';
+import 'package:notty/data/kitsu.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/settings.dart';
 import 'package:notty/data/shikimori.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/ui/library_refresh.dart';
@@ -310,7 +312,12 @@ void main() {
         name: 'Постер.png',
       );
       t.gallery = [a.id];
-      noteShikiPic(t, a.id, mark == 1, ani: mark == 2);
+      noteShikiPic(
+        t,
+        a.id,
+        mark == 1,
+        src: mark == 2 ? PosterSource.anilist : PosterSource.shiki,
+      );
       await v.save(t);
       return t;
     }
@@ -397,6 +404,69 @@ void main() {
     expect(n.titleParts.single.poster, poster);
     expect(n.attachments, hasLength(1));
     expect(r.changes[t.id]!.$2, anyElement(contains('в полном размере')));
+  });
+
+  test('Kitsu first: AniList\'s copy gives way to Kitsu\'s at the end, '
+      'Shikimori is not asked; next time nothing is downloaded', () async {
+    posterSources = const [
+      PosterSource.kitsu,
+      PosterSource.anilist,
+      PosterSource.shiki,
+    ];
+    addTearDown(() => posterSources = PosterSource.values);
+    resetShikiPictures();
+    final (_, v) = await newVault();
+    final s = _Sized(await tempDir());
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Сердцу хочется кричать',
+      template: 'title',
+    );
+    t.data['shiki'] = 'a5';
+    final f = File('${(await tempDir()).path}/w460.png')
+      ..writeAsBytesSync(_png(460, 650));
+    final a = await v.addFileAttachment(
+      t,
+      f,
+      kind: AttachmentKind.image,
+      name: 'Постер.png',
+    );
+    t.gallery = [a.id];
+    noteShikiPic(t, a.id, false, src: PosterSource.anilist);
+    await v.save(t);
+    s.web[kitsuMappingUrl(5)] = {
+      'included': [
+        {
+          'attributes': {
+            'posterImage': {'original': 'https://media.kitsu.app/w550.png'},
+          },
+        },
+      ],
+    };
+    s.graphql = (_) => {
+      'data': {
+        'animes': [
+          {
+            'id': '5',
+            'status': 'released',
+            'kind': 'movie',
+            'episodes': 1,
+            'poster': {'originalUrl': '/uploads/poster/animes/5/w700.png'},
+          },
+        ],
+      },
+    };
+    final r = await refreshLibrary(v, s);
+    final n = v.get(t.id)!;
+    expect(imageSize(await v.readAttachment(n.gallery.first))!.$1, 550);
+    expect(shikiPicSrc(n, n.gallery.first), PosterSource.kitsu);
+    expect(n.attachments.where((x) => x.id == a.id), isEmpty);
+    expect(s.downloads.where((u) => u.contains('animes/5')), isEmpty);
+    expect(r.changes[t.id]!.$2, anyElement(contains('постер с Kitsu')));
+    s.downloads.clear();
+    await refreshLibrary(v, s);
+    expect(s.downloads, isEmpty);
   });
 
   test('stopped: says how far it got, not «всё уже на месте»', () {

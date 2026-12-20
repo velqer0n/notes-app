@@ -642,6 +642,56 @@ void main() {
     expect(app.vault.settings.autoLockSeconds, 300);
   });
 
+  testWidgets('settings: poster sources — order by dragging, one off; the '
+      'last one on cannot be switched off', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    addTearDown(() => posterSources = PosterSource.values);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+    );
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const Key('posterSourcesTile'));
+    await tester.scrollUntilVisible(
+      tile,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Shikimori → Kitsu → AniList'), findsOneWidget);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    // AniList to the top.
+    final handle = find.descendant(
+      of: find.byKey(const Key('poster_anilist')),
+      matching: find.byIcon(Icons.drag_handle),
+    );
+    final g = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 10; i++) {
+      await g.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shikimori'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kitsu'));
+    await tester.pumpAndSettle();
+    // AniList is the only one on: its box does nothing.
+    await tester.tap(find.text('AniList'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('posterSourcesSave')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final st = app.vault.settings;
+    expect(st.posterOrder.first, PosterSource.anilist);
+    expect(st.posterSources, [PosterSource.anilist]);
+    expect(posterSources, [PosterSource.anilist]);
+    expect(find.text('AniList'), findsOneWidget);
+  });
+
   testWidgets('own role is offered again; new anime opens with keyboard', (
     tester,
   ) async {

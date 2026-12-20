@@ -246,6 +246,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _placeFrozen = false;
     status = LockStatus.unlocked;
     v.addListener(_onVaultChanged);
+    posterSources = v.settings.posterSources;
     notifyListeners();
     await _syncSessionKey();
     await _applySecure();
@@ -612,6 +613,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> updateSettings(AppSettings s) async {
     await vault.saveSettings(s);
+    posterSources = s.posterSources;
     await _syncSessionKey();
     await _applySecure();
     notifyListeners(); // accent colour, etc.

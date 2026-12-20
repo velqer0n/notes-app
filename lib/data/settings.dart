@@ -7,6 +7,20 @@ enum ThemeChoice { dark, light, system }
 /// When screenshots are blocked: always, only on secret screens, never.
 enum SecureMode { sensitive, always, off }
 
+/// Where posters come from, tried in the user's order.
+enum PosterSource {
+  shiki('Shikimori'),
+  kitsu('Kitsu'),
+  anilist('AniList');
+
+  const PosterSource(this.label);
+  final String label;
+}
+
+/// The sources that are on, in order: set from the settings when they are
+/// read or changed; picture downloads read it.
+List<PosterSource> posterSources = PosterSource.values;
+
 class AppSettings {
   /// Lock the app after this many seconds in background. 0 = immediately,
   /// -1 = never.
@@ -91,6 +105,19 @@ class AppSettings {
   final int partsView;
 
   /// Tiles a row in the gallery (2–5), changed by pinching.
+  /// Poster sources in the order they are tried, and those switched off.
+  final List<PosterSource> posterOrder;
+  final Set<PosterSource> posterOff;
+
+  /// The sources that are on, in order (never none).
+  List<PosterSource> get posterSources {
+    final on = [
+      for (final p in posterOrder)
+        if (!posterOff.contains(p)) p,
+    ];
+    return on.isEmpty ? const [PosterSource.shiki] : on;
+  }
+
   final int galleryColumns;
 
   /// Own default ticks of «Заполнить из Shikimori» (the last ones used).
@@ -133,6 +160,8 @@ class AppSettings {
     this.shikiDefaults = const {},
     this.partsView = 0,
     this.galleryColumns = 3,
+    this.posterOrder = PosterSource.values,
+    this.posterOff = const {},
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -173,6 +202,8 @@ class AppSettings {
     Map<String, List<String>>? criteriaSets,
     Map<String, Object>? shikiDefaults,
     int? partsView,
+    List<PosterSource>? posterOrder,
+    Set<PosterSource>? posterOff,
     int? galleryColumns,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
@@ -209,6 +240,8 @@ class AppSettings {
     shikiDefaults: shikiDefaults ?? this.shikiDefaults,
     partsView: partsView ?? this.partsView,
     galleryColumns: galleryColumns ?? this.galleryColumns,
+    posterOrder: posterOrder ?? this.posterOrder,
+    posterOff: posterOff ?? this.posterOff,
   );
 
   Map<String, dynamic> toJson() => {
@@ -246,6 +279,8 @@ class AppSettings {
     if (shikiDefaults.isNotEmpty) 'shikiDefaults': shikiDefaults,
     if (partsView != 0) 'partsView': partsView,
     if (galleryColumns != 3) 'galleryColumns': galleryColumns,
+    'posterOrder': [for (final p in posterOrder) p.name],
+    if (posterOff.isNotEmpty) 'posterOff': [for (final p in posterOff) p.name],
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -304,6 +339,11 @@ class AppSettings {
       ),
       partsView: ((j['partsView'] as num?)?.toInt() ?? 0).clamp(0, 2),
       galleryColumns: ((j['galleryColumns'] as num?)?.toInt() ?? 3).clamp(2, 5),
+      posterOrder: _posterOrder(j['posterOrder']),
+      posterOff: {
+        for (final n in (j['posterOff'] as List?) ?? const [])
+          ...PosterSource.values.where((p) => p.name == n),
+      },
       shikiDefaults: {
         for (final e in ((j['shikiDefaults'] as Map?) ?? {}).entries)
           if (e.key is String &&
@@ -317,4 +357,17 @@ class AppSettings {
       },
     );
   }
+}
+
+/// The saved order; sources it lacks (added later) go at the end.
+List<PosterSource> _posterOrder(Object? j) {
+  final out = <PosterSource>[
+    if (j is List)
+      for (final n in j) ...PosterSource.values.where((p) => p.name == n),
+  ];
+  return [
+    ...out.toSet(),
+    for (final p in PosterSource.values)
+      if (!out.contains(p)) p,
+  ];
 }

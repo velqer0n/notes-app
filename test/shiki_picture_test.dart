@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/data/kitsu.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/vault.dart';
+import 'package:notty/data/settings.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/shikimori_import.dart';
 
@@ -54,6 +57,7 @@ void main() {
     shikiBigLimit = const Duration(milliseconds: 200);
   });
   tearDown(() {
+    posterSources = PosterSource.values;
     shikiPause = const Duration(milliseconds: 250);
     shikiStopped = false;
     shikiBigLimit = const Duration(seconds: 10);
@@ -151,7 +155,7 @@ void main() {
       fallback: 'https://x/small.jpg',
       backup: () async => 'https://s4.anilist.co/cover.jpg',
     );
-    expect(got!.ani, isTrue);
+    expect(got!.src, PosterSource.anilist);
     expect(s.downloads.last, 'https://s4.anilist.co/cover.jpg');
     expect(s.downloads, isNot(contains('https://x/small.jpg')));
     expect(log.join('\n'), contains('беру с AniList'));
@@ -184,7 +188,7 @@ void main() {
       fallback: 'https://x/small.jpg',
       backup: () async => 'https://s4.anilist.co/c2.jpg',
     );
-    expect(got!.ani, isFalse);
+    expect(got!.src, PosterSource.shiki);
     expect(got.first, isTrue);
     expect(cutting.downloads, ['https://x/full.jpg']);
     expect(s.downloads, isEmpty);
@@ -203,7 +207,7 @@ void main() {
       backup: () async => 'https://s4.anilist.co/cover.jpg',
       preferBackup: true,
     );
-    expect(got!.ani, isTrue);
+    expect(got!.src, PosterSource.anilist);
     expect(s.downloads, ['https://s4.anilist.co/cover.jpg']);
   });
 
@@ -221,8 +225,153 @@ void main() {
       backup: () async => null,
     );
     expect(got!.first, isFalse);
-    expect(got.ani, isFalse);
+    expect(got.src, PosterSource.shiki);
     expect(s.downloads, ['https://x/big.jpg', 'https://x/small.jpg']);
+  });
+
+  group('poster sources in the user\'s order', () {
+    late Vault v;
+    Future<(Node, _Stalling)> setup() async {
+      v = (await newVault()).$2;
+      final s = _Stalling(await tempDir());
+      return (await v.createNode(NodeType.note, null, template: 'title'), s);
+    }
+
+    Future<ShikiPic?> get(
+      Node t,
+      _Stalling s, {
+      String kitsu = 'https://media.kitsu.app/k.jpg',
+      List<String>? asked,
+    }) => shikiPicture(
+      v,
+      s,
+      t,
+      'https://x/big.jpg',
+      'Постер',
+      fallback: 'https://x/small.jpg',
+      backup: () async {
+        asked?.add('anilist');
+        return 'https://s4.anilist.co/a.jpg';
+      },
+      kitsu: () async {
+        asked?.add('kitsu');
+        return kitsu;
+      },
+    );
+
+    test('by default Shikimori, then Kitsu: Shikimori stalls, Kitsu\'s '
+        'comes, AniList is not asked', () async {
+      final (t, s) = await setup();
+      final log = <String>[];
+      s.netLog = log.add;
+      final asked = <String>[];
+      final got = await get(t, s, asked: asked);
+      expect(got!.src, PosterSource.kitsu);
+      expect(got.late, isTrue);
+      expect(s.downloads, [
+        'https://x/big.jpg',
+        'https://media.kitsu.app/k.jpg',
+      ]);
+      expect(asked, ['kitsu']);
+      expect(log.join('\n'), contains('беру с Kitsu'));
+    });
+
+    test('AniList put first: its picture, Shikimori not even asked', () async {
+      final (t, s) = await setup();
+      posterSources = const [PosterSource.anilist, PosterSource.shiki];
+      final asked = <String>[];
+      final got = await get(t, s, asked: asked);
+      expect(got!.src, PosterSource.anilist);
+      expect(got.late, isFalse);
+      expect(s.downloads, ['https://s4.anilist.co/a.jpg']);
+      expect(asked, ['anilist']);
+    });
+
+    test('only one source: when it fails nothing else is taken', () async {
+      final (t, s) = await setup();
+      posterSources = const [PosterSource.kitsu];
+      // Kitsu's stalls ("big" in it); no Shikimori, small or AniList.
+      final got = await get(t, s, kitsu: 'https://media.kitsu.app/big.jpg');
+      expect(got, isNull);
+      expect(s.downloads, ['https://media.kitsu.app/big.jpg']);
+    });
+
+    test('Kitsu switched off is never asked', () async {
+      final (t, s) = await setup();
+      posterSources = const [PosterSource.shiki, PosterSource.anilist];
+      final asked = <String>[];
+      final got = await get(t, s, asked: asked);
+      expect(got!.src, PosterSource.anilist);
+      expect(asked, ['anilist']);
+    });
+
+    test('Kitsu has no poster: the next one, said in the journal', () async {
+      final (t, s) = await setup();
+      final log = <String>[];
+      s.netLog = log.add;
+      final got = await get(t, s, kitsu: '');
+      expect(got!.src, PosterSource.anilist);
+      expect(log.join('\n'), contains('у Kitsu нет постера'));
+    });
+
+    test('everything fails: Shikimori\'s small one, last', () async {
+      final (t, s) = await setup();
+      posterSources = const [PosterSource.kitsu, PosterSource.shiki];
+      final got = await get(t, s, kitsu: 'https://media.kitsu.app/big.jpg');
+      expect(got!.src, PosterSource.shiki);
+      expect(got.first, isFalse);
+      expect(s.downloads.last, 'https://x/small.jpg');
+    });
+  });
+
+  test('Kitsu: the poster by MyAnimeList id, asked once', () async {
+    final s = FakeServices(await tempDir());
+    s.web[kitsuMappingUrl(32281)] = {
+      'data': [
+        {'id': '1', 'type': 'mappings'},
+      ],
+      'included': [
+        {
+          'type': 'anime',
+          'attributes': {
+            'posterImage': {
+              'small': 'https://media.kitsu.app/s.jpg',
+              'original': 'https://media.kitsu.app/o.jpg',
+            },
+          },
+        },
+      ],
+    };
+    expect(await kitsuCover(s, 32281), 'https://media.kitsu.app/o.jpg');
+    s.web.clear();
+    expect(await kitsuCover(s, 32281), 'https://media.kitsu.app/o.jpg');
+    expect(await kitsuCover(s, 1), isNull);
+    expect(kitsuMappingUrl(2, manga: true), contains('myanimelist%2Fmanga'));
+  });
+
+  test('settings: order and switched-off sources are kept; never none', () {
+    final a = const AppSettings().copyWith(
+      posterOrder: const [
+        PosterSource.anilist,
+        PosterSource.shiki,
+        PosterSource.kitsu,
+      ],
+      posterOff: {PosterSource.shiki},
+    );
+    final b = AppSettings.fromJson(a.toJson());
+    expect(b.posterOrder, a.posterOrder);
+    expect(b.posterSources, [PosterSource.anilist, PosterSource.kitsu]);
+    expect(const AppSettings().posterSources, PosterSource.values);
+    final none = AppSettings.fromJson({
+      'posterOrder': ['kitsu', 'nope'],
+      'posterOff': ['shiki', 'kitsu', 'anilist'],
+    });
+    expect(none.posterOrder, [
+      PosterSource.kitsu,
+      PosterSource.shiki,
+      PosterSource.anilist,
+    ]);
+    expect(none.posterSources, [PosterSource.shiki]);
   });
 
   test('AniList posters: one request for several ids', () async {

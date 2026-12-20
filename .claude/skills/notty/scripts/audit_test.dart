@@ -16,6 +16,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/ui/app_scope.dart';
 import 'package:notty/ui/navigation.dart';
+import 'package:notty/ui/screens/settings_screen.dart' show SettingsScreen;
 
 import 'fakes.dart';
 
@@ -236,6 +237,22 @@ void main() {
     await tester.tap(find.byIcon(Icons.search));
     await tester.pumpAndSettle();
     await shot(tester, 'search');
+    await back(tester);
+
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+    );
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const Key('posterSourcesTile'));
+    await tester.scrollUntilVisible(
+      tile,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await shot(tester, 'settings_posters');
+    await tester.tap(tile);
+    await shot(tester, 'poster_sources');
     await back(tester);
   });
 }
