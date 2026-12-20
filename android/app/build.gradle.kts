@@ -51,13 +51,10 @@ android {
         }
     }
 
-    // Native libraries compressed in the APK: they are most of it (Flutter,
-    // the app, OCR), and stored as they are the download is twice the size.
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
+    // Native libraries stay uncompressed in the APK (Android's default):
+    // update patches between such APKs are ~1.5 MB, between compressed
+    // ones several times more. The download is small anyway: the in-app
+    // update takes a patch or the gzip copy (tool/make_patches.py).
 
     buildTypes {
         release {

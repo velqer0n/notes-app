@@ -270,6 +270,16 @@ class FakeServices extends PlatformServices {
   Object? webError;
   final downloads = <String>[];
 
+  /// Files by URL, downloaded as they are; and URLs that fail.
+  final files = <String, List<int>>{};
+  final failing = <String>{};
+
+  /// The installed APK (for update patches).
+  String? apkPath;
+
+  @override
+  Future<String?> installedApk() async => apkPath;
+
   /// Where each address was last downloaded to.
   final downloadTargets = <String, String>{};
 
@@ -324,6 +334,12 @@ class FakeServices extends PlatformServices {
     downloads.add(url);
     downloadTargets[url] = target.path;
     if (downloadError != null) throw downloadError!;
+    if (files[url] case final bytes?) {
+      onProgress?.call(bytes.length, bytes.length);
+      await target.writeAsBytes(bytes);
+      return;
+    }
+    if (failing.contains(url)) throw const SocketException('cut');
     onProgress?.call(50, 100);
     onProgress?.call(100, 100);
     await target.writeAsBytes(List.filled(downloadBytes, 1));

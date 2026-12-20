@@ -228,6 +228,10 @@ abstract class PlatformServices {
   /// 2 lock screen, 3 both.
   Future<bool> setWallpaper(File picture, int which) async => false;
 
+  /// Where the installed APK lies (Android), null when not known: update
+  /// patches are made against it.
+  Future<String?> installedApk() async => null;
+
   /// The sound track of a video into [out] (.m4a), as it is: 'ok',
   /// 'none' (a silent video) or 'error'.
   Future<String> videoAudio(String path, File out) async => 'error';
@@ -500,6 +504,16 @@ class RealPlatformServices extends PlatformServices {
           throw const SaveError('нужна новая версия приложения');
         }
       });
+
+  @override
+  Future<String?> installedApk() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _window.invokeMethod<String>('apkPath');
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<bool> setWallpaper(File picture, int which) async {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/updates.dart';
+import '../../services/apk_update.dart';
 import '../../services/background_work.dart';
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
@@ -45,8 +46,12 @@ class UpdateJob extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The installed build, as [check] was told: the patch starts from it.
+  int _build = appBuild;
+
   Future<void> check(PlatformServices services, int build) async {
     if (busy) return;
+    _build = build;
     _set(() => stage = UpdateStage.checking);
     try {
       Release? r;
@@ -126,43 +131,40 @@ class UpdateJob extends ChangeNotifier {
             }
           }
         } catch (_) {}
-        // Already downloaded whole earlier: no second download.
-        if (r.size > 0 &&
-            await done.exists() &&
-            await done.length() == r.size) {
-          return done;
-        }
-        // Into a separate file: the installer never sees a half one.
-        final part = File('${done.path}.part');
-        if (await part.exists()) await part.delete();
-        var total = 0;
-        await services.download(
-          r.apkUrl,
-          part,
+        final got = await fetchApk(
+          services,
+          r,
+          done,
+          build: _build,
           cancelled: () => stopped,
-          onProgress: (got, all) {
+          log: work.note,
+          onChecking: () => _set(() => stage = UpdateStage.verifying),
+          onProgress: (got, all, way) {
             if (all <= 0) return;
-            total = all;
             _set(() => progress = got / all);
+            final what = switch (way) {
+              ApkWay.patch => ' · только изменения',
+              ApkWay.gzip => ' · сжатая копия',
+              ApkWay.full => '',
+            };
             work.update(
               task,
               line:
-                  '${(got / all * 100).round()}% · ${_mb(got)} из ${_mb(all)} МБ',
+                  '${(got / all * 100).round()}% · ${_mb(got)} из ${_mb(all)} МБ$what',
               progress: got / all,
             );
           },
         );
-        _set(() => stage = UpdateStage.verifying);
-        final want = total > 0 ? total : r.size;
-        final got = await part.length();
-        if (got == 0 || (want > 0 && got != want)) {
-          await part.delete();
-          final rest = File('${part.path}.part');
-          if (await rest.exists()) await rest.delete();
-          return null;
+        if (got != null) {
+          work.note(
+            'Обновление ${r.version}: ${switch (got.$2) {
+              ApkWay.patch => 'собрано из заплатки',
+              ApkWay.gzip => 'скачана сжатая копия',
+              ApkWay.full => 'скачан APK',
+            }}',
+          );
         }
-        if (await done.exists()) await done.delete();
-        return part.rename(done.path);
+        return got?.$1;
       });
       if (apk == null) {
         work.finish(task, result: 'Файл скачался не целиком');

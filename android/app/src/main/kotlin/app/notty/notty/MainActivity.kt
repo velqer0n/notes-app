@@ -169,6 +169,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                         ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                     window.attributes = lp
                     result.success(true)
+                } else if (call.method == "apkPath") {
+                    // The installed APK, byte for byte as it was installed:
+                    // an update patch is made against it.
+                    result.success(applicationInfo.sourceDir)
                 } else if (call.method == "getBrightness") {
                     val v = window.attributes.screenBrightness
                     result.success(

@@ -83,6 +83,18 @@ jobs:
           done
           ls -l notty-*.apk
 
+      # In-app updates download little: a patch from the last releases to
+      # this one (~1.5 MB), else a gzip copy (~half), listed with SHA-256
+      # in notty-1.0.N.json. Any failure here only means a bigger download.
+      - name: Update patches
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pip install --quiet bsdiff4
+          python3 tool/make_patches.py ${{ github.run_number }} .
+          ls -l notty-*
+
       - name: Check version codes
         run: |
           aapt2=$(ls $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -1)
@@ -134,5 +146,9 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Notty 1.0.${{ github.run_number }}
           make_latest: true
-          files: notty-*.apk
+          files: |
+            notty-*.apk
+            notty-*.apk.gz
+            notty-*.patch
+            notty-*.json
           body_path: notes.md

@@ -52,6 +52,82 @@ class Release {
   });
 
   String get version => versionName(build);
+
+  /// What CI lists for this version (sizes, SHA-256, patches and gzip
+  /// copies): `notty-1.0.N.json` next to the APKs. Older releases have none.
+  String get manifestUrl => '$_downloads/v$version/notty-$version.json';
+
+  /// A file of this release by name.
+  String fileUrl(String name) => '$_downloads/v$version/$name';
+}
+
+/// A patch from an installed version to the release's APK.
+class ApkPatch {
+  final String name;
+  final int size;
+  final int oldSize;
+  final String oldSha256;
+  const ApkPatch(this.name, this.size, this.oldSize, this.oldSha256);
+}
+
+/// The release's APK for one processor, as `notty-1.0.N.json` lists it.
+class ApkEntry {
+  final String name;
+  final int size;
+  final String sha256;
+
+  /// The gzip copy (about half the size): (file name, size).
+  final (String, int)? gz;
+
+  /// Patches by the build they start from.
+  final Map<int, ApkPatch> patches;
+  const ApkEntry({
+    required this.name,
+    required this.size,
+    required this.sha256,
+    this.gz,
+    this.patches = const {},
+  });
+
+  /// The entry for [apkName] in [json]; null when it is not there or the
+  /// file is not like CI writes it (then the APK is downloaded as before).
+  static ApkEntry? parse(Object? json, String apkName) {
+    final apks = json is Map ? json['apks'] : null;
+    if (apks is! Map) return null;
+    for (final e in apks.values) {
+      if (e is! Map || e['name'] != apkName) continue;
+      final size = e['size'], sha = e['sha256'];
+      if (size is! num || sha is! String || sha.length != 64) return null;
+      final gz = e['gz'];
+      final patches = <int, ApkPatch>{};
+      final ps = e['patches'];
+      if (ps is Map) {
+        for (final MapEntry(:key, :value) in ps.entries) {
+          final from = int.tryParse('$key');
+          if (from == null || value is! Map) continue;
+          final (n, sz, os, oh) = (
+            value['name'],
+            value['size'],
+            value['oldSize'],
+            value['oldSha256'],
+          );
+          if (n is String && sz is num && os is num && oh is String) {
+            patches[from] = ApkPatch(n, sz.toInt(), os.toInt(), oh);
+          }
+        }
+      }
+      return ApkEntry(
+        name: apkName,
+        size: size.toInt(),
+        sha256: sha,
+        gz: gz is Map && gz['name'] is String && gz['size'] is num
+            ? (gz['name'] as String, (gz['size'] as num).toInt())
+            : null,
+        patches: patches,
+      );
+    }
+    return null;
+  }
 }
 
 /// Reads GitHub's "latest release" answer. Takes the APK built for [abi]

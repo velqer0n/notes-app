@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/core/bspatch.dart';
 import 'package:notty/data/updates.dart';
+import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/widgets/update_section.dart';
 
 import 'fakes.dart';
+import 'helpers.dart';
 
 Map<String, Object?> release(int build, {String body = 'Исправления'}) => {
   'tag_name': 'v1.0.$build',
@@ -109,6 +112,53 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(s.downloads.single, endsWith('notty-1.0.15.apk'));
     expect(s.openedFiles.single, endsWith('notty-1.0.15.apk'));
+  });
+
+  testWidgets('with a patch for the installed version: only the patch is '
+      'downloaded and the installer gets the release\'s APK', (tester) async {
+    final s = await pumpSection(tester, 14);
+    final old = File('test/fixtures/patch_old.bin').readAsBytesSync();
+    final want = File('test/fixtures/patch_new.bin').readAsBytesSync();
+    const base =
+        'https://github.com/velqer0n/notty-releases/releases/download/v1.0.15';
+    s.web[releasesApi] = release(15);
+    s.web['$base/notty-1.0.15.json'] = {
+      'apks': {
+        'any': {
+          'name': 'notty-1.0.15.apk',
+          'size': want.length,
+          'sha256': sha256Hex(want),
+          'patches': {
+            '14': {
+              'name': 'p14.patch',
+              'size': 364,
+              'oldSize': old.length,
+              'oldSha256': sha256Hex(old),
+            },
+          },
+        },
+      },
+    };
+    s.files['$base/p14.patch'] = File('test/fixtures/patch_old_to_new.bsdiff')
+        .readAsBytesSync();
+    final dir = await tester.runAsync(() => tempDir());
+    s.apkPath = '${dir!.path}/base.apk';
+    File(s.apkPath!).writeAsBytesSync(old);
+    await tap(tester, 'updateCheck');
+    await tester.tap(find.byKey(const Key('updateInstall')));
+    // The patch is applied in an isolate: real time for it.
+    for (var i = 0; i < 50 && s.openedFiles.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(s.downloads, ['$base/p14.patch']);
+    expect(File(s.openedFiles.single).readAsBytesSync(), want);
+    expect(
+      BackgroundWork.instance.log.join('\n'),
+      contains('собрано из заплатки'),
+    );
   });
 
   testWidgets('downloaded once: «Установить» opens the same file', (
