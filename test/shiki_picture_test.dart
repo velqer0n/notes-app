@@ -408,12 +408,17 @@ void main() {
         PosterSource.anilist,
         PosterSource.shiki,
         PosterSource.kitsu,
+        PosterSource.tmdb,
       ],
       posterOff: {PosterSource.shiki},
     );
     final b = AppSettings.fromJson(a.toJson());
     expect(b.posterOrder, a.posterOrder);
-    expect(b.posterSources, [PosterSource.anilist, PosterSource.kitsu]);
+    expect(b.posterSources, [
+      PosterSource.anilist,
+      PosterSource.kitsu,
+      PosterSource.tmdb,
+    ]);
     expect(const AppSettings().posterSources, PosterSource.values);
     final none = AppSettings.fromJson({
       'posterOrder': ['kitsu', 'nope'],
@@ -423,6 +428,7 @@ void main() {
       PosterSource.kitsu,
       PosterSource.shiki,
       PosterSource.anilist,
+      PosterSource.tmdb,
     ]);
     expect(none.posterSources, [PosterSource.shiki]);
   });

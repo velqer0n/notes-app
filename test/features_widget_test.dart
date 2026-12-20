@@ -727,6 +727,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kitsu'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('TMDB'));
+    await tester.pumpAndSettle();
     // AniList is the only one on: its box does nothing.
     await tester.tap(find.text('AniList'));
     await tester.pumpAndSettle();

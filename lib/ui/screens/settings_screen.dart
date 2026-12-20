@@ -558,6 +558,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.anime,
+      ListTile(
+        key: const Key('tmdbKeyTile'),
+        leading: const Icon(Icons.key_outlined),
+        title: const Text('Ключ TMDB'),
+        subtitle: Text(
+          s.tmdbKey.isEmpty
+              ? 'Нет: постеры с TMDB не берутся. Свой бесплатный ключ — на '
+                    'themoviedb.org, раздел API'
+              : 'Есть (…${s.tmdbKey.substring(s.tmdbKey.length - 4)}). '
+                    'TMDB — в «Откуда постеры», порядок там же',
+        ),
+        onTap: () => pickTmdbKey(context),
+      ),
+      words: 'ключ TMDB api постеры',
+    ),
+    _I(
+      _Sec.anime,
       SwitchListTile(
         key: const Key('releaseBanner'),
         title: const Text('«Сегодня выходит»'),

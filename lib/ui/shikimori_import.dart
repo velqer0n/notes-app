@@ -7,7 +7,8 @@ import 'widgets/net_image.dart';
 import '../data/models.dart';
 import '../data/anilist.dart';
 import '../data/kitsu.dart';
-import '../data/settings.dart' show PosterSource, posterSources;
+import '../data/settings.dart' show PosterSource, posterSources, tmdbKey;
+import '../data/tmdb.dart';
 import '../data/char_facts.dart';
 import '../data/character.dart';
 import '../data/profile.dart';
@@ -2353,6 +2354,14 @@ Future<ShikiReport> applyShiki(
           fallback: small,
           backup: () => aniCover(s, li.ref.id, manga: manga, also: malIds),
           kitsu: () => kitsuCover(s, li.ref.id, manga: manga),
+          tmdb: manga
+              ? null
+              : () => tmdbCover(
+                  s,
+                  names: [li.russian, li.name],
+                  year: li.year,
+                  movie: li.kind == 'movie',
+                ),
           preferBackup: !isBig,
         );
         if (got == null) return false;
@@ -2439,6 +2448,7 @@ Future<ShikiReport> applyShiki(
           ? small
           : null;
       final mal = ref?.id;
+      final tm = f ?? (ref == li.ref ? li : null);
       later.add(() async {
         final got = await shikiPicture(
           vault,
@@ -2451,6 +2461,14 @@ Future<ShikiReport> applyShiki(
               ? null
               : () => aniCover(s, mal, manga: manga, also: malIds),
           kitsu: mal == null ? null : () => kitsuCover(s, mal, manga: manga),
+          tmdb: manga || tm == null
+              ? null
+              : () => tmdbCover(
+                  s,
+                  names: [tm.russian, tm.name],
+                  year: tm.year,
+                  movie: tm.kind == 'movie',
+                ),
           preferBackup: !isBig,
         );
         if (got == null) return false;
@@ -2938,11 +2956,81 @@ Future<String?> kitsuCover(PlatformServices s, int mal, {bool manga = false}) {
   }();
 }
 
+final _tmdbCovers = <String, Future<String?>>{};
+
+/// "Атака титанов 2" / "Shingeki no Kyojin Season 2" → the series' name,
+/// to find a season inside the series.
+String tmdbBaseName(String n) => n
+    .replaceAll(
+      RegExp(
+        r'(\s*:\s.*$)|(\s+[\-–—]\s.*$)|(\s+(\d+(st|nd|rd|th)\s+season|season\s*\d+|'
+        r'\d+\s*сезон|сезон\s*\d+|part\s*\d+|часть\s*\d+|\d+))+$',
+        caseSensitive: false,
+      ),
+      '',
+    )
+    .trim();
+
+/// TMDB's poster of a film ([movie]) or series season by its [names] and
+/// [year]: the film or series of that year; else the series by its name
+/// and, in it, the season that came out that year. Nothing is guessed:
+/// no match — null. An error (no answer, a wrong key) is thrown.
+Future<String?> tmdbCover(
+  PlatformServices s, {
+  required List<String> names,
+  required int year,
+  required bool movie,
+}) {
+  final key = tmdbKey;
+  final ns = {
+    for (final n in names)
+      if (n.trim().isNotEmpty) n.trim(),
+  }.toList();
+  final k = '${movie ? 'm' : 't'}$year|${ns.join('|')}';
+  return _tmdbCovers[k] ??= () async {
+    try {
+      for (final n in ns) {
+        final hits = parseTmdbSearch(
+          await s.fetchJson(
+            tmdbSearchUrl(key, n, movie: movie, year: year > 0 ? year : null),
+          ),
+        );
+        if (hits.isNotEmpty) return hits.first.poster;
+      }
+      if (!movie && year > 0) {
+        final bases = {
+          for (final n in ns) ...{n, tmdbBaseName(n)},
+        }.where((n) => n.isNotEmpty);
+        for (final n in bases) {
+          final hits = parseTmdbSearch(
+            await s.fetchJson(tmdbSearchUrl(key, n, movie: false)),
+          );
+          // Only an anime (or the one there is): not some namesake.
+          final h =
+              hits.where((h) => h.asian).firstOrNull ??
+              (hits.length == 1 ? hits.first : null);
+          if (h == null) continue;
+          final p = parseTmdbSeasonPoster(
+            await s.fetchJson(tmdbTvUrl(key, h.id)),
+            year,
+          );
+          if (p != null) return p;
+        }
+      }
+      return null;
+    } catch (_) {
+      _tmdbCovers.remove(k); // asked again next time
+      rethrow;
+    }
+  }();
+}
+
 /// For tests: forgets the state of the line and AniList's answers.
 @visibleForTesting
 void resetShikiPictures() {
   _aniCovers.clear();
   _kitsuCovers.clear();
+  _tmdbCovers.clear();
 }
 
 /// Picture record: [first] — [url] itself came; [src] — where from;
@@ -2966,6 +3054,7 @@ Future<ShikiPic?> shikiPicture(
   String? fallback,
   Future<String?> Function()? backup,
   Future<String?> Function()? kitsu,
+  Future<String?> Function()? tmdb,
   bool preferBackup = false,
   Duration? limit,
   List<PosterSource>? sources,
@@ -2981,7 +3070,8 @@ Future<ShikiPic?> shikiPicture(
     for (final p in order)
       if (p == PosterSource.shiki ||
           (p == PosterSource.kitsu && kitsu != null) ||
-          (p == PosterSource.anilist && backup != null))
+          (p == PosterSource.anilist && backup != null) ||
+          (p == PosterSource.tmdb && tmdb != null && tmdbKey.isNotEmpty))
         p,
   ];
   final alt = useShiki && fallback != null && fallback != url ? fallback : null;
@@ -3012,7 +3102,11 @@ Future<ShikiPic?> shikiPicture(
       u = url;
     } else {
       try {
-        u = await (p == PosterSource.kitsu ? kitsu! : backup!)();
+        u = await switch (p) {
+          PosterSource.kitsu => kitsu!,
+          PosterSource.tmdb => tmdb!,
+          _ => backup!,
+        }();
       } catch (e) {
         s.netLog?.call('«$name»: ${p.label} не ответил ($e)');
         continue;
@@ -3124,6 +3218,7 @@ void noteShikiPic(
   m[id] = switch (src) {
     PosterSource.anilist => 2,
     PosterSource.kitsu => 3,
+    PosterSource.tmdb => 4,
     PosterSource.shiki => big ? 1 : 0,
   };
   t.data['shikiImg'] = m;
@@ -3137,6 +3232,7 @@ PosterSource? shikiPicSrc(Node t, String id) {
     0 || 1 => PosterSource.shiki,
     2 => PosterSource.anilist,
     3 => PosterSource.kitsu,
+    4 => PosterSource.tmdb,
     _ => null,
   };
 }

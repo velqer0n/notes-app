@@ -1362,8 +1362,17 @@ class ShikiAnimeNow {
 
   /// Minutes an episode; 0 = not known.
   final int minutes;
+
+  /// Its names (for TMDB, which finds posters by name).
+  final String name;
+  final String russian;
+
+  /// The year it came out (or comes out), 0 = not known.
+  int get year => int.tryParse(due.length >= 4 ? due.substring(0, 4) : '') ?? 0;
   const ShikiAnimeNow({
     this.minutes = 0,
+    this.name = '',
+    this.russian = '',
     required this.id,
     this.status = '',
     this.kind = '',
@@ -1379,8 +1388,9 @@ Map<String, Object> shikiNowQuery(Iterable<int> ids) {
   return {
     'query':
         '{ animes(ids: "${list.join(',')}", limit: ${list.length}) '
-        '{ id status kind episodes episodesAired duration description '
-        'airedOn { year month day } poster { originalUrl mainUrl } } }',
+        '{ id name russian status kind episodes episodesAired duration '
+        'description airedOn { year month day } '
+        'poster { originalUrl mainUrl } } }',
   };
 }
 
@@ -1406,6 +1416,8 @@ Map<int, ShikiAnimeNow> parseShikiNow(Object? json) {
       due: due,
       poster: posters[id],
       minutes: _int(x['duration']),
+      name: _str(x['name']),
+      russian: _str(x['russian']),
     );
   }
   return out;

@@ -11,7 +11,8 @@ enum SecureMode { sensitive, always, off }
 enum PosterSource {
   shiki('Shikimori'),
   kitsu('Kitsu'),
-  anilist('AniList');
+  anilist('AniList'),
+  tmdb('TMDB');
 
   const PosterSource(this.label);
   final String label;
@@ -20,6 +21,9 @@ enum PosterSource {
 /// The sources that are on, in order: set from the settings when they are
 /// read or changed; picture downloads read it.
 List<PosterSource> posterSources = PosterSource.values;
+
+/// The user's TMDB key ('' = none: TMDB is skipped), set as above.
+String tmdbKey = '';
 
 class AppSettings {
   /// Lock the app after this many seconds in background. 0 = immediately,
@@ -109,13 +113,18 @@ class AppSettings {
   final List<PosterSource> posterOrder;
   final Set<PosterSource> posterOff;
 
+  /// The user's own TMDB "API Key" ('' = none).
+  final String tmdbKey;
+
   /// The sources that are on, in order (never none).
   List<PosterSource> get posterSources {
     final on = [
       for (final p in posterOrder)
         if (!posterOff.contains(p)) p,
     ];
-    return on.isEmpty ? const [PosterSource.shiki] : on;
+    // TMDB without a key gives nothing: alone it would leave no source.
+    final works = on.where((p) => p != PosterSource.tmdb || tmdbKey.isNotEmpty);
+    return works.isEmpty ? const [PosterSource.shiki] : on;
   }
 
   final int galleryColumns;
@@ -162,6 +171,7 @@ class AppSettings {
     this.galleryColumns = 3,
     this.posterOrder = PosterSource.values,
     this.posterOff = const {},
+    this.tmdbKey = '',
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -204,6 +214,7 @@ class AppSettings {
     int? partsView,
     List<PosterSource>? posterOrder,
     Set<PosterSource>? posterOff,
+    String? tmdbKey,
     int? galleryColumns,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
@@ -242,6 +253,7 @@ class AppSettings {
     galleryColumns: galleryColumns ?? this.galleryColumns,
     posterOrder: posterOrder ?? this.posterOrder,
     posterOff: posterOff ?? this.posterOff,
+    tmdbKey: tmdbKey ?? this.tmdbKey,
   );
 
   Map<String, dynamic> toJson() => {
@@ -281,6 +293,7 @@ class AppSettings {
     if (galleryColumns != 3) 'galleryColumns': galleryColumns,
     'posterOrder': [for (final p in posterOrder) p.name],
     if (posterOff.isNotEmpty) 'posterOff': [for (final p in posterOff) p.name],
+    if (tmdbKey.isNotEmpty) 'tmdbKey': tmdbKey,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -340,6 +353,7 @@ class AppSettings {
       partsView: ((j['partsView'] as num?)?.toInt() ?? 0).clamp(0, 2),
       galleryColumns: ((j['galleryColumns'] as num?)?.toInt() ?? 3).clamp(2, 5),
       posterOrder: _posterOrder(j['posterOrder']),
+      tmdbKey: (j['tmdbKey'] as String?) ?? '',
       posterOff: {
         for (final n in (j['posterOff'] as List?) ?? const [])
           ...PosterSource.values.where((p) => p.name == n),

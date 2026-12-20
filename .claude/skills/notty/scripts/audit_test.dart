@@ -16,7 +16,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/ui/app_scope.dart';
 import 'package:notty/ui/navigation.dart';
-import 'package:notty/ui/screens/settings_screen.dart' show SettingsScreen;
+import 'package:notty/ui/screens/settings_screen.dart' show SettingsScreen, SettingsSection;
 
 import 'fakes.dart';
 
@@ -242,6 +242,19 @@ void main() {
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     unawaited(
       nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+    );
+    await tester.pumpAndSettle();
+    await shot(tester, 'settings_sections');
+    await tester.enterText(find.byKey(const Key('settingsSearch')), 'постер');
+    await tester.pumpAndSettle();
+    await shot(tester, 'settings_search');
+    await back(tester);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const SettingsScreen(section: SettingsSection.anime),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     final tile = find.byKey(const Key('posterSourcesTile'));

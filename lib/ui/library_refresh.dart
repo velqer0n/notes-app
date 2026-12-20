@@ -160,8 +160,16 @@ Future<LibraryReport> refreshLibrary(
 }
 
 /// Posters another source's copy stood in for because the first source's
-/// did not come in time: (note id, Shikimori's url, label, MAL id).
-final _late = <(String, String, String, int?)>[];
+/// did not come in time: (note id, Shikimori's url, label, MAL id, how
+/// TMDB finds it).
+final _late = <(String, String, String, int?, _Tmdb?)>[];
+
+/// Names, year and film or not: what TMDB finds a poster by.
+typedef _Tmdb = ({List<String> names, int year, bool movie});
+
+_Tmdb? _tmdbOf(ShikiAnimeNow? x) => x == null
+    ? null
+    : (names: [x.russian, x.name], year: x.year, movie: x.kind == 'movie');
 
 /// How long one such poster may take: a line that cuts it for longer
 /// will not bring it whole anyway (minutes, then nothing).
@@ -182,7 +190,7 @@ Future<void> _upgradeLate(
   _late.clear();
   var i = 0;
   final first = posterSources.first;
-  for (final (id, url, name, mal) in todo) {
+  for (final (id, url, name, mal, tm) in todo) {
     i++;
     if (shikiStopped) {
       r.stopped = true;
@@ -200,7 +208,10 @@ Future<void> _upgradeLate(
             (first == PosterSource.shiki && await _maybeAni(vault, t, cur)))) {
       continue;
     }
-    if (first != PosterSource.shiki && mal == null) continue;
+    if (first != PosterSource.shiki &&
+        (first == PosterSource.tmdb ? tm == null : mal == null)) {
+      continue;
+    }
     onStep?.call(
       first == PosterSource.shiki
           ? 'Постеры с Shikimori в полном размере: $i из ${todo.length}…'
@@ -218,6 +229,7 @@ Future<void> _upgradeLate(
       name,
       cur,
       mal: mal,
+      tm: tm,
       limit: _lateLimit,
       sources: [first],
     );
@@ -419,7 +431,7 @@ Future<bool> _refreshTitle(
                   await _maybeAni(vault, t, p.poster)));
       if (maybeAni) {
         // Only maybe smaller: tried at the end, not holding the rest up.
-        _late.add((t.id, url, partLabel(t, p), mal));
+        _late.add((t.id, url, partLabel(t, p), mal, _tmdbOf(x)));
       } else if (!has || shiki == false && !_standInOk(t, p.poster)) {
         final id = await _better(
           vault,
@@ -429,6 +441,7 @@ Future<bool> _refreshTitle(
           partLabel(t, p),
           has ? p.poster : null,
           mal: mal,
+          tm: _tmdbOf(x),
           also: now.keys,
         );
         if (id != null) {
@@ -472,7 +485,9 @@ Future<bool> _refreshTitle(
         (standIn ||
             (posterSources.first == PosterSource.shiki &&
                 await _maybeAni(vault, t, cur)));
-    if (maybeAni) _late.add((t.id, url, 'Постер', self.id));
+    if (maybeAni) {
+      _late.add((t.id, url, 'Постер', self.id, _tmdbOf(now[self.id])));
+    }
     if (replace) {
       final id = await _better(
         vault,
@@ -482,6 +497,7 @@ Future<bool> _refreshTitle(
         'Постер',
         cur,
         mal: self.id,
+        tm: _tmdbOf(now[self.id]),
         also: now.keys,
       );
       if (id != null) {
@@ -765,6 +781,7 @@ Future<String?> _better(
   String name,
   String? cur, {
   int? mal,
+  _Tmdb? tm,
   Iterable<int> also = const [],
   Duration? limit,
   List<PosterSource>? sources,
@@ -777,12 +794,15 @@ Future<String?> _better(
     name,
     backup: mal == null ? null : () => aniCover(s, mal, also: also),
     kitsu: mal == null ? null : () => kitsuCover(s, mal),
+    tmdb: tm == null
+        ? null
+        : () => tmdbCover(s, names: tm.names, year: tm.year, movie: tm.movie),
     limit: limit,
     sources: sources,
   );
   if (got == null) return null;
   if (got.late && got.src != PosterSource.shiki) {
-    _late.add((t.id, url, name, mal));
+    _late.add((t.id, url, name, mal, tm));
   }
   var keep = cur == null;
   if (!keep) {
