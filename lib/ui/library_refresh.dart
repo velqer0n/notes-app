@@ -135,6 +135,9 @@ Future<LibraryReport> refreshLibrary(
   PlatformServices s, {
   Iterable<Node>? only,
   void Function(String)? onStep,
+  // Asked by hand («Заменить на большие»): each poster is tried now, not
+  // skipped for a day after a miss or for a line that cut it before.
+  bool force = false,
 }) async {
   final r = LibraryReport();
   bool anime(Node n) =>
@@ -210,7 +213,7 @@ Future<LibraryReport> refreshLibrary(
     }
   }
   if (!r.stopped) r.reached = titles.length;
-  await _upgradeLate(vault, s, r, onStep);
+  await _upgradeLate(vault, s, r, onStep, force: force);
   return r;
 }
 
@@ -244,8 +247,9 @@ Future<void> _upgradeLate(
   Vault vault,
   PlatformServices s,
   LibraryReport r,
-  void Function(String)? onStep,
-) async {
+  void Function(String)? onStep, {
+  bool force = false,
+}) async {
   final todo = List.of(_late);
   _late.clear();
   var i = 0;
@@ -280,10 +284,12 @@ Future<void> _upgradeLate(
     // One that did not come is asked again a day later, not every time.
     final tried = t.data['shikiLateAt'];
     final at = tried is Map ? DateTime.tryParse('${tried[cur]}') : null;
-    if (at != null && DateTime.now().difference(at) < _lateAgain) continue;
+    if (!force && at != null && DateTime.now().difference(at) < _lateAgain) {
+      continue;
+    }
     // The line cuts Shikimori right now: up to 90 s of waiting per poster
     // for nothing (it looked hung). Next time, not marked as tried.
-    if (first == PosterSource.shiki && s.lineCuts(url)) {
+    if (!force && first == PosterSource.shiki && s.lineCuts(url)) {
       r.keep(
         t,
         '${name == 'Постер' ? 'постер тайтла' : '$name: постер'} — большой с '
@@ -954,6 +960,7 @@ Future<void> _dropIfShiki(
 Future<void> runLibraryRefresh(
   BuildContext context, {
   Iterable<Node>? only,
+  bool force = false,
 }) async {
   final vault = context.vault;
   final services = context.services;
@@ -963,7 +970,13 @@ Future<void> runLibraryRefresh(
     services,
     'Обновление из Shikimori',
     (step) => run.run(
-      () => refreshLibrary(vault, services, only: only, onStep: step),
+      () => refreshLibrary(
+        vault,
+        services,
+        only: only,
+        onStep: step,
+        force: force,
+      ),
     ),
     onStop: run.stop,
     summary: (r) => r.summary.split('\n').first,

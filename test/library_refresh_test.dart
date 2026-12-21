@@ -485,6 +485,51 @@ void main() {
     expect(s.downloads, isEmpty);
   });
 
+  test('«Заменить на большие» by hand tries a poster that missed today; '
+      'the update on its own waits a day', () async {
+    resetShikiPictures();
+    final (_, v) = await newVault();
+    final s = _Sized(await tempDir());
+    final t = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Сердцу хочется кричать',
+      template: 'title',
+    );
+    t.data['shiki'] = 'a5';
+    final f = File('${(await tempDir()).path}/w460.png')
+      ..writeAsBytesSync(_png(460, 650));
+    final a = await v.addFileAttachment(
+      t,
+      f,
+      kind: AttachmentKind.image,
+      name: 'Постер.png',
+    );
+    t.gallery = [a.id];
+    // AniList's copy stood in; Shikimori's was tried just now and missed.
+    noteShikiPic(t, a.id, false, src: PosterSource.anilist);
+    t.data['shikiLateAt'] = {a.id: DateTime.now().toIso8601String()};
+    await v.save(t);
+    s.graphql = (_) => {
+      'data': {
+        'animes': [
+          {
+            'id': '5',
+            'status': 'released',
+            'kind': 'movie',
+            'episodes': 1,
+            'poster': {'originalUrl': '/uploads/poster/animes/5/w700.png'},
+          },
+        ],
+      },
+    };
+    await refreshLibrary(v, s);
+    expect(s.downloads.where((u) => u.contains('animes/5')), isEmpty);
+    await refreshLibrary(v, s, force: true);
+    expect(s.downloads.where((u) => u.contains('animes/5')), isNotEmpty);
+    expect(posterOffers(v.get(t.id)!), hasLength(1));
+  });
+
   test('stopped: says how far it got, not «всё уже на месте»', () {
     final r = LibraryReport()
       ..total = 7

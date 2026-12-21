@@ -204,7 +204,8 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
           task.action = (c) => openPosterOffers(c, notes: [target]);
         } else if (report.smallPics > 0 && !report.stopped) {
           task.actionLabel = 'ЗАМЕНИТЬ НА БОЛЬШИЕ';
-          task.action = (c) => runLibraryRefresh(c, only: [target]);
+          task.action = (c) =>
+              runLibraryRefresh(c, only: [target], force: true);
         } else if (report.created >= 8) {
           // Many characters at once: offer to put them into organisations.
           task.actionLabel = 'РАЗЛОЖИТЬ';
