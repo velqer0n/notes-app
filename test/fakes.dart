@@ -305,9 +305,14 @@ class FakeServices extends PlatformServices {
     }
   }
 
+  /// Addresses that fail while the rest answers.
+  final failUrls = <String>{};
+
   @override
   Future<Object?> fetchJson(String url) async {
-    if (webError != null) throw webError!;
+    if (webError != null || failUrls.contains(url)) {
+      throw webError ?? Exception('offline');
+    }
     return web[url];
   }
 

@@ -635,7 +635,15 @@ void main() {
     tester.view.physicalSize = const Size(1080, 6000);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pump();
+    // Folded into one line: shown when asked.
     expect(find.byKey(const Key('shikiApart')), findsOneWidget);
+    expect(find.byKey(const Key('shikiPart_205')), findsNothing);
+    await tester.tap(find.byKey(const Key('shikiApart')));
+    await tester.pump();
+    expect(find.byKey(const Key('shikiPart_205')), findsOneWidget);
+    expect(find.textContaining('null'), findsNothing);
+    await tester.tap(find.byKey(const Key('shikiApart')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('shikiPartsMore')));
     await tester.pump();
     expect(
@@ -739,6 +747,42 @@ void main() {
     expect(n.charDetails, 'none');
     expect(n.supportingLimit, 100);
     expect(n.charSeyu, isTrue);
+  });
+
+  testWidgets('parts did not load: said so, «Повторить» brings them', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    _internet(services);
+    _kaguyaFranchise(services);
+    services.failUrls.addAll(shikiTries(shikiFranchiseUrl(_s1)));
+    await tester.runAsync(
+      () => app.vault.createNode(
+        NodeType.note,
+        null,
+        title: 'Кагуя',
+        template: 'title',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Кагуя').first);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shikiButton')));
+    await pumpUntil(tester, find.byKey(Key('shikiResult_${_s1.id}')));
+    await tester.tap(find.byKey(Key('shikiResult_${_s1.id}')));
+    await pumpUntil(tester, find.byKey(const Key('shikiApply')));
+    expect(find.byKey(const Key('shikiPartsFailed')), findsOneWidget);
+    expect(find.text('Сезоны и фильмы не загрузились'), findsOneWidget);
+    services.failUrls.clear();
+    await tester.tap(find.byKey(const Key('shikiPartsRetry')));
+    await pumpUntil(tester, find.text('Будет частей: 4 · 30 эп.'));
+    expect(find.byKey(const Key('shikiPartsFailed')), findsNothing);
+    for (var i = 0; i < 5; i++) {
+      await pumpIo(tester);
+      await tester.pump(const Duration(seconds: 1));
+    }
   });
 
   testWidgets('no internet: a clear message, nothing changes', (tester) async {

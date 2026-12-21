@@ -855,13 +855,28 @@ class ShikiBundle {
 
   /// The main story by Shikimori's links ([shikiStoryIds]); null: by kind.
   final Set<int>? story;
+
+  /// The franchise did not come (no internet, Shikimori busy): the screen
+  /// says so and offers to try again, rather than showing no parts.
+  final bool franchiseFailed;
   ShikiBundle(
     this.details,
     this.franchise,
     this.characters, {
     this.apart = const {},
     this.story,
+    this.franchiseFailed = false,
   }) : roles = {details.item.ref.id: characters};
+
+  /// The same bundle with the franchise loaded again; characters already
+  /// loaded stay.
+  ShikiBundle withFranchise(ShikiFranchise f) => ShikiBundle(
+    details,
+    f.items.length > 1 ? f.items : const [],
+    characters,
+    apart: f.apart,
+    story: f.story,
+  )..roles.addAll(roles);
 
   /// A season or film of the main story, not an extra.
   bool isMain(ShikiItem f) =>
@@ -928,38 +943,13 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
     manga: item.ref.manga,
   );
   if (details == null || shikiStopped) return null;
-  var franchise = <ShikiItem>[];
-  var apart = const <int>{};
-  Set<int>? story;
+  var franchise = const ShikiFranchise([], {}, null);
+  var failed = false;
   if (!item.ref.manga) {
     try {
-      await Future.delayed(shikiPause);
-      final json = await shikiFetch(s, shikiFranchiseUrl(item.ref));
-      franchise = parseShikiFranchise(json)
-          .where((f) => f.kind != 'music')
-          .toList();
-      apart = shikiApartIds(json, item.ref.id);
-      story = shikiStoryIds(json, item.ref.id);
-    } catch (_) {}
-    // The franchise has no episode counts or status: ask for them at once.
-    if (franchise.length > 1) {
-      try {
-        final info = <int, ShikiItem>{};
-        for (var i = 0; i < franchise.length; i += 50) {
-          if (shikiStopped) return null;
-          await Future.delayed(shikiPause);
-          final ids = franchise.skip(i).take(50).map((f) => f.ref.id);
-          for (final x in parseShikiList(
-            await shikiFetch(s, shikiAnimesUrl(ids)),
-          )) {
-            info[x.ref.id] = x;
-          }
-        }
-        franchise = [
-          for (final f in franchise)
-            if (info[f.ref.id] case final x?) f.withInfo(x) else f,
-        ].where((f) => f.kind != 'music').toList();
-      } catch (_) {}
+      franchise = await loadShikiFranchise(s, item.ref);
+    } catch (_) {
+      failed = true;
     }
   }
   if (shikiStopped) return null;
@@ -970,11 +960,57 @@ Future<ShikiBundle?> loadShiki(PlatformServices s, ShikiItem item) async {
   } catch (_) {}
   return ShikiBundle(
     details,
-    franchise.length > 1 ? franchise : const [],
+    franchise.items.length > 1 ? franchise.items : const [],
     chars,
-    apart: apart,
-    story: story,
+    apart: franchise.apart,
+    story: franchise.story,
+    franchiseFailed: failed,
   );
+}
+
+/// An anime's franchise: its entries in order, those linked only by an
+/// advert or a cameo, and the main story.
+class ShikiFranchise {
+  final List<ShikiItem> items;
+  final Set<int> apart;
+  final Set<int>? story;
+  const ShikiFranchise(this.items, this.apart, this.story);
+}
+
+/// Throws when the franchise itself did not come; missing episode counts
+/// only leave the entries as they are.
+Future<ShikiFranchise> loadShikiFranchise(
+  PlatformServices s,
+  ShikiRef ref,
+) async {
+  await Future.delayed(shikiPause);
+  final json = await shikiFetch(s, shikiFranchiseUrl(ref));
+  var franchise = parseShikiFranchise(json)
+      .where((f) => f.kind != 'music')
+      .toList();
+  final apart = shikiApartIds(json, ref.id);
+  final story = shikiStoryIds(json, ref.id);
+  // The franchise has no episode counts or status: ask for them at once.
+  if (franchise.length > 1) {
+    try {
+      final info = <int, ShikiItem>{};
+      for (var i = 0; i < franchise.length; i += 50) {
+        if (shikiStopped) break;
+        await Future.delayed(shikiPause);
+        final ids = franchise.skip(i).take(50).map((f) => f.ref.id);
+        for (final x in parseShikiList(
+          await shikiFetch(s, shikiAnimesUrl(ids)),
+        )) {
+          info[x.ref.id] = x;
+        }
+      }
+      franchise = [
+        for (final f in franchise)
+          if (info[f.ref.id] case final x?) f.withInfo(x) else f,
+      ].where((f) => f.kind != 'music').toList();
+    } catch (_) {}
+  }
+  return ShikiFranchise(franchise, apart, story);
 }
 
 // --------------------------------------------------------------- options
@@ -1132,20 +1168,45 @@ class ShikiOptionsDialog extends StatefulWidget {
 class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
   final _o = ShikiOptions();
   late Node _target = widget.twins.firstOrNull ?? widget.title;
+  late ShikiBundle _bundle = widget.bundle;
   bool _allParts = false;
+
+  /// Apart entries (advert, cameo) are shown when asked.
+  bool _showApart = false;
+
+  /// The franchise is being loaded again.
+  bool _partsBusy = false;
+  bool _partsFailedAgain = false;
+
+  Future<void> _retryParts() async {
+    setState(() => _partsBusy = true);
+    final services = context.services;
+    try {
+      final f = await loadShikiFranchise(services, _bundle.details.item.ref);
+      if (!mounted) return;
+      setState(() {
+        _bundle = _bundle.withFranchise(f);
+        _partsFailedAgain = false;
+        _reset();
+      });
+    } catch (_) {
+      _partsFailedAgain = true;
+    }
+    if (mounted) setState(() => _partsBusy = false);
+  }
 
   /// Characters of newly checked parts are being loaded.
   bool _rolesBusy = false;
 
-  bool _main(ShikiItem f) => widget.bundle.isMain(f);
+  bool _main(ShikiItem f) => _bundle.isMain(f);
 
   /// Loads the characters of the checked parts (the list follows them).
   Future<void> _syncRoles() async {
     if (_rolesBusy) return;
     setState(() => _rolesBusy = true);
     final services = context.services;
-    while (widget.bundle.rolesMissing(_o.parts) && !shikiStopped) {
-      await widget.bundle.loadRoles(services, {..._o.parts});
+    while (_bundle.rolesMissing(_o.parts) && !shikiStopped) {
+      await _bundle.loadRoles(services, {..._o.parts});
       if (!mounted) return;
     }
     if (mounted) setState(() => _rolesBusy = false);
@@ -1175,12 +1236,12 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     // What is in the note stays (and is brought up to date); nothing new
     // is ticked then — what to add is up to you. A note without parts
     // gets the seasons and films; OVA, specials and collabs when asked.
-    _o.have = shikiPartsInNote(t.titleParts, widget.bundle.franchise);
+    _o.have = shikiPartsInNote(t.titleParts, _bundle.franchise);
     _o.parts = {
       ..._o.have.keys,
       if (!t.hasParts)
-        for (final f in widget.bundle.franchise)
-          if (!widget.bundle.apart.contains(f.ref.id) &&
+        for (final f in _bundle.franchise)
+          if (!_bundle.apart.contains(f.ref.id) &&
               (f.announced ? _o.soon : _main(f) || _o.extras))
             f.ref.id,
     };
@@ -1293,7 +1354,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.bundle;
+    final b = _bundle;
     final d = b.details;
     if (!_rolesBusy && b.rolesMissing(_o.parts)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1319,7 +1380,9 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
     final groups = shikiSeasonGroups(story);
     final seasonNo = shikiSeasonNumbers(story);
     String label(ShikiItem f) {
-      if (f.kind != 'tv') {
+      // Not in this title's own story (an advert, a cameo): no season
+      // number of its own, its name says what it is.
+      if (f.kind != 'tv' || seasonNo[f.ref.id] == null) {
         return shortPartName(f.title, [d.item.title, d.item.russian]);
       }
       final g = groups[f.ref.id];
@@ -1553,6 +1616,37 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                 (v) => _o.poster = v,
               ),
           ]),
+          if (b.franchise.isEmpty && b.franchiseFailed)
+            _card([
+              Padding(
+                key: const Key('shikiPartsFailed'),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _partsFailedAgain
+                            ? 'Части снова не загрузились — проверьте '
+                                  'интернет'
+                            : 'Сезоны и фильмы не загрузились',
+                      ),
+                    ),
+                    if (_partsBusy)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      TextButton(
+                        key: const Key('shikiPartsRetry'),
+                        onPressed: _retryParts,
+                        child: const Text('ПОВТОРИТЬ'),
+                      ),
+                  ],
+                ),
+              ),
+            ]),
           if (b.franchise.isNotEmpty)
             _card([
               if (_allParts) ...[
@@ -1633,16 +1727,36 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                     newSoon,
                   ),
                 if (newApart.isNotEmpty) ...[
-                  Padding(
+                  // Folded: mostly other titles; the list is there when
+                  // one of them belongs here after all.
+                  InkWell(
                     key: const Key('shikiApart'),
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      'Похоже, другой тайтл — на Shikimori связан только '
-                      'рекламой или камео. Отметь, если это всё же сюда:',
-                      style: dim,
+                    onTap: () => setState(() => _showApart = !_showApart),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Ещё ${newApart.length} связаны с ним только '
+                              'рекламой или камео — скорее всего, другие '
+                              'тайтлы',
+                              style: dim,
+                            ),
+                          ),
+                          Text(
+                            _showApart ? 'скрыть' : 'показать',
+                            style: TextStyle(
+                              color: context.accent,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  for (final f in newApart) partRow(f),
+                  if (_showApart || newApart.any(picked.contains))
+                    for (final f in newApart) partRow(f),
                 ],
               ],
               if (inNote.isNotEmpty)
@@ -1882,7 +1996,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
             onPressed: () {
               // Your ticks are the defaults next time: extras and
               // announcements too, when there were any to tick.
-              final b = widget.bundle;
+              final b = _bundle;
               bool all(bool Function(ShikiItem) want) {
                 final l = [
                   for (final f in b.franchise)
