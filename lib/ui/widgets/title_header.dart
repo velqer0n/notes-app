@@ -11,6 +11,7 @@ import '../../data/title_faces.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart' show jsonClone;
 import '../app_scope.dart';
+import '../poster_offers.dart';
 import '../theme.dart';
 import '../screens/bodies/template_body.dart' show pickTags;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
@@ -411,6 +412,34 @@ class TitleHeader extends StatelessWidget {
                           ),
                   ),
                 ),
+                // A new poster (the title's or a part's) waits beside the
+                // old one: a tap compares them.
+                if (posterOffers(node).isNotEmpty)
+                  Positioned(
+                    left: 4,
+                    top: 4,
+                    child: GestureDetector(
+                      key: const Key('posterOffers'),
+                      onTap: () => openPosterOffers(context, notes: [node]),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.accent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'новый ${posterOffers(node).length}',
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (!viewMode && poster != null)
                   Positioned(
                     right: 4,

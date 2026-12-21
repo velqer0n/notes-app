@@ -17,6 +17,7 @@ import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show pickFolder;
 import 'dialogs/selection_info.dart' show selectionContents;
 import 'navigation.dart' show openNode;
+import 'poster_offers.dart';
 import 'shikimori_import.dart';
 
 /// What the library update did.
@@ -24,6 +25,9 @@ class LibraryReport {
   int titles = 0;
   int about = 0;
   int posters = 0;
+
+  /// New posters waiting for a yes beside the ones they would replace.
+  int offered = 0;
   int released = 0;
   int dates = 0;
   int extras = 0;
@@ -66,7 +70,7 @@ class LibraryReport {
   ];
 
   bool get any =>
-      about + posters + released + dates + extras + cards + added > 0;
+      about + posters + offered + released + dates + extras + cards + added > 0;
 
   String get summary {
     if (offline) return 'Shikimori не ответил — проверьте интернет';
@@ -74,6 +78,7 @@ class LibraryReport {
       if (added > 0) 'новых сезонов и допов: $added',
       if (about > 0) 'описаний частей: $about',
       if (posters > 0) 'постеров: $posters',
+      if (offered > 0) 'новых постеров на проверку: $offered',
       if (released > 0) 'вышло из анонсов: $released',
       if (dates > 0) 'дат анонсов: $dates',
       if (extras > 0) 'сезонов и допов разложено: $extras',
@@ -97,7 +102,9 @@ class LibraryReport {
     }
     final where = seen.length == 1
         ? one
-        : 'Обновлено в ${titlesWord(titles, inWhich: true)} — ';
+        // Titles with a change of any kind (a poster from the very end
+        // counts too: «в 0 тайтлах — постеров: 1» no more).
+        : 'Обновлено в ${titlesWord(max(titles, changes.length), inWhich: true)} — ';
     return '$head$where${l.join(', ')}'
         '${misses > 0 ? '; оставлено как было: $misses' : ''}';
   }
@@ -313,18 +320,14 @@ Future<void> _upgradeLate(
       await vault.save(t); // what was looked at is not asked again
       continue;
     }
-    for (final p in parts) {
-      if (p.poster == cur) p.poster = got;
-    }
-    t.titleParts = parts;
-    t.gallery = [for (final g in t.gallery) g == cur ? got : g];
-    await _dropIfShiki(vault, t, cur, parts);
-    r.posters++;
+    // Not swapped silently: shown beside the one there, for a yes.
+    await offerPoster(vault, t, at: part?.id ?? '', cur: cur, got: got);
+    r.offered++;
     r.note(
       t,
       first == PosterSource.shiki
-          ? '$name: постер с Shikimori в полном размере'
-          : '$name: постер с ${first.label}',
+          ? '$name: постер с Shikimori в полном размере — на проверку'
+          : '$name: постер с ${first.label} — на проверку',
     );
     await vault.save(t);
   }
@@ -527,8 +530,12 @@ Future<bool> _refreshTitle(
         if (id == null && !shikiStopped) {
           r.keep(t, _keptLine(partLabel(t, p), has, misses));
         }
-        if (id != null) {
-          if (has) await _dropIfShiki(vault, t, p.poster, parts);
+        if (id != null && has) {
+          await offerPoster(vault, t, at: p.id, cur: p.poster, got: id);
+          r.offered++;
+          r.note(t, '${partLabel(t, p)}: новый постер — на проверку');
+          changed = true;
+        } else if (id != null) {
           p.poster = id;
           r.posters++;
           if (!fresh.contains(p.id)) {
@@ -588,7 +595,12 @@ Future<bool> _refreshTitle(
       if (id == null && !shikiStopped) {
         r.keep(t, _keptLine('Постер', cur != null, misses));
       }
-      if (id != null) {
+      if (id != null && cur != null) {
+        await offerPoster(vault, t, at: '', cur: cur, got: id);
+        r.offered++;
+        r.note(t, 'новый постер — на проверку');
+        changed = true;
+      } else if (id != null) {
         final theirs = cur != null && shikiPicBig(t, cur, 'Постер') != null;
         t.gallery = [
           id,
@@ -956,6 +968,11 @@ Future<void> runLibraryRefresh(
     onStop: run.stop,
     summary: (r) => r.summary.split('\n').first,
     after: (task, r) {
+      if (r.offered > 0) {
+        task.actionLabel = 'СРАВНИТЬ ПОСТЕРЫ';
+        task.action = (c) => openPosterOffers(c, notes: only?.toList());
+        return;
+      }
       task.actionLabel = 'ИТОГ';
       task.action = (c) => showDialog<void>(
         context: c,
@@ -1081,6 +1098,14 @@ class LibraryReportDialog extends StatelessWidget {
         ),
       ),
       actions: [
+        if (report.offered > 0)
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              openPosterOffers(context);
+            },
+            child: Text('СРАВНИТЬ ПОСТЕРЫ (${report.offered})'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('OK'),

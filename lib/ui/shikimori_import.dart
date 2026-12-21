@@ -30,6 +30,7 @@ import '../services/background_work.dart';
 import 'dialogs/dialogs.dart' show showSnack;
 import 'library_refresh.dart' show runLibraryRefresh;
 import 'screens/org_sort_screen.dart' show openOrgSort;
+import 'poster_offers.dart';
 import 'theme.dart';
 
 /// Pause between requests: Shikimori allows about 5 a second.
@@ -197,7 +198,11 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
         report.stopped = shikiStopped;
         // Posters came small (a cut line): one tap fetches the big ones once
         // the line is better (a VPN on).
-        if (report.smallPics > 0 && !report.stopped) {
+        if (report.offered > 0) {
+          // New posters beside the old: the user decides, nothing swapped.
+          task.actionLabel = 'СРАВНИТЬ ПОСТЕРЫ';
+          task.action = (c) => openPosterOffers(c, notes: [target]);
+        } else if (report.smallPics > 0 && !report.stopped) {
           task.actionLabel = 'ЗАМЕНИТЬ НА БОЛЬШИЕ';
           task.action = (c) => runLibraryRefresh(c, only: [target]);
         } else if (report.created >= 8) {
@@ -2053,6 +2058,9 @@ class ShikiReport {
   /// no big one or the line cut it, and AniList did not help either.
   int smallPics = 0;
 
+  /// New posters waiting for a yes beside the ones they would replace.
+  int offered = 0;
+
   /// Found, but they belong to another title (shown via its franchise).
   final elsewhere = <String>[];
 
@@ -2069,6 +2077,7 @@ class ShikiReport {
             '${elsewhere.length > 3 ? '…' : ''}',
     ];
     if (smallPics > 0) bits.add('маленьких постеров: $smallPics');
+    if (offered > 0) bits.add('новых постеров на проверку: $offered');
     if (picturesMissed > 0) {
       final why = postersMissed.entries
           .take(3)
@@ -2431,6 +2440,13 @@ Future<ShikiReport> applyShiki(
           return true;
         }
         noteShikiPic(t, got.id, isBig && got.first, src: got.src);
+        // One there already: not swapped silently, shown beside the new.
+        if (has &&
+            !await offerPoster(vault, t, at: '', cur: cur, got: got.id)) {
+          r.offered++;
+          await vault.save(t);
+          return true;
+        }
         if (!has || curShiki != null) {
           // First in the gallery: setting only photoId left the old one
           // shown first when the note had a gallery.
@@ -2556,6 +2572,12 @@ Future<ShikiReport> applyShiki(
           return true;
         }
         noteShikiPic(t, got.id, isBig && got.first, src: got.src);
+        if (has &&
+            !await offerPoster(vault, t, at: partId, cur: cur, got: got.id)) {
+          r.offered++;
+          await vault.save(t);
+          return true;
+        }
         q.poster = got.id;
         t.titleParts = now;
         if (has && !_picUsed(t, cur)) {
@@ -2938,9 +2960,10 @@ bool _picUsed(Node t, String id) =>
     t.titleParts.any((p) => p.poster == id) ||
     episodePhotoIds(t).contains(id);
 
-/// How long a full-size picture may take when a small one can stand in:
-/// on lines that cut connections it comes in tiny pieces, minutes long.
-Duration shikiBigLimit = const Duration(seconds: 5);
+/// How long the first source's picture may take before the next one's is
+/// taken: all of it runs in the background, so a slow Shikimori is waited
+/// for (five seconds swapped it for another site's picture at random).
+Duration shikiBigLimit = const Duration(seconds: 20);
 
 /// Downloads a picture into [n]'s photos; null if it did not work.
 Future<String?> shikiPhoto(
