@@ -27,8 +27,9 @@ chars = {c['id']: c for c in json.loads((d / 'characters.json').read_text())}
 techs = {t['id']: t for t in json.loads((d / 'techniques.json').read_text())}
 fights = {e['id']: e for e in events if e['kind'] not in ('Арка', 'Война')}
 
-# Characters whose every moment is kept; the rest keep the best few.
-ALL = {'orihime'}
+# Characters whose every moment is kept (all the women: their scenes are
+# what the pack is opened for); the rest keep the best few.
+ALL = {'orihime'} | {i for i, c in chars.items() if c.get('gender') == 'Женский'}
 CAP = 14
 
 
