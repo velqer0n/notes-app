@@ -5266,11 +5266,16 @@
    "white",
    "masaki"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e13@14:18.5",
-   "e13@14:20.0"
+   "e13@14:20.0",
+   "e13@14:20.5",
+   "e13@14:21.0",
+   "e13@14:24.0"
   ]
  },
  {
@@ -5411,7 +5416,13 @@
   ],
   "who": [
    "ichigo",
-   "oetsu"
+   "oetsu",
+   "nonomi",
+   "mera",
+   "tokie",
+   "hasuka",
+   "tsumiko",
+   "zangetsu"
   ],
   "marks": [
    "clip",
@@ -5420,7 +5431,10 @@
   ],
   "sub": true,
   "frames": [
-   "e13@22:01.9"
+   "e13@22:01.9",
+   "e13@22:10.5",
+   "e13@22:12.5",
+   "e13@22:13.0"
   ],
   "clip": "e13_2156"
  },
@@ -5434,7 +5448,14 @@
    "zangetsu_true"
   ],
   "who": [
-   "ichigo"
+   "ichigo",
+   "oetsu",
+   "nonomi",
+   "mera",
+   "tokie",
+   "hasuka",
+   "tsumiko",
+   "zangetsu"
   ],
   "marks": [
    "clip",
@@ -5443,7 +5464,9 @@
   ],
   "sub": true,
   "frames": [
-   "e13@22:54.0"
+   "e13@22:54.0",
+   "e13@22:44.0",
+   "e13@22:58.0"
   ],
   "clip": "e13_2244"
  },
