@@ -29,7 +29,10 @@ fights = {e['id']: e for e in events if e['kind'] not in ('Арка', 'Войн�
 
 # Characters whose every moment is kept (all the women: their scenes are
 # what the pack is opened for); the rest keep the best few.
-ALL = {'orihime'} | {i for i, c in chars.items() if c.get('gender') == 'Женский'}
+# Child-looking characters keep the usual cap.
+CHILDLIKE = {'liltotto', 'yachiru', 'ururu', 'mareyo', 'ichika', 'nemuri8'}
+ALL = {'orihime'} | {i for i, c in chars.items()
+                     if c.get('gender') == 'Женский' and i not in CHILDLIKE}
 CAP = 14
 
 
