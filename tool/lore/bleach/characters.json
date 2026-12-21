@@ -3907,6 +3907,7 @@
    ]
   ],
   "imgs": [
+   "wiki",
    "Ep416KiyoneProfile.png",
    "Ep397KiyoneProfile.png",
    "Ep381KiyoneSentarōWitnessInvasion.png",
@@ -3945,6 +3946,7 @@
    ]
   ],
   "imgs": [
+   "wiki",
    "Ep381KiyoneSentarōWitnessInvasion.png"
   ]
  },
@@ -4005,6 +4007,7 @@
    ]
   ],
   "imgs": [
+   "wiki",
    "Ep384NikoProfile.png",
    "Ep379KunaAkon.png",
    "Ep402KunaFindsNemuri.png"
@@ -4280,10 +4283,7 @@
     "hitsugaya"
    ]
   ],
-  "portrait": "Ep379NagakisoProfile.png",
-  "imgs": [
-   "Ep379NagakisoProfile.png"
-  ]
+  "portrait": "Ep379NagakisoProfile.png"
  },
  {
   "id": "seike",
@@ -4392,14 +4392,13 @@
    ]
   ],
   "imgs": [
-   "Ep394SoulKingSplitsSea.png",
+   "wiki",
    "Ep393YhwachStabsSoulKing.png",
    "Ep394IchigoCutsSoulKing.png",
    "Ep394IchigoDistraught.png",
    "Ep395MimihagiEncasesSoulKing.png",
    "Ep396SoulKingFreed.png",
-   "Ep394SoulKingEyes.png",
-   "Ep372AdnyeusName.png"
+   "Ep394SoulKingEyes.png"
   ]
  },
  {
@@ -4425,10 +4424,7 @@
     "zaraki"
    ]
   ],
-  "portrait": "Ep376KiganjoProfile.png",
-  "imgs": [
-   "Ep376KiganjoProfile.png"
-  ]
+  "portrait": "Ep376KiganjoProfile.png"
  },
  {
   "id": "shunzan",
@@ -4456,10 +4452,7 @@
     "nanao"
    ]
   ],
-  "portrait": "Ep403ShunzanProfile.png",
-  "imgs": [
-   "Ep403ShunzanProfile.png"
-  ]
+  "portrait": "Ep403ShunzanProfile.png"
  },
  {
   "id": "isuzu",
@@ -4483,10 +4476,7 @@
     "nanao"
    ]
   ],
-  "portrait": "Ep403IsuzuProfile.png",
-  "imgs": [
-   "Ep403IsuzuProfile.png"
-  ]
+  "portrait": "Ep403IsuzuProfile.png"
  },
  {
   "id": "soken",
@@ -4515,8 +4505,8 @@
    ]
   ],
   "imgs": [
-   "Ep406SokenProfile.png",
-   "Ep372AdnyeusName.png"
+   "wiki",
+   "Ep406SokenProfile.png"
   ]
  },
  {
@@ -4542,6 +4532,7 @@
    ]
   ],
   "imgs": [
+   "wiki",
    "Ep378IzumiProfile.png"
   ]
  },
@@ -4577,6 +4568,7 @@
    ]
   ],
   "imgs": [
+   "wiki",
    "Ep385GuenaelAppearsIsane.png",
    "Ep385YachiruPunchesGuenael.png",
    "Ep386GremmyKillsGuenael.png",
@@ -4715,10 +4707,7 @@
     "nikita"
    ]
   ],
-  "portrait": "Ep406SeydlitzProfile.png",
-  "imgs": [
-   "Ep406SeydlitzProfile.png"
-  ]
+  "portrait": "Ep406SeydlitzProfile.png"
  },
  {
   "id": "kleich",
@@ -4758,10 +4747,7 @@
     "nikita"
    ]
   ],
-  "portrait": "Ep406HuburtProfile.png",
-  "imgs": [
-   "Ep406HuburtProfile.png"
-  ]
+  "portrait": "Ep406HuburtProfile.png"
  },
  {
   "id": "lallau",
@@ -4797,10 +4783,7 @@
     "nikita"
    ]
   ],
-  "portrait": "Ep406AlgoraProfile.png",
-  "imgs": [
-   "Ep406AlgoraProfile.png"
-  ]
+  "portrait": "Ep406AlgoraProfile.png"
  },
  {
   "id": "nikita",
@@ -4836,10 +4819,7 @@
     "lallau"
    ]
   ],
-  "portrait": "Ep406NikitaProfile.png",
-  "imgs": [
-   "Ep406NikitaProfile.png"
-  ]
+  "portrait": "Ep406NikitaProfile.png"
  },
  {
   "id": "mera",
@@ -4865,7 +4845,7 @@
   ],
   "portrait": "Ep376MeraProfile2.png",
   "imgs": [
-   "Ep376MeraProfile2.png",
+   "wiki",
    "Ep379MeraFindsIchigo.png"
   ]
  },
@@ -4893,10 +4873,8 @@
   ],
   "portrait": "Ep375KazuoKazuhiroProfile.png",
   "imgs": [
-   "Ep376MeraProfile2.png",
-   "Ep379MeraFindsIchigo.png",
-   "Ep379NimaiyaBodyguards.png",
-   "Ep375KazuoKazuhiroProfile.png"
+   "wiki",
+   "Ep379NimaiyaBodyguards.png"
   ]
  },
  {
@@ -4947,6 +4925,7 @@
   ],
   "portrait": "540Hasuka profile.png",
   "imgs": [
+   "wiki",
    "Ep379NimaiyaBodyguards.png"
   ]
  },
@@ -5023,6 +5002,7 @@
    ]
   ],
   "imgs": [
+   "wiki",
    "Ep379IchigoConfrontsZangetsu.png",
    "Ep379ZangetsuCreatesSword.png",
    "Ep379ZangetsuFades.png"
@@ -5339,6 +5319,7 @@
   ],
   "portrait": "SJKinroku profile.png",
   "imgs": [
+   "wiki",
    "Ep373KinrokuKillsQuincy.png"
   ]
  },
@@ -5371,6 +5352,7 @@
   ],
   "portrait": "SJChika profile.png",
   "imgs": [
+   "wiki",
    "Ep373ChikaKillsQuincy.png"
   ]
  },
@@ -5403,6 +5385,7 @@
   ],
   "portrait": "SJChigiri profile.png",
   "imgs": [
+   "wiki",
    "Ep373ChikiriKillsQuincy.png"
   ]
  },
@@ -5435,6 +5418,7 @@
   ],
   "portrait": "SJDanjiro profile.png",
   "imgs": [
+   "wiki",
    "Ep373DanjiroKillsQuincy.png"
   ]
  },
@@ -5467,6 +5451,7 @@
   ],
   "portrait": "SJSaito profile.png",
   "imgs": [
+   "wiki",
    "Ep373SaitoKillsQuincy.png"
   ]
  },
@@ -5499,6 +5484,7 @@
   ],
   "portrait": "SJNobutsuna profile.png",
   "imgs": [
+   "wiki",
    "Ep373NobutsunaKillsQuincy.png"
   ]
  },
@@ -5531,6 +5517,7 @@
   ],
   "portrait": "SJKatori profile.png",
   "imgs": [
+   "wiki",
    "Ep373KatoriKillsQuincy.png"
   ]
  },
@@ -5563,6 +5550,7 @@
   ],
   "portrait": "SJEntetsu profile.png",
   "imgs": [
+   "wiki",
    "Ep373EntetsuKillsQuincy.png"
   ]
  },
@@ -5595,6 +5583,7 @@
   ],
   "portrait": "SJFuruoki profile.png",
   "imgs": [
+   "wiki",
    "Ep373FuruokiKillsQuincy.png"
   ]
  },
@@ -5627,6 +5616,7 @@
   ],
   "portrait": "SJZenjoji profile.png",
   "imgs": [
+   "wiki",
    "Ep373ZenjoKillsQuincy.png"
   ]
  },
@@ -5659,6 +5649,7 @@
   ],
   "portrait": "SJSakahone profile.png",
   "imgs": [
+   "wiki",
    "Ep373SakahoneKillsQuincy.png"
   ]
  },
