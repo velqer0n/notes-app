@@ -17193,11 +17193,15 @@
   "fight": [],
   "tech": [],
   "who": [
+   "kyoraku",
    "hitsugaya?",
    "kenpachi?"
   ],
   "marks": [],
-  "sub": true
+  "sub": true,
+  "frames": [
+   "e49@09:13.0"
+  ]
  },
  {
   "ep": 49,
@@ -17293,17 +17297,25 @@
  },
  {
   "ep": 49,
-  "from": "16:22.0",
-  "to": "16:33.0",
+  "from": "16:17.0",
+  "to": "16:36.0",
   "what": "Гиндзё: «паршиво, если к возвращению Ичиго их не будет»",
   "fight": [],
   "tech": [],
   "who": [
    "ginjo",
-   "tsukishima"
+   "tsukishima",
+   "giriko",
+   "rukia",
+   "orihime"
   ],
   "marks": [],
-  "sub": true
+  "sub": true,
+  "frames": [
+   "e49@16:35.5",
+   "e49@16:22.5",
+   "e49@16:18.5"
+  ]
  },
  {
   "ep": 49,
