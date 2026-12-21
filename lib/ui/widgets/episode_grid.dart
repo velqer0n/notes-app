@@ -1251,9 +1251,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               Positioned(
                 right: -5,
                 top: -7,
+                // All chosen feelings, not only the first; smaller when several.
                 child: Text(
-                  m.emotions.first,
-                  style: const TextStyle(fontSize: 13),
+                  m.emotions.take(3).join(),
+                  style: TextStyle(fontSize: m.emotions.length > 1 ? 10.5 : 13),
                 ),
               ),
             if (m != null && m.hasStory)
