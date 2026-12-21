@@ -5350,9 +5350,14 @@
    "urahara"
   ],
   "marks": [
-   "beauty"
+   "beauty",
+   "frame"
   ],
-  "sub": true
+  "sub": true,
+  "frames": [
+   "e14@12:48.5",
+   "e14@12:53.0"
+  ]
  },
  {
   "ep": 14,
