@@ -16028,10 +16028,17 @@
   "tech": [],
   "who": [
    "urahara",
-   "mayuri"
+   "mayuri",
+   "akon",
+   "hiyosu"
   ],
   "marks": [],
-  "sub": true
+  "sub": true,
+  "frames": [
+   "e46@09:52.5",
+   "e46@09:55.0",
+   "e46@10:01.5"
+  ]
  },
  {
   "ep": 46,
