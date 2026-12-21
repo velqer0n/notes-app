@@ -4771,16 +4771,22 @@
  },
  {
   "ep": 13,
-  "from": "03:51.0",
+  "from": "03:44.5",
   "to": "04:32.0",
   "what": "Хицугая просит тренировки: «Банкай украден… только вперёд»",
   "fight": [],
   "tech": [],
   "who": [
+   "nagakiso",
    "hitsugaya"
   ],
-  "marks": [],
-  "sub": true
+  "marks": [
+   "frame"
+  ],
+  "sub": true,
+  "frames": [
+   "e13@03:48.5"
+  ]
  },
  {
   "ep": 13,
@@ -4807,30 +4813,44 @@
  {
   "ep": 13,
   "from": "06:03.0",
-  "to": "07:06.0",
+  "to": "07:12.0",
   "what": "Акон: Маюри 24 часа в кабинете, жучки неактивны",
   "fight": [],
   "tech": [],
   "who": [
    "akon",
    "mayuri",
-   "nemu"
+   "nemu",
+   "niko"
   ],
-  "marks": [],
-  "sub": true
+  "marks": [
+   "frame"
+  ],
+  "sub": true,
+  "frames": [
+   "e13@06:58.0",
+   "e13@07:08.5"
+  ]
  },
  {
   "ep": 13,
   "from": "07:19.0",
   "to": "07:57.0",
-  "what": "флэшбек Комамуры: «Братец!», кэмари",
+  "what": "Марэё не отпускает братца Омаэду: «Не плачь, Марэё!»",
   "fight": [],
   "tech": [],
   "who": [
-   "komamura"
+   "omaeda",
+   "mareyo"
   ],
-  "marks": [],
-  "sub": true
+  "marks": [
+   "frame"
+  ],
+  "sub": true,
+  "frames": [
+   "e13@07:33.0",
+   "e13@07:51.0"
+  ]
  },
  {
   "ep": 13,
@@ -4868,19 +4888,35 @@
  {
   "ep": 13,
   "from": "11:05.0",
-  "to": "12:34.0",
+  "to": "12:50.0",
   "what": "шоу Нимайи: телохранительницы, ковка 11:50-12:06",
   "fight": [],
   "tech": [],
   "who": [
-   "oetsu"
+   "oetsu",
+   "nonomi",
+   "mera",
+   "tokie",
+   "hasuka",
+   "tsumiko",
+   "ichigo",
+   "zangetsu"
   ],
   "marks": [
-   "beauty",
-   "clip"
+   "frame",
+   "clip",
+   "beauty"
   ],
   "sub": false,
-  "clip": "e13_1105"
+  "clip": "e13_1105",
+  "frames": [
+   "e13@11:59.0",
+   "e13@12:10.0",
+   "e13@12:20.5",
+   "e13@12:36.0",
+   "e13@12:48.0",
+   "e13@11:32.5"
+  ]
  },
  {
   "ep": 13,
@@ -4891,10 +4927,16 @@
   "tech": [],
   "who": [
    "oetsu",
-   "ichigo"
+   "ichigo",
+   "white",
+   "masaki"
   ],
   "marks": [],
-  "sub": true
+  "sub": true,
+  "frames": [
+   "e13@14:18.5",
+   "e13@14:20.0"
+  ]
  },
  {
   "ep": 13,
@@ -4904,7 +4946,7 @@
   "fight": [],
   "tech": [],
   "who": [
-   "zangetsu",
+   "zangetsu_old",
    "ichigo"
   ],
   "marks": [
@@ -4937,7 +4979,7 @@
   "fight": [],
   "tech": [],
   "who": [
-   "zangetsu",
+   "zangetsu_old",
    "ichigo"
   ],
   "marks": [
@@ -4953,7 +4995,7 @@
   "fight": [],
   "tech": [],
   "who": [
-   "zangetsu",
+   "zangetsu_old",
    "ichigo"
   ],
   "marks": [
@@ -4971,7 +5013,7 @@
   "fight": [],
   "tech": [],
   "who": [
-   "zangetsu",
+   "zangetsu_old",
    "ichigo"
   ],
   "marks": [
@@ -4994,7 +5036,7 @@
   "tech": [],
   "who": [
    "ichigo",
-   "hollow"
+   "zangetsu"
   ],
   "marks": [
    "frame"
@@ -5013,6 +5055,7 @@
   "tech": [],
   "who": [
    "ichigo",
+   "zangetsu_old",
    "zangetsu"
   ],
   "marks": [
