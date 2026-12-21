@@ -99,7 +99,8 @@
   "fight": [],
   "tech": [],
   "who": [
-   "group"
+   "group",
+   "orihime"
   ],
   "marks": [
    "frame"
@@ -786,7 +787,8 @@
   "tech": [],
   "who": [
    "ichigo",
-   "hueco"
+   "hueco",
+   "nel"
   ],
   "marks": [
    "frame"
@@ -831,7 +833,8 @@
   "who": [
    "ichigo",
    "orihime",
-   "chad"
+   "chad",
+   "nel"
   ],
   "marks": [
    "beauty",
@@ -1961,7 +1964,8 @@
   "who": [
    "byakuya",
    "asnodt",
-   "defeat"
+   "defeat",
+   "rukia"
   ],
   "marks": [
    "clip",
@@ -8856,7 +8860,8 @@
   "who": [
    "mayuri",
    "kensei",
-   "rose"
+   "rose",
+   "rangiku"
   ],
   "marks": [
    "frame"
@@ -9786,7 +9791,8 @@
    "yhwach",
    "liltotto",
    "candice",
-   "bazzb"
+   "bazzb",
+   "bambietta"
   ],
   "marks": [
    "clip",
@@ -11207,7 +11213,8 @@
   "fight": [],
   "tech": [],
   "who": [
-   "orihime"
+   "orihime",
+   "yoruichi"
   ],
   "marks": [
    "frame"
