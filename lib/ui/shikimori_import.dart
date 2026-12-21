@@ -35,20 +35,49 @@ import 'theme.dart';
 /// Pause between requests: Shikimori allows about 5 a second.
 Duration shikiPause = const Duration(milliseconds: 250);
 
-/// «Отмена» in the busy dialog: the running load stops at its next step
-/// (what is done by then is kept); a picture on its way is dropped at once.
-bool get shikiStopped => _shikiStopped;
-set shikiStopped(bool v) {
-  _shikiStopped = v;
-  if (v) {
-    for (final f in List.of(_onShikiStop)) {
+/// One piece of work's «Стоп»: each background load has its own, so
+/// stopping one leaves the others running, and starting one does not undo
+/// another's stop. What is done by then is kept; a picture on its way is
+/// dropped at once.
+class ShikiRun {
+  bool _stopped = false;
+  final _onStop = <void Function()>[];
+
+  bool get stopped => _stopped;
+
+  void stop() {
+    if (_stopped) return;
+    _stopped = true;
+    for (final f in List.of(_onStop)) {
       f();
     }
   }
+
+  /// Runs [f] as part of this work: [shikiStopped] inside it is this one's.
+  Future<T> run<T>(Future<T> Function() f) =>
+      runZoned(f, zoneValues: {#shikiRun: this});
+
+  /// [f] (a job kept for «Повторить») run as part of this work again.
+  Future<T> Function() bind<T>(Future<T> Function() f) =>
+      () => run(f);
 }
 
-bool _shikiStopped = false;
-final _onShikiStop = <void Function()>[];
+/// Work outside any background run: the busy dialog's «Отмена», tests.
+final _outside = ShikiRun();
+
+/// The run the calling code belongs to.
+ShikiRun get shikiRun => Zone.current[#shikiRun] as ShikiRun? ?? _outside;
+
+/// Whether the current run was stopped.
+bool get shikiStopped => shikiRun.stopped;
+set shikiStopped(bool v) {
+  final r = shikiRun;
+  if (v) {
+    r.stop();
+  } else {
+    r._stopped = false;
+  }
+}
 
 /// Whether a title can be looked up on Shikimori (anime, manga, ranobe).
 /// Anime, manga and ranobe; an anime film too (Shikimori has those), but
@@ -120,70 +149,73 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   // In the background: the note can be left, the app too; the bar at the
   // bottom shows how it goes.
   final work = BackgroundWork.instance;
-  shikiStopped = false;
+  // Its own «Стоп»: other loads in the bar go on.
+  final run = ShikiRun();
   final task = work.start(
     services,
     'Shikimori: ${item.title.isNotEmpty ? item.title : title.displayTitle}',
-    onStop: () => shikiStopped = true,
-    beforeRetry: () => shikiStopped = false,
+    onStop: run.stop,
+    beforeRetry: () => run._stopped = false,
   );
-  unawaited(() async {
-    try {
-      final pictures = <Future<bool> Function()>[];
-      final report = await applyShiki(
-        vault,
-        services,
-        target,
-        bundle,
-        opts,
-        onStep: (line) => work.update(task, line: line),
-        pictures: pictures,
-      );
-      if (!shikiStopped && pictures.isNotEmpty) {
-        var missed = await runPieces(
-          pictures,
-          stopped: () => shikiStopped,
-          onProgress: (n, all) =>
-              work.update(task, line: 'Картинки: $n из $all'),
+  unawaited(
+    run.run(() async {
+      try {
+        final pictures = <Future<bool> Function()>[];
+        final report = await applyShiki(
+          vault,
+          services,
+          target,
+          bundle,
+          opts,
+          onStep: (line) => work.update(task, line: line),
+          pictures: pictures,
         );
-        // What did not come is asked once more, one at a time: a line that
-        // cuts many connections at once often lets a single one through.
-        if (missed.isNotEmpty && !shikiStopped) {
-          services.netLog?.call(
-            'ещё раз по одной: ${missed.length} не дошедших',
-          );
-          missed = await runPieces(
-            missed,
-            atOnce: 1,
+        if (!shikiStopped && pictures.isNotEmpty) {
+          var missed = await runPieces(
+            pictures,
             stopped: () => shikiStopped,
             onProgress: (n, all) =>
-                work.update(task, line: 'Ещё раз по одной: $n из $all'),
+                work.update(task, line: 'Картинки: $n из $all'),
           );
+          // What did not come is asked once more, one at a time: a line that
+          // cuts many connections at once often lets a single one through.
+          if (missed.isNotEmpty && !shikiStopped) {
+            services.netLog?.call(
+              'ещё раз по одной: ${missed.length} не дошедших',
+            );
+            missed = await runPieces(
+              missed,
+              atOnce: 1,
+              stopped: () => shikiStopped,
+              onProgress: (n, all) =>
+                  work.update(task, line: 'Ещё раз по одной: $n из $all'),
+            );
+          }
+          report.picturesMissed = missed.length;
+          task.retry.addAll(missed.map(run.bind));
         }
-        report.picturesMissed = missed.length;
-        task.retry.addAll(missed);
+        report.stopped = shikiStopped;
+        // Posters came small (a cut line): one tap fetches the big ones once
+        // the line is better (a VPN on).
+        if (report.smallPics > 0 && !report.stopped) {
+          task.actionLabel = 'ЗАМЕНИТЬ НА БОЛЬШИЕ';
+          task.action = (c) => runLibraryRefresh(c, only: [target]);
+        } else if (report.created >= 8) {
+          // Many characters at once: offer to put them into organisations.
+          task.actionLabel = 'РАЗЛОЖИТЬ';
+          task.action = (c) => openOrgSort(c, target);
+        }
+        work.finish(
+          task,
+          result: report.stopped
+              ? 'Остановлено. ${report.summary}'
+              : report.summary,
+        );
+      } catch (_) {
+        work.finish(task, result: 'Заполнено не до конца — проверьте интернет');
       }
-      report.stopped = shikiStopped;
-      // Posters came small (a cut line): one tap fetches the big ones once
-      // the line is better (a VPN on).
-      if (report.smallPics > 0 && !report.stopped) {
-        task.actionLabel = 'ЗАМЕНИТЬ НА БОЛЬШИЕ';
-        task.action = (c) => runLibraryRefresh(c, only: [target]);
-      } else if (report.created >= 8) {
-        // Many characters at once: offer to put them into organisations.
-        task.actionLabel = 'РАЗЛОЖИТЬ';
-        task.action = (c) => openOrgSort(c, target);
-      }
-      work.finish(
-        task,
-        result: report.stopped
-            ? 'Остановлено. ${report.summary}'
-            : report.summary,
-      );
-    } catch (_) {
-      work.finish(task, result: 'Заполнено не до конца — проверьте интернет');
-    }
-  }());
+    }),
+  );
   return target;
 }
 
@@ -3223,14 +3255,16 @@ Future<String?> _shikiPic(
           end(false);
         });
   void stop() => end(false);
-  _onShikiStop.add(stop);
+  // Its own run, also when the downloader calls back from elsewhere.
+  final run = shikiRun;
+  run._onStop.add(stop);
   try {
     await Future.delayed(shikiPause);
     if (shikiStopped) return null;
     _shikiTry(
       url,
-      (u) => s.download(u, f, cancelled: () => over || shikiStopped),
-      given: () => over || shikiStopped,
+      (u) => s.download(u, f, cancelled: () => over || run.stopped),
+      given: () => over || run.stopped,
     ).then((_) => end(true), onError: (_) => end(false));
     if (!await done.future) return null;
     final ext = url.split('?').first.split('.').last.toLowerCase();
@@ -3246,7 +3280,7 @@ Future<String?> _shikiPic(
   } finally {
     over = true;
     timer?.cancel();
-    _onShikiStop.remove(stop);
+    run._onStop.remove(stop);
     if (f.existsSync()) f.deleteSync();
   }
 }
@@ -3479,11 +3513,11 @@ Future<void> enrichTitleCharacters(BuildContext context, Node t) async {
     ),
   );
   if (go != true || !context.mounted) return;
-  shikiStopped = false;
+  final run = ShikiRun();
   BackgroundWork.instance.run<ShikiReport>(
     services,
     'Дополняю персонажей: ${t.displayTitle}',
-    onStop: () => shikiStopped = true,
+    onStop: run.stop,
     summary: (report) {
       final bits = [
         if (report.detailed > 0) 'описаний: ${report.detailed}',
@@ -3495,7 +3529,7 @@ Future<void> enrichTitleCharacters(BuildContext context, Node t) async {
           : 'Дополнено — ${bits.join(', ')}';
       return report.stopped ? 'Остановлено. $what' : what;
     },
-    (step) async {
+    (step) => run.run(() async {
       final r = ShikiReport();
       final mentions = <(Node, List<ShikiMention>)>[];
       final info = ShikiCharOptions(photo: false);
@@ -3570,6 +3604,6 @@ Future<void> enrichTitleCharacters(BuildContext context, Node t) async {
       }
       r.stopped = shikiStopped;
       return r;
-    },
+    }),
   );
 }

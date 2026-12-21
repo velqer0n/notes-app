@@ -180,6 +180,19 @@ class WorkScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Загрузки'),
         actions: [
+          // «Стоп» on a card stops that one only; this stops them all.
+          ListenableBuilder(
+            listenable: w,
+            builder: (context, _) =>
+                w.tasks.where((t) => t.running && !t.stopping).length < 2
+                ? const SizedBox.shrink()
+                : IconButton(
+                    key: const Key('workStopAll'),
+                    tooltip: 'Остановить всё',
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    onPressed: w.stopAll,
+                  ),
+          ),
           if (context.app.isUnlocked)
             IconButton(
               key: const Key('workSources'),

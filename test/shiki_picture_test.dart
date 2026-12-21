@@ -124,6 +124,41 @@ void main() {
     expect(s.gaveUp, ['https://x/big.jpg']);
   });
 
+  test('«Стоп» of one load leaves another running beside it', () async {
+    final (_, v) = await newVault();
+    final s = _Stalling(await tempDir());
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    shikiBigLimit = const Duration(milliseconds: 400);
+    final a = ShikiRun(), b = ShikiRun();
+    Future<ShikiPic?> load(ShikiRun r, String name) => r.run(
+      () => shikiPicture(
+        v,
+        s,
+        t,
+        'https://x/big-$name.jpg',
+        name,
+        fallback: 'https://x/small-$name.jpg',
+        sources: [PosterSource.shiki],
+      ),
+    );
+    final fa = load(a, 'A');
+    final fb = load(b, 'B');
+    Timer(const Duration(milliseconds: 100), a.stop);
+    final (ga, gb) = (await fa, await fb);
+    expect(ga, isNull);
+    // B went on: its big one timed out, its small one came.
+    expect(gb, isNotNull);
+    expect(s.downloads, contains('https://x/small-B.jpg'));
+    expect(s.downloads, isNot(contains('https://x/small-A.jpg')));
+    expect(b.stopped, isFalse);
+  });
+
+  test('a new load does not undo another one\'s «Стоп»', () async {
+    final a = ShikiRun()..stop();
+    await ShikiRun().run(() async => shikiStopped = false);
+    expect(await a.run(() async => shikiStopped), isTrue);
+  });
+
   test('a line that cuts: the small picture at once, no waiting', () async {
     final (_, v) = await newVault();
     final s = _Stalling(await tempDir())..cutting = true;

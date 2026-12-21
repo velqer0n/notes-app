@@ -123,6 +123,13 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     _changed(force: true);
   }
 
+  /// «Остановить всё»: each running piece of work, by its own «Стоп».
+  void stopAll() {
+    for (final t in List.of(tasks)) {
+      stop(t);
+    }
+  }
+
   void dismiss(WorkTask t) {
     if (t.running) return;
     tasks.remove(t);

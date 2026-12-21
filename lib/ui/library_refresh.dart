@@ -210,7 +210,12 @@ Future<LibraryReport> refreshLibrary(
 /// Posters another source's copy stood in for because the first source's
 /// did not come in time: (note id, Shikimori's url, label, MAL id, how
 /// TMDB finds it).
-final _late = <(String, String, String, int?, _Tmdb?)>[];
+final _lateOf = Expando<List<(String, String, String, int?, _Tmdb?)>>();
+
+/// This run's list: two updates at once (a fill's «Заменить на большие»
+/// beside another) no longer clear each other's.
+List<(String, String, String, int?, _Tmdb?)> get _late =>
+    _lateOf[shikiRun] ??= [];
 
 /// Names, year and film or not: what TMDB finds a poster by.
 typedef _Tmdb = ({List<String> names, int year, bool movie});
@@ -940,13 +945,15 @@ Future<void> runLibraryRefresh(
 }) async {
   final vault = context.vault;
   final services = context.services;
-  shikiStopped = false;
-  // In the background: it can take a while for a big library.
+  // Its own «Стоп»: a fill running beside it goes on.
+  final run = ShikiRun();
   BackgroundWork.instance.run<LibraryReport>(
     services,
     'Обновление из Shikimori',
-    (step) => refreshLibrary(vault, services, only: only, onStep: step),
-    onStop: () => shikiStopped = true,
+    (step) => run.run(
+      () => refreshLibrary(vault, services, only: only, onStep: step),
+    ),
+    onStop: run.stop,
     summary: (r) => r.summary.split('\n').first,
     after: (task, r) {
       task.actionLabel = 'ИТОГ';
