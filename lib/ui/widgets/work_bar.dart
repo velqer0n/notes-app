@@ -43,6 +43,8 @@ class WorkBar extends StatelessWidget {
   Widget _bar(BuildContext context, BackgroundWork w, WorkTask t) {
     final others = w.tasks.length - 1;
     final missed = t.retry.length;
+    // Something did not come or was not done: never a green tick.
+    final bad = missed > 0 || t.failed;
     final line = t.running ? t.line : (t.result ?? 'Готово');
     return Material(
       key: const Key('workBar'),
@@ -64,8 +66,9 @@ class WorkBar extends StatelessWidget {
                         color: NColors.yellow,
                       )
                     : Icon(
-                        missed > 0 ? Icons.error_outline : Icons.check_circle,
-                        color: missed > 0 ? NColors.yellow : NColors.ok,
+                        bad ? Icons.error_outline : Icons.check_circle,
+                        key: Key(bad ? 'workBad' : 'workOk'),
+                        color: bad ? NColors.yellow : NColors.ok,
                         size: 22,
                       ),
               ),

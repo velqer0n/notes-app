@@ -30,6 +30,10 @@ class WorkTask {
   /// How it ended, shown in the bar until closed.
   String? result;
 
+  /// It ended with something missing or not done: the bar shows an error
+  /// sign, not a green tick (pictures that did not come, no answer).
+  bool failed = false;
+
   /// Pieces that did not come (pictures): tried again by «Повторить».
   final retry = <Future<bool> Function()>[];
 
@@ -105,10 +109,11 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
   }
 
-  void finish(WorkTask t, {String? result}) {
+  void finish(WorkTask t, {String? result, bool failed = false}) {
     if (!t.running) return;
     t.running = false;
     t.result = result;
+    t.failed = failed;
     t.progress = null;
     _services?.busy--;
     note('■ ${t.title}${result == null ? '' : ': $result'}');
@@ -144,6 +149,8 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     Future<T> Function(void Function(String line) step) job, {
     required String Function(T result) summary,
     void Function(WorkTask task, T result)? after,
+    // Whether the result means something went wrong (an error sign).
+    bool Function(T result)? failed,
     VoidCallback? onStop,
     VoidCallback? beforeRetry,
   }) {
@@ -152,9 +159,9 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
       try {
         final r = await job((line) => update(t, line: line));
         after?.call(t, r);
-        finish(t, result: summary(r));
+        finish(t, result: summary(r), failed: failed?.call(r) ?? false);
       } catch (e) {
-        finish(t, result: 'Не вышло — проверьте интернет');
+        finish(t, result: 'Не вышло — проверьте интернет', failed: true);
       }
     }());
     return t;
@@ -188,6 +195,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
         result: missed.isEmpty
             ? 'Всё дошло'
             : 'Не дошло: ${missed.length} из ${jobs.length}',
+        failed: missed.isNotEmpty,
       );
     }());
   }

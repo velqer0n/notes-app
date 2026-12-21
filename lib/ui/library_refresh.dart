@@ -84,8 +84,10 @@ class LibraryReport {
       if (extras > 0) 'сезонов и допов разложено: $extras',
       if (cards > 0) 'карточек фильма или сезона: $cards',
     ];
-    final at = late && reached >= total
-        ? 'на докачке больших постеров'
+    // All titles gone through: the stop came on the posters at the end
+    // («на 1 из 1» read as if nothing was done).
+    final at = reached >= total
+        ? 'на докачке постеров, все тайтлы пройдены'
         : 'на $reached из $total';
     if (stopped && l.isEmpty) {
       return 'Остановлено $at — изменений пока нет';
@@ -980,6 +982,7 @@ Future<void> runLibraryRefresh(
     ),
     onStop: run.stop,
     summary: (r) => r.summary.split('\n').first,
+    failed: (r) => r.offline,
     after: (task, r) {
       if (r.offered > 0) {
         task.actionLabel = 'СРАВНИТЬ ПОСТЕРЫ';

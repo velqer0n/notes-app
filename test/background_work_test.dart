@@ -70,6 +70,22 @@ void main() {
     expect(work.tasks, hasLength(1));
   });
 
+  testWidgets('pictures that did not come: an error sign, not a green tick', (
+    tester,
+  ) async {
+    final (_, s) = await startApp(tester);
+    await setupVault(tester);
+    final t = work.start(s, 'Кагуя · Shikimori');
+    work.finish(t, result: 'Заполнено, не дошло картинок: 3', failed: true);
+    await tester.pump();
+    expect(find.byKey(const Key('workBad')), findsOneWidget);
+    expect(find.byKey(const Key('workOk')), findsNothing);
+    final ok = work.start(s, 'Ещё · Shikimori');
+    work.finish(ok, result: 'Всё дошло');
+    await tester.pump();
+    expect(find.byKey(const Key('workOk')), findsOneWidget);
+  });
+
   testWidgets('the journal: what each download did', (tester) async {
     final (_, s) = await startApp(tester);
     await setupVault(tester);

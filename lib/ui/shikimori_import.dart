@@ -154,7 +154,8 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   final run = ShikiRun();
   final task = work.start(
     services,
-    'Shikimori: ${item.title.isNotEmpty ? item.title : title.displayTitle}',
+    // The name first: cut short in the bar, it still says which title.
+    '${item.title.isNotEmpty ? item.title : title.displayTitle} · Shikimori',
     onStop: run.stop,
     beforeRetry: () => run._stopped = false,
   );
@@ -216,9 +217,14 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
           result: report.stopped
               ? 'Остановлено. ${report.summary}'
               : report.summary,
+          failed: report.picturesMissed > 0 || report.postersMissed.isNotEmpty,
         );
       } catch (_) {
-        work.finish(task, result: 'Заполнено не до конца — проверьте интернет');
+        work.finish(
+          task,
+          result: 'Заполнено не до конца — проверьте интернет',
+          failed: true,
+        );
       }
     }),
   );
