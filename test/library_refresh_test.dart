@@ -10,6 +10,8 @@ import 'package:notty/data/settings.dart';
 import 'package:notty/data/shikimori.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/ui/library_refresh.dart';
+import 'package:notty/data/vault.dart';
+import 'package:notty/ui/poster_offers.dart';
 import 'package:notty/ui/shikimori_import.dart';
 
 import 'fakes.dart';
@@ -58,6 +60,15 @@ class _CutOnce extends _Sized {
       throw const SocketException('cut');
     }
     await super.download(url, target);
+  }
+}
+
+/// «Заменить» on every poster waiting for a yes.
+Future<void> _takeAll(Vault v) async {
+  for (final t in v.allNotes()) {
+    for (final o in posterOffers(t)) {
+      await acceptPosterOffer(v, t, o);
+    }
   }
 }
 
@@ -340,6 +351,8 @@ void main() {
       },
     };
     await refreshLibrary(v, s);
+    // A poster there waits beside the new one; «Заменить» on all.
+    await _takeAll(v);
     Future<int> width(Node t) async =>
         imageSize(await v.readAttachment(v.get(t.id)!.gallery.first))!.$1;
     expect(await width(ani), 700);
@@ -398,6 +411,8 @@ void main() {
             },
           };
     final r = await refreshLibrary(v, s);
+    expect(posterOffers(v.get(t.id)!), hasLength(1));
+    await _takeAll(v);
     final n = v.get(t.id)!;
     final poster = n.gallery.single;
     expect(imageSize(await v.readAttachment(poster))!.$1, 700);
@@ -458,6 +473,7 @@ void main() {
       },
     };
     final r = await refreshLibrary(v, s);
+    await _takeAll(v);
     final n = v.get(t.id)!;
     expect(imageSize(await v.readAttachment(n.gallery.first))!.$1, 550);
     expect(shikiPicSrc(n, n.gallery.first), PosterSource.kitsu);
