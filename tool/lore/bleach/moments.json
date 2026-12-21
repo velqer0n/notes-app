@@ -1694,7 +1694,7 @@
    "tenteikura"
   ],
   "who": [
-   "matsumoto"
+   "rangiku"
   ],
   "marks": [
    "clip"
@@ -17435,14 +17435,17 @@
   "tech": [],
   "who": [
    "mayuri",
-   "nemu"
+   "nemu",
+   "nemuri8"
   ],
   "marks": [
    "frame"
   ],
   "sub": true,
   "frames": [
-   "e50@03:19.5"
+   "e50@03:19.5",
+   "e50@03:24.0",
+   "e50@03:28.0"
   ]
  },
  {
@@ -17470,10 +17473,42 @@
   "tech": [],
   "who": [
    "hisagi",
-   "kensei"
+   "kensei",
+   "hitsugaya",
+   "rangiku"
   ],
   "marks": [],
-  "sub": true
+  "sub": true,
+  "frames": [
+   "e50@06:31.5",
+   "e50@06:46.0"
+  ]
+ },
+ {
+  "ep": 50,
+  "from": "06:50.0",
+  "to": "07:40.0",
+  "what": "перед церемонией: Хицугая и Мацумото, Сой Фон отчитывает опоздавшего Кэмпачи, Исане и Киёнэ («Сестрёнка, ты ведь тоже капитан»), Роуз с гитарой",
+  "fight": false,
+  "tech": [],
+  "who": [
+   "hitsugaya",
+   "rangiku",
+   "soifon",
+   "kenpachi",
+   "isane",
+   "kiyone",
+   "rose"
+  ],
+  "marks": [],
+  "sub": true,
+  "frames": [
+   "e50@06:59.5",
+   "e50@07:05.0",
+   "e50@07:29.0",
+   "e50@07:30.5",
+   "e50@07:39.5"
+  ]
  },
  {
   "ep": 50,
