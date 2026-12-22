@@ -105,16 +105,12 @@ def episodes():
     return r
 
 
-def shot_change(src, t, back, on):
-    """Where the picture changes near t, looking [back] before, [on] after;
-    None when it does not. The closest one of all."""
+def turns(raw, n0):
+    """The pictures that begin a new scene, in groups: a flash or a blow
+    changes the picture several times in a row, and that is one turn. Each is
+    (its first new picture, the first one after it is over)."""
     import numpy as np
     w, h = 96, 54
-    n0 = max(0, round((t - back) * FPS))
-    raw = run(['-ss', f'{max(0, (n0 - .25) / FPS):.4f}', '-i', src,
-               '-t', f'{back + on:.3f}', '-vf', f'scale={w}:{h}',
-               '-fps_mode', 'passthrough', '-f', 'rawvideo',
-               '-pix_fmt', 'gray', '-'])
     n = len(raw) // (w * h)
     x = np.frombuffer(raw[:n * w * h], np.uint8).reshape(n, -1).astype(float)
     step = np.abs(np.diff(x, axis=0)).mean(axis=1)
@@ -122,11 +118,29 @@ def shot_change(src, t, back, on):
     norm = np.sqrt((dev ** 2).sum(axis=1)) + 1e-6
     alike = (dev[1:] * dev[:-1]).sum(axis=1) / (norm[1:] * norm[:-1])
     around = np.median(step) if len(step) else 0
-    hits = [n0 + i + 1 for i in range(len(step))
-            if step[i] > max(6, around * 4) and alike[i] < .75]
-    if not hits:
-        return None
-    return (min(hits, key=lambda k: abs(k / FPS - t)) - .25) / FPS
+    r = []
+    for i in range(len(step)):
+        if step[i] > max(6, around * 4) and alike[i] < .75:
+            k = n0 + i + 1
+            if r and k - r[-1][1] <= 4 and k - r[-1][0] <= 8:
+                r[-1][1] = k
+            else:
+                r.append([k, k])
+    return r
+
+
+def shot_change(src, t, back, on, end):
+    """Where the picture changes near t, at most [back] before or [on] after;
+    None when it does not. The closest one of all. An [end] is where the turn
+    begins, a start where it is over. Always the same stretch is looked at,
+    so two clips that meet at t agree about the place."""
+    n0 = max(0, round((t - 1.4) * FPS))
+    raw = run(['-ss', f'{max(0, (n0 - .25) / FPS):.4f}', '-i', src,
+               '-t', '2.8', '-vf', 'scale=96:54', '-fps_mode', 'passthrough',
+               '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])
+    hits = [(abs(a / FPS - t), a if end else b) for a, b in turns(raw, n0)
+            if t - back <= a / FPS <= t + on]
+    return (min(hits)[1] - .25) / FPS if hits else None
 
 
 def after_black(src, t):
@@ -144,12 +158,32 @@ def after_black(src, t):
     return (n0 + int(np.argmin(dark)) - .25) / FPS
 
 
+def louder(src, cut):
+    """How many dB bring the clip to -17 LUFS, like all the others: one step
+    for the whole of it, so quiet stays quieter than loud inside. Raised only
+    so far that the limiter takes no more than 5 dB off the loudest places."""
+    args, f = [], ''
+    for i, (a, b) in enumerate(cut):
+        args += ['-ss', f'{a:.4f}', '-t', f'{b - a:.4f}', '-vn', '-i', src]
+        f += f'[{i}:a:0]'
+    f += f'concat=n={len(cut)}:v=0:a=1,ebur128=peak=true'
+    e = subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', *args,
+                        '-filter_complex', f, '-f', 'null', '-'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       creationflags=QUIET).stderr.decode('utf-8', 'replace')
+    loud = re.findall(r'I:\s+(-?[\d.]+) LUFS', e)
+    peak = re.findall(r'Peak:\s+(-?[\d.]+) dBFS', e)
+    if not loud or not peak or float(loud[-1]) < -60:
+        return 0
+    return max(-12, min(-17 - float(loud[-1]), 3.5 - float(peak[-1]), 12))
+
+
 def clip(src, j, part):
     cut = []
     for a, b in j['cut']:
         # Rather a little more of the scene than a word lost.
-        a = shot_change(src, a, 1.0, .4) or a
-        b = shot_change(src, b, .4, 1.0) or b
+        a = shot_change(src, a, 1.0, .4, False) or a
+        b = shot_change(src, b, .4, 1.0, True) or b
         a = after_black(src, a)
         # On the grid of pictures: ffmpeg counts the length from the first one
         # taken, and from a start between two it would end one too late.
@@ -157,6 +191,7 @@ def clip(src, j, part):
                 if abs((t * FPS + .25) % 1) > .02 and
                 abs((t * FPS + .25) % 1 - 1) > .02 else t for t in (a, b))
         cut.append((a, b))
+    gain = louder(src, cut)
     args, f = [], ''
     for i, (a, b) in enumerate(cut):
         args += ['-ss', f'{a:.4f}', '-t', f'{b - a:.4f}', '-i', src]
@@ -167,7 +202,9 @@ def clip(src, j, part):
               f'afade=t=out:st={b - a - .08:.3f}:d=0.08[a{i}];')
     n = len(cut)
     f += ''.join(f'[v{i}][a{i}]' for i in range(n))
-    f += f'concat=n={n}:v=1:a=1[v][a]'
+    f += f'concat=n={n}:v=1:a=1[v][c];'
+    f += (f'[c]volume={gain:.2f}dB,alimiter=limit=0.84:level=0:latency=1,'
+          'aresample=48000[a]')
     run([*args, '-filter_complex', f, '-map', '[v]', '-map', '[a]',
          '-map_metadata', '-1', '-c:v', 'libx265', '-preset', 'medium',
          '-crf', str(j['crf']), '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1',
@@ -176,7 +213,7 @@ def clip(src, j, part):
     want = sum(b - a for a, b in cut)
     if abs(length(part) - want) > .5:
         raise RuntimeError(f'{length(part)} s instead of {want}')
-    return ' '.join(f'{a:.2f}-{b:.2f}' for a, b in cut)
+    return ' '.join(f'{a:.2f}-{b:.2f}' for a, b in cut) + f' {gain:+.1f}dB'
 
 
 def frame(src, j, part):
