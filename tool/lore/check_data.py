@@ -16,7 +16,7 @@ def load(n, default=None):
 
 
 C, T, E, O = (load(n) for n in ('characters', 'techniques', 'events', 'orgs'))
-M, A = load('media', {}), load('voice', {})
+M = load('media', {})
 char, tech, org = ({x['id']: x for x in l} for l in (C, T, O))
 bad = collections.defaultdict(list)
 
@@ -93,6 +93,22 @@ for e in E:
         elif not set(tech[t]['owner']) & set(e.get('s1', []) + e.get('s2', [])):
             bad['technique of someone not there'].append(f"{e['id']} {t}")
 
+# Its name spoken by its owner, or a word on why there is none.
+ALIAS = load('aliases', {}).get('tech', {})
+real = lambda x: ALIAS[x] if isinstance(ALIAS.get(x), list) else [ALIAS.get(x, x)]
+said = set()
+for v in load('voices', []):
+    for t in (y for x in v['tech'] for y in real(x)):
+        said.add(t)
+        if t not in tech:
+            bad['voice of no such technique'].append(f"{v['name']} {t}")
+        elif not set(v['who']) & {
+                *tech[t]['owner'], *tech[t].get('voice_by', [])}:
+            bad["technique in a stranger's voice"].append(f"{v['name']} {t}")
+for t in T:
+    if t['id'] not in said and not t.get('audio') and not t.get('no_voice'):
+        bad['technique without a voice or a reason'].append(t['id'])
+
 for l, k in ((C, 'text'), (T, 'text'), (E, 'text')):
     for x in l:
         s = x.get(k) or ''
@@ -110,11 +126,7 @@ if media:
         for c in x.get('clips', []):
             if not os.path.exists(f'{media}/video/{c}.mp4'):
                 bad['no clip'].append(f'{key} {c}')
-    # voice.json: {technique: {"file": …} or {"none": why}}
     for t in T:
-        v = A.get(t['id'], {})
-        if not v.get('file') and not v.get('none'):
-            bad['technique without a voice or a reason'].append(t['id'])
         if not M.get('te:' + t['id'], {}).get('imgs') and not t.get('noimg'):
             bad['technique without a picture'].append(t['id'])
     for c in C:

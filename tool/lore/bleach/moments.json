@@ -84,7 +84,9 @@
   "to": "06:17.0",
   "what": "Орихиме лечит Шино («только слегка подлатала»)",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "sotenkisshun"
+  ],
   "who": [
    "orihime"
   ],
@@ -139,6 +141,7 @@
   "what": "Чад: La Muerte (исп. надпись)",
   "fight": [],
   "tech": [
+   "brazo",
    "la_muerte"
   ],
   "who": [
@@ -156,7 +159,9 @@
   "to": "07:53.0",
   "what": "Урю стреляет, Лихт Реген",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "heilig"
+  ],
   "who": [
    "uryu"
   ],
@@ -939,7 +944,9 @@
   "fight": [
    "e5"
   ],
-  "tech": [],
+  "tech": [
+   "heilig"
+  ],
   "who": [
    "ichigo",
    "quilge"
@@ -991,7 +998,9 @@
   "fight": [
    "e5"
   ],
-  "tech": [],
+  "tech": [
+   "heilig"
+  ],
   "who": [
    "quilge"
   ],
@@ -1362,7 +1371,9 @@
   "fight": [
    "e12"
   ],
-  "tech": [],
+  "tech": [
+   "heat"
+  ],
   "who": [
    "kira",
    "katakura",
@@ -2283,7 +2294,9 @@
   "fight": [
    "e15"
   ],
-  "tech": [],
+  "tech": [
+   "yourself"
+  ],
   "who": [
    "zaraki",
    "royd",
@@ -2306,7 +2319,9 @@
   "fight": [
    "e6"
   ],
-  "tech": [],
+  "tech": [
+   "roar"
+  ],
   "who": [
    "zaraki",
    "jerome"
@@ -2325,7 +2340,9 @@
   "fight": [
    "e6"
   ],
-  "tech": [],
+  "tech": [
+   "question"
+  ],
   "who": [
    "zaraki",
    "berenice"
@@ -2344,7 +2361,9 @@
   "fight": [
    "e6"
   ],
-  "tech": [],
+  "tech": [
+   "yourself"
+  ],
   "who": [
    "zaraki",
    "loyd"
@@ -2386,7 +2405,9 @@
   "fight": [
    "e16"
   ],
-  "tech": [],
+  "tech": [
+   "overkill"
+  ],
   "who": [
    "hisagi",
    "driscoll"
@@ -2570,7 +2591,9 @@
   "fight": [
    "e19"
   ],
-  "tech": [],
+  "tech": [
+   "yourself"
+  ],
   "who": [
    "yamamoto",
    "royd",
@@ -6699,7 +6722,9 @@
   "fight": [
    "hitsugaya_bazzb"
   ],
-  "tech": [],
+  "tech": [
+   "heat"
+  ],
   "who": [
    "hitsugaya",
    "rangiku",
@@ -6752,7 +6777,9 @@
   "fight": [
    "hitsugaya_bazzb"
   ],
-  "tech": [],
+  "tech": [
+   "heat"
+  ],
   "who": [
    "hitsugaya",
    "bazzb"
@@ -6821,7 +6848,9 @@
   "fight": [
    "hitsugaya_cangdu"
   ],
-  "tech": [],
+  "tech": [
+   "iron"
+  ],
   "who": [
    "hitsugaya",
    "cangdu",
@@ -7102,7 +7131,9 @@
   "to": "17:51.0",
   "what": "Бамбиетта зовёт подруг и взрывает пустошь",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "explode"
+  ],
   "who": [
    "bambietta"
   ],
@@ -7275,7 +7306,9 @@
   "fight": [
    "hirako_bambietta"
   ],
-  "tech": [],
+  "tech": [
+   "explode"
+  ],
   "who": [
    "hirako",
    "bambietta"
@@ -7322,7 +7355,9 @@
   "fight": [
    "komamura_bambietta"
   ],
-  "tech": [],
+  "tech": [
+   "explode"
+  ],
   "who": [
    "komamura",
    "bambietta"
@@ -7502,7 +7537,9 @@
   "fight": [
    "komamura_bambietta"
   ],
-  "tech": [],
+  "tech": [
+   "explode"
+  ],
   "who": [
    "komamura",
    "bambietta"
@@ -10298,7 +10335,9 @@
   "to": "14:59.0",
   "what": "«Штернриттер L — ПеПе \"Любовь\"!», «каждое сражение из-за любви»",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "love"
+  ],
   "who": [
    "pepe"
   ],
@@ -10334,7 +10373,9 @@
   "fight": [
    "byakuya_pepe"
   ],
-  "tech": [],
+  "tech": [
+   "love"
+  ],
   "who": [
    "pepe",
    "byakuya"
@@ -10351,7 +10392,9 @@
   "to": "17:30.0",
   "what": "«Любовный канат!» — ПеПе подчиняет",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "love"
+  ],
   "who": [
    "pepe"
   ],
@@ -10414,7 +10457,9 @@
   "fight": [
    "pepe_zombies"
   ],
-  "tech": [],
+  "tech": [
+   "love"
+  ],
   "who": [
    "pepe",
    "kensei",
@@ -18242,7 +18287,9 @@
   "fight": [
    "bazzb_jugram"
   ],
-  "tech": [],
+  "tech": [
+   "heat"
+  ],
   "who": [
    "bazzb",
    "haschwalth"
@@ -18658,7 +18705,9 @@
   "fight": [
    "bazzb_jugram"
   ],
-  "tech": [],
+  "tech": [
+   "heat"
+  ],
   "who": [
    "bazzb",
    "haschwalth"

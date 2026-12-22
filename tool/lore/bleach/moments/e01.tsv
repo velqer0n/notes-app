@@ -4,11 +4,12 @@
 01:59-03:29	shino ryunosuke	Шино Мадараме и Рюноске Юки прибывают в Каракуру (sub)
 04:17-05:36	ryunosuke hollow	Рюноске против пустого, Шино ранена (sub)
 05:43-05:47	ichigo	удар по пустому (кадр) frame 05:45.1
-06:13-06:17	orihime	Орихиме лечит Шино («только слегка подлатала») (sub)
+06:13-06:17	tech:sotenkisshun orihime	Орихиме лечит Шино («только слегка подлатала») (sub)
 06:26-06:30	group orihime	Ичиго, Урю, Орихиме, Чад на крыше frame 06:26.5
+06:57-07:00	tech:santen orihime	«Сантен Кешшун!» · Орихиме · серия 1 voice
 07:00-07:06	tech:santen orihime	Сантен Кешшун — щит «Отражаю» (sub 06:58) clip frame 07:00.8
-07:13-07:19	tech:la_muerte chad	Чад: La Muerte (исп. надпись) clip
-07:38-07:53	uryu	Урю стреляет, Лихт Реген clip
+07:13-07:19	tech:brazo tech:la_muerte chad	Чад: La Muerte (исп. надпись) clip
+07:38-07:53	tech:heilig uryu	Урю стреляет, Лихт Реген clip
 08:05-08:40	tech:tensa tech:getsuga ichigo clip	Банкай + Гецуга Теншо по пустому (sub «Банкай!», «Гецуга») bankai epic frame 08:20
 08:55-08:59	title	заставка с именем Ичиго
 09:19-09:56	orihime	Орихиме с булочками (beauty без суба) frame 09:19
@@ -26,6 +27,7 @@
 16:37-17:10	fight:e1 ichigo ebern	Ичиго против Эберна: уклоняется (sub)
 17:16-17:36	sasakibe	умирающий Сасакибе: «Наши банкаи…» (sub)
 17:38-18:17	fight:e1 tech:medallion	Эберн медальон «Кай!» — не забрал банкай; немецкое заклинание 17:59-18:06 (двойной sub сверху) clip
+18:18.5-18:23.5	tech:getsuga ichigo	«Гецуга Теншо!» · Ичиго · серия 1 voice
 18:19-18:26	tech:getsuga	Гецуга Теншо по Эберну (sub) clip frame 18:24.7
 18:30-19:12	tech:schatten ebern escape	Эберн ранен, уходит в тень (sub) frame 18:33
 19:36-20:17	yhwach throne	тронный зал Ванденрейха; Яхве обрывает ссору, кровь (проверить кто)
