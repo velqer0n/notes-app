@@ -1,0 +1,223 @@
+"""Frames, clips and voices cut from the episodes on the user's own computer.
+
+    python3 -I cut_local.py jobs bleach 26,49 > jobs.json     (here)
+    python cut_local.py run jobs.json OUT                     (there)
+
+Can be stopped and run again: a file gets its name only when it is whole.
+Episodes are found by folder and number: drive letters change after a
+restart. Clips start and end exactly where the picture changes, so no piece
+of a neighbour shot is seen. Needs python 3.8, numpy and ffmpeg.
+"""
+
+import json
+import os
+import re
+import string
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stills  # noqa: E402
+
+FPS = 24000 / 1001
+QUIET = 0x08004000 if os.name == 'nt' else 0  # no window, low priority
+
+
+def sec(t):
+    m, s = str(t).split(':')
+    return int(m) * 60 + float(s)
+
+
+# ------------------------------------------------------------ the list
+def jobs(d, eps):
+    r, seen = [], set()
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str):
+            m = re.fullmatch(r'e(\d\d)@(\d+):(\d+(?:\.\d+)?)', x)
+            if m and int(m[1]) in eps and x not in seen:
+                seen.add(x)
+                r.append({'kind': 'frame', 'ep': int(m[1]),
+                          'at': sec(f'{m[2]}:{m[3]}'),
+                          'out': f'files/e{m[1]}_{m[2]}-{m[3]}.jpg'})
+
+    def load(n):
+        return json.load(open(f'{d}/{n}.json', encoding='utf-8'))
+
+    for n in ['orgs', 'characters', 'techniques', 'events', 'moments']:
+        walk(load(n))
+    for v in load('voices'):
+        if v['ep'] in eps:
+            r.append({'kind': 'voice', 'ep': v['ep'], 'out': f'audio/{v["name"]}',
+                      'cut': [[sec(a), sec(b)] for a, b in v['cut']]})
+    for c in load('clips'):
+        if c['ep'] in eps:
+            r.append({'kind': 'clip', 'ep': c['ep'], 'h': c.get('height', 720),
+                      'crf': 21 if c.get('height') == 1080 else 20,
+                      'out': f'video/{c["name"]}.mp4',
+                      'cut': [[sec(a), sec(b)] for a, b in c['cut']]})
+    return r
+
+
+# ------------------------------------------------------------ cutting
+def run(args):
+    r = subprocess.run(['ffmpeg', '-nostdin', '-y', '-v', 'error', *args],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       creationflags=QUIET)
+    if r.returncode:
+        raise RuntimeError(r.stderr.decode('utf-8', 'replace')[-400:])
+    return r.stdout
+
+
+def length(p):
+    o = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                        'format=duration', '-of', 'csv=p=0', p],
+                       stdout=subprocess.PIPE, creationflags=QUIET).stdout
+    try:
+        return float(o)
+    except ValueError:
+        return 0
+
+
+def episodes():
+    r = {}
+    for l in string.ascii_uppercase:
+        root = l + ':\\Мой диск'
+        if not os.path.isdir(root):
+            continue
+        for d in os.listdir(root):
+            p = os.path.join(root, d)
+            if not (d.lower().startswith('блич') and os.path.isdir(p)):
+                continue
+            for f in os.listdir(p):
+                m = re.match(r'^(\d+)( серия)?\.mp4$', f)
+                if m and os.path.getsize(os.path.join(p, f)) > 2e8:
+                    r[int(m[1])] = os.path.join(p, f)
+    return r
+
+
+def shot_change(src, t, back, on):
+    """Where the picture changes near t, looking [back] before, [on] after;
+    None when it does not. The closest one of all."""
+    import numpy as np
+    w, h = 96, 54
+    n0 = max(0, round((t - back) * FPS))
+    raw = run(['-ss', f'{max(0, (n0 - .25) / FPS):.4f}', '-i', src,
+               '-t', f'{back + on:.3f}', '-vf', f'scale={w}:{h}',
+               '-fps_mode', 'passthrough', '-f', 'rawvideo',
+               '-pix_fmt', 'gray', '-'])
+    n = len(raw) // (w * h)
+    x = np.frombuffer(raw[:n * w * h], np.uint8).reshape(n, -1).astype(float)
+    step = np.abs(np.diff(x, axis=0)).mean(axis=1)
+    dev = x - x.mean(axis=1, keepdims=True)
+    norm = np.sqrt((dev ** 2).sum(axis=1)) + 1e-6
+    alike = (dev[1:] * dev[:-1]).sum(axis=1) / (norm[1:] * norm[:-1])
+    around = np.median(step) if len(step) else 0
+    hits = [n0 + i + 1 for i in range(len(step))
+            if step[i] > max(6, around * 4) and alike[i] < .75]
+    if not hits:
+        return None
+    return (min(hits, key=lambda k: abs(k / FPS - t)) - .25) / FPS
+
+
+def clip(src, j, part):
+    cut = []
+    for a, b in j['cut']:
+        # Rather a little more of the scene than a word lost.
+        a = shot_change(src, a, 1.0, .4) or a
+        b = shot_change(src, b, .4, 1.0) or b
+        cut.append((a, b))
+    args, f = [], ''
+    for i, (a, b) in enumerate(cut):
+        args += ['-ss', f'{a:.4f}', '-t', f'{b - a:.4f}', '-i', src]
+        sc = '' if j['h'] == 1080 else f'scale=-2:{j["h"]}:flags=lanczos,'
+        f += f'[{i}:v:0]{sc}fps=24000/1001,setsar=1[v{i}];'
+        # A hair of a fade, so a cut never clicks.
+        f += (f'[{i}:a:0]aresample=48000,afade=t=in:d=0.04,'
+              f'afade=t=out:st={b - a - .08:.3f}:d=0.08[a{i}];')
+    n = len(cut)
+    f += ''.join(f'[v{i}][a{i}]' for i in range(n))
+    f += f'concat=n={n}:v=1:a=1[v][a]'
+    run([*args, '-filter_complex', f, '-map', '[v]', '-map', '[a]',
+         '-map_metadata', '-1', '-c:v', 'libx265', '-preset', 'medium',
+         '-crf', str(j['crf']), '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1',
+         '-x265-params', 'log-level=error', '-c:a', 'aac', '-b:a', '160k',
+         '-movflags', '+faststart', part])
+    want = sum(b - a for a, b in cut)
+    if abs(length(part) - want) > .5:
+        raise RuntimeError(f'{length(part)} s instead of {want}')
+    return ' '.join(f'{a:.2f}-{b:.2f}' for a, b in cut)
+
+
+def frame(src, j, part):
+    at, subtitled = stills.best_time(src, j['at'])
+    run(['-ss', f'{at:.3f}', '-i', src, '-frames:v', '1', '-q:v', '2',
+         '-update', '1', part])
+    if not os.path.getsize(part):
+        raise RuntimeError('empty')
+    return f'{at - j["at"]:+.2f}' + (' SUBTITLE' if subtitled else '')
+
+
+def voice(src, j, part):
+    args, f = [], ''
+    n = len(j['cut'])
+    for i, (a, b) in enumerate(j['cut']):
+        args += ['-ss', f'{a:.3f}', '-t', f'{b - a:.3f}', '-i', src]
+        f += (f'[{i}:a:0]afade=t=in:d=0.05,afade=t=out:st={b - a - .12:.3f}'
+              f':d=0.12,apad=pad_dur=0.15[s{i}];')
+    f += ''.join(f'[s{i}]' for i in range(n)) + (
+        f'concat=n={n}:v=0:a=1,loudnorm=I=-16:TP=-1.5,aresample=44100,'
+        'asetpts=N/SR/TB[out]')
+    run([*args, '-filter_complex', f, '-map', '[out]', '-ac', '2',
+         '-c:a', 'libmp3lame', '-b:a', '192k', part])
+    return ''
+
+
+def main(listed, out):
+    todo = json.load(open(listed, encoding='utf-8'))
+    log = open(os.path.join(out, 'log.txt'), 'a', encoding='utf-8',
+               buffering=1)
+
+    def one(j):
+        dst = os.path.join(out, *j['out'].split('/'))
+        if os.path.exists(dst):
+            return
+        base, ext = os.path.splitext(dst)
+        part, t = base + '.part' + ext, time.time()
+        try:
+            src = found[j['ep']]
+            note = {'clip': clip, 'frame': frame, 'voice': voice}[j['kind']](
+                src, j, part)
+            os.replace(part, dst)
+            log.write(f'ok {j["out"]} {note} {time.time() - t:.0f}s '
+                      f'{os.path.getsize(dst) / 1e6:.1f}MB\n')
+        except Exception as e:  # the others still have to be cut
+            log.write(f'FAILED {j["out"]} {e!r}\n')
+
+    found = episodes()
+    for sub in ['files', 'video', 'audio']:
+        os.makedirs(os.path.join(out, sub), exist_ok=True)
+    # Small things three at a time; one clip takes the whole processor.
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(one, [j for j in todo if j['kind'] != 'clip']))
+    for j in todo:
+        if j['kind'] == 'clip':
+            one(j)
+    log.write('END\n')
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'jobs':
+        json.dump(jobs(sys.argv[2], {int(x) for x in sys.argv[3].split(',')}),
+                  sys.stdout, ensure_ascii=False)
+    else:
+        os.makedirs(sys.argv[3], exist_ok=True)
+        main(sys.argv[2], sys.argv[3])
