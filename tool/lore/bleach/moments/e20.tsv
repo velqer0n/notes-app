@@ -1,26 +1,26 @@
 # time	tags	what
-00:10-01:13	fight:yachiru_guenael isane yachiru guenael	Гуэнаэль стирает себя из памяти, Исане пугается, Ячиру замечает врага clip frame 00:22 00:38 00:42 01:06
+00:10-01:13	fight:yachiru_guenael isane yachiru guenael	Гуэнаэль стирает себя из памяти, Исане пугается, Ячиру замечает врага clip cut 00:32.5-00:42.0 frame 00:22 00:38 00:42 01:06
 02:59-03:50	fight:yachiru_guenael yachiru isane guenael	Ячиру рефлекторно атакует незнакомца: «инстинкты» (sub) clip
-04:09-04:47	fight:yachiru_guenael tech:sanpo_kenju yachiru	шикай Ячиру «Санпо Кенджу» — меч-подражатель, «Хей! Хей!» (sub) beauty shikai clip frame 04:30.1
-04:54-05:47	fight:yachiru_gremmy tech:visionary gremmy yachiru isane	Гремми: соперник был плодом воображения, стирает себя из памяти (sub) clip frame 05:05.5
-05:59-06:56	fight:yachiru_gremmy gremmy yachiru isane	«Я уже их убил»; кости из печенья — «самая мощная сила — воображение» (sub) epic clip
+04:09-04:47	fight:yachiru_guenael tech:sanpo_kenju yachiru	шикай Ячиру «Санпо Кенджу» — меч-подражатель, «Хей! Хей!» (sub) beauty shikai clip cut 04:25.8-04:47.0 frame 04:30.1
+04:54-05:47	fight:yachiru_gremmy tech:visionary gremmy yachiru isane	Гремми: соперник был плодом воображения, стирает себя из памяти (sub) clip cut 05:02.9-05:19.9 frame 05:05.5
+05:59-06:56	fight:yachiru_gremmy gremmy yachiru isane	«Я уже их убил»; кости из печенья — «самая мощная сила — воображение» (sub) epic clip cut 06:21.7-06:56.0
 06:41.5-06:52.5	tech:visionary gremmy	«Самая мощная сила — это воображение» · Гремми · серия 20 voice
 06:59-07:53	kenpachi yachiru isane	Кенпачи приходит за Ячиру; Исане: «Капитан Унохана?» — «Мертва. Я убил её» — «Я рада… вы теперь Кенпачи» (sub) epic frame 07:22.2
-07:57-08:45	fight:kenpachi_gremmy tech:visionary gremmy kenpachi	Гремми строит арену: штернриттер V «Фантазёр», «сильнейший из всех» (sub) clip frame 08:12.8
-08:52-09:34	fight:kenpachi_gremmy kenpachi gremmy	«тело прочнее стали» — Кенпачи режет: «Потому что я Кенпачи» (sub) epic clip
+07:57-08:45	fight:kenpachi_gremmy tech:visionary gremmy kenpachi	Гремми строит арену: штернриттер V «Фантазёр», «сильнейший из всех» (sub) clip cut 08:09.9-08:27.9 frame 08:12.8
+08:52-09:34	fight:kenpachi_gremmy kenpachi gremmy	«тело прочнее стали» — Кенпачи режет: «Потому что я Кенпачи» (sub) epic clip cut 09:04.6-09:34.0
 09:33-09:43	fight:kenpachi_gremmy kenpachi	Зараки обнажает меч: «Потому что я Кенпачи» clip cut 09:34.0-09:43.0 frame 09:34
 10:01-10:20	fight:kenpachi_gremmy kenpachi gremmy	Кенпачи прорубает пол арены clip
 10:23-12:02	gremmy kenpachi yachiru	Гремми: исцеление воображением, кости Ячиру из ракугана, ловушка-вода (sub)
 12:12-13:16	kenpachi gremmy	«Если ты сильнейший — разве не хочешь сокрушить сильнейшего?» (sub) epic
 13:25-14:42	gremmy	Гремми впервые хочет сокрушить врага: «Прекрасная улыбка» (sub) frame 14:04.3
-14:50-16:04	fight:kenpachi_gremmy kenpachi gremmy	Гремми представил себя проигравшим — «Благодарю… больше не могу умереть» (sub) clip
-16:08-17:15	fight:kenpachi_gremmy tech:visionary gremmy	двойник Гремми и метеорит над Сейрейтеем (sub) epic clip frame 16:53.2
+14:50-16:04	fight:kenpachi_gremmy kenpachi gremmy	Гремми представил себя проигравшим — «Благодарю… больше не могу умереть» (sub) clip cut 15:20.9-15:47.4
+16:08-17:15	fight:kenpachi_gremmy tech:visionary gremmy	двойник Гремми и метеорит над Сейрейтеем (sub) epic clip cut 16:33.0-17:06.7 frame 16:53.2
 17:26-17:46.5	fight:kenpachi_gremmy tech:nozarashi kenpachi	«Нозараши!» — Кенпачи впервые зовёт шикай epic shikai clip frame 17:27 17:42
 17:40.5-17:44	tech:nozarashi zaraki	«Пей, Нозараши!» · Кенпачи · серия 20 voice
 17:47-18:04	kenpachi yachiru	флэшбек: «Эй, девочка, как тебя зовут?» — первая встреча с Ячиру (sub) epic frame 17:53.7
 18:05-18:27	fight:kenpachi_gremmy tech:nozarashi kenpachi	Кенпачи разрубает метеорит 18:07-18:16 epic clip frame 18:17.6
 18:38-19:27	fight:kenpachi_gremmy tech:visionary gremmy kenpachi	Гремми: космический вакуум — но забыл укрепить своё тело (sub) clip
-19:27-19:54	fight:kenpachi_gremmy gremmy	Гремми представляет себе силу Зараки, тело не выдерживает clip frame 19:33
-19:54-20:32	fight:kenpachi_gremmy gremmy kenpachi	«Впервые хочу победить»: Гремми представляет себя Кенпачи и гибнет (sub) epic clip
+19:27-19:54	fight:kenpachi_gremmy gremmy	Гремми представляет себе силу Зараки, тело не выдерживает clip cut 19:31.9-19:54.0 frame 19:33
+19:54-20:32	fight:kenpachi_gremmy gremmy kenpachi	«Впервые хочу победить»: Гремми представляет себя Кенпачи и гибнет (sub) epic clip cut 19:54.0-20:22.9
 22:15-22:40	gremmy	«Моё воображение не ошиблось… даже слишком» (sub)
-22:41-23:56	fight:kenpachi_gremmy gremmy kenpachi	Гремми рассыпается: он сам был только воображением epic clip frame 22:46 22:52 23:07 23:18 23:20
+22:41-23:56	fight:kenpachi_gremmy gremmy kenpachi	Гремми рассыпается: он сам был только воображением epic clip cut 23:07.9-23:56.0 frame 22:46 22:52 23:07 23:18 23:20
