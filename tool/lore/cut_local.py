@@ -10,6 +10,7 @@ of a neighbour shot is seen. Needs python 3.8, numpy and ffmpeg.
 """
 
 import json
+import math
 import os
 import re
 import string
@@ -128,12 +129,33 @@ def shot_change(src, t, back, on):
     return (min(hits, key=lambda k: abs(k / FPS - t)) - .25) / FPS
 
 
+def after_black(src, t):
+    """The first picture from t on, when there is only black at t."""
+    import numpy as np
+    n0 = math.ceil(t * FPS)
+    raw = run(['-ss', f'{max(0, (n0 - .25) / FPS):.4f}', '-i', src, '-t', '3',
+               '-vf', 'scale=96:54', '-fps_mode', 'passthrough', '-f',
+               'rawvideo', '-pix_fmt', 'gray', '-'])
+    n = len(raw) // (96 * 54)
+    x = np.frombuffer(raw[:n * 96 * 54], np.uint8).reshape(n, -1)
+    dark = np.percentile(x, 99, axis=1) < 26
+    if not n or not dark[0] or dark.all():
+        return t
+    return (n0 + int(np.argmin(dark)) - .25) / FPS
+
+
 def clip(src, j, part):
     cut = []
     for a, b in j['cut']:
         # Rather a little more of the scene than a word lost.
         a = shot_change(src, a, 1.0, .4) or a
         b = shot_change(src, b, .4, 1.0) or b
+        a = after_black(src, a)
+        # On the grid of pictures: ffmpeg counts the length from the first one
+        # taken, and from a start between two it would end one too late.
+        a, b = ((math.ceil(t * FPS - .01) - .25) / FPS
+                if abs((t * FPS + .25) % 1) > .02 and
+                abs((t * FPS + .25) % 1 - 1) > .02 else t for t in (a, b))
         cut.append((a, b))
     args, f = [], ''
     for i, (a, b) in enumerate(cut):

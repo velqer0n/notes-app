@@ -91,6 +91,37 @@ moments, clips, voices = [], [], []
 # Fights the user wants in 1080p; the rest is 720p.
 FULL = {f for g in json.load(open(f'{d}/fight_groups.json')).values()
         if isinstance(g, dict) and g.get('height') == 1080 for f in g['fights']}
+_spoken = {}
+
+
+def spoken(ep):
+    """The subtitle lines of an episode, without what was misread from the
+    picture: a line of real words, long enough to have been said."""
+    if ep not in _spoken:
+        r = []
+        for l in open(f'{scan}/e{ep:02d}/subs.tsv'):
+            f, t, say = (l.rstrip('\n').split('\t') + ['', ''])[:3]
+            words = re.findall(r'[А-Яа-яЁё]{3,}', say)
+            if words and sum(map(len, words)) > .6 * len(say.replace(' ', '')):
+                r.append((sec(f), sec(t)))
+        _spoken[ep] = r
+    return _spoken[ep]
+
+
+def whole_lines(ep, x, y):
+    """The clip x-y with its ends moved off a line being said: to the nearer
+    end of the line, and rather a little more than a word lost."""
+    for a, b in spoken(ep):
+        if a + .2 < x < b - .3 and b - a < 9:
+            x = a - .15 if x - a <= b - x else b + .1
+            break
+    for a, b in spoken(ep):
+        if a + .3 < y < b - .1 and b - a < 9:
+            y = b + .15 if b - y <= max(2.5, y - a) else a - .1
+            break
+    return x, y
+
+
 for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
     ep = int(re.search(r'e(\d+)\.tsv', path).group(1))
     for line in open(path):
@@ -148,6 +179,7 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
             # the whole marked scene is taken: a clip never stops halfway.
             own = re.search(rf'\bcut ({TIME})-({TIME})', what)
             x, y = (sec(own.group(1)), sec(own.group(2))) if own else (a, b)
+            x, y = whole_lines(ep, x, y)
             spec = {'name': name, 'title': text[:80], 'ep': ep,
                     'cut': [[mmss(x), mmss(y)]]}
             if FULL & set(item['fight']):
