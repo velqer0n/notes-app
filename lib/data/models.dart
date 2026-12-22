@@ -29,6 +29,18 @@ class Attachment {
   /// pack finds the ones already here by it.
   final String? sha;
 
+  /// The file as it was before the editor changed it, kept next to it (its
+  /// blob id), and what [name], [size] it had.
+  final String? orig;
+  final String? origName;
+  final int? origSize;
+
+  /// The [sha] the file had before it was edited: a newer pack knows by it
+  /// not to bring the old one back.
+  final String? was;
+
+  bool get edited => orig != null || was != null;
+
   Attachment({
     required this.id,
     required this.kind,
@@ -37,6 +49,10 @@ class Attachment {
     this.url,
     this.targetId,
     this.sha,
+    this.orig,
+    this.origName,
+    this.origSize,
+    this.was,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -55,6 +71,10 @@ class Attachment {
     if (url != null) 'url': url,
     if (targetId != null) 'targetId': targetId,
     if (sha != null) 'sha': sha,
+    if (orig != null) 'orig': orig,
+    if (origName != null) 'origName': origName,
+    if (origSize != null) 'origSize': origSize,
+    if (was != null) 'was': was,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -69,6 +89,10 @@ class Attachment {
     url: j['url'] as String?,
     targetId: j['targetId'] as String?,
     sha: j['sha'] as String?,
+    orig: j['orig'] as String?,
+    origName: j['origName'] as String?,
+    origSize: (j['origSize'] as num?)?.toInt(),
+    was: j['was'] as String?,
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (j['createdAt'] as int?) ?? 0,
     ),

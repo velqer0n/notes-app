@@ -988,11 +988,15 @@ class Vault extends ChangeNotifier {
     }
     notifyListeners();
     final used = usedFiles();
+    await _deleteFiles(
+      {
+        for (final d in doomed)
+          for (final a in d.attachments)
+            if (a.hasBlob) ...[a.id, ?a.orig],
+      }.difference(used),
+    );
     await _enqueue(() async {
       for (final d in doomed) {
-        for (final a in d.attachments.where((a) => a.hasBlob)) {
-          if (!used.contains(a.id)) await store.deleteAttachment(a.id);
-        }
         await store.deleteNode(d.id);
         await store.deleteHistory(d.id);
       }
@@ -1172,7 +1176,7 @@ class Vault extends ChangeNotifier {
       await store.attachmentFile(tmp).rename(store.attachmentFile(id).path);
       return s;
     });
-    _imageCache.remove(id);
+    _touchFile(id);
     final now = Attachment(
       id: id,
       kind: old.kind,
@@ -1196,9 +1200,240 @@ class Vault extends ChangeNotifier {
   /// Files some note or the media trash still needs.
   Set<String> usedFiles() => {
     for (final n in _nodes.values)
-      for (final a in n.attachments) a.id,
-    for (final t in media.trash) t.attachment.id,
+      for (final a in n.attachments) ...[a.id, ?a.orig],
+    for (final t in media.trash) ...[t.attachment.id, ?t.attachment.orig],
   };
+
+  /// Raised when the content of file [changedFile] is another one now, so
+  /// what shows it reads it again.
+  final fileChanged = ValueNotifier(0);
+  String? changedFile;
+  void _touchFile(String id) {
+    _imageCache.remove(id);
+    media.hashes.remove(id);
+    changedFile = id;
+    fileChanged.value++;
+  }
+
+  /// Saves an edited file as a new one next to [a] in [n].
+  Future<Attachment> addEdited(
+    Node n,
+    Attachment a,
+    File f,
+    String name,
+  ) async {
+    final g = n.gallery;
+    final now = await addFileAttachment(n, f, kind: a.kind, name: name);
+    final i = g.indexOf(a.id);
+    if (a.kind == AttachmentKind.image && i >= 0) {
+      n.gallery = g..insert(i + 1, now.id);
+      await save(n);
+    }
+    return now;
+  }
+
+  /// Puts the edited file [f] in place of [a]: in every note, or only in
+  /// [n]. The file as it was stays beside it for [revertEdited], or goes to
+  /// the media trash when not [keep].
+  Future<Attachment> replaceEdited(
+    Node n,
+    Attachment a,
+    File f, {
+    required String name,
+    bool everywhere = true,
+    bool keep = true,
+  }) async {
+    await flush();
+    final others = [
+      for (final x in notesWith(a.id))
+        if (x.id != n.id) x,
+    ];
+    final alone = everywhere || others.isEmpty;
+    final id = alone ? a.id : newId();
+    // The untouched file: kept from an earlier edit, or the one there now.
+    var orig = a.orig;
+    final tmp = '${id}_new';
+    final size = await _enqueue(() async {
+      final s = await store.importAttachment(cipher, f, tmp);
+      if (alone && orig == null) {
+        orig = newId();
+        await store
+            .attachmentFile(a.id)
+            .rename(store.attachmentFile(orig!).path);
+      }
+      await store.attachmentFile(tmp).rename(store.attachmentFile(id).path);
+      return s;
+    });
+    orig ??= a.id;
+    final old = Attachment(
+      id: orig!,
+      kind: a.kind,
+      name: a.origName ?? a.name,
+      size: a.origSize ?? a.size,
+      sha: a.was ?? a.sha,
+      createdAt: a.createdAt,
+    );
+    final now = Attachment(
+      id: id,
+      kind: a.kind,
+      name: name,
+      size: size,
+      orig: keep ? orig : null,
+      origName: keep ? old.name : null,
+      origSize: keep ? old.size : null,
+      was: old.sha,
+      createdAt: a.createdAt,
+    );
+    if (!keep && alone) {
+      media.trash.insert(
+        0,
+        TrashedMedia(
+          attachment: old,
+          nodeId: n.id,
+          deletedAt: clock(),
+          galleryIndex: n.gallery.indexOf(a.id),
+        ),
+      );
+    }
+    for (final x in [n, if (everywhere) ...others]) {
+      await _putInstead(x, a.id, now);
+    }
+    if (!alone) {
+      for (final al in media.albums) {
+        al.items = [
+          for (final r in al.items)
+            r.node == n.id && r.att == a.id ? MediaRef(n.id, id) : r,
+        ];
+      }
+      if (media.favorites.contains(a.id)) media.favorites.add(id);
+    }
+    _touchFile(id);
+    await saveMedia();
+    return now;
+  }
+
+  /// [now] stands where the file [id] stood in [n], everything that pointed
+  /// at it included.
+  Future<void> _putInstead(Node n, String id, Attachment now) async {
+    final k = n.attachments.indexWhere((a) => a.id == id);
+    if (k < 0) return;
+    n.attachments[k] = now;
+    if (id != now.id) {
+      Object? swap(Object? x) => switch (x) {
+        String s when s == id => now.id,
+        List l => [for (final e in l) swap(e)],
+        Map m => {for (final e in m.entries) '${e.key}': swap(e.value)},
+        _ => x,
+      };
+      final data = (swap(n.data) as Map).cast<String, dynamic>();
+      n.data
+        ..clear()
+        ..addAll(data);
+    }
+    await save(n, touch: false);
+  }
+
+  /// The untouched file back in place of the edited one, everywhere the
+  /// edited one stands.
+  Future<Attachment?> revertEdited(Attachment a) async {
+    final orig = a.orig;
+    if (orig == null) return null;
+    await flush();
+    // Another note may show the untouched file itself: then it is shared,
+    // not moved.
+    final shared = notesWith(orig).isNotEmpty;
+    if (!shared) {
+      await _enqueue(
+        () =>
+            store.attachmentFile(orig).rename(store.attachmentFile(a.id).path),
+      );
+    }
+    final now = Attachment(
+      id: shared ? orig : a.id,
+      kind: a.kind,
+      name: a.origName ?? a.name,
+      size: a.origSize ?? a.size,
+      sha: a.was,
+      createdAt: a.createdAt,
+    );
+    for (final x in notesWith(a.id)) {
+      await _putInstead(x, a.id, now);
+    }
+    if (shared) {
+      for (final al in media.albums) {
+        al.items = [
+          for (final r in al.items) r.att == a.id ? MediaRef(r.node, orig) : r,
+        ];
+      }
+      if (media.favorites.remove(a.id)) media.favorites.add(orig);
+      if (!usedFiles().contains(a.id)) {
+        await _enqueue(() => store.deleteAttachment(a.id));
+      }
+    }
+    await writeEdit(a.id, null);
+    await dropEditPictures(a.id);
+    _touchFile(a.id);
+    await saveMedia();
+    return now;
+  }
+
+  static String _editId(String id, bool draft) =>
+      '${draft ? 'draft' : 'edit'}_$id';
+
+  /// What was changed in a file, so an edit can be gone on with: the last
+  /// saved one, or an unfinished one ([draft]).
+  Future<Map<String, dynamic>?> readEdit(String id, {bool draft = false}) =>
+      _enqueue(() async {
+        final f = store.attachmentFile(_editId(id, draft));
+        try {
+          if (!await f.exists()) return null;
+          final s = await cipher.decryptString(await f.readAsBytes());
+          return (jsonDecode(s) as Map).cast<String, dynamic>();
+        } catch (_) {
+          return null;
+        }
+      });
+
+  Future<void> writeEdit(
+    String id,
+    Map<String, dynamic>? edit, {
+    bool draft = false,
+  }) => _enqueue(() async {
+    if (edit == null) return store.deleteAttachment(_editId(id, draft));
+    await store.filesDir.create(recursive: true);
+    await writeAtomic(
+      store.attachmentFile(_editId(id, draft)),
+      await cipher.encryptString(jsonEncode(edit)),
+    );
+  });
+
+  /// Pictures put into an edit of file [id] are named after it.
+  String editPictureId(String id) => 'edit_${id}_${newId().substring(0, 8)}';
+
+  /// Forgets the pictures of the edits of [id] that none of [keep] needs.
+  Future<void> dropEditPictures(String id, {Set<String> keep = const {}}) =>
+      _enqueue(() => _dropPictures(id, keep));
+
+  Future<void> _dropPictures(String id, Set<String> keep) async {
+    if (!await store.filesDir.exists()) return;
+    await for (final f in store.filesDir.list()) {
+      final name = f.uri.pathSegments.last;
+      if (!name.startsWith('edit_${id}_') || f is! File) continue;
+      if (!keep.contains(name.replaceFirst('.bin', ''))) await f.delete();
+    }
+  }
+
+  Future<void> _deleteFiles(Iterable<String> ids) => _enqueue(() async {
+    for (final id in ids) {
+      if (await store.attachmentFile(_editId(id, true)).exists() ||
+          await store.attachmentFile(_editId(id, false)).exists()) {
+        await _dropPictures(id, const {});
+      }
+      await store.deleteAttachment(id);
+      await store.deleteAttachment(_editId(id, true));
+      await store.deleteAttachment(_editId(id, false));
+    }
+  });
 
   /// Puts a file of another note into [n] too: the same file, not a copy.
   /// False when it is there already.
@@ -1267,8 +1502,8 @@ class Vault extends ChangeNotifier {
     }
     _remapEpisodePhoto(n, a.id, null);
     await save(n);
-    if (a.hasBlob && !keepFile && !usedFiles().contains(a.id)) {
-      await _enqueue(() => store.deleteAttachment(a.id));
+    if (a.hasBlob && !keepFile) {
+      await _deleteFiles({a.id, ?a.orig}.difference(usedFiles()));
     }
   }
 
@@ -1423,7 +1658,9 @@ class Vault extends ChangeNotifier {
   Future<void> purgeMedia(List<TrashedMedia> list) async {
     media.trash.removeWhere(list.contains);
     // What another note shows, or was deleted from one more, stays.
-    final ids = {for (final t in list) t.attachment.id}..removeAll(usedFiles());
+    final ids = {
+      for (final t in list) ...[t.attachment.id, ?t.attachment.orig],
+    }..removeAll(usedFiles());
     media.favorites.removeAll(ids);
     media.hidden.removeAll(ids);
     for (final id in ids) {
@@ -1435,11 +1672,7 @@ class Vault extends ChangeNotifier {
       al.items.removeWhere((r) => ids.contains(r.att));
     }
     await saveMedia();
-    await _enqueue(() async {
-      for (final id in ids) {
-        await store.deleteAttachment(id);
-      }
-    });
+    await _deleteFiles(ids);
   }
 
   Future<void> toggleFavorite(String attachmentId) async {

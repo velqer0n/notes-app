@@ -28,6 +28,17 @@ class Toasts extends ChangeNotifier {
 
   static const maxShown = 5;
   final List<Toast> items = [];
+
+  /// Screens open that keep their buttons at the bottom (editors): messages
+  /// go to the top meanwhile.
+  int _raised = 0;
+  bool get raised => _raised > 0;
+  void raise(bool up) {
+    _raised += up ? 1 : -1;
+    // Called while screens are built or taken down.
+    scheduleMicrotask(notifyListeners);
+  }
+
   int _next = 0;
 
   void show(
@@ -75,14 +86,18 @@ class ToastHost extends StatelessWidget {
     return Stack(
       children: [
         child,
-        Positioned(
-          left: 12,
-          right: 12,
-          // Above the bottom bars (attachments, navigation) and the keyboard.
-          bottom: mq.viewInsets.bottom + mq.viewPadding.bottom + 72,
-          child: ListenableBuilder(
-            listenable: Toasts.instance,
-            builder: (context, _) => Column(
+        ListenableBuilder(
+          listenable: Toasts.instance,
+          builder: (context, _) => Positioned(
+            left: 12,
+            right: 12,
+            // Above the bottom bars (attachments, navigation) and the
+            // keyboard.
+            bottom: Toasts.instance.raised
+                ? null
+                : mq.viewInsets.bottom + mq.viewPadding.bottom + 72,
+            top: Toasts.instance.raised ? mq.viewPadding.top + 60 : null,
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

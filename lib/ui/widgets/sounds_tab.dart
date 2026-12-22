@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/media_library.dart';
 import '../../data/models.dart';
+import '../../editor/sound_editor_screen.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -221,6 +224,18 @@ class _SoundsTabState extends State<SoundsTab> {
               if (await pickAlbumFor(context, picked)) _sel.clear();
             },
           ),
+          if (picked.length == 1)
+            IconButton(
+              key: const Key('soundsPickEdit'),
+              tooltip: 'Изменить',
+              icon: const Icon(Icons.content_cut),
+              onPressed: () {
+                _sel.clear();
+                unawaited(
+                  editSound(context, picked.single.$1, picked.single.$2),
+                );
+              },
+            ),
           b(
             'soundsPickTrash',
             Icons.delete_outline,

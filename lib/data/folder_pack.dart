@@ -156,7 +156,19 @@ Future<File> exportFolder(
     }
     final body = jsonEncode({
       'root': folder.id,
-      'nodes': [for (final n in nodes) n.toJson()],
+      'nodes': [
+        for (final n in nodes)
+          n.toJson()
+            ..['attachments'] = [
+              for (final a in n.attachments)
+                // The untouched file of an edited one stays here.
+                a.toJson()
+                  ..remove('orig')
+                  ..remove('origName')
+                  ..remove('origSize')
+                  ..remove('was'),
+            ],
+      ],
       if (same.isNotEmpty) 'same': same,
       'sha': sha,
       if (complete) 'complete': true,
@@ -374,13 +386,17 @@ Future<Node> importFolder(
     final byContent = <String, String>{};
     final here = <String>{};
     if (sha.isNotEmpty) {
-      for (final a in [
-        for (final n in v.all) ...n.attachments,
-        for (final t in v.media.trash) t.attachment,
+      for (final (s, a) in [
+        for (final n in v.all)
+          for (final a in n.attachments) (a.sha, a),
+        // One the user edited stands for what it was.
+        for (final n in v.all)
+          for (final a in n.attachments) (a.was, a),
+        for (final t in v.media.trash) (t.attachment.sha, t.attachment),
       ]) {
-        if (a.sha == null || byContent.containsKey(a.sha)) continue;
+        if (s == null || byContent.containsKey(s)) continue;
         if (!await v.store.attachmentFile(a.id).exists()) continue;
-        byContent[a.sha!] = a.id;
+        byContent[s] = a.id;
         here.add(a.id);
       }
     }
@@ -623,9 +639,11 @@ Future<Node> importFolder(
         final base = (n.data[packBaseKey] as Map?)?['a'] as List?;
         final at = n.data['packAt'];
         final mine = n.attachments.any(
-          (a) => base != null
-              ? !base.contains(a.id)
-              : at is! int || a.createdAt.millisecondsSinceEpoch > at,
+          (a) =>
+              a.edited ||
+              (base != null
+                  ? !base.contains(a.id)
+                  : at is! int || a.createdAt.millisecondsSinceEpoch > at),
         );
         if (!packUntouched(n) ||
             mine ||

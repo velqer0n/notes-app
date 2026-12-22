@@ -42,6 +42,26 @@
 | `theme.dart` | цвета `NColors`, `context.accent` |
 | `app_scope.dart` | `context.vault`, `context.app`, `context.services` |
 
+## Редакторы (`lib/editor/`)
+
+| Файл | Что там |
+|---|---|
+| `photo_edit.dart` | что сделано с фото (`PhotoEdit`, `Look`, `Layer`), геометрия, кривые, `healSpots` |
+| `photo_paint.dart` + `shaders/photo.frag` | `PhotoRenderer`: рисует предпросмотр и готовый файл одним и тем же кодом |
+| `smart_cut.dart` | умная обводка (`smartCut`) и маска `CutMask` |
+| `photo_editor_screen.dart` | экран, `editPhoto`, `revertPhoto`, черновики |
+| `photo_sets.dart` | коллаж, один фильтр на несколько фото, `withPhotoFile` |
+| `sound_edit.dart` | что сделано со звуком: куски `Piece`, поверх `Over`; всё в сэмплах 48 кГц |
+| `sound_dsp.dart` | сам звук потоком: `Mixer`, скорость/высота, шум, эквалайзер, `takeIn` |
+| `sound_engine.dart` | то же в изоляте: `prepareSound`, `renderSound`, `SoundMixer` (на лету) |
+| `sound_store.dart`, `sound_editor_screen.dart` | распаковка и проигрывание, экран `editSound`, `revertFile` |
+| `edit_session.dart` | отмена, черновик, сохранение — общее для звука и видео |
+| `editor_widgets.dart` | общее для всех редакторов: `askSave`, `askLeave`, ползунки, цвета |
+
+Файл после правки: `Attachment.orig` — оригинал рядом, `was` — чья это правка;
+всё это в `vault.dart`: `addEdited`, `replaceEdited`, `revertEdited`, `readEdit`.
+Снимки экрана редактора — `scripts/editor_shots_test.dart`.
+
 ## Ключи `data` тайтла
 
 `template`='title', `kind` (Аниме, Манга, Ранобэ, Фильм…), `status`

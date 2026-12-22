@@ -97,6 +97,21 @@ class SharedFile {
   bool get isVideo => mime.startsWith('video/');
 }
 
+/// What a video file is, as seen (turned the way it is shown).
+class VideoInfo {
+  final int width, height, us, bits;
+  final double fps;
+  final bool sound;
+  const VideoInfo({
+    required this.width,
+    required this.height,
+    required this.us,
+    this.fps = 30,
+    this.bits = 0,
+    this.sound = true,
+  });
+}
+
 abstract class PlatformServices {
   /// Pickers and other apps put us into background; while this is > 0
   /// auto-lock is suspended.
@@ -140,7 +155,11 @@ abstract class PlatformServices {
 
   /// A smaller copy of a picture (WebP, at most 2048 px), or [f] itself when
   /// that would save nothing.
-  Future<File> compressImage(File f) async => f;
+  Future<File> compressImage(
+    File f, {
+    int maxSide = 2048,
+    int quality = 80,
+  }) async => f;
   Future<void> discardPicked(File f);
 
   /// Text in a picture (Russian and English), recognised on the phone.
@@ -268,6 +287,66 @@ abstract class PlatformServices {
     Duration from,
     Duration to,
   ) async => 'error';
+
+  /// The sound of a file unpacked into 16-bit samples; null when it has
+  /// none or cannot be read. Throws on a full disk.
+  Future<({int rate, int channels})?> soundDecode(
+    String path,
+    File out,
+  ) async => null;
+
+  /// 16-bit samples of two channels packed into an .m4a.
+  Future<bool> soundEncode(
+    File pcm,
+    File out, {
+    required int rate,
+    int bits = 192000,
+  }) async => false;
+
+  /// Gives up the unpacking or packing going on.
+  Future<void> soundStop() async {}
+
+  /// What a video is; null when there is no picture in it.
+  Future<VideoInfo?> videoInfo(String path) async => null;
+
+  /// Small frames of a video at [ms], as `<ms>.jpg` in [dir].
+  Future<void> videoStrip(
+    String path,
+    List<int> ms, {
+    required int height,
+    required Directory dir,
+  }) async {}
+
+  /// Makes the file of an edit in the video editor (what [spec] holds:
+  /// `video_make.dart`): 'ok', 'stopped' or what went wrong.
+  Future<String> videoMake(Map<String, Object?> spec, File out) async =>
+      'error';
+
+  /// A stretch of a video, microseconds, turned backwards; [side] is the
+  /// shorter side when it has to be smaller, else 0.
+  Future<String> videoReverse(
+    String path,
+    File out, {
+    required int from,
+    required int to,
+    int side = 0,
+    required int bits,
+  }) async => 'error';
+
+  /// How far the making or turning is, 0…1.
+  Future<double> videoProgress() async => 0;
+  Future<void> videoStop() async {}
+
+  /// Plays samples as they are made: [pcmWrite] waits for room.
+  Future<bool> pcmStart(int rate) async => false;
+  Future<void> pcmWrite(Uint8List data) async {}
+
+  /// How many samples were heard since [pcmStart].
+  Future<int> pcmHead() async => 0;
+  Future<void> pcmStop() async {}
+
+  /// Puts a sound among the phone's ringtones.
+  Future<bool> saveRingtone(File f, String name) async => false;
 
   /// This app's screen brightness 0..1; null gives it back to the phone.
   Future<void> setBrightness(double? value) async {}
@@ -399,12 +478,16 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
-  Future<File> compressImage(File f) async {
+  Future<File> compressImage(
+    File f, {
+    int maxSide = 2048,
+    int quality = 80,
+  }) async {
     try {
       final r = await _window.invokeMethod<String>('compressImage', {
         'path': f.path,
-        'maxSide': 2048,
-        'quality': 80,
+        'maxSide': maxSide,
+        'quality': quality,
       });
       return r == null ? f : File(r);
     } catch (_) {
@@ -670,6 +753,110 @@ class RealPlatformServices extends PlatformServices {
       return false;
     }
   }
+
+  Future<T?> _call<T>(String method, [Map<String, Object?>? args]) async {
+    try {
+      return await _window.invokeMethod<T>(method, args);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<({int rate, int channels})?> soundDecode(String path, File out) async {
+    final r = await _call<Map>('soundDecode', {'path': path, 'out': out.path});
+    if (r == null) return null;
+    if (r['full'] == true) throw FileSystemException('No space left', out.path);
+    return (rate: r['rate'] as int, channels: r['channels'] as int);
+  }
+
+  @override
+  Future<bool> soundEncode(
+    File pcm,
+    File out, {
+    required int rate,
+    int bits = 192000,
+  }) async =>
+      await _call<bool>('soundEncode', {
+        'path': pcm.path,
+        'out': out.path,
+        'rate': rate,
+        'bits': bits,
+      }) ??
+      false;
+
+  @override
+  Future<void> soundStop() => _call<bool>('soundStop');
+
+  @override
+  Future<VideoInfo?> videoInfo(String path) async {
+    final r = await _call<Map>('videoInfo', {'path': path});
+    if (r == null) return null;
+    return VideoInfo(
+      width: r['w'] as int,
+      height: r['h'] as int,
+      us: r['us'] as int,
+      fps: (r['fps'] as num).toDouble(),
+      bits: r['bits'] as int,
+      sound: r['sound'] as bool,
+    );
+  }
+
+  @override
+  Future<void> videoStrip(
+    String path,
+    List<int> ms, {
+    required int height,
+    required Directory dir,
+  }) => _call<bool>('videoStrip', {
+    'path': path,
+    'ms': ms,
+    'height': height,
+    'dir': dir.path,
+  });
+
+  @override
+  Future<String> videoMake(Map<String, Object?> spec, File out) async =>
+      await _call<String>('videoMake', {'spec': spec, 'out': out.path}) ??
+      'error';
+
+  @override
+  Future<String> videoReverse(
+    String path,
+    File out, {
+    required int from,
+    required int to,
+    int side = 0,
+    required int bits,
+  }) async =>
+      await _call<String>('videoReverse', {
+        'path': path,
+        'out': out.path,
+        'from': from,
+        'to': to,
+        'side': side,
+        'bits': bits,
+      }) ??
+      'error';
+
+  @override
+  Future<double> videoProgress() async =>
+      (await _call<int>('videoProgress') ?? 0) / 100;
+  @override
+  Future<void> videoStop() => _call<bool>('videoStop');
+  @override
+  Future<bool> pcmStart(int rate) async =>
+      await _call<bool>('pcmStart', {'rate': rate}) ?? false;
+  @override
+  Future<void> pcmWrite(Uint8List data) =>
+      _call<bool>('pcmWrite', {'data': data});
+  @override
+  Future<int> pcmHead() async => await _call<int>('pcmHead') ?? 0;
+  @override
+  Future<void> pcmStop() => _call<bool>('pcmStop');
+  @override
+  Future<bool> saveRingtone(File f, String name) async =>
+      await _call<bool>('ringtone', {'path': f.path, 'name': name}) ?? false;
 
   @override
   Future<String> videoAudio(String path, File out) async {

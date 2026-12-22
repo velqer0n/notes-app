@@ -75,5 +75,11 @@ flutter {
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // The video editor. The same version as in video_player_android, which
+    // brings the player of the same family.
+    val media3 = "1.9.2"
+    implementation("androidx.media3:media3-common:$media3")
+    implementation("androidx.media3:media3-effect:$media3")
+    implementation("androidx.media3:media3-transformer:$media3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

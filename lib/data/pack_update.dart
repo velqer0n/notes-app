@@ -158,6 +158,34 @@ bool packMade(Node n) => switch (n.data['packAt']) {
   _ => false,
 };
 
+/// A file edited in this note alone has an id of its own while the pack
+/// speaks of the untouched one: in this note the edited one is meant.
+void _standIns(Node into, Node incoming) {
+  final mine = {for (final a in into.attachments) a.id};
+  final to = <String, Attachment>{};
+  for (final e in into.attachments) {
+    if (!e.edited || incoming.attachments.any((a) => a.id == e.id)) continue;
+    for (final a in incoming.attachments) {
+      if (!mine.contains(a.id) &&
+          (a.id == e.orig || (a.sha != null && a.sha == e.was))) {
+        to[a.id] = e;
+      }
+    }
+  }
+  if (to.isEmpty) return;
+  Object? swap(Object? x) => switch (x) {
+    String s => to[s]?.id ?? s,
+    List l => [for (final e in l) swap(e)],
+    Map m => {for (final e in m.entries) '${e.key}': swap(e.value)},
+    _ => x,
+  };
+  final data = (swap(incoming.data) as Map).cast<String, dynamic>();
+  incoming.data
+    ..clear()
+    ..addAll(data);
+  incoming.attachments = [for (final a in incoming.attachments) to[a.id] ?? a];
+}
+
 /// Brings [into] to what [incoming] (the same note of a newer pack) says,
 /// keeping what the user changed. [before]: the trace of the previous pack
 /// when [into] has none. [liked]: files the user put in albums or hearts;
@@ -171,6 +199,7 @@ bool updateFromPack(
   required String Function(Node) parentOf,
   required LidOf lidOf,
 }) {
+  _standIns(into, incoming);
   final touched = !packUntouched(into);
   final exact = into.data[packBaseKey] as Map?;
   final base = exact ?? before;
@@ -221,7 +250,11 @@ bool updateFromPack(
     (r) => _relationHash(r, loose),
   );
 
-  // Files.
+  // Files. One the user edited only here stands for the one it was.
+  final edited = {
+    for (final a in into.attachments)
+      if (a.edited) a.id: a,
+  };
   final baseIds = (exact?['a'] as List?)?.toSet();
   final baseSha = ((exact?['h'] as List?) ?? const []).toSet();
   bool fromPack(Attachment a) => baseIds != null
@@ -238,7 +271,7 @@ bool updateFromPack(
           a.sha == null ||
           !baseSha.contains(a.sha) ||
           mySha.contains(a.sha))
-        a,
+        edited[a.id] ?? a,
   ];
   final brought = {for (final a in bring) a.id};
   final names = {for (final a in bring) '${a.kind.name}|${a.name}'};
@@ -246,7 +279,8 @@ bool updateFromPack(
   final own = [
     for (final a in into.attachments)
       if (!brought.contains(a.id) &&
-          (!fromPack(a) ||
+          (a.edited ||
+              !fromPack(a) ||
               used.contains(a.id) ||
               (liked.contains(a.id) &&
                   !names.contains('${a.kind.name}|${a.name}'))))

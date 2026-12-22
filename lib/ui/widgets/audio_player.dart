@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/lyrics.dart';
 import '../../data/media_library.dart';
 import '../../data/models.dart';
+import '../../editor/sound_editor_screen.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -114,6 +115,19 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                   color: _cc ? NColors.yellow : null,
                 ),
                 onPressed: () => setState(() => _cc = !_cc),
+              ),
+            if (_note case final n?)
+              IconButton(
+                key: const Key('audioEdit'),
+                tooltip: 'Изменить',
+                icon: const Icon(Icons.content_cut),
+                onPressed: () async {
+                  final r = await editSound(context, n, a);
+                  // Another sound now: the player starts anew with it.
+                  if (r != null && !r.fresh && context.mounted) {
+                    await Navigator.maybePop(context);
+                  }
+                },
               ),
             IconButton(
               key: const Key('audioQueue'),

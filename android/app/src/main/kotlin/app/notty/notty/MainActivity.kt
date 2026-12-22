@@ -26,6 +26,8 @@ import io.flutter.plugin.common.MethodChannel
 // notification shade (audio_service); a FragmentActivity, as local_auth needs.
 class MainActivity : AudioServiceFragmentActivity() {
     private var channel: MethodChannel? = null
+    private val sound by lazy { SoundTools(applicationContext) }
+    private val video by lazy { VideoTools(applicationContext) }
 
     /** What another app shared and Flutter hasn't picked up yet. */
     private var pendingShare: Map<String, Any?>? = null
@@ -148,6 +150,59 @@ class MainActivity : AudioServiceFragmentActivity() {
                             runOnUiThread { result.success(false) }
                         }
                     }.start()
+                } else if (call.method == "soundDecode" || call.method == "soundEncode") {
+                    Thread {
+                        val path = call.argument<String>("path")!!
+                        val out = call.argument<String>("out")!!
+                        val r: Any? = if (call.method == "soundDecode") sound.decode(path, out)
+                            else sound.encode(path, out, call.argument<Int>("rate")!!, call.argument<Int>("bits")!!)
+                        runOnUiThread { result.success(r) }
+                    }.start()
+                } else if (call.method == "soundStop") {
+                    sound.stop = true
+                    result.success(true)
+                } else if (call.method == "pcmStart") {
+                    result.success(sound.start(call.argument<Int>("rate")!!))
+                } else if (call.method == "pcmWrite") {
+                    sound.write(call.argument<ByteArray>("data")!!) {
+                        runOnUiThread { result.success(true) }
+                    }
+                } else if (call.method == "pcmHead") {
+                    result.success(sound.head())
+                } else if (call.method == "pcmStop") {
+                    sound.close()
+                    result.success(true)
+                } else if (call.method == "ringtone") {
+                    Thread {
+                        val ok = sound.ringtone(
+                            call.argument<String>("path")!!, call.argument<String>("name")!!,
+                        )
+                        runOnUiThread { result.success(ok) }
+                    }.start()
+                } else if (call.method == "videoInfo" || call.method == "videoStrip") {
+                    Thread {
+                        val path = call.argument<String>("path")!!
+                        val r: Any? = if (call.method == "videoInfo") video.info(path)
+                            else video.strip(
+                                path, call.argument<List<Int>>("ms")!!,
+                                call.argument<Int>("height")!!, call.argument<String>("dir")!!,
+                            )
+                        runOnUiThread { result.success(r) }
+                    }.start()
+                } else if (call.method == "videoMake") {
+                    video.make(call.argument("spec")!!, call.argument<String>("out")!!) { result.success(it) }
+                } else if (call.method == "videoReverse") {
+                    video.reverse(
+                        call.argument<String>("path")!!,
+                        call.argument<Number>("from")!!.toLong(), call.argument<Number>("to")!!.toLong(),
+                        call.argument<Int>("side")!!, call.argument<Int>("bits")!!,
+                        call.argument<String>("out")!!,
+                    ) { result.success(it) }
+                } else if (call.method == "videoProgress") {
+                    result.success(video.progress())
+                } else if (call.method == "videoStop") {
+                    video.stop()
+                    result.success(true)
                 } else if (call.method == "videoAudio" || call.method == "videoCut") {
                     // Copies tracks as they are (no re-encoding: quick, no
                     // loss): the sound alone as .m4a, or a piece of the video.

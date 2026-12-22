@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/media_library.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
+import '../../editor/photo_sets.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -234,6 +235,10 @@ PreferredSizeWidget mediaSelectionBar(
               album!.items.removeWhere((r) => ids.contains(r.att));
               await vault.saveMedia();
               Toasts.instance.show('Убрано из альбома: ${ids.length}');
+            case 'look':
+              if (!await lookForAll(context, picked)) return;
+            case 'collage':
+              if (await makeCollage(context, picked) == null) return;
             case 'trash':
               if (!await trashFromGallery(context, picked)) return;
             case 'note':
@@ -251,6 +256,20 @@ PreferredSizeWidget mediaSelectionBar(
             value: 'note',
             child: Text('Добавить в заметку'),
           ),
+          if (videos.isEmpty &&
+              picked.length > 1 &&
+              picked.length <= collageMost)
+            const PopupMenuItem(
+              key: Key('pickCollage'),
+              value: 'collage',
+              child: Text('Коллаж'),
+            ),
+          if (videos.length < picked.length)
+            const PopupMenuItem(
+              key: Key('pickLook'),
+              value: 'look',
+              child: Text('Фильтр на фото'),
+            ),
           const PopupMenuItem(value: 'download', child: Text('Скачать')),
           if (picked.length == 1)
             const PopupMenuItem(value: 'share', child: Text('Поделиться')),

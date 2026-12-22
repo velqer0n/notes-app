@@ -1,0 +1,239 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/vault.dart';
+import 'package:notty/editor/photo_edit.dart';
+import 'package:notty/editor/photo_sets.dart';
+import 'package:notty/ui/widgets/photo_gallery.dart';
+
+import 'fakes.dart';
+
+Future<Size> sizeOf(WidgetTester t, Vault v, String id) => io(t, () async {
+  final c = await ui.instantiateImageCodec(await v.readAttachment(id));
+  final i = (await c.getNextFrame()).image;
+  return Size(i.width.toDouble(), i.height.toDouble());
+});
+
+/// Toasts and the draft timer run out.
+Future<void> settle(WidgetTester t) async {
+  for (var i = 0; i < 6; i++) {
+    await pumpIo(t, rounds: 5);
+    await t.pump(const Duration(seconds: 1));
+  }
+}
+
+Future<(Vault, Node)> photos(WidgetTester tester, int count) async {
+  tester.view.physicalSize = const Size(412, 892);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final (app, services) = await startApp(tester);
+  await setupVault(tester);
+  final v = app.vault;
+  final n = await io(tester, () async {
+    final n = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Нимайя',
+      template: 'character',
+    );
+    final ids = <String>[];
+    for (var i = 0; i < count; i++) {
+      final f = File('${(await services.tempDir()).path}/p$i.png');
+      await writeImage(
+        f.path,
+        0x204060 + i * 0x602010,
+        width: 300,
+        height: 200,
+      );
+      ids.add(
+        (await v.addFileAttachment(
+          n,
+          f,
+          kind: AttachmentKind.image,
+          name: 'Фото ${i + 1}',
+        )).id,
+      );
+    }
+    n.gallery = ids;
+    await v.save(n);
+    return n;
+  });
+  await tester.pumpAndSettle();
+  return (v, n);
+}
+
+Future<void> openEditor(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('viewerEdit')));
+  await pumpUntil(tester, find.byKey(const Key('editorCanvas')));
+  await pumpIo(tester);
+}
+
+void main() {
+  testWidgets('crop, undo, a draft that waits, replace, bring back', (
+    tester,
+  ) async {
+    final (v, n) = await photos(tester, 1);
+    final id = n.gallery.single;
+    openGallery(tester.element(find.byType(Scaffold).last), n, 0);
+    await pumpIo(tester);
+    await openEditor(tester);
+
+    // Nothing changed: leaving asks nothing.
+    await tester.tap(find.byKey(const Key('editorClose')));
+    await pumpIo(tester);
+    expect(find.byKey(const Key('leaveKeep')), findsNothing);
+    await openEditor(tester);
+
+    await tester.tap(find.byKey(const Key('ratio_square')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('turnRight')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editorUndo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editorClose')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('leaveKeep')));
+    await pumpIo(tester);
+    expect((await sizeOf(tester, v, id)), const Size(300, 200));
+
+    await openEditor(tester);
+    await tester.tap(find.byKey(const Key('editorSave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveReplace')));
+    await pumpUntil(tester, find.byKey(const Key('viewerMore')));
+    await pumpIo(tester);
+    expect((await sizeOf(tester, v, id)), const Size(200, 200));
+    expect(n.attachments, hasLength(1));
+
+    // Opened again, it can still be changed from the whole photo.
+    await openEditor(tester);
+    await tester.tap(find.text('Сбросить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editorSave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveFresh')));
+    await pumpUntil(tester, find.text('2 / 2'));
+    expect(n.gallery, hasLength(2));
+    expect((await sizeOf(tester, v, n.gallery[1])), const Size(300, 200));
+
+    // The first one: its original back.
+    await settle(tester);
+    await tester.drag(
+      find.byKey(const Key('viewerPages')),
+      const Offset(400, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('viewerMore')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('viewerRevert')));
+    await pumpIo(tester);
+    expect((await sizeOf(tester, v, id)), const Size(300, 200));
+    expect(n.attachments.first.edited, isFalse);
+    await settle(tester);
+  });
+
+  testWidgets('a drag crops; two fingers zoom and do not draw', (tester) async {
+    final (v, n) = await photos(tester, 1);
+    openGallery(tester.element(find.byType(Scaffold).last), n, 0);
+    await pumpIo(tester);
+    await openEditor(tester);
+    final box = tester.getRect(find.byKey(const Key('editorCanvas')));
+    // The whole photo with a margin of 26 at the sides.
+    final w = box.width - 52, h = w * 2 / 3;
+    final corner = box.center + Offset(w / 2, h / 2);
+    await tester.dragFrom(corner, Offset(-w / 2, -h / 2));
+    await tester.pumpAndSettle();
+    expect(find.text('150 × 100'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('tool_draw')));
+    await tester.pumpAndSettle();
+    final mid = tester.getCenter(find.byKey(const Key('editorCanvas')));
+    final a = await tester.startGesture(mid - const Offset(20, 0));
+    final b = await tester.startGesture(mid + const Offset(20, 0), pointer: 7);
+    await a.moveBy(const Offset(-40, 0));
+    await b.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await b.up();
+    await a.moveBy(const Offset(0, 60));
+    await a.up();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.fit_screen), findsOneWidget);
+    // One step only: the crop.
+    await tester.tap(find.byKey(const Key('editorUndo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editorClose')));
+    await pumpIo(tester);
+    expect(find.byKey(const Key('leaveKeep')), findsNothing);
+    expect(v.media.trash, isEmpty);
+    await settle(tester);
+  });
+
+  testWidgets('a collage of three and one look for all', (tester) async {
+    final (v, n) = await photos(tester, 3);
+    final ctx = tester.element(find.byType(Scaffold).last);
+    final items = [for (final a in n.attachments) (n, a)];
+    unawaited(makeCollage(ctx, items));
+    await pumpUntil(tester, find.byKey(const Key('collageBoard')));
+    await pumpIo(tester, rounds: 10);
+    if (Platform.environment['NOTTY_SHOTS'] case final dir?) {
+      final ro = tester.binding.renderViews.first;
+      await tester.runAsync(() async {
+        final img = await (ro.debugLayer! as OffsetLayer).toImage(
+          ro.paintBounds,
+        );
+        final b = await img.toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/collage.png').writeAsBytesSync(b!.buffer.asUint8List());
+      });
+    }
+    await tester.tap(find.byKey(const Key('layout_1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('collageSave')));
+    await pumpIo(tester, rounds: 200);
+    expect(n.gallery, hasLength(4));
+    expect(await sizeOf(tester, v, n.gallery[1]), const Size(2400, 2400));
+
+    unawaited(lookForAll(ctx, items));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('look_Ч/Б')),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(find.byKey(const Key('look_Ч/Б')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('look_Ч/Б')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveReplace')));
+    await pumpIo(tester, rounds: 200);
+    expect(n.attachments.where((a) => a.orig != null), hasLength(3));
+    final edit = await io(tester, () => v.readEdit(items.first.$2.id));
+    expect(PhotoEdit.fromJson(edit!).look.filter, 'Ч/Б');
+    await settle(tester);
+  });
+
+  test('a strip shows every photo whole', () {
+    for (final down in [true, false]) {
+      final (l, ratio) = collageStrip([2, 0.5, 1], down: down);
+      for (final (i, shape) in [2, 0.5, 1].indexed) {
+        expect(l[i].width * ratio / l[i].height, closeTo(shape, 1e-9));
+      }
+      expect(down ? l.last.bottom : l.last.right, closeTo(1, 1e-9));
+    }
+  });
+
+  test('collages: every way fills the square, none twice', () {
+    for (var n = 2; n <= collageMost; n++) {
+      final all = collageLayouts(n);
+      expect(all.length, greaterThan(1));
+      for (final l in all) {
+        expect(l, hasLength(n));
+        expect(l.fold(0.0, (s, r) => s + r.width * r.height), closeTo(1, 1e-9));
+      }
+    }
+  });
+}

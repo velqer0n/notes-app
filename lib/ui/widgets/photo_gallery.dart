@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/templates.dart';
+import '../../editor/photo_editor_screen.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
@@ -250,6 +251,20 @@ Future<void> photoMenu(
               title: const Text('Сделать главным'),
               onTap: () => Navigator.pop(c, 'main'),
             ),
+          ListTile(
+            key: const Key('photoEdit'),
+            leading: const Icon(Icons.edit),
+            title: const Text('Изменить'),
+            subtitle: const Text('Обрезка, фон, цвет, рисунок, текст'),
+            onTap: () => Navigator.pop(c, 'edit'),
+          ),
+          if (node.attachments.any((a) => a.id == id && a.orig != null))
+            ListTile(
+              key: const Key('photoRevert'),
+              leading: const Icon(Icons.settings_backup_restore),
+              title: const Text('Вернуть оригинал'),
+              onTap: () => Navigator.pop(c, 'revert'),
+            ),
           if (ids.indexOf(id) > 0)
             ListTile(
               leading: const Icon(Icons.arrow_back),
@@ -289,6 +304,15 @@ Future<void> photoMenu(
     ),
   );
   if (r == null || !context.mounted) return;
+  if (r == 'edit' || r == 'revert') {
+    final a = node.attachments.where((a) => a.id == id).firstOrNull;
+    if (a == null) return;
+    r == 'edit'
+        ? await editPhoto(context, node, a)
+        : await revertPhoto(vault, a);
+    onChanged();
+    return;
+  }
   if (r == 'download' || r == 'downloadAll') {
     final want = r == 'download' ? [id] : ids;
     await downloadAttachments(context, [

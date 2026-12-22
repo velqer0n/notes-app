@@ -141,6 +141,48 @@ class FakeServices extends PlatformServices {
     return 'ok';
   }
 
+  /// Sounds in tests are bare samples: 48 kHz, 16 bits, two channels.
+  @override
+  Future<({int rate, int channels})?> soundDecode(String path, File out) async {
+    if (await File(path).length() < 1000) return null;
+    await File(path).copy(out.path);
+    return (rate: 48000, channels: 2);
+  }
+
+  @override
+  Future<bool> soundEncode(
+    File pcm,
+    File out, {
+    required int rate,
+    int bits = 192000,
+  }) async {
+    await pcm.copy(out.path);
+    return true;
+  }
+
+  final ringtones = <String, int>{};
+  @override
+  Future<bool> saveRingtone(File f, String name) async {
+    ringtones[name] = await f.length();
+    return true;
+  }
+
+  int? pcmHeard;
+  @override
+  Future<bool> pcmStart(int rate) async {
+    pcmHeard = 0;
+    return true;
+  }
+
+  @override
+  Future<void> pcmWrite(Uint8List data) async {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    pcmHeard = pcmHeard! + data.length ~/ 4;
+  }
+
+  @override
+  Future<int> pcmHead() async => pcmHeard ?? 0;
+
   double? brightnessSet = -1;
   @override
   Future<void> setBrightness(double? value) async => brightnessSet = value;
@@ -193,7 +235,13 @@ class FakeServices extends PlatformServices {
   /// Pretends to compress: a tiny picture named .webp.
   /// Files whose name contains "small" are left as they are.
   @override
-  Future<File> compressImage(File f) async {
+  Future<File> compressImage(
+    File f, {
+    int maxSide = 2048,
+    int quality = 80,
+  }) async {
+    // The editor saves nearly without loss: kept as it is, to be looked at.
+    if (quality > 90) return f;
     if (f.path.contains('small')) return f;
     final base = f.uri.pathSegments.last.split('.').first;
     final dir = await Directory(

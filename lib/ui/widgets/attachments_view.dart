@@ -12,6 +12,8 @@ import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart';
+import '../../editor/photo_editor_screen.dart';
+import '../../editor/sound_editor_screen.dart';
 import '../../services/platform_services.dart' show PlatformServices, SavedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -123,7 +125,27 @@ class _EncryptedImageState extends State<EncryptedImage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _f ??= context.vault.readAttachment(widget.attachmentId);
+    final v = context.vault;
+    if (v == _vault) return;
+    _vault?.fileChanged.removeListener(_changed);
+    _vault = v..fileChanged.addListener(_changed);
+    _f ??= v.readAttachment(widget.attachmentId);
+  }
+
+  Vault? _vault;
+
+  /// The photo was edited: it is read again.
+  void _changed() {
+    if (_vault?.changedFile != widget.attachmentId || !mounted) return;
+    setState(() {
+      _f = _vault!.readAttachment(widget.attachmentId);
+    });
+  }
+
+  @override
+  void dispose() {
+    _vault?.fileChanged.removeListener(_changed);
+    super.dispose();
   }
 
   @override
@@ -401,6 +423,20 @@ class AttachmentsView extends StatelessWidget {
                 title: const Text('Поделиться'),
                 onTap: () => Navigator.pop(c, 'share'),
               ),
+            if (a.kind == AttachmentKind.audio)
+              ListTile(
+                key: const Key('attEdit'),
+                leading: const Icon(Icons.content_cut),
+                title: const Text('Изменить: обрезка, склейка, звук'),
+                onTap: () => Navigator.pop(c, 'edit'),
+              ),
+            if (a.kind == AttachmentKind.audio && a.orig != null)
+              ListTile(
+                key: const Key('attRevert'),
+                leading: const Icon(Icons.restore),
+                title: const Text('Вернуть оригинал'),
+                onTap: () => Navigator.pop(c, 'revert'),
+              ),
             ListTile(
               leading: const Icon(Icons.edit),
               title: const Text('Переименовать'),
@@ -429,6 +465,10 @@ class AttachmentsView extends StatelessWidget {
         await vault.save(node);
       case 'download':
         await downloadAttachments(context, [a]);
+      case 'edit':
+        await editSound(context, node, a);
+      case 'revert':
+        await revertFile(vault, a);
       case 'share':
         await shareAttachment(context, a);
       case 'rename':
@@ -956,7 +996,40 @@ class _ImageViewerState extends State<ImageViewer> {
     }
   }
 
-  Node _owner(int i) => widget.owners?[i] ?? widget.node;
+  late final _images = [...widget.images];
+  late final _owners = widget.owners == null ? null : [...widget.owners!];
+  Node _owner(int i) => _owners?[i] ?? widget.node;
+
+  /// Whether the shown photo belongs to a note, not to a list of offers.
+  bool get _mine =>
+      _owner(_index).attachments.any((a) => a.id == _images[_index].id);
+
+  Future<void> _edit() async {
+    _stopShow();
+    final n = _owner(_index);
+    final r = await editPhoto(context, n, _images[_index]);
+    if (r == null || !mounted) return;
+    setState(() {
+      _zoomed = false;
+      if (r.fresh) {
+        _images.insert(_index + 1, r.file);
+        _owners?.insert(_index + 1, n);
+      } else {
+        _images[_index] = r.file;
+      }
+    });
+    if (r.fresh) {
+      // Once the page is there.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _page.jumpToPage(_index + 1);
+      });
+    }
+  }
+
+  Future<void> _revert() async {
+    final was = await revertPhoto(context.vault, _images[_index]);
+    if (was != null && mounted) setState(() => _images[_index] = was);
+  }
 
   /// Pulled down: closes; pushed up: what the photo is and where from.
   void _dragEnd(DragEndDetails d) {
@@ -978,7 +1051,7 @@ class _ImageViewerState extends State<ImageViewer> {
     setState(() => _ui = false);
     _show = Timer.periodic(const Duration(seconds: 3), (_) {
       if (!mounted) return;
-      final next = (_index + 1) % widget.images.length;
+      final next = (_index + 1) % _images.length;
       _page.animateToPage(
         next,
         duration: const Duration(milliseconds: 500),
@@ -995,7 +1068,7 @@ class _ImageViewerState extends State<ImageViewer> {
   }
 
   Future<void> _info() async {
-    final a = widget.images[_index];
+    final a = _images[_index];
     final n = _owner(_index);
     final vault = context.vault;
     final albums = [
@@ -1067,7 +1140,7 @@ class _ImageViewerState extends State<ImageViewer> {
       : '${(b / 1024).ceil()} КБ';
 
   Future<void> _wallpaper() async {
-    final a = widget.images[_index];
+    final a = _images[_index];
     final services = context.services;
     final which = await showModalBottomSheet<int>(
       context: context,
@@ -1094,8 +1167,8 @@ class _ImageViewerState extends State<ImageViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final a = widget.images[_index];
-    final many = widget.images.length > 1;
+    final a = _images[_index];
+    final many = _images.length > 1;
     final fade = (1 - _drag.abs() / 400).clamp(0.3, 1.0);
     return Scaffold(
       backgroundColor: Colors.black.withValues(alpha: fade),
@@ -1103,7 +1176,7 @@ class _ImageViewerState extends State<ImageViewer> {
           ? null
           : AppBar(
               backgroundColor: Colors.black,
-              title: Text('${_index + 1} / ${widget.images.length}'),
+              title: Text('${_index + 1} / ${_images.length}'),
               actions: [
                 ListenableBuilder(
                   listenable: context.vault,
@@ -1121,6 +1194,13 @@ class _ImageViewerState extends State<ImageViewer> {
                   },
                 ),
                 MediaNotesButton(attachment: a),
+                if (_mine)
+                  IconButton(
+                    key: const Key('viewerEdit'),
+                    tooltip: 'Изменить',
+                    icon: const Icon(Icons.edit),
+                    onPressed: _edit,
+                  ),
                 IconButton(
                   key: const Key('viewerDownload'),
                   tooltip: 'Скачать на телефон',
@@ -1131,6 +1211,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   key: const Key('viewerMore'),
                   onSelected: (v) => switch (v) {
                     'info' => _info(),
+                    'revert' => _revert(),
                     'share' => shareAttachment(context, a),
                     'show' => _slideshow(),
                     'album' => pickAlbumFor(context, [(_owner(_index), a)]),
@@ -1143,6 +1224,12 @@ class _ImageViewerState extends State<ImageViewer> {
                       value: 'share',
                       child: Text('Поделиться'),
                     ),
+                    if (a.orig != null)
+                      const PopupMenuItem(
+                        key: Key('viewerRevert'),
+                        value: 'revert',
+                        child: Text('Вернуть оригинал'),
+                      ),
                     const PopupMenuItem(value: 'info', child: Text('Сведения')),
                     if (many)
                       const PopupMenuItem(
@@ -1184,11 +1271,11 @@ class _ImageViewerState extends State<ImageViewer> {
                     physics: _zoomed
                         ? const NeverScrollableScrollPhysics()
                         : null,
-                    itemCount: widget.images.length,
+                    itemCount: _images.length,
                     onPageChanged: _turned,
                     itemBuilder: (c, i) => ZoomablePhoto(
-                      key: ValueKey(widget.images[i].id),
-                      attachmentId: widget.images[i].id,
+                      key: ValueKey('${_images[i].id} ${_images[i].size}'),
+                      attachmentId: _images[i].id,
                       onZoom: (z) {
                         if (i != _index || z == _zoomed) return;
                         setState(() {
@@ -1220,7 +1307,7 @@ class _ImageViewerState extends State<ImageViewer> {
                     horizontal: 8,
                     vertical: 8,
                   ),
-                  itemCount: widget.images.length,
+                  itemCount: _images.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 6),
                   itemBuilder: (c, i) => GestureDetector(
                     key: Key('viewerThumb_$i'),
@@ -1240,9 +1327,7 @@ class _ImageViewerState extends State<ImageViewer> {
                         borderRadius: BorderRadius.circular(3),
                         child: Opacity(
                           opacity: i == _index ? 1 : 0.6,
-                          child: EncryptedImage(
-                            attachmentId: widget.images[i].id,
-                          ),
+                          child: EncryptedImage(attachmentId: _images[i].id),
                         ),
                       ),
                     ),

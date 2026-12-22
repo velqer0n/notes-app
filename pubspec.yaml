@@ -46,6 +46,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Colours of the photo editor.
+  shaders:
+    - shaders/photo.frag
+    - shaders/video.frag
   # Text recognition models (Tesseract, on the phone; no internet).
   assets:
     - assets/tessdata_config.json

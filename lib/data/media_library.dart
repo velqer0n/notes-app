@@ -127,6 +127,9 @@ class MediaLibrary {
   /// A small fingerprint of each picture, for «Похожие» (made once).
   final Map<String, int> hashes;
 
+  /// Own looks of the photo editor: name and what it sets.
+  final Map<String, Map<String, dynamic>> looks;
+
   /// «note title · file name» of every file referred to above: when a pack
   /// is put in again its files are new, and these names find them.
   final Map<String, String> names;
@@ -183,7 +186,9 @@ class MediaLibrary {
     Set<String>? hidden,
     Map<String, String>? names,
     Map<String, int>? hashes,
-  }) : hidden = hidden ?? {},
+    Map<String, Map<String, dynamic>>? looks,
+  }) : looks = looks ?? {},
+       hidden = hidden ?? {},
        hashes = hashes ?? {},
        names = names ?? {},
        albums = albums ?? [],
@@ -201,6 +206,7 @@ class MediaLibrary {
     if (hidden.isNotEmpty) 'hide': hidden.toList(),
     if (names.isNotEmpty) 'names': names,
     if (hashes.isNotEmpty) 'hash': hashes,
+    if (looks.isNotEmpty) 'looks': looks,
   };
 
   factory MediaLibrary.fromJson(Map<String, dynamic> j) => MediaLibrary(
@@ -221,6 +227,11 @@ class MediaLibrary {
     hashes: {
       for (final e in ((j['hash'] as Map?) ?? const {}).entries)
         if (e.value is int) e.key as String: e.value as int,
+    },
+    looks: {
+      for (final e in ((j['looks'] as Map?) ?? const {}).entries)
+        if (e.value is Map)
+          e.key as String: (e.value as Map).cast<String, dynamic>(),
     },
     names: {
       for (final e in ((j['names'] as Map?) ?? const {}).entries)
