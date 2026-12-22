@@ -135,6 +135,31 @@ for l, k in ((C, 'text'), (T, 'text'), (E, 'text')):
         if s.rstrip()[-1:] not in '.!?»…)':
             bad['text cut off'].append(x['id'])
 
+# A clip that names a technique also shows what came of it: it goes on after
+# the last word, or the next clip takes over at once.
+def _sec(t):
+    m, s = t.split(':')
+    return int(m) * 60 + float(s)
+
+
+# Looked at: the episode itself cuts away to another fight there.
+_cut_away = {'v42_1848.mp3'}
+
+_clips = [
+    (k['ep'], _sec(a), _sec(b))
+    for k in json.load(open(f'{d}/clips.json'))
+    for a, b in k['cut']
+]
+for v in json.load(open(f'{d}/voices.json')):
+    if not v['tech'] or v['name'] in _cut_away:
+        continue
+    a, b = _sec(v['from']), _sec(v['to'])
+    ends = [y for e, x, y in _clips if e == v['ep'] and x <= b and y >= a]
+    if ends and max(ends) - b < 1.4 and not any(
+        e == v['ep'] and -0.1 <= x - max(ends) <= 1.5 for e, x, y in _clips
+    ):
+        bad['clip ends on the name, no result'].append(v['name'])
+
 if media:
     for key, x in M.items():
         for f in x.get('imgs', []):
