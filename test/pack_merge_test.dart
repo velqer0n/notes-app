@@ -160,4 +160,84 @@ void main() {
       expect(powers(), 'Шикай: Забимару!');
     },
   );
+
+  test('a character the user has: the pack\'s new photos and clips are added '
+      'after the user\'s own, not twice', () async {
+    final tmp = await tempDir();
+    Future<File> pack() async {
+      final (_, v) = await newVault();
+      final root = await v.createNode(NodeType.folder, null, title: 'Блич');
+      final t = await v.createNode(
+        NodeType.note,
+        root.id,
+        title: 'Блич',
+        template: 'title',
+      );
+      t.data.addAll({'anchor': true, 'shiki': 'a269'});
+      await v.save(t);
+      final o = await v.createNode(
+        NodeType.note,
+        root.id,
+        title: 'Орихиме Иноуэ',
+        template: 'character',
+      );
+      o.data.addAll({'lid': 'ch:orihime', 'sourceId': t.id});
+      final ids = <String>[];
+      for (final (i, name) in ['e01_1018.jpg', 'e01_1151.jpg'].indexed) {
+        final f = File('${tmp.path}/$name')..writeAsBytesSync([i, 1, 2]);
+        final a = await v.addFileAttachment(o, f, kind: AttachmentKind.image);
+        a.name = name;
+        ids.add(a.id);
+      }
+      final clip = File('${tmp.path}/hleb.mp4')..writeAsBytesSync([9, 9]);
+      final c = await v.addFileAttachment(o, clip, kind: AttachmentKind.video);
+      c.name = 'hleb.mp4';
+      o.gallery = ids;
+      await v.save(o);
+      final out = File('${tmp.path}/o.notty');
+      await exportFolder(v, root, '1', out, tmp, iterations: 1000);
+      return out;
+    }
+
+    final (_, v) = await newVault();
+    final home = await v.createNode(NodeType.folder, null, title: 'Блич');
+    final mine = await v.createNode(
+      NodeType.note,
+      home.id,
+      title: 'Блич',
+      template: 'title',
+    );
+    mine.data['shiki'] = 'a269';
+    await v.save(mine);
+    final o = await v.createNode(
+      NodeType.note,
+      home.id,
+      title: 'Орихиме Иноуэ',
+      template: 'character',
+    );
+    o.data['sourceId'] = mine.id;
+    final own = File('${tmp.path}/own.jpg')..writeAsBytesSync([5, 5]);
+    final a = await v.addFileAttachment(o, own, kind: AttachmentKind.image);
+    o.gallery = [a.id];
+    await v.save(o);
+
+    final p = await pack();
+    await importFolder(v, p, '1', null, tmp);
+    expect(o.gallery.first, a.id);
+    expect(o.gallery, hasLength(3));
+    expect(
+      o.attachments.where((x) => x.kind == AttachmentKind.video),
+      hasLength(1),
+    );
+    for (final x in o.attachments) {
+      expect(await v.readAttachment(x.id), isNotEmpty);
+    }
+    final files = v.store.filesDir.listSync().length;
+
+    // The same pack again: nothing doubled, no stray files kept.
+    await importFolder(v, p, '1', null, tmp);
+    expect(o.attachments, hasLength(4));
+    expect(o.gallery, hasLength(3));
+    expect(v.store.filesDir.listSync().length, files);
+  });
 }

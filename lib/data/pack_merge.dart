@@ -137,7 +137,7 @@ void markFromPack(Node n) {
 /// Adds what [incoming] brings to [into] without overwriting what the
 /// user wrote: empty fields are filled, sections and relations that are
 /// not there yet are added, lists of names and marks are joined. Photos
-/// are taken only when [into] has none. A pack note the user never
+/// and clips it lacks are added after its own. A pack note the user never
 /// touched ([packUntouched]) is replaced by the newer one instead.
 /// Returns whether anything changed.
 bool mergeInto(Node into, Node incoming) {
@@ -230,13 +230,26 @@ bool mergeInto(Node into, Node incoming) {
       changed = true;
     }
   }
-  if (!hasPhoto && incoming.attachments.isNotEmpty) {
-    final ids = {for (final a in into.attachments) a.id};
-    into.attachments = [
-      ...into.attachments,
-      for (final a in incoming.attachments)
-        if (!ids.contains(a.id)) a,
-    ];
+  // Photos, clips and sounds the note does not have yet are added after
+  // the user's own (the same file by name and size is not doubled); the
+  // user's photos stay first.
+  String same(Attachment a) => '${a.kind.name}|${a.name}|${a.size}';
+  final ids = {for (final a in into.attachments) a.id};
+  final have = {for (final a in into.attachments) same(a)};
+  final add = [
+    for (final a in incoming.attachments)
+      if (!ids.contains(a.id) && have.add(same(a))) a,
+  ];
+  if (add.isNotEmpty) {
+    final added = {for (final a in add) a.id};
+    into.attachments = [...into.attachments, ...add];
+    if (hasPhoto) {
+      into.gallery = [
+        ...into.gallery,
+        for (final id in incoming.gallery)
+          if (added.contains(id)) id,
+      ];
+    }
     changed = true;
   }
   for (final t in incoming.tags) {

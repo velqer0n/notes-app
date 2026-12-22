@@ -153,6 +153,11 @@ class FakeServices extends PlatformServices {
   /// What the next "pick a file" returns.
   File? backupFile;
 
+  /// Free space reported (null: unknown).
+  int? free;
+  @override
+  Future<int?> freeSpace() async => free;
+
   /// Files handed to "share", in order.
   final shared = <File>[];
   @override

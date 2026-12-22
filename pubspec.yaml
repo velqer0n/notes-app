@@ -13,6 +13,8 @@ dependencies:
   cryptography: ^2.9.0
   cryptography_flutter: ^2.3.4
   file_picker: ^13.5.0
+  # Picks a pack without copying it (copyToCache: false).
+  android_file_picker: ^2.3.0
   flutter:
     sdk: flutter
   flutter_local_notifications: ^23.0.4

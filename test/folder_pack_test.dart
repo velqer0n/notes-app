@@ -146,4 +146,59 @@ void main() {
       expect(await w.readAttachment(id), [7, 8, 9]);
     }
   });
+
+  test(
+    'a big pack: one file at a time, «Стоп» leaves nothing behind',
+    () async {
+      final (_, v) = await newVault();
+      final tmp = await tempDir();
+      final world = await v.createNode(NodeType.folder, null, title: 'Мир');
+      for (var i = 0; i < 3; i++) {
+        final n = await v.createNode(NodeType.note, world.id, title: 'Бой $i');
+        final clip = File('${tmp.path}/c$i.mp4')
+          ..writeAsBytesSync(List.filled(1000 + i, i));
+        await v.addFileAttachment(n, clip, kind: AttachmentKind.video);
+      }
+      final pack = File('${tmp.path}/w.$packExtension');
+      await exportFolder(v, world, '1', pack, tmp, iterations: 1000);
+      final info = await readPackInfo(pack, tmp);
+      expect(info.files, 3);
+      expect(info.bytes, greaterThan(3000));
+      expect(info.largest, lessThan(info.bytes));
+
+      final (_, w) = await newVault();
+      List<String> blobs() => w.store.filesDir.existsSync()
+          ? w.store.filesDir.listSync().map((e) => e.path).toList()
+          : [];
+      final before = blobs().length;
+      final steps = <int>[];
+      await expectLater(
+        importFolder(
+          w,
+          pack,
+          '1',
+          null,
+          tmp,
+          progress: (n, all) => steps.add(n),
+          stopped: () => steps.length > 2,
+        ),
+        throwsA(isA<PackStoppedException>()),
+      );
+      expect(w.all.where((n) => n.title.startsWith('Бой')), isEmpty);
+      expect(blobs(), hasLength(before));
+      expect(tmp.listSync().where((e) => e.path.contains('unpack_')), isEmpty);
+
+      final all = <(int, int)>[];
+      await importFolder(
+        w,
+        pack,
+        '1',
+        null,
+        tmp,
+        progress: (n, a) => all.add((n, a)),
+      );
+      expect(all.last, (3, 3));
+      expect(w.all.where((n) => n.title.startsWith('Бой')), hasLength(3));
+    },
+  );
 }

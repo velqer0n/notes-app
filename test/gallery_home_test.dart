@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/ui/drawer_items.dart';
 import 'package:notty/ui/widgets/gallery_home.dart';
+import 'package:notty/ui/widgets/media_grid.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -139,5 +140,97 @@ void main() {
     expect(find.byType(AlbumScreen), findsOneWidget);
     expect(find.byKey(Key('gridTile_${ids[0]}')), findsOneWidget);
     expect(find.byKey(Key('gridTile_${ids[2]}')), findsNothing);
+  });
+
+  testWidgets('folders as albums: Блич › Готей 13 › 11 отряд › Зараки', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    Future<T> io<T>(Future<T> Function() f) async =>
+        (await tester.runAsync(f)) as T;
+    final dir = await io(tempDir);
+    var i = 0;
+    Future<Node> note(String title, String parent, {int photos = 1}) async {
+      final n = await io(
+        () => v.createNode(NodeType.note, parent, title: title),
+      );
+      for (var k = 0; k < photos; k++) {
+        final f = File('${dir.path}/${i++}.png')..writeAsBytesSync(_png);
+        await io(() => v.addFileAttachment(n, f, kind: AttachmentKind.image));
+      }
+      return n;
+    }
+
+    Future<Node> folder(String title, String? parent) =>
+        io(() => v.createNode(NodeType.folder, parent, title: title));
+    final bleach = await folder('Блич', null);
+    final gotei = await folder('Готей 13', bleach.id);
+    final s11 = await folder('11 отряд', gotei.id);
+    final s6 = await folder('6 отряд', gotei.id);
+    await note('Зараки', s11.id);
+    await note('Бьякуя', s6.id);
+    await note('Ичиго', bleach.id, photos: 2);
+    unawaited(
+      Navigator.push(
+        tester.element(find.byType(Scaffold).first),
+        MaterialPageRoute<void>(builder: (_) => const GalleryHome()),
+      ),
+    );
+    await pumpIo(tester);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.tap(find.byKey(const Key('galleryTabAlbums')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('albumCard_Блич')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    // All of Блич, and what is inside: the folder first, then Ичиго.
+    expect(find.text('Всё в «Блич» · 4'), findsOneWidget);
+    final inner = find.byKey(const Key('folderAlbumInner'));
+    expect(
+      tester
+          .getTopLeft(
+            find.descendant(of: inner, matching: find.text('Готей 13')),
+          )
+          .dx,
+      lessThan(
+        tester
+            .getTopLeft(
+              find.descendant(of: inner, matching: find.text('Ичиго')),
+            )
+            .dx,
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('albumCard_Готей 13')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Всё в «Готей 13» · 2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('albumCard_11 отряд')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('albumCard_Зараки')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('folderAlbumInner')), findsNothing);
+    expect(find.byType(MediaGrid), findsOneWidget);
+    final path = find.byKey(const Key('folderAlbumPath'));
+    expect(
+      find.descendant(of: path, matching: find.text('11 отряд')),
+      findsOneWidget,
+    );
+
+    // A step of the path goes back to that album.
+    await tester.tap(find.descendant(of: path, matching: find.text('Блич')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Всё в «Блич» · 4'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlbumScreen), findsNothing);
   });
 }

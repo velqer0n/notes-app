@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,8 @@ import '../core/crypto.dart';
 import '../data/exported_packs.dart';
 import '../data/folder_pack.dart';
 import '../data/models.dart';
+import '../services/background_work.dart';
+import 'navigation.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 
@@ -90,61 +93,123 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   }
 }
 
-/// "Загрузить папку из файла" into [parentId] (null = home).
-Future<Node?> importFolderFlow(BuildContext context, String? parentId) async {
+/// "Загрузить папку из файла" into [parentId] (null = home). The pack is
+/// read where it lies; its notes and files go in as background work (a
+/// pack with videos takes minutes), with a bar, «Стоп» and an outcome.
+Future<void> importFolderFlow(BuildContext context, String? parentId) async {
   final vault = context.vault;
   final services = context.services;
-  final f = await services.pickBackup();
-  if (f == null || !context.mounted) return null;
-  final dir = await services.tempDir();
-  PackInfo info;
+  final picked = await services.pickPack();
+  if (picked == null) return;
+  var handed = false;
   try {
-    info = await readPackInfo(f, dir);
-  } catch (e) {
-    if (context.mounted) showSnack(context, '$e');
-    return null;
-  }
-  if (!context.mounted) return null;
-  final pw = await promptText(
-    context,
-    '«${info.title}»: записей ${info.notes}, файлов ${info.files}',
-    hint: 'Пароль от файла',
-    obscure: true,
-    required: true,
-    ok: 'ЗАГРУЗИТЬ',
-  );
-  if (pw == null || !context.mounted) return null;
-  try {
-    var added = 0, updated = 0;
-    final root = await _busy(
-      context,
-      'Загружаю «${info.title}»…',
-      () => importFolder(
-        vault,
-        f,
-        pw,
-        parentId,
-        dir,
-        report: (a, u) {
-          added = a;
-          updated = u;
-        },
-      ),
-    );
-    if (context.mounted) {
-      showSnack(
-        context,
-        updated > 0
-            ? 'Добавлено в «${root.displayTitle}»: новых $added, '
-                  'дополнено $updated'
-            : 'Папка «${root.displayTitle}» загружена',
-      );
+    if (!context.mounted) return;
+    final f = picked.file;
+    final dir = await services.tempDir();
+    PackInfo info;
+    try {
+      info = await readPackInfo(f, dir);
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e');
+      return;
     }
-    return root;
-  } on WrongPasswordException {
-    if (context.mounted) showSnack(context, 'Неверный пароль от файла');
-  } catch (e) {
-    if (context.mounted) showSnack(context, 'Не удалось: $e');
+    if (!context.mounted) return;
+    final free = await services.freeSpace();
+    if (free != null && free < info.spaceNeeded) {
+      if (context.mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            key: const Key('packNoSpace'),
+            title: const Text('Не хватает места'),
+            content: Text(
+              '«${info.title}» займёт ${packSize(info.bytes)}, на время '
+              'загрузки нужно около ${packSize(info.spaceNeeded)}. Свободно '
+              '${packSize(free)}. Освободите место и загрузите снова.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('ПОНЯТНО'),
+              ),
+            ],
+          ),
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    final pw = await promptText(
+      context,
+      '«${info.title}»: записей ${info.notes}, файлов ${info.files}'
+      '${info.bytes > 0 ? ', ${packSize(info.bytes)}' : ''}',
+      hint: 'Пароль от файла',
+      obscure: true,
+      required: true,
+      ok: 'ЗАГРУЗИТЬ',
+    );
+    if (pw == null || !context.mounted) return;
+    final work = BackgroundWork.instance;
+    var stop = false;
+    final task = work.start(
+      services,
+      '«${info.title}» · из файла',
+      onStop: () => stop = true,
+    );
+    handed = true;
+    unawaited(() async {
+      var added = 0, updated = 0;
+      try {
+        final root = await importFolder(
+          vault,
+          f,
+          pw,
+          parentId,
+          dir,
+          report: (a, u) {
+            added = a;
+            updated = u;
+          },
+          progress: (n, all) => work.update(
+            task,
+            line: all == 0 ? 'Заметки' : 'Файлы: $n из $all',
+            progress: all == 0 ? null : n / all,
+          ),
+          stopped: () => stop,
+        );
+        task.actionLabel = 'ОТКРЫТЬ';
+        task.action = (c) {
+          final n = vault.get(root.id);
+          if (n != null) unawaited(openNode(c, n));
+        };
+        work.finish(
+          task,
+          result: updated > 0
+              ? 'Новых $added, дополнено $updated'
+              : 'Загружено: «${root.displayTitle}»',
+        );
+      } on PackStoppedException {
+        work.finish(task, result: 'Остановлено — ничего не добавлено');
+      } on WrongPasswordException {
+        work.finish(task, result: 'Неверный пароль от файла', failed: true);
+      } on NotAPackException {
+        work.finish(task, result: 'Это не файл папки Notty', failed: true);
+      } catch (e) {
+        work.finish(task, result: 'Не удалось: $e', failed: true);
+      } finally {
+        await picked.release();
+      }
+    }());
+  } finally {
+    if (!handed) await picked.release();
   }
-  return null;
+}
+
+/// «1,2 ГБ», «340 МБ».
+String packSize(int bytes) {
+  const mb = 1024 * 1024;
+  if (bytes >= 1024 * mb) {
+    return '${(bytes / 1024 / mb).toStringAsFixed(1).replaceAll('.', ',')} ГБ';
+  }
+  return '${(bytes / mb).ceil()} МБ';
 }

@@ -478,6 +478,10 @@ class _Set {
 
   /// «Скрытые»: picked ones go back to the gallery.
   final bool hiddenSet;
+
+  /// A folder (or a note) whose media, its subfolders' included, make the
+  /// album; it opens with the albums of what is inside.
+  final String? folderId;
   const _Set(
     this.title,
     this.icon,
@@ -486,7 +490,44 @@ class _Set {
     this.sort,
     this.note,
     this.hiddenSet = false,
+    this.folderId,
   });
+}
+
+/// What lies under [id]: the media of its notes, in its subfolders too.
+List<MediaItem> folderMedia(Vault v, String id, [List<MediaItem>? all]) => [
+  for (final it in all ?? allMedia(v))
+    if (it.$1.id == id || v.isDescendantOrSelf(it.$1.parentId, id)) it,
+];
+
+/// The albums inside [id]: each subfolder and note that has media (with
+/// what is under it), folders first, then the fullest.
+List<_Set> _innerSets(Vault v, String id, List<MediaItem> items) {
+  final under = <String, List<MediaItem>>{};
+  for (final it in items) {
+    if (it.$1.id == id) continue;
+    // The step right under [id] on the way to the note.
+    final path = [...v.path(it.$1.parentId), it.$1];
+    final i = path.indexWhere((n) => n.id == id);
+    if (i < 0 || i + 1 >= path.length) continue;
+    (under[path[i + 1].id] ??= []).add(it);
+  }
+  final sets = [
+    for (final e in under.entries)
+      if (v.get(e.key) case final n?)
+        _Set(
+          n.displayTitle,
+          n.isFolder ? Icons.folder : Icons.person,
+          e.value,
+          folderId: n.id,
+        ),
+  ];
+  sets.sort((a, b) {
+    final fa = v.get(a.folderId)!.isFolder, fb = v.get(b.folderId)!.isFolder;
+    if (fa != fb) return fa ? -1 : 1;
+    return b.items.length.compareTo(a.items.length);
+  });
+  return sets;
 }
 
 class _AlbumsTab extends StatelessWidget {
@@ -578,7 +619,7 @@ class _AlbumsTab extends StatelessWidget {
         'Папки',
         [
           for (final e in folders.entries)
-            _Set(folderNames[e.key]!, Icons.folder, e.value),
+            _Set(folderNames[e.key]!, Icons.folder, e.value, folderId: e.key),
         ]..sort((a, b) => b.items.length.compareTo(a.items.length)),
       ),
       ('Персонажи', byTemplate('character')),
@@ -873,6 +914,7 @@ Future<void> _openSet(BuildContext context, _Set set) async {
     }
   }
   if (!context.mounted) return;
+  if (set.folderId case final id?) return openFolderAlbum(context, id);
   await Navigator.push(
     context,
     MaterialPageRoute(
@@ -888,6 +930,24 @@ Future<void> _openSet(BuildContext context, _Set set) async {
   );
 }
 
+/// The album of a folder (or note): back to it when it is open further
+/// up already («Блич › Готей 13»), else opened anew.
+Future<void> openFolderAlbum(BuildContext context, String id) async {
+  final name = 'folderAlbum:$id';
+  if (_openFolderAlbums.contains(id)) {
+    Navigator.popUntil(context, (r) => r.settings.name == name || r.isFirst);
+    return;
+  }
+  final title = context.vault.get(id)?.displayTitle ?? '';
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      settings: RouteSettings(name: name),
+      builder: (_) => AlbumScreen(title: title, folderId: id),
+    ),
+  );
+}
+
 /// One album: own ([album], its order, kept up to date) or a ready set.
 class AlbumScreen extends StatefulWidget {
   final String title;
@@ -896,6 +956,9 @@ class AlbumScreen extends StatefulWidget {
   final GallerySort? sort;
   final String? note;
   final bool hiddenSet;
+
+  /// A folder's album: all under it, with the albums inside on top.
+  final String? folderId;
   const AlbumScreen({
     super.key,
     required this.title,
@@ -904,18 +967,29 @@ class AlbumScreen extends StatefulWidget {
     this.sort,
     this.note,
     this.hiddenSet = false,
+    this.folderId,
   });
 
   @override
   State<AlbumScreen> createState() => _AlbumScreenState();
 }
 
+/// Folder albums open now, top last: a step of the path goes back there.
+final _openFolderAlbums = <String>[];
+
 class _AlbumScreenState extends State<AlbumScreen> {
   final _sel = MediaSelection();
   bool _order = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.folderId case final id?) _openFolderAlbums.add(id);
+  }
+
+  @override
   void dispose() {
+    if (widget.folderId case final id?) _openFolderAlbums.remove(id);
     _sel.dispose();
     super.dispose();
   }
@@ -984,12 +1058,19 @@ class _AlbumScreenState extends State<AlbumScreen> {
       builder: (context, _) {
         final v = context.vault;
         final al = album;
+        final folder = widget.folderId;
         final raw = al != null
             ? albumItems(v, al)
             : widget.hiddenSet
             // Kept fresh: one put back leaves the list at once.
             ? allMedia(v, hiddenOnly: true)
+            : folder != null
+            ? folderMedia(v, folder)
             : widget.items!;
+        final inner = folder == null
+            ? const <_Set>[]
+            : _innerSets(v, folder, raw);
+        final crumbs = folder == null ? const <Node>[] : v.path(folder);
         final (items, groupOf) = widget.sort == null
             ? (raw, null)
             : sortMedia(raw, widget.sort!);
@@ -1071,6 +1152,79 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     selection: _sel,
                     groupOf: groupOf,
                     header: [
+                      if (crumbs.length > 1)
+                        SingleChildScrollView(
+                          key: const Key('folderAlbumPath'),
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                          child: Row(
+                            children: [
+                              for (final (i, n) in crumbs.indexed) ...[
+                                if (i > 0)
+                                  Icon(
+                                    Icons.chevron_right,
+                                    size: 16,
+                                    color: NColors.textDim,
+                                  ),
+                                InkWell(
+                                  onTap: i == crumbs.length - 1
+                                      ? null
+                                      : () => openFolderAlbum(context, n.id),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 4,
+                                    ),
+                                    child: Text(
+                                      n.displayTitle,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: i == crumbs.length - 1
+                                            ? null
+                                            : context.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      if (inner.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                          child: Text(
+                            'Внутри · ${inner.length}',
+                            style: TextStyle(
+                              color: NColors.textDim,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          key: const Key('folderAlbumInner'),
+                          height: 170,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            itemCount: inner.length,
+                            itemBuilder: (_, i) => _AlbumCard(inner[i]),
+                          ),
+                        ),
+                      ],
+                      if (folder != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                          child: Text(
+                            inner.isEmpty
+                                ? '${raw.length}'
+                                : 'Всё в «${widget.title}» · ${raw.length}',
+                            style: TextStyle(
+                              color: NColors.textDim,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                       if (widget.note != null || al != null)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),

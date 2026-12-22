@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:tesseract_ocr/ocr_engine_config.dart';
 import 'package:tesseract_ocr/tesseract_ocr.dart';
 
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
@@ -146,6 +147,21 @@ abstract class PlatformServices {
   Future<String> recognizeText(File image);
   Future<List<File>> pickFiles();
   Future<File?> pickBackup();
+
+  /// A pack (.notty) to take in: read where it lies when it can be, as
+  /// a pack of gigabytes copied first took minutes, and Android could
+  /// close the app meanwhile and lose the pick. [PickedFile.release]
+  /// when done with it.
+  Future<PickedFile?> pickPack() async {
+    final f = await pickBackup();
+    return f == null ? null : PickedFile(f, () => discardPicked(f));
+  }
+
+  /// Free bytes where the vault is kept; null when not known.
+  Future<int?> freeSpace() async => null;
+
+  /// Copies the file picker kept in the cache (earlier picks).
+  Future<void> clearPickerCache() async {}
 
   Future<bool> startRecording(String path);
   Future<String?> stopRecording();
@@ -420,6 +436,76 @@ class RealPlatformServices extends PlatformServices {
     final r = await FilePicker.pickFiles();
     return r.where((f) => f.path != null).map((f) => File(f.path!)).toList();
   });
+
+  @override
+  Future<PickedFile?> pickPack() => whileBusy(() async {
+    final r = await FilePicker.pickFiles(
+      androidOptions: const FilePickerAndroidOptions(
+        safOptions: AndroidSAFOptions(copyToCache: false),
+      ),
+    );
+    if (r.isEmpty) return null;
+    final f = r.first;
+    if (f.path case final path?) {
+      return PickedFile(File(path), () => discardPicked(File(path)));
+    }
+    final uri = '${f.uri}';
+    if (uri.isEmpty) return null;
+    try {
+      final m = await _window.invokeMapMethod<String, Object?>('openUri', {
+        'uri': uri,
+      });
+      if (m != null) {
+        final file = File('${m['path']}');
+        final fd = m['fd'];
+        Future<void> close() =>
+            _window.invokeMethod('closeFd', {'fd': fd}).catchError((_) {});
+        // A zip is read from its end: the file has to allow seeking.
+        try {
+          final raf = await file.open();
+          final len = await raf.length();
+          if (len > 4) {
+            await raf.setPosition(len - 4);
+            await raf.read(4);
+          }
+          await raf.close();
+          return PickedFile(file, close);
+        } catch (_) {
+          await close();
+        }
+      }
+      // Not readable in place (a cloud provider): copied, then deleted.
+      final out = File('${(await tempDir()).path}/picked.notty');
+      final ok =
+          await _window.invokeMethod<bool>('copyUri', {
+            'uri': uri,
+            'out': out.path,
+          }) ??
+          false;
+      if (!ok) return null;
+      return PickedFile(out, () async {
+        if (await out.exists()) await out.delete();
+      });
+    } on MissingPluginException {
+      return null;
+    }
+  });
+
+  @override
+  Future<int?> freeSpace() async {
+    try {
+      return await _window.invokeMethod<int>('freeSpace');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> clearPickerCache() async {
+    try {
+      await _window.invokeMethod('clearPickerCache');
+    } catch (_) {}
+  }
 
   @override
   Future<File?> pickBackup() => whileBusy(() async {
@@ -1305,4 +1391,12 @@ class _Cancelled implements Exception {
 
 class _Refused extends HttpException {
   const _Refused(super.message);
+}
+
+/// A picked file and how to let it go (a descriptor closed, a copy
+/// deleted).
+class PickedFile {
+  final File file;
+  final Future<void> Function() release;
+  PickedFile(this.file, this.release);
 }

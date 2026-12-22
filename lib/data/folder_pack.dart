@@ -29,7 +29,27 @@ class PackInfo {
   final String title;
   final int notes;
   final int files;
-  const PackInfo(this.title, this.notes, this.files);
+
+  /// Bytes of the files inside, and of the largest one: what the phone
+  /// needs free to take them in.
+  final int bytes;
+  final int largest;
+  const PackInfo(
+    this.title,
+    this.notes,
+    this.files, {
+    this.bytes = 0,
+    this.largest = 0,
+  });
+
+  /// Free space needed: the files as stored, one of them unpacked and
+  /// decrypted on the way, and a margin.
+  int get spaceNeeded => bytes + largest * 2 + 100 * 1024 * 1024;
+}
+
+/// The import was stopped; what it had stored is taken out again.
+class PackStoppedException implements Exception {
+  const PackStoppedException();
 }
 
 /// Everything under [folder] that goes into the pack: the folder itself,
@@ -144,10 +164,17 @@ class NotAPackException implements Exception {
 /// Unpacks [pack] into a new folder under [temp], file by file from disk:
 /// a pack with videos can be larger than the phone's memory. With [only],
 /// just that entry (the pack's description).
-Future<Directory> _unpack(File pack, Directory temp, {String? only}) async {
-  final dir = Directory(
-    p.join(temp.path, 'unpack_${DateTime.now().microsecondsSinceEpoch}'),
-  );
+Future<Directory> _unpack(
+  File pack,
+  Directory temp, {
+  String? only,
+  Directory? into,
+}) async {
+  final dir =
+      into ??
+      Directory(
+        p.join(temp.path, 'unpack_${DateTime.now().microsecondsSinceEpoch}'),
+      );
   await dir.create(recursive: true);
   InputFileStream? input;
   try {
@@ -167,12 +194,50 @@ Future<Directory> _unpack(File pack, Directory temp, {String? only}) async {
   } catch (_) {
     await input?.close();
     input = null;
-    await dir.delete(recursive: true);
+    if (into == null) await dir.delete(recursive: true);
     throw const NotAPackException();
   } finally {
     await input?.close();
   }
   return dir;
+}
+
+/// Copies a stored (not compressed) entry of the zip to [out] in pieces:
+/// a clip of a gigabyte never sits in memory whole. False when the entry
+/// is compressed or its header looks wrong (then it is read the usual way).
+Future<bool> _copyStored(
+  RandomAccessFile raf,
+  ZipFileHeader h,
+  File out,
+) async {
+  if (h.compressionMethod != 0 || h.generalPurposeBitFlag & 1 != 0) {
+    return false;
+  }
+  await raf.setPosition(h.localHeaderOffset);
+  final local = await raf.read(30);
+  if (local.length < 30 ||
+      local[0] != 0x50 ||
+      local[1] != 0x4b ||
+      local[2] != 0x03 ||
+      local[3] != 0x04) {
+    return false;
+  }
+  final nameLen = local[26] | local[27] << 8;
+  final extraLen = local[28] | local[29] << 8;
+  await raf.setPosition(h.localHeaderOffset + 30 + nameLen + extraLen);
+  final sink = out.openWrite();
+  try {
+    var left = h.compressedSize;
+    while (left > 0) {
+      final chunk = await raf.read(left < 1 << 20 ? left : 1 << 20);
+      if (chunk.isEmpty) throw const NotAPackException();
+      sink.add(chunk);
+      left -= chunk.length;
+    }
+  } finally {
+    await sink.close();
+  }
+  return true;
 }
 
 Future<Map<String, dynamic>> _meta(Directory dir) async {
@@ -187,6 +252,19 @@ Future<Map<String, dynamic>> _meta(Directory dir) async {
 
 /// Title and counts, without the password (for the confirmation).
 Future<PackInfo> readPackInfo(File pack, Directory temp) async {
+  var bytes = 0, largest = 0;
+  final input = InputFileStream(pack.path);
+  try {
+    for (final f in ZipDecoder().decodeStream(input).files) {
+      if (!f.isFile || !f.name.startsWith('files/')) continue;
+      bytes += f.size;
+      if (f.size > largest) largest = f.size;
+    }
+  } catch (_) {
+    throw const NotAPackException();
+  } finally {
+    await input.close();
+  }
   final dir = await _unpack(pack, temp, only: 'pack.json');
   try {
     final m = await _meta(dir);
@@ -194,6 +272,8 @@ Future<PackInfo> readPackInfo(File pack, Directory temp) async {
       '${m['title'] ?? ''}',
       (m['notes'] as num?)?.toInt() ?? 0,
       (m['files'] as num?)?.toInt() ?? 0,
+      bytes: bytes,
+      largest: largest,
     );
   } finally {
     await dir.delete(recursive: true);
@@ -211,8 +291,17 @@ Future<Node> importFolder(
   String? parentId,
   Directory temp, {
   void Function(int added, int updated)? report,
+  // Files taken in so far, of all (a big pack takes minutes).
+  void Function(int done, int all)? progress,
+  bool Function()? stopped,
 }) async {
-  final dir = await _unpack(pack, temp);
+  // Only the notes are unpacked at once; each file comes out of the zip
+  // when its turn comes, so a pack of gigabytes needs no second copy.
+  final dir = await _unpack(pack, temp, only: 'pack.json');
+  await _unpack(pack, temp, only: 'nodes.bin', into: dir);
+  final stored = <String>[];
+  var finished = false;
+  InputFileStream? input;
   try {
     final m = await _meta(dir);
     final cipher = await Cipher.fromBytes(
@@ -281,26 +370,100 @@ Future<Node> importFolder(
           .map(customTemplateFromJson)
           .whereType<NoteTemplate>(),
     );
-    // Attachment blobs first, so no note points at a missing file.
-    final same = ((body['same'] as Map?) ?? const {}).cast<String, Object?>();
-    for (final e in ids.entries) {
-      final f = File(p.join(dir.path, 'files', '${same[e.key] ?? e.key}.bin'));
-      if (!await f.exists()) continue;
-      final plain = File(p.join(dir.path, 'plain.tmp'));
-      try {
-        await cipher.decryptFile(f, plain);
-        await v.storePlainAttachment(plain, e.value);
-      } finally {
-        if (await plain.exists()) await plain.delete();
+    // Which files are wanted: those of new notes, and of notes already
+    // here what the merge takes in (tried on a copy first).
+    final wanted = <String>{
+      for (final n in nodes)
+        if (!mergedIds.contains(n.id))
+          for (final a in n.attachments) a.id,
+    };
+    for (final n in nodes.where((n) => mergedIds.contains(n.id))) {
+      final into = v.get(n.id);
+      if (into == null) continue;
+      final trial = Node.fromJson(
+        (jsonDecode(jsonEncode(into.toJson())) as Map).cast<String, dynamic>(),
+      );
+      mergeInto(trial, n);
+      final had = {for (final a in into.attachments) a.id};
+      for (final a in trial.attachments) {
+        if (!had.contains(a.id)) wanted.add(a.id);
       }
     }
+    // Attachment blobs first, so no note points at a missing file.
+    final same = ((body['same'] as Map?) ?? const {}).cast<String, Object?>();
+    final newOf = {for (final e in ids.entries) e.value: e.key};
+    final entries = <String, ArchiveFile>{};
+    input = InputFileStream(pack.path);
+    final decoder = ZipDecoder();
+    for (final f in decoder.decodeStream(input).files) {
+      if (f.isFile && f.name.startsWith('files/')) {
+        entries[p.basenameWithoutExtension(f.name)] = f;
+      }
+    }
+    final headers = <String, ZipFileHeader>{
+      for (final h in decoder.directory.fileHeaders)
+        if (h.filename.startsWith('files/'))
+          p.basenameWithoutExtension(h.filename): h,
+    };
+    final raf = await pack.open();
+    final jobs = [
+      for (final id in wanted)
+        if (newOf[id] case final old?)
+          if (entries[same[old] ?? old] case final f?) (id, f),
+    ];
+    final enc = File(p.join(dir.path, 'file.tmp'));
+    final plain = File(p.join(dir.path, 'plain.tmp'));
+    try {
+      for (final (i, (id, f)) in jobs.indexed) {
+        if (stopped?.call() ?? false) throw const PackStoppedException();
+        progress?.call(i, jobs.length);
+        try {
+          final h = headers[p.basenameWithoutExtension(f.name)];
+          if (h == null || !await _copyStored(raf, h, enc)) {
+            final out = OutputFileStream(enc.path);
+            f.writeContent(out);
+            await out.close();
+            // Let go of what it read, unless another note shares the file.
+            if (!jobs.skip(i + 1).any((j) => identical(j.$2, f))) f.clear();
+          }
+          await cipher.decryptFile(enc, plain);
+          await v.storePlainAttachment(plain, id);
+          stored.add(id);
+        } finally {
+          if (await enc.exists()) await enc.delete();
+          if (await plain.exists()) await plain.delete();
+        }
+      }
+    } finally {
+      await raf.close();
+    }
+    progress?.call(jobs.length, jobs.length);
+    if (stopped?.call() ?? false) throw const PackStoppedException();
     var updated = 0;
+    final dropped = <String>{};
     for (final n in nodes.where((n) => mergedIds.contains(n.id)).toList()) {
       nodes.remove(n);
       final into = v.get(n.id);
-      if (into != null && mergeInto(into, n)) {
+      if (into == null) continue;
+      final before = {for (final a in into.attachments) a.id};
+      if (mergeInto(into, n)) {
         await v.save(into, touch: false);
         updated++;
+        // A pack note replaced whole: its old files go, unless the new
+        // one keeps them.
+        dropped.addAll(
+          before.difference({for (final a in into.attachments) a.id}),
+        );
+      }
+    }
+    finished = true;
+    if (dropped.isNotEmpty) {
+      final used = {
+        for (final n in v.all)
+          for (final a in n.attachments) a.id,
+      };
+      for (final id in dropped.difference(used)) {
+        await v.store.deleteAttachment(id);
       }
     }
     report?.call(nodes.length, updated);
@@ -327,6 +490,14 @@ Future<Node> importFolder(
     await v.relinkMedia();
     return byId[rootId]!;
   } finally {
+    await input?.close();
+    // Stopped or failed before the notes went in: nothing points at the
+    // files taken in so far.
+    if (!finished) {
+      for (final id in stored) {
+        await v.store.deleteAttachment(id);
+      }
+    }
     await dir.delete(recursive: true);
   }
 }

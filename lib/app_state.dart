@@ -118,6 +118,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final settings = AppSettings.fromJson(await store.readSettings());
     _settingsBeforeUnlock = settings;
     await _applySecure();
+    // Copies of picked files left in the cache (a pack picked earlier took
+    // gigabytes there).
+    unawaited(services.clearPickerCache());
     pendingOpenId = await services.initNotifications(_onNotificationTap);
     pendingShare = await services.takeShared();
     services.onSharedArrived = () async {

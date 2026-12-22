@@ -12,6 +12,7 @@ import android.provider.OpenableColumns
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.os.Environment
 import android.provider.CalendarContract
 import android.provider.MediaStore
@@ -204,6 +205,52 @@ class MainActivity : AudioServiceFragmentActivity() {
                     } else {
                         result.success(false)
                     }
+                } else if (call.method == "openUri") {
+                    // A picked file read where it lies (a pack of gigabytes
+                    // is not copied): its descriptor, as a path Dart opens.
+                    try {
+                        val uri = Uri.parse(call.argument<String>("uri")!!)
+                        val pfd = contentResolver.openFileDescriptor(uri, "r")!!
+                        val size = pfd.statSize
+                        val fd = pfd.detachFd()
+                        result.success(mapOf("path" to "/proc/self/fd/$fd", "fd" to fd, "size" to size))
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                } else if (call.method == "closeFd") {
+                    try {
+                        ParcelFileDescriptor.adoptFd(call.argument<Int>("fd")!!).close()
+                    } catch (e: Exception) {
+                    }
+                    result.success(null)
+                } else if (call.method == "copyUri") {
+                    // When it cannot be read in place (a cloud provider):
+                    // a copy, off the UI thread.
+                    Thread {
+                        val ok = try {
+                            val uri = Uri.parse(call.argument<String>("uri")!!)
+                            val out = File(call.argument<String>("out")!!)
+                            contentResolver.openInputStream(uri)!!.use { input ->
+                                out.outputStream().use { input.copyTo(it, 1 shl 16) }
+                            }
+                            true
+                        } catch (e: Exception) {
+                            false
+                        }
+                        runOnUiThread { result.success(ok) }
+                    }.start()
+                } else if (call.method == "freeSpace") {
+                    result.success(filesDir.usableSpace)
+                } else if (call.method == "clearPickerCache") {
+                    // Copies the file picker left behind (a pack picked
+                    // before, gigabytes).
+                    Thread {
+                        try {
+                            File(cacheDir, "file_picker").deleteRecursively()
+                        } catch (e: Exception) {
+                        }
+                        runOnUiThread { result.success(null) }
+                    }.start()
                 } else if (call.method == "takeShared") {
                     result.success(pendingShare)
                     pendingShare = null
