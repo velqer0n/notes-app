@@ -240,4 +240,47 @@ void main() {
     expect(o.gallery, hasLength(3));
     expect(v.store.filesDir.listSync().length, files);
   });
+
+  test('notes of an earlier pack in a deleted folder are not filled there: '
+      'the pack brings all its people again', () async {
+    final tmp = await tempDir();
+    final (_, v) = await newVault();
+    Future<Node> title(String folder) async {
+      final home = await v.createNode(NodeType.folder, null, title: folder);
+      final t = await v.createNode(
+        NodeType.note,
+        home.id,
+        title: 'Блич',
+        template: 'title',
+      );
+      t.data['shiki'] = 'a269';
+      await v.save(t);
+      return home;
+    }
+
+    final old = await title('Старый');
+    await importFolder(v, await _pack(tmp), '1', null, tmp);
+    await v.trash(old.id);
+    final home = await title('Новый');
+
+    await importFolder(v, await _pack(tmp, extra: '!'), '1', null, tmp);
+    Node seen(String name) =>
+        v.all.where((n) => n.title == name && !v.isHidden(n)).single;
+    final renji = seen('Ренджи Абарай');
+    final zab = seen('Забимару');
+    expect(v.path(renji.id).first.id, home.id);
+    expect(renji.relations.single.targetId, zab.id);
+    // What was deleted stays as it was.
+    final gone = v.all.where(
+      (n) => n.title == 'Ренджи Абарай' && v.isHidden(n),
+    );
+    expect(
+      gone.single.sections.firstWhere((s) => s.title == 'Силы').text,
+      'Шикай: Забимару',
+    );
+
+    // The old folder leaves the trash for good: the new notes are whole.
+    await v.purge(old.id);
+    expect(seen('Ренджи Абарай').relations.single.targetId, zab.id);
+  });
 }

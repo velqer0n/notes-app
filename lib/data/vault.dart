@@ -1284,7 +1284,7 @@ class Vault extends ChangeNotifier {
   /// Notes that are here, not in the trash, with their files by id.
   Map<String, (Node, Attachment)> _liveFiles() => {
     for (final n in all)
-      if (!n.isTrashed)
+      if (!isHidden(n))
         for (final a in n.attachments) a.id: (n, a),
   };
 

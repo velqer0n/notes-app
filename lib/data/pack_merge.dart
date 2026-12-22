@@ -33,9 +33,11 @@ Set<String> _names(String title, Map<String, dynamic> data) => {
 /// Finds what the pack's notes ([raw], root [rootOld]) stand for in [v].
 PackMatch matchPack(Vault v, List<Map<String, dynamic>> raw, String rootOld) {
   final m = PackMatch();
+  // A deleted folder marks only itself: what lay inside must not be taken
+  // for notes that are here, or the pack would fill them in the trash.
   final live = [
     for (final n in v.all)
-      if (!n.isTrashed) n,
+      if (!v.isHidden(n)) n,
   ];
   final aj = raw.where((j) => _data(j)['anchor'] == true).firstOrNull;
   if (aj == null) return m;

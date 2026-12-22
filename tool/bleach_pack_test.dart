@@ -366,13 +366,26 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
 
   // -------------------------------------------------------- techniques
   final techs = <String, Node>{};
+  // Whose techniques each folder holds: with several people there, each
+  // gets a folder of their own (Aizen's are not taken for Yoruichi's).
+  final holders = <String, Set<String>>{};
+  for (final t in _load('techniques')) {
+    final o = _strs(t['owner']).first;
+    final c = chars.firstWhere((c) => c['id'] == o);
+    holders.putIfAbsent(_strs(c['path']).join('/'), () => {}).add(o);
+  }
   for (final t in _load('techniques')) {
     final owners = _strs(t['owner']);
     final first = chars.firstWhere((c) => c['id'] == owners.first);
     final quincy = t['kind'] == 'Техника квинси';
     final path = quincy
         ? ['Ванденрейх', 'Техники квинси']
-        : [..._strs(first['path']), 'Техники'];
+        : [
+            ..._strs(first['path']),
+            'Техники',
+            if (holders[_strs(first['path']).join('/')]!.length > 1)
+              '${first['name']}',
+          ];
     final n = await note(
       path,
       t['name'],
