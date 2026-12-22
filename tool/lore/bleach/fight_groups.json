@@ -1,0 +1,120 @@
+{
+ "main_1080": {
+  "height": 1080,
+  "minutes": "4-9 на бой",
+  "fights": [
+   "ichigo_yhwach_final",
+   "yhwach_seireitei",
+   "ichibe_yhwach",
+   "gotei_gerard",
+   "hitsugaya_gerard",
+   "kenpachi_gerard",
+   "e25",
+   "kenpachi_gremmy",
+   "e19",
+   "e20",
+   "rukia_asnodt",
+   "senjumaru_schutzstaffel"
+  ]
+ },
+ "main_720": {
+  "height": 720,
+  "minutes": "4-7",
+  "fights": [
+   "mayuri_pernida",
+   "kyoraku_lille",
+   "uryu_jugram",
+   "ichigo_yhwach_palace"
+  ]
+ },
+ "strong": {
+  "height": 720,
+  "minutes": "около 2",
+  "fights": [
+   "e5",
+   "ichigo_uryu",
+   "ichigo_femritter",
+   "e22",
+   "renji_uryu",
+   "senjumaru_uryu",
+   "arrancar_yhwach",
+   "yoruichi_askin",
+   "urahara_askin",
+   "oetsu_askin",
+   "hitsugaya_bazzb",
+   "bazzb_jugram",
+   "mayuri_hitsugaya",
+   "mayuri_giselle",
+   "e7",
+   "komamura_bambietta",
+   "kenpachi_pernida",
+   "mask_kensei_rose",
+   "e27"
+  ]
+ },
+ "usual": {
+  "height": 720,
+  "minutes": "0.5-1",
+  "fights": [
+   "aizen_free",
+   "auswahlen_ev",
+   "byakuya_pepe",
+   "byakuya_three",
+   "e1",
+   "e15",
+   "e17",
+   "e30",
+   "eleventh_giselle",
+   "grimmjow_askin",
+   "hirako_bambietta",
+   "hitsugaya_cangdu",
+   "ichigo_team_askin",
+   "kira_lille",
+   "kirio_lille",
+   "lille_officers",
+   "lille_zero",
+   "oetsu_gerard",
+   "renji_mask",
+   "senjumaru_gerard",
+   "senjumaru_nianzol",
+   "senjumaru_uryu_first",
+   "soifon_bg9",
+   "team_guard",
+   "tenjiro_askin",
+   "ukitake_sacrifice",
+   "yachiru_gremmy",
+   "yachiru_guenael",
+   "zero_guard"
+  ]
+ },
+ "photos": {
+  "height": 720,
+  "minutes": "только 3-6 фото; редкая техника 5-15 с",
+  "fights": [
+   "e13",
+   "e8",
+   "e9",
+   "e10",
+   "rose_nanana",
+   "mask_lieutenants",
+   "e16",
+   "e12",
+   "e11",
+   "e14",
+   "pepe_zombies",
+   "e6",
+   "e18",
+   "kirio_pernida",
+   "tenjiro_haschwalth",
+   "e32",
+   "e31",
+   "e28"
+  ]
+ },
+ "whole": [
+  "senjumaru_schutzstaffel"
+ ],
+ "whole_scenes": {
+  "senjumaru_uryu": "гибель Сендзюмару"
+ }
+}
