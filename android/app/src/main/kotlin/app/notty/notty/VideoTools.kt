@@ -276,7 +276,7 @@ class VideoTools(private val context: Context) {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { c ->
             c.isEncoder && c.supportedTypes.any { it.equals(MimeTypes.VIDEO_H265, true) } &&
                 c.getCapabilitiesForType(MimeTypes.VIDEO_H265).let { k ->
-                    k.isFormatSupported(f) && k.videoCapabilities.areSizeAndRateSupported(w, h, fps.toDouble())
+                    k.isFormatSupported(f) && k.videoCapabilities?.areSizeAndRateSupported(w, h, fps.toDouble()) == true
                 }
         }
     } catch (e: Exception) {
