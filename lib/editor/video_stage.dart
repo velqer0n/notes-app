@@ -510,7 +510,7 @@ class _CropFrameState extends State<CropFrame> {
         }
       } else {
         var w = (b - t) * k;
-        final m = (l + r) / 2, room = 2 * math.min(m, 1.0 - m);
+        final m = (l + r) / 2, room = 2.0 * math.min(m, 1.0 - m);
         if (w > room) {
           w = room;
           _y < 0 ? t = b - w / k : b = t + w / k;
