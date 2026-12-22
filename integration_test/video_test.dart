@@ -148,15 +148,13 @@ void main() {
     return out;
   }
 
-  setUpAll(() async {
-    store = VideoStore(_NoVault(), services);
-    paint = await VideoPaint.open();
-    // Three seconds: red, green, blue, with a tone under them.
+  /// Three seconds, a colour each, with a tone under them.
+  Future<File> source(String name, List<int> colors) async {
     final d = await store.dir();
     final clips = [
-      for (final (n, c) in [0xFFC03030, 0xFF30A040, 0xFF3040C0].indexed)
+      for (final (n, c) in colors.indexed)
         {
-          'path': (await _picture(File('${d.path}/p$n.png'), c)).path,
+          'path': (await _picture(File('${d.path}/$name$n.png'), c)).path,
           'photo': true,
           'from': 0,
           'to': 1000000,
@@ -197,7 +195,7 @@ void main() {
       wav.setInt16(44 + i * 4, v, Endian.little);
       wav.setInt16(46 + i * 4, v, Endian.little);
     }
-    final w = File('${d.path}/tone.wav');
+    final w = File('${d.path}/$name.wav');
     await w.writeAsBytes(wav.buffer.asUint8List());
     final src = await store.fresh('.mp4');
     expect(
@@ -213,8 +211,20 @@ void main() {
       }, src),
       'ok',
     );
-    await services.saveToDevice(src, 'notty_source.mp4', image: false);
-    expect(await store.loadFile('', src), isTrue);
+    await services.saveToDevice(src, 'notty_$name.mp4', image: false);
+    return src;
+  }
+
+  setUpAll(() async {
+    store = VideoStore(_NoVault(), services);
+    paint = await VideoPaint.open();
+    final d = await store.dir();
+    // An emulator reads every video by the colours of old television, so each
+    // reading shifts them: order, place and speed are looked at in grey.
+    final grey = await source('grey', [0xFF383838, 0xFF787878, 0xFFB4B4B4]);
+    expect(await store.loadFile('', grey), isTrue);
+    final color = await source('color', [0xFFC03030, 0xFF30A040, 0xFF3040C0]);
+    expect(await store.loadFile('color', color), isTrue);
     expect(
       await store.loadFile(
         'photo',
@@ -232,7 +242,7 @@ void main() {
     expect((i.width, i.height, i.sound), (640, 360, true));
     expect(i.us / 1e6, closeTo(3, 0.1));
     expect(store.heard(''), isTrue);
-    final f = store.files['']!;
+    final f = store.files['color']!;
     for (final (t, k) in [(0.5, 0), (1.5, 1), (2.5, 2)]) {
       final c = (await _parts(await frame(f, t))).sublist(27 * 3, 27 * 3 + 3);
       expect(c.indexOf(c.reduce(math.max)), k, reason: '$t: $c');
@@ -298,6 +308,24 @@ void main() {
       'tall',
       VideoEdit(line: [c.copyWith(turns: 1)], shape: FrameShape.tall),
       const [0.5],
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('colours', () async {
+    final look = const Look()
+        .withTone(Tone.bright, 0.3)
+        .withTone(Tone.saturation, -0.5)
+        .withTone(Tone.warm, 0.4);
+    await check(
+      'colours',
+      VideoEdit(
+        line: [
+          const Clip('color', 0, 3 * s),
+          Clip('color', 0, 3 * s, look: look),
+        ],
+      ),
+      const [0.5, 1.5, 2.5, 3.5, 4.5, 5.5],
+      most: 14,
     );
   }, timeout: const Timeout(Duration(minutes: 3)));
 
