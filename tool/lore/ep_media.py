@@ -77,9 +77,10 @@ for c in load('clips'):
         auto=[sec(x) for x in c['auto']] if 'auto' in c else None,
         len=c.get('len', 20),
         dst=f'{out}/video/{c["name"]}.mp4', what=c['name'])
-for s in load('sounds'):
+for s in load('sounds') + load('voices'):
     if 'ep' in s:
-        job(s['ep'], 'sound', cut=[(sec(s['from']), sec(s['to']))],
+        job(s['ep'], 'sound', cut=[
+            (sec(a), sec(b)) for a, b in s.get('cut', [[s['from'], s['to']]])],
             dst=f'{out}/audio/{s["name"]}', what=s['name'])
 
 for sub in ['files', 'video', 'audio', 'src']:
@@ -109,36 +110,69 @@ def score(img):
     lap = np.abs(4 * g[1:-1, 1:-1] - g[:-2, 1:-1] - g[2:, 1:-1]
                  - g[1:-1, :-2] - g[1:-1, 2:]).mean()
     light = g.mean()
-    return (lap - (1000 if letters > 60 else 0)
+    return (lap - (1000 if letters > LETTERS else 0)
             - (200 if light < 22 else 0)), letters
 
 
+FPS = 12
+
+
+LETTERS = 25  # outline pixels of a subtitle, down to a single letter
+
+
+def same_shot(imgs, k, jump=26.0, alike=0.6):
+    """The run of frames around imgs[k] with no cut in it. Looking for a
+    better still past a cut used to bring somebody else's picture."""
+    import numpy as np
+    small = imgs[:, ::6, ::6].astype(np.float64)
+    flat = small.reshape(len(small), -1)
+    step = np.abs(np.diff(flat, axis=0)).mean(axis=1)
+    # Between two dark shots the brightness hardly moves: the pattern does.
+    dev = flat - flat.mean(axis=1, keepdims=True)
+    norm = np.sqrt((dev ** 2).sum(axis=1)) + 1e-6
+    corr = (dev[1:] * dev[:-1]).sum(axis=1) / (norm[1:] * norm[:-1])
+    same = (step < jump) & (corr > alike)
+    a = b = k
+    while a > 0 and same[a - 1]:
+        a -= 1
+    while b < len(imgs) - 1 and same[b]:
+        b += 1
+    return a, b
+
+
 def best_time(src, at, reach=1.5):
-    """The best still within [reach] seconds of the asked time; when all of
-    them carry a subtitle, a wider look."""
+    """(time, subtitled): the best still of the very shot asked for, within
+    [reach] seconds; a wider look, in the same shot, when all of them carry
+    a subtitle."""
     import numpy as np
     a = max(0, at - reach)
     raw = subprocess.run(
         ['ffmpeg', '-nostdin', '-loglevel', 'error', '-ss', f'{a:.3f}',
-         '-i', src, '-t', f'{2 * reach}', '-vf', f'fps=6,scale={W}:{H}',
+         '-i', src, '-t', f'{2 * reach}', '-vf', f'fps={FPS},scale={W}:{H}',
          '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
         check=True, capture_output=True).stdout
     n = len(raw) // (W * H * 3)
     if not n:
-        return at
+        return at, False
     imgs = np.frombuffer(raw[:n * W * H * 3], np.uint8).reshape(n, H, W, 3)
-    scored = [score(i.astype(np.float64)) for i in imgs]
-    scores = [x for x, _ in scored]
-    if reach < 4 and all(letters > 60 for _, letters in scored):
-        return best_time(src, at, 4)
+    lo, hi = same_shot(imgs, min(n - 1, max(0, round((at - a) * FPS))))
+    # The very edge of a shot may be blended with the next one.
+    if hi - lo >= 4:
+        lo, hi = lo + 1, hi - 1
+    scored = {i: score(imgs[i].astype(np.float64)) for i in range(lo, hi + 1)}
+    subtitled = all(letters > LETTERS for _, letters in scored.values())
+    if reach < 6 and subtitled:
+        return best_time(src, at, 6)
     # Ties go to the time closest to the one asked for.
-    k = max(range(n), key=lambda i: (scores[i], -abs(a + i / 6 - at)))
-    return a + k / 6 + 1 / 12
+    k = max(scored, key=lambda i: (scored[i][0], -abs(a + i / FPS - at)))
+    return a + k / FPS, subtitled
 
 
 def frame(src, j):
     raw = j['dst'] + '.png'
-    at = best_time(src, j['at'])
+    at, subtitled = best_time(src, j['at'])
+    if subtitled:
+        print('  subtitle on', j['what'], flush=True)
     run(['-ss', f'{at:.3f}', '-i', src, '-frames:v', '1', raw])
     subprocess.run(['convert', raw, '-quality', '92', j['dst']], check=True)
     os.remove(raw)
@@ -193,10 +227,20 @@ def clip(src, j):
 
 
 def sound(src, j):
-    a, b = j['cut'][0]
-    run(['-ss', f'{a:.3f}', '-i', src, '-t', f'{b - a:.3f}', '-vn',
-         '-af', 'loudnorm=I=-16:TP=-1.5', '-ar', '44100', '-ac', '2',
-         '-c:a', 'libmp3lame', '-b:a', '192k', j['dst']])
+    # Pieces are joined with a breath between them; the ends are faded, so a
+    # line does not start or stop with a click.
+    args, chain = [], []
+    for k, (a, b) in enumerate(j['cut']):
+        n = b - a
+        args += ['-ss', f'{a:.3f}', '-t', f'{n:.3f}', '-i', src]
+        chain.append(f'[{k}:a:0]afade=t=in:d=0.05,afade=t=out:st={n - .12:.3f}'
+                     f':d=0.12,apad=pad_dur=0.15[s{k}]')
+    n = len(j['cut'])
+    chain.append(''.join(f'[s{k}]' for k in range(n))
+                 + f'concat=n={n}:v=0:a=1,loudnorm=I=-16:TP=-1.5,aresample=44100,asetpts=N/SR/TB[out]')
+    run([*args, '-filter_complex', ';'.join(chain), '-map', '[out]',
+         '-ar', '44100', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k',
+         j['dst']])
 
 
 ids = {int(e['ep']): e['id'] for e in json.load(open(eps_file))}

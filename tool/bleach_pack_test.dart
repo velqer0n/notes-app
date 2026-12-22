@@ -53,10 +53,13 @@ void _withMedia(Map<String, dynamic> x, Map<String, dynamic>? m) {
   if (m == null) return;
   final frames = _strs(m['imgs']);
   final clips = _strs(m['clips']);
+  // The owner's own voice from the episodes; a sound from the internet
+  // stays only while there is none.
+  final voices = m['audio'] as List? ?? const [];
+  if (voices.isNotEmpty) x['audio'] = voices;
   if (frames.isEmpty && clips.isEmpty) return;
   x['imgs'] = frames;
   x['clips'] = clips;
-  x.remove('audio');
   if (x['phases'] == null && m['phases'] != null) x['phases'] = m['phases'];
 }
 

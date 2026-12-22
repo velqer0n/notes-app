@@ -4,6 +4,8 @@
 
 Reads DIR/moments/eNN.tsv (time, tags, what) and writes
   DIR/clips.json    clips with sound for tool/lore/ep_media.py
+  DIR/voices.json   lines marked "voice": a technique's name or a phrase in
+                    its owner's voice, cut as sound
   DIR/moments.json  every marked moment with its frames and clip, for the
                     notes (who and which fight or technique it belongs to)
 
@@ -11,6 +13,11 @@ A clip is the whole marked scene, or exactly "cut 12:02-12:31" when the
 description says so.  A frame without a time is put in the middle
 of the longest shot without a subtitle (SCAN/eNN: shots.tsv, subs.tsv
 from tool/lore/scan_episode.py).
+
+"frame 07:44=ichibe+yhwach 07:46=" names who is seen on a frame: only they
+get it ("=" alone: nobody, it shows the technique or the fight). With
+"07:44=ichibe+tech:ichimonji" it goes to that technique alone. A frame
+without "=" belongs to everybody the line is about.
 """
 
 import glob
@@ -23,7 +30,7 @@ d, scan = sys.argv[1:3]
 TIME = r'\d{1,2}:\d\d(?:\.\d)?'
 SPAN = re.compile(rf'({TIME})(?:-({TIME}))?')
 MARKS = {'clip', 'frame', 'epic', 'bankai', 'shikai', 'vollstandig',
-         'beauty', 'full'}
+         'beauty', 'full', 'voice'}
 
 
 def sec(t):
@@ -68,7 +75,7 @@ def free_frame(ep, a, b):
     return round(at, 1)
 
 
-moments, clips = [], []
+moments, clips, voices = [], [], []
 for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
     ep = int(re.search(r'e(\d+)\.tsv', path).group(1))
     for line in open(path):
@@ -81,17 +88,20 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
         words = what.split()
         marks = {w for w in words if w in MARKS}
         # "frame 12:01 12:11": the frames asked for.
-        asked = []
+        asked, seen = [], {}
         if 'frame' in words:
             for w in words[words.index('frame') + 1:]:
-                if re.fullmatch(TIME, w):
-                    asked.append(sec(w))
-                else:
+                w, eq, ids = w.partition('=')
+                if not re.fullmatch(TIME, w):
                     break
-        text = ' '.join(w for w in re.sub(rf'\bcut {TIME}-{TIME}', '', what).split()
+                asked.append(sec(w))
+                if eq:
+                    seen[f'e{ep:02d}@{mmss(sec(w))}'] = [
+                        i for i in ids.split('+') if i]
+        text = ' '.join(w for w in re.sub(rf'\b(cut|also) {TIME}-{TIME}', '', what).split()
                         if w not in MARKS
-                        and not re.fullmatch(TIME, w)).replace('(sub)', '').strip()
-        text = re.sub(r'\s+', ' ', text)
+                        and not re.fullmatch(TIME + r'(=\S*)?', w)).replace('(sub)', '').strip()
+        text = re.sub(r'\s+', ' ', re.sub(r' also\b', '', text)).strip()
         tag = tags.split()
         item = {
             'ep': ep, 'from': mmss(a), 'to': mmss(b), 'what': text,
@@ -100,6 +110,19 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
             'who': [t for t in tag if ':' not in t],
             'marks': sorted(marks), 'sub': '(sub)' in what,
         }
+        if 'voice' in marks:
+            # "also A-B" pieces: a word and, much later, the name itself.
+            also = re.findall(rf'\balso ({TIME})-({TIME})', what)
+            voices.append({
+                'name': f'v{ep:02d}_{int(a // 60):02d}{int(a % 60):02d}.mp3',
+                'title': text, 'ep': ep, 'from': mmss(a), 'to': mmss(b),
+                'cut': [[mmss(sec(x)), mmss(sec(y))] for x, y in also]
+                or [[mmss(a), mmss(b)]],
+                'fight': item['fight'], 'tech': item['tech'],
+                'who': item['who']})
+            continue
+        if seen:
+            item['seen'] = seen
         if 'frame' in marks:
             times = asked or [free_frame(ep, a, b)]
             item['frames'] = [f'e{ep:02d}@{mmss(t)}' for t in times]
@@ -116,8 +139,9 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
         moments.append(item)
 
 json.dump(clips, open(f'{d}/clips.json', 'w'), ensure_ascii=False, indent=1)
+json.dump(voices, open(f'{d}/voices.json', 'w'), ensure_ascii=False, indent=1)
 json.dump(moments, open(f'{d}/moments.json', 'w'), ensure_ascii=False, indent=1)
 print(len(moments), 'moments,', len(clips), 'clips,',
       sum(len(m.get('frames', [])) for m in moments), 'frames,',
       round(sum(sec(c['cut'][0][1]) - sec(c['cut'][0][0]) for c in clips) / 60),
-      'minutes of clips')
+      'minutes of clips,', len(voices), 'voices')

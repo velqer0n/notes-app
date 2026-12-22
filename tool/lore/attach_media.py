@@ -7,12 +7,13 @@ notes' own json, looks into MEDIA (files/, video/ of tool/lore/ep_media.py)
 and writes DIR/media.json, merged into the notes by the pack builder:
 
   {"ev:<id>" | "ch:<id>" | "te:<id>":
-     {"imgs": [frame, ...], "clips": [name, ...], "phases": [...]}}
+     {"imgs": [frame, ...], "clips": [name, ...],
+      "audio": [{"name", "title"}, ...], "phases": [...]}}
 
 Only what MEDIA already holds is listed, so the script is run again after
-more episodes are cut. A clip is stored once (the videos are large): in its
-battle, else its technique, else its first character. Frames go to every
-note they show.
+more episodes are cut. Clips and voices stand in the battle, the technique
+and with their people alike: the builder keeps one file for all of them. A
+frame goes to those seen on it ("seen" of a moment).
 """
 import json
 import re
@@ -34,14 +35,19 @@ CHILDLIKE = {'karin', 'yuzu', 'liltotto', 'yachiru', 'ururu', 'mareyo', 'ichika'
 ALL = {'orihime'} | {i for i, c in chars.items()
                      if c.get('gender') == 'Женский' and i not in CHILDLIKE}
 CAP = 14
+CLIP_CAP = 12
 
 
 # Only the tags of a moment say who and what it shows. Names in its text do
 # not: «банкай» there once put 52 scenes of other people into the card of
 # Kenpachi's bankai, and whoever was merely talked about got the frames.
 def who(m):
+    return ids(m['who'])
+
+
+def ids(ws):
     out = []
-    for w in m['who']:
+    for w in ws:
         # A group tag ("tres_bestias") names each of its members.
         ws = alias['who'].get(w, w)
         for w in ws if isinstance(ws, list) else [ws]:
@@ -51,8 +57,12 @@ def who(m):
 
 
 def tech(m):
+    return tids(m['tech'])
+
+
+def tids(ts):
     out = []
-    for t in m['tech']:
+    for t in ts:
         if t in alias.get('skip_tech', []):
             continue
         t = alias['tech'].get(t, t)
@@ -62,9 +72,9 @@ def tech(m):
 
 
 def span(e):
-    last = e.get('episodes')
-    hi = int(re.split(r'[–-]', last)[1]) if last and last[-1].isdigit() \
-        else e['ep']
+    # "48–49", or a single "26"
+    last = re.split(r'[–-]', e.get('episodes') or '')[-1].strip()
+    hi = int(last) if last.isdigit() else e['ep']
     return e['ep'], hi
 
 
@@ -74,6 +84,10 @@ def fight(m, people):
     for f in m['fight']:
         if f in fights:
             return f
+    # Episodes gone through frame by frame say it themselves: a guess there
+    # would only bring a clip of somebody else's battle.
+    if m['ep'] in CHECKED:
+        return None
     best, score = None, 0
     for id, e in fights.items():
         lo, hi = span(e)
@@ -109,7 +123,18 @@ def add(key, imgs=(), clips=()):
     n['clips'] += [c for c in clips if c not in n['clips']]
 
 
-per_char = {}
+def seen(m, x, people, ts):
+    """Who and which techniques a frame of the moment is of."""
+    marked = m.get('seen', {}).get(x)
+    if marked is None:
+        return people, ts
+    own = tids([i[5:] for i in marked if i.startswith('tech:')])
+    return ids([i for i in marked if ':' not in i]), own or ts
+
+
+CHECKED = {m['ep'] for m in moments if 'seen' in m}
+
+per_char, char_clips = {}, {}
 for m in sorted(moments, key=lambda m: (m['ep'], m['from'])):
     people = who(m)
     ts = tech(m)
@@ -117,29 +142,54 @@ for m in sorted(moments, key=lambda m: (m['ep'], m['from'])):
     frames = [x for x in m.get('frames', []) if frame_ok(x)]
     clip = m.get('clip') if clip_ok(m.get('clip')) else None
     if clip:
-        home = (f'ev:{f}' if f else f'te:{ts[0]}' if ts else
-                f'ch:{people[0]}' if people else None)
-        if home:
-            add(home, clips=[clip])
+        for key in ([f'ev:{f}'] if f else []) + [f'te:{t}' for t in ts]:
+            add(key, clips=[clip])
+        for p in people:
+            rank = 0 if {'epic', 'bankai', 'beauty'} & set(m['marks']) else 1
+            char_clips.setdefault(p, []).append((rank, m['ep'], clip))
     if f:
         add(f'ev:{f}', imgs=frames)
         ph = out[f'ev:{f}'].setdefault('phases', [])
         ph.append({'title': title(m['what']),
                    'when': f"серия {m['ep']}, {m['from'][:5]}",
                    'text': m['what'],
-                   'media': frames + ([f'clip:{clip}'] if clip
-                                      and home == f'ev:{f}' else [])})
-    for t in ts:
-        add(f'te:{t}', imgs=frames)
-    for p in people:
+                   'media': frames + ([f'clip:{clip}'] if clip else [])})
+    for x in frames:
+        on, of = seen(m, x, people, ts)
+        for t in of:
+            add(f'te:{t}', imgs=[x])
         rank = (0 if 'beauty' in m['marks'] else 1 if 'epic' in m['marks']
                 or 'bankai' in m['marks'] else 2)
-        per_char.setdefault(p, []).extend((rank, m['ep'], x) for x in frames)
+        for p in on:
+            per_char.setdefault(p, []).append((rank, m['ep'], x))
 
 for p, fr in per_char.items():
     keep = fr if p in ALL else sorted(fr)[:CAP]
     keep = sorted(keep, key=lambda x: x[1])
     add(f'ch:{p}', imgs=[x for _, _, x in keep])
+
+for p, cl in char_clips.items():
+    keep = cl if p in ALL else sorted(cl)[:CLIP_CAP]
+    add(f'ch:{p}', clips=[c for _, _, c in sorted(keep, key=lambda x: x[1:])])
+
+for x in json.loads((d / 'voices.json').read_text()):
+    if not (media / 'audio' / x['name']).exists():
+        continue
+    keys = [f'ev:{f}' for f in x['fight'] if f in fights]
+    keys += [f'te:{t}' for t in tids(x['tech'])]
+    keys += [f'ch:{p}' for p in ids(x['who'])]
+    for key in keys:
+        add(key)
+        out[key].setdefault('audio', []).append(
+            {'name': x['name'], 'title': x['title']})
+
+# covers.json {"ch:yhwach": "e27@19:37", ...}: the picture checked by eye to
+# stand first, as the card's face; without it the first in time does.
+covers = d / 'covers.json'
+if covers.exists():
+    for key, x in json.loads(covers.read_text()).items():
+        if key in out and frame_ok(x):
+            out[key]['imgs'] = [x] + [i for i in out[key]['imgs'] if i != x]
 
 # A phase without media and with nothing new to say is noise: one moment
 # makes no stages.

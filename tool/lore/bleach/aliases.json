@@ -88,7 +88,8 @@
   "vollstandig_uryu": "uryu_vollstandig",
   "hitsugaya_bankai": "daiguren",
   "kokujo": "tenken",
-  "la_muerte": "brazo_izquierda"
+  "la_muerte": "brazo_izquierda",
+  "blut": "blutvene"
  },
  "skip_tech": [
   "kirinden",
