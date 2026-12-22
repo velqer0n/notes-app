@@ -1,0 +1,342 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:notty/data/vault.dart';
+import 'package:notty/editor/photo_edit.dart';
+import 'package:notty/editor/photo_paint.dart';
+import 'package:notty/editor/sound_edit.dart';
+import 'package:notty/editor/video_edit.dart';
+import 'package:notty/editor/video_paint.dart';
+import 'package:notty/editor/video_store.dart';
+import 'package:notty/services/platform_services.dart';
+
+// Runs on a phone or an emulator: what the phone makes of an edit has to look
+// like what the editor shows. `flutter test integration_test`.
+
+const s = soundRate;
+
+class _NoVault implements Vault {
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+/// A frame unlike any other: a colour, a light square at the top left, and a
+/// dark one at the bottom right.
+Future<File> _picture(
+  File to,
+  int color, {
+  double w = 640,
+  double h = 360,
+}) async {
+  final rec = ui.PictureRecorder();
+  final c = ui.Canvas(rec);
+  c.drawRect(ui.Rect.fromLTWH(0, 0, w, h), ui.Paint()..color = ui.Color(color));
+  c.drawRect(
+    ui.Rect.fromLTWH(0, 0, w / 4, h / 4),
+    ui.Paint()..color = const ui.Color(0xFFE8E8E8),
+  );
+  c.drawRect(
+    ui.Rect.fromLTWH(w * 0.7, h * 0.7, w * 0.3, h * 0.3),
+    ui.Paint()..color = const ui.Color(0xFF202020),
+  );
+  final img = await rec.endRecording().toImage(w.round(), h.round());
+  await VideoStore.writePng(img, to);
+  return to;
+}
+
+/// The mean colours of 8 × 6 parts of a picture.
+Future<List<double>> _parts(ui.Image img) async {
+  final b = (await img.toByteData())!.buffer.asUint8List();
+  final out = <double>[];
+  for (var y = 0; y < 6; y++) {
+    for (var x = 0; x < 8; x++) {
+      final sum = [0.0, 0.0, 0.0];
+      var n = 0;
+      final x0 = img.width * x ~/ 8, x1 = img.width * (x + 1) ~/ 8;
+      final y0 = img.height * y ~/ 6, y1 = img.height * (y + 1) ~/ 6;
+      for (var j = y0; j < y1; j += 2) {
+        for (var i = x0; i < x1; i += 2) {
+          final p = (j * img.width + i) * 4;
+          for (var k = 0; k < 3; k++) {
+            sum[k] += b[p + k];
+          }
+          n++;
+        }
+      }
+      out.addAll([for (final v in sum) v / n]);
+    }
+  }
+  return out;
+}
+
+double _off(List<double> a, List<double> b) {
+  var sum = 0.0;
+  for (var i = 0; i < a.length; i++) {
+    sum += (a[i] - b[i]).abs();
+  }
+  return sum / a.length;
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final services = RealPlatformServices();
+  late VideoStore store;
+  late VideoPaint paint;
+
+  Future<ui.Image> frame(File f, double at) async {
+    final jpg = await store.fresh('.jpg');
+    expect(
+      await services.videoFrame(
+        f.path,
+        Duration(milliseconds: (at * 1000).round()),
+        jpg,
+      ),
+      isTrue,
+      reason: 'frame at $at',
+    );
+    return PhotoRenderer.decode(await jpg.readAsBytes());
+  }
+
+  VideoMaker maker(VideoEdit e, {bool hevc = false}) => VideoMaker(
+    store,
+    paint,
+    e,
+    MakeOptions(side: 360, quality: 0.3, hevc: hevc),
+    (_, _) {},
+  );
+
+  /// Makes [e] and looks at it at [times].
+  Future<File> check(
+    String name,
+    VideoEdit e,
+    List<double> times, {
+    double most = 9,
+    bool hevc = false,
+  }) async {
+    final m = maker(e, hevc: hevc);
+    final out = await store.fresh('.mp4');
+    expect(await m.make(out), isTrue, reason: name);
+    final i = (await services.videoInfo(out.path))!;
+    // ignore: avoid_print
+    print(
+      '$name: ${i.width}x${i.height} ${i.us / 1e6} s ${i.fps} fps '
+      '${i.bits} bits sound ${i.sound}',
+    );
+    expect((i.width, i.height), (m.size.width, m.size.height), reason: name);
+    expect(i.us / 1e6, closeTo(e.length / s, 0.12), reason: name);
+    final bad = <String>[];
+    for (final t in times) {
+      final want = await _parts((await m.still((t * s).round()))!);
+      final got = await _parts(await frame(out, t));
+      final off = _off(want, got);
+      String corner(List<double> v) => [
+        for (final p in [0, 7, 27, 40, 47])
+          '${v[p * 3].round()},${v[p * 3 + 1].round()},${v[p * 3 + 2].round()}',
+      ].join(' | ');
+      // ignore: avoid_print
+      print('$name at $t: off by ${off.toStringAsFixed(1)}');
+      if (off > most) {
+        bad.add('$t: ${corner(want)}  GOT  ${corner(got)}');
+      }
+    }
+    expect(bad, isEmpty, reason: name);
+    return out;
+  }
+
+  setUpAll(() async {
+    store = VideoStore(_NoVault(), services);
+    paint = await VideoPaint.open();
+    // Three seconds: red, green, blue, with a tone under them.
+    final d = await store.dir();
+    final clips = [
+      for (final (n, c) in [0xFFC03030, 0xFF30A040, 0xFF3040C0].indexed)
+        {
+          'path': (await _picture(File('${d.path}/p$n.png'), c)).path,
+          'photo': true,
+          'from': 0,
+          'to': 1000000,
+          'fps': 30.0,
+          'speeds': [
+            [1000000, 1.0],
+          ],
+          'turns': 0,
+          'flip': false,
+          'crop': [0.0, 0.0, 1.0, 1.0],
+          'look': null,
+          'fill': false,
+        },
+    ];
+    const n = s * 3;
+    final wav = ByteData(44 + n * 4);
+    void text(int at, String t) {
+      for (var i = 0; i < t.length; i++) {
+        wav.setUint8(at + i, t.codeUnitAt(i));
+      }
+    }
+
+    text(0, 'RIFF');
+    wav.setUint32(4, 36 + n * 4, Endian.little);
+    text(8, 'WAVEfmt ');
+    wav
+      ..setUint32(16, 16, Endian.little)
+      ..setUint16(20, 1, Endian.little)
+      ..setUint16(22, 2, Endian.little)
+      ..setUint32(24, s, Endian.little)
+      ..setUint32(28, s * 4, Endian.little)
+      ..setUint16(32, 4, Endian.little)
+      ..setUint16(34, 16, Endian.little);
+    text(36, 'data');
+    wav.setUint32(40, n * 4, Endian.little);
+    for (var i = 0; i < n; i++) {
+      final v = (9000 * math.sin(2 * math.pi * 440 * i / s)).round();
+      wav.setInt16(44 + i * 4, v, Endian.little);
+      wav.setInt16(46 + i * 4, v, Endian.little);
+    }
+    final w = File('${d.path}/tone.wav');
+    await w.writeAsBytes(wav.buffer.asUint8List());
+    final src = await store.fresh('.mp4');
+    expect(
+      await services.videoMake({
+        'w': 640,
+        'h': 360,
+        'fps': 30,
+        'bits': 3000000,
+        'hevc': false,
+        'sound': w.path,
+        'clips': clips,
+        'covers': <Object>[],
+      }, src),
+      'ok',
+    );
+    expect(await store.loadFile('', src), isTrue);
+    expect(
+      await store.loadFile(
+        'photo',
+        await _picture(File('${d.path}/q.png'), 0xFFD0A020, w: 300, h: 300),
+        photo: true,
+      ),
+      isTrue,
+    );
+  });
+
+  tearDownAll(() => store.close());
+
+  test('a video of photos: size, length, sound, colours', () async {
+    final i = store.infos['']!;
+    expect((i.width, i.height, i.sound), (640, 360, true));
+    expect(i.us / 1e6, closeTo(3, 0.1));
+    expect(store.heard(''), isTrue);
+    final f = store.files['']!;
+    for (final (t, k) in [(0.5, 0), (1.5, 1), (2.5, 2)]) {
+      final c = (await _parts(await frame(f, t))).sublist(27 * 3, 27 * 3 + 3);
+      expect(c.indexOf(c.reduce(math.max)), k, reason: '$t: $c');
+    }
+    final d = await Directory('${(await store.dir()).path}/strip').create();
+    await services.videoStrip(f.path, [300, 1300], height: 96, dir: d);
+    expect(d.listSync().map((x) => x.path.split('/').last).toSet(), {
+      '300.jpg',
+      '1300.jpg',
+    });
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('cut, fast, slow', () async {
+    await check(
+      'speed',
+      const VideoEdit(
+        line: [
+          Clip('', s ~/ 2, 3 * s, speed: 2),
+          Clip('', 0, 2 * s, speed: 0.5),
+          Clip('', 0, 3 * s, speed: 0.5, speedTo: 2),
+        ],
+      ),
+      const [0.1, 0.5, 1.1, 2, 4.5, 6, 7],
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('backwards', () async {
+    await check(
+      'back',
+      const VideoEdit(line: [Clip('', 0, 3 * s, back: true)]),
+      const [0.5, 1.5, 2.5],
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('turned, mirrored, cropped, filled, coloured', () async {
+    const c = Clip('', 0, s);
+    const part = ui.Rect.fromLTRB(0.1, 0, 0.7, 0.8);
+    final look = const Look()
+        .withTone(Tone.bright, 0.3)
+        .withTone(Tone.saturation, -0.5)
+        .withTone(Tone.warm, 0.4);
+    await check(
+      'frame',
+      VideoEdit(
+        line: [
+          c,
+          c.copyWith(turns: 1),
+          c.copyWith(turns: 3, flip: true),
+          c.copyWith(crop: part),
+          c.copyWith(crop: part, turns: 1, fill: true),
+          c.copyWith(look: look),
+          Clip('photo', 0, s, photo: true, look: look),
+        ],
+      ),
+      const [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5],
+    );
+    await check(
+      'tall',
+      VideoEdit(line: [c.copyWith(turns: 1)], shape: FrameShape.tall),
+      const [0.5],
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('captions, changes between clips, dark ends', () async {
+    const c = Clip('', 0, s);
+    const l = Layer(
+      LayerKind.text,
+      text: 'Банкай',
+      at: ui.Offset(0.5, 0.3),
+      size: 0.12,
+    );
+    await check(
+      'covers',
+      VideoEdit(
+        line: [
+          c,
+          const Clip('', s, 2 * s, transit: Transit.black),
+          const Clip('', 2 * s, 3 * s, transit: Transit.white),
+          c.copyWith(transit: Transit.melt),
+          const Clip('', s, 2 * s, transit: Transit.slide),
+          c.copyWith(look: const Look().withTone(Tone.vignette, 0.6)),
+        ],
+        captions: const [
+          Caption(l, s ~/ 4, 5 * s ~/ 2),
+          Caption(l, 4 * s, 6 * s, soft: false),
+        ],
+        fadeIn: true,
+        fadeOut: true,
+      ),
+      const [0.1, 0.5, 0.9, 1.0, 1.2, 2.1, 2.6, 3.2, 3.5, 4.2, 4.4, 5.4, 5.8],
+      most: 12,
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('H.265 where the phone can, giving up, no sound', () async {
+    await check(
+      'hevc',
+      const VideoEdit(line: [Clip('', 0, 3 * s, volume: 0)]),
+      const [0.5, 2.5],
+      hevc: true,
+    );
+    final m = maker(const VideoEdit(line: [Clip('', 0, 3 * s, speed: 0.25)]));
+    final out = await store.fresh('.mp4');
+    final work = m.make(out);
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    m.stop();
+    expect(await work, isFalse);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+}

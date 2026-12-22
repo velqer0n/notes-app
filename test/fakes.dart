@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/ui/widgets/toasts.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/background_work.dart';
@@ -147,6 +148,93 @@ class FakeServices extends PlatformServices {
     if (await File(path).length() < 1000) return null;
     await File(path).copy(out.path);
     return (rate: 48000, channels: 2);
+  }
+
+  /// Videos in tests are the samples of their sound with «VID1» in front.
+  static bool isVideo(Uint8List b) =>
+      b.length > 1000 && String.fromCharCodes(b.take(4)) == 'VID1';
+
+  @override
+  Future<VideoInfo?> videoInfo(String path) async {
+    final b = await File(path).readAsBytes();
+    if (!isVideo(b)) return null;
+    return VideoInfo(
+      width: 640,
+      height: 360,
+      us: (b.length ~/ 4) * 1000000 ~/ 48000,
+      fps: 30,
+      bits: 2000000,
+      sound: true,
+    );
+  }
+
+  /// The picture of every frame, when it matters.
+  File? frame;
+  final framesTaken = <Duration>[];
+  @override
+  Future<bool> videoFrame(String path, Duration at, File out) async {
+    if (!isVideo(await File(path).readAsBytes())) return false;
+    framesTaken.add(at);
+    final f = frame;
+    f == null
+        ? await writeImage(
+            out.path,
+            0x203040 + at.inMilliseconds ~/ 10,
+            width: 64,
+            height: 36,
+          )
+        : await f.copy(out.path);
+    return true;
+  }
+
+  @override
+  Future<void> videoStrip(
+    String path,
+    List<int> ms, {
+    required int height,
+    required Directory dir,
+  }) async {
+    for (final m in ms) {
+      await videoFrame(
+        path,
+        Duration(milliseconds: m),
+        File('${dir.path}/$m.jpg'),
+      );
+    }
+  }
+
+  /// What was asked to be made, last one last.
+  final made = <Map<String, Object?>>[];
+  String makes = 'ok';
+  @override
+  Future<String> videoMake(Map<String, Object?> spec, File out) async {
+    made.add(spec);
+    if (makes != 'ok') return makes;
+    var us = 0.0;
+    for (final c in spec['clips'] as List) {
+      for (final s in (c as Map)['speeds'] as List) {
+        us += ((s as List)[0] as int) / (s[1] as double);
+      }
+    }
+    final b = Uint8List((us * 48000 / 1000000).round() * 4);
+    b.setAll(0, 'VID1'.codeUnits);
+    await out.writeAsBytes(b);
+    return 'ok';
+  }
+
+  final turned = <(int, int)>[];
+  @override
+  Future<String> videoReverse(
+    String path,
+    File out, {
+    required int from,
+    required int to,
+    int side = 0,
+    required int bits,
+  }) async {
+    turned.add((from, to));
+    await File(path).copy(out.path);
+    return 'ok';
   }
 
   @override
@@ -606,4 +694,62 @@ Future<void> charTab(WidgetTester tester, String id) async {
     if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
   }
   await tester.pumpAndSettle();
+}
+
+/// Plays nothing: answers as a 5-minute 640×360 video and records calls.
+class FakeVideo extends VideoPlayerPlatform {
+  /// What is seen instead of a video.
+  static Widget look = const ColoredBox(color: Colors.blue);
+  final speeds = <double>[];
+  final looping = <bool>[];
+  final volumes = <double>[];
+  final seeks = <Duration>[];
+  int plays = 0, pauses = 0;
+  int _next = 0;
+  final _events = <int, StreamController<VideoEvent>>{};
+
+  @override
+  Future<void> init() async {}
+  @override
+  Future<int?> create(DataSource dataSource) async => _new();
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions options) async => _new();
+  int _new() {
+    final id = _next++;
+    _events[id] = StreamController<VideoEvent>();
+    _events[id]!.add(
+      VideoEvent(
+        eventType: VideoEventType.initialized,
+        duration: const Duration(minutes: 5),
+        size: const Size(640, 360),
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int playerId) => _events[playerId]!.stream;
+  @override
+  Future<void> dispose(int playerId) async {}
+  @override
+  Future<void> setLooping(int playerId, bool l) async => looping.add(l);
+  @override
+  Future<void> play(int playerId) async => plays++;
+  @override
+  Future<void> pause(int playerId) async => pauses++;
+  @override
+  Future<void> setVolume(int playerId, double v) async => volumes.add(v);
+  @override
+  Future<void> seekTo(int playerId, Duration position) async =>
+      seeks.add(position);
+  @override
+  Future<void> setPlaybackSpeed(int playerId, double s) async => speeds.add(s);
+  @override
+  Future<Duration> getPosition(int playerId) async => Duration.zero;
+  @override
+  Widget buildView(int playerId) => look;
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) => look;
+  @override
+  Future<void> setMixWithOthers(bool mixWithOthers) async {}
 }

@@ -349,31 +349,34 @@ Future<({SaveAs how, bool everywhere})?> askSave(
 
 /// «Выйти без сохранения?» — true: leave and forget the edit, false: leave
 /// and keep it for the next time, null: stay.
-Future<bool?> askLeave(BuildContext context) => showDialog<bool>(
-  context: context,
-  builder: (c) => AlertDialog(
-    title: const Text('Правки не сохранены'),
-    actions: [
-      TextButton(
-        key: const Key('leaveDrop'),
-        onPressed: () => Navigator.pop(c, true),
-        child: const Text(
-          'НЕ СОХРАНЯТЬ',
-          style: TextStyle(color: NColors.danger),
-        ),
+/// [later] false: it cannot be kept.
+Future<bool?> askLeave(BuildContext context, {bool later = true}) =>
+    showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Правки не сохранены'),
+        actions: [
+          TextButton(
+            key: const Key('leaveDrop'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text(
+              'НЕ СОХРАНЯТЬ',
+              style: TextStyle(color: NColors.danger),
+            ),
+          ),
+          if (later)
+            TextButton(
+              key: const Key('leaveKeep'),
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('ДОДЕЛАЮ ПОТОМ'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('ОСТАТЬСЯ'),
+          ),
+        ],
       ),
-      TextButton(
-        key: const Key('leaveKeep'),
-        onPressed: () => Navigator.pop(c, false),
-        child: const Text('ДОДЕЛАЮ ПОТОМ'),
-      ),
-      TextButton(
-        onPressed: () => Navigator.pop(c),
-        child: const Text('ОСТАТЬСЯ'),
-      ),
-    ],
-  ),
-);
+    );
 
 /// Grey squares: what is see-through.
 void paintChecker(Canvas c, Rect r) {
@@ -406,3 +409,39 @@ String editedName(String name, Iterable<String> taken, {String? ext}) {
     if (!all.contains(n)) return n;
   }
 }
+
+/// Asks for the words of a text laid over a photo or video.
+Future<String?> askLayerText(BuildContext context, String was) {
+  final c = TextEditingController(text: was);
+  return showDialog<String>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Текст'),
+      content: TextField(
+        key: const Key('layerText'),
+        controller: c,
+        autofocus: true,
+        maxLines: null,
+        textCapitalization: TextCapitalization.sentences,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(d),
+          child: const Text('ОТМЕНА'),
+        ),
+        TextButton(
+          key: const Key('layerTextOk'),
+          onPressed: () => Navigator.pop(d, c.text),
+          child: const Text('ГОТОВО'),
+        ),
+      ],
+    ),
+  );
+}
+
+const layerEmoji = [
+  '❤️', '🔥', '⭐', '✨', '💥', '⚡', '💢', '💦', '💤', '💯', //
+  '😂', '😍', '😭', '😱', '😡', '😎', '🥰', '🤔', '😴', '🤯',
+  '👍', '👎', '👏', '🙏', '💪', '👑', '⚔️', '🗡️', '🛡️', '🎌',
+  '🌸', '🌙', '☀️', '❄️', '🌊', '🍜', '🎵', '❓', '❗', '✅',
+];

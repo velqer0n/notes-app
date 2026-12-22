@@ -304,6 +304,8 @@ class VideoMaker {
 
   PlatformServices get _s => store.services;
 
+  bool get stopped => _stop.isCompleted;
+
   void stop() {
     if (!_stop.isCompleted) _stop.complete();
     unawaited(_s.videoStop());

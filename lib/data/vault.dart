@@ -1220,12 +1220,13 @@ class Vault extends ChangeNotifier {
     Node n,
     Attachment a,
     File f,
-    String name,
-  ) async {
+    String name, {
+    AttachmentKind? kind,
+  }) async {
     final g = n.gallery;
-    final now = await addFileAttachment(n, f, kind: a.kind, name: name);
+    final now = await addFileAttachment(n, f, kind: kind ?? a.kind, name: name);
     final i = g.indexOf(a.id);
-    if (a.kind == AttachmentKind.image && i >= 0) {
+    if (now.kind == AttachmentKind.image && i >= 0) {
       n.gallery = g..insert(i + 1, now.id);
       await save(n);
     }

@@ -8,6 +8,7 @@ import '../../data/media_library.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../../editor/photo_sets.dart';
+import '../../editor/video_editor_screen.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -239,6 +240,8 @@ PreferredSizeWidget mediaSelectionBar(
               if (!await lookForAll(context, picked)) return;
             case 'collage':
               if (await makeCollage(context, picked) == null) return;
+            case 'join':
+              if (await joinMedia(context, sel.inOrder(items)) == null) return;
             case 'trash':
               if (!await trashFromGallery(context, picked)) return;
             case 'note':
@@ -263,6 +266,12 @@ PreferredSizeWidget mediaSelectionBar(
               key: Key('pickCollage'),
               value: 'collage',
               child: Text('Коллаж'),
+            ),
+          if (picked.length > 1)
+            const PopupMenuItem(
+              key: Key('pickJoin'),
+              value: 'join',
+              child: Text('Склеить в видео'),
             ),
           if (videos.length < picked.length)
             const PopupMenuItem(

@@ -14,6 +14,8 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import 'attachments_view.dart';
 import 'now_playing.dart';
+import '../../editor/sound_editor_screen.dart' show revertFile;
+import '../../editor/video_editor_screen.dart';
 
 /// A video in a grid: its first frame (or a film icon), its name and
 /// length. The round button in the middle plays it right there, with
@@ -60,6 +62,19 @@ class _VideoThumbState extends State<VideoThumb> {
 
   void _tick() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(VideoThumb old) {
+    super.didUpdateWidget(old);
+    final a = widget.attachment, b = old.attachment;
+    if (a.id == b.id && a.size == b.size) return;
+    // Another file in its place: it was edited.
+    _c?.removeListener(_tick);
+    unawaited(_c?.dispose());
+    _c = null;
+    _failed = false;
+    unawaited(_load());
   }
 
   Future<void> _toggle() async {
@@ -218,25 +233,23 @@ class VideoStill extends StatefulWidget {
 }
 
 class _VideoStillState extends State<VideoStill> {
-  Future<File?>? _f;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _f ??= VideoStill._frames.putIfAbsent(widget.attachment.id, () async {
+  Future<File?> _take() {
+    final a = widget.attachment;
+    // An edited video, or another frame chosen for it, is taken anew.
+    final key = '${a.id}_${a.size}_${a.still ?? ''}';
+    return VideoStill._frames.putIfAbsent(key, () async {
       final services = context.services;
       final vault = context.vault;
-      final a = widget.attachment;
       final dir = await services.tempDir();
-      final out = File('${dir.path}/${a.id}_still.jpg');
+      final out = File('${dir.path}/${key}_still.jpg');
       if (await out.exists()) return out;
       final src = await vault.exportAttachment(
         a.id,
-        File('${dir.path}/${a.id}_still_src'),
+        File('${dir.path}/${key}_still_src'),
       );
       final ok = await services.videoFrame(
         src.path,
-        const Duration(seconds: 1),
+        Duration(milliseconds: a.still ?? 1000),
         out,
       );
       // The whole video only lent its frame.
@@ -247,7 +260,7 @@ class _VideoStillState extends State<VideoStill> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<File?>(
-    future: _f,
+    future: _take(),
     builder: (c, s) => s.data == null
         ? Icon(Icons.movie, color: NColors.textDim, size: 28)
         : Image.file(s.data!, fit: BoxFit.cover, cacheWidth: 400),
@@ -281,7 +294,12 @@ enum VideoRepeat { off, one, all }
 class _VideoViewerState extends State<VideoViewer> {
   late final _page = PageController(initialPage: widget.initial);
   late int _index = widget.initial;
+  late final _videos = [...widget.videos];
+  late final _owners = widget.owners == null ? null : [...widget.owners!];
   bool _zoomed = false;
+
+  /// The editor is open: nothing plays under it.
+  bool _editing = false;
 
   /// Speed and sound carry over to the next video.
   double _rate = 1;
@@ -346,7 +364,7 @@ class _VideoViewerState extends State<VideoViewer> {
   }
 
   void _go(int i) {
-    if (i < 0 || i >= widget.videos.length || i == _index) return;
+    if (i < 0 || i >= _videos.length || i == _index) return;
     unawaited(
       (i - _index).abs() == 1
           ? _page.animateToPage(
@@ -359,7 +377,7 @@ class _VideoViewerState extends State<VideoViewer> {
   }
 
   void _skip(int dir) {
-    final n = widget.videos.length;
+    final n = _videos.length;
     if (_shuffle && n > 2) {
       var i = _index;
       while (i == _index) {
@@ -373,12 +391,52 @@ class _VideoViewerState extends State<VideoViewer> {
   }
 
   void _ended(int i) {
-    if (i != _index || widget.videos.length < 2) return;
+    if (i != _index || _videos.length < 2) return;
     if (!_next && _repeat != VideoRepeat.all) return;
     _skip(1);
   }
 
-  Node get _owner => widget.owners?[_index] ?? widget.node;
+  Node get _owner => _owners?[_index] ?? widget.node;
+
+  Future<void> _edit() async {
+    final n = _owner;
+    setState(() => _editing = true);
+    final r = await editVideo(context, n, _videos[_index]);
+    if (!mounted) return;
+    setState(() {
+      _editing = false;
+      _zoomed = false;
+      if (r == null) return;
+      if (r.fresh) {
+        _videos.insert(_index + 1, r.file);
+        _owners?.insert(_index + 1, n);
+      } else {
+        _videos[_index] = r.file;
+      }
+    });
+    if (r == null || !r.fresh) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _page.jumpToPage(_index + 1);
+    });
+  }
+
+  Future<void> _revert() async {
+    final was = await revertFile(context.vault, _videos[_index]);
+    if (was != null && mounted) setState(() => _videos[_index] = was);
+  }
+
+  /// The frame seen now stands for the video in the gallery.
+  Future<void> _cover(Duration at) async {
+    final a = _videos[_index]..still = at.inMilliseconds;
+    final vault = context.vault;
+    for (final n in vault.notesWith(a.id)) {
+      for (final x in n.attachments) {
+        if (x.id == a.id) x.still = a.still;
+      }
+      await vault.save(n, touch: false);
+    }
+    if (mounted) showSnack(context, 'Этот кадр теперь обложка видео');
+  }
 
   Future<void> _addFrame(File f) async {
     final vault = context.vault;
@@ -405,19 +463,32 @@ class _VideoViewerState extends State<VideoViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final a = widget.videos[_index];
+    final a = _videos[_index];
     // In the small window over other apps only the picture is left.
     final tiny = MediaQuery.sizeOf(context).shortestSide < 260;
-    final many = widget.videos.length > 1;
+    final many = _videos.length > 1;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: _landscape || tiny
           ? null
           : AppBar(
               backgroundColor: Colors.black,
-              title: Text('${_index + 1} / ${widget.videos.length}'),
+              title: Text('${_index + 1} / ${_videos.length}'),
               actions: [
                 MediaNotesButton(attachment: a),
+                IconButton(
+                  key: const Key('videoEdit'),
+                  tooltip: 'Изменить видео',
+                  icon: const Icon(Icons.content_cut),
+                  onPressed: _edit,
+                ),
+                if (a.orig != null)
+                  IconButton(
+                    key: const Key('videoRevert'),
+                    tooltip: 'Вернуть оригинал',
+                    icon: const Icon(Icons.restore),
+                    onPressed: _revert,
+                  ),
                 IconButton(
                   tooltip: 'Скачать на телефон',
                   icon: const Icon(Icons.download),
@@ -436,39 +507,42 @@ class _VideoViewerState extends State<VideoViewer> {
           physics: _zoomed || tiny
               ? const NeverScrollableScrollPhysics()
               : null,
-          itemCount: widget.videos.length,
+          itemCount: _videos.length,
           onPageChanged: (i) => setState(() {
             _index = i;
             _zoomed = false;
           }),
-          itemBuilder: (c, i) => VideoPage(
-            key: ValueKey(widget.videos[i].id),
-            attachment: widget.videos[i],
-            active: i == _index,
-            rate: _rate,
-            muted: _muted,
-            loop: _repeat == VideoRepeat.one,
-            repeat: _repeat,
-            shuffle: _shuffle,
-            next: _next && many,
-            tiny: tiny,
-            onRate: (r) => setState(() => _rate = r),
-            onMuted: (m) => setState(() => _muted = m),
-            onRepeat: (v) => setState(() => _repeat = v),
-            onShuffle: many ? (v) => setState(() => _shuffle = v) : null,
-            onNext: many ? (v) => setState(() => _next = v) : null,
-            onSkip: many ? _skip : null,
-            onTurn: _turn,
-            onEnded: () => _ended(i),
-            onFrame: _addFrame,
-            onSave: _save,
-            onZoom: (z) {
-              if (i != _index || z == _zoomed) return;
-              setState(() => _zoomed = z);
-              if (z) keepPage(_page, _index);
-            },
-            onClose: () => Navigator.maybePop(context),
-          ),
+          itemBuilder: (c, i) => _editing
+              ? const SizedBox()
+              : VideoPage(
+                  key: ValueKey('${_videos[i].id}_${_videos[i].size}'),
+                  attachment: _videos[i],
+                  active: i == _index,
+                  rate: _rate,
+                  muted: _muted,
+                  loop: _repeat == VideoRepeat.one,
+                  repeat: _repeat,
+                  shuffle: _shuffle,
+                  next: _next && many,
+                  tiny: tiny,
+                  onRate: (r) => setState(() => _rate = r),
+                  onMuted: (m) => setState(() => _muted = m),
+                  onRepeat: (v) => setState(() => _repeat = v),
+                  onShuffle: many ? (v) => setState(() => _shuffle = v) : null,
+                  onNext: many ? (v) => setState(() => _next = v) : null,
+                  onSkip: many ? _skip : null,
+                  onTurn: _turn,
+                  onEnded: () => _ended(i),
+                  onFrame: _addFrame,
+                  onCover: _cover,
+                  onSave: _save,
+                  onZoom: (z) {
+                    if (i != _index || z == _zoomed) return;
+                    setState(() => _zoomed = z);
+                    if (z) keepPage(_page, _index);
+                  },
+                  onClose: () => Navigator.maybePop(context),
+                ),
         ),
       ),
     );
@@ -506,6 +580,9 @@ class VideoPage extends StatefulWidget {
   /// The paused frame, saved as a picture, to add to the note.
   final Future<void> Function(File)? onFrame;
 
+  /// The frame seen now becomes the cover of the video.
+  final Future<void> Function(Duration)? onCover;
+
   /// A piece or the sound of the video, to add to the note.
   final Future<void> Function(File, AttachmentKind, String)? onSave;
   final ValueChanged<bool> onZoom;
@@ -532,6 +609,7 @@ class VideoPage extends StatefulWidget {
     this.onTurn,
     this.onEnded,
     this.onFrame,
+    this.onCover,
     this.onSave,
   });
 
@@ -902,6 +980,8 @@ class _VideoPageState extends State<VideoPage> {
         await _marksSheet();
       case 'ab':
         _ab();
+      case 'cover':
+        if (c != null) await widget.onCover?.call(c.value.position);
       case 'cut':
         await _cut();
       case 'sound':
@@ -1187,6 +1267,12 @@ class _VideoPageState extends State<VideoPage> {
                 key: Key('videoCut'),
                 value: 'cut',
                 child: Text('Сохранить кусок A–B'),
+              ),
+            if (widget.onCover != null)
+              const PopupMenuItem(
+                key: Key('videoCover'),
+                value: 'cover',
+                child: Text('Сделать кадр обложкой'),
               ),
             if (widget.onSave != null)
               const PopupMenuItem(

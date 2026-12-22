@@ -55,12 +55,17 @@
 | `sound_dsp.dart` | сам звук потоком: `Mixer`, скорость/высота, шум, эквалайзер, `takeIn` |
 | `sound_engine.dart` | то же в изоляте: `prepareSound`, `renderSound`, `SoundMixer` (на лету) |
 | `sound_store.dart`, `sound_editor_screen.dart` | распаковка и проигрывание, экран `editSound`, `revertFile` |
+| `video_edit.dart` | что сделано с видео: `Clip`, `Caption`, `coversOf` (всё, что поверх кадров); время — в сэмплах 48 кГц |
+| `video_paint.dart` + `shaders/video.frag` | цвета таблицей и рисование: предпросмотр = готовый файл |
+| `video_store.dart` | распаковка, обратный ход, `VideoMaker` (сборка через `VideoTools.kt`, Media3) |
+| `video_stage.dart`, `video_editor_screen.dart`, `video_pick.dart`, `gif.dart` | показ, экран `editVideo`/`joinMedia`, выбор файлов, GIF |
 | `edit_session.dart` | отмена, черновик, сохранение — общее для звука и видео |
 | `editor_widgets.dart` | общее для всех редакторов: `askSave`, `askLeave`, ползунки, цвета |
 
 Файл после правки: `Attachment.orig` — оригинал рядом, `was` — чья это правка;
 всё это в `vault.dart`: `addEdited`, `replaceEdited`, `revertEdited`, `readEdit`.
-Снимки экрана редактора — `scripts/editor_shots_test.dart`.
+Сохранение видео на настоящем Android — `integration_test/video_test.dart`
+(эмулятор, workflow «Phone check»). Снимки экрана редактора — `scripts/editor_shots_test.dart`.
 
 ## Ключи `data` тайтла
 

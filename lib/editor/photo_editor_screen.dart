@@ -1079,7 +1079,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 
   Future<void> _addText() async {
-    final t = await _askText('');
+    final t = await askLayerText(context, '');
     if (t == null || t.trim().isEmpty || !mounted) return;
     final (at, wide) = _middle();
     _addLayer(
@@ -1091,34 +1091,6 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         angle: _upright,
         mirrored: _mirrored,
         color: Colors.white,
-      ),
-    );
-  }
-
-  Future<String?> _askText(String was) {
-    final c = TextEditingController(text: was);
-    return showDialog<String>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Текст'),
-        content: TextField(
-          key: const Key('layerText'),
-          controller: c,
-          autofocus: true,
-          maxLines: null,
-          textCapitalization: TextCapitalization.sentences,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d),
-            child: const Text('ОТМЕНА'),
-          ),
-          TextButton(
-            key: const Key('layerTextOk'),
-            onPressed: () => Navigator.pop(d, c.text),
-            child: const Text('ГОТОВО'),
-          ),
-        ],
       ),
     );
   }
@@ -1830,7 +1802,10 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 
   Future<void> _saveLook() async {
-    final name = await _askText('Мой ${_vault.media.looks.length + 1}');
+    final name = await askLayerText(
+      context,
+      'Мой ${_vault.media.looks.length + 1}',
+    );
     if (name == null || name.trim().isEmpty) return;
     _vault.media.looks[name.trim()] = _edit.look.toJson();
     await _vault.saveMedia();
@@ -2124,13 +2099,6 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     ],
   );
 
-  static const _emoji = [
-    '❤️', '🔥', '⭐', '✨', '💥', '⚡', '💢', '💦', '💤', '💯', //
-    '😂', '😍', '😭', '😱', '😡', '😎', '🥰', '🤔', '😴', '🤯',
-    '👍', '👎', '👏', '🙏', '💪', '👑', '⚔️', '🗡️', '🛡️', '🎌',
-    '🌸', '🌙', '☀️', '❄️', '🌊', '🍜', '🎵', '❓', '❗', '✅',
-  ];
-
   Widget _layerPanel() {
     final i = _picked;
     final l = i == null || i >= _edit.layers.length ? null : _edit.layers[i];
@@ -2187,7 +2155,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
               crossAxisCount: 2,
               scrollDirection: Axis.horizontal,
               children: [
-                for (final e in _emoji)
+                for (final e in layerEmoji)
                   InkWell(
                     key: Key('emoji_$e'),
                     onTap: () {
@@ -2229,7 +2197,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
                 icon: Icons.edit,
                 label: 'Изменить',
                 onTap: () async {
-                  final t = await _askText(l.text);
+                  final t = await askLayerText(context, l.text);
                   if (t != null && t.trim().isNotEmpty) {
                     put(l.copyWith(text: t.trim()));
                   }

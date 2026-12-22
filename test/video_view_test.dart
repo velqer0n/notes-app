@@ -10,63 +10,6 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 import 'fakes.dart';
 import 'helpers.dart';
 
-/// Plays nothing: answers as a 5-minute 640×360 video and records calls.
-class _FakeVideo extends VideoPlayerPlatform {
-  final speeds = <double>[];
-  final looping = <bool>[];
-  final volumes = <double>[];
-  final seeks = <Duration>[];
-  int plays = 0, pauses = 0;
-  int _next = 0;
-  final _events = <int, StreamController<VideoEvent>>{};
-
-  @override
-  Future<void> init() async {}
-  @override
-  Future<int?> create(DataSource dataSource) async => _new();
-  @override
-  Future<int?> createWithOptions(VideoCreationOptions options) async => _new();
-  int _new() {
-    final id = _next++;
-    _events[id] = StreamController<VideoEvent>();
-    _events[id]!.add(
-      VideoEvent(
-        eventType: VideoEventType.initialized,
-        duration: const Duration(minutes: 5),
-        size: const Size(640, 360),
-      ),
-    );
-    return id;
-  }
-
-  @override
-  Stream<VideoEvent> videoEventsFor(int playerId) => _events[playerId]!.stream;
-  @override
-  Future<void> dispose(int playerId) async {}
-  @override
-  Future<void> setLooping(int playerId, bool l) async => looping.add(l);
-  @override
-  Future<void> play(int playerId) async => plays++;
-  @override
-  Future<void> pause(int playerId) async => pauses++;
-  @override
-  Future<void> setVolume(int playerId, double v) async => volumes.add(v);
-  @override
-  Future<void> seekTo(int playerId, Duration position) async =>
-      seeks.add(position);
-  @override
-  Future<void> setPlaybackSpeed(int playerId, double s) async => speeds.add(s);
-  @override
-  Future<Duration> getPosition(int playerId) async => Duration.zero;
-  @override
-  Widget buildView(int playerId) => const ColoredBox(color: Colors.blue);
-  @override
-  Widget buildViewWithOptions(VideoViewOptions options) =>
-      const ColoredBox(color: Colors.blue);
-  @override
-  Future<void> setMixWithOthers(bool mixWithOthers) async {}
-}
-
 void main() {
   test('a video attachment keeps its kind; older apps read it as a file', () {
     final a = Attachment(id: 'v', kind: AttachmentKind.video, name: 'a.mp4');
@@ -86,7 +29,7 @@ void main() {
   testWidgets('a video plays once at 1×; speed, loop and sound change', (
     tester,
   ) async {
-    final fake = _FakeVideo();
+    final fake = FakeVideo();
     VideoPlayerPlatform.instance = fake;
     final (app, _) = await startApp(tester);
     await setupVault(tester);
@@ -164,7 +107,7 @@ void main() {
   testWidgets('lock, mark, A–B piece saved, sound saved, goes on later', (
     tester,
   ) async {
-    final fake = _FakeVideo();
+    final fake = FakeVideo();
     VideoPlayerPlatform.instance = fake;
     final (app, services) = await startApp(tester);
     await setupVault(tester);

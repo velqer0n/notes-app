@@ -23,6 +23,11 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
   Attachment get file;
   Map<String, dynamic> pack(T edit);
 
+  /// What the edit is kept under; [drafts] false: an unfinished one is not
+  /// kept at all.
+  String get keptAs => file.id;
+  bool get drafts => true;
+
   /// Files the edit takes besides its own.
   Set<String> filesOf(T edit);
 
@@ -86,8 +91,8 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
     }
 
     return (
-      file.orig == null ? null : take(await vault.readEdit(file.id)),
-      take(await vault.readEdit(file.id, draft: true)),
+      file.orig == null ? null : take(await vault.readEdit(keptAs)),
+      take(await vault.readEdit(keptAs, draft: true)),
     );
   }
 
@@ -107,7 +112,7 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
         _undo.clear();
         _redo.clear();
         show(opened);
-        await vault.writeEdit(file.id, null, draft: true);
+        await vault.writeEdit(keptAs, null, draft: true);
       }),
     );
   }
@@ -165,8 +170,8 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
 
   Future<void> _saveDraft() async {
     _timer?.cancel();
-    if (closed || !ready) return;
-    await vault.writeEdit(file.id, changed ? pack(edit) : null, draft: true);
+    if (closed || !ready || !drafts) return;
+    await vault.writeEdit(keptAs, changed ? pack(edit) : null, draft: true);
   }
 
   Future<void> leave() async {
@@ -177,13 +182,13 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
       Navigator.pop(context);
       return;
     }
-    final drop = await askLeave(context);
+    final drop = await askLeave(context, later: drafts);
     if (drop == null || !mounted) return;
     if (drop) {
       closed = true;
       _timer?.cancel();
-      await vault.writeEdit(file.id, null, draft: true);
-      await vault.dropEditPictures(file.id, keep: filesOf(opened));
+      await vault.writeEdit(keptAs, null, draft: true);
+      await vault.dropEditPictures(keptAs, keep: filesOf(opened));
     } else {
       await _saveDraft();
       closed = true;
@@ -207,6 +212,7 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
     File Function() result, {
     required String fresh,
     required String replaced,
+    AttachmentKind? kind,
   }) async {
     try {
       if (!await make()) {
@@ -222,8 +228,9 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
           file,
           f,
           editedName(base, node.attachments.map((x) => x.name), ext: ext),
+          kind: kind,
         );
-        await vault.dropEditPictures(file.id, keep: filesOf(opened));
+        await vault.dropEditPictures(keptAs, keep: filesOf(opened));
         res = (file: now, fresh: true);
       } else {
         final keep = how.how == SaveAs.replace;
@@ -239,7 +246,7 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
         await vault.writeEdit(now.id, keep ? pack(edit) : null);
         if (now.id == file.id) {
           await vault.dropEditPictures(
-            file.id,
+            keptAs,
             keep: keep ? filesOf(edit) : const {},
           );
         }
@@ -247,7 +254,7 @@ mixin EditSession<T extends Object, W extends StatefulWidget>
       }
       closed = true;
       _timer?.cancel();
-      await vault.writeEdit(file.id, null, draft: true);
+      await vault.writeEdit(keptAs, null, draft: true);
       Toasts.instance.show(res.fresh ? fresh : replaced);
       if (mounted) Navigator.pop(context, res);
     } catch (e) {
@@ -304,6 +311,7 @@ class EditorFrame extends StatelessWidget {
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
         backgroundColor: back,
+        scrolledUnderElevation: 0,
         foregroundColor: Colors.white,
         leading: IconButton(
           key: const Key('editorClose'),

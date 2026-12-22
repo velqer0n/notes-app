@@ -39,6 +39,9 @@ class Attachment {
   /// not to bring the old one back.
   final String? was;
 
+  /// Which frame of a video stands for it, in milliseconds.
+  int? still;
+
   bool get edited => orig != null || was != null;
 
   Attachment({
@@ -53,6 +56,7 @@ class Attachment {
     this.origName,
     this.origSize,
     this.was,
+    this.still,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -75,6 +79,7 @@ class Attachment {
     if (origName != null) 'origName': origName,
     if (origSize != null) 'origSize': origSize,
     if (was != null) 'was': was,
+    if (still != null) 'still': still,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -93,6 +98,7 @@ class Attachment {
     origName: j['origName'] as String?,
     origSize: (j['origSize'] as num?)?.toInt(),
     was: j['was'] as String?,
+    still: (j['still'] as num?)?.toInt(),
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (j['createdAt'] as int?) ?? 0,
     ),

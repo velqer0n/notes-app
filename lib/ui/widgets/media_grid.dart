@@ -39,6 +39,12 @@ class MediaSelection extends ChangeNotifier {
     for (final it in items)
       if (_ids.contains(it.$2.id)) it,
   ];
+
+  /// [of] in the order they were picked.
+  List<MediaItem> inOrder(List<MediaItem> items) {
+    final by = {for (final it in items) it.$2.id: it};
+    return [for (final id in _ids) ?by[id]];
+  }
 }
 
 /// Opens [it] among [items]: photos in the photo viewer, videos in the

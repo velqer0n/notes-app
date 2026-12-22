@@ -14,6 +14,7 @@ import '../../data/title_parts.dart';
 import '../../data/vault.dart';
 import '../../editor/photo_editor_screen.dart';
 import '../../editor/sound_editor_screen.dart';
+import '../../editor/video_editor_screen.dart';
 import '../../services/platform_services.dart' show PlatformServices, SavedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -423,14 +424,21 @@ class AttachmentsView extends StatelessWidget {
                 title: const Text('Поделиться'),
                 onTap: () => Navigator.pop(c, 'share'),
               ),
-            if (a.kind == AttachmentKind.audio)
+            if (a.kind == AttachmentKind.audio ||
+                a.kind == AttachmentKind.video)
               ListTile(
                 key: const Key('attEdit'),
                 leading: const Icon(Icons.content_cut),
-                title: const Text('Изменить: обрезка, склейка, звук'),
+                title: Text(
+                  a.kind == AttachmentKind.audio
+                      ? 'Изменить: обрезка, склейка, звук'
+                      : 'Изменить: обрезка, склейка, текст, музыка',
+                ),
                 onTap: () => Navigator.pop(c, 'edit'),
               ),
-            if (a.kind == AttachmentKind.audio && a.orig != null)
+            if ((a.kind == AttachmentKind.audio ||
+                    a.kind == AttachmentKind.video) &&
+                a.orig != null)
               ListTile(
                 key: const Key('attRevert'),
                 leading: const Icon(Icons.restore),
@@ -466,7 +474,9 @@ class AttachmentsView extends StatelessWidget {
       case 'download':
         await downloadAttachments(context, [a]);
       case 'edit':
-        await editSound(context, node, a);
+        a.kind == AttachmentKind.audio
+            ? await editSound(context, node, a)
+            : await editVideo(context, node, a);
       case 'revert':
         await revertFile(vault, a);
       case 'share':
