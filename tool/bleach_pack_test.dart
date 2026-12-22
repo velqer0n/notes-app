@@ -281,6 +281,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     String inverseLabel = '',
     String period = '',
     String loyalty = '',
+    bool helped = false,
   }) async {
     final r = await v.addRelation(
       a,
@@ -291,7 +292,11 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       inverseLabel: inverseLabel,
     );
     if (r == null ||
-        (role.isEmpty && side == 0 && period.isEmpty && loyalty.isEmpty)) {
+        (role.isEmpty &&
+            side == 0 &&
+            period.isEmpty &&
+            loyalty.isEmpty &&
+            !helped)) {
       return;
     }
     await v.updateRelation(a.id, r.id, (x) {
@@ -299,6 +304,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       x.side = side;
       x.period = period;
       x.loyalty = loyalty;
+      x.helped = helped;
     });
   }
 
@@ -542,6 +548,10 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     if (mvp != null) n.data['mvp'] = mvp.id;
     await v.save(n);
     final roles = ((e['roles'] as Map?) ?? const {}).cast<String, String>();
+    // "help": who only helped or was out at once; "notes": {id: what this
+    // one did}; "part_of": the big battle this one is a piece of.
+    final notes = ((e['notes'] as Map?) ?? const {}).cast<String, String>();
+    final help = _strs(e['help']);
     for (final (side, key) in [(1, 's1'), (2, 's2')]) {
       for (final p in _strs(e[key])) {
         await rel(
@@ -550,8 +560,19 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
           people[p]!,
           side: side,
           role: roles[p] ?? '',
+          note: notes[p] ?? '',
+          helped: help.contains(p),
         );
       }
+    }
+    if (e['part_of'] != null) {
+      await rel(
+        n,
+        'custom',
+        events[e['part_of']]!,
+        label: 'часть большого боя',
+        inverseLabel: 'бои внутри',
+      );
     }
     for (final t in _strs(e['tech'])) {
       await rel(

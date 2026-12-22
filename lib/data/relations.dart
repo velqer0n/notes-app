@@ -178,6 +178,10 @@ class Relation {
   /// `feigned` was never loyal, waited for the moment.
   String loyalty;
 
+  /// In a battle: only helped, came late or was out at once; not one of
+  /// those who carried the fight.
+  bool helped;
+
   Relation({
     String? id,
     required this.type,
@@ -192,6 +196,7 @@ class Relation {
     this.side = 0,
     this.period = '',
     this.loyalty = '',
+    this.helped = false,
   }) : id = id ?? newId();
 
   RelType get kind => relType(type);
@@ -210,6 +215,7 @@ class Relation {
     if (side != 0) 'side': side,
     if (period.isNotEmpty) 'period': period,
     if (loyalty.isNotEmpty) 'loyalty': loyalty,
+    if (helped) 'helped': true,
   };
 
   factory Relation.fromJson(Map<String, dynamic> j) => Relation(
@@ -226,6 +232,7 @@ class Relation {
     side: (j['side'] as num?)?.toInt() ?? 0,
     period: (j['period'] as String?) ?? '',
     loyalty: (j['loyalty'] as String?) ?? '',
+    helped: j['helped'] == true,
   );
 }
 
@@ -298,6 +305,7 @@ class RelView {
   int get side => rel.side;
   String get period => rel.period;
   String get loyalty => rel.loyalty;
+  bool get helped => rel.helped;
 
   /// Header the line is grouped under.
   String get header => kind.id == 'custom'

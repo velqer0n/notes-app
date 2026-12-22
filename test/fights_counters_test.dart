@@ -49,6 +49,90 @@ void main() {
     expect((p.title, p.lead, p.when), ('Банкай', 1, 'серия 26'));
   });
 
+  test('who only helped: no win of his own, not named the winner', () async {
+    final (_, v) = await newVault();
+    Future<Node> note(String t, String kind) =>
+        v.createNode(NodeType.note, null, title: t, template: kind);
+    final main = await note('Зараки', 'character');
+    final aid = await note('Ренджи', 'character');
+    final foe = await note('Жерар', 'character');
+    final fight = await note('Бой', 'event');
+    fight.data['kind'] = 'Битва';
+    fight.outcome = Outcome.side1;
+    await v.save(fight);
+    // The helper is added first: the winner must still be the main one.
+    for (final (who, side, helped) in [
+      (aid, 1, true),
+      (main, 1, false),
+      (foe, 2, false),
+    ]) {
+      final r = await v.addRelation(fight, 'participant', who);
+      await v.updateRelation(fight.id, r!.id, (x) {
+        x.side = side;
+        x.helped = helped;
+        if (who == foe) x.role = 'погиб';
+      });
+    }
+    final death = await note('Смерть Жерара', 'event');
+    death.data['kind'] = 'Смерть';
+    await v.save(death);
+    final d = await v.addRelation(death, 'participant', foe);
+    await v.updateRelation(death.id, d!.id, (x) => x.side = 1);
+    expect(winnersOf(v, v.get(fight.id)!), 'Зараки');
+    final a = battleRecord(v, aid), m = battleRecord(v, main);
+    expect((a.battles, a.wins, a.helped), (0, 0, 1));
+    expect((m.battles, m.wins, m.helped), (1, 1, 0));
+    // The same death in the battle and as an event is one.
+    expect(battleRecord(v, foe).deaths, 1);
+  });
+
+  testWidgets('battle of many: main ones, «Помогали», «Кто что делал»', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final fight = await io(tester, () async {
+      final e = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Капитаны против Жерара',
+        template: 'event',
+      );
+      e.data['kind'] = 'Битва';
+      await v.save(e);
+      for (final (t, side) in [('Зараки', 1), ('Ренджи', 1), ('Жерар', 2)]) {
+        final p = await v.createNode(
+          NodeType.note,
+          null,
+          title: t,
+          template: 'character',
+        );
+        final r = await v.addRelation(
+          e,
+          'participant',
+          p,
+          note: t == 'Ренджи' ? 'начал бой и выбыл' : '',
+        );
+        await v.updateRelation(e.id, r!.id, (x) => x.side = side);
+      }
+      return e;
+    });
+    await tester.pumpAndSettle();
+    unawaited(openNode(tester.element(find.byType(Scaffold).last), fight));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('helpers_1')), findsNothing);
+    expect(find.byKey(const Key('whoDidWhat')), findsOneWidget);
+    await tester.longPress(find.text('Ренджи').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('partHelped')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Помогали (1)'), findsOneWidget);
+    expect(find.text('Сторона 1 (1)'), findsOneWidget);
+  });
+
   test('counter-picks are listed once from either side; turncoats', () async {
     final (_, v) = await newVault();
     final f = await v.createFolder(null, 'Блич');

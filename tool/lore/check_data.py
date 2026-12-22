@@ -62,6 +62,31 @@ for e in E:
                 bad['stranger in a battle'].append(f"{e['id']} {p}")
     if set(e.get('s1', [])) & set(e.get('s2', [])):
         bad['on both sides'].append(e['id'])
+    there = e.get('s1', []) + e.get('s2', [])
+    helped = e.get('help', [])
+    for k in ('help', 'notes', 'roles'):
+        for p in e.get(k, []):
+            if p not in there:
+                bad[f'{k} of someone not there'].append(f"{e['id']} {p}")
+    up = {x['id'] for x in E if x['id'] == e.get('part_of') and x['kind'] == 'Битва'}
+    if e.get('part_of') and not up:
+        bad['part of no battle'].append(e['id'])
+    if e['kind'] == 'Битва':
+        main = [len([p for p in e[k] if p not in helped]) for k in ('s1', 's2')]
+        if 0 in main:
+            bad['a side of helpers only'].append(e['id'])
+        # One against one is by those who carried it; dolls and crowds are
+        # nobody's side at all.
+        if (e.get('format') == '1×1') != (main == [1, 1]) and not (
+                main == [1, 1] and helped):
+            bad['format says otherwise'].append(f"{e['id']} {main}")
+        if e.get('format') == '1×1' and 'Групповой' in e.get('tags', []):
+            bad['format says otherwise'].append(f"{e['id']} tag")
+        # In a crowd each has a word on what he did.
+        if len(there) > 5:
+            for p in there:
+                if p not in e.get('notes', {}):
+                    bad['crowd, and no word on'].append(f"{e['id']} {p}")
     for t in e.get('tech', []):
         if t not in tech:
             bad['no such technique'].append(f"{e['id']} {t}")

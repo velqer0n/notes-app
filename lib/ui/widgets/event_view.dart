@@ -175,6 +175,7 @@ class EventHub extends StatelessWidget {
               people: [...none, ...s1, ...s2],
               viewMode: viewMode,
             ),
+          _WhoDidWhat(people: [...s1, ...none, ...s2]),
           if (battle && !viewMode) ...[
             const Divider(height: 16),
             Text(
@@ -242,7 +243,17 @@ class _Side extends StatelessWidget {
         ? lossColor
         : NColors.textDim;
     final big = side != 0;
+    // Those who carried the fight first; who only helped goes below, smaller.
+    final main = [
+      for (final p in people)
+        if (!p.helped) p,
+    ];
+    final helpers = [
+      for (final p in people)
+        if (p.helped) p,
+    ];
     Widget person(RelView p) {
+      final big = side != 0 && !p.helped;
       final dead = p.role == 'погиб';
       return SizedBox(
         width: big ? 76 : 70,
@@ -286,9 +297,10 @@ class _Side extends StatelessWidget {
                     decoration: dead ? TextDecoration.lineThrough : null,
                   ),
                 ),
-                if (p.role.isNotEmpty || p.note.isNotEmpty)
+                // The note is read whole in «Кто что делал» below.
+                if (p.role.isNotEmpty)
                   Text(
-                    [p.role, p.note].where((x) => x.isNotEmpty).join(' · '),
+                    p.role,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -319,7 +331,7 @@ class _Side extends StatelessWidget {
                 const Icon(Icons.emoji_events, size: 16, color: winColor),
               Flexible(
                 child: Text(
-                  '$title${people.isEmpty ? '' : ' (${people.length})'}',
+                  '$title${main.isEmpty ? '' : ' (${main.length})'}',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: color, fontWeight: FontWeight.w600),
                 ),
@@ -331,8 +343,23 @@ class _Side extends StatelessWidget {
             alignment: big ? WrapAlignment.center : WrapAlignment.start,
             spacing: 4,
             runSpacing: 4,
-            children: [for (final p in people) person(p)],
+            children: [for (final p in main) person(p)],
           ),
+          if (helpers.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Помогали (${helpers.length})',
+              key: Key('helpers_$side'),
+              textAlign: big ? TextAlign.center : TextAlign.start,
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
+            Wrap(
+              alignment: big ? WrapAlignment.center : WrapAlignment.start,
+              spacing: 4,
+              runSpacing: 4,
+              children: [for (final p in helpers) person(p)],
+            ),
+          ],
           if (!viewMode)
             TextButton.icon(
               key: Key('addPart_$side'),
@@ -373,53 +400,69 @@ class _Side extends StatelessWidget {
     final roles = participantRoles(event);
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ListTile(title: Text(p.other.displayTitle)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final x in roles)
-                    ChoiceChip(
-                      key: Key('partRole_$x'),
-                      label: Text(x),
-                      selected: p.role == x,
-                      onSelected: (_) =>
-                          Navigator.pop(c, p.role == x ? 'role:' : 'role:$x'),
-                    ),
-                ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(title: Text(p.other.displayTitle)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final x in roles)
+                      ChoiceChip(
+                        key: Key('partRole_$x'),
+                        label: Text(x),
+                        selected: p.role == x,
+                        onSelected: (_) =>
+                            Navigator.pop(c, p.role == x ? 'role:' : 'role:$x'),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            ListTile(
-              key: const Key('partNote'),
-              leading: const Icon(Icons.edit_note),
-              title: const Text('Уточнение'),
-              subtitle: p.note.isEmpty ? null : Text(p.note),
-              onTap: () => Navigator.pop(c, 'note'),
-            ),
-            if (side != 0)
+              if (event.isBattle)
+                ListTile(
+                  key: const Key('partHelped'),
+                  leading: Icon(
+                    p.helped ? Icons.check_box : Icons.check_box_outline_blank,
+                  ),
+                  title: const Text('Только помогал'),
+                  subtitle: const Text(
+                    'вышел ненадолго или сразу выбыл; в победы и поражения '
+                    'не считается',
+                  ),
+                  onTap: () => Navigator.pop(c, 'helped'),
+                ),
               ListTile(
-                key: const Key('partSwap'),
-                leading: const Icon(Icons.swap_horiz),
-                title: const Text('На другую сторону'),
-                onTap: () => Navigator.pop(c, 'swap'),
+                key: const Key('partNote'),
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Что делал'),
+                subtitle: p.note.isEmpty ? null : Text(p.note),
+                onTap: () => Navigator.pop(c, 'note'),
               ),
-            ListTile(
-              key: const Key('partRemove'),
-              leading: const Icon(Icons.person_remove, color: NColors.danger),
-              title: const Text(
-                'Убрать из события',
-                style: TextStyle(color: NColors.danger),
+              if (side != 0)
+                ListTile(
+                  key: const Key('partSwap'),
+                  leading: const Icon(Icons.swap_horiz),
+                  title: const Text('На другую сторону'),
+                  onTap: () => Navigator.pop(c, 'swap'),
+                ),
+              ListTile(
+                key: const Key('partRemove'),
+                leading: const Icon(Icons.person_remove, color: NColors.danger),
+                title: const Text(
+                  'Убрать из события',
+                  style: TextStyle(color: NColors.danger),
+                ),
+                onTap: () => Navigator.pop(c, 'remove'),
               ),
-              onTap: () => Navigator.pop(c, 'remove'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -428,13 +471,19 @@ class _Side extends StatelessWidget {
       case 'note':
         final t = await promptText(
           context,
-          'Уточнение',
+          'Что делал',
           initial: p.note,
-          hint: 'например: в режиме мудреца, с помощью Курамы',
+          hint: 'например: отрубил руку, потом выбыл',
         );
         if (t != null) {
           await vault.setRelationNote(p.ownerId, p.relationId, t);
         }
+      case 'helped':
+        await vault.updateRelation(
+          p.ownerId,
+          p.relationId,
+          (x) => x.helped = !p.helped,
+        );
       case 'swap':
         await vault.updateRelation(
           p.ownerId,
@@ -452,6 +501,54 @@ class _Side extends StatelessWidget {
           );
         }
     }
+  }
+}
+
+/// «Кто что делал»: in a fight of many, one line for each: carried it,
+/// helped, was out at once, left.
+class _WhoDidWhat extends StatelessWidget {
+  final List<RelView> people;
+  const _WhoDidWhat({required this.people});
+
+  @override
+  Widget build(BuildContext context) {
+    final told = [
+      for (final helped in [false, true])
+        for (final p in people)
+          if (p.helped == helped && p.note.isNotEmpty) p,
+    ];
+    if (told.isEmpty) return const SizedBox.shrink();
+    return Column(
+      key: const Key('whoDidWhat'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 16),
+        Text(
+          'Кто что делал',
+          style: TextStyle(color: NColors.textDim, fontSize: 12),
+        ),
+        const SizedBox(height: 4),
+        for (final p in told)
+          InkWell(
+            onTap: () => openNode(context, p.other),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: p.other.displayTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    TextSpan(text: ' — ${p.note}'),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -480,6 +577,7 @@ class EventRow extends StatelessWidget {
         event.str('when')
       else if (event.str('episodes').isNotEmpty)
         'серии ${event.str('episodes')}',
+      if (of?.rel.helped ?? false) 'помогал',
       if (of != null && of!.role.isNotEmpty) of!.role,
     ].where((x) => x.isNotEmpty).join(' · ');
     return InkWell(
@@ -584,7 +682,10 @@ class CharacterEvents extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('События и бои', style: dim),
-          if (rec.battles > 0 || rec.deaths > 0 || rec.kills > 0)
+          if (rec.battles > 0 ||
+              rec.helped > 0 ||
+              rec.deaths > 0 ||
+              rec.kills > 0)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Wrap(
@@ -602,6 +703,8 @@ class CharacterEvents extends StatelessWidget {
                     if (rec.slivs > 0)
                       stat('statSlivs', 'Слили', rec.slivs, lossColor),
                   ],
+                  if (rec.helped > 0)
+                    stat('statHelped', 'Помогал', rec.helped, drawColor),
                   if (rec.kills > 0)
                     stat('statKills', 'Победил насмерть', rec.kills, lossColor),
                   if (rec.deaths > 0)

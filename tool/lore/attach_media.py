@@ -90,6 +90,9 @@ def fight(m, people):
         return None
     best, score = None, 0
     for id, e in fights.items():
+        # A battle made of others gets theirs, never a guess of its own.
+        if id in WHOLE:
+            continue
         lo, hi = span(e)
         if not lo <= m['ep'] <= hi:
             continue
@@ -133,23 +136,27 @@ def seen(m, x, people, ts):
 
 
 CHECKED = {m['ep'] for m in moments if 'seen' in m}
+# "part_of" in events.json: a duel inside a big battle. What was cut for the
+# duel stands in the big battle too, in its place among the stages.
+WHOLE = {e['part_of'] for e in fights.values() if e.get('part_of')}
 
 per_char, char_clips = {}, {}
 for m in sorted(moments, key=lambda m: (m['ep'], m['from'])):
     people = who(m)
     ts = tech(m)
     f = fight(m, people)
+    evs = [f'ev:{x}' for x in (f, f and fights[f].get('part_of')) if x]
     frames = [x for x in m.get('frames', []) if frame_ok(x)]
     clip = m.get('clip') if clip_ok(m.get('clip')) else None
     if clip:
-        for key in ([f'ev:{f}'] if f else []) + [f'te:{t}' for t in ts]:
+        for key in evs + [f'te:{t}' for t in ts]:
             add(key, clips=[clip])
         for p in people:
             rank = 0 if {'epic', 'bankai', 'beauty'} & set(m['marks']) else 1
             char_clips.setdefault(p, []).append((rank, m['ep'], clip))
-    if f:
-        add(f'ev:{f}', imgs=frames)
-        ph = out[f'ev:{f}'].setdefault('phases', [])
+    for ev in evs:
+        add(ev, imgs=frames)
+        ph = out[ev].setdefault('phases', [])
         ph.append({'title': title(m['what']),
                    'when': f"серия {m['ep']}, {m['from'][:5]}",
                    'text': m['what'],

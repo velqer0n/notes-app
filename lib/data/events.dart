@@ -19,7 +19,13 @@ String winnersOf(Vault v, Node event) {
   final o = event.outcome;
   if (o != Outcome.side1 && o != Outcome.side2) return '';
   final (s1, s2, _) = participantsOf(v, event);
-  final side = o == Outcome.side1 ? s1 : s2;
+  final all = o == Outcome.side1 ? s1 : s2;
+  // Named by those who carried it, not by who helped.
+  final main = [
+    for (final r in all)
+      if (!r.helped) r,
+  ];
+  final side = main.isEmpty ? all : main;
   if (side.isEmpty) {
     final (n1, n2) = sideNames(event);
     return o == Outcome.side1 ? n1 : n2;
@@ -78,7 +84,7 @@ extension EventNode on Node {
 List<String> participantRoles(Node event) => switch (event.eventKind) {
   'Экзамен / турнир' => const ['победитель', 'прошёл', 'не прошёл', 'выбыл'],
   'Смерть' => const ['воскрешён'],
-  _ => const ['погиб', 'ранен', 'MVP', 'спас', 'сбежал'],
+  _ => const ['погиб', 'ранен', 'выбыл', 'отступил', 'MVP', 'спас', 'сбежал'],
 };
 
 /// One person's part in one event.
@@ -138,6 +144,9 @@ class BattleRecord {
   int wins = 0, losses = 0, draws = 0, unfinished = 0, battles = 0;
   int deaths = 0, kills = 0;
 
+  /// Battles where one only helped: not a win nor a loss of one's own.
+  int helped = 0;
+
   /// Won without a scratch, lost so, lost as a «слив», group battles.
   int dryWins = 0, dryLosses = 0, slivs = 0, group = 0;
 
@@ -146,8 +155,11 @@ class BattleRecord {
 
 BattleRecord battleRecord(Vault v, Node n) {
   final r = BattleRecord();
+  var fell = 0;
   for (final p in eventsOf(v, n)) {
-    if (p.event.isBattle) {
+    if (p.event.isBattle && p.rel.helped) {
+      r.helped++;
+    } else if (p.event.isBattle) {
       r.battles++;
       final tags = p.event.fightTags;
       if (tags.contains('Групповой')) r.group++;
@@ -172,10 +184,12 @@ BattleRecord battleRecord(Vault v, Node n) {
     if (p.event.eventKind == 'Смерть') {
       if (p.side == 1 && p.role != 'воскрешён') r.deaths++;
       if (p.side == 2) r.kills++;
-    } else if (p.role == 'погиб') {
-      r.deaths++;
+    } else if (p.role == 'погиб' || p.role == 'погибла') {
+      fell++;
     }
   }
+  // One death is often written twice: the battle and «Смерть» itself.
+  if (fell > r.deaths) r.deaths = fell;
   return r;
 }
 

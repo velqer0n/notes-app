@@ -1393,6 +1393,10 @@
     ],
     [
      "tobiume"
+    ],
+    [
+     "wabisuke",
+     "удар удваивает вес"
     ]
    ],
    "C": [
@@ -1744,6 +1748,10 @@
    ],
    "A": [
     [
+     "zero_guard",
+     "дважды победили и всё равно проиграли"
+    ],
+    [
      "mask_kensei_rose"
     ],
     [
@@ -1784,6 +1792,10 @@
     ],
     [
      "arrancar_yhwach"
+    ],
+    [
+     "gotei_gerard",
+     "всем миром против одного «Чуда»"
     ]
    ],
    "B": [
@@ -1798,9 +1810,6 @@
     ],
     [
      "renji_uryu"
-    ],
-    [
-     "gotei_gerard"
     ],
     [
      "mayuri_hitsugaya"
@@ -1831,6 +1840,10 @@
     ],
     [
      "mayuri_giselle"
+    ],
+    [
+     "kira_lille",
+     "вернулся с дырой в груди"
     ]
    ],
    "C": [
@@ -1845,6 +1858,9 @@
     ],
     [
      "oetsu_gerard"
+    ],
+    [
+     "oetsu_askin"
     ],
     [
      "tenjiro_askin"
@@ -1866,11 +1882,18 @@
     ],
     [
      "eleventh_giselle"
+    ],
+    [
+     "lille_officers",
+     "никто не увидел, откуда стреляют"
     ]
    ],
    "D": [
     [
      "rose_nanana"
+    ],
+    [
+     "yachiru_guenael"
     ],
     [
      "yachiru_gremmy"
@@ -1888,7 +1911,7 @@
      "kirio_lille"
     ],
     [
-     "kirio_uryu"
+     "senjumaru_uryu_first"
     ],
     [
      "lille_zero"
@@ -1901,6 +1924,12 @@
     ],
     [
      "senjumaru_gerard"
+    ],
+    [
+     "tenjiro_haschwalth"
+    ],
+    [
+     "kirio_pernida"
     ]
    ]
   }
@@ -1999,6 +2028,10 @@
     ],
     [
      "tenjiro_askin"
+    ],
+    [
+     "kirio_pernida",
+     "бой Кирио почти не показали"
     ]
    ],
    "A": [
@@ -2010,9 +2043,6 @@
     ],
     [
      "senjumaru_gerard"
-    ],
-    [
-     "gotei_gerard"
     ]
    ]
   }
