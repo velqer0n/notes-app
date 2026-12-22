@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaCodec
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -25,6 +26,7 @@ import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SingleColorLut
+import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -221,10 +223,23 @@ class VideoTools(private val context: Context) {
             if (a > 0 && down > 0) a = minOf(a, (to - t).toFloat() / down)
             val away = if (slides && t in from until to) 2f * (t - from) / (to - from) else 0f
             val p = picture
-            val s = StaticOverlaySettings.Builder().setAlphaScale(a.coerceIn(0f, 1f))
-                .setBackgroundFrameAnchor(x - away, y)
+            val s = StaticOverlaySettings.Builder()
+            // The place in the frame cannot be past its edges: the rest is
+            // made by holding the picture not by its middle.
+            val cx = x - away
+            val bx = cx.coerceIn(-1f, 1f)
+            val by = y.coerceIn(-1f, 1f)
+            s.setBackgroundFrameAnchor(bx, by)
+            if (p != null) {
+                val wide = if (stretch) 1f else p.width.toFloat() / frameW
+                val high = if (stretch) 1f else p.height.toFloat() / frameH
+                val ax = (bx - cx) / wide
+                val ay = (by - y) / high
+                if (ax < -1f || ax > 1f || ay < -1f || ay > 1f) a = 0f
+                s.setOverlayFrameAnchor(ax.coerceIn(-1f, 1f), ay.coerceIn(-1f, 1f))
+            }
             if (stretch && p != null) s.setScale(frameW.toFloat() / p.width, frameH.toFloat() / p.height)
-            return s.build()
+            return s.setAlphaScale(a.coerceIn(0f, 1f)).build()
         }
     }
 
@@ -249,10 +264,23 @@ class VideoTools(private val context: Context) {
                 .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
                 .build()
             val enc = VideoEncoderSettings.Builder().setBitrate(spec["bits"] as Int).build()
-            run(c, out, enc, spec["hevc"] == true, done)
+            run(c, out, enc, spec["hevc"] == true && canHevc(w, h, fps), done)
         } catch (e: Exception) {
             done("${e.message}")
         }
+    }
+
+    /** Else the library would quietly make the frame smaller. */
+    private fun canHevc(w: Int, h: Int, fps: Float): Boolean = try {
+        val f = MediaFormat.createVideoFormat(MimeTypes.VIDEO_H265, w, h)
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { c ->
+            c.isEncoder && c.supportedTypes.any { it.equals(MimeTypes.VIDEO_H265, true) } &&
+                c.getCapabilitiesForType(MimeTypes.VIDEO_H265).let { k ->
+                    k.isFormatSupported(f) && k.videoCapabilities.areSizeAndRateSupported(w, h, fps.toDouble())
+                }
+        }
+    } catch (e: Exception) {
+        false
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -275,7 +303,8 @@ class VideoTools(private val context: Context) {
             b.setDurationUs(to - from).setFrameRate(fps.toInt())
         } else {
             val speeds = (m["speeds"] as List<List<Number>>).map { it[0].toLong() to it[1].toFloat() }
-            if (speeds.any { it.second != 1f }) b.setSpeed(Speeds(speeds))
+            // Not setSpeed: that one waits for the sound of the clip, taken out here.
+            if (speeds.any { it.second != 1f }) fx.add(SpeedChangeEffect(Speeds(speeds)))
             val fast = (m["fps"] as Number).toFloat() * speeds.maxOf { it.second }
             if (fast > fps * 1.2f) fx.add(FrameDropEffect.createDefaultFrameDropEffect(fps))
         }

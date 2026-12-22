@@ -120,6 +120,7 @@ void main() {
     final m = maker(e, hevc: hevc);
     final out = await store.fresh('.mp4');
     expect(await m.make(out), isTrue, reason: name);
+    await services.saveToDevice(out, 'notty_$name.mp4', image: false);
     final i = (await services.videoInfo(out.path))!;
     // ignore: avoid_print
     print(
@@ -212,6 +213,7 @@ void main() {
       }, src),
       'ok',
     );
+    await services.saveToDevice(src, 'notty_source.mp4', image: false);
     expect(await store.loadFile('', src), isTrue);
     expect(
       await store.loadFile(
@@ -244,6 +246,11 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('cut, fast, slow', () async {
+    await check(
+      'fast',
+      const VideoEdit(line: [Clip('', 0, 3 * s, speed: 2)]),
+      const [0.25, 0.75, 1.25],
+    );
     await check(
       'speed',
       const VideoEdit(
