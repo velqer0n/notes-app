@@ -93,6 +93,24 @@ for e in E:
         elif not set(tech[t]['owner']) & set(e.get('s1', []) + e.get('s2', [])):
             bad['technique of someone not there'].append(f"{e['id']} {t}")
 
+# A relation is seen from both cards: a custom one has a word for each side,
+# any other note must read the same from either.
+ONE = ('дядя', 'тётя', 'племянник', 'племянница', 'бабушка', 'прадед', 'убил')
+for c in C:
+    for r in c.get('rel') or []:
+        if (r[0] == 'custom') != (len(r) == 4) or r[-1] in ONE:
+            bad['one-sided relation'].append((c['id'], r[1]))
+
+# Every battle is to be watched, not only read, and rated like the others.
+for e in E:
+    if e['kind'] == 'Битва' and not (e.get('rating') and e.get('why')
+                                     and e.get('outcome')):
+        bad['battle without an opinion'].append(e['id'])
+shown = {f for m in load('moments', []) if 'clip' in m for f in m['fight']}
+for e in E:
+    if e['kind'] == 'Битва' and e['id'] not in shown:
+        bad['battle with no clip'].append(e['id'])
+
 # Its name spoken by its owner, or a word on why there is none.
 ALIAS = load('aliases', {}).get('tech', {})
 real = lambda x: ALIAS[x] if isinstance(ALIAS.get(x), list) else [ALIAS.get(x, x)]

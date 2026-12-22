@@ -1,17 +1,17 @@
 # time	tags	what
 01:52.5-01:55.5	tech:sklaverei quilge	«Склавераи» · Квилге · серия 4 voice
 02:32-02:55	recap	повтор конца 3 серии (Базз-Би, 3-й отряд) (sub)
-04:24-04:41	fight:e7 byakuya asnodt	Бьякуя и Ас Нодт стоят друг против друга, вокруг лепестки frame 04:28 04:32 04:35
+04:24-04:41	fight:e7 byakuya asnodt	Бьякуя и Ас Нодт стоят друг против друга, вокруг лепестки clip frame 04:28 04:32 04:35
 04:44-05:17	report	сводка: Кира и трое офицеров 3-го отряда пропали (sub)
 05:28-05:52	asnodt 13th	13-й отряд против Аса Нодта: «Насмехаешься над 13 отрядом?!» (sub)
 06:07-07:31	fight:rose_nanana rose nanana full	Роуз против НаНаНа Наджакупа: гитара, «через пять минут ты умрёшь» (sub) clip frame 06:14.7
-07:34-08:13	fight:e7 tech:furcht asnodt	Ас Нодт и 13-й отряд в страхе; карточка «Штернриттер F» (кадр без суба) frame 07:42
+07:34-08:13	fight:e7 tech:furcht asnodt	Ас Нодт и 13-й отряд в страхе; карточка «Штернриттер F» (кадр без суба) clip frame 07:42
 08:19-08:29	renji	Ренджи прибывает к 13-му отряду (sub)
 08:31-08:49	fight:e10 komamura bambietta	7-й отряд разбит, Бамбьетта: «капитаны — псы» (sub) beauty clip frame 08:32 08:33.5 08:38 08:44 08:50
-08:52-08:56	fight:e11 kyoraku robert	Кёраку и Робер (кадр) frame 08:52
-08:56-09:00	fight:e9 soifon bg9	Сой Фон и Би-Джи 9 frame 08:56
-09:00-09:04	fight:e8 hitsugaya cangdu	Хицугая и Цан Ду frame 09:00
-09:05-09:28	fight:e7 renji asnodt	Ренджи против Аса Нодта, Бьякуя: «бей всем, что есть» (sub)
+08:52-08:56	fight:e11 kyoraku robert	Кёраку и Робер (кадр) clip frame 08:52
+08:56-09:00	fight:e9 soifon bg9	Сой Фон и Би-Джи 9 clip frame 08:56
+09:00-09:04	fight:e8 hitsugaya cangdu	Хицугая и Цан Ду clip frame 09:00
+09:05-09:28	fight:e7 renji asnodt	Ренджи против Аса Нодта, Бьякуя: «бей всем, что есть» (sub) clip
 09:37-09:41	byakuya	Бьякуя (кадр без суба, beauty) beauty frame 09:37
 09:39-09:45	mayuri	лаборатория Маюри
 09:51-10:24	fight:e7 tech:senbonzakura byakuya asnodt	Сенбонзакура против Аса Нодта (sub «Рассыпься») shikai clip frame 10:14.6
@@ -20,7 +20,7 @@
 10:23.5-10:26	tech:senbon byakuya	«Рассыпься, Сенбонзакура» · Бьякуя · серия 4 voice
 10:29-11:06	fight:e7 byakuya asnodt	Ас Нодт не берёт Сенбонзакуру (без суба 10:29-10:52) clip frame 10:40
 11:13-11:18	fight:e10 komamura	Комамура бьёт (без суба) clip
-11:20-11:52	fight:e8 hitsugaya cangdu	Хицугая против Цан Ду, Мацумото: «рукой ты больше…» (sub 11:31)
+11:20-11:52	fight:e8 hitsugaya cangdu	Хицугая против Цан Ду, Мацумото: «рукой ты больше…» (sub 11:31) clip
 11:56-12:11	fight:e9 tech:suzumebachi soifon bg9	Сузумебачи не пробил (sub 11:57) clip
 12:16-13:04	byakuya renji	Бьякуя решает использовать банкай: «если запечатают — ты свой» (sub)
 13:07.5-13:17	tech:kageyoshi byakuya	«Банкай. Сенбонзакура Кагэёси» · Бьякуя · серия 4 voice
@@ -36,9 +36,9 @@
 14:45-15:08	tech:tenteikura rangiku	Мацумото Тентейкура — предупредить капитанов (sub) clip frame 14:58.5 15:07.5
 14:51.5-14:54.5	tech:tenteikura hitsugaya	«Используй Тентейкуру!» · Хицугая · серия 4 voice
 15:12-16:08	kyoraku nanao? mayuri	реакция: «украли у 2, 6, 7 и 10» (sub)
-16:18-16:54	fight:e13 renji	Ренджи хочет банкай, Бьякуя не пускает (sub)
+16:18-16:54	fight:e13 renji	Ренджи хочет банкай, Бьякуя не пускает (sub) clip
 17:05-17:38	akon urahara	Акон звонит Урахаре (sub)
-17:45-19:15	fight:e5 quilge ichigo	Квилге не может запечатать банкай Ичиго; «вы его боитесь?» (sub)
+17:45-19:15	fight:e5 quilge ichigo	Квилге не может запечатать банкай Ичиго; «вы его боитесь?» (sub) clip
 19:17-19:43	urahara ichigo	Ичиго идёт на помощь (sub)
 19:51-21:16	urahara	Урахара разбирает приёмы: Фольштендиг, Блют, кража банкаев (sub)
 21:21-22:31	fight:e5 tech:jail quilge	Квилге жив: тюрьма «Ди Гефэнгнис» для Ичиго (sub) clip frame 21:32.7

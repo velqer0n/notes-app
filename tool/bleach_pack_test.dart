@@ -417,7 +417,13 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     for (final r in (c['rel'] as List?) ?? const []) {
       final other = people[r[1]];
       if (other == null) throw StateError('no ${r[1]} for ${c['id']}');
-      await rel(me, r[0], other, note: r.length > 2 ? r[2] : '');
+      // 'custom' says both sides: what the other one is here, and what this
+      // one is on the other card. A note reads the same on both.
+      if (r[0] == 'custom') {
+        await rel(me, r[0], other, label: r[2], inverseLabel: r[3]);
+      } else {
+        await rel(me, r[0], other, note: r.length > 2 ? r[2] : '');
+      }
     }
   }
 

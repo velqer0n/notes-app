@@ -1,13 +1,13 @@
 # time	tags	what
-00:26-00:35	fight:lille_officers lille	Лилье находит отряд в прицел frame 00:27 00:31 00:34
+00:26-00:35	fight:lille_officers lille	Лилье находит отряд в прицел clip frame 00:27 00:31 00:34
 00:43-02:11	fight:kenpachi_pernida kenpachi mayuri pernida	Зараки рубит, не спрашивая, и его руку скручивает clip frame 00:49 01:07 01:21 01:39 01:47
-03:59-04:38	fight:mayuri_pernida pernida nemu	левая рука Короля Душ меняет форму; офицеры наблюдают (sub) frame 03:52 03:54
-04:38-06:24	fight:kenpachi_pernida tech:compulsory kenpachi mayuri pernida	Кенпачи отрывает себе руку, скрученную нервами Перниды (sub) epic frame 04:51
-06:41-09:18	fight:mayuri_pernida tech:compulsory mayuri kenpachi pernida	Маюри парализует Кенпачи, разбирает силу Перниды — нервы (sub)
+03:59-04:38	fight:mayuri_pernida pernida nemu	левая рука Короля Душ меняет форму; офицеры наблюдают (sub) clip frame 03:52 03:54
+04:38-06:24	fight:kenpachi_pernida tech:compulsory kenpachi mayuri pernida	Кенпачи отрывает себе руку, скрученную нервами Перниды (sub) epic clip frame 04:51
+06:41-09:18	fight:mayuri_pernida tech:compulsory mayuri kenpachi pernida	Маюри парализует Кенпачи, разбирает силу Перниды — нервы (sub) clip
 09:23-10:30	mayuri nemu	«Наш капитан только мешался» — Маюри о «трогательной жертве» (sub)
-10:30-11:08	fight:mayuri_pernida mayuri pernida	Маюри дразнит Перниду, плащ рвётся frame 10:38 10:42
+10:30-11:08	fight:mayuri_pernida mayuri pernida	Маюри дразнит Перниду, плащ рвётся clip frame 10:38 10:42
 11:08-11:53	mayuri pernida	«Так ты — левая рука Короля Душ» (sub) frame 11:23.4
-11:53-12:34	fight:mayuri_pernida mayuri pernida ikkaku yumichika	Маюри сравнивает руку с Мимихаги Укитаке frame 12:08 12:17
+11:53-12:34	fight:mayuri_pernida mayuri pernida ikkaku yumichika	Маюри сравнивает руку с Мимихаги Укитаке clip frame 12:08 12:17
 12:34-13:15	mayuri pernida	Маюри в восторге: «Я нашёл никем не виданный объект!» (sub) epic frame 12:54.5
 13:28-14:05	pernida mayuri	«Имя... Пернида Парнкгьель» — Маюри даёт ей имя (sub) frame 13:35.4
 14:23-14:43	pernida mayuri	«Оскорбление... не прощу!» (sub)
@@ -15,7 +15,7 @@
 15:35-15:54	meninas giselle bazz	Менинас и Жизель подходят к Баззу: «Мы хотим убить Его Величество» (sub) frame 15:37 15:39 15:41 15:45 15:51 15:53
 16:03-16:12	mayuri	взрывная реактивная броня Маюри (sub) clip
 16:22-16:53	pernida	Пернида использует Хиренкяку (sub)
-17:06-17:49	fight:mayuri_pernida mayuri pernida	Маюри «консервирует» руку, сам режет себе нервы (sub)
+17:06-17:49	fight:mayuri_pernida mayuri pernida	Маюри «консервирует» руку, сам режет себе нервы (sub) clip
 17:52-18:37	mayuri pernida	«Хочешь запаниковать ещё больше?» — кровь в глазу Перниды (sub) frame 18:27 18:34
 18:40-19:04	mayuri	«Правая рука отвечает за неподвижность, левая — за развитие», «Какая замечательная битва» (sub) frame 19:04
 19:04-19:57	fight:mayuri_pernida mayuri pernida	Маюри достаёт меч, рука растёт заново clip frame 19:30
