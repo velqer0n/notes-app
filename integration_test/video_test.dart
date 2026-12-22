@@ -219,8 +219,9 @@ void main() {
     store = VideoStore(_NoVault(), services);
     paint = await VideoPaint.open();
     final d = await store.dir();
-    // An emulator reads every video by the colours of old television, so each
-    // reading shifts them: order, place and speed are looked at in grey.
+    // The emulator's own decoder (c2.goldfish) is told BT.709 and answers
+    // BT.601, so each reading shifts strong colours, by up to 12 here: order,
+    // place and speed are looked at in grey, which it leaves alone.
     final grey = await source('grey', [0xFF383838, 0xFF787878, 0xFFB4B4B4]);
     expect(await store.loadFile('', grey), isTrue);
     final color = await source('color', [0xFFC03030, 0xFF30A040, 0xFF3040C0]);
