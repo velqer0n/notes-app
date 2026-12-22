@@ -1,22 +1,24 @@
 # time	tags	what
 02:22-02:32	ichigo	«Разберусь со всем. Обещаю» — «Будем ждать тебя, Куросаки» (sub)
 04:26-04:45	haschwalth uryu	Хашвальт ведёт Урю: «расскажу, что представляет из себя Его Величество» (sub)
-04:45-05:20	yhwach sternritter	казнь проигравших: «Железо»; наказание (sub) frame
+04:45-05:20	yhwach sternritter	казнь проигравших: «Железо»; наказание (sub) frame 05:02.1
 05:28-06:36	haschwalth uryu	Хашвальт: часть души Яхве — побеждённых он поглощает, «Тебе этого не избежать» (sub) epic
 06:44-07:22	rukia asnodt	Рукия одна; «Я одинок…» — Ас Нодт появляется (sub)
-07:25-07:55	fight:rukia_asnodt asnodt rukia	Ас Нодт: «Мой Сенбонзакура… где Бьякуя?» (sub) frame
-08:10-09:07	fight:rukia_asnodt tech:sode_no_shirayuki rukia asnodt	«Содэ-но Шираюки!» — страх через шипы; «Это истинный Содэ-но Шираюки» 09:07 shikai clip frame
+07:25-07:55	fight:rukia_asnodt asnodt rukia	Ас Нодт: «Мой Сенбонзакура… где Бьякуя?» (sub) frame 07:30.3
+08:10-09:07	fight:rukia_asnodt tech:sode_no_shirayuki rukia asnodt	«Содэ-но Шираюки!» — страх через шипы; «Это истинный Содэ-но Шираюки» shikai clip frame 08:25.3
 09:21-11:27	asnodt rukia	Ас Нодт о страхе и комфорте (sub)
-11:39-12:32	tech:sode_no_shirayuki rukia	Рукия: Сираюки снижает её температуру ниже нуля — «прямо сейчас я мертва» (sub) epic clip
-12:41-13:31	fight:rukia_asnodt rukia asnodt	отсчёт температур до абсолютного нуля: удар −273,15 13:00, восстановление (sub) epic clip frame 13:02
-13:41-14:51	asnodt	флэшбек Ас Нодта в больнице: «Я наделю тебя силой» — страх только перед упрёком Его Величества (sub) frame
+11:39-12:32	tech:sode_no_shirayuki rukia	Рукия: Сираюки снижает её температуру ниже нуля — «прямо сейчас я мертва» (sub) epic clip frame 11:44.5 12:17.5 12:37.5 11:32.5
+12:41-13:31	fight:rukia_asnodt rukia asnodt	отсчёт температур до абсолютного нуля: удар −273,15 13:00, восстановление (sub) epic clip frame 13:02 12:56.5 13:00 13:03 13:03.5 13:07 13:12.5
+13:34-13:43	rukia	Рукия в меховом капюшоне после абсолютного нуля: «Мне требуется восстановление» (sub) beauty frame 13:38.5 13:39 13:25 13:43
+13:41-14:51	asnodt	флэшбек Ас Нодта в больнице: «Я наделю тебя силой» — страх только перед упрёком Его Величества (sub) frame 14:30.3
 14:56-15:11	fight:rukia_asnodt tech:tatar_foras asnodt	«Татар Форас!» — Фольштендиг Ас Нодта vollstandig clip frame 15:06
 15:23-16:38	fight:rukia_asnodt asnodt rukia	глаза Форас повсюду: страх через нервы и зрение (sub) clip
-17:24-18:16	fight:rukia_asnodt byakuya asnodt rukia	Бьякуя прибывает: «Для кого слишком поздно?» (sub) epic frame
+16:42-16:48	rukia	Рукия в страхе перед Ас Нодтом (sub) frame 16:44 16:46
+17:24-18:16	fight:rukia_asnodt byakuya asnodt rukia	Бьякуя прибывает: «Для кого слишком поздно?» (sub) epic frame 18:00.2
 18:21-19:04	tech:senbonzakura byakuya asnodt	«Это шикай. Самый обыкновенный Сенбонзакура» — кража банкая открыла его суть (sub) epic clip
 19:12-19:27	asnodt	«Я не убью тебя… никогда» — безумие Ас Нодта (sub)
-19:31-20:00	byakuya rukia	«Ты стала сильной, Рукия»; «У тебя остались страхи?» (sub) epic frame
+19:31-20:00	byakuya rukia	«Ты стала сильной, Рукия»; «У тебя остались страхи?» (sub) epic frame 19:51.2
 20:10-20:44	asnodt byakuya rukia	«Присмотрись: это его собственный страх» (sub)
-20:48-21:31	fight:rukia_asnodt tech:hakka_no_togame rukia asnodt	«Банкай. Хакка но Тогамэ» — Ас Нодт замерзает: «Мне страшно… Простите меня, Ваше Величество» (sub) bankai clip epic frame 21:01
-21:46-22:44	rukia byakuya	Рукия в банкае, Бьякуя: «Замечательный банкай… используй осторожно» (sub) beauty frame 21:55 22:09 22:18
+20:48-21:31	fight:rukia_asnodt tech:hakka_no_togame rukia asnodt	«Банкай. Хакка но Тогамэ» — Ас Нодт замерзает: «Мне страшно… Простите меня, Ваше Величество» (sub) bankai epic clip frame 21:01
+21:46-22:44	rukia byakuya	Рукия в банкае, Бьякуя: «Замечательный банкай… используй осторожно» (sub) bankai beauty epic clip frame 21:55 22:09 22:18 21:51 21:53.5 21:56.5 22:10 22:19.5 22:20
 22:55-23:22	hanataro	после титров: пункт первой помощи 4-го отряда

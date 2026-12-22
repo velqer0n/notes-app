@@ -7,10 +7,8 @@ Reads DIR/moments/eNN.tsv (time, tags, what) and writes
   DIR/moments.json  every marked moment with its frames and clip, for the
                     notes (who and which fight or technique it belongs to)
 
-A clip is the moment itself, not the whole marked stretch: a time inside
-the description ("12:02-12:11", "07:45") or the frames asked for point at
-it; without one, ep_media.py takes the loudest 20 s of the stretch (the
-shout of a bankai, the blow). A frame without a time is put in the middle
+A clip is the whole marked scene, or exactly "cut 12:02-12:31" when the
+description says so.  A frame without a time is put in the middle
 of the longest shot without a subtitle (SCAN/eNN: shots.tsv, subs.tsv
 from tool/lore/scan_episode.py).
 """
@@ -26,8 +24,6 @@ TIME = r'\d{1,2}:\d\d(?:\.\d)?'
 SPAN = re.compile(rf'({TIME})(?:-({TIME}))?')
 MARKS = {'clip', 'frame', 'epic', 'bankai', 'shikai', 'vollstandig',
          'beauty', 'full'}
-LONGEST = 25  # a clip never runs longer than this, in seconds
-AUTO = 20  # the loudest stretch taken when nothing points at the moment
 
 
 def sec(t):
@@ -92,11 +88,8 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
                     asked.append(sec(w))
                 else:
                     break
-        # Times written inside the description point at the moment itself.
-        inner = [(sec(x), sec(y) if y else None)
-                 for x, y in SPAN.findall(what)]
-        inner = [(x, y) for x, y in inner if a - 1 <= x <= b + 1]
-        text = ' '.join(w for w in words if w not in MARKS
+        text = ' '.join(w for w in re.sub(rf'\bcut {TIME}-{TIME}', '', what).split()
+                        if w not in MARKS
                         and not re.fullmatch(TIME, w)).replace('(sub)', '').strip()
         text = re.sub(r'\s+', ' ', text)
         tag = tags.split()
@@ -112,25 +105,12 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
             item['frames'] = [f'e{ep:02d}@{mmss(t)}' for t in times]
         if 'clip' in marks:
             name = f'e{ep:02d}_{int(a // 60):02d}{int(a % 60):02d}'
-            spans = [(x, y) for x, y in inner if y]
-            points = asked or [x for x, y in inner if not y]
-            if spans:
-                x, y = spans[0][0], spans[-1][1]
-                cut = [max(a, x - 1.5), min(b, y + 1.5)]
-            elif points:
-                cut = [max(a, points[0] - 6), min(b, points[-1] + 8)]
-            elif b - a <= LONGEST:
-                cut = [a, b]
-            else:
-                cut = None
-            spec = {'name': name, 'title': text[:80], 'ep': ep}
-            if cut:
-                if cut[1] - cut[0] > LONGEST:
-                    cut[1] = cut[0] + LONGEST
-                spec['cut'] = [[mmss(cut[0]), mmss(cut[1])]]
-            else:
-                spec['auto'] = [mmss(a), mmss(b)]
-                spec['len'] = AUTO
+            # "cut 12:02-12:31" says where the clip starts and ends; without it
+            # the whole marked scene is taken: a clip never stops halfway.
+            own = re.search(rf'\bcut ({TIME})-({TIME})', what)
+            x, y = (sec(own.group(1)), sec(own.group(2))) if own else (a, b)
+            spec = {'name': name, 'title': text[:80], 'ep': ep,
+                    'cut': [[mmss(x), mmss(y)]]}
             clips.append(spec)
             item['clip'] = name
         moments.append(item)
@@ -139,4 +119,5 @@ json.dump(clips, open(f'{d}/clips.json', 'w'), ensure_ascii=False, indent=1)
 json.dump(moments, open(f'{d}/moments.json', 'w'), ensure_ascii=False, indent=1)
 print(len(moments), 'moments,', len(clips), 'clips,',
       sum(len(m.get('frames', [])) for m in moments), 'frames,',
-      sum(1 for c in clips if 'auto' in c), 'clips by loudness')
+      round(sum(sec(c['cut'][0][1]) - sec(c['cut'][0][0]) for c in clips) / 60),
+      'minutes of clips')

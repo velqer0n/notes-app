@@ -610,11 +610,11 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e02_0547",
   "frames": [
    "e02@06:09.5",
    "e02@06:12.0"
-  ]
+  ],
+  "clip": "e02_0547"
  },
  {
   "ep": 2,
@@ -738,12 +738,12 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e02_1813",
   "frames": [
    "e02@18:29.0",
    "e02@18:30.0",
    "e02@18:32.5"
-  ]
+  ],
+  "clip": "e02_1813"
  },
  {
   "ep": 2,
@@ -1026,7 +1026,6 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e03_0950",
   "frames": [
    "e03@09:49.0",
    "e03@09:59.0",
@@ -1034,7 +1033,8 @@
    "e03@10:03.0",
    "e03@10:06.0",
    "e03@10:08.5"
-  ]
+  ],
+  "clip": "e03_0950"
  },
  {
   "ep": 3,
@@ -1437,19 +1437,19 @@
    "bambietta"
   ],
   "marks": [
-   "clip",
    "beauty",
+   "clip",
    "frame"
   ],
   "sub": true,
-  "clip": "e04_0831",
   "frames": [
    "e04@08:32.0",
    "e04@08:33.5",
    "e04@08:38.0",
    "e04@08:44.0",
    "e04@08:50.0"
-  ]
+  ],
+  "clip": "e04_0831"
  },
  {
   "ep": 4,
@@ -1860,11 +1860,11 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e04_1445",
   "frames": [
    "e04@14:58.5",
    "e04@15:07.5"
-  ]
+  ],
+  "clip": "e04_1445"
  },
  {
   "ep": 4,
@@ -4047,12 +4047,12 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e10_0626",
   "frames": [
    "e10@06:07.0",
    "e10@06:27.5",
    "e10@06:48.5"
-  ]
+  ],
+  "clip": "e10_0626"
  },
  {
   "ep": 10,
@@ -4092,13 +4092,13 @@
    "frame"
   ],
   "sub": false,
-  "clip": "e10_0716",
   "frames": [
    "e10@07:32.0",
    "e10@07:54.5",
    "e10@08:32.5",
    "e10@08:35.5"
-  ]
+  ],
+  "clip": "e10_0716"
  },
  {
   "ep": 10,
@@ -5264,12 +5264,11 @@
    "zangetsu"
   ],
   "marks": [
-   "frame",
+   "beauty",
    "clip",
-   "beauty"
+   "frame"
   ],
   "sub": false,
-  "clip": "e13_1105",
   "frames": [
    "e13@11:59.0",
    "e13@12:10.0",
@@ -5289,7 +5288,8 @@
    "e13@13:05.0",
    "e13@13:17.5",
    "e13@13:23.5"
-  ]
+  ],
+  "clip": "e13_1105"
  },
  {
   "ep": 13,
@@ -5987,13 +5987,13 @@
    "frame"
   ],
   "sub": false,
-  "clip": "e15_1047",
   "frames": [
    "e15@10:47.0",
    "e15@10:47.5",
    "e15@10:48.0",
    "e15@10:59.0"
-  ]
+  ],
+  "clip": "e15_1047"
  },
  {
   "ep": 15,
@@ -6079,19 +6079,21 @@
   "to": "15:26.0",
   "what": "Сой Фон появляется: «Мукю Шунко!»",
   "fight": [
-   "e9"
+   "soifon_bg9"
   ],
-  "tech": [],
+  "tech": [
+   "mukyu"
+  ],
   "who": [
    "soifon",
    "bg9"
   ],
   "marks": [
+   "beauty",
    "clip",
    "epic",
    "frame",
-   "shikai",
-   "beauty"
+   "shikai"
   ],
   "sub": false,
   "frames": [
@@ -6164,9 +6166,11 @@
   "to": "19:04.0",
   "what": "Би-Джи 9: «Мукю Шунко — ценные данные», Сой Фон повержена",
   "fight": [
-   "e9"
+   "soifon_bg9"
   ],
-  "tech": [],
+  "tech": [
+   "mukyu"
+  ],
   "who": [
    "soifon",
    "bg9"
@@ -6344,7 +6348,7 @@
   "to": "11:28.0",
   "what": "«Банкай. Дзякухо Райкобэн!» — Сой Фон вернула банкай",
   "fight": [
-   "e9"
+   "soifon_bg9"
   ],
   "tech": [
    "jakuho_raikoben"
@@ -6373,7 +6377,7 @@
   "to": "12:25.0",
   "what": "Хицугая против Цан Ду: «у банкая нет разума? Рад, что ты вернулся»",
   "fight": [
-   "e8"
+   "hitsugaya_cangdu"
   ],
   "tech": [],
   "who": [
@@ -6389,10 +6393,11 @@
   "to": "13:03.0",
   "what": "Даигурэн Хьёринмару вернулся: «Крестообразный цветок» — Цан Ду повержен 12:45-13:03",
   "fight": [
-   "e8"
+   "hitsugaya_cangdu"
   ],
   "tech": [
-   "daiguren"
+   "daiguren",
+   "shinegai"
   ],
   "who": [
    "hitsugaya",
@@ -6474,7 +6479,9 @@
   "fight": [
    "mask_lieutenants"
   ],
-  "tech": [],
+  "tech": [
+   "superstar"
+  ],
   "who": [
    "mask",
    "ikkaku",
@@ -6550,13 +6557,12 @@
    "bambietta"
   ],
   "marks": [
-   "clip",
-   "shikai",
    "beauty",
-   "frame"
+   "clip",
+   "frame",
+   "shikai"
   ],
   "sub": true,
-  "clip": "e16_1848",
   "frames": [
    "e16@18:52.0",
    "e16@18:53.0",
@@ -6564,7 +6570,8 @@
    "e16@19:13.5",
    "e16@19:14.0",
    "e16@19:35.5"
-  ]
+  ],
+  "clip": "e16_1848"
  },
  {
   "ep": 16,
@@ -6574,7 +6581,9 @@
   "fight": [
    "mask_lieutenants"
   ],
-  "tech": [],
+  "tech": [
+   "hozukimaru"
+  ],
   "who": [
    "ikkaku",
    "mask"
@@ -6664,7 +6673,7 @@
   "to": "04:56.0",
   "what": "БОЙ Комамура vs Бамбиетта: взрывы Рейши, крылья Фольштендига 04:23-04:50, разбитое ведро",
   "fight": [
-   "e10"
+   "komamura_bambietta"
   ],
   "tech": [],
   "who": [
@@ -6732,7 +6741,7 @@
   "to": "09:12.0",
   "what": "Бамбиетта взрывает Дангай Джоу — дыра в груди Комамуры",
   "fight": [
-   "e10"
+   "komamura_bambietta"
   ],
   "tech": [],
   "who": [
@@ -6819,7 +6828,7 @@
   "to": "11:31.0",
   "what": "Комамура вгоняет бомбы быстрее, чем они взрываются; победа над Бамбиеттой",
   "fight": [
-   "e10"
+   "komamura_bambietta"
   ],
   "tech": [],
   "who": [
@@ -6945,7 +6954,9 @@
   "fight": [
    "mask_lieutenants"
   ],
-  "tech": [],
+  "tech": [
+   "superstar"
+  ],
   "who": [
    "mask",
    "james",
@@ -7069,7 +7080,9 @@
   "to": "07:18.0",
   "what": "Джеймс будит «Суперзвезду»: «Имя мне \"S\"!»",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "superstar"
+  ],
   "who": [
    "mask",
    "james"
@@ -7216,9 +7229,11 @@
   "to": "16:42.0",
   "what": "Маск: «Звёздное усиление», серия «Звезда! Звезда!», «Звёздная вспышка — Сверхновая!»",
   "fight": [
-   "e13"
+   "renji_mask"
   ],
-  "tech": [],
+  "tech": [
+   "superstar"
+  ],
   "who": [
    "mask",
    "renji"
@@ -7269,7 +7284,7 @@
   "to": "19:43.0",
   "what": "«Банкай… Со-О Забимару» — новый банкай Ренджи",
   "fight": [
-   "e13"
+   "renji_mask"
   ],
   "tech": [
    "soo_zabimaru"
@@ -7310,7 +7325,7 @@
   "to": "20:56.0",
   "what": "«Орочиё» и «Дзага Теппо!» — Маск сожжён: «Ты этого хотел. Суперзвезда»",
   "fight": [
-   "e13"
+   "renji_mask"
   ],
   "tech": [
    "soo_zabimaru"
@@ -7522,13 +7537,13 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e19_1139",
   "frames": [
    "e19@11:44.5",
    "e19@12:17.5",
    "e19@12:37.5",
    "e19@11:32.5"
-  ]
+  ],
+  "clip": "e19_1139"
  },
  {
   "ep": 19,
@@ -7875,7 +7890,9 @@
   "fight": [
    "yachiru_gremmy"
   ],
-  "tech": [],
+  "tech": [
+   "visionary"
+  ],
   "who": [
    "gremmy",
    "yachiru",
@@ -7937,7 +7954,9 @@
   "fight": [
    "kenpachi_gremmy"
   ],
-  "tech": [],
+  "tech": [
+   "visionary"
+  ],
   "who": [
    "gremmy",
    "kenpachi"
@@ -8065,7 +8084,9 @@
   "fight": [
    "kenpachi_gremmy"
   ],
-  "tech": [],
+  "tech": [
+   "visionary"
+  ],
   "who": [
    "gremmy"
   ],
@@ -8160,7 +8181,9 @@
   "fight": [
    "kenpachi_gremmy"
   ],
-  "tech": [],
+  "tech": [
+   "visionary"
+  ],
   "who": [
    "gremmy",
    "kenpachi"
@@ -8223,7 +8246,9 @@
   "to": "05:51.0",
   "what": "Жизель делает зомби из 11-го отряда — Жизель не брать",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "zombie"
+  ],
   "who": [
    "giselle"
   ],
@@ -8338,7 +8363,9 @@
   "fight": [
    "ichigo_femritter"
   ],
-  "tech": [],
+  "tech": [
+   "thunderbolt"
+  ],
   "who": [
    "candice",
    "ichigo",
@@ -8350,7 +8377,6 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e21_0856",
   "frames": [
    "e21@09:12.5",
    "e21@09:24.0",
@@ -8360,7 +8386,8 @@
    "e21@10:09.5",
    "e21@10:13.5",
    "e21@10:38.0"
-  ]
+  ],
+  "clip": "e21_0856"
  },
  {
   "ep": 21,
@@ -8390,7 +8417,10 @@
   "fight": [
    "ichigo_femritter"
   ],
-  "tech": [],
+  "tech": [
+   "thunderbolt",
+   "getsuga"
+  ],
   "who": [
    "candice",
    "ichigo"
@@ -8427,7 +8457,10 @@
   "fight": [
    "ichigo_femritter"
   ],
-  "tech": [],
+  "tech": [
+   "vollstandig",
+   "power_p"
+  ],
   "who": [
    "candice",
    "liltotto",
@@ -8460,7 +8493,9 @@
   "fight": [
    "ichigo_femritter"
   ],
-  "tech": [],
+  "tech": [
+   "glutton"
+  ],
   "who": [
    "liltotto",
    "meninas",
@@ -8468,12 +8503,11 @@
    "candice"
   ],
   "marks": [
-   "clip",
    "beauty",
+   "clip",
    "frame"
   ],
   "sub": true,
-  "clip": "e21_1351",
   "frames": [
    "e21@14:15.0",
    "e21@14:17.0",
@@ -8481,7 +8515,8 @@
    "e21@14:29.5",
    "e21@14:44.0",
    "e21@14:54.0"
-  ]
+  ],
+  "clip": "e21_1351"
  },
  {
   "ep": 21,
@@ -8499,10 +8534,10 @@
    "candice"
   ],
   "marks": [
+   "beauty",
    "clip",
    "epic",
-   "frame",
-   "beauty"
+   "frame"
   ],
   "sub": false,
   "frames": [
@@ -8735,7 +8770,9 @@
   "from": "06:12.0",
   "to": "07:22.0",
   "what": "Иккаку и Юмичика против Жизели — «петушиная башка»",
-  "fight": [],
+  "fight": [
+   "eleventh_giselle"
+  ],
   "tech": [],
   "who": [
    "ikkaku",
@@ -8765,7 +8802,9 @@
   "to": "08:25.0",
   "what": "зомби-Бамбиетта — Жизель не брать",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "zombie"
+  ],
   "who": [
    "giselle",
    "bambietta"
@@ -8799,8 +8838,12 @@
   "from": "11:32.0",
   "to": "12:13.0",
   "what": "Иккаку против бомб Бамбиетты: «Дайчитеньо!»",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "eleventh_giselle"
+  ],
+  "tech": [
+   "hozukimaru"
+  ],
   "who": [
    "ikkaku",
    "bambietta"
@@ -8827,7 +8870,9 @@
   "from": "15:20.0",
   "to": "16:31.0",
   "what": "Маюри: прибор запечатывания Рейши замораживает бомбы",
-  "fight": [],
+  "fight": [
+   "mayuri_giselle"
+  ],
   "tech": [],
   "who": [
    "mayuri",
@@ -8849,7 +8894,9 @@
   "fight": [
    "mayuri_giselle"
   ],
-  "tech": [],
+  "tech": [
+   "zombie"
+  ],
   "who": [
    "mayuri",
    "giselle"
@@ -8862,7 +8909,9 @@
   "from": "17:34.0",
   "to": "18:47.0",
   "what": "воскрешённые арранкары Маюри: Дордони, Чируччи, Шарлотта, Люппи",
-  "fight": [],
+  "fight": [
+   "mayuri_giselle"
+  ],
   "tech": [],
   "who": [
    "mayuri",
@@ -8913,7 +8962,9 @@
   "from": "20:32.0",
   "to": "21:41.0",
   "what": "Шарлотта против зомби-Бамбиетты: «Чудесный хорошенький Супер Магнум»",
-  "fight": [],
+  "fight": [
+   "mayuri_giselle"
+  ],
   "tech": [],
   "who": [
    "charlotte",
@@ -9409,7 +9460,9 @@
   "fight": [
    "senjumaru_nianzol"
   ],
-  "tech": [],
+  "tech": [
+   "wind"
+  ],
   "who": [
    "senjumaru",
    "nianzol"
@@ -9635,14 +9688,14 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e24_1614",
   "frames": [
    "e24@16:27.5",
    "e24@16:30.0",
    "e24@16:31.5",
    "e24@16:55.5",
    "e24@16:57.5"
-  ]
+  ],
+  "clip": "e24_1614"
  },
  {
   "ep": 24,
@@ -9792,7 +9845,9 @@
   "fight": [
    "ichibe_yhwach"
   ],
-  "tech": [],
+  "tech": [
+   "sanktbogen"
+  ],
   "who": [
    "yhwach",
    "ichibe"
@@ -9867,7 +9922,9 @@
   "fight": [
    "tenjiro_askin"
   ],
-  "tech": [],
+  "tech": [
+   "deathdealing"
+  ],
   "who": [
    "askin",
    "tenjiro"
@@ -9888,7 +9945,9 @@
   "fight": [
    "kirio_uryu"
   ],
-  "tech": [],
+  "tech": [
+   "lichtregen"
+  ],
   "who": [
    "uryu",
    "kirio"
@@ -9911,7 +9970,9 @@
   "fight": [
    "tenjiro_askin"
   ],
-  "tech": [],
+  "tech": [
+   "deathdealing"
+  ],
   "who": [
    "tenjiro",
    "askin"
@@ -10029,8 +10090,12 @@
   "from": "18:17.0",
   "to": "19:44.0",
   "what": "«Аусвелен»: свет забирает силы штернриттеров; «Я не умру, Бамби!»",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "auswahlen_ev"
+  ],
+  "tech": [
+   "auswahlen"
+  ],
   "who": [
    "sternritter",
    "yhwach",
@@ -10069,7 +10134,9 @@
   "from": "20:14.0",
   "to": "21:21.0",
   "what": "Яхве: Аусвелен отдаёт силы нужным — «Чаша весов склонилась. Нулевой отряд ждёт смерть»",
-  "fight": [],
+  "fight": [
+   "auswahlen_ev"
+  ],
   "tech": [],
   "who": [
    "yhwach",
@@ -10094,7 +10161,9 @@
   "fight": [
    "lille_zero"
   ],
-  "tech": [],
+  "tech": [
+   "x_axis"
+  ],
   "who": [
    "lille"
   ],
@@ -10150,7 +10219,10 @@
   "fight": [
    "senjumaru_gerard"
   ],
-  "tech": [],
+  "tech": [
+   "shigarami",
+   "kinpika"
+  ],
   "who": [
    "senjumaru",
    "gerard",
@@ -10218,7 +10290,9 @@
   "fight": [
    "ichibe_yhwach"
   ],
-  "tech": [],
+  "tech": [
+   "x_axis"
+  ],
   "who": [
    "yhwach",
    "ichibe",
@@ -10238,7 +10312,9 @@
   "fight": [
    "ichibe_yhwach"
   ],
-  "tech": [],
+  "tech": [
+   "sankt_altar"
+  ],
   "who": [
    "yhwach",
    "ichibe"
@@ -10255,7 +10331,9 @@
   "from": "11:30.0",
   "to": "12:59.0",
   "what": "Нулевой отряд встаёт: кровная клятва — «в обмен на три наших жизни»",
-  "fight": [],
+  "fight": [
+   "senjumaru_schutzstaffel"
+  ],
   "tech": [],
   "who": [
    "senjumaru",
@@ -10525,7 +10603,6 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e27_0415",
   "frames": [
    "e27@04:18.0",
    "e27@04:25.5",
@@ -10538,7 +10615,8 @@
    "e27@05:53.0",
    "e27@06:29.5",
    "e27@06:32.0"
-  ]
+  ],
+  "clip": "e27_0415"
  },
  {
   "ep": 27,
@@ -10569,7 +10647,9 @@
   "fight": [
    "ichibe_yhwach"
   ],
-  "tech": [],
+  "tech": [
+   "almighty"
+  ],
   "who": [
    "yhwach",
    "haschwalth"
@@ -10593,7 +10673,9 @@
   "fight": [
    "senjumaru_uryu"
   ],
-  "tech": [],
+  "tech": [
+   "lichtregen"
+  ],
   "who": [
    "senjumaru",
    "uryu"
@@ -10857,7 +10939,10 @@
   "fight": [
    "ichigo_yhwach_palace"
   ],
-  "tech": [],
+  "tech": [
+   "quarkreis",
+   "getsuga_jujisho"
+  ],
   "who": [
    "ichigo",
    "yhwach"
@@ -11292,8 +11377,12 @@
   "from": "13:06.0",
   "to": "14:30.0",
   "what": "Камикакэ: Укитаке становится правой рукой Короля Душ",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "ukitake_sacrifice"
+  ],
+  "tech": [
+   "kamikake"
+  ],
   "who": [
    "ukitake",
    "rukia",
@@ -11321,7 +11410,9 @@
   "from": "14:25.0",
   "to": "14:43.0",
   "what": "«Прости меня, Кучики» — Рукия",
-  "fight": [],
+  "fight": [
+   "ukitake_sacrifice"
+  ],
   "tech": [],
   "who": [
    "ukitake",
@@ -11431,7 +11522,9 @@
   "from": "17:07.0",
   "to": "17:42.0",
   "what": "Укитаке стабилизирует: дрожь прекратилась",
-  "fight": [],
+  "fight": [
+   "ukitake_sacrifice"
+  ],
   "tech": [],
   "who": [
    "ukitake"
@@ -11472,7 +11565,9 @@
   "from": "19:02.0",
   "to": "21:49.0",
   "what": "Кёраку в Мукэне снимает печати с Айзена: «ключ от Мукэна в моём сердце»",
-  "fight": [],
+  "fight": [
+   "aizen_free"
+  ],
   "tech": [],
   "who": [
    "kyoraku",
@@ -11494,7 +11589,9 @@
   "from": "21:55.0",
   "to": "22:30.0",
   "what": "«Я не прошу сражаться за Общество Душ… у нас похожие интересы» — «Занятный ты человек»",
-  "fight": [],
+  "fight": [
+   "aizen_free"
+  ],
   "tech": [],
   "who": [
    "kyoraku",
@@ -11706,13 +11803,19 @@
   "ep": 30,
   "from": "10:12.0",
   "to": "10:36.0",
-  "what": "Орихиме, Чад и Ганджу против Штернриттеров: «Покажем им, Чад, Орихиме!»",
-  "fight": [],
+  "what": "Орихиме, Чад и Ганджу против гвардии Яхве: «Покажем им, Чад, Орихиме!»",
+  "fight": [
+   "team_guard"
+  ],
   "tech": [],
   "who": [
    "orihime",
    "chad",
-   "ganju"
+   "ganju",
+   "gerard",
+   "lille",
+   "askin",
+   "pernida"
   ],
   "marks": [
    "frame"
@@ -11776,7 +11879,9 @@
   "from": "14:47.0",
   "to": "14:51.0",
   "what": "Ганджу: «Стиль Шиба, Цветущий выстрел»",
-  "fight": [],
+  "fight": [
+   "team_guard"
+  ],
   "tech": [],
   "who": [
    "ganju"
@@ -11791,14 +11896,23 @@
   "ep": 30,
   "from": "14:55.0",
   "to": "16:14.0",
-  "what": "Орихиме в бою с Мэском: щит, «Победа!», Чад закрывает её; Рукия",
-  "fight": [],
-  "tech": [],
+  "what": "щит Орихиме против меча Жерара, удар Чада, песок Ганджу; гвардейцы раскрывают полные формы",
+  "fight": [
+   "team_guard"
+  ],
+  "tech": [
+   "santen",
+   "brazo_izquierda",
+   "seppa"
+  ],
   "who": [
    "orihime",
    "chad",
    "ganju",
-   "rukia"
+   "gerard",
+   "lille",
+   "askin",
+   "pernida"
   ],
   "marks": [
    "frame"
@@ -12077,7 +12191,9 @@
   "from": "08:19.0",
   "to": "08:38.0",
   "what": "Курохицуги прорывает завесу",
-  "fight": [],
+  "fight": [
+   "aizen_free"
+  ],
   "tech": [
    "kurohitsugi"
   ],
@@ -12119,14 +12235,14 @@
   "ep": 31,
   "from": "09:17.0",
   "to": "10:22.0",
-  "what": "Маск де Маскулин нападает на Айзена — Айзен бьёт через «решето» оков",
+  "what": "Маюри в сверкающем костюме парализует Айзена через ремни стула",
   "fight": [
-   "aizen_mask"
+   "aizen_free"
   ],
   "tech": [],
   "who": [
    "aizen",
-   "mask"
+   "mayuri"
   ],
   "marks": [
    "clip",
@@ -12332,8 +12448,8 @@
    "hiyori"
   ],
   "marks": [
-   "frame",
-   "clip"
+   "clip",
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -12479,7 +12595,6 @@
    "yoruichi"
   ],
   "marks": [
-   "frame",
    "frame"
   ],
   "sub": true,
@@ -12573,8 +12688,8 @@
    "ichigo"
   ],
   "marks": [
-   "frame",
-   "beauty"
+   "beauty",
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -12591,7 +12706,10 @@
   "to": "06:34.0",
   "what": "Рирука («Живо в коробку!») и Юкио — их способности, комната-коробка",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "dollhouse",
+   "invaders"
+  ],
   "who": [
    "riruka",
    "yukio",
@@ -12658,8 +12776,8 @@
    "chad"
   ],
   "marks": [
-   "frame",
-   "clip"
+   "clip",
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -12932,7 +13050,9 @@
   "fight": [
    "kenpachi_pernida"
   ],
-  "tech": [],
+  "tech": [
+   "compulsory"
+  ],
   "who": [
    "kenpachi",
    "mayuri",
@@ -12955,7 +13075,9 @@
   "fight": [
    "mayuri_pernida"
   ],
-  "tech": [],
+  "tech": [
+   "compulsory"
+  ],
   "who": [
    "mayuri",
    "kenpachi",
@@ -13109,7 +13231,9 @@
   "from": "17:06.0",
   "to": "17:49.0",
   "what": "Маюри «консервирует» руку, сам режет себе нервы",
-  "fight": [],
+  "fight": [
+   "mayuri_pernida"
+  ],
   "tech": [],
   "who": [
    "mayuri",
@@ -13161,7 +13285,9 @@
   "from": "19:57.0",
   "to": "20:31.0",
   "what": "модифицированный банкай: Матаи Фукуин Шоутай (Конджики Ашисоги Дзизо)",
-  "fight": [],
+  "fight": [
+   "mayuri_pernida"
+  ],
   "tech": [
    "mayuri_bankai"
   ],
@@ -13288,7 +13414,9 @@
   "fight": [
    "grimmjow_askin"
   ],
-  "tech": [],
+  "tech": [
+   "gift_ball"
+  ],
   "who": [
    "grimmjow",
    "askin"
@@ -13406,7 +13534,9 @@
   "from": "19:55.0",
   "to": "20:22.0",
   "what": "Исида разворачивает Фольштендиг",
-  "fight": [],
+  "fight": [
+   "renji_uryu"
+  ],
   "tech": [
    "uryu_vollstandig"
   ],
@@ -13431,7 +13561,9 @@
   "from": "20:25.0",
   "to": "21:15.0",
   "what": "Федер Цвингер — забирает рейацу банкая",
-  "fight": [],
+  "fight": [
+   "renji_uryu"
+  ],
   "tech": [
    "federzwinger"
   ],
@@ -13475,7 +13607,9 @@
   "from": "22:01.0",
   "to": "22:26.0",
   "what": "«Ты проиграл... три причины» — Исида побеждает Ренджи",
-  "fight": [],
+  "fight": [
+   "renji_uryu"
+  ],
   "tech": [],
   "who": [
    "uryu",
@@ -13577,7 +13711,9 @@
   "to": "10:07.0",
   "what": "«Штернриттер X, Лилье Барро, Ось X — выстрелы проходят через всё» — Кагэокури",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "x_axis"
+  ],
   "who": [
    "lille",
    "kyoraku"
@@ -13609,8 +13745,12 @@
   "from": "12:20.0",
   "to": "12:59.0",
   "what": "Лилье открывает глаза: «Я — шедевр Его Величества»",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "kyoraku_lille"
+  ],
+  "tech": [
+   "x_axis"
+  ],
   "who": [
    "lille"
   ],
@@ -13683,7 +13823,9 @@
   "from": "16:27.0",
   "to": "16:52.0",
   "what": "ангельская форма Лилье: «Так ты наконец-то показал себя»",
-  "fight": [],
+  "fight": [
+   "kyoraku_lille"
+  ],
   "tech": [],
   "who": [
    "lille",
@@ -13706,7 +13848,9 @@
   "from": "17:00.0",
   "to": "17:44.0",
   "what": "банкай Кёраку: Катэн Кёкоцу: Карамацу Синдзю — «Каким ты видишь мир?»",
-  "fight": [],
+  "fight": [
+   "kyoraku_lille"
+  ],
   "tech": [
    "kyoraku_bankai"
   ],
@@ -13745,7 +13889,9 @@
   "from": "18:23.0",
   "to": "18:46.0",
   "what": "вторая сцена: «Человек, сожалеющий о ранах…»",
-  "fight": [],
+  "fight": [
+   "kyoraku_lille"
+  ],
   "tech": [
    "kyoraku_bankai"
   ],
@@ -13763,7 +13909,9 @@
   "from": "18:59.0",
   "to": "19:33.0",
   "what": "третья сцена: погружение в водную бездну",
-  "fight": [],
+  "fight": [
+   "kyoraku_lille"
+  ],
   "tech": [
    "kyoraku_bankai"
   ],
@@ -13806,7 +13954,9 @@
   "from": "20:38.0",
   "to": "21:10.0",
   "what": "«Да начнётся финальный акт…» — нить на шее, удар",
-  "fight": [],
+  "fight": [
+   "kyoraku_lille"
+  ],
   "tech": [
    "kyoraku_bankai"
   ],
@@ -14019,7 +14169,9 @@
   "from": "09:38.0",
   "to": "11:50.0",
   "what": "история проекта «Нэмури»: искусственные шинигами №1–7",
-  "fight": [],
+  "fight": [
+   "mayuri_pernida"
+  ],
   "tech": [],
   "who": [
    "nemu",
@@ -14122,7 +14274,9 @@
   "from": "13:30.0",
   "to": "13:57.0",
   "what": "Нэму отсекает 6% своей души и стреляет в Перниду",
-  "fight": [],
+  "fight": [
+   "mayuri_pernida"
+  ],
   "tech": [
    "nemu_soul"
   ],
@@ -14135,18 +14289,20 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e36_1330",
   "frames": [
    "e36@13:39.0",
    "e36@13:38.5"
-  ]
+  ],
+  "clip": "e36_1330"
  },
  {
   "ep": 36,
   "from": "14:11.0",
   "to": "14:45.0",
   "what": "удар Нэму, Пернида разорван (clip)",
-  "fight": [],
+  "fight": [
+   "mayuri_pernida"
+  ],
   "tech": [],
   "who": [
    "nemu",
@@ -14167,7 +14323,9 @@
   "from": "14:48.0",
   "to": "15:44.0",
   "what": "гибель Нэму — Пернида съедает её; Маюри смеётся: «Совершенство несёт отчаяние»",
-  "fight": [],
+  "fight": [
+   "mayuri_pernida"
+  ],
   "tech": [],
   "who": [
    "pernida",
@@ -14224,7 +14382,9 @@
   "from": "16:48.0",
   "to": "17:57.0",
   "what": "«Её мозг я всё-таки заберу» — гипофиз Нэму, контрудар",
-  "fight": [],
+  "fight": [
+   "mayuri_pernida"
+  ],
   "tech": [],
   "who": [
    "mayuri",
@@ -14669,14 +14829,14 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e37_1616",
   "frames": [
    "e37@16:18.5",
    "e37@16:21.0",
    "e37@16:22.0",
    "e37@16:31.0",
    "e37@16:35.0"
-  ]
+  ],
+  "clip": "e37_1616"
  },
  {
   "ep": 37,
@@ -15217,7 +15377,9 @@
   "fight": [
    "ichigo_team_askin"
   ],
-  "tech": [],
+  "tech": [
+   "deathdealing"
+  ],
   "who": [
    "askin",
    "ichigo",
@@ -15330,7 +15492,9 @@
   "to": "12:09.0",
   "what": "Сенбонзакура против Жерара — «Верно, капитан Кучики?»",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "kageyoshi"
+  ],
   "who": [
    "byakuya",
    "hirako",
@@ -15428,8 +15592,12 @@
   "from": "14:37.0",
   "to": "15:44.0",
   "what": "Юширо приходит на помощь: «Райдзин Сэнкэй», «Я парень!»",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "yoruichi_askin"
+  ],
+  "tech": [
+   "shunko"
+  ],
   "who": [
    "yoruichi",
    "yushiro",
@@ -15456,7 +15624,9 @@
   "from": "16:04.0",
   "to": "16:17.0",
   "what": "«Я — 23-й глава клана Шихоин!» — Бакуэн Мусо",
-  "fight": [],
+  "fight": [
+   "yoruichi_askin"
+  ],
   "tech": [
    "bakuen_muso"
   ],
@@ -15478,7 +15648,9 @@
   "from": "16:25.0",
   "to": "17:33.0",
   "what": "«Имя мне — Жерар Валькирия! Шрифт M — The Miracle» — Жерар становится гигантом",
-  "fight": [],
+  "fight": [
+   "gotei_gerard"
+  ],
   "tech": [
    "the_miracle"
   ],
@@ -15502,8 +15674,12 @@
   "from": "17:36.0",
   "to": "18:16.0",
   "what": "Хинамори: «Тобиумэ!», Рангику",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "gotei_gerard"
+  ],
+  "tech": [
+   "tobiume"
+  ],
   "who": [
    "hinamori",
    "rangiku",
@@ -15542,7 +15718,9 @@
   "from": "19:15.0",
   "to": "20:18.0",
   "what": "Юширо освоил Сюнко; Аскин поглотил смертельную дозу — раны заживают",
-  "fight": [],
+  "fight": [
+   "yoruichi_askin"
+  ],
   "tech": [],
   "who": [
    "yoruichi",
@@ -15550,8 +15728,8 @@
    "askin"
   ],
   "marks": [
-   "frame",
-   "beauty"
+   "beauty",
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -15672,7 +15850,6 @@
    "chad"
   ],
   "marks": [
-   "frame",
    "frame"
   ],
   "sub": true,
@@ -15936,7 +16113,9 @@
   "to": "15:06.0",
   "what": "серебряный наконечник от Рюукена",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "silver_arrow"
+  ],
   "who": [
    "uryu",
    "ryuken"
@@ -15998,8 +16177,8 @@
    "ichigo"
   ],
   "marks": [
-   "frame",
-   "clip"
+   "clip",
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -16150,13 +16329,17 @@
   "fight": [
    "yoruichi_askin"
   ],
-  "tech": [],
+  "tech": [
+   "gift_ball"
+  ],
   "who": [
    "askin",
    "yoruichi",
    "yushiro"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e41@12:52.0",
@@ -16384,7 +16567,6 @@
    "yoruichi"
   ],
   "marks": [
-   "frame",
    "frame"
   ],
   "sub": true,
@@ -16399,7 +16581,9 @@
   "from": "17:52.0",
   "to": "18:43.0",
   "what": "Сюнко: Райдзю Сэнкэй — Сюнрю Кокубё Сэнки, форма кошки-молнии",
-  "fight": [],
+  "fight": [
+   "yoruichi_askin"
+  ],
   "tech": [
    "shunko_kokubyo"
   ],
@@ -16407,10 +16591,10 @@
    "yoruichi"
   ],
   "marks": [
+   "beauty",
    "clip",
    "epic",
-   "frame",
-   "beauty"
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -16433,8 +16617,8 @@
    "yoruichi"
   ],
   "marks": [
-   "epic",
    "beauty",
+   "epic",
    "frame"
   ],
   "sub": true,
@@ -16521,24 +16705,26 @@
   "from": "20:40.0",
   "to": "21:27.0",
   "what": "«Иди сюда» — Ёруичи бьёт Аскина",
-  "fight": [],
+  "fight": [
+   "yoruichi_askin"
+  ],
   "tech": [],
   "who": [
    "yoruichi",
    "askin"
   ],
   "marks": [
-   "clip",
    "beauty",
+   "clip",
    "frame"
   ],
   "sub": true,
-  "clip": "e41_2040",
   "frames": [
    "e41@20:41.0",
    "e41@20:26.0",
    "e41@20:30.0"
-  ]
+  ],
+  "clip": "e41_2040"
  },
  {
   "ep": 41,
@@ -16599,7 +16785,9 @@
   "from": "21:46.0",
   "to": "22:02.0",
   "what": "Аскин: Гифт Балль Делюкс, форма «Хасс Хайне»",
-  "fight": [],
+  "fight": [
+   "yoruichi_askin"
+  ],
   "tech": [
    "hass_heine"
   ],
@@ -16699,7 +16887,9 @@
   "from": "07:02.0",
   "to": "07:47.0",
   "what": "Гифт Ринг: некроз пронзённых органов",
-  "fight": [],
+  "fight": [
+   "urahara_askin"
+  ],
   "tech": [
    "gift_ring"
   ],
@@ -16721,7 +16911,9 @@
   "from": "08:01.0",
   "to": "08:34.0",
   "what": "банкай Урахары: Каннонбираки Бенихимэ Аратамэ",
-  "fight": [],
+  "fight": [
+   "urahara_askin"
+  ],
   "tech": [
    "urahara_bankai"
   ],
@@ -16731,10 +16923,10 @@
   ],
   "marks": [
    "bankai",
+   "beauty",
    "clip",
    "epic",
-   "frame",
-   "beauty"
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -16748,7 +16940,9 @@
   "from": "08:37.0",
   "to": "09:57.0",
   "what": "банкай перестраивает всё, к чему прикасается — «перестроил глаза»",
-  "fight": [],
+  "fight": [
+   "urahara_askin"
+  ],
   "tech": [
    "urahara_bankai"
   ],
@@ -16786,7 +16980,9 @@
   "from": "11:39.0",
   "to": "12:36.0",
   "what": "«Спасибо за помощь, Гриммджоу» — путь внутрь Гифт Балля",
-  "fight": [],
+  "fight": [
+   "urahara_askin"
+  ],
   "tech": [],
   "who": [
    "urahara",
@@ -16823,7 +17019,9 @@
   "from": "14:12.0",
   "to": "14:22.0",
   "what": "Гриммджоу добивает Аскина: «Наш договор завершён»",
-  "fight": [],
+  "fight": [
+   "urahara_askin"
+  ],
   "tech": [],
   "who": [
    "grimmjow",
@@ -17053,8 +17251,12 @@
   "from": "03:18.0",
   "to": "03:47.0",
   "what": "Орихиме: «Я защищу его! … я отвергаю!» — Сюнсюн Рикка против Яхве orihime",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
+  "tech": [
+   "santen"
+  ],
   "who": [
    "orihime",
    "yhwach",
@@ -17137,7 +17339,9 @@
   "from": "06:30.0",
   "to": "06:51.0",
   "what": "Гецуга Дзюдзисё — не сработало",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [
    "getsuga_jujisho"
   ],
@@ -17230,8 +17434,12 @@
   "from": "11:35.0",
   "to": "11:59.0",
   "what": "«Давайте, все вместе!» — Теккен Тачиказе, супер-удар Масиро, Хифуки-но Кодзути",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "gotei_gerard"
+  ],
+  "tech": [
+   "tekken_tachikaze"
+  ],
   "who": [
    "love",
    "lisa",
@@ -17247,13 +17455,13 @@
    "frame"
   ],
   "sub": true,
-  "clip": "e43_1135",
   "frames": [
    "e43@11:34.5",
    "e43@11:38.5",
    "e43@11:41.0",
    "e43@11:44.0"
-  ]
+  ],
+  "clip": "e43_1135"
  },
  {
   "ep": 43,
@@ -17442,7 +17650,9 @@
   "from": "22:13.0",
   "to": "22:22.0",
   "what": "шикай Кенпачи: «Пей, Нозараши»",
-  "fight": [],
+  "fight": [
+   "kenpachi_gerard"
+  ],
   "tech": [
    "nozarashi"
   ],
@@ -17567,8 +17777,8 @@
    "nozarashi"
   ],
   "marks": [
-   "frame",
-   "epic"
+   "epic",
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -17583,7 +17793,9 @@
   "from": "07:14.0",
   "to": "07:31.0",
   "what": "банкай Кенпачи — всплеск духовного давления",
-  "fight": [],
+  "fight": [
+   "kenpachi_gerard"
+  ],
   "tech": [
    "kenpachi_bankai"
   ],
@@ -17657,7 +17869,6 @@
    "hirako"
   ],
   "marks": [
-   "frame",
    "frame"
   ],
   "sub": true,
@@ -17749,7 +17960,9 @@
   "from": "12:52.0",
   "to": "13:46.0",
   "what": "взрослый банкай Хицугаи",
-  "fight": [],
+  "fight": [
+   "hitsugaya_gerard"
+  ],
   "tech": [
    "hitsugaya_bankai"
   ],
@@ -17776,7 +17989,9 @@
   "from": "14:01.0",
   "to": "14:51.0",
   "what": "«Сикай Хёкэцу» — замораживание пространства",
-  "fight": [],
+  "fight": [
+   "hitsugaya_gerard"
+  ],
   "tech": [
    "hyoketsu"
   ],
@@ -17810,7 +18025,9 @@
   "from": "15:37.0",
   "to": "15:59.0",
   "what": "Сэнкэй Сенбонзакура Кагэёси — «Секретная техника… Икка Сэндзинка»",
-  "fight": [],
+  "fight": [
+   "hitsugaya_gerard"
+  ],
   "tech": [
    "senkei"
   ],
@@ -17955,8 +18172,8 @@
    "zangetsu"
   ],
   "marks": [
-   "frame",
-   "epic"
+   "epic",
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -18025,7 +18242,9 @@
   "fight": [
    "ichigo_yhwach_final"
   ],
-  "tech": [],
+  "tech": [
+   "shitenkoshun"
+  ],
   "who": [
    "yhwach",
    "ichigo",
@@ -18033,11 +18252,10 @@
   ],
   "marks": [
    "clip",
-   "frame",
-   "epic"
+   "epic",
+   "frame"
   ],
   "sub": true,
-  "clip": "e45_0423",
   "frames": [
    "e45@04:17.5",
    "e45@04:37.0",
@@ -18047,7 +18265,8 @@
    "e45@04:50.5",
    "e45@04:36.5",
    "e45@04:41.0"
-  ]
+  ],
+  "clip": "e45_0423"
  },
  {
   "ep": 45,
@@ -18073,7 +18292,9 @@
   "from": "05:36.0",
   "to": "07:47.0",
   "what": "«Я отвергаю!» — Орихиме защищает Ичиго до предела orihime",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [],
   "who": [
    "orihime",
@@ -18293,7 +18514,9 @@
   "from": "13:09.0",
   "to": "14:08.0",
   "what": "банкай Ичиго — истинный Зангецу",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [
    "ichigo_true_bankai"
   ],
@@ -18319,7 +18542,9 @@
   "from": "14:17.0",
   "to": "15:08.0",
   "what": "«Мне нужна эта сила, чтобы защитить всех от тебя!» — удар с задержкой",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [
    "ichigo_true_bankai"
   ],
@@ -18388,7 +18613,9 @@
   "from": "18:18.0",
   "to": "19:08.0",
   "what": "«Я… защищу… Куросаки!» — «твоё желание защищать»",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [],
   "who": [
    "orihime",
@@ -18414,7 +18641,9 @@
   "from": "19:35.0",
   "to": "19:49.0",
   "what": "банкай Рукии: Хакка-но Тогамэ",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [
    "hakka_no_togame"
   ],
@@ -18442,7 +18671,9 @@
   "from": "20:27.0",
   "to": "20:57.0",
   "what": "«Вот что такое сила» — Рукия ранена",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [],
   "who": [
    "yhwach",
@@ -18486,7 +18717,9 @@
   "to": "21:57.0",
   "what": "«Развейся прахом, Урю Исида», Ляйден Хант",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "leiden_hant"
+  ],
   "who": [
    "jugram",
    "uryu"
@@ -18651,7 +18884,9 @@
   "from": "07:50.0",
   "to": "08:16.0",
   "what": "Орихиме ранена: «Прости меня… Ичиго» — «Таково будущее этой женщины» orihime",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [],
   "who": [
    "orihime",
@@ -18725,7 +18960,9 @@
    "akon",
    "hiyosu"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e46@09:52.5",
@@ -18756,7 +18993,9 @@
   "from": "12:06.0",
   "to": "13:20.0",
   "what": "Шрифт Исиды — «Антитезис»: меняет раны местами",
-  "fight": [],
+  "fight": [
+   "uryu_jugram"
+  ],
   "tech": [
    "antithesis"
   ],
@@ -18781,7 +19020,9 @@
   "from": "13:26.0",
   "to": "14:31.0",
   "what": "Хашвальт перераспределяет раны обратно",
-  "fight": [],
+  "fight": [
+   "uryu_jugram"
+  ],
   "tech": [],
   "who": [
    "jugram",
@@ -18896,7 +19137,9 @@
   "from": "18:01.0",
   "to": "18:31.0",
   "what": "«Банкай! Тенса Зангецу!» — Яхве ломает его в будущем",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [
    "tensa_zangetsu"
   ],
@@ -18924,7 +19167,9 @@
   "from": "18:58.0",
   "to": "20:17.0",
   "what": "«Банкай, значит? Мне нравится это слово… рассеку будущее, которое ты изменил»",
-  "fight": [],
+  "fight": [
+   "ichigo_yhwach_final"
+  ],
   "tech": [],
   "who": [
    "yhwach",
@@ -18971,7 +19216,9 @@
   "from": "21:54.0",
   "to": "22:43.0",
   "what": "Хашвальт: «Для меня честь…», «Я скоро умру»",
-  "fight": [],
+  "fight": [
+   "uryu_jugram"
+  ],
   "tech": [],
   "who": [
    "jugram",
@@ -19092,7 +19339,9 @@
    "hiyosu",
    "rin"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e47@07:01.5",
@@ -19130,7 +19379,9 @@
   "from": "08:14.0",
   "to": "09:48.0",
   "what": "семя разрушения — стрела Исиды против искажения",
-  "fight": [],
+  "fight": [
+   "arrancar_yhwach"
+  ],
   "tech": [],
   "who": [
    "uryu"
@@ -19143,7 +19394,9 @@
   "from": "10:19.0",
   "to": "11:29.0",
   "what": "«Ты не один» — синигами, квинси и пустые вместе спасают мир",
-  "fight": [],
+  "fight": [
+   "arrancar_yhwach"
+  ],
   "tech": [],
   "who": [
    "uryu",
@@ -19153,8 +19406,8 @@
    "nanao"
   ],
   "marks": [
-   "epic",
    "beauty",
+   "epic",
    "frame"
   ],
   "sub": true,
@@ -19300,7 +19553,9 @@
   "from": "16:43.0",
   "to": "17:30.0",
   "what": "Гриммджоу спасает Ичиго: «Теперь ты должен мне», Исида стреляет в Яхве",
-  "fight": [],
+  "fight": [
+   "arrancar_yhwach"
+  ],
   "tech": [],
   "who": [
    "uryu",
@@ -19324,7 +19579,9 @@
   "from": "17:39.0",
   "to": "17:55.5",
   "what": "Нелл (взрослая): «Суперасельерасьон»",
-  "fight": [],
+  "fight": [
+   "arrancar_yhwach"
+  ],
   "tech": [
    "superaceleracion"
   ],
@@ -19332,12 +19589,11 @@
    "nel"
   ],
   "marks": [
+   "beauty",
    "clip",
-   "frame",
-   "beauty"
+   "frame"
   ],
   "sub": true,
-  "clip": "e47_1739",
   "frames": [
    "e47@17:39.5",
    "e47@17:47.5",
@@ -19350,14 +19606,17 @@
    "e47@17:52.0",
    "e47@17:52.5",
    "e47@17:53.0"
-  ]
+  ],
+  "clip": "e47_1739"
  },
  {
   "ep": 47,
   "from": "17:56.0",
   "to": "18:21.0",
   "what": "Харрибел: «Я же сказал, я не король» — Каскада",
-  "fight": [],
+  "fight": [
+   "arrancar_yhwach"
+  ],
   "tech": [
    "cascada"
   ],
@@ -19413,26 +19672,29 @@
   "from": "18:28.0",
   "to": "18:43.0",
   "what": "Федер Цвингер, Нелл (взрослая): «Лансадор Верде!»",
-  "fight": [],
+  "fight": [
+   "arrancar_yhwach"
+  ],
   "tech": [
-   "lanzador_verde"
+   "lanzador_verde",
+   "antithesis"
   ],
   "who": [
    "uryu",
    "nel"
   ],
   "marks": [
-   "clip",
    "beauty",
+   "clip",
    "frame"
   ],
   "sub": true,
-  "clip": "e47_1828",
   "frames": [
    "e47@18:43.5",
    "e47@18:27.5",
    "e47@18:44.0"
-  ]
+  ],
+  "clip": "e47_1828"
  },
  {
   "ep": 47,
@@ -19446,7 +19708,9 @@
    "uryu",
    "nel"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e47@19:04.5",
@@ -19500,7 +19764,9 @@
   "from": "20:44.0",
   "to": "21:42.0",
   "what": "взрыв, Яхве выжил (clip)",
-  "fight": [],
+  "fight": [
+   "arrancar_yhwach"
+  ],
   "tech": [],
   "who": [
    "yhwach",
@@ -19637,7 +19903,9 @@
   "to": "06:21.0",
   "what": "Цукишима: «Я заранее вмешался в прошлое — твой меч не был сломан»",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "book_of_end"
+  ],
   "who": [
    "tsukishima",
    "ginjo",
@@ -19682,7 +19950,9 @@
   "to": "07:48.0",
   "what": "Рюукен и Иссин находят Исиду: серебряный наконечник «Ты должен выстрелить им»",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "silver_arrow"
+  ],
   "who": [
    "ryuken",
    "isshin",
@@ -19734,7 +20004,9 @@
   "from": "10:50.0",
   "to": "11:26.0",
   "what": "Айзен против Яхве: «Это ты проиграл Ичиго Куросаки»",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [],
   "who": [
    "aizen",
@@ -19769,7 +20041,9 @@
   "from": "12:56.0",
   "to": "13:22.0",
   "what": "«Сōō Забимару!» — «Здесь банкай бесполезен»",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [
    "renji_bankai"
   ],
@@ -19796,9 +20070,9 @@
    "yhwach"
   ],
   "marks": [
+   "clip",
    "epic",
-   "frame",
-   "clip"
+   "frame"
   ],
   "sub": true,
   "frames": [
@@ -19818,7 +20092,9 @@
   "from": "14:06.0",
   "to": "15:04.0",
   "what": "«Кёка Суйгэцу уже сломана?» — Яхве видит всё наперёд",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [],
   "who": [
    "yhwach",
@@ -19840,7 +20116,7 @@
   "to": "15:52.0",
   "what": "«Гецуга Теншо!» — Яхве разрублен",
   "fight": [
-   "ichigo_yhwach_final"
+   "yhwach_seireitei"
   ],
   "tech": [
    "getsuga"
@@ -19866,7 +20142,9 @@
   "from": "16:04.0",
   "to": "16:19.0",
   "what": "Айзен: «Я применил Кёка Суйгэцу ещё до твоего появления»",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [
    "kyoka_suigetsu"
   ],
@@ -19890,7 +20168,9 @@
   "from": "16:36.0",
   "to": "17:28.0",
   "what": "Яхве переписывает будущее — «И мир людей, и Общество Душ сольются»",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [],
   "who": [
    "yhwach",
@@ -20030,7 +20310,9 @@
   "from": "22:47.0",
   "to": "23:32.0",
   "what": "стрела Исиды летит в Яхве; Ичиго и Айзен: «Идём»",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [],
   "who": [
    "uryu",
@@ -20069,7 +20351,9 @@
   "from": "03:54.0",
   "to": "04:12.0",
   "what": "Айзен: «Ударь по мне своей сильнейшей Гецугой — я проложу тебе путь»",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [],
   "who": [
    "aizen",
@@ -20090,7 +20374,7 @@
   "to": "04:35.0",
   "what": "Гецуга Теншо через Айзена",
   "fight": [
-   "ichigo_yhwach_final"
+   "yhwach_seireitei"
   ],
   "tech": [
    "getsuga"
@@ -20117,8 +20401,13 @@
   "from": "04:42.0",
   "to": "05:24.0",
   "what": "«В конце концов, мы — Готэй 13!»: Сюнко Сой Фон, Каскада Харрибел",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
+  "tech": [
+   "mukyu",
+   "cascada"
+  ],
   "who": [
    "soifon",
    "harribel"
@@ -20138,7 +20427,9 @@
   "from": "05:26.0",
   "to": "05:38.0",
   "what": "Бьякуя: «Сюкэй: Хакутэйкэн»",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [
    "hakuteiken"
   ],
@@ -20204,7 +20495,9 @@
    "hitsugaya?",
    "kenpachi?"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e49@09:13.0"
@@ -20216,7 +20509,9 @@
   "to": "10:37.0",
   "what": "серебряный наконечник: «должен пронзить ему сердце» — последняя надежда",
   "fight": [],
-  "tech": [],
+  "tech": [
+   "silver_arrow"
+  ],
   "who": [
    "uryu",
    "ichigo"
@@ -20288,8 +20583,13 @@
   "from": "13:02.0",
   "to": "14:20.0",
   "what": "Ганджу запускает Чада в небо: «Сэппа!» — «Обратись в песок!»",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
+  "tech": [
+   "seppa",
+   "brazo_izquierda"
+  ],
   "who": [
    "ganju",
    "chad"
@@ -20349,7 +20649,9 @@
    "rukia",
    "orihime"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e49@16:35.5",
@@ -20362,7 +20664,9 @@
   "from": "17:41.0",
   "to": "18:15.0",
   "what": "банкай Сой Фон: Дзякухō Райкōбэн",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [
    "jakuho_raikoben"
   ],
@@ -20408,7 +20712,9 @@
   "from": "19:29.0",
   "to": "20:03.0",
   "what": "усилитель Маюри стреляет в Яхве",
-  "fight": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
   "tech": [],
   "who": [
    "mayuri",
@@ -20460,8 +20766,12 @@
   "from": "22:34.0",
   "to": "22:59.0",
   "what": "«Что этот сопляк со мной сделал?», Исида: «Ради этого я и живу» — стрела в сердце",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
+  "tech": [
+   "silver_arrow"
+  ],
   "who": [
    "uryu",
    "yhwach"
@@ -20484,8 +20794,12 @@
   "from": "23:11.0",
   "to": "23:31.0",
   "what": "«А теперь исчезни!», Кёраку: «Знаешь, что такое Кагэони?»",
-  "fight": [],
-  "tech": [],
+  "fight": [
+   "yhwach_seireitei"
+  ],
+  "tech": [
+   "katen"
+  ],
   "who": [
    "yhwach",
    "kyoraku"
@@ -20504,7 +20818,7 @@
   "to": "24:19.0",
   "what": "«Вперёд, Куросаки» — Ичиго разрубает Яхве",
   "fight": [
-   "ichigo_yhwach_final"
+   "yhwach_seireitei"
   ],
   "tech": [],
   "who": [
@@ -20594,7 +20908,9 @@
    "hitsugaya",
    "rangiku"
   ],
-  "marks": [],
+  "marks": [
+   "frame"
+  ],
   "sub": true,
   "frames": [
    "e50@06:31.5",
@@ -20693,7 +21009,9 @@
   "from": "08:02.0",
   "to": "08:23.0",
   "what": "церемония: Рукия — капитан 13-го отряда",
-  "fight": [],
+  "fight": [
+   "epilogue"
+  ],
   "tech": [],
   "who": [
    "rukia"
@@ -20714,7 +21032,7 @@
   "ep": 50,
   "from": "08:29.0",
   "to": "08:56.0",
-  "what": "капитан Ренджи; приборы фиксируют давление, похожее на Яхве",
+  "what": "лаборатория: приборы фиксируют давление, похожее на Яхве",
   "fight": [],
   "tech": [],
   "who": [
@@ -20748,7 +21066,9 @@
   "from": "10:44.0",
   "to": "11:16.0",
   "what": "встреча в доме Куросаки: «У тебя волосы отросли, Рукия» orihime",
-  "fight": [],
+  "fight": [
+   "epilogue"
+  ],
   "tech": [],
   "who": [
    "ichigo",
@@ -20800,7 +21120,9 @@
   "from": "11:24.0",
   "to": "11:40.0",
   "what": "Чад — чемпион мира по боксу",
-  "fight": [],
+  "fight": [
+   "epilogue"
+  ],
   "tech": [],
   "who": [
    "chad"
@@ -20818,7 +21140,9 @@
   "from": "11:43.0",
   "to": "12:52.0",
   "what": "доктор Исида звонит по видеосвязи",
-  "fight": [],
+  "fight": [
+   "epilogue"
+  ],
   "tech": [],
   "who": [
    "uryu",
@@ -20923,7 +21247,9 @@
   "from": "13:56.0",
   "to": "14:36.0",
   "what": "Ичика и Казуи: «Меня зовут… Ичиго Куросаки» — отсылка к первой встрече",
-  "fight": [],
+  "fight": [
+   "epilogue"
+  ],
   "tech": [],
   "who": [
    "ichika",
@@ -20988,7 +21314,9 @@
   "from": "16:11.0",
   "to": "16:16.0",
   "what": "Казуи стирает остаток силы Яхве (clip)",
-  "fight": [],
+  "fight": [
+   "epilogue"
+  ],
   "tech": [],
   "who": [
    "kazui"
@@ -21028,7 +21356,9 @@
   "from": "18:09.0",
   "to": "18:26.0",
   "what": "«Ичика Абарай. Я ученица синигами!» — «Казуи Куросаки»",
-  "fight": [],
+  "fight": [
+   "epilogue"
+  ],
   "tech": [],
   "who": [
    "ichika",

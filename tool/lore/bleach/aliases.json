@@ -63,10 +63,8 @@
   "throne",
   "title",
   "onsen",
-  "nozarashi",
   "zero",
-  "hueco",
-  "love"
+  "hueco"
  ],
  "tech": {
   "tensa_zangetsu": "tensa",
@@ -88,7 +86,9 @@
   "renji_bankai": "soo_zabimaru",
   "schrift_a": "antithesis",
   "vollstandig_uryu": "uryu_vollstandig",
-  "hitsugaya_bankai": "daiguren"
+  "hitsugaya_bankai": "daiguren",
+  "kokujo": "tenken",
+  "la_muerte": "brazo_izquierda"
  },
  "skip_tech": [
   "kirinden",

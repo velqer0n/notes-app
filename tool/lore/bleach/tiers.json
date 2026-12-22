@@ -1349,6 +1349,9 @@
     ],
     [
      "zangetsu_true"
+    ],
+    [
+     "benihime"
     ]
    ],
    "B": [
@@ -1378,6 +1381,18 @@
     ],
     [
      "zangetsu"
+    ],
+    [
+     "shigarami"
+    ],
+    [
+     "kinpika"
+    ],
+    [
+     "hozukimaru"
+    ],
+    [
+     "tobiume"
     ]
    ],
    "C": [
@@ -1386,9 +1401,6 @@
     ],
     [
      "sanpo_kenju"
-    ],
-    [
-     "hyoketsu"
     ]
    ]
   }
@@ -1428,6 +1440,9 @@
     ],
     [
      "ichigo_true_bankai"
+    ],
+    [
+     "urahara_bankai"
     ]
    ],
    "A": [
@@ -1448,9 +1463,6 @@
     ],
     [
      "soo_zabimaru"
-    ],
-    [
-     "kokujo"
     ],
     [
      "tekken_tachikaze"
@@ -1499,6 +1511,18 @@
     ],
     [
      "balance"
+    ],
+    [
+     "visionary"
+    ],
+    [
+     "deathdealing"
+    ],
+    [
+     "x_axis"
+    ],
+    [
+     "compulsory"
     ]
    ],
    "A": [
@@ -1513,6 +1537,15 @@
     ],
     [
      "love"
+    ],
+    [
+     "zombie"
+    ],
+    [
+     "thunderbolt"
+    ],
+    [
+     "glutton"
     ]
    ],
    "B": [
@@ -1527,6 +1560,15 @@
     ],
     [
      "yourself"
+    ],
+    [
+     "superstar"
+    ],
+    [
+     "wind"
+    ],
+    [
+     "power_p"
     ]
    ],
    "C": [
@@ -1594,17 +1636,23 @@
   "rows": {
    "S": [
     [
-     "la_muerte"
+     "book_of_end"
     ]
    ],
    "A": [
     [
      "brazo_izquierda"
+    ],
+    [
+     "invaders"
     ]
    ],
    "B": [
     [
      "brazo"
+    ],
+    [
+     "dollhouse"
     ]
    ]
   }
@@ -1654,6 +1702,9 @@
     [
      "ichigo_yhwach_final",
      "финал войны"
+    ],
+    [
+     "yhwach_seireitei"
     ]
    ],
    "S": [
@@ -1683,6 +1734,12 @@
     [
      "e19",
      "Ямамото против Ройда"
+    ],
+    [
+     "komamura_bambietta"
+    ],
+    [
+     "renji_mask"
     ]
    ],
    "A": [
@@ -1721,6 +1778,12 @@
     [
      "e7",
      "Ас Нодт крадёт банкай"
+    ],
+    [
+     "hitsugaya_cangdu"
+    ],
+    [
+     "arrancar_yhwach"
     ]
    ],
    "B": [
@@ -1735,9 +1798,6 @@
     ],
     [
      "renji_uryu"
-    ],
-    [
-     "aizen_mask"
     ],
     [
      "gotei_gerard"
@@ -1765,6 +1825,12 @@
     ],
     [
      "e17"
+    ],
+    [
+     "soifon_bg9"
+    ],
+    [
+     "mayuri_giselle"
     ]
    ],
    "C": [
@@ -1797,6 +1863,9 @@
     ],
     [
      "e12"
+    ],
+    [
+     "eleventh_giselle"
     ]
    ],
    "D": [
@@ -1851,6 +1920,9 @@
     ],
     [
      "ichibe_yhwach"
+    ],
+    [
+     "yhwach_seireitei"
     ]
    ],
    "S": [
@@ -1891,6 +1963,15 @@
     ],
     [
      "urahara_askin"
+    ],
+    [
+     "komamura_bambietta"
+    ],
+    [
+     "renji_mask"
+    ],
+    [
+     "hitsugaya_cangdu"
     ]
    ]
   }
@@ -1918,12 +1999,6 @@
     ],
     [
      "tenjiro_askin"
-    ],
-    [
-     "kirio_lille"
-    ],
-    [
-     "oetsu_gerard"
     ]
    ],
    "A": [

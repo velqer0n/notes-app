@@ -1,16 +1,17 @@
 # time	tags	what
-03:02-03:55	fight:lille_zero lille	Лилье: «Ось X» — проникает во всё на линии выстрела (sub) frame
+03:02-03:55	fight:lille_zero tech:x_axis lille	Лилье: «Ось X» — проникает во всё на линии выстрела (sub) frame 03:39.4
 04:11-04:18	tenjiro	«Мёртвого утречка, друзья-товарищи!» — Тенджиро жив (sub)
-05:11-05:41	fight:senjumaru_gerard senjumaru gerard tenjiro	Сендзюмару: «Шигарами»; «Священная вспышка» / «Кинпика» (sub) beauty frame
+04:18-05:11	senjumaru kirio	Королевская гвардия против Штернриттеров: Сендзюмару и Кирио (sub) frame 04:28 04:30 04:32 04:34 05:00
+05:11-05:41	fight:senjumaru_gerard tech:shigarami tech:kinpika senjumaru gerard tenjiro	Сендзюмару: «Шигарами»; «Священная вспышка» / «Кинпика» (sub) beauty frame 05:36.6
 06:01-06:57	fight:ichibe_yhwach ichibe yhwach	Ичибей: «Хяппоранкан!» vs «Блют Вене Ауфхабен» (sub) clip
-07:11-08:38	fight:ichibe_yhwach tech:ichimonji ichibe yhwach	«Окрась всё в чёрный» — Ичимонджи стирает имя меча Яхве (sub) epic clip frame
-08:46-10:42	fight:ichibe_yhwach yhwach ichibe lille	Яхве быстрее; Лилье: «Ось X» пронзает (sub) clip
-10:54-11:11	fight:ichibe_yhwach yhwach ichibe	«Санкт Алтар!» — Яхве крадёт тьму Ичибей (sub) epic clip
-11:30-12:59	senjumaru kirio tenjiro oetsu	Нулевой отряд встаёт: кровная клятва — «в обмен на три наших жизни» (sub) epic clip
+07:11-08:38	fight:ichibe_yhwach tech:ichimonji ichibe yhwach	«Окрась всё в чёрный» — Ичимонджи стирает имя меча Яхве (sub) epic clip frame 07:44
+08:46-10:42	fight:ichibe_yhwach tech:x_axis yhwach ichibe lille	Яхве быстрее; Лилье: «Ось X» пронзает (sub) clip
+10:54-11:11	fight:ichibe_yhwach tech:sankt_altar yhwach ichibe	«Санкт Алтар!» — Яхве крадёт тьму Ичибей (sub) epic clip
+11:30-12:59	fight:senjumaru_schutzstaffel senjumaru kirio tenjiro oetsu	Нулевой отряд встаёт: кровная клятва — «в обмен на три наших жизни» (sub) epic clip
 11:57-12:55	senjumaru	ДОМИНИРОВАНИЕ Сендзюмару: «тысяча рук… справишься с шестью противниками» 12:16-12:55 beauty epic clip frame 11:59 12:34 12:48 12:55
 13:03-13:36	fight:senjumaru_schutzstaffel tech:shigaraminotsuji senjumaru	«Банкай. Шатацу Карагара Шигараминоцуджи» 13:08-13:40 bankai epic clip frame 13:05
-13:52-16:15	fight:senjumaru_schutzstaffel tech:shigaraminotsuji senjumaru askin gerard pernida lille nakk	ткацкий станок: «Звон… звон», «Доспехи стального клинка» 14:23, «Недра чёрного песка» 14:41, мороз 15:05, «Горящие поля» 15:17, «Звезда темнейшей ночи» 15:43, «Шиденорокушикиукимоннохата» 16:15 (sub) bankai epic clip beauty frame 14:04 16:09
-16:33-17:36	fight:ichibe_yhwach tech:shirafude_ichimonji ichibe yhwach	«Моя сила — чёрная»; банкай «Шинуучи Ширафудэ Ичимонджи» 17:13 — даёт имя «Король жуков» (sub) bankai epic clip frame
+13:52-16:15	fight:senjumaru_schutzstaffel tech:shigaraminotsuji senjumaru askin gerard pernida lille nakk	ткацкий станок: «Звон… звон», «Доспехи стального клинка» 14:23, «Недра чёрного песка» 14:41, мороз 15:05, «Горящие поля» 15:17, «Звезда темнейшей ночи» 15:43, «Шиденорокушикиукимоннохата» (sub) bankai beauty epic clip frame 14:04 16:09
+16:33-17:36	fight:ichibe_yhwach tech:shirafude_ichimonji ichibe yhwach	«Моя сила — чёрная»; банкай «Шинуучи Ширафудэ Ичимонджи» — даёт имя «Король жуков» (sub) bankai epic clip frame 16:55.9
 17:48-18:22	ichibe yhwach	«Твоя сила сравнима с муравьём… Король жуков» (sub) epic
 20:12-22:11	kon	омake: Кон-ведущий, «справочник» (sub)
 22:11-22:37	ichigo rukia renji	«Идёт великий Нулевой отряд»; Рукия: брат поправился (sub)
