@@ -1,0 +1,105 @@
+"""Everything that must hold before a pack is built; any line stops it.
+
+    python3 -I tool/lore/check_data.py tool/lore/bleach [MEDIA]
+
+Without MEDIA only the texts and links are checked.
+"""
+import collections, json, os, re, sys
+
+d = sys.argv[1]
+media = sys.argv[2] if len(sys.argv) > 2 else None
+
+
+def load(n, default=None):
+    p = os.path.join(d, n + '.json')
+    return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else default
+
+
+C, T, E, O = (load(n) for n in ('characters', 'techniques', 'events', 'orgs'))
+M, A = load('media', {}), load('voice', {})
+char, tech, org = ({x['id']: x for x in l} for l in (C, T, O))
+bad = collections.defaultdict(list)
+
+for l, n in ((C, 'characters'), (T, 'techniques'), (E, 'events'), (O, 'orgs')):
+    for i, k in collections.Counter(x['id'] for x in l).items():
+        if k > 1:
+            bad['one id twice'].append(f'{n} {i}')
+seen = {}
+for x in C:
+    for a in {x['name'], *x.get('aliases', [])}:
+        if a in seen and seen[a] != x['id']:
+            bad['two cards for one name'].append(f'{a}: {seen[a]}, {x["id"]}')
+        seen[a] = x['id']
+names = collections.Counter(t['name'] for t in T)
+bad['two cards for one technique'] += [n for n, k in names.items() if k > 1]
+
+# Links: nobody is both the teacher and the pupil, the parent and the child.
+back = {'mentor': 'student', 'student': 'mentor', 'parent': 'child', 'child': 'parent'}
+rel = {(c['id'], r[0], r[1]) for c in C for r in c.get('rel', [])}
+for a, t, b in sorted(rel):
+    if b not in char:
+        bad['link to nobody'].append(f'{a} {t} {b}')
+    if t in back and (a, back[t], b) in rel:
+        bad['both ways at once'].append(f'{a} {t} {b}')
+    if t in back and (b, t, a) in rel:
+        bad['both ways at once'].append(f'{a} {t} {b} and back')
+for c in C:
+    mine = [c['org'][0]] if c.get('org') else []
+    for o in mine + [m['org'] for m in c.get('orgs', [])]:
+        if o not in org:
+            bad['no such organisation'].append(f"{c['id']} {o}")
+for o in O:
+    inside = [c for c in C if c.get('org') and c['org'][0] == o['id']]
+    if re.match(r'sq\d', o['id']) and not any(len(c['org']) > 2 for c in inside):
+        bad['squad without a captain'].append(o['id'])
+for t in T:
+    if not t.get('owner') or any(o not in char for o in t['owner']):
+        bad['technique without an owner'].append(t['id'])
+for e in E:
+    for k in ('s1', 's2'):
+        for p in e.get(k, []):
+            if p not in char:
+                bad['stranger in a battle'].append(f"{e['id']} {p}")
+    if set(e.get('s1', [])) & set(e.get('s2', [])):
+        bad['on both sides'].append(e['id'])
+    for t in e.get('tech', []):
+        if t not in tech:
+            bad['no such technique'].append(f"{e['id']} {t}")
+        elif not set(tech[t]['owner']) & set(e.get('s1', []) + e.get('s2', [])):
+            bad['technique of someone not there'].append(f"{e['id']} {t}")
+
+for l, k in ((C, 'text'), (T, 'text'), (E, 'text')):
+    for x in l:
+        s = x.get(k) or ''
+        if len(s) < 60:
+            bad['text too short'].append(x['id'])
+        if s.rstrip()[-1:] not in '.!?»…)':
+            bad['text cut off'].append(x['id'])
+
+if media:
+    for key, x in M.items():
+        for f in x.get('imgs', []):
+            g = re.match(r'^e(\d\d)@(\d+):(\d+(?:\.\d+)?)$', f)
+            if g and not os.path.exists(f'{media}/files/e{g[1]}_{g[2]}-{g[3]}.jpg'):
+                bad['no frame'].append(f'{key} {f}')
+        for c in x.get('clips', []):
+            if not os.path.exists(f'{media}/video/{c}.mp4'):
+                bad['no clip'].append(f'{key} {c}')
+    # voice.json: {technique: {"file": …} or {"none": why}}
+    for t in T:
+        v = A.get(t['id'], {})
+        if not v.get('file') and not v.get('none'):
+            bad['technique without a voice or a reason'].append(t['id'])
+        if not M.get('te:' + t['id'], {}).get('imgs') and not t.get('noimg'):
+            bad['technique without a picture'].append(t['id'])
+    for c in C:
+        if not M.get('ch:' + c['id'], {}).get('imgs') and not c.get('noimg'):
+            bad['person without a picture'].append(c['id'])
+
+n = 0
+for k, l in bad.items():
+    if l:
+        n += len(l)
+        print(f'{k}: {len(l)}\n   ' + ', '.join(map(str, l)))
+print('ok' if not n else f'{n} to fix')
+sys.exit(1 if n else 0)

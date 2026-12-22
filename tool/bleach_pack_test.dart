@@ -4,6 +4,7 @@
 // translated by hand from the Bleach Fandom wiki. Photos come from the
 // wiki too; download them first (see tool/lore/bleach/README.md), then:
 //   BLEACH_IMG=/path/to/img flutter test tool/bleach_pack_test.dart
+// Checks of the data come first: tool/lore/check_data.py.
 // Output: build/Блич_ТКВ.notty, password below.
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/fights.dart';
 import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/relations.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/data/vault_store.dart';
@@ -98,6 +100,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
   );
   title.data.addAll({
     'anchor': true,
+    'lid': 'bleach:title',
     'shiki': 'a269',
     'kind': 'Аниме',
     'aliases': ['Bleach'],
@@ -112,6 +115,40 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       parent = folders[key] ??= await v.createFolder(parent.id, path[i]);
     }
     return parent;
+  }
+
+  // One file is one attachment, however many notes show it: a clip stands
+  // in its battle, its technique and its people without a second copy.
+  final shared = <String, Attachment>{};
+  final names = <String>{};
+  Future<Attachment> attach(
+    Node n,
+    File file,
+    AttachmentKind kind, {
+    String? name,
+  }) async {
+    final have = shared[file.path];
+    if (have != null) {
+      await v.shareAttachmentTo(n, have);
+      return have;
+    }
+    // Names are unique in the whole pack: an update finds the new file of
+    // an album or a heart by it.
+    final full = name ?? file.uri.pathSegments.last;
+    final dot = full.lastIndexOf('.');
+    final (base, ext) = dot > 0 && kind != AttachmentKind.image
+        ? (full.substring(0, dot), full.substring(dot))
+        : (full, '');
+    var unique = full;
+    for (var i = 2; !names.add(unique); i++) {
+      unique = '$base ($i)$ext';
+    }
+    return shared[file.path] = await v.addFileAttachment(
+      n,
+      file,
+      kind: kind,
+      name: unique,
+    );
   }
 
   // "imgs" lists the gallery in order: wiki frames (files/<name>.jpg) and
@@ -139,10 +176,10 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       if (!file.existsSync()) throw StateError('no picture ${files[k]}');
       // Frames of the episodes are named so the gallery groups them.
       final f = imgs == null ? null : _frame.firstMatch(imgs[k]);
-      final a = await v.addFileAttachment(
+      final a = await attach(
         n,
         file,
-        kind: AttachmentKind.image,
+        AttachmentKind.image,
         name: f == null
             ? null
             : 'Серия ${int.parse(f[1]!)} · ${f[2]}:${f[3]!.split('.').first}',
@@ -162,10 +199,10 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       if (spec == null) throw StateError('no clip $c in clips.json');
       final file = File('$images/video/$c.mp4');
       if (!file.existsSync()) throw StateError('no clip ${file.path}');
-      final a = await v.addFileAttachment(
+      final a = await attach(
         n,
         file,
-        kind: AttachmentKind.video,
+        AttachmentKind.video,
         name: 'Серия ${spec['ep']} · ${spec['title']}.mp4',
       );
       media['${n.id}|clip:$c'] = a.id;
@@ -180,12 +217,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       final m = s as Map;
       final file = File('$images/audio/${m['name']}');
       if (!file.existsSync()) throw StateError('no sound ${file.path}');
-      await v.addFileAttachment(
-        n,
-        file,
-        kind: AttachmentKind.audio,
-        name: '${m['title']}.mp3',
-      );
+      await attach(n, file, AttachmentKind.audio, name: '${m['title']}.mp3');
     }
   }
 
@@ -347,7 +379,16 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
     }
     // Other sides over time: [{org, role, period, loyalty: switched|feigned}]
     // (Урю у Яхве, Базз-Би против него).
+    final later = <String, List<String>>{};
     for (final m in (c['orgs'] as List?) ?? const []) {
+      // Another place in the squad they are in: one link names both.
+      if (org != null && m['org'] == org[0]) {
+        final when = '${m['period'] ?? ''}';
+        later
+            .putIfAbsent('${m['org']}', () => ['${org[1]}'])
+            .add('${when.isEmpty ? '' : '$when — '}${m['role']}');
+        continue;
+      }
       await rel(
         me,
         'member',
@@ -356,6 +397,13 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         period: '${m['period'] ?? ''}',
         loyalty: '${m['loyalty'] ?? ''}',
       );
+    }
+    for (final e in later.entries) {
+      final r = v
+          .get(me.id)!
+          .relations
+          .firstWhere((r) => r.targetId == orgs[e.key]!.id);
+      await v.updateRelation(me.id, r.id, (x) => x.role = e.value.join('; '));
     }
     for (final r in (c['rel'] as List?) ?? const []) {
       final other = people[r[1]];
@@ -550,30 +598,6 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
   return root;
 }
 
-/// No two files of one note share a name: when the pack is put in again
-/// the app moves albums and hearts to new files by note title and name.
-Future<void> uniqueNames(Vault v) async {
-  for (final n in v.all.toList()) {
-    final seen = <String>{};
-    var changed = false;
-    for (final a in n.attachments) {
-      var name = a.name;
-      final dot = name.lastIndexOf('.');
-      final (base, ext) = dot > 0
-          ? (name.substring(0, dot), name.substring(dot))
-          : (name, '');
-      for (var i = 2; !seen.add(name); i++) {
-        name = '$base ($i)$ext';
-      }
-      if (name != a.name) {
-        a.name = name;
-        changed = true;
-      }
-    }
-    if (changed) await v.save(n);
-  }
-}
-
 void main() {
   test('build the Bleach pack', () async {
     final tmp = await Directory.systemTemp.createTemp('bleach_');
@@ -582,14 +606,27 @@ void main() {
     final v = await Vault.open(store, key);
     final images = Platform.environment['BLEACH_IMG'];
     final dir = await buildBleach(v, images: images);
-    await uniqueNames(v);
     final out = File(
       Platform.environment['PACK_OUT'] ?? 'build/Блич_ТКВ.notty',
     );
     await out.parent.create(recursive: true);
     // PACK_ITER lowers the key rounds for local previews only.
     final rounds = int.tryParse(Platform.environment['PACK_ITER'] ?? '');
-    await exportFolder(v, dir, packPassword, out, tmp, iterations: rounds);
+    await exportFolder(
+      v,
+      dir,
+      packPassword,
+      out,
+      tmp,
+      iterations: rounds,
+      // The whole pack: notes it no longer has leave the phone too. base:
+      // what the pack before it brought, so the user's changes are told
+      // from its own old texts.
+      complete: true,
+      base: (jsonDecode(
+        File('tool/lore/bleach/base.json').readAsStringSync(),
+      ) as Map).cast<String, dynamic>(),
+    );
     final notes = v.all.where((n) => !n.isFolder).length;
     // ignore: avoid_print
     print('${out.path}: $notes notes, ${out.lengthSync() ~/ 1024} KB');
