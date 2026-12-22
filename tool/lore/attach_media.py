@@ -36,41 +36,12 @@ ALL = {'orihime'} | {i for i, c in chars.items()
 CAP = 14
 
 
-def norm(t):
-    t = t.lower().replace('ё', 'е').replace('э', 'е').replace('ō', 'о')
-    return re.sub(r'[^а-яa-z ]+', ' ', t)
-
-
-def core(name):
-    name = re.sub(r'^(шикай|банкай|фолльштендиг|фольштендиг)\s*:\s*', '',
-                  name, flags=re.I)
-    return norm(name.split(' (')[0]).split()
-
-
-# Names said in a moment's text count as marks: «Рычи, Хайнеко!» shows
-# Haineko even where the tags missed it. Characters by the given name
-# (surnames are shared by families), techniques by the first long word.
-SAID_CH = {}
-for c in chars.values():
-    for n in [c['name']] + (c.get('aliases') or []):
-        w = norm(n).split()
-        if w and len(w[0]) >= 4:
-            SAID_CH.setdefault(w[0], c['id'])
-SAID_TE = {}
-for t in techs.values():
-    w = [x for x in core(t['name']) if len(x) >= 6]
-    if w:
-        SAID_TE.setdefault(w[0], t['id'])
-
-
-def said(m, table):
-    words = norm(m['what']).split()
-    return [table[w] for w in words if w in table]
-
-
+# Only the tags of a moment say who and what it shows. Names in its text do
+# not: «банкай» there once put 52 scenes of other people into the card of
+# Kenpachi's bankai, and whoever was merely talked about got the frames.
 def who(m):
     out = []
-    for w in m['who'] + said(m, SAID_CH):
+    for w in m['who']:
         # A group tag ("tres_bestias") names each of its members.
         ws = alias['who'].get(w, w)
         for w in ws if isinstance(ws, list) else [ws]:
@@ -81,7 +52,7 @@ def who(m):
 
 def tech(m):
     out = []
-    for t in m['tech'] + said(m, SAID_TE):
+    for t in m['tech']:
         if t in alias.get('skip_tech', []):
             continue
         t = alias['tech'].get(t, t)
