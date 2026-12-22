@@ -1,6 +1,6 @@
 """Frames, clips and voices cut from the episodes on the user's own computer.
 
-    python3 -I cut_local.py jobs bleach 26,49 > jobs.json     (here)
+    python3 -I cut_local.py jobs bleach 26,49 [frame voice clip] > jobs.json
     python cut_local.py run jobs.json OUT                     (there)
 
 Can be stopped and run again: a file gets its name only when it is whole.
@@ -31,7 +31,7 @@ def sec(t):
 
 
 # ------------------------------------------------------------ the list
-def jobs(d, eps):
+def jobs(d, eps, kinds):
     r, seen = [], set()
 
     def walk(x):
@@ -64,7 +64,7 @@ def jobs(d, eps):
                       'crf': 21 if c.get('height') == 1080 else 20,
                       'out': f'video/{c["name"]}.mp4',
                       'cut': [[sec(a), sec(b)] for a, b in c['cut']]})
-    return r
+    return [j for j in r if j['kind'] in kinds]
 
 
 # ------------------------------------------------------------ cutting
@@ -216,8 +216,9 @@ def main(listed, out):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'jobs':
-        json.dump(jobs(sys.argv[2], {int(x) for x in sys.argv[3].split(',')}),
-                  sys.stdout, ensure_ascii=False)
+        kinds = sys.argv[4:] or ['frame', 'voice', 'clip']
+        json.dump(jobs(sys.argv[2], {int(x) for x in sys.argv[3].split(',')},
+                       kinds), sys.stdout, ensure_ascii=False)
     else:
         os.makedirs(sys.argv[3], exist_ok=True)
         main(sys.argv[2], sys.argv[3])

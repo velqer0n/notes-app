@@ -50,7 +50,7 @@ def same_shot(imgs, k, jump=26.0, alike=0.6):
     return a, b
 
 
-def best_time(src, at, reach=1.5):
+def best_time(src, at, reach=0.5):
     """(time, subtitled): the best still of the very shot asked for, within
     [reach] seconds; a wider look, in the same shot, when all of them carry
     a subtitle."""
@@ -72,7 +72,7 @@ def best_time(src, at, reach=1.5):
     scored = {i: score(imgs[i].astype(np.float64)) for i in range(lo, hi + 1)}
     subtitled = all(letters > LETTERS for _, letters in scored.values())
     if reach < 6 and subtitled:
-        return best_time(src, at, 6)
+        return best_time(src, at, 1.5 if reach < 1.5 else 6)
     # Ties go to the time closest to the one asked for.
     k = max(scored, key=lambda i: (scored[i][0], -abs(a + i / FPS - at)))
     return a + k / FPS, subtitled

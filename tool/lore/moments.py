@@ -57,6 +57,18 @@ def subs(ep):
     return rows
 
 
+def on_sheet(ep, t):
+    """The time of the very picture that was marked. A sheet names the second
+    its picture is in, and the picture is taken 0.4 s into a shot: "08:49" may
+    be 08:49.8, when at 08:49.0 somebody else is still on."""
+    if t != int(t):
+        return t
+    for s in shots(ep):
+        if int(s + 0.4) == t:
+            return round(s + 0.4, 1)
+    return t
+
+
 def free_frame(ep, a, b):
     """The middle of the longest stretch in [a, b] with no cut and no
     subtitle: a still, clean picture."""
@@ -97,9 +109,10 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
                 w, eq, ids = w.partition('=')
                 if not re.fullmatch(TIME, w):
                     break
-                asked.append(sec(w))
+                at = on_sheet(ep, sec(w))
+                asked.append(at)
                 if eq:
-                    seen[f'e{ep:02d}@{mmss(sec(w))}'] = [
+                    seen[f'e{ep:02d}@{mmss(at)}'] = [
                         i for i in ids.split('+') if i]
         text = ' '.join(w for w in re.sub(rf'\b(cut|also) {TIME}-{TIME}', '', what).split()
                         if w not in MARKS

@@ -63,6 +63,28 @@ def photos(batch):
         print(name(batch[0]), e[-300:])
 
 
+def alike(pics):
+    """Pairs of nearly the same picture among the neighbours in time."""
+    import numpy as np
+    w, h = 48, 27
+
+    def small(p):
+        raw = subprocess.run(
+            ['ffmpeg', '-nostdin', '-v', 'error', '-i', p, '-vf',
+             f'crop=iw:ih*0.8:0:0,scale={w}:{h}', '-f', 'rawvideo', '-pix_fmt',
+             'rgb24', '-'], stdout=subprocess.PIPE, creationflags=QUIET).stdout
+        return np.frombuffer(raw, np.uint8).astype(float)
+
+    with ThreadPoolExecutor(3) as pool:
+        x = np.array(list(pool.map(small, pics)))
+    for i, a in enumerate(x):
+        if a.mean() < 6 or a.std() < 4:
+            print('EMPTY', name(pics[i]))
+        d = np.abs(x[i + 1:] - a).mean(axis=1)
+        for k in np.nonzero(d < 7)[0]:
+            print('SAME', name(pics[i]), name(pics[i + 1 + k]), f'{d[k]:.1f}')
+
+
 def media(p):
     video = p.endswith('.mp4')
     probe = ff(['-v', 'error', '-show_entries',
@@ -108,5 +130,7 @@ os.makedirs(sheets, exist_ok=True)
 pics = listed('files', '.jpg')
 with ThreadPoolExecutor(3) as pool:
     list(pool.map(photos, [pics[i:i + 20] for i in range(0, len(pics), 20)]))
+    if pics:
+        alike(pics)
     for line in pool.map(media, listed('video', '.mp4') + listed('audio', '.mp3')):
         print(line)
