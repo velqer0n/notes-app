@@ -8,6 +8,7 @@ import '../core/crypto.dart';
 import 'custom_templates.dart';
 import 'models.dart';
 import 'pack_merge.dart';
+import 'pack_update.dart';
 import 'templates.dart';
 import 'vault.dart';
 
@@ -34,17 +35,39 @@ class PackInfo {
   /// needs free to take them in.
   final int bytes;
   final int largest;
+
+  /// A small correction: only what differs from the pack it corrects.
+  final bool fix;
   const PackInfo(
     this.title,
     this.notes,
     this.files, {
     this.bytes = 0,
     this.largest = 0,
+    this.fix = false,
   });
 
   /// Free space needed: the files as stored, one of them unpacked and
   /// decrypted on the way, and a margin.
   int get spaceNeeded => bytes + largest * 2 + 100 * 1024 * 1024;
+}
+
+/// A correction for a pack that is not here (or not all of it): [missing]
+/// of its files are in neither.
+class PackNeedsWholeException implements Exception {
+  final int missing;
+  const PackNeedsWholeException(this.missing);
+}
+
+/// What an import did.
+class PackReport {
+  int added = 0;
+  int updated = 0;
+
+  /// Notes the new pack no longer has: put in the trash, or kept because
+  /// the user worked on them.
+  int removed = 0;
+  int kept = 0;
 }
 
 /// The import was stopped; what it had stored is taken out again.
@@ -76,6 +99,12 @@ Future<File> exportFolder(
   File target,
   Directory temp, {
   int? iterations,
+  // For packs that get updated: all notes are here (those an earlier one
+  // had and this one lacks go), what the pack before it brought, and the
+  // files the receiver has already.
+  bool complete = false,
+  Map<String, dynamic>? base,
+  Set<String> known = const {},
 }) async {
   iterations ??= packIterations;
   final nodes = packContents(v, folder);
@@ -92,13 +121,21 @@ Future<File> exportFolder(
     var files = 0;
     final stored = <String, String>{}; // content hash -> attachment id
     final same = <String, String>{};
+    final sha = <String, String>{};
+    var fix = false;
     for (final n in nodes) {
       for (final a in n.attachments) {
-        if (!a.hasBlob) continue;
+        // A file several notes show is one file.
+        if (!a.hasBlob || sha.containsKey(a.id)) continue;
         final plain = File(p.join(work.path, 'plain.tmp'));
         try {
           await v.exportAttachment(a.id, plain);
           final hash = base64Encode(Sha256.of(await plain.readAsBytes()));
+          sha[a.id] = hash;
+          if (known.contains(hash)) {
+            fix = true;
+            continue;
+          }
           final first = stored[hash];
           if (first != null) {
             same[a.id] = first;
@@ -121,6 +158,9 @@ Future<File> exportFolder(
       'root': folder.id,
       'nodes': [for (final n in nodes) n.toJson()],
       if (same.isNotEmpty) 'same': same,
+      'sha': sha,
+      if (complete) 'complete': true,
+      'base': ?base,
       // Own templates the notes use, so they look the same elsewhere.
       'templates': [
         for (final t in customTemplates)
@@ -136,6 +176,7 @@ Future<File> exportFolder(
         'title': folder.displayTitle,
         'notes': nodes.length - 1,
         'files': files + same.length,
+        if (fix) 'fix': true,
         'salt': base64Encode(salt),
         'iterations': iterations,
       }),
@@ -274,6 +315,7 @@ Future<PackInfo> readPackInfo(File pack, Directory temp) async {
       (m['files'] as num?)?.toInt() ?? 0,
       bytes: bytes,
       largest: largest,
+      fix: m['fix'] == true,
     );
   } finally {
     await dir.delete(recursive: true);
@@ -290,7 +332,7 @@ Future<Node> importFolder(
   String password,
   String? parentId,
   Directory temp, {
-  void Function(int added, int updated)? report,
+  void Function(PackReport)? report,
   // Files taken in so far, of all (a big pack takes minutes).
   void Function(int done, int all)? progress,
   bool Function()? stopped,
@@ -325,10 +367,43 @@ Future<Node> importFolder(
     final match = matchPack(v, raw, rootOld);
     // New ids for every node and attachment.
     final ids = <String, String>{};
+    final same = ((body['same'] as Map?) ?? const {}).cast<String, Object?>();
+    final sha = ((body['sha'] as Map?) ?? const {}).cast<String, Object?>();
+    // The same content is one file for all its notes: one already on the
+    // phone is used as it is.
+    final byContent = <String, String>{};
+    final here = <String>{};
+    if (sha.isNotEmpty) {
+      for (final a in [
+        for (final n in v.all) ...n.attachments,
+        for (final t in v.media.trash) t.attachment,
+      ]) {
+        if (a.sha == null || byContent.containsKey(a.sha)) continue;
+        if (!await v.store.attachmentFile(a.id).exists()) continue;
+        byContent[a.sha!] = a.id;
+        here.add(a.id);
+      }
+    }
     for (final j in raw) {
       ids['${j['id']}'] = match.existing['${j['id']}']?.id ?? newId();
+      final inNote = <String>{};
       for (final a in (j['attachments'] as List?) ?? const []) {
-        if (a is Map && a['id'] != null) ids['${a['id']}'] = newId();
+        if (a is! Map || a['id'] == null) continue;
+        final old = '${a['id']}';
+        final s = sha[old];
+        if (s != null) a['sha'] = s;
+        if (ids[old] case final id?) {
+          inNote.add(id);
+          continue;
+        }
+        final content = '${s ?? same[old] ?? old}';
+        final known = byContent[content];
+        if (known != null && inNote.add(known)) {
+          ids[old] = known;
+        } else {
+          inNote.add(ids[old] = newId());
+          byContent.putIfAbsent(content, () => ids[old]!);
+        }
       }
     }
     final nodeIds = {for (final j in raw) ids['${j['id']}']!};
@@ -365,6 +440,49 @@ Future<Node> importFolder(
       }
       nodes.add(n);
     }
+    // What the pack brings is written down in its notes, so the next one
+    // tells it from what the user changes meanwhile.
+    final fresh = {for (final n in nodes) n.id: n};
+    final rootNew = ids[rootOld]!;
+    String parentOf(Node n) => n.parentId == rootNew
+        ? ''
+        : (fresh[n.parentId] ?? v.get(n.parentId))?.title ?? '';
+    String? lidOf(String id) =>
+        (fresh[id] ?? v.get(id))?.data['lid'] as String?;
+    for (final n in nodes) {
+      if (n.data['lid'] is! String) continue;
+      n.data[packBaseKey] = packTrace(n, parent: parentOf(n), lidOf: lidOf);
+    }
+    final before = body['base'] as Map?;
+    bool ofPack(Node into, Node n) =>
+        n.data['lid'] is String &&
+        (into.data['lid'] == n.data['lid'] ||
+            (into.data['lid'] == null && into.data['anchor'] == true));
+    final liked = {
+      ...v.media.favorites,
+      for (final al in v.media.albums)
+        for (final r in al.items) r.att,
+    };
+    bool merge(Node into, Node n) {
+      final base = before?[n.data['lid']] as Map?;
+      if (!ofPack(into, n) ||
+          // Changed, and nothing says what the pack had written.
+          (into.data[packBaseKey] == null &&
+              base == null &&
+              !packUntouched(into))) {
+        return mergeInto(into, n);
+      }
+      updateFromPack(
+        into,
+        n,
+        before: base,
+        liked: liked,
+        parentOf: parentOf,
+        lidOf: lidOf,
+      );
+      return true;
+    }
+
     await v.mergeOwnTemplates(
       ((body['templates'] as List?) ?? const [])
           .map(customTemplateFromJson)
@@ -383,15 +501,18 @@ Future<Node> importFolder(
       final trial = Node.fromJson(
         (jsonDecode(jsonEncode(into.toJson())) as Map).cast<String, dynamic>(),
       );
-      mergeInto(trial, n);
+      merge(trial, n);
       final had = {for (final a in into.attachments) a.id};
       for (final a in trial.attachments) {
         if (!had.contains(a.id)) wanted.add(a.id);
       }
     }
+    wanted.removeAll(here);
     // Attachment blobs first, so no note points at a missing file.
-    final same = ((body['same'] as Map?) ?? const {}).cast<String, Object?>();
-    final newOf = {for (final e in ids.entries) e.value: e.key};
+    final newOf = <String, String>{};
+    for (final e in ids.entries) {
+      newOf.putIfAbsent(e.value, () => e.key);
+    }
     final entries = <String, ArchiveFile>{};
     input = InputFileStream(pack.path);
     final decoder = ZipDecoder();
@@ -411,6 +532,21 @@ Future<Node> importFolder(
         if (newOf[id] case final old?)
           if (entries[same[old] ?? old] case final f?) (id, f),
     ];
+    if (m['fix'] == true) {
+      // Only files are missed here, not links between notes.
+      final blobs = {
+        for (final n in nodes)
+          for (final a in n.attachments)
+            if (a.hasBlob) a.id,
+      };
+      final missing =
+          wanted.intersection(blobs).length -
+          jobs.where((j) => blobs.contains(j.$1)).length;
+      if (missing > 0) {
+        await raf.close();
+        throw PackNeedsWholeException(missing);
+      }
+    }
     final enc = File(p.join(dir.path, 'file.tmp'));
     final plain = File(p.join(dir.path, 'plain.tmp'));
     try {
@@ -439,56 +575,85 @@ Future<Node> importFolder(
     }
     progress?.call(jobs.length, jobs.length);
     if (stopped?.call() ?? false) throw const PackStoppedException();
-    var updated = 0;
+    final done = PackReport();
+    finished = true;
+    // New notes first: what is updated may move into a new folder.
+    final merged = [
+      for (final n in nodes)
+        if (mergedIds.contains(n.id)) n,
+    ];
+    final added = [
+      for (final n in nodes)
+        if (!mergedIds.contains(n.id)) n,
+    ];
+    await v.insertNodes(_parentsFirst(added));
+    done.added = added.length;
     final dropped = <String>{};
-    for (final n in nodes.where((n) => mergedIds.contains(n.id)).toList()) {
-      nodes.remove(n);
+    final left = <String>{};
+    for (final n in merged) {
       final into = v.get(n.id);
       if (into == null) continue;
-      final before = {for (final a in into.attachments) a.id};
-      if (mergeInto(into, n)) {
+      final had = {for (final a in into.attachments) a.id};
+      final from = into.parentId;
+      if (ofPack(into, n) && !packUntouched(into)) {
+        await v.snapshot(into.clone(), minGap: Duration.zero);
+      }
+      if (merge(into, n)) {
         await v.save(into, touch: false);
-        updated++;
-        // A pack note replaced whole: its old files go, unless the new
-        // one keeps them.
+        done.updated++;
         dropped.addAll(
-          before.difference({for (final a in into.attachments) a.id}),
+          had.difference({for (final a in into.attachments) a.id}),
         );
+        if (from != null && into.parentId != from) left.add(from);
       }
     }
-    finished = true;
-    if (dropped.isNotEmpty) {
-      final used = {
-        for (final n in v.all)
-          for (final a in n.attachments) a.id,
-      };
-      for (final id in dropped.difference(used)) {
-        await v.store.deleteAttachment(id);
+    final title = match.anchor;
+    if (body['complete'] == true && title != null) {
+      final lids = {for (final n in nodes) ?n.data['lid']};
+      final packs = {for (final l in lids) '$l'.split(':').first};
+      for (final n in v.all.toList()) {
+        final lid = n.data['lid'];
+        if (lid is! String ||
+            lids.contains(lid) ||
+            !packs.contains(lid.split(':').first) ||
+            n.data['sourceId'] != title.id ||
+            v.isHidden(n)) {
+          continue;
+        }
+        final base = (n.data[packBaseKey] as Map?)?['a'] as List?;
+        final at = n.data['packAt'];
+        final mine = n.attachments.any(
+          (a) => base != null
+              ? !base.contains(a.id)
+              : at is! int || a.createdAt.millisecondsSinceEpoch > at,
+        );
+        if (!packUntouched(n) ||
+            mine ||
+            n.starred ||
+            n.pinned ||
+            n.attachments.any((a) => liked.contains(a.id))) {
+          done.kept++;
+          continue;
+        }
+        if (n.parentId != null) left.add(n.parentId!);
+        await v.trash(n.id);
+        done.removed++;
       }
     }
-    report?.call(nodes.length, updated);
-    final rootId = ids[rootOld]!;
-    final mergedRoot = v.get(rootId);
-    if (mergedIds.contains(rootId) && mergedRoot != null) {
-      await v.insertNodes(_parentsFirst(nodes));
-      return mergedRoot;
+    // Folders all of whose notes moved on.
+    for (final id in left) {
+      if (id != rootNew &&
+          !v.all.any((n) => n.parentId == id && !n.isTrashed)) {
+        await v.trash(id);
+      }
     }
-    // Parents before children.
-    final byId = {for (final n in nodes) n.id: n};
-    final ordered = <Node>[];
-    final done = <String>{};
-    void add(Node n) {
-      if (!done.add(n.id)) return;
-      final par = byId[n.parentId];
-      if (par != null) add(par);
-      ordered.add(n);
+    for (final id in dropped.difference(v.usedFiles())) {
+      await v.store.deleteAttachment(id);
     }
-
-    nodes.forEach(add);
-    await v.insertNodes(ordered);
     // A pack put in again: albums and hearts move to its new files.
     await v.relinkMedia();
-    return byId[rootId]!;
+    report?.call(done);
+    return v.get(rootNew)!;
   } finally {
     await input?.close();
     // Stopped or failed before the notes went in: nothing points at the

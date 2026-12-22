@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/pack_update.dart';
 import 'package:notty/data/relations.dart';
 import 'package:notty/data/vault.dart';
 
@@ -91,7 +93,7 @@ void main() {
         '1',
         null,
         tmp,
-        report: (a, u) => report = (a, u),
+        report: (r) => report = (r.added, r.updated),
       );
       expect(root.id, home.id);
       expect(_named(v, 'Блич').where((n) => n.isFolder), hasLength(1));
@@ -157,7 +159,8 @@ void main() {
       await v.save(r);
       await importFolder(v, await _pack(tmp, extra: '!!'), '1', null, tmp);
       expect(renji().text, 'Моя правка.');
-      expect(powers(), 'Шикай: Забимару!');
+      // Only the text was changed: the section goes on with the pack.
+      expect(powers(), 'Шикай: Забимару!!');
     },
   );
 
@@ -282,5 +285,267 @@ void main() {
     // The old folder leaves the trash for good: the new notes are whole.
     await v.purge(old.id);
     expect(seen('Ренджи Абарай').relations.single.targetId, zab.id);
+  });
+
+  group('a newer pack', () {
+    late Directory tmp;
+    setUp(() async => tmp = await tempDir());
+
+    /// The pack's Renji (text, two sections, photos), in [squad].
+    Future<File> build(
+      String name, {
+      String text = 'Лейтенант.',
+      List<(String, String)> sections = const [('Силы', 'Шикай')],
+      Map<String, List<int>> photos = const {
+        'a.jpg': [1, 1],
+        'b.jpg': [2, 2],
+      },
+      String squad = '6-й отряд',
+      List<String> more = const [],
+      Set<String> known = const {},
+      Map<String, dynamic>? base,
+      List<String> tags = const ['bleach'],
+      void Function(Vault)? look,
+    }) async {
+      final (_, v) = await newVault();
+      final root = await v.createNode(NodeType.folder, null, title: 'Блич');
+      final t = await v.createNode(
+        NodeType.note,
+        root.id,
+        title: 'Блич',
+        template: 'title',
+      );
+      t.data.addAll({'anchor': true, 'shiki': 'a269'});
+      await v.save(t);
+      final dir = await v.createNode(NodeType.folder, root.id, title: squad);
+      Future<Node> person(String lid, String title) async {
+        final n = await v.createNode(
+          NodeType.note,
+          dir.id,
+          title: title,
+          template: 'character',
+        );
+        n.data.addAll({'lid': 'bl:$lid', 'sourceId': t.id, 'text': text});
+        n.sections = [
+          for (final (h, x) in sections) Section(title: h, text: x),
+        ];
+        n.tags = [...tags];
+        final ids = <String>[];
+        for (final e in photos.entries) {
+          final f = File('${tmp.path}/${e.key}')..writeAsBytesSync(e.value);
+          ids.add(
+            (await v.addFileAttachment(n, f, kind: AttachmentKind.image)).id,
+          );
+        }
+        n.gallery = ids;
+        await v.save(n);
+        return n;
+      }
+
+      final renji = await person('renji', 'Ренджи');
+      for (final m in more) {
+        final n = await person(m, m);
+        await v.addRelation(renji, 'friend', n);
+      }
+      look?.call(v);
+      final out = File('${tmp.path}/$name.notty');
+      await exportFolder(
+        v,
+        root,
+        '1',
+        out,
+        tmp,
+        iterations: 1000,
+        complete: true,
+        known: known,
+        base: base,
+      );
+      return out;
+    }
+
+    Set<String> shas(Vault v) => {
+      for (final n in v.all)
+        for (final a in n.attachments) ?a.sha,
+    };
+
+    test('replaces what the pack wrote and keeps what I did', () async {
+      final (_, v) = await newVault();
+      await importFolder(
+        v,
+        await build('1', more: ['Рукия', 'Лишний', 'Мой']),
+        '1',
+        null,
+        tmp,
+      );
+      final renji = _named(v, 'Ренджи').single;
+      final oldA = renji.gallery.first;
+      // Mine: a rating, a mark, a section, a photo; one frame thrown out.
+      renji.data['rating'] = 9;
+      renji.tags = [...renji.tags, 'моё'];
+      renji.sections = [
+        ...renji.sections,
+        Section(title: 'Мысли', text: 'Люблю его'),
+      ];
+      final f = File('${tmp.path}/my.jpg')..writeAsBytesSync([7, 7, 7]);
+      final my = await v.addFileAttachment(
+        renji,
+        f,
+        kind: AttachmentKind.image,
+      );
+      renji.gallery = [...renji.gallery, my.id];
+      await v.save(renji);
+      await v.removeAttachment(
+        renji,
+        renji.attachments.firstWhere((a) => a.name == 'b.jpg').id,
+      );
+      final own = _named(v, 'Мой').single;
+      own.data['text'] = 'Тут я писал';
+      await v.save(own);
+
+      late PackReport r;
+      await importFolder(
+        v,
+        await build(
+          '2',
+          text: 'Капитан.',
+          sections: const [('Силы', 'Банкай'), ('Путь', 'Новое')],
+          photos: const {
+            'a.jpg': [1, 1],
+            'b.jpg': [2, 2],
+            'c.jpg': [3, 3],
+          },
+          squad: 'Капитаны',
+          more: ['Рукия'],
+          tags: const ['bleach', 'capt'],
+        ),
+        '1',
+        null,
+        tmp,
+        report: (x) => r = x,
+      );
+      expect(_named(v, 'Ренджи').single.id, renji.id);
+      expect(renji.text, 'Капитан.');
+      expect(renji.rating, 9);
+      expect(renji.tags, unorderedEquals(['bleach', 'capt', 'моё']));
+      expect(
+        [for (final s in renji.sections) '${s.title}: ${s.text}'],
+        ['Силы: Банкай', 'Путь: Новое', 'Мысли: Люблю его'],
+      );
+      // The same frame is the same file; the one I deleted is not back.
+      expect(renji.gallery.first, oldA);
+      expect(
+        [for (final a in renji.attachments) a.name],
+        ['a.jpg', 'c.jpg', 'my.jpg'],
+      );
+      for (final id in renji.gallery) {
+        expect(await v.readAttachment(id), isNotEmpty);
+      }
+      expect(renji.relations, hasLength(1));
+      expect(v.get(renji.parentId!)!.title, 'Капитаны');
+      // Gone from the pack: in the trash, unless I wrote there.
+      expect(_named(v, 'Лишний'), isEmpty);
+      expect(_named(v, 'Мой').single.text, 'Тут я писал');
+      expect((r.removed, r.kept), (1, 1));
+      // What the note was can be brought back.
+      expect(await v.versions(renji.id), isNotEmpty);
+    });
+
+    test('my text and name stay when I changed them', () async {
+      final (_, v) = await newVault();
+      await importFolder(v, await build('1'), '1', null, tmp);
+      final renji = _named(v, 'Ренджи').single;
+      renji.title = 'Рэндзи';
+      renji.data['text'] = 'Мой текст';
+      renji.sections = [];
+      await v.save(renji);
+      await importFolder(v, await build('2', text: 'X'), '1', null, tmp);
+      expect(renji.title, 'Рэндзи');
+      expect(renji.text, 'Мой текст');
+      expect(renji.sections, isEmpty);
+      expect(_named(v, 'Ренджи'), isEmpty);
+    });
+
+    test('a note from a pack without a trace: told by its base', () async {
+      final (_, v) = await newVault();
+      await importFolder(v, await build('1'), '1', null, tmp);
+      final renji = _named(v, 'Ренджи').single;
+      renji.data
+        ..remove('packBase')
+        ..['rating'] = 8;
+      renji.sections = [
+        ...renji.sections,
+        Section(title: 'Мысли', text: 'Моё'),
+      ];
+      renji.updatedAt = DateTime.now().add(const Duration(minutes: 1));
+      await v.save(renji, touch: false);
+      Map<String, dynamic>? base;
+      await build(
+        'old',
+        look: (w) => base = {
+          for (final n in w.all)
+            if (n.data['lid'] case final String l)
+              l: packTrace(
+                n,
+                parent: w.get(n.parentId)!.title,
+                loose: true,
+                lidOf: (id) => w.get(id)?.data['lid'] as String?,
+              ),
+        },
+      );
+      await importFolder(
+        v,
+        await build(
+          '2',
+          text: 'Капитан.',
+          sections: const [('Путь', 'Новое')],
+          photos: const {
+            'c.jpg': [3, 3],
+          },
+          squad: 'Капитаны',
+          base: base,
+        ),
+        '1',
+        null,
+        tmp,
+      );
+      expect(renji.text, 'Капитан.');
+      expect(renji.rating, 8);
+      expect([for (final s in renji.sections) s.title], ['Путь', 'Мысли']);
+      expect([for (final a in renji.attachments) a.name], ['c.jpg']);
+      expect(v.get(renji.parentId!)!.title, 'Капитаны');
+      expect(_named(v, '6-й отряд'), isEmpty);
+    });
+
+    test('a correction carries only new files, and needs the pack', () async {
+      final (_, v) = await newVault();
+      await importFolder(v, await build('1'), '1', null, tmp);
+      final fix = await build(
+        '2',
+        photos: const {
+          'a.jpg': [1, 1],
+          'c.jpg': [3, 3],
+        },
+        known: shas(v),
+      );
+      final info = await readPackInfo(fix, tmp);
+      expect(info.fix, isTrue);
+      final zip = ZipDecoder().decodeBytes(fix.readAsBytesSync());
+      expect(zip.files.where((f) => f.name.startsWith('files/')), hasLength(1));
+      await importFolder(v, fix, '1', null, tmp);
+      final renji = _named(v, 'Ренджи').single;
+      expect([for (final a in renji.attachments) a.name], ['a.jpg', 'c.jpg']);
+      for (final a in renji.attachments) {
+        expect(await v.readAttachment(a.id), isNotEmpty);
+      }
+      expect(v.store.filesDir.listSync(), hasLength(2));
+
+      final (_, w) = await newVault();
+      final before = w.all.length;
+      await expectLater(
+        importFolder(w, fix, '1', null, tmp),
+        throwsA(isA<PackNeedsWholeException>()),
+      );
+      expect(w.all.length, before);
+    });
   });
 }

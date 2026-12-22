@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
@@ -53,7 +55,9 @@ List<Node> selectionContents(Vault v, Iterable<String> ids) {
 
 Future<SelectionStats> selectionStats(Vault v, Iterable<String> ids) async {
   final s = SelectionStats();
+  final counted = <String>{};
   for (final n in selectionContents(v, ids)) {
+    var twice = 0;
     if (n.isFolder) {
       s.folders++;
       if (v.needsUnlock(n)) s.locked++;
@@ -62,12 +66,17 @@ Future<SelectionStats> selectionStats(Vault v, Iterable<String> ids) async {
     final k = kindName(n);
     s.kinds[k] = (s.kinds[k] ?? 0) + 1;
     for (final a in n.attachments.where((a) => a.hasBlob)) {
+      // A file of several notes takes its space once.
+      if (!counted.add(a.id)) {
+        twice += a.size;
+        continue;
+      }
       final was = s.files[a.kind] ?? (count: 0, bytes: 0);
       s.files[a.kind] = (count: was.count + 1, bytes: was.bytes + a.size);
     }
     final size = await v.storageOf(n);
     s.noteBytes += size.note;
-    s.fileBytes += size.files;
+    s.fileBytes += math.max(0, size.files - twice);
     s.historyBytes += size.history;
     s.heavy.add((n, size.note + size.files + size.history));
     if (n.template?.id == 'title' && n.gallery.isEmpty) s.noPoster.add(n);

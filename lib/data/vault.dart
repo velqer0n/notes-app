@@ -934,43 +934,12 @@ class Vault extends ChangeNotifier {
     copy.starred = false;
     copy.pinned = false;
     copy.updatedAt = clock();
-    final newAttachments = <Attachment>[];
-    for (final a in copy.attachments) {
-      final na = Attachment(
-        id: newId(),
-        kind: a.kind,
-        name: a.name,
-        size: a.size,
-        url: a.url,
-        targetId: a.targetId,
-        createdAt: a.createdAt,
-      );
-      if (a.hasBlob) {
-        final from = store.attachmentFile(a.id);
-        await _enqueue(() async {
-          if (await from.exists()) {
-            await from.copy(store.attachmentFile(na.id).path);
-          }
-        });
-      }
-      if (copy.data['photoId'] == a.id) copy.data['photoId'] = na.id;
-      if (copy.data['mapImage'] == a.id) copy.data['mapImage'] = na.id;
-      _remapEpisodePhoto(copy, a.id, na.id);
-      if (copy.data['gallery'] is List) {
-        copy.data['gallery'] = [
-          for (final g in copy.data['gallery'] as List) g == a.id ? na.id : g,
-        ];
-      }
-      final secs = copy.sections;
-      if (secs.any((s) => s.images.contains(a.id))) {
-        for (final s in secs) {
-          s.remapImage(a.id, na.id);
-        }
-        copy.sections = secs;
-      }
-      newAttachments.add(na);
+    // Its own note from here on: a newer pack updates the original.
+    for (final k in const ['lid', 'packAt', 'packBase']) {
+      copy.data.remove(k);
     }
-    copy.attachments = newAttachments;
+    // The copy shows the same files: they stand once on the phone.
+    copy.attachments = [...copy.attachments];
     _nodes[copy.id] = copy;
     await _persist(copy);
     for (final child in children(id).toList()) {
@@ -1018,10 +987,11 @@ class Vault extends ChangeNotifier {
       unlockedFolders.remove(d.id);
     }
     notifyListeners();
+    final used = usedFiles();
     await _enqueue(() async {
       for (final d in doomed) {
         for (final a in d.attachments.where((a) => a.hasBlob)) {
-          await store.deleteAttachment(a.id);
+          if (!used.contains(a.id)) await store.deleteAttachment(a.id);
         }
         await store.deleteNode(d.id);
         await store.deleteHistory(d.id);
@@ -1142,7 +1112,10 @@ class Vault extends ChangeNotifier {
     await snapshot(n.clone(), minGap: Duration.zero);
     n.title = v.title;
     n.tags = List.of(v.tags);
-    n.data = jsonClone(v.data);
+    final pack = {
+      for (final k in const ['packAt', 'packBase']) k: ?n.data[k],
+    };
+    n.data = jsonClone(v.data)..addAll(pack);
     // Files deleted since then are gone for good: drop references to them.
     final ids = n.attachments.map((a) => a.id).toSet();
     if (n.data['photoId'] is String && !ids.contains(n.data['photoId'])) {
@@ -1200,14 +1173,43 @@ class Vault extends ChangeNotifier {
       return s;
     });
     _imageCache.remove(id);
-    n.attachments[i] = Attachment(
+    final now = Attachment(
       id: id,
       kind: old.kind,
       name: name ?? old.name,
       size: size,
       createdAt: old.createdAt,
     );
-    await save(n, touch: false);
+    for (final x in notesWith(id)) {
+      final k = x.attachments.indexWhere((a) => a.id == id);
+      x.attachments[k] = now;
+      await save(x, touch: false);
+    }
+  }
+
+  /// Every note the attachment stands in, the trash included.
+  List<Node> notesWith(String attachmentId) => [
+    for (final n in _nodes.values)
+      if (n.attachments.any((a) => a.id == attachmentId)) n,
+  ];
+
+  /// Files some note or the media trash still needs.
+  Set<String> usedFiles() => {
+    for (final n in _nodes.values)
+      for (final a in n.attachments) a.id,
+    for (final t in media.trash) t.attachment.id,
+  };
+
+  /// Puts a file of another note into [n] too: the same file, not a copy.
+  /// False when it is there already.
+  Future<bool> shareAttachmentTo(Node n, Attachment a) async {
+    if (n.attachments.any((x) => x.id == a.id)) return false;
+    // The note may show only its gallery: a photo goes there as well.
+    final g = n.gallery;
+    n.attachments.add(a);
+    if (a.kind == AttachmentKind.image) n.gallery = [...g, a.id];
+    await save(n);
+    return true;
   }
 
   Future<Attachment> addLink(Node n, String url, {String? name}) async {
@@ -1265,7 +1267,7 @@ class Vault extends ChangeNotifier {
     }
     _remapEpisodePhoto(n, a.id, null);
     await save(n);
-    if (a.hasBlob && !keepFile) {
+    if (a.hasBlob && !keepFile && !usedFiles().contains(a.id)) {
       await _enqueue(() => store.deleteAttachment(a.id));
     }
   }
@@ -1339,6 +1341,11 @@ class Vault extends ChangeNotifier {
     for (final a in n.attachments) {
       if (a.id == r.att) return (n, a);
     }
+    // Taken out of that note, but another one shows the same file.
+    for (final x in notesWith(r.att)) {
+      if (isHidden(x) || isBehindLock(x)) continue;
+      return (x, x.attachments.firstWhere((a) => a.id == r.att));
+    }
     return null;
   }
 
@@ -1384,7 +1391,11 @@ class Vault extends ChangeNotifier {
       }
     }
     media.trash.remove(t);
-    n.attachments.add(t.attachment);
+    if (n.attachments.any((a) => a.id == t.attachment.id)) {
+      index = -1;
+    } else {
+      n.attachments.add(t.attachment);
+    }
     if (index >= 0 && t.attachment.kind == AttachmentKind.image) {
       final g = n.gallery;
       g.insert(index.clamp(0, g.length), t.attachment.id);
@@ -1410,8 +1421,9 @@ class Vault extends ChangeNotifier {
 
   /// Deletes trashed media for good.
   Future<void> purgeMedia(List<TrashedMedia> list) async {
-    final ids = {for (final t in list) t.attachment.id};
-    media.trash.removeWhere((t) => ids.contains(t.attachment.id));
+    media.trash.removeWhere(list.contains);
+    // What another note shows, or was deleted from one more, stays.
+    final ids = {for (final t in list) t.attachment.id}..removeAll(usedFiles());
     media.favorites.removeAll(ids);
     media.hidden.removeAll(ids);
     for (final id in ids) {

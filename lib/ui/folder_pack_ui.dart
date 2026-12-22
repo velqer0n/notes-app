@@ -141,6 +141,7 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
     if (!context.mounted) return;
     final pw = await promptText(
       context,
+      '${info.fix ? 'Исправление. ' : ''}'
       '«${info.title}»: записей ${info.notes}, файлов ${info.files}'
       '${info.bytes > 0 ? ', ${packSize(info.bytes)}' : ''}',
       hint: 'Пароль от файла',
@@ -158,7 +159,7 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
     );
     handed = true;
     unawaited(() async {
-      var added = 0, updated = 0;
+      var done = PackReport();
       try {
         final root = await importFolder(
           vault,
@@ -166,10 +167,7 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
           pw,
           parentId,
           dir,
-          report: (a, u) {
-            added = a;
-            updated = u;
-          },
+          report: (r) => done = r,
           progress: (n, all) => work.update(
             task,
             line: all == 0 ? 'Заметки' : 'Файлы: $n из $all',
@@ -184,9 +182,22 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
         };
         work.finish(
           task,
-          result: updated > 0
-              ? 'Новых $added, дополнено $updated'
+          result: done.updated > 0
+              ? [
+                  'Обновлено ${done.updated}, новых ${done.added}',
+                  if (done.removed > 0) 'лишних в корзине ${done.removed}',
+                  if (done.kept > 0)
+                    'оставлено ваших ${done.kept}, в наборе их больше нет',
+                ].join(', ')
               : 'Загружено: «${root.displayTitle}»',
+        );
+      } on PackNeedsWholeException catch (e) {
+        work.finish(
+          task,
+          result:
+              'Это исправление, а самого набора здесь нет (не хватает '
+              'файлов: ${e.missing}). Загрузите полный файл',
+          failed: true,
         );
       } on PackStoppedException {
         work.finish(task, result: 'Остановлено — ничего не добавлено');

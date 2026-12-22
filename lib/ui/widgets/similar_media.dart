@@ -166,7 +166,7 @@ class _SimilarScreenState extends State<SimilarScreen> {
         };
         final groups = _working
             ? const <List<MediaItem>>[]
-            : similarGroups(allMedia(v), hashes);
+            : similarGroups(eachOnce(allMedia(v)), hashes);
         final items = [for (final g in groups) ...g];
         final group = {
           for (final (i, g) in groups.indexed)

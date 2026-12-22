@@ -21,6 +21,7 @@ import '../ocr.dart';
 import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
 import 'media_gallery.dart';
+import 'media_notes.dart';
 import 'video_view.dart';
 import 'audio_player.dart';
 import 'now_playing.dart';
@@ -1012,7 +1013,16 @@ class _ImageViewerState extends State<ImageViewer> {
             children: [
               Text(a.name, style: const TextStyle(fontSize: 16)),
               const SizedBox(height: 8),
-              _infoRow(Icons.description, 'Заметка', n.displayTitle),
+              _infoRow(
+                Icons.description,
+                'Заметки',
+                openNotesWith(vault, a).length < 2
+                    ? n.displayTitle
+                    : openNotesWith(
+                        vault,
+                        a,
+                      ).map((n) => n.displayTitle).join(', '),
+              ),
               _infoRow(
                 Icons.event,
                 'Добавлено',
@@ -1110,21 +1120,18 @@ class _ImageViewerState extends State<ImageViewer> {
                     );
                   },
                 ),
+                MediaNotesButton(attachment: a),
                 IconButton(
                   key: const Key('viewerDownload'),
                   tooltip: 'Скачать на телефон',
                   icon: const Icon(Icons.download),
                   onPressed: () => downloadAttachments(context, [a]),
                 ),
-                IconButton(
-                  tooltip: 'Поделиться',
-                  icon: const Icon(Icons.share),
-                  onPressed: () => shareAttachment(context, a),
-                ),
                 PopupMenuButton<String>(
                   key: const Key('viewerMore'),
                   onSelected: (v) => switch (v) {
                     'info' => _info(),
+                    'share' => shareAttachment(context, a),
                     'show' => _slideshow(),
                     'album' => pickAlbumFor(context, [(_owner(_index), a)]),
                     'wall' => _wallpaper(),
@@ -1132,6 +1139,10 @@ class _ImageViewerState extends State<ImageViewer> {
                     _ => null,
                   },
                   itemBuilder: (c) => [
+                    const PopupMenuItem(
+                      value: 'share',
+                      child: Text('Поделиться'),
+                    ),
                     const PopupMenuItem(value: 'info', child: Text('Сведения')),
                     if (many)
                       const PopupMenuItem(
@@ -1166,26 +1177,31 @@ class _ImageViewerState extends State<ImageViewer> {
               onVerticalDragEnd: _zoomed ? null : _dragEnd,
               child: Transform.translate(
                 offset: Offset(0, _drag),
-                child: PageView.builder(
-                  key: const Key('viewerPages'),
-                  controller: _page,
-                  physics: _zoomed
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-                  itemCount: widget.images.length,
-                  onPageChanged: _turned,
-                  itemBuilder: (c, i) => ZoomablePhoto(
-                    key: ValueKey(widget.images[i].id),
-                    attachmentId: widget.images[i].id,
-                    onZoom: (z) {
-                      if (i == _index && z != _zoomed) {
-                        setState(() => _zoomed = z);
-                      }
-                    },
-                    onTap: () => _show != null
-                        ? _stopShow()
-                        : setState(() => _ui = !_ui),
-                    onClose: () => Navigator.maybePop(context),
+                child: PinchArea(
+                  child: PageView.builder(
+                    key: const Key('viewerPages'),
+                    controller: _page,
+                    physics: _zoomed
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
+                    itemCount: widget.images.length,
+                    onPageChanged: _turned,
+                    itemBuilder: (c, i) => ZoomablePhoto(
+                      key: ValueKey(widget.images[i].id),
+                      attachmentId: widget.images[i].id,
+                      onZoom: (z) {
+                        if (i != _index || z == _zoomed) return;
+                        setState(() {
+                          _zoomed = z;
+                          _drag = 0;
+                        });
+                        if (z) keepPage(_page, _index);
+                      },
+                      onTap: () => _show != null
+                          ? _stopShow()
+                          : setState(() => _ui = !_ui),
+                      onClose: () => Navigator.maybePop(context),
+                    ),
                   ),
                 ),
               ),
@@ -1240,6 +1256,88 @@ class _ImageViewerState extends State<ImageViewer> {
   }
 }
 
+/// Follows the fingers over the pages of a viewer: two of them always zoom
+/// the photo under the first. Once a page begins to turn, the pages let no
+/// touch through to the photo, so the second finger is seen only from up
+/// here.
+class PinchArea extends StatefulWidget {
+  final Widget child;
+  const PinchArea({super.key, required this.child});
+
+  static _PinchAreaState? _of(BuildContext c) =>
+      c.findAncestorStateOfType<_PinchAreaState>();
+
+  @override
+  State<PinchArea> createState() => _PinchAreaState();
+}
+
+class _PinchAreaState extends State<PinchArea> {
+  final _fingers = <int, Offset>{};
+  _ZoomablePhotoState? _photo;
+  bool _on = false;
+
+  void _take(_ZoomablePhotoState p) {
+    if (_fingers.isEmpty) _photo = p;
+  }
+
+  _ZoomablePhotoState? get _live => (_photo?.mounted ?? false) ? _photo : null;
+
+  void _down(PointerDownEvent e) {
+    _fingers[e.pointer] = e.position;
+    if (_fingers.length == 2 && !_on && _live != null) {
+      _on = true;
+      _live!._pinchStart();
+    }
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (!_fingers.containsKey(e.pointer)) return;
+    final before = _fingers.values.take(2).toList();
+    _fingers[e.pointer] = e.position;
+    if (_on) _live?._pinchMove(before, _fingers.values.take(2).toList());
+  }
+
+  void _up(PointerEvent e) {
+    _fingers.remove(e.pointer);
+    if (_fingers.isNotEmpty) return;
+    if (_on) _live?._pinchEnd();
+    _on = false;
+    _photo = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: _down,
+    onPointerMove: _move,
+    onPointerUp: _up,
+    onPointerCancel: _up,
+    child: widget.child,
+  );
+}
+
+/// Puts a page turn begun by the first finger of a pinch back.
+void keepPage(PageController page, int index) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (page.hasClients && page.page != index.toDouble()) {
+        page.jumpToPage(index);
+      }
+    });
+
+/// «Заметки» in the bar of a photo or video on the whole screen.
+class MediaNotesButton extends StatelessWidget {
+  final Attachment attachment;
+  const MediaNotesButton({super.key, required this.attachment});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: const Key('viewerNotes'),
+    tooltip: 'Заметки',
+    icon: const Icon(Icons.description_outlined),
+    onPressed: () => showMediaNotes(context, attachment),
+  );
+}
+
 /// One photo full screen: pinch or double tap to zoom in (where tapped),
 /// drag to move around; double tap again or pinch out to go back.
 class ZoomablePhoto extends StatefulWidget {
@@ -1277,6 +1375,56 @@ class ZoomablePhoto extends StatefulWidget {
 
 class _ZoomablePhotoState extends State<ZoomablePhoto>
     with SingleTickerProviderStateMixin {
+  /// A pinch began and not every finger is up yet.
+  bool _pinch = false;
+
+  void _pinchStart() {
+    _anim.stop();
+    _pinch = true;
+    widget.onZoom(true);
+    setState(() {});
+  }
+
+  /// The fingers went from [before] to [after] (places on the screen: the
+  /// page may have moved under the first of them).
+  void _pinchMove(List<Offset> before, List<Offset> after) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final size = box.size;
+    Offset mid(List<Offset> l) =>
+        box.globalToLocal(l.length < 2 ? l.first : (l[0] + l[1]) / 2);
+    final from = mid(before), to = mid(after);
+    final m = _t.value;
+    final k = m.getMaxScaleOnAxis();
+    var next = k;
+    if (after.length == 2) {
+      final was = (before[0] - before[1]).distance;
+      final now = (after[0] - after[1]).distance;
+      if (was > 1 && now > 1) next = (k * now / was).clamp(1.0, _maxScale);
+    }
+    // The spot between the fingers stays between them.
+    final shift = m.getTranslation();
+    final x = to.dx - (from.dx - shift.x) * next / k;
+    final y = to.dy - (from.dy - shift.y) * next / k;
+    _t.value = Matrix4.identity()
+      ..translateByDouble(
+        x.clamp(size.width * (1 - next), 0),
+        y.clamp(size.height * (1 - next), 0),
+        0,
+        1,
+      )
+      ..scaleByDouble(next, next, 1, 1);
+  }
+
+  void _pinchEnd() {
+    _pinch = false;
+    if (!_zoomed) _t.value = Matrix4.identity();
+    widget.onZoom(_zoomed);
+    if (mounted) setState(() {});
+  }
+
+  static const _maxScale = 8.0;
+
   final _t = TransformationController();
   late final _anim = AnimationController(
     vsync: this,
@@ -1299,7 +1447,8 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
     final z = _t.value.getMaxScaleOnAxis() > 1.01;
     if (z != _zoomed) {
       _zoomed = z;
-      widget.onZoom(z);
+      // While two fingers are down the page stays put either way.
+      if (!_pinch) widget.onZoom(z);
       setState(() {});
     }
   }
@@ -1336,31 +1485,37 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      key: Key('zoomPhoto_${widget.attachmentId}'),
-      onDoubleTapDown: (d) => _tap = d.localPosition,
-      onDoubleTap: _doubleTap,
-      onTap: widget.onTap,
-      onLongPressStart: widget.onHoldStart == null
-          ? null
-          : (_) => widget.onHoldStart!(),
-      onLongPressEnd: widget.onHoldEnd == null
-          ? null
-          : (_) => widget.onHoldEnd!(),
-      child: InteractiveViewer(
-        transformationController: _t,
-        maxScale: 8,
-        // Pan only once zoomed in: a drag of a whole photo turns the
-        // page.
-        panEnabled: _zoomed,
-        child: SizedBox.expand(
-          child:
-              widget.child ??
-              EncryptedImage(
-                attachmentId: widget.attachmentId,
-                fit: BoxFit.contain,
-                cacheWidth: null,
-              ),
+    return Listener(
+      onPointerDown: (_) => PinchArea._of(context)?._take(this),
+      child: GestureDetector(
+        key: Key('zoomPhoto_${widget.attachmentId}'),
+        onDoubleTapDown: (d) => _tap = d.localPosition,
+        onDoubleTap: _doubleTap,
+        onTap: widget.onTap,
+        onLongPressStart: widget.onHoldStart == null
+            ? null
+            : (_) {
+                if (!_pinch) widget.onHoldStart!();
+              },
+        onLongPressEnd: widget.onHoldEnd == null
+            ? null
+            : (_) => widget.onHoldEnd!(),
+        child: InteractiveViewer(
+          transformationController: _t,
+          maxScale: _maxScale,
+          scaleEnabled: false,
+          // Pan only once zoomed in: a drag of a whole photo turns the
+          // page.
+          panEnabled: _zoomed && !_pinch,
+          child: SizedBox.expand(
+            child:
+                widget.child ??
+                EncryptedImage(
+                  attachmentId: widget.attachmentId,
+                  fit: BoxFit.contain,
+                  cacheWidth: null,
+                ),
+          ),
         ),
       ),
     );

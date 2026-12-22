@@ -80,7 +80,10 @@ class MediaTile extends StatelessWidget {
       child: Container(
         color: NColors.panel,
         child: attachment.kind == AttachmentKind.video
-            ? VideoThumb(attachment: attachment)
+            ? VideoThumb(
+                attachment: attachment,
+                onOpen: () => openMedia(context, node, items, attachment),
+              )
             : Stack(
                 fit: StackFit.expand,
                 children: [
@@ -297,13 +300,13 @@ Future<void> trashMedia(Vault vault, List<(Node, Attachment)> list) async {
           AttachmentKind.audio => 'Аудио в корзине',
           _ => 'Файл в корзине',
         };
-  final ids = {for (final (_, a) in list) a.id};
+  final ids = {for (final (n, a) in list) (n.id, a.id)};
   Toasts.instance.show(
     what,
     action: ToastAction('ОТМЕНИТЬ', () async {
       for (final t
           in vault.media.trash
-              .where((t) => ids.contains(t.attachment.id))
+              .where((t) => ids.contains((t.nodeId, t.attachment.id)))
               .toList()
               .reversed) {
         await vault.restoreMedia(t);

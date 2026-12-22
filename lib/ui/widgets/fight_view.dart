@@ -226,7 +226,7 @@ class _PhaseRow extends StatelessWidget {
               ),
             if (media.isNotEmpty)
               SizedBox(
-                height: 64,
+                height: 112,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.only(top: 6),
@@ -239,11 +239,11 @@ class _PhaseRow extends StatelessWidget {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(4),
                             child: SizedBox(
-                              width: 92,
+                              width: 188,
                               child: EncryptedImage(
                                 attachmentId: images[i],
                                 fit: BoxFit.cover,
-                                cacheWidth: 276,
+                                cacheWidth: 480,
                               ),
                             ),
                           ),
@@ -266,8 +266,19 @@ class _PhaseRow extends StatelessWidget {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(4),
                             child: SizedBox(
-                              width: 104,
-                              child: VideoThumb(attachment: videos[i]),
+                              width: 188,
+                              child: Stack(
+                                key: Key('phaseVideo_${videos[i].id}'),
+                                fit: StackFit.expand,
+                                children: [
+                                  VideoStill(attachment: videos[i]),
+                                  const Icon(
+                                    Icons.play_circle,
+                                    color: Colors.white70,
+                                    size: 40,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

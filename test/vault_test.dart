@@ -129,7 +129,7 @@ void main() {
     });
 
     test('duplicate copies subtree and attachments', () async {
-      final (_, v) = await newVault();
+      final (store, v) = await newVault();
       final f = await v.createFolder(null, 'Аниме');
       final n = await v.createNode(NodeType.note, f.id, title: 'Наруто');
       final file = File('${(await tempDir()).path}/pic.jpg')
@@ -144,11 +144,16 @@ void main() {
       final kids = v.children(copy.id);
       expect(kids.single.title, 'Наруто');
       final newAtt = kids.single.attachments.single;
-      expect(newAtt.id, isNot(att.id));
+      // The file stands once, shown by both notes.
+      expect(newAtt.id, att.id);
       expect(await v.readAttachment(newAtt.id), [9, 8, 7]);
       // Deleting the original must not break the copy.
       await v.purge(f.id);
       expect(await v.readAttachment(newAtt.id), [9, 8, 7]);
+      // With the copy gone too, nothing needs the file.
+      await v.purge(copy.id);
+      await v.flush();
+      expect(store.attachmentFile(att.id).existsSync(), isFalse);
     });
   });
 
@@ -548,14 +553,15 @@ void main() {
 
       final copy = await v.duplicate(n.id);
       final copied = copy.sections[2].images.single;
-      expect(copied, isNot(a.id));
+      expect(copied, a.id);
       expect(copy.attachments.map((x) => x.id), contains(copied));
 
       await v.removeAttachment(n, a.id);
       expect(n.sections[2].images, isEmpty);
+      expect(await v.readAttachment(copied), [1, 2]);
+      await v.removeAttachment(copy, copied);
       await v.flush();
       expect(store.attachmentFile(a.id).existsSync(), isFalse);
-      expect(await v.readAttachment(copied), [1, 2]);
     });
 
     test('old character fields become sections', () {

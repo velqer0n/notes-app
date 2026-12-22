@@ -118,7 +118,7 @@ void main() {
     expect(left.where((n) => n.startsWith('unpack_')), isEmpty);
   });
 
-  test('a photo two notes share is packed once, each gets its own', () async {
+  test('a photo two notes share is packed once and kept once', () async {
     final (_, v) = await newVault();
     final tmp = await tempDir();
     final dir = await v.createNode(NodeType.folder, null, title: 'Папка');
@@ -141,10 +141,17 @@ void main() {
       for (final name in ['Первый', 'Второй'])
         w.all.firstWhere((n) => n.title == name).gallery.single,
     ];
-    expect(ids.toSet(), hasLength(2));
-    for (final id in ids) {
-      expect(await w.readAttachment(id), [7, 8, 9]);
-    }
+    expect(ids.toSet(), hasLength(1));
+    expect(w.store.filesDir.listSync(), hasLength(1));
+    // Gone from one note, whole in the other; gone with the last.
+    final (one, two) = (
+      w.all.firstWhere((n) => n.title == 'Первый'),
+      w.all.firstWhere((n) => n.title == 'Второй'),
+    );
+    await w.removeAttachment(one, ids.first);
+    expect(await w.readAttachment(ids.first), [7, 8, 9]);
+    await w.purge(two.id);
+    expect(w.store.filesDir.listSync(), isEmpty);
   });
 
   test(

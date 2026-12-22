@@ -20,7 +20,10 @@ import 'now_playing.dart';
 /// sound; a tap elsewhere opens it full screen.
 class VideoThumb extends StatefulWidget {
   final Attachment attachment;
-  const VideoThumb({super.key, required this.attachment});
+
+  /// Adds a button in the corner that opens it full screen.
+  final VoidCallback? onOpen;
+  const VideoThumb({super.key, required this.attachment, this.onOpen});
 
   /// Opening a video full screen stops the one playing in the note.
   static void pauseInNote() => _VideoThumbState._playing?._c?.pause();
@@ -148,6 +151,25 @@ class _VideoThumbState extends State<VideoThumb> {
             ),
           ),
         ),
+        if (widget.onOpen != null)
+          Positioned(
+            right: 0,
+            top: 0,
+            child: GestureDetector(
+              key: Key('videoOpen_${widget.attachment.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onOpen,
+              child: const Padding(
+                padding: EdgeInsets.fromLTRB(14, 6, 6, 14),
+                child: Icon(
+                  Icons.fullscreen,
+                  color: Colors.white,
+                  size: 24,
+                  shadows: [Shadow(blurRadius: 4)],
+                ),
+              ),
+            ),
+          ),
         if (ready)
           Positioned(
             right: 4,
@@ -395,6 +417,7 @@ class _VideoViewerState extends State<VideoViewer> {
               backgroundColor: Colors.black,
               title: Text('${_index + 1} / ${widget.videos.length}'),
               actions: [
+                MediaNotesButton(attachment: a),
                 IconButton(
                   tooltip: 'Скачать на телефон',
                   icon: const Icon(Icons.download),
@@ -406,40 +429,46 @@ class _VideoViewerState extends State<VideoViewer> {
                 ),
               ],
             ),
-      body: PageView.builder(
-        key: const Key('videoPages'),
-        controller: _page,
-        physics: _zoomed || tiny ? const NeverScrollableScrollPhysics() : null,
-        itemCount: widget.videos.length,
-        onPageChanged: (i) => setState(() {
-          _index = i;
-          _zoomed = false;
-        }),
-        itemBuilder: (c, i) => VideoPage(
-          key: ValueKey(widget.videos[i].id),
-          attachment: widget.videos[i],
-          active: i == _index,
-          rate: _rate,
-          muted: _muted,
-          loop: _repeat == VideoRepeat.one,
-          repeat: _repeat,
-          shuffle: _shuffle,
-          next: _next && many,
-          tiny: tiny,
-          onRate: (r) => setState(() => _rate = r),
-          onMuted: (m) => setState(() => _muted = m),
-          onRepeat: (v) => setState(() => _repeat = v),
-          onShuffle: many ? (v) => setState(() => _shuffle = v) : null,
-          onNext: many ? (v) => setState(() => _next = v) : null,
-          onSkip: many ? _skip : null,
-          onTurn: _turn,
-          onEnded: () => _ended(i),
-          onFrame: _addFrame,
-          onSave: _save,
-          onZoom: (z) {
-            if (i == _index && z != _zoomed) setState(() => _zoomed = z);
-          },
-          onClose: () => Navigator.maybePop(context),
+      body: PinchArea(
+        child: PageView.builder(
+          key: const Key('videoPages'),
+          controller: _page,
+          physics: _zoomed || tiny
+              ? const NeverScrollableScrollPhysics()
+              : null,
+          itemCount: widget.videos.length,
+          onPageChanged: (i) => setState(() {
+            _index = i;
+            _zoomed = false;
+          }),
+          itemBuilder: (c, i) => VideoPage(
+            key: ValueKey(widget.videos[i].id),
+            attachment: widget.videos[i],
+            active: i == _index,
+            rate: _rate,
+            muted: _muted,
+            loop: _repeat == VideoRepeat.one,
+            repeat: _repeat,
+            shuffle: _shuffle,
+            next: _next && many,
+            tiny: tiny,
+            onRate: (r) => setState(() => _rate = r),
+            onMuted: (m) => setState(() => _muted = m),
+            onRepeat: (v) => setState(() => _repeat = v),
+            onShuffle: many ? (v) => setState(() => _shuffle = v) : null,
+            onNext: many ? (v) => setState(() => _next = v) : null,
+            onSkip: many ? _skip : null,
+            onTurn: _turn,
+            onEnded: () => _ended(i),
+            onFrame: _addFrame,
+            onSave: _save,
+            onZoom: (z) {
+              if (i != _index || z == _zoomed) return;
+              setState(() => _zoomed = z);
+              if (z) keepPage(_page, _index);
+            },
+            onClose: () => Navigator.maybePop(context),
+          ),
         ),
       ),
     );
@@ -690,6 +719,9 @@ class _VideoPageState extends State<VideoPage> {
       if (mounted) setState(() => _lockShown = false);
     });
   }
+
+  /// Two fingers on the video or zoomed in: a drag is not the volume.
+  bool _pinched = false;
 
   Future<void> _swipeStart(DragStartDetails d) async {
     final w = context.size?.width ?? 1;
@@ -970,12 +1002,22 @@ class _VideoPageState extends State<VideoPage> {
     return Stack(
       children: [
         GestureDetector(
-          onVerticalDragStart: ready && !_locked ? _swipeStart : null,
-          onVerticalDragUpdate: ready && !_locked ? _swipe : null,
-          onVerticalDragEnd: ready && !_locked ? _swipeEnd : null,
+          onVerticalDragStart: ready && !_locked && !_pinched
+              ? _swipeStart
+              : null,
+          onVerticalDragUpdate: ready && !_locked && !_pinched ? _swipe : null,
+          onVerticalDragEnd: ready && !_locked && !_pinched ? _swipeEnd : null,
           child: ZoomablePhoto(
             attachmentId: _id,
-            onZoom: widget.onZoom,
+            onZoom: (z) {
+              if (z != _pinched) {
+                setState(() {
+                  _pinched = z;
+                  if (z) _swipeSide = _swipeLabel = null;
+                });
+              }
+              widget.onZoom(z);
+            },
             onClose: widget.onClose,
             onTap: _tap,
             onDoubleTapAt: ready ? _doubleTapAt : null,

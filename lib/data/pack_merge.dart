@@ -15,7 +15,7 @@ class PackMatch {
   Node? anchor;
 }
 
-String _norm(String s) => s
+String packNorm(String s) => s
     .toLowerCase()
     .replaceAll('ё', 'е')
     .replaceAll(RegExp(r'[^a-zа-я0-9]+'), ' ')
@@ -25,9 +25,9 @@ Map<String, dynamic> _data(Map<String, dynamic> j) =>
     ((j['data'] as Map?) ?? const {}).cast<String, dynamic>();
 
 Set<String> _names(String title, Map<String, dynamic> data) => {
-  _norm(title),
+  packNorm(title),
   for (final a in (data['aliases'] as List?) ?? const [])
-    if (a is String) _norm(a),
+    if (a is String) packNorm(a),
 }..remove('');
 
 /// Finds what the pack's notes ([raw], root [rootOld]) stand for in [v].
@@ -107,7 +107,7 @@ PackMatch matchPack(Vault v, List<Map<String, dynamic>> raw, String rootOld) {
               (n) =>
                   n.isFolder &&
                   n.parentId == parent.id &&
-                  _norm(n.title) == _norm('${j['title']}'),
+                  packNorm(n.title) == packNorm('${j['title']}'),
             )
             .firstOrNull;
       }
@@ -140,22 +140,9 @@ void markFromPack(Node n) {
 /// user wrote: empty fields are filled, sections and relations that are
 /// not there yet are added, lists of names and marks are joined. Photos
 /// and clips it lacks are added after its own. A pack note the user never
-/// touched ([packUntouched]) is replaced by the newer one instead.
-/// Returns whether anything changed.
+/// never touched, or one that carries a trace of its pack, is updated by
+/// `updateFromPack` instead. Returns whether anything changed.
 bool mergeInto(Node into, Node incoming) {
-  if (packUntouched(into) && incoming.data['lid'] == into.data['lid']) {
-    final keep = into.data['template'];
-    into.data
-      ..clear()
-      ..addAll(incoming.data);
-    into.data['template'] ??= keep;
-    into.title = incoming.title;
-    into.attachments = incoming.attachments;
-    into.tags = {...into.tags, ...incoming.tags}.toList();
-    into.updatedAt = incoming.updatedAt;
-    markFromPack(into);
-    return true;
-  }
   var changed = false;
   final d = into.data;
   bool empty(Object? x) =>
@@ -167,7 +154,7 @@ bool mergeInto(Node into, Node incoming) {
   for (final e in incoming.data.entries) {
     final k = e.key;
     final x = e.value;
-    if (k == 'anchor') continue;
+    if (k == 'anchor' || k == 'packBase') continue;
     if (k == 'gallery' || k == 'photoId') {
       if (!hasPhoto) {
         d[k] = x;
@@ -196,7 +183,7 @@ bool mergeInto(Node into, Node incoming) {
       var touched = false;
       for (final s in x.whereType<Map>()) {
         final i = have.indexWhere(
-          (h) => _norm('${h['title']}') == _norm('${s['title']}'),
+          (h) => packNorm('${h['title']}') == packNorm('${s['title']}'),
         );
         if (i < 0) {
           have.add(Map<String, dynamic>.from(s));

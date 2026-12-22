@@ -13,10 +13,10 @@ import 'media_grid.dart';
 import 'now_playing.dart';
 
 /// Every sound of the notes, outside locked and hidden places.
-List<MediaItem> allSounds(BuildContext context) => [
+List<MediaItem> allSounds(BuildContext context) => eachOnce([
   for (final it in allMedia(context.vault, audio: true))
     if (it.$2.kind == AttachmentKind.audio) it,
-];
+]);
 
 /// Sounds taken out of a video («… (звук).m4a»).
 bool fromVideo(Attachment a) => a.name.contains('(звук)');

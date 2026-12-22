@@ -13,6 +13,9 @@ NodeType _typeFromName(String s) =>
 // video is last: older app versions read an unknown kind as a file.
 enum AttachmentKind { image, audio, file, link, noteLink, video }
 
+/// A photo, clip, sound, file or link of a note. The same attachment (same
+/// [id]) may stand in several notes: its file is kept once and goes only
+/// with the last of them.
 class Attachment {
   final String id;
   final AttachmentKind kind;
@@ -22,6 +25,10 @@ class Attachment {
   final String? targetId;
   final DateTime createdAt;
 
+  /// Fingerprint of the content, for files that came with a pack: a newer
+  /// pack finds the ones already here by it.
+  final String? sha;
+
   Attachment({
     required this.id,
     required this.kind,
@@ -29,6 +36,7 @@ class Attachment {
     this.size = 0,
     this.url,
     this.targetId,
+    this.sha,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -46,6 +54,7 @@ class Attachment {
     'size': size,
     if (url != null) 'url': url,
     if (targetId != null) 'targetId': targetId,
+    if (sha != null) 'sha': sha,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -59,6 +68,7 @@ class Attachment {
     size: (j['size'] as int?) ?? 0,
     url: j['url'] as String?,
     targetId: j['targetId'] as String?,
+    sha: j['sha'] as String?,
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (j['createdAt'] as int?) ?? 0,
     ),

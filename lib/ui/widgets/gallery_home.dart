@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart';
 import 'media_grid.dart';
+import 'media_notes.dart';
 import 'similar_media.dart';
 import 'sounds_tab.dart';
 import 'video_view.dart';
@@ -36,6 +37,15 @@ List<MediaItem> allMedia(
               !hidden.contains(a.id) &&
               off.contains(a.id) == hiddenOnly)
             (n, a),
+  ];
+}
+
+/// Each file once: it may stand in several notes. The first one stays.
+List<MediaItem> eachOnce(Iterable<MediaItem> items) {
+  final seen = <String>{};
+  return [
+    for (final it in items)
+      if (seen.add(it.$2.id)) it,
   ];
 }
 
@@ -225,11 +235,22 @@ PreferredSizeWidget mediaSelectionBar(
               await vault.saveMedia();
               Toasts.instance.show('Убрано из альбома: ${ids.length}');
             case 'trash':
-              await trashMedia(vault, picked);
+              if (!await trashFromGallery(context, picked)) return;
+            case 'note':
+              if (!await addMediaToNotes(context, [
+                for (final it in picked) it.$2,
+              ])) {
+                return;
+              }
           }
           sel.clear();
         },
         itemBuilder: (c) => [
+          const PopupMenuItem(
+            key: Key('pickNote'),
+            value: 'note',
+            child: Text('Добавить в заметку'),
+          ),
           const PopupMenuItem(value: 'download', child: Text('Скачать')),
           if (picked.length == 1)
             const PopupMenuItem(value: 'share', child: Text('Поделиться')),
@@ -394,7 +415,12 @@ class _GalleryHomeState extends State<GalleryHome>
       listenable: Listenable.merge([context.vault, _sel]),
       builder: (context, _) {
         final v = context.vault;
-        final (items, groupOf) = sortMedia(_filter(v), _sort);
+        // By notes, a file is shown under each of its notes.
+        final found = _filter(v);
+        final (items, groupOf) = sortMedia(
+          _sort == GallerySort.note ? found : eachOnce(found),
+          _sort,
+        );
         return PopScope(
           canPop: !_sel.active,
           onPopInvokedWithResult: (did, _) {
@@ -518,7 +544,7 @@ List<_Set> _innerSets(Vault v, String id, List<MediaItem> items) {
         _Set(
           n.displayTitle,
           n.isFolder ? Icons.folder : Icons.person,
-          e.value,
+          eachOnce(e.value),
           folderId: n.id,
         ),
   ];
@@ -538,7 +564,7 @@ class _AlbumsTab extends StatelessWidget {
     final v = context.vault;
     final all = allMedia(v);
     final byId = {for (final it in all) it.$2.id: it};
-    List<MediaItem> where(bool Function(MediaItem) f) => all.where(f).toList();
+    List<MediaItem> where(bool Function(MediaItem) f) => eachOnce(all.where(f));
 
     final own = [
       for (final al in v.media.albums)
@@ -550,7 +576,7 @@ class _AlbumsTab extends StatelessWidget {
             album: al,
           ),
     ];
-    final heavy = [...all]..sort((a, b) => b.$2.size.compareTo(a.$2.size));
+    final heavy = eachOnce(all)..sort((a, b) => b.$2.size.compareTo(a.$2.size));
     final picks = [
       _Set(
         'Избранное',
@@ -612,14 +638,24 @@ class _AlbumsTab extends StatelessWidget {
         'Серии',
         [
           for (final e in (eps.keys.toList()..sort()))
-            _Set('Серия $e', Icons.tv, eps[e]!, sort: GallerySort.episode),
+            _Set(
+              'Серия $e',
+              Icons.tv,
+              eachOnce(eps[e]!),
+              sort: GallerySort.episode,
+            ),
         ],
       ),
       (
         'Папки',
         [
           for (final e in folders.entries)
-            _Set(folderNames[e.key]!, Icons.folder, e.value, folderId: e.key),
+            _Set(
+              folderNames[e.key]!,
+              Icons.folder,
+              eachOnce(e.value),
+              folderId: e.key,
+            ),
         ]..sort((a, b) => b.items.length.compareTo(a.items.length)),
       ),
       ('Персонажи', byTemplate('character')),
@@ -1071,9 +1107,10 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ? const <_Set>[]
             : _innerSets(v, folder, raw);
         final crumbs = folder == null ? const <Node>[] : v.path(folder);
+        final shown = eachOnce(raw);
         final (items, groupOf) = widget.sort == null
-            ? (raw, null)
-            : sortMedia(raw, widget.sort!);
+            ? (shown, null)
+            : sortMedia(shown, widget.sort!);
         final bar = _sel.active
             ? mediaSelectionBar(
                 context,
