@@ -128,6 +128,37 @@ for v in load('voices', []):
         elif not set(v['who']) & {
                 *tech[t]['owner'], *tech[t].get('voice_by', [])}:
             bad["technique in a stranger's voice"].append(f"{v['name']} {t}")
+# A technique in a scene its owner is not in is most likely someone else's: the
+# god of thunder is Yoruichi's, whatever Soi Fon wears. Common ones and those
+# seen without their owner aside.
+_WHO = load('aliases', {}).get('who', {})
+_SKIP = load('aliases', {}).get('skip_tech', [])
+_alone = {'tenchuren', 'medallion'}
+for m in load('moments', []):
+    here = {
+        y
+        for w in [*m['who'], *(x for v in m.get('seen', {}).values() for x in v)]
+        for y in (
+            _WHO[w] if isinstance(_WHO.get(w), list) else [_WHO.get(w, w)]
+        )
+    }
+    names = {
+        *m['tech'],
+        *(
+            x[5:]
+            for v in m.get('seen', {}).values()
+            for x in v
+            if x.startswith('tech:')
+        ),
+    } - {*_SKIP}
+    for t in (y for x in names for y in real(x)):
+        if t not in tech:
+            bad['scene of no such technique'].append(f"e{m['ep']} {m['from']} {t}")
+        elif t not in _alone and tech[t]['owner'] and not here & {
+                *tech[t]['owner'], *tech[t].get('voice_by', [])}:
+            bad['technique without its owner'].append(
+                f"e{m['ep']} {m['from']} {t}")
+
 for t in T:
     if t['id'] not in said and not t.get('audio') and not t.get('no_voice'):
         bad['technique without a voice or a reason'].append(t['id'])
