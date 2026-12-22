@@ -1,7 +1,7 @@
 # time	tags	what
 02:07-02:47	fight:yhwach_seireitei okikiba yuki sasakibe	Синигами держатся против чёрных тварей: лейтенант Окикиба ведёт своих в бой (sub) frame 02:31=okikiba 02:37=okikiba
 03:06-03:22	fight:yhwach_seireitei nel harribel	Маленькая Нелл в ужасе, Харрибел раздражает Гриммджоу (sub) frame 03:07=nel 03:19=harribel
-03:25-03:56	fight:yhwach_seireitei ichigo uryu yhwach	Ичиго и Урю снова и снова не могут подобраться к Яхве (sub) clip frame 03:31=ichigo 03:39=ichigo 03:44=ichigo
+03:25-03:56	fight:yhwach_seireitei ichigo uryu yhwach	Ичиго и Урю снова и снова не могут подобраться к Яхве (sub) frame 03:31=ichigo 03:39=ichigo 03:44=ichigo
 03:58-04:40	fight:yhwach_seireitei tech:getsuga tech:silver_arrow ichigo uryu yhwach	План Урю: Ичиго бьёт Гецугой прямо в него, и Урю возвращает удар по Яхве (sub) epic clip frame 04:00=ichigo+uryu 04:06=ichigo+uryu 04:24=ichigo 04:26=ichigo+tech:getsuga 04:28=uryu 04:32=
 04:42-05:13	fight:yhwach_seireitei tech:shunko soifon	Сой Фон ведёт Отряд тайных операций в авангарде — «Сюнко!» (sub) beauty clip frame 04:47=soifon 04:53=soifon 04:57=tech:shunko 05:03=soifon+tech:shunko
 04:47-04:49.5	soifon	«В конце концов, мы — Готэй 13!» · Сой Фон · серия 49 voice
@@ -12,24 +12,24 @@
 05:26-05:29.5	tech:hakuteiken byakuya	«Сюкэй: Хакутэйкэн» · Бьякуя · серия 49 voice
 06:04-06:19	fight:yhwach_seireitei tech:cascada harribel yhwach	Яхве останавливает волну Харрибел: эта боль — сама жизнь (sub) frame 06:13=tech:cascada 06:15=harribel
 07:50-08:21	fight:yhwach_seireitei yhwach	Яхве обещает накрыть небеса трёх миров и обратить их в ничто (sub) epic frame 08:12=yhwach 08:14=yhwach
-08:49-09:18.5	fight:yhwach_seireitei yuki kyoraku	Рюноске встаёт в крови: он защитит мир даже ценой жизни; рядом Кёраку (sub) clip frame 09:02=yuki 09:07=kyoraku 09:13=kyoraku
-09:25-10:40	fight:yhwach_seireitei tech:silver_arrow uryu ichigo	Урю показывает серебряный наконечник: стрела в сердце на миг лишит Яхве всех сил (sub) epic clip frame 10:01=uryu+ichigo 10:06=uryu 10:18=ichigo 10:24=ichigo
+08:49-09:18.5	fight:yhwach_seireitei yuki kyoraku	Рюноске встаёт в крови: он защитит мир даже ценой жизни; рядом Кёраку (sub) frame 09:02=yuki 09:07=kyoraku 09:13=kyoraku
+09:25-10:40	fight:yhwach_seireitei tech:silver_arrow uryu ichigo	Урю показывает серебряный наконечник: стрела в сердце на миг лишит Яхве всех сил (sub) epic frame 10:01=uryu+ichigo 10:06=uryu 10:18=ichigo 10:24=ichigo
 10:41-10:58.5	fight:yhwach_seireitei tech:ransotengai tech:uryu_vollstandig uryu	Израненный Урю поднимает себя «Рансотенгаем», как марионетку на нитях (sub) epic clip frame 10:45=uryu+tech:ransotengai 10:51=uryu+tech:ransotengai
 10:50.5-10:53.5	tech:ransotengai uryu	«Рансотенгай» · Урю · серия 49 voice
 11:04-11:30	akon hiyosu	Институт: сдаваться рано, пусть Яхве глотает Пустых (sub) frame 11:16=hiyosu 11:26=akon
-11:39-12:08	fight:yhwach_seireitei grimmjow harribel nel	Гриммджоу и Харрибел спорят, кто добьёт тварь первым, маленькая Нелл командует (sub) clip frame 11:51=grimmjow 12:02=harribel+grimmjow 12:08=nel
+11:39-12:08	fight:yhwach_seireitei grimmjow harribel nel	Гриммджоу и Харрибел спорят, кто добьёт тварь первым, маленькая Нелл командует (sub) frame 11:51=grimmjow 12:02=harribel+grimmjow 12:08=nel
 12:18-12:43	fight:yhwach_seireitei tech:santen orihime rukia chad ganju ginjo tsukishima giriko	Орихиме щитом закрывает Рукию и друзей: они сберегут место, куда вернётся Ичиго (sub) epic beauty clip frame 12:26=orihime 12:28=orihime 12:32=orihime 12:35=rukia 12:41=chad+ganju 12:18=ginjo 12:43=ginjo+tsukishima+giriko
-13:01-14:23.5	fight:yhwach_seireitei tech:seppa ganju chad riruka	Чад уходит держать небо, хотя Рирука просит его остаться; Ганджу забрасывает товарища вверх — «Сэппа!» (sub) epic clip frame 13:02=riruka 13:08=chad 13:36=riruka 13:40=ganju 14:18= 14:22=
+13:01-14:23.5	fight:yhwach_seireitei tech:seppa ganju chad riruka	Чад уходит держать небо, хотя Рирука просит его остаться; Ганджу забрасывает товарища вверх — «Сэппа!» (sub) epic clip cut 13:50.5-14:23.5 frame 13:02=riruka 13:08=chad 13:36=riruka 13:40=ganju 14:18= 14:22=
 14:09-14:13.5	tech:seppa ganju	«Сэппа! Обратись в песок!» · Ганджу · серия 49 voice
 15:19-15:36	fight:yhwach_seireitei tech:cascada harribel	Яхве ранит Харрибел (sub) frame 15:24=harribel 15:28=harribel
-15:42-16:10	fight:yhwach_seireitei grimmjow harribel	Умирающая Харрибел просит Гриммджоу съесть её и спасти Уэко Мундо (sub) clip frame 15:58=harribel 16:04=harribel 16:10=harribel
-16:16-16:40	fight:yhwach_seireitei ginjo tsukishima giriko rukia orihime	Рукия и Орихиме держатся под щитом, а Гинджо признаётся, зачем им помогает (sub) clip frame 16:17=rukia 16:20=rukia+orihime 16:22=ginjo 16:36=tsukishima+giriko
+15:42-16:10	fight:yhwach_seireitei grimmjow harribel	Умирающая Харрибел просит Гриммджоу съесть её и спасти Уэко Мундо (sub) frame 15:58=harribel 16:04=harribel 16:10=harribel
+16:16-16:40	fight:yhwach_seireitei ginjo tsukishima giriko rukia orihime	Рукия и Орихиме держатся под щитом, а Гинджо признаётся, зачем им помогает (sub) frame 16:17=rukia 16:20=rukia+orihime 16:22=ginjo 16:36=tsukishima+giriko
 17:40.5-18:18	fight:yhwach_seireitei tech:jakuho_raikoben soifon	Банкай Сой Фон: золотая ракета бьёт в чащу Яхве (sub) bankai epic clip frame 17:43=soifon 17:53=tech:jakuho_raikoben 17:55=tech:jakuho_raikoben 18:04=tech:jakuho_raikoben 18:08=tech:jakuho_raikoben 18:15=tech:jakuho_raikoben
 17:41-17:47	tech:jakuho_raikoben soifon	«Банкай! Дзякухо Райкобен!» · Сой Фон · серия 49 voice
-18:19-19:26	fight:yhwach_seireitei kyoraku zaraki uryu yhwach	Кёраку и остальные бросаются на Яхве, Урю стреляет, но Яхве уже видел это (sub) clip frame 18:28=kyoraku 19:11=yhwach 19:14=uryu 19:15=uryu
-19:28-20:03	fight:yhwach_seireitei akon hiyosu yhwach	Институт стреляет по Яхве из усилителя (sub) clip frame 19:30=akon 19:42=hiyosu 19:49= 19:54=
+18:19-19:26	fight:yhwach_seireitei kyoraku zaraki uryu yhwach	Кёраку и остальные бросаются на Яхве, Урю стреляет, но Яхве уже видел это (sub) frame 18:28=kyoraku 19:11=yhwach 19:14=uryu 19:15=uryu
+19:28-20:03	fight:yhwach_seireitei akon hiyosu yhwach	Институт стреляет по Яхве из усилителя (sub) frame 19:30=akon 19:42=hiyosu 19:49= 19:54=
 20:06-20:46	fight:yhwach_seireitei chad ichigo uryu	Усилитель гаснет, и Чад сам врывается в луч: дело решает не логика, а сила духа (sub) epic clip frame 20:10=chad 20:16=chad 20:37=ichigo 20:38=uryu 20:42=chad
-20:50-22:12	fight:yhwach_seireitei yhwach orihime rukia akon hiyosu tsukishima	Чёрная кровь заливает всё: три тысячи миров сливаются в один (sub) epic clip frame 21:31=hiyosu+akon 21:43=tsukishima 21:46=rukia+orihime 21:48=orihime 21:54=yhwach 22:05=
+20:50-22:12	fight:yhwach_seireitei yhwach orihime rukia akon hiyosu tsukishima	Чёрная кровь заливает всё: три тысячи миров сливаются в один (sub) epic frame 21:31=hiyosu+akon 21:43=tsukishima 21:46=rukia+orihime 21:48=orihime 21:54=yhwach 22:05=
 22:13-23:05	fight:yhwach_seireitei tech:silver_arrow uryu yhwach	Стрела Урю входит Яхве в сердце, и силы исчезают (sub) epic clip frame 22:13=tech:silver_arrow 22:22=uryu 22:34=yhwach 22:46=yhwach 22:50=yhwach 22:54=yhwach+tech:silver_arrow 22:57=uryu 22:59=tech:silver_arrow
 22:56.5-23:02	uryu	«Ради этого я и живу» · Урю · серия 49 voice
 23:08-23:38	fight:yhwach_seireitei tech:katen kyoraku yhwach	«Знаешь, что такое Кагэони?» — Кёраку бьёт Яхве из тени (sub) clip frame 23:16=yhwach 23:27=kyoraku

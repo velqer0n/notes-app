@@ -76,6 +76,9 @@ def free_frame(ep, a, b):
 
 
 moments, clips, voices = [], [], []
+# Fights the user wants in 1080p; the rest is 720p.
+FULL = {f for g in json.load(open(f'{d}/fight_groups.json')).values()
+        if isinstance(g, dict) and g.get('height') == 1080 for f in g['fights']}
 for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
     ep = int(re.search(r'e(\d+)\.tsv', path).group(1))
     for line in open(path):
@@ -134,6 +137,8 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
             x, y = (sec(own.group(1)), sec(own.group(2))) if own else (a, b)
             spec = {'name': name, 'title': text[:80], 'ep': ep,
                     'cut': [[mmss(x), mmss(y)]]}
+            if FULL & set(item['fight']):
+                spec['height'] = 1080
             clips.append(spec)
             item['clip'] = name
         moments.append(item)

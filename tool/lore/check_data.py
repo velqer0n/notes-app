@@ -107,9 +107,14 @@ for e in E:
                                      and e.get('outcome')):
         bad['battle without an opinion'].append(e['id'])
 shown = {f for m in load('moments', []) if 'clip' in m for f in m['fight']}
+groups = load('fight_groups', {})
+by_photos = groups.get('photos', {}).get('fights', [])
 for e in E:
-    if e['kind'] == 'Битва' and e['id'] not in shown:
+    if e['kind'] == 'Битва' and e['id'] not in shown and e['id'] not in by_photos:
         bad['battle with no clip'].append(e['id'])
+for i in by_photos:
+    if not any(i in m['fight'] and m.get('frames') for m in load('moments', [])):
+        bad['battle with neither clip nor photo'].append(i)
 
 # Its name spoken by its owner, or a word on why there is none.
 ALIAS = load('aliases', {}).get('tech', {})
