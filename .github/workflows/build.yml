@@ -58,7 +58,7 @@ jobs:
             echo "::warning::No signing secrets: APK is debug-signed"
           fi
 
-      # One APK for every phone (manual download) and one per processor
+      # One APK for every ARM phone (manual download) and one per processor
       # (about a third of the size; the in-app update takes the right one).
       # All of them carry the same version code, so any can replace any.
       - name: Build APK
@@ -70,7 +70,8 @@ jobs:
             --dart-define=APP_BUILD=${{ github.run_number }}
             --android-project-arg=force-version-code-ignoring-abi=true
         run: |
-          flutter build apk $FLAGS
+          # x86_64 is for emulators only: 70 MB no phone needs.
+          flutter build apk $FLAGS --target-platform android-arm,android-arm64
           flutter build apk $FLAGS --split-per-abi
 
       - name: Rename

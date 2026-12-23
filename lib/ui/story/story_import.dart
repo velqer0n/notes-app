@@ -6,7 +6,6 @@ import '../../data/models.dart';
 import '../../data/story.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
-import '../export_text.dart';
 import '../theme.dart';
 
 /// Shows where a long text will be cut; null = given up.
@@ -150,14 +149,11 @@ Future<void> shareStoryText(
   String? part,
 }) async {
   final services = context.services;
-  final vault = context.vault;
   final out = storyForExport(node, only: part);
   final title = part == null
       ? node.displayTitle
       : '${node.displayTitle} — ${out.sections.first.title}';
-  final text = part == null
-      ? exportText(node, vault: vault)
-      : '$title\n\n${out.sections.first.text}';
+  final text = storyText(node, only: part);
   final dir = await services.tempDir();
   final name = title.replaceAll(RegExp(r'[\\/:*?"<>|\n]+'), ' ').trim();
   final short = name.length > 80 ? name.substring(0, 80) : name;

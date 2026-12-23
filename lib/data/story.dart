@@ -765,6 +765,19 @@ Node storyForExport(Node n, {String? only}) {
   return out;
 }
 
+/// The story (or one part of it) as a text to read or paste elsewhere:
+/// names, parts, nothing of the note around it.
+String storyText(Node n, {String? only}) {
+  final out = storyForExport(n, only: only);
+  final about = plainText(n.text).trim();
+  return [
+    if (only == null) n.displayTitle,
+    if (only == null && about.isNotEmpty) about,
+    for (final s in out.sections)
+      if (s.text.trim().isEmpty) s.title else '${s.title}\n\n${s.text.trim()}',
+  ].join('\n\n\n');
+}
+
 // ---- finding ----
 
 class StoryHit {

@@ -214,6 +214,7 @@ class _StoryViewState extends State<StoryView> {
                 read ? Icons.remove_done : Icons.done_all,
                 read ? 'Отметить непрочитанной' : 'Отметить прочитанной',
               ),
+              tile('copy', Icons.copy, 'Скопировать часть'),
               tile('txt', Icons.description, 'Отправить часть как .txt'),
               tile('pdf', Icons.picture_as_pdf, 'Сохранить часть в PDF'),
               if (!widget.viewMode) ...[
@@ -239,6 +240,9 @@ class _StoryViewState extends State<StoryView> {
         setRead(node, s.id, !read);
         await vault.save(node, touch: false);
         if (mounted) widget.onReturned();
+      case 'copy':
+        await context.services.copy(storyText(node, only: s.id));
+        if (mounted) showSnack(context, 'Часть скопирована');
       case 'txt':
         await shareStoryText(context, node, part: s.id);
       case 'pdf':
@@ -268,6 +272,46 @@ class _StoryViewState extends State<StoryView> {
             unawaited(vault.save(node));
           }),
         );
+    }
+  }
+
+  /// All the parts as one: a text to paste or a file.
+  Future<void> _whole() async {
+    ListTile tile(String v, IconData icon, String label, String about) =>
+        ListTile(
+          key: Key('whole_$v'),
+          leading: Icon(icon),
+          title: Text(label),
+          subtitle: Text(about),
+          onTap: () => Navigator.pop(context, v),
+        );
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            tile('copy', Icons.copy, 'Скопировать', 'Все части одним текстом'),
+            tile('txt', Icons.description, 'Файл .txt', 'Только текст'),
+            tile(
+              'pdf',
+              Icons.picture_as_pdf,
+              'Файл PDF',
+              'Вместе с картинками',
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    switch (r) {
+      case 'copy':
+        await context.services.copy(storyText(node));
+        if (mounted) showSnack(context, 'Рассказ скопирован целиком');
+      case 'txt':
+        await shareStoryText(context, node);
+      case 'pdf':
+        await sharePdf(context, node);
     }
   }
 
@@ -423,6 +467,23 @@ class _StoryViewState extends State<StoryView> {
     final i = at == null ? -1 : parts.indexWhere((s) => s.id == at.part);
     final gone = removedParts(node);
     final edit = !widget.viewMode;
+    return Listener(
+      // The cursor left in the title would bring the keyboard up again
+      // after every menu closed here.
+      onPointerDown: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+      child: _panel(parts, lines, read, words, i, gone, edit),
+    );
+  }
+
+  Widget _panel(
+    List<Section> parts,
+    List<_Line> lines,
+    Set<String> read,
+    int words,
+    int i,
+    List<(Section, DateTime)> gone,
+    bool edit,
+  ) {
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -469,6 +530,19 @@ class _StoryViewState extends State<StoryView> {
             onReorderItem: _reorder,
             itemBuilder: (_, n) => _row(n, lines[n], parts, read),
           ),
+          if (words > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('storyWhole'),
+                  icon: const Icon(Icons.ios_share),
+                  label: const Text('Весь рассказ: копия, .txt, PDF'),
+                  onPressed: _whole,
+                ),
+              ),
+            ),
           if (edit)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),

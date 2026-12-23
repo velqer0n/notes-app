@@ -394,6 +394,81 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('back from a part or a menu: no keyboard for the title', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final n = await make(tester, app, [
+      part('Утро', 'Он встал.'),
+      part('Ночь', 'Он лёг.'),
+    ]);
+    await open(tester, n);
+    Future<void> tapKey(String k) async {
+      await tester.ensureVisible(find.byKey(Key(k)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(k)));
+      await settle(tester);
+    }
+
+    Future<void> cursorInTitle() async {
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('titleField')),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.showKeyboard(find.byKey(const Key('titleField')));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+    }
+
+    await cursorInTitle();
+    await tapKey('writePart_0');
+    expect(find.byKey(const Key('partText')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byKey(const Key('storyWhole')), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await cursorInTitle();
+    await tapKey('storyWhole');
+    await tapKey('whole_copy');
+    expect(services.copied.last.$1, storyText(n));
+    expect(services.copied.last.$1, contains('Он лёг.'));
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tapKey('partMenu_1');
+    await tapKey('part_copy');
+    expect(services.copied.last.$1, 'Ночь\n\nОн лёг.');
+    await finish(tester);
+  });
+
+  testWidgets('any screen above: the keyboard stays down on return', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await io(
+      tester,
+      () => app.vault.createNode(NodeType.note, null, title: 'Простая'),
+    );
+    await open(tester, n);
+    await tester.showKeyboard(find.byKey(const Key('contentField')));
+    await tester.pumpAndSettle();
+    unawaited(
+      Navigator.push<void>(
+        tester.element(find.byKey(const Key('contentField'))),
+        MaterialPageRoute(builder: (_) => const Scaffold()),
+      ),
+    );
+    await settle(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byKey(const Key('contentField')), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await finish(tester);
+  });
+
   testWidgets('a volume is dragged with its parts', (tester) async {
     final (app, _) = await startApp(tester);
     await setupVault(tester);

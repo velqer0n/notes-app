@@ -14,6 +14,7 @@ import 'ui/widgets/now_playing.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
 import 'ui/widgets/work_bar.dart';
+import 'ui/widgets/focus_observer.dart';
 import 'ui/widgets/toasts.dart';
 import 'ui/navigation.dart';
 import 'ui/screens/folder_screen.dart';
@@ -48,6 +49,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
   var _navigator = GlobalKey<NavigatorState>();
   var _messenger = GlobalKey<ScaffoldMessengerState>();
   final _toastsObserver = ToastsObserver();
+  final _focusObserver = FocusObserver();
   bool? _session;
 
   @override
@@ -171,7 +173,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             debugShowCheckedModeBanner: false,
             scrollBehavior: const NottyScrollBehavior(),
             navigatorKey: _navigator,
-            navigatorObservers: [_toastsObserver],
+            navigatorObservers: [_toastsObserver, _focusObserver],
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(
               app.isUnlocked

@@ -30,6 +30,7 @@
 | `screens/editor_screen.dart` (1750) | оболочка заметки: верхняя панель, заголовок (`titleField`, `_splitTitle`), автосохранение, порядок блоков тайтла |
 | `story/story_view.dart` | «Рассказ» в заметке: части, тома, порядок (данные — `lib/data/story.dart`: части = `sections`) |
 | `story/reader_screen.dart`, `story_page.dart`, `reader_look.dart` | чтение: экран, раскладка на страницы и прокрутка от абзаца, вид |
+| `widgets/focus_observer.dart` | клавиатура не всплывает при возврате с другого экрана |
 | `story/writer_screen.dart`, `story_sheets.dart`, `story_import.dart` | письмо части; оглавление, поиск, выделение; .txt и заметка → рассказ |
 | `screens/bodies/template_body.dart` (1550) | поля шаблона, «Подробнее», `pickTags`, сворачивание описания |
 | `widgets/title_header.dart` (1460) | шапка тайтла: постер, статус, жанры, «+ Другое название», оценка; карточка «Смотрю дальше / Просмотрено» (`continueCard`, `_mayStillAir`) |

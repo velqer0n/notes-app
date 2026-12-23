@@ -104,6 +104,23 @@ void main() {
     );
   });
 
+  test('the whole story as one text, or one part of it', () {
+    final n =
+        story([
+            part('Утро', 'Он *встал*.', id: 'a')..vol = 'v',
+            part('', 'К [[Рукия]].', id: 'b')..vol = 'v',
+          ])
+          ..text = 'О чём это'
+          ..tags.add('черновик');
+    setVolumes(n, [Volume(id: 'v', name: 'Том 1')]);
+    expect(
+      storyText(n),
+      'Клинок\n\n\nО чём это\n\n\nТом 1\nУтро\n\nОн встал.\n\n\n'
+      'Часть 2\n\nК Рукия.',
+    );
+    expect(storyText(n, only: 'b'), 'Часть 2\n\nК Рукия.');
+  });
+
   test('a place is found again after text was added above', () {
     const text = 'Один был тут\nДва пошёл дальше\nТри вернулся';
     final p = Place.at('a', storyItems(part('', text), 0)[2], 0.4);
