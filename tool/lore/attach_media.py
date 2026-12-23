@@ -131,7 +131,10 @@ def seen(m, x, people, ts):
     marked = m.get('seen', {}).get(x)
     if marked is None:
         return people, ts
-    own = tids([i[5:] for i in marked if i.startswith('tech:')])
+    # "tech:-": a face or a view that shows no technique at all.
+    if 'tech:-' in marked:
+        ts = []
+    own = tids([i[5:] for i in marked if i.startswith('tech:') and i != 'tech:-'])
     return ids([i for i in marked if ':' not in i]), own or ts
 
 

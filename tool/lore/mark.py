@@ -33,7 +33,7 @@ people = {x['id'] for x in load('characters')} | set(load('aliases')['who'])
 techs = {x['id'] for x in load('techniques')} | set(
     load('aliases')['tech'])
 bad = [i for v in want.values() for i in (v or '').split('+') if i and
-       (i[5:] not in techs if i.startswith('tech:') else i not in people)]
+       (i[5:] not in techs | {'-'} if i.startswith('tech:') else i not in people)]
 if bad:
     sys.exit('unknown: ' + ' '.join(bad))
 

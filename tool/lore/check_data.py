@@ -148,7 +148,7 @@ for m in load('moments', []):
             x[5:]
             for v in m.get('seen', {}).values()
             for x in v
-            if x.startswith('tech:')
+            if x.startswith('tech:') and x != 'tech:-'
         ),
     } - {*_SKIP}
     for t in (y for x in names for y in real(x)):
