@@ -99,12 +99,18 @@ void strokeMask(
 }
 
 /// How far each pixel is from the nearest one with [m] > 127 being [inside]
-/// (chamfer distance, good to a few per cent).
-Float32List _distance(CutMask m, bool inside) {
+/// (chamfer distance, good to a few per cent). With [edges] what is beyond
+/// the picture counts as such too.
+Float32List distanceTo(CutMask m, {required bool inside, bool edges = false}) {
   final w = m.w, h = m.h;
   final d = Float32List(w * h);
   for (var i = 0; i < d.length; i++) {
-    d[i] = (m.a[i] > 127) == inside ? 0 : 1e9;
+    final x = i % w, y = i ~/ w;
+    d[i] = (m.a[i] > 127) == inside
+        ? 0
+        : edges && (x == 0 || y == 0 || x == w - 1 || y == h - 1)
+        ? 1
+        : 1e9;
   }
   void take(int i, int j, double c) {
     final v = d[j] + c;
@@ -475,7 +481,8 @@ class _GridCut {
 /// mask's size (at most ~400 px: [smartCut] scales).
 CutMask grabCut(Uint8List rgba, CutMask rough, {int rounds = 4}) {
   final w = rough.w, h = rough.h, n = w * h;
-  final toOut = _distance(rough, false), toIn = _distance(rough, true);
+  final toOut = distanceTo(rough, inside: false);
+  final toIn = distanceTo(rough, inside: true);
   var area = 0;
   for (final v in rough.a) {
     if (v > 127) area++;
@@ -606,6 +613,9 @@ CutMask grabCut(Uint8List rgba, CutMask rough, {int rounds = 4}) {
   }
   return got < area * 0.08 ? rough.copy() : r;
 }
+
+/// [_tidy] of a mask of any making.
+void dropCrumbs(CutMask m) => _tidy(m, m.a.where((v) => v > 127).length);
 
 /// Drops crumbs and fills pinholes.
 void _tidy(CutMask m, int area) {

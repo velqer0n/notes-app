@@ -6,6 +6,8 @@ on:
     paths:
       - 'android/app/**'
       - 'lib/editor/video_*.dart'
+      - 'lib/editor/figure_cut.dart'
+      - 'assets/cut/**'
       - 'shaders/video.frag'
       - 'integration_test/**'
       - '.github/workflows/phone.yml'
@@ -53,7 +55,8 @@ jobs:
           disable-animations: true
           script: |
             flutter test integration_test/video_test.dart -d emulator-5554 --reporter expanded > phone.txt 2>&1 || touch failed
-            cat phone.txt
+            flutter test integration_test/figure_test.dart -d emulator-5554 --reporter expanded > figure.txt 2>&1 || touch failed
+            cat phone.txt figure.txt
             adb pull /sdcard/Download made || true
             adb logcat -d > logcat.txt
 
@@ -65,6 +68,7 @@ jobs:
             made
             logcat.txt
             phone.txt
+            figure.txt
 
       - name: Result
         run: test ! -e failed && test -e phone.txt

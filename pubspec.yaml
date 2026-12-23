@@ -17,6 +17,8 @@ dependencies:
   android_file_picker: ^2.3.0
   flutter:
     sdk: flutter
+  # Runs the network that cuts figures out (assets/cut).
+  flutter_onnxruntime: ^1.10.0
   flutter_local_notifications: ^23.0.4
   flutter_secure_storage: ^11.2.0
   flutter_timezone: ^5.1.1
@@ -56,5 +58,7 @@ flutter:
   assets:
     - assets/tessdata_config.json
     - assets/tessdata/
+    # The network that cuts figures out of photos.
+    - assets/cut/
     # Fonts for PDF export (Cyrillic).
     - assets/fonts/

@@ -1,0 +1,57 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:notty/editor/figure_cut.dart';
+
+// The real network on a phone: it opens, answers, and cuts a plain figure.
+// `flutter test integration_test/figure_test.dart -d …`
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  test('a figure is cut out by a rough outline', () async {
+    const w = 960, h = 720;
+    final rnd = math.Random(5);
+    final px = Uint8List(w * h * 4);
+    bool body(int x, int y) {
+      final hx = x - 480, hy = y - 230, bx = (x - 480) / 130;
+      final by = (y - 460) / 180;
+      return hx * hx + hy * hy < 90 * 90 || bx * bx + by * by < 1;
+    }
+
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final n = rnd.nextInt(12);
+        px.setAll(
+          (y * w + x) * 4,
+          body(x, y)
+              ? [210 + n, 70 + n, 60 + n, 255]
+              : [90 + n + y ~/ 12, 130 + n, 170 + n, 255],
+        );
+      }
+    }
+    final c = FigureCutter(OnnxFigureNet(), px, w, h);
+    for (var round = 0; round < 2; round++) {
+      final t = Stopwatch()..start();
+      final m = await c.outline(const [
+        (0.33, 0.12),
+        (0.67, 0.14),
+        (0.7, 0.92),
+        (0.32, 0.94),
+      ]);
+      debugPrint('figure: outline $round ${t.elapsedMilliseconds} ms');
+      var both = 0, any = 0;
+      for (var i = 0; i < m.a.length; i++) {
+        final a = m.a[i] > 127, b = body(i % w, i ~/ w);
+        if (a && b) both++;
+        if (a || b) any++;
+      }
+      debugPrint('figure: alike ${both / any}');
+      expect(both / any, greaterThan(0.9));
+    }
+    await c.close();
+  }, timeout: const Timeout(Duration(minutes: 5)));
+}

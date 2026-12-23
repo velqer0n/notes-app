@@ -16,6 +16,7 @@ import '../ui/widgets/attachments_view.dart' show EncryptedImage;
 import '../ui/widgets/media_notes.dart' show openNotesWith;
 import '../ui/widgets/toasts.dart';
 import 'editor_widgets.dart';
+import 'figure_cut.dart';
 import 'photo_edit.dart';
 import 'photo_paint.dart';
 import 'photo_sets.dart';
@@ -64,6 +65,9 @@ class PhotoEditorScreen extends StatefulWidget {
     required this.attachment,
   });
 
+  /// Tests put their own here.
+  static FigureNet Function() figureNet = OnnxFigureNet.new;
+
   @override
   State<PhotoEditorScreen> createState() => PhotoEditorScreenState();
 }
@@ -96,6 +100,10 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   List<Offset> _lasso = [];
   double _brush = 0.04;
   CutMask? _maskWork;
+  FigureCutter? _cutter;
+
+  /// The user has already mended a cut by a tap: no need to tell of it.
+  static bool _knowsTap = false;
   bool _maskSending = false;
   LayerKind _pen = LayerKind.pen;
   bool _rubber = false;
@@ -142,6 +150,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _draftTimer?.cancel();
+    if (_cutter case final c?) unawaited(c.close().catchError((Object _) {}));
     _r?.dispose();
     Toasts.instance.raise(false);
     super.dispose();
@@ -741,7 +750,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
           _done();
         }
       case _Tool.cut:
-        if (_cut == _Cut.add || _cut == _Cut.erase) {
+        if (_cut == _Cut.smart) {
+          unawaited(_tapFigure(q));
+        } else if (_cut == _Cut.add || _cut == _Cut.erase) {
           _maskWork = (_edit.mask ?? _fullMask()).copy();
           _maskAt = q;
           _brushMask(q);
@@ -915,17 +926,31 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     for (var i = 1; i < line.length; i++) {
       len += (line[i] - line[i - 1]).distance;
     }
+    final smart = _cut == _Cut.smart;
     if (line.length < 4 || len < 0.05) {
       setState(() => _lasso = []);
+      // A finger that trembled on a tap.
+      if (smart && line.isNotEmpty && len < 0.03) await _tapFigure(line.first);
       return;
     }
-    final smart = _cut == _Cut.smart;
     if (smart) setState(() => _busy = 'Ищу контур…');
     try {
       final px = await r.pixels();
       final sw = r.source.width, sh = r.source.height;
       final pts = [for (final p in line) (p.dx, p.dy * sw / sh)];
-      var m = await _outline(px, sw, sh, w, h, pts, smart);
+      CutMask? found;
+      if (smart) {
+        try {
+          found = await (await _figures()).outline(pts);
+        } catch (e) {
+          // The network does not run here: by colours, as well as it goes.
+          debugPrint('figure net: $e');
+        }
+      }
+      if (!mounted) return;
+      var m = found == null || found.isEmpty
+          ? await _outline(px, sw, sh, w, h, pts, smart)
+          : found;
       if (!mounted) return;
       if (m.isEmpty) {
         Toasts.instance.show('Не получилось: обведите чуть шире');
@@ -947,6 +972,61 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         });
       }
     }
+  }
+
+  Future<FigureCutter> _figures() async {
+    if (_cutter case final c?) return c;
+    final r = _r!;
+    final (w, h) = _maskSize;
+    final px = await r.pixels();
+    final sw = r.source.width, sh = r.source.height;
+    final small = await _shrink(px, sw, sh, w, h);
+    return _cutter ??= FigureCutter(PhotoEditorScreen.figureNet(), small, w, h);
+  }
+
+  static Future<Uint8List> _shrink(
+    Uint8List px,
+    int sw,
+    int sh,
+    int w,
+    int h,
+  ) => Isolate.run(() => shrinkRgba(px, sw, sh, w, h));
+
+  /// A tap on something extra takes it away whole; on something missing,
+  /// brings it back. What to begin with is told by an outline: from one
+  /// point it is not clear whether a hat is meant or the whole figure.
+  Future<void> _tapFigure(Offset q) async {
+    final s = _r!.source;
+    final x = q.dx, y = q.dy * s.width / s.height;
+    if (x < 0 || y < 0 || x >= 1 || y >= 1) return;
+    final (w, h) = _maskSize;
+    final old = _edit.mask;
+    if (old == null) {
+      Toasts.instance.show('Сначала обведите персонажа пальцем');
+      return;
+    }
+    final now = scaleMask(old, w, h);
+    setState(() => _busy = 'Смотрю, что здесь…');
+    CutMask? m;
+    var works = true;
+    try {
+      m = await (await _figures()).tap(x, y, now);
+    } catch (e) {
+      debugPrint('figure net: $e');
+      works = false;
+    }
+    if (!mounted) return;
+    setState(() => _busy = null);
+    if (m == null || m.isEmpty) {
+      Toasts.instance.show(
+        !works
+            ? 'Касанием здесь не выйдет: поправьте кистью'
+            : 'Не понял, что здесь: поправьте кистью',
+      );
+      return;
+    }
+    _knowsTap = true;
+    _set(_edit.copyWith(mask: () => m));
   }
 
   static Future<CutMask> _outline(
@@ -1469,6 +1549,12 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         _Cut.add => null,
         _Cut.erase => 'Стирайте лишнее',
       },
+      _Tool.cut
+          when _cut == _Cut.smart &&
+              _edit.mask != null &&
+              _lasso.isEmpty &&
+              !_knowsTap =>
+        'Коснитесь: лишнее уберётся, пропавшее вернётся',
       _Tool.heal when _edit.heals.isEmpty && _healNow.isEmpty =>
         'Коснитесь пятна или проведите по царапине',
       _Tool.spot when _edit.spots.isEmpty =>

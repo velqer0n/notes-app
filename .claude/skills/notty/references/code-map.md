@@ -51,7 +51,8 @@
 |---|---|
 | `photo_edit.dart` | что сделано с фото (`PhotoEdit`, `Look`, `Layer`), геометрия, кривые, `healSpots` |
 | `photo_paint.dart` + `shaders/photo.frag` | `PhotoRenderer`: рисует предпросмотр и готовый файл одним и тем же кодом |
-| `smart_cut.dart` | умная обводка (`smartCut`) и маска `CutMask` |
+| `figure_cut.dart` | вырезание нейросетью MobileSAM (`assets/cut`): обводка и касания; проверка на настоящих картинках — `tool/figure_check_test.dart` |
+| `smart_cut.dart` | маска `CutMask`; вырезание по цветам (`smartCut`), если сеть не запустилась |
 | `photo_editor_screen.dart` | экран, `editPhoto`, `revertPhoto`, черновики |
 | `photo_sets.dart` | коллаж, один фильтр на несколько фото, `withPhotoFile` |
 | `sound_edit.dart` | что сделано со звуком: куски `Piece`, поверх `Over`; всё в сэмплах 48 кГц |
