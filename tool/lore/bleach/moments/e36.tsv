@@ -1,29 +1,29 @@
 # time	tags	what
-00:00-01:28	fight:mayuri_pernida mayuri pernida	Рука прорывается из живота банкая и достаёт лук frame 00:38 00:44 00:57 01:13
-01:28-03:13	fight:mayuri_pernida mayuri pernida nemu	Стрелы Перниды; Нэму уносит Маюри из-под удара, и он её отчитывает epic clip cut 02:01.7-02:30.7 frame 01:46 01:55 01:58 02:16 02:19 02:57 03:06
-03:15-03:46	nemu mayuri	Маюри Нэму: «Ты не имеешь права умереть по своей воле! Ты умрёшь, только когда я захочу» — Нэму в слезах: «Да, я всё поняла» (sub) beauty clip cut 03:28.7-03:46.0 frame 03:41 03:44.5 03:31 03:16
-03:57-04:05	nemu mayuri	флэшбек: «Доброе утро, Нанао» — рождение Нэму (sub) frame 03:57 04:01.5 04:02.5
-05:39-05:51	nemu pernida	Нэму бежит по крышам к руке frame 05:44 05:46
-05:51-06:25	nemu mayuri	Нэму отдаёт Маюри ходжикузай: «А ты до ужаса наблюдательна» (sub) beauty frame 05:47 05:46.5 05:55.5 05:51
-06:41-08:08	fight:mayuri_pernida mayuri nemu	Маюри вводит анестетик в нервы Перниды (sub) beauty frame 07:13.5 07:16 06:58 06:57.5
-08:07-08:15	nemu	Нэму бежит по нервам Перниды на каблуках: «Ты должна ввести препарат до того, как он отделит нервы» (sub) beauty frame 08:13.5 08:09 08:08 08:11
-08:33-09:10	pernida mayuri nemu	Пернида заговорил, Маюри пойман: «Живо назад, Нэму!» (sub) frame 08:19.5 08:16
+00:00-01:28	fight:mayuri_pernida mayuri pernida	Рука прорывается из живота банкая и достаёт лук frame 00:44.0=pernida 00:57.6=pernida 01:13.0=mayuri
+01:28-03:13	fight:mayuri_pernida mayuri pernida nemu	Стрелы Перниды; Нэму уносит Маюри из-под удара, и он её отчитывает epic clip cut 02:01.7-02:30.7 frame 01:46.0=pernida 01:55.0=mayuri 01:58.7=mayuri 02:19.4=nemu 02:57.7=nemu 03:06.7=nemu
+03:15-03:46	nemu mayuri	Маюри Нэму: «Ты не имеешь права умереть по своей воле! Ты умрёшь, только когда я захочу» — Нэму в слезах: «Да, я всё поняла» (sub) beauty clip cut 03:28.7-03:46.0 frame 03:41.5=nemu 03:31.4=nemu 03:16.0=nemu
+03:57-04:05	nemu mayuri	флэшбек: «Доброе утро, Нанао» — рождение Нэму (sub) frame 03:57.4=nemu 04:02.5=mayuri
+05:39-05:51	nemu pernida	Нэму бежит по крышам к руке frame 05:44.9=nemu 05:46.7=nemu
+05:51-06:25	nemu mayuri	Нэму отдаёт Маюри ходжикузай: «А ты до ужаса наблюдательна» (sub) beauty frame 05:55.5=nemu+mayuri
+06:41-08:08	fight:mayuri_pernida mayuri nemu	Маюри вводит анестетик в нервы Перниды (sub) beauty frame 07:13.5=nemu 06:58.0=nemu 06:57.5=mayuri
+08:07-08:15	nemu	Нэму бежит по нервам Перниды на каблуках: «Ты должна ввести препарат до того, как он отделит нервы» (sub) beauty frame 08:13.5=nemu 08:09.0=nemu 08:08.0=nemu
+08:33-09:10	pernida mayuri nemu	Пернида заговорил, Маюри пойман: «Живо назад, Нэму!» (sub) frame 08:19.5=nemu
 09:13-09:24	nemu	«Моё имя — Нэмури Нанаго» (sub)
-09:38-11:50	fight:mayuri_pernida nemu mayuri	история проекта «Нэмури»: искусственные шинигами №1–7 (sub) frame 10:53 10:16
-10:44-10:51	nemu	Нэму, присев, вскакивает и летит на Перниду с косой за спиной (sub) beauty frame 10:45.5 10:49.5 10:47.5
+09:38-11:50	fight:mayuri_pernida nemu mayuri	история проекта «Нэмури»: искусственные шинигами №1–7 (sub) frame 10:53.0= 10:16.2=
+10:44-10:51	nemu	Нэму, присев, вскакивает и летит на Перниду с косой за спиной (sub) beauty frame 10:45.5=nemu 10:49.5=nemu 10:47.5=nemu
 12:14-12:30	nemu mayuri	«Если бы я ничего не знала…» (sub)
-12:39-13:08	fight:mayuri_pernida nemu	Нэму поднимает силу до предела: «Могу продержаться ещё 400 секунд», «Это не приказ» (sub) epic clip cut 12:39.0-13:03.7 frame 12:43 12:40 12:47.5 12:44.5 12:52
-13:07-13:25.5	nemu	Нэму крупно: «Моё предназначение — защищать вас, господин Маюри», прыжок в бой (sub) beauty frame 13:12 13:25.5 13:20.5
-13:30-13:57	fight:mayuri_pernida tech:nemu_soul nemu	Нэму отсекает 6% своей души и стреляет в Перниду (sub) epic clip frame 13:39 13:38.5
-14:11-14:45	fight:mayuri_pernida nemu pernida	удар Нэму, Пернида разорван (clip) frame 14:13 14:16 14:43
-14:48-15:44	fight:mayuri_pernida pernida mayuri nemu	гибель Нэму — Пернида съедает её; Маюри смеётся: «Совершенство несёт отчаяние» (sub) clip cut 14:58.8-15:44.0 frame 14:56 15:24 15:42
-15:31.5-15:39	mayuri szayel	Маюри вспоминает бой с Заэльаполло: «совершенство несёт отчаяние» (sub) frame 15:34 15:35 15:36
+12:39-13:08	fight:mayuri_pernida nemu	Нэму поднимает силу до предела: «Могу продержаться ещё 400 секунд», «Это не приказ» (sub) epic clip cut 12:39.0-13:03.7 frame 12:40.0=nemu 12:47.5=nemu 12:44.5=nemu 12:52.0=nemu+mayuri
+13:07-13:25.5	nemu	Нэму крупно: «Моё предназначение — защищать вас, господин Маюри», прыжок в бой (sub) beauty frame 13:12.0=nemu 13:25.5=nemu 13:20.5=nemu
+13:30-13:57	fight:mayuri_pernida tech:nemu_soul nemu	Нэму отсекает 6% своей души и стреляет в Перниду (sub) epic clip frame 13:39.0=nemu 13:38.5=nemu
+14:11-14:45	fight:mayuri_pernida nemu pernida	удар Нэму, Пернида разорван (clip) frame 14:13.0= 14:16.8=nemu 14:43.4=
+14:48-15:44	fight:mayuri_pernida pernida mayuri nemu	гибель Нэму — Пернида съедает её; Маюри смеётся: «Совершенство несёт отчаяние» (sub) clip cut 14:58.8-15:44.0 frame 14:56.7=szayel 15:24.8=szayel 15:42.2=szayel
+15:31.5-15:39	mayuri szayel	Маюри вспоминает бой с Заэльаполло: «совершенство несёт отчаяние» (sub) frame 15:34.0=mayuri 15:35.5=mayuri
 15:53-16:41	mayuri pernida	«Ты совершенно прав!» — Маюри о мясной кукле (sub)
 16:48-17:57	fight:mayuri_pernida mayuri pernida	«Её мозг я всё-таки заберу» — гипофиз Нэму, контрудар (sub) epic clip cut 16:48.0-17:10.7
 17:57-18:26	fight:mayuri_pernida pernida mayuri	Пернида разваливается от силы Нэму clip
 18:26-19:31	mayuri kenpachi	Маюри прикован, 11-й отряд: «две капсулы под булыжниками» (sub)
-19:31-19:56	mayuri kenpachi hanataro	Зараки кладут в капсулу, вторая для Маюри frame 19:36 19:53
-19:56-20:39	mayuri nemu	«Я наконец создал душу, способную эволюционировать... Я превзошёл тебя, Киске Урахара», «Мы покажем ему вместе» (sub) epic frame 20:36
-22:30-23:22	candice liltotto meninas giselle bambietta	Фемриттеры на арене: «Теперь, когда вся пятёрка вместе» (sub) beauty clip cut 23:05.5-23:22.0 frame 22:43 23:03 22:31 22:46.5 23:00.5 23:02.5 23:04.5 23:08 23:10 23:20 22:54
-23:24-23:57	haschwalth bazzb	Базз-Би находит Хашвальта frame 23:28 23:44 23:48
-13:38-13:53	tech:nemu_soul nemu	Нэму бьёт частью души frame 13:38=nemu+tech:nemu_soul 13:41=nemu+tech:nemu_soul 13:49=tech:nemu_soul 13:51=tech:nemu_soul
+19:31-19:56	mayuri kenpachi hanataro	Зараки кладут в капсулу, вторая для Маюри frame 19:36.0=zaraki 19:53.5=mayuri
+19:56-20:39	mayuri nemu	«Я наконец создал душу, способную эволюционировать... Я превзошёл тебя, Киске Урахара», «Мы покажем ему вместе» (sub) epic
+22:30-23:22	candice liltotto meninas giselle bambietta	Фемриттеры на арене: «Теперь, когда вся пятёрка вместе» (sub) beauty clip cut 23:05.5-23:22.0 frame 22:43.5=liltotto 22:31.5=giselle+liltotto 23:00.5=giselle 23:04.5=bambietta 23:08.0=meninas 23:10.5=candice 23:20.0=giselle+liltotto 22:54.0=liltotto
+23:24-23:57	haschwalth bazzb	Базз-Би находит Хашвальта frame 23:28.5=haschwalth 23:44.0=haschwalth+bazzb 23:48.8=bazzb
+13:38-13:53	tech:nemu_soul nemu	Нэму бьёт частью души frame 13:38.5=nemu 13:41.9=nemu+tech:nemu_soul 13:49.6=tech:nemu_soul 13:51.6=tech:nemu_soul

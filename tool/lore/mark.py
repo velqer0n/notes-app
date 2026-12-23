@@ -39,6 +39,23 @@ if bad:
 
 items = [m for m in load('moments') if m['ep'] == ep]
 have = {f[4:] for m in items for f in m.get('frames', [])}
+# Marked when written and not cut yet: stays as it is.
+now, n = {}, 0
+for line in open(f'{d}/moments/e{ep:02d}.tsv', encoding='utf-8'):
+    cells = line.rstrip('\n').split('\t')
+    if line.startswith('#') or not line.strip() or (
+            len(cells) > 2 and 'voice' in cells[2].split()):
+        continue
+    m, n = items[n], n + 1
+    got = re.search(r'\bframe\b((?:\s+\d+:\d\d(?:\.\d)?(?:=\S*)?)*)', cells[2])
+    got = got[1].split() if got else []
+    if len(got) == len(m.get('frames', [])):
+        for f, w in zip(m.get('frames', []), got):
+            if '=' in w and f[4:] not in want:
+                now[f[4:]] = w.split('=', 1)[1]
+if now:
+    print('kept:', ' '.join(f'{k}={v}' for k, v in now.items()))
+want.update(now)
 if have != set(want):
     sys.exit(f'forgotten: {" ".join(sorted(have - set(want)))}\n'
              f'no such: {" ".join(sorted(set(want) - have))}')
