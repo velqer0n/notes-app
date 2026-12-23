@@ -1,32 +1,33 @@
 # time	tags	what
-00:07-01:23.5	isane orihime rukia ichigo	Исане лечит раненых; Орихиме без сил ползёт к Ичиго и лечит его; Рукия рядом (sub) frame 00:09.5 00:12 00:20 00:22.5 00:33 00:34 00:34.5 00:35.5 00:36 00:37.5 00:38 00:40 00:43 00:46 00:47.5 00:51 00:52 00:53 00:57.5 00:59.5 01:02.5 01:04.5 01:07 01:13 01:14.5 01:15
+00:07-01:23.5	nanao orihime rukia ichigo	Нанао лечит раненых под барьером; Орихиме без сил ползёт к Ичиго и лечит его; Рукия рядом (sub) frame 00:09.5=pesche 00:12.3=nanao 00:20.5=nanao+orihime 00:33.4=orihime 00:34.5=orihime 00:37.5=orihime+tech:sotenkisshun 00:38.6=nanao 00:40.5=orihime 00:43.2=nanao 00:47.5=rukia 00:51.5=nanao 00:53.0=rukia 00:57.5=ichigo 00:59.5=nanao 01:02.5=nanao 01:07.0=ichigo 01:13.5=nanao
 03:08-03:54	kyoraku nanao	«Господин Генрюсай…» — Готэй идёт на финальный бой (sub)
-04:07-04:46	orihime ichigo rukia	Орихиме: «Я не могу восстановить Тенса Зангецу… сломанное в будущем нельзя отвергнуть» orihime — плачет: «Прости» (sub) frame 04:12.5 04:09.5 04:12 04:15.5 04:02.5 04:09 04:10 04:38 04:43 04:45 04:55 05:10.5
-04:46-05:30	ichigo renji rukia	Меч сломан: Ренджи поднимает Ичиго epic frame 04:53 04:58 05:07 05:22
-05:30-06:21	tech:book_of_end tsukishima ginjo riruka ichigo	Цукишима: «Я заранее вмешался в прошлое — твой меч не был сломан» (sub) epic frame 05:58 06:17
-06:27-06:52	ichigo tsukishima	меч восстановлен: «Ну что, теперь мы в расчёте?» (sub) frame 06:49 06:52
-07:03-07:48	tech:silver_arrow ryuken isshin uryu	Рюукен и Иссин находят Исиду: серебряный наконечник «Ты должен выстрелить им» (sub) frame 07:17 07:30
+04:07-04:46	orihime ichigo rukia	Орихиме: «Я не могу восстановить Тенса Зангецу… сломанное в будущем нельзя отвергнуть» orihime — плачет: «Прости» (sub) frame 04:09.5=orihime 04:12.3=orihime 04:02.5=nanao 04:09.5=orihime 04:43.6=orihime 04:55.6=rukia
+04:46-05:30	ichigo renji rukia	Меч сломан: Ренджи поднимает Ичиго epic frame 04:53.0=ichigo+renji 05:07.6=renji 05:23.0=ichigo+renji
+05:30-06:21	tech:book_of_end tsukishima ginjo riruka ichigo	Цукишима: «Я заранее вмешался в прошлое — твой меч не был сломан» (sub) epic frame 05:58.8=tech:book_of_end 06:17.0=tech:book_of_end
+06:27-06:52	ichigo tsukishima	меч восстановлен: «Ну что, теперь мы в расчёте?» (sub) frame 06:49.3=tsukishima
+07:03-07:48	tech:silver_arrow ryuken isshin uryu	Рюукен и Иссин находят Исиду: серебряный наконечник «Ты должен выстрелить им» (sub) frame 07:17.2=ryuken+isshin+uryu 07:30.7=tech:silver_arrow
 07:58-08:52	fight:yhwach_seireitei yhwach	Яхве в Сейрейтее: «Добро пожаловать в моё Общество Душ» (sub) epic
-09:05-09:21	ichigo renji orihime	Орихиме открывает им путь домой frame 09:20
+09:05-09:21	ichigo renji orihime	Орихиме открывает им путь домой frame 09:20.5=renji+ichigo
 09:21-10:32	renji ichigo rukia	Ренджи: «Ты свёл нас с Рукией снова… я потащу тебя вперёд» (sub) epic
-10:50-11:26	fight:yhwach_seireitei aizen yhwach	Айзен против Яхве: «Это ты проиграл Ичиго Куросаки» (sub) epic clip cut 10:50.0-11:11.5 frame 10:52
+10:50-11:26	fight:yhwach_seireitei aizen yhwach	Айзен против Яхве: «Это ты проиграл Ичиго Куросаки» (sub) epic clip cut 10:50.0-11:11.5
 11:45-12:40	yhwach ichigo renji	«Ичиго, ты умираешь» (sub)
 12:56-13:22	fight:yhwach_seireitei tech:renji_bankai renji yhwach	«Сōō Забимару!» — «Здесь банкай бесполезен» (sub) bankai clip
 13:00.5-13:06	tech:soo_zabimaru renji	«Банкай! Со-О Забимару!» · Ренджи · серия 48 voice
-13:42-14:05	fight:yhwach_seireitei aizen yhwach	Айзен: «Хадо № 99» против Яхве (sub) epic frame 13:43 13:49 13:52.5 13:56.5 13:58.5 14:00 14:01.5 14:02.5
-14:06-15:04	fight:yhwach_seireitei yhwach aizen ichigo	«Кёка Суйгэцу уже сломана?» — Яхве видит всё наперёд (sub) frame 14:42 14:56
-15:10-15:52	fight:yhwach_seireitei tech:getsuga ichigo yhwach	«Гецуга Теншо!» — Яхве разрублен (sub) epic clip cut 15:25.1-15:52.0 frame 15:32 15:52
+13:42-14:05	fight:yhwach_seireitei tech:goryutenmetsu aizen yhwach	Айзен: Хадо № 99 «Горютэнмэцу» против Яхве (sub) epic frame 13:43.0=aizen 13:49.0=aizen 13:52.5=aizen+tech:goryutenmetsu 13:56.5=tech:goryutenmetsu 13:58.5=tech:goryutenmetsu 14:00.3=tech:goryutenmetsu 14:01.5=aizen 14:02.5=aizen+tech:goryutenmetsu
+14:06-15:04	fight:yhwach_seireitei yhwach aizen ichigo	«Кёка Суйгэцу уже сломана?» — Яхве видит всё наперёд (sub) frame 14:42.1=ichigo 14:56.3=yhwach
+15:10-15:52	fight:yhwach_seireitei tech:getsuga ichigo yhwach	«Гецуга Теншо!» — Яхве разрублен (sub) epic clip cut 15:25.1-15:52.0 frame 15:32.0=ichigo 15:52.9=ichigo
 15:30.5-15:34.5	tech:getsuga ichigo	«Гецуга Теншо!» · Ичиго · серия 48 voice
 15:55.5-16:00.5	tech:kyoka_suigetsu aizen	«…под мою Кёка Суйгэцу» · Айзен · серия 48 voice
-16:04-16:19	fight:yhwach_seireitei tech:kyoka_suigetsu aizen	Айзен: «Я применил Кёка Суйгэцу ещё до твоего появления» (sub) epic clip frame 16:06 16:07
-16:36-17:28	fight:yhwach_seireitei yhwach ichigo aizen	Яхве переписывает будущее — «И мир людей, и Общество Душ сольются» (sub) frame 16:42
-19:10-20:30	karin yuzu	Каракура: Карин (сестра Ичиго) отбивается от пустых, синигами приходят на помощь (sub) frame 19:12 19:12.5 19:18 19:19 19:31 19:35.5 19:37 19:37.5 19:48 19:50.5 19:55 19:57 19:58 20:28
-20:33-20:45	kukkapuro harribel dondochakka pesche	Уэко Мундо: Куккапуро ведёт арранкаров — Харрибел, Дондочакка, Пеше (sub) beauty frame 20:36 20:42 20:44 20:43.5 20:44.5
-20:39-20:51	harribel nel dondochakka pesche	Уэко Мундо: Харрибел и арранкары; маленькая Нелл (детская): «Что это?» (sub) frame 20:43.5 20:44 20:44.5 20:48.5 20:49 20:50.5
+16:04-16:19	fight:yhwach_seireitei tech:kyoka_suigetsu aizen	Айзен: «Я применил Кёка Суйгэцу ещё до твоего появления» (sub) epic clip frame 16:06.0=aizen+tech:kyoka_suigetsu 16:08.0=tech:kyoka_suigetsu
+16:36-17:28	fight:yhwach_seireitei yhwach ichigo aizen	Яхве переписывает будущее — «И мир людей, и Общество Душ сольются» (sub)
+19:10-20:30	karin yuzu	Каракура: Карин (сестра Ичиго) отбивается от пустых, синигами приходят на помощь (sub) frame 19:12.1=karin 19:18.6=karin 19:31.0=karin 19:35.5=karin 19:37.0=karin 19:48.2=karin 19:57.6=shino+yuki+karin 20:28.5=karin+shino+yuki
+20:33-20:45	kukkapuro harribel dondochakka pesche	Уэко Мундо: Куккапуро ведёт арранкаров — Харрибел, Дондочакка, Пеше (sub) beauty frame 20:36.0=kukkapuro 20:42.0=kukkapuro+harribel 20:44.1=harribel+nel+pesche+dondochakka 20:43.5=kukkapuro+dondochakka
+20:39-20:51	harribel nel dondochakka pesche	Уэко Мундо: Харрибел и арранкары; маленькая Нелл (детская): «Что это?» (sub) frame 20:43.5=kukkapuro+dondochakka 20:44.1=harribel+nel+pesche+dondochakka 20:48.5=nel 20:50.5=harribel
 20:56-21:25	fight:yhwach_seireitei yhwach	«Я стал единым целым с этим миром… стану королём трёх миров» (sub) epic
-21:25-22:02	fight:yhwach_seireitei yhwach ichigo	Тьма вытекает в мир живых frame 21:39
-22:02-22:42	kyoraku hitsugaya harribel	«Мы защитим этот мир и вернёмся живыми», «защитим Уэко Мундо» (sub) epic frame 22:23
-22:47-23:32	fight:yhwach_seireitei uryu ichigo aizen	стрела Исиды летит в Яхве; Ичиго и Айзен: «Идём» (sub) epic frame 22:51 23:20 23:26
+21:25-22:02	fight:yhwach_seireitei yhwach ichigo	Тьма вытекает в мир живых frame 21:39.6=ichigo
+22:02-22:42	kyoraku hitsugaya harribel	«Мы защитим этот мир и вернёмся живыми», «защитим Уэко Мундо» (sub) epic
+22:47-23:32	fight:yhwach_seireitei uryu ichigo	стрела Исиды летит в Яхве; Ичиго и Исида: «Идём» (sub) epic frame 22:51.8=tech:silver_arrow 23:20.7=ichigo+uryu 23:26.7=ichigo+uryu
 07:22.8-07:30.5	tech:silver_arrow ryuken	«Этот наконечник выкован из серебра» · Рюукен · серия 48 voice
-05:34-06:19	tech:book_of_end tsukishima	Цукишима вмешался в прошлое frame 05:34=tsukishima+tech:book_of_end 05:46=tsukishima+tech:book_of_end 05:58=tech:book_of_end 06:17=tech:book_of_end
-16:06-16:21	tech:kyoka_suigetsu aizen	Яхве понимает, что видел иллюзию frame 16:06=aizen+tech:kyoka_suigetsu 16:07=tech:kyoka_suigetsu 16:11=yhwach+tech:kyoka_suigetsu 16:19=aizen+ichigo+tech:kyoka_suigetsu
+05:34-06:19	tech:book_of_end tsukishima	Цукишима вмешался в прошлое frame 05:34.2=tsukishima+tech:book_of_end 05:46.5=tsukishima+tech:book_of_end 05:58.8=tech:book_of_end 06:17.0=tech:book_of_end
+16:06-16:21	tech:kyoka_suigetsu aizen	Яхве понимает, что видел иллюзию frame 16:06.0=aizen+tech:kyoka_suigetsu 16:08.0=tech:kyoka_suigetsu 16:11.1=yhwach+tech:kyoka_suigetsu 16:19.6=aizen+ichigo+tech:kyoka_suigetsu
+13:49.8-13:55	tech:goryutenmetsu aizen	«Горютэнмэцу» · Айзен · серия 48 voice

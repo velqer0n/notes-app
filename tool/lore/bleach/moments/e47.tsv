@@ -1,35 +1,35 @@
 # time	tags	what
-01:39-02:27	uryu kyoraku	Исида бежит к сердцу дворца, Кёраку приходит в себя frame 01:48 02:00 02:20 02:25
-02:29-04:11	kyoraku ukitake	Кёраку видит Укитаке: «Давай защитим этот мир», «рассчитываю на вас, главнокомандующий» (sub) epic frame 04:02.4
-04:12-04:29	kyoraku nanao	Нанао сидит у раненого Кёраку frame 04:19 04:22 04:27
+01:39-02:27	uryu kyoraku	Исида бежит к сердцу дворца, Кёраку приходит в себя frame 01:48.6=uryu 02:00.6=kyoraku
+02:29-04:11	kyoraku ukitake	Кёраку видит Укитаке: «Давай защитим этот мир», «рассчитываю на вас, главнокомандующий» (sub) epic
+04:12-04:29	kyoraku nanao	Нанао сидит у раненого Кёраку frame 04:19.7=nanao+kyoraku 04:22.0=nanao+kyoraku 04:27.4=nanao+kyoraku
 04:39-04:47	uryu	«Дальше я пройти не смогу. Куросаки… остальное оставляю тебе» (sub)
-04:47-05:13	uryu	Исида у сердца дворца, вихрь трёх миров frame 04:57 05:04
-05:13-06:32	uryu dondochakka pesche harribel nel	Исида в глубинах Вахвельта; Тиа Харрибел, Нелл; Дондочакка и Пеше (sub) beauty frame 06:01 05:28 05:44.5 05:52.5
-05:50-06:30	harribel nel	Харрибел и Нелл (взрослая) встречают Исиду: «В таком облике мы встречаемся впервые» (sub) beauty clip cut 06:08.8-06:25.7 frame 05:51.5 06:04 06:19.5 05:53 05:59 06:12 06:22 06:28.5 05:50 05:52 05:52.5 05:53.5 06:11 06:22.5 06:29
-06:58-07:53	akon hiyosu rin	Институт исследований: Акон, Хиёсу и Рин следят за искажением — «Именно ради капитана Укитаке» (sub) frame 07:01.5 07:30 07:27.5
-07:53-08:13	grimmjow nel harribel nanao	арранкары: «Это вечеринка», Гриммджоу; Нанао; Нелл (взрослая) и Харрибел (sub) frame 07:54.5 07:55 08:02.5 08:14.5 08:19.5
+04:47-05:13	uryu	Исида у сердца дворца, вихрь трёх миров frame 05:04.8=uryu
+05:13-06:32	uryu dondochakka pesche harribel nel	Исида в глубинах Вахвельта; Тиа Харрибел, Нелл; Дондочакка и Пеше (sub) beauty frame 05:28.5=dondochakka+pesche 05:44.5=dondochakka+pesche+uryu 05:52.5=harribel+nel
+05:50-06:30	harribel nel	Харрибел и Нелл (взрослая) встречают Исиду: «В таком облике мы встречаемся впервые» (sub) beauty clip cut 06:08.8-06:25.7 frame 06:04.3=nel 06:19.5=harribel 05:59.3=harribel+nel+uryu 06:28.5=uryu 05:50.4=harribel+nel 05:52.5=harribel+nel 06:11.0=uryu 06:22.5=harribel 06:29.1=harribel+nel
+06:58-07:53	akon hiyosu rin	Институт исследований: Акон, Хиёсу и Рин следят за искажением — «Именно ради капитана Укитаке» (sub) frame 07:01.5=akon+hiyosu 07:30.0=niko+rin+akon+hiyosu 07:27.5=rin
+07:53-08:13	grimmjow nel harribel nanao	арранкары: «Это вечеринка», Гриммджоу; Нанао; Нелл (взрослая) и Харрибел (sub) frame 07:54.5=nanao 08:02.5=harribel+nel 08:14.5=harribel+nel 08:19.5=nanao+kyoraku
 08:14-09:48	fight:arrancar_yhwach uryu	семя разрушения — стрела Исиды против искажения (sub) clip cut 08:14.0-08:31.8
-09:48-10:19	uryu kyoraku nanao harribel nel	Кёраку и арранкары решают помочь Исиде frame 10:02 10:06
-10:19-11:29	fight:arrancar_yhwach uryu harribel nel grimmjow nanao	«Ты не один» — синигами, квинси и пустые вместе спасают мир (sub) epic beauty clip cut 10:46.9-11:00.7 frame 10:21.5 10:35 10:51.5 11:06 11:36 11:44
+09:48-10:19	uryu kyoraku nanao harribel nel	Кёраку и арранкары решают помочь Исиде frame 10:02.0=nanao+kyoraku
+10:19-11:29	fight:arrancar_yhwach uryu harribel nel grimmjow nanao	«Ты не один» — синигами, квинси и пустые вместе спасают мир (sub) epic beauty clip cut 10:46.9-11:00.7 frame 10:21.5=uryu+pesche+dondochakka 10:35.0=harribel+nel 10:51.5=uryu 11:06.5=harribel+nel 11:36.3=nanao 11:44.4=harribel+nel
 11:36-12:09	uryu	Лейден Шербен — взрывчатка, обрушить центральную башню (sub)
 12:23-12:44	kyoraku nanao	Кёраку: «Оставляю это вам. У меня есть ещё одно дело» (sub)
-13:00-13:46	fight:ichigo_yhwach_final yhwach ichigo orihime	«Ты уже сдался, Ичиго?», «Силу, которую я тебе дал, я забираю обратно» (sub) epic frame 13:15.5
-13:46-14:15	fight:ichigo_yhwach_final yhwach ichigo byakuya kyoraku nanao	Яхве забирает силу Ичиго, это чувствуют все clip frame 14:07 14:12 14:13
-14:00-14:29	byakuya kyoraku nanao yhwach	Над городом темнеет: Бьякуя, Кёраку и Нанао не понимают, что происходит frame 14:07 14:14
-14:36-14:50	fight:gotei_gerard gerard hitsugaya byakuya	Яхве отбирает у Жерара силу: на глазах у Хицугаи и Бьякуи от гиганта остаётся скелет epic clip frame 14:38 14:40 14:42 14:44
-15:06-15:28	ukitake mimihagi	Укитаке — Мимихаги, «последняя битва» (sub) frame 15:17
-15:33-15:48	ichigo masaki	сила квинси и пустого исчезает — «растворяясь в белом» (sub) epic frame 15:43 15:48
-16:08-16:41	yhwach	«Станьте жертвой хаотичного покоя» (sub) frame 16:16
-16:43-17:30	fight:arrancar_yhwach uryu grimmjow ichigo yhwach	Гриммджоу спасает Ичиго: «Теперь ты должен мне», Исида стреляет в Яхве (sub) frame 17:01 17:11
-17:39-17:55.5	fight:arrancar_yhwach tech:superaceleracion nel	Нелл (взрослая): «Суперасельерасьон» (sub) beauty clip frame 17:39.5 17:47.5 17:40 17:41.5 17:44 17:45 17:45.5 17:50 17:52 17:52.5 17:53
-17:56-18:21	fight:arrancar_yhwach tech:cascada harribel	Харрибел: «Я же сказал, я не король» — Каскада (sub) beauty clip cut 18:10.8-18:21.0 frame 18:05 18:08 17:33.5 17:34.5 17:37.5 17:51 17:56 17:57.5 18:07.5 18:14 18:16.5 18:17.5 18:21.5 18:22.5
-18:05-18:22.5	harribel	Харрибел крупно: «Я же сказал, я не король» (sub) beauty frame 18:05 18:22
-18:28-18:49.5	fight:arrancar_yhwach tech:lanzador_verde tech:antithesis uryu nel	Федер Цвингер, Нелл (взрослая): «Лансадор Верде!» (sub) beauty clip frame 18:43.5 18:27.5 18:44
+13:00-13:46	fight:ichigo_yhwach_final yhwach ichigo orihime	«Ты уже сдался, Ичиго?», «Силу, которую я тебе дал, я забираю обратно» (sub) epic frame 13:15.5=orihime
+13:46-14:15	fight:ichigo_yhwach_final yhwach ichigo byakuya kyoraku nanao	Яхве забирает силу Ичиго, это чувствуют все clip frame 14:07.6=byakuya 14:12.8=kyoraku
+14:00-14:29	byakuya kyoraku nanao yhwach	Над городом темнеет: Бьякуя, Кёраку и Нанао не понимают, что происходит frame 14:07.6=byakuya 14:14.2=nanao
+14:36-14:50	fight:gotei_gerard gerard hitsugaya byakuya	Яхве отбирает у Жерара силу: на глазах у Хицугаи и Бьякуи от гиганта остаётся скелет epic clip frame 14:38.1=gerard 14:40.8=gerard 14:42.9=hitsugaya+byakuya 14:44.9=gerard
+15:06-15:28	ukitake mimihagi	Укитаке — Мимихаги, «последняя битва» (sub) frame 15:17.1=ukitake
+15:33-15:48	ichigo masaki	сила квинси и пустого исчезает — «растворяясь в белом» (sub) epic frame 15:43.6=masaki 15:48.4=masaki
+16:08-16:41	yhwach	«Станьте жертвой хаотичного покоя» (sub) frame 16:16.9=yhwach
+16:43-17:30	fight:arrancar_yhwach uryu grimmjow ichigo yhwach	Гриммджоу спасает Ичиго: «Теперь ты должен мне», Исида стреляет в Яхве (sub) frame 17:01.3=uryu 17:11.1=ichigo+orihime+rukia
+17:39-17:55.5	fight:arrancar_yhwach tech:superaceleracion nel	Нелл (взрослая): «Суперасельерасьон» (sub) beauty clip frame 17:39.5=nel 17:40.5=nel+tech:superaceleracion 17:44.0=nel+tech:superaceleracion 17:45.0=nel 17:50.0=nel 17:52.0=nel 17:52.5=nel 17:53.0=nel
+17:56-18:21	fight:arrancar_yhwach tech:cascada harribel	Харрибел: «Я же сказал, я не король» — Каскада (sub) beauty clip cut 18:10.8-18:21.0 frame 18:05.5=harribel 18:08.5=tech:cascada 17:34.5=harribel 17:51.8=harribel 17:56.2=harribel 18:16.5=harribel 18:17.5=harribel 18:21.5=harribel
+18:05-18:22.5	harribel	Харрибел крупно: «Я же сказал, я не король» (sub) beauty frame 18:05.5=harribel
+18:28-18:49.5	fight:arrancar_yhwach tech:lanzador_verde tech:antithesis uryu nel	Федер Цвингер, Нелл (взрослая): «Лансадор Верде!» (sub) beauty clip frame 18:43.5=yhwach+uryu 18:27.5=uryu+tech:federzwinger 18:44.1=nel+tech:lanzador_verde
 18:42.5-18:47	tech:lanzador_verde nel	«Лансадор Верде!» · Нелл · серия 47 voice
-18:50-19:49	yhwach uryu nel	«Я уже сломал вторую стрелу надежды» (sub) frame 19:04.5 19:20
-19:03-19:05.5	nel	Нелл в образе взрослой арранкарки (sub) beauty frame 19:04 19:03 19:04.5 19:05.5
-19:49-19:54	nanao	Нанао: «Я знаю» — крупный план (sub) frame 19:49 19:51 19:53
-19:54-20:44	fight:arrancar_yhwach tech:antithesis uryu yhwach	Исида останавливает взрыв Антитезисом epic clip cut 20:08.9-20:44.0 frame 20:04 20:32 20:36
-20:44-21:42	fight:arrancar_yhwach yhwach uryu harribel nel	взрыв, Яхве выжил (clip) frame 20:52 21:36
-21:55-22:15	yhwach	«Все шрифты стали частью Всемогущего… девять дней конца света» (sub) epic frame 22:09
+18:50-19:49	yhwach uryu nel	«Я уже сломал вторую стрелу надежды» (sub) frame 19:04.5=nel 19:20.0=uryu
+19:03-19:05.5	nel	Нелл в образе взрослой арранкарки (sub) beauty frame 19:04.5=nel
+19:49-19:54	uryu	Урю: «Я знаю» — одному ему не победить (sub) frame 19:49.6=uryu
+19:54-20:44	fight:arrancar_yhwach tech:antithesis uryu yhwach	Исида останавливает взрыв Антитезисом epic clip cut 20:08.9-20:44.0 frame 20:05.0=uryu+tech:antithesis 20:32.5=uryu
+20:44-21:42	fight:arrancar_yhwach yhwach uryu harribel nel	взрыв, Яхве выжил (clip) frame 21:36.4=harribel+nel
+21:55-22:15	yhwach	«Все шрифты стали частью Всемогущего… девять дней конца света» (sub) epic frame 22:09.5=yhwach+tech:almighty
 17:39.5-17:42	tech:superaceleracion nel	«Суперасельерасьон!» · Нелл · серия 47 voice

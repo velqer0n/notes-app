@@ -1,33 +1,33 @@
 # time	tags	what
-00:14-00:40	orihime	Орихиме смотрит на цветы, вид сзади и крупно (sub) frame 00:15 00:23 00:35
+00:14-00:40	orihime	Орихиме смотрит на цветы, вид сзади и крупно (sub) frame 00:23.0=tatsuki+orihime 00:35.0=tatsuki+orihime
 03:03-04:24	fight:urahara_askin askin urahara	Аскин объясняет Хасс Хайне: «ты больше не причинишь мне вреда» (sub) clip cut 04:15.7-04:24.0
 03:45.5-03:53	tech:hass_heine askin	«Мой Фольштендиг, Хасс Хайне» · Аскин · серия 42 voice
-04:32-06:31	askin urahara	«Меня завораживает Его Величество» — разговор о творении Яхве (sub) frame 06:16.1
-06:34-06:58	urahara mayuri	«Чтобы создать нечто новое, нужно сделать это своими руками» (sub) frame 06:49
-07:02-07:47	fight:urahara_askin tech:gift_ring askin	Гифт Ринг: некроз пронзённых органов (sub) clip cut 07:02.0-07:16.6 frame 07:08
+04:32-06:31	askin urahara	«Меня завораживает Его Величество» — разговор о творении Яхве (sub)
+06:34-06:58	urahara mayuri	«Чтобы создать нечто новое, нужно сделать это своими руками» (sub) frame 06:49.5=urahara
+07:02-07:47	fight:urahara_askin tech:gift_ring askin	Гифт Ринг: некроз пронзённых органов (sub) clip cut 07:02.0-07:16.6 frame 07:08.7=askin+tech:gift_ring
 07:05.5-07:08.5	tech:gift_ring askin	«Гифт Ринг!» · Аскин · серия 42 voice
 08:00.5-08:21	tech:urahara_bankai urahara	«Банкай. Каннонбираки Бенихиме Аратаме» · Урахара · серия 42 voice
-08:01-08:34	fight:urahara_askin tech:urahara_bankai urahara bankai	банкай Урахары: Каннонбираки Бенихимэ Аратамэ (sub) bankai epic beauty clip frame 08:14 08:16
+08:01-08:34	fight:urahara_askin tech:urahara_bankai urahara bankai	банкай Урахары: Каннонбираки Бенихимэ Аратамэ (sub) bankai epic beauty clip frame 08:14.5=tech:urahara_bankai 08:16.5=tech:urahara_bankai
 08:37-09:57	fight:urahara_askin tech:urahara_bankai urahara askin	банкай перестраивает всё, к чему прикасается — «перестроил глаза» (sub) clip cut 08:44.8-09:14.5
-09:57-10:27	fight:urahara_askin urahara askin	Урахара переделывает поле боя банкаем frame 10:13 10:18
-10:27-11:05	askin urahara	«Ненавижу… Ты настоящий злодей, Киске Урахара» (sub) frame 10:50.4
-11:05-11:39	fight:urahara_askin urahara askin	Урахара уходит от шаров яда frame 11:16 11:22 11:35
+09:57-10:27	fight:urahara_askin urahara askin	Урахара переделывает поле боя банкаем frame 10:13.5=urahara
+10:27-11:05	askin urahara	«Ненавижу… Ты настоящий злодей, Киске Урахара» (sub) frame 10:50.4=urahara+askin
+11:05-11:39	fight:urahara_askin urahara askin	Урахара уходит от шаров яда frame 11:22.0=urahara 11:35.4=askin
 11:39-12:36	fight:urahara_askin urahara grimmjow askin	«Спасибо за помощь, Гриммджоу» — путь внутрь Гифт Балля (sub) epic clip cut 12:10.2-12:36.0
-12:49-13:56	grimmjow askin urahara	Гриммджоу излечён Ресуррексьоном, «Отчаянно готовиться ради выживания» (sub) frame 13:22.5
+12:49-13:56	grimmjow askin urahara	Гриммджоу излечён Ресуррексьоном, «Отчаянно готовиться ради выживания» (sub) frame 13:22.5=askin
 14:12-14:22	fight:urahara_askin grimmjow askin	Гриммджоу добивает Аскина: «Наш договор завершён» (sub) epic clip
-14:27-15:21	askin urahara	смерть Аскина — Гифт Балль Делюкс остаётся (sub) frame 14:52.8
+14:27-15:21	askin urahara	смерть Аскина — Гифт Балль Делюкс остаётся (sub) frame 14:52.8=askin
 15:35-16:21	urahara	Урахара прорывается — «остальное оставляю вам» (sub)
-16:41-17:14	orihime ichigo	Орихиме: «Наконец-то я могу сражаться, чтобы защитить Куросаки» orihime (sub) frame 17:09 16:42.5 16:48 16:52.5 17:02 17:08.5 17:09.5 17:15 17:16.5
-17:24-18:41	yhwach ichigo orihime	Яхве: «Добро пожаловать, мой сын тьмы», «Ты убил мою мать!» (sub) epic frame 17:46 18:05 17:30.5 17:32 18:08
-18:46-18:52.8	fight:ichigo_yhwach_final tech:getsuga ichigo yhwach	Гецуга Теншо против Яхве (sub) epic clip frame 18:48 18:51
+16:41-17:14	orihime ichigo	Орихиме: «Наконец-то я могу сражаться, чтобы защитить Куросаки» orihime (sub) frame 16:42.5=ichigo 16:48.2=orihime 17:02.3=orihime 17:08.5=orihime 17:09.5=orihime 17:15.0=orihime+ichigo
+17:24-18:41	yhwach ichigo orihime	Яхве: «Добро пожаловать, мой сын тьмы», «Ты убил мою мать!» (sub) epic frame 18:05.8=yhwach 17:30.5=orihime 17:32.2=ichigo+orihime 18:08.5=ichigo+orihime
+18:46-18:52.8	fight:ichigo_yhwach_final tech:getsuga ichigo yhwach	Гецуга Теншо против Яхве (sub) epic clip frame 18:48.2=ichigo+tech:getsuga 18:51.2=ichigo+tech:getsuga
 18:48.5-18:52	tech:getsuga ichigo	«Гецуга Теншо!» · Ичиго · серия 42 voice
-18:53-19:43	fight:uryu_jugram uryu jugram	Исида против Хашвальта: «Способность видеть будущее ещё не…» (sub) frame 19:07
+18:53-19:43	fight:uryu_jugram uryu jugram	Исида против Хашвальта: «Способность видеть будущее ещё не…» (sub)
 19:46-20:13	jugram	«Сила Короля Душ…» (sub)
-20:13-20:38	fight:ichigo_yhwach_final ichigo orihime yhwach	Щит Орихиме держит удар Яхве clip frame 20:17 20:22 20:24
+20:13-20:38	fight:ichigo_yhwach_final ichigo orihime yhwach	Щит Орихиме держит удар Яхве clip frame 20:22.0=orihime+ichigo+tech:santen 20:24.0=tech:santen
 20:38-20:49	yhwach ichigo	«Почему ты скорбишь? Она родила тебя…» (sub)
 21:05-21:48	tech:almighty yhwach uryu	«Всемогущий» — «Отчаяние только начинается» (sub) epic
 22:01-22:40	yhwach ichigo orihime	«Зачем ты привёл сюда эту женщину?», «Твоё тело и сила принадлежат мне» (sub)
-22:55-23:01.5	orihime ichigo	эндинг: Орихиме и Ичиго (sub) frame 22:56 23:01
-03:42-03:54	tech:hass_heine askin	Аскин объясняет Хасс Хайне frame 03:42=tech:hass_heine 03:46=askin+tech:hass_heine 03:52=askin+tech:hass_heine
-07:08-07:43	tech:gift_ring askin	Кольцо яда ослепляет Урахару frame 07:08=tech:gift_ring 07:13=urahara+tech:gift_ring 07:17=askin+tech:gift_ring 07:33=tech:gift_ring 07:41=urahara+tech:gift_ring
-08:14-09:11	tech:urahara_bankai urahara	За Урахарой открывается фигура банкая frame 08:14=tech:urahara_bankai 08:16=tech:urahara_bankai 08:24=tech:urahara_bankai 09:07=tech:urahara_bankai 09:09=tech:urahara_bankai
+22:55-23:01.5	orihime ichigo	эндинг: Орихиме и Ичиго (sub) frame 22:56.0=orihime 23:01.0=ichigo+orihime
+03:42-03:54	tech:hass_heine askin	Аскин объясняет Хасс Хайне frame 03:42.1=tech:hass_heine 03:46.1=askin+tech:hass_heine 03:52.2=askin+tech:hass_heine
+07:08-07:43	tech:gift_ring askin	Кольцо яда ослепляет Урахару frame 07:08.7=askin+tech:gift_ring 07:13.6=urahara+tech:gift_ring 07:17.0=askin+tech:gift_ring 07:33.3=tech:gift_ring 07:41.7=urahara+tech:gift_ring
+08:14-09:11	tech:urahara_bankai urahara	За Урахарой открывается фигура банкая frame 08:14.5=tech:urahara_bankai 08:16.5=tech:urahara_bankai 08:24.3=tech:urahara_bankai 09:07.0=tech:urahara_bankai 09:09.5=tech:urahara_bankai
