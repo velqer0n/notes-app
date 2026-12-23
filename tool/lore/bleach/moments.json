@@ -583,6 +583,182 @@
   "sub": false
  },
  {
+  "ep": 1,
+  "from": "07:43.0",
+  "to": "07:51.0",
+  "what": "Исида стреляет из лука по Пустым",
+  "fight": [],
+  "tech": [
+   "heilig"
+  ],
+  "who": [
+   "uryu"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e01@07:43.9": [
+    "uryu",
+    "tech:heilig"
+   ],
+   "e01@07:45.8": [
+    "tech:heilig"
+   ],
+   "e01@07:49.2": [
+    "tech:heilig"
+   ]
+  },
+  "frames": [
+   "e01@07:43.9",
+   "e01@07:45.8",
+   "e01@07:49.2"
+  ]
+ },
+ {
+  "ep": 1,
+  "from": "07:19.0",
+  "to": "07:21.0",
+  "what": "Рука Чада принимает удар",
+  "fight": [],
+  "tech": [
+   "brazo"
+  ],
+  "who": [
+   "chad"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e01@07:19.6": [
+    "tech:brazo"
+   ]
+  },
+  "frames": [
+   "e01@07:19.6"
+  ]
+ },
+ {
+  "ep": 1,
+  "from": "17:01.0",
+  "to": "17:03.0",
+  "what": "Зангецу рассекает атаку Эберна",
+  "fight": [],
+  "tech": [
+   "zangetsu"
+  ],
+  "who": [
+   "ichigo"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e01@17:01.0": [
+    "tech:zangetsu"
+   ]
+  },
+  "frames": [
+   "e01@17:01.0"
+  ]
+ },
+ {
+  "ep": 1,
+  "from": "06:07.0",
+  "to": "06:09.0",
+  "what": "Щит возврата лечит раненого",
+  "fight": [],
+  "tech": [
+   "sotenkisshun"
+  ],
+  "who": [
+   "orihime"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e01@06:07.6": [
+    "tech:sotenkisshun"
+   ]
+  },
+  "frames": [
+   "e01@06:07.6"
+  ]
+ },
+ {
+  "ep": 1,
+  "from": "17:51.0",
+  "to": "18:01.0",
+  "what": "Медальон тянет банкай Ичиго",
+  "fight": [],
+  "tech": [
+   "medallion"
+  ],
+  "who": [
+   "ebern"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e01@17:51.4": [
+    "tech:medallion"
+   ],
+   "e01@17:56.3": [
+    "tech:medallion"
+   ],
+   "e01@17:59.1": [
+    "ebern",
+    "tech:medallion"
+   ]
+  },
+  "frames": [
+   "e01@17:51.4",
+   "e01@17:56.3",
+   "e01@17:59.1"
+  ]
+ },
+ {
+  "ep": 1,
+  "from": "18:54.0",
+  "to": "19:08.0",
+  "what": "Эберна забирает тень",
+  "fight": [],
+  "tech": [
+   "schatten"
+  ],
+  "who": [
+   "ebern"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e01@18:54.7": [
+    "tech:schatten"
+   ],
+   "e01@19:00.7": [
+    "tech:schatten"
+   ],
+   "e01@19:06.0": [
+    "tech:schatten"
+   ]
+  },
+  "frames": [
+   "e01@18:54.7",
+   "e01@19:00.7",
+   "e01@19:06.0"
+  ]
+ },
+ {
   "ep": 2,
   "from": "00:14.0",
   "to": "00:53.0",
@@ -1696,6 +1872,49 @@
   ]
  },
  {
+  "ep": 3,
+  "from": "18:03.0",
+  "to": "18:39.0",
+  "what": "Квилге впитывает Айона",
+  "fight": [],
+  "tech": [
+   "sklaverei"
+  ],
+  "who": [
+   "quilge"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e03@18:03.1": [
+    "tech:sklaverei"
+   ],
+   "e03@18:19.6": [
+    "tech:sklaverei"
+   ],
+   "e03@18:24.4": [
+    "tech:sklaverei"
+   ],
+   "e03@18:25.9": [
+    "quilge",
+    "tech:sklaverei"
+   ],
+   "e03@18:37.1": [
+    "quilge",
+    "tech:sklaverei"
+   ]
+  },
+  "frames": [
+   "e03@18:03.1",
+   "e03@18:19.6",
+   "e03@18:24.4",
+   "e03@18:25.9",
+   "e03@18:37.1"
+  ]
+ },
+ {
   "ep": 4,
   "from": "02:32.0",
   "to": "02:55.0",
@@ -2512,6 +2731,246 @@
   "clip": "e04_2121"
  },
  {
+  "ep": 4,
+  "from": "13:36.0",
+  "to": "13:56.0",
+  "what": "Медальоны забирают банкаи капитанов",
+  "fight": [],
+  "tech": [
+   "medallion"
+  ],
+  "who": [
+   "asnodt",
+   "bambietta",
+   "cangdu",
+   "bg9"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e04@13:36.6": [
+    "tech:medallion"
+   ],
+   "e04@13:38.2": [
+    "tech:medallion"
+   ],
+   "e04@13:42.6": [
+    "tech:medallion"
+   ],
+   "e04@13:45.9": [
+    "tech:medallion"
+   ],
+   "e04@13:54.1": [
+    "tech:medallion"
+   ]
+  },
+  "frames": [
+   "e04@13:36.6",
+   "e04@13:38.2",
+   "e04@13:42.6",
+   "e04@13:45.9",
+   "e04@13:54.1"
+  ]
+ },
+ {
+  "ep": 4,
+  "from": "09:55.0",
+  "to": "10:18.0",
+  "what": "Лепестки Сенбонзакуры накрывают Аса Нодта",
+  "fight": [],
+  "tech": [
+   "senbon"
+  ],
+  "who": [
+   "byakuya"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e04@09:55.2": [
+    "tech:senbon"
+   ],
+   "e04@10:03.9": [
+    "asnodt",
+    "tech:senbon"
+   ],
+   "e04@10:16.6": [
+    "tech:senbon"
+   ]
+  },
+  "frames": [
+   "e04@09:55.2",
+   "e04@10:03.9",
+   "e04@10:16.6"
+  ]
+ },
+ {
+  "ep": 4,
+  "from": "10:40.0",
+  "to": "10:47.0",
+  "what": "Забимару обвивает Аса Нодта",
+  "fight": [],
+  "tech": [
+   "zabimaru"
+  ],
+  "who": [
+   "renji"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e04@10:40.2": [
+    "tech:zabimaru"
+   ],
+   "e04@10:45.0": [
+    "asnodt",
+    "tech:zabimaru"
+   ]
+  },
+  "frames": [
+   "e04@10:40.2",
+   "e04@10:45.0"
+  ]
+ },
+ {
+  "ep": 4,
+  "from": "11:56.0",
+  "to": "12:01.0",
+  "what": "Сузумебачи не пробивает Би-Джи 9",
+  "fight": [],
+  "tech": [
+   "suzumebachi"
+  ],
+  "who": [
+   "soifon"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e04@11:56.3": [
+    "tech:suzumebachi"
+   ],
+   "e04@11:59.4": [
+    "soifon",
+    "tech:suzumebachi"
+   ]
+  },
+  "frames": [
+   "e04@11:56.3",
+   "e04@11:59.4"
+  ]
+ },
+ {
+  "ep": 4,
+  "from": "13:29.0",
+  "to": "13:31.0",
+  "what": "За Комамурой встаёт великан",
+  "fight": [],
+  "tech": [
+   "tenken"
+  ],
+  "who": [
+   "komamura"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e04@13:29.5": [
+    "komamura",
+    "tech:tenken"
+   ]
+  },
+  "frames": [
+   "e04@13:29.5"
+  ]
+ },
+ {
+  "ep": 4,
+  "from": "07:46.0",
+  "to": "07:54.0",
+  "what": "Страх Аса Нодта убивает офицеров",
+  "fight": [],
+  "tech": [
+   "fear"
+  ],
+  "who": [
+   "asnodt"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e04@07:46.7": [
+    "tech:fear"
+   ],
+   "e04@07:49.9": [
+    "tech:fear"
+   ],
+   "e04@07:52.7": [
+    "tech:fear"
+   ]
+  },
+  "frames": [
+   "e04@07:46.7",
+   "e04@07:49.9",
+   "e04@07:52.7"
+  ]
+ },
+ {
+  "ep": 4,
+  "from": "21:53.0",
+  "to": "22:30.0",
+  "what": "Квилге запирает Ичиго в Гарганте",
+  "fight": [],
+  "tech": [
+   "jail"
+  ],
+  "who": [
+   "quilge"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e04@21:53.1": [
+    "quilge",
+    "tech:jail"
+   ],
+   "e04@21:59.0": [
+    "tech:jail"
+   ],
+   "e04@22:09.1": [
+    "ichigo",
+    "tech:jail"
+   ],
+   "e04@22:23.7": [
+    "tech:jail"
+   ],
+   "e04@22:29.0": [
+    "tech:jail"
+   ]
+  },
+  "frames": [
+   "e04@21:53.1",
+   "e04@21:59.0",
+   "e04@22:09.1",
+   "e04@22:23.7",
+   "e04@22:29.0"
+  ]
+ },
+ {
   "ep": 5,
   "from": "00:44.0",
   "to": "01:22.0",
@@ -3268,6 +3727,262 @@
   "clip": "e05_2330"
  },
  {
+  "ep": 5,
+  "from": "10:31.0",
+  "to": "10:35.0",
+  "what": "Ренджи с Забимару против Маска",
+  "fight": [],
+  "tech": [
+   "zabimaru"
+  ],
+  "who": [
+   "renji"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@10:31.5": [
+    "renji",
+    "tech:zabimaru"
+   ],
+   "e05@10:33.1": [
+    "renji",
+    "tech:zabimaru"
+   ]
+  },
+  "frames": [
+   "e05@10:31.5",
+   "e05@10:33.1"
+  ]
+ },
+ {
+  "ep": 5,
+  "from": "06:23.0",
+  "to": "06:25.0",
+  "what": "Бьякуя во власти страха",
+  "fight": [],
+  "tech": [
+   "fear"
+  ],
+  "who": [
+   "asnodt"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@06:23.7": [
+    "byakuya",
+    "tech:fear"
+   ]
+  },
+  "frames": [
+   "e05@06:23.7"
+  ]
+ },
+ {
+  "ep": 5,
+  "from": "20:02.0",
+  "to": "20:20.0",
+  "what": "Рюджин Джакка сжигает Дрисколла",
+  "fight": [],
+  "tech": [
+   "ryujin"
+  ],
+  "who": [
+   "yamamoto"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@20:02.7": [
+    "tech:ryujin"
+   ],
+   "e05@20:14.2": [
+    "yamamoto",
+    "tech:ryujin"
+   ],
+   "e05@20:18.2": [
+    "yamamoto",
+    "tech:ryujin"
+   ]
+  },
+  "frames": [
+   "e05@20:02.7",
+   "e05@20:14.2",
+   "e05@20:18.2"
+  ]
+ },
+ {
+  "ep": 5,
+  "from": "15:03.0",
+  "to": "15:08.0",
+  "what": "Дрисколл запускает стрелу в Хисаги",
+  "fight": [],
+  "tech": [
+   "overkill"
+  ],
+  "who": [
+   "driscoll"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@15:03.0": [
+    "tech:overkill"
+   ],
+   "e05@15:04.7": [
+    "driscoll",
+    "tech:overkill"
+   ],
+   "e05@15:06.5": [
+    "tech:overkill"
+   ]
+  },
+  "frames": [
+   "e05@15:03.0",
+   "e05@15:04.7",
+   "e05@15:06.5"
+  ]
+ },
+ {
+  "ep": 5,
+  "from": "12:24.0",
+  "to": "12:29.0",
+  "what": "Гориллоподобный штернриттер и рык",
+  "fight": [],
+  "tech": [
+   "roar"
+  ],
+  "who": [
+   "jerome"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@12:24.3": [
+    "jerome",
+    "tech:roar"
+   ],
+   "e05@12:27.6": [
+    "jerome",
+    "tech:roar"
+   ]
+  },
+  "frames": [
+   "e05@12:24.3",
+   "e05@12:27.6"
+  ]
+ },
+ {
+  "ep": 5,
+  "from": "12:30.0",
+  "to": "12:35.0",
+  "what": "Вопрос против Зараки",
+  "fight": [],
+  "tech": [
+   "question"
+  ],
+  "who": [
+   "berenice"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@12:30.1": [
+    "berenice",
+    "tech:question"
+   ],
+   "e05@12:33.4": [
+    "tech:question"
+   ]
+  },
+  "frames": [
+   "e05@12:30.1",
+   "e05@12:33.4"
+  ]
+ },
+ {
+  "ep": 5,
+  "from": "15:45.0",
+  "to": "16:15.0",
+  "what": "Дрисколл бьёт украденным банкаем",
+  "fight": [],
+  "tech": [
+   "koko"
+  ],
+  "who": [
+   "driscoll"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@15:45.4": [
+    "tech:koko"
+   ],
+   "e05@15:58.5": [
+    "driscoll",
+    "tech:koko"
+   ],
+   "e05@16:07.8": [
+    "tech:koko"
+   ],
+   "e05@16:13.3": [
+    "driscoll",
+    "tech:koko"
+   ]
+  },
+  "frames": [
+   "e05@15:45.4",
+   "e05@15:58.5",
+   "e05@16:07.8",
+   "e05@16:13.3"
+  ]
+ },
+ {
+  "ep": 5,
+  "from": "17:47.0",
+  "to": "17:53.0",
+  "what": "Молодой Сасакибе показывает банкай",
+  "fight": [],
+  "tech": [
+   "koko"
+  ],
+  "who": [
+   "sasakibe"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e05@17:47.9": [
+    "sasakibe",
+    "tech:koko"
+   ],
+   "e05@17:51.8": [
+    "tech:koko"
+   ]
+  },
+  "frames": [
+   "e05@17:47.9",
+   "e05@17:51.8"
+  ]
+ },
+ {
   "ep": 6,
   "from": "00:10.0",
   "to": "00:30.0",
@@ -3840,6 +4555,258 @@
    "e06@22:10.0"
   ],
   "clip": "e06_2151"
+ },
+ {
+  "ep": 6,
+  "from": "06:28.0",
+  "to": "06:59.0",
+  "what": "Обугленный меч и сила солнца",
+  "fight": [],
+  "tech": [
+   "zanka"
+  ],
+  "who": [
+   "yamamoto"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e06@06:28.4": [
+    "tech:zanka"
+   ],
+   "e06@06:30.2": [
+    "yamamoto",
+    "tech:zanka"
+   ],
+   "e06@06:50.9": [
+    "tech:zanka"
+   ],
+   "e06@06:57.5": [
+    "yamamoto",
+    "tech:zanka"
+   ]
+  },
+  "frames": [
+   "e06@06:28.4",
+   "e06@06:30.2",
+   "e06@06:50.9",
+   "e06@06:57.5"
+  ]
+ },
+ {
+  "ep": 6,
+  "from": "07:20.0",
+  "to": "08:01.0",
+  "what": "Восток: всё, чего касается лезвие, исчезает",
+  "fight": [],
+  "tech": [
+   "zanka_e"
+  ],
+  "who": [
+   "yamamoto"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e06@07:20.5": [
+    "tech:zanka_e"
+   ],
+   "e06@07:37.1": [
+    "tech:zanka_e"
+   ],
+   "e06@07:39.9": [
+    "tech:zanka_e"
+   ],
+   "e06@07:41.7": [
+    "tech:zanka_e"
+   ],
+   "e06@07:45.1": [
+    "tech:zanka_e"
+   ],
+   "e06@07:59.2": [
+    "yamamoto",
+    "tech:zanka_e"
+   ]
+  },
+  "frames": [
+   "e06@07:20.5",
+   "e06@07:37.1",
+   "e06@07:39.9",
+   "e06@07:41.7",
+   "e06@07:45.1",
+   "e06@07:59.2"
+  ]
+ },
+ {
+  "ep": 6,
+  "from": "09:09.0",
+  "to": "09:30.0",
+  "what": "Запад: доспех из жара",
+  "fight": [],
+  "tech": [
+   "zanka_w"
+  ],
+  "who": [
+   "yamamoto"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e06@09:09.9": [
+    "tech:zanka_w"
+   ],
+   "e06@09:18.9": [
+    "yamamoto",
+    "tech:zanka_w"
+   ],
+   "e06@09:22.5": [
+    "tech:zanka_w"
+   ],
+   "e06@09:28.8": [
+    "tech:zanka_w"
+   ]
+  },
+  "frames": [
+   "e06@09:09.9",
+   "e06@09:18.9",
+   "e06@09:22.5",
+   "e06@09:28.8"
+  ]
+ },
+ {
+  "ep": 6,
+  "from": "13:04.0",
+  "to": "13:49.0",
+  "what": "Юг: встают скелеты сожжённых",
+  "fight": [],
+  "tech": [
+   "zanka_s"
+  ],
+  "who": [
+   "yamamoto"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e06@13:04.5": [
+    "tech:zanka_s"
+   ],
+   "e06@13:16.5": [
+    "tech:zanka_s"
+   ],
+   "e06@13:29.4": [
+    "tech:zanka_s"
+   ],
+   "e06@13:35.7": [
+    "tech:zanka_s"
+   ],
+   "e06@13:47.7": [
+    "tech:zanka_s"
+   ]
+  },
+  "frames": [
+   "e06@13:04.5",
+   "e06@13:16.5",
+   "e06@13:29.4",
+   "e06@13:35.7",
+   "e06@13:47.7"
+  ]
+ },
+ {
+  "ep": 6,
+  "from": "16:33.0",
+  "to": "17:03.0",
+  "what": "Север: последний взмах",
+  "fight": [],
+  "tech": [
+   "zanka_n"
+  ],
+  "who": [
+   "yamamoto"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e06@16:33.5": [
+    "yamamoto",
+    "tech:zanka_n"
+   ],
+   "e06@16:37.1": [
+    "tech:zanka_n"
+   ],
+   "e06@16:39.0": [
+    "tech:zanka_n"
+   ],
+   "e06@16:49.1": [
+    "tech:zanka_n"
+   ],
+   "e06@17:01.1": [
+    "tech:zanka_n"
+   ]
+  },
+  "frames": [
+   "e06@16:33.5",
+   "e06@16:37.1",
+   "e06@16:39.0",
+   "e06@16:49.1",
+   "e06@17:01.1"
+  ]
+ },
+ {
+  "ep": 6,
+  "from": "12:22.0",
+  "to": "12:49.0",
+  "what": "Кирхенлид закрывает от огня",
+  "fight": [],
+  "tech": [
+   "sanktzwinger"
+  ],
+  "who": [
+   "yhwach",
+   "royd"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e06@12:22.7": [
+    "tech:sanktzwinger"
+   ],
+   "e06@12:24.9": [
+    "tech:sanktzwinger"
+   ],
+   "e06@12:26.4": [
+    "tech:sanktzwinger"
+   ],
+   "e06@12:36.9": [
+    "tech:sanktzwinger"
+   ],
+   "e06@12:43.1": [
+    "tech:sanktzwinger"
+   ],
+   "e06@12:47.8": [
+    "tech:sanktzwinger"
+   ]
+  },
+  "frames": [
+   "e06@12:22.7",
+   "e06@12:24.9",
+   "e06@12:26.4",
+   "e06@12:36.9",
+   "e06@12:43.1",
+   "e06@12:47.8"
+  ]
  },
  {
   "ep": 7,
@@ -4734,6 +5701,47 @@
   ],
   "marks": [],
   "sub": true
+ },
+ {
+  "ep": 8,
+  "from": "09:38.0",
+  "to": "09:58.0",
+  "what": "Небесный столб Нулевого отряда",
+  "fight": [],
+  "tech": [
+   "tenchuren"
+  ],
+  "who": [
+   "ichibe"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e08@09:38.6": [
+    "tech:tenchuren"
+   ],
+   "e08@09:40.1": [
+    "tech:tenchuren"
+   ],
+   "e08@09:47.6": [
+    "tech:tenchuren"
+   ],
+   "e08@09:51.4": [
+    "tech:tenchuren"
+   ],
+   "e08@09:56.5": [
+    "tech:tenchuren"
+   ]
+  },
+  "frames": [
+   "e08@09:38.6",
+   "e08@09:40.1",
+   "e08@09:47.6",
+   "e08@09:51.4",
+   "e08@09:56.5"
+  ]
  },
  {
   "ep": 9,
@@ -6278,6 +7286,35 @@
   "sub": true
  },
  {
+  "ep": 11,
+  "from": "17:37.0",
+  "to": "17:45.0",
+  "what": "Энгецу в огне против Белого",
+  "fight": [],
+  "tech": [
+   "engetsu"
+  ],
+  "who": [
+   "isshin"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e11@17:37.9": [
+    "tech:engetsu"
+   ],
+   "e11@17:43.3": [
+    "tech:engetsu"
+   ]
+  },
+  "frames": [
+   "e11@17:37.9",
+   "e11@17:43.3"
+  ]
+ },
+ {
   "ep": 12,
   "from": "00:16.0",
   "to": "01:04.0",
@@ -6859,6 +7896,49 @@
    "e12@23:22.0",
    "e12@23:42.7",
    "e12@23:50.7"
+  ]
+ },
+ {
+  "ep": 12,
+  "from": "14:15.0",
+  "to": "14:24.0",
+  "what": "Иссин добивает Белого Гецугой",
+  "fight": [],
+  "tech": [
+   "engetsu"
+  ],
+  "who": [
+   "isshin"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e12@14:15.4": [
+    "tech:engetsu"
+   ],
+   "e12@14:17.0": [
+    "isshin",
+    "tech:engetsu"
+   ],
+   "e12@14:18.9": [
+    "isshin",
+    "tech:engetsu"
+   ],
+   "e12@14:21.0": [
+    "tech:engetsu"
+   ],
+   "e12@14:22.5": [
+    "tech:engetsu"
+   ]
+  },
+  "frames": [
+   "e12@14:15.4",
+   "e12@14:17.0",
+   "e12@14:18.9",
+   "e12@14:21.0",
+   "e12@14:22.5"
   ]
  },
  {
@@ -8318,6 +9398,79 @@
   ]
  },
  {
+  "ep": 15,
+  "from": "11:51.0",
+  "to": "12:11.0",
+  "what": "Хицугая прячет себя за тонким льдом",
+  "fight": [],
+  "tech": [
+   "hyorinmaru"
+  ],
+  "who": [
+   "hitsugaya"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e15@11:51.6": [
+    "hitsugaya",
+    "tech:hyorinmaru"
+   ],
+   "e15@12:03.1": [
+    "tech:hyorinmaru"
+   ],
+   "e15@12:09.0": [
+    "tech:hyorinmaru"
+   ]
+  },
+  "frames": [
+   "e15@11:51.6",
+   "e15@12:03.1",
+   "e15@12:09.0"
+  ]
+ },
+ {
+  "ep": 15,
+  "from": "12:52.0",
+  "to": "13:22.0",
+  "what": "Барьер Нанао против Хашвальта",
+  "fight": [],
+  "tech": [
+   "hakudan_keppeki"
+  ],
+  "who": [
+   "nanao"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e15@12:52.4": [
+    "tech:hakudan_keppeki"
+   ],
+   "e15@12:56.3": [
+    "nanao",
+    "tech:hakudan_keppeki"
+   ],
+   "e15@13:08.4": [
+    "tech:hakudan_keppeki"
+   ],
+   "e15@13:20.3": [
+    "nanao",
+    "tech:hakudan_keppeki"
+   ]
+  },
+  "frames": [
+   "e15@12:52.4",
+   "e15@12:56.3",
+   "e15@13:08.4",
+   "e15@13:20.3"
+  ]
+ },
+ {
   "ep": 16,
   "from": "00:42.0",
   "to": "02:06.0",
@@ -8866,6 +10019,106 @@
   ]
  },
  {
+  "ep": 16,
+  "from": "12:27.0",
+  "to": "12:35.0",
+  "what": "Банкай вернулся к Хицугае",
+  "fight": [],
+  "tech": [
+   "daiguren"
+  ],
+  "who": [
+   "hitsugaya"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e16@12:27.3": [
+    "hitsugaya",
+    "tech:daiguren"
+   ],
+   "e16@12:33.7": [
+    "hitsugaya",
+    "tech:daiguren"
+   ]
+  },
+  "frames": [
+   "e16@12:27.3",
+   "e16@12:33.7"
+  ]
+ },
+ {
+  "ep": 16,
+  "from": "14:19.0",
+  "to": "14:42.0",
+  "what": "Банкай Хирако переворачивает мир",
+  "fight": [],
+  "tech": [
+   "sakashima"
+  ],
+  "who": [
+   "hirako"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e16@14:19.7": [
+    "tech:sakashima"
+   ],
+   "e16@14:34.4": [
+    "hirako",
+    "tech:sakashima"
+   ],
+   "e16@14:40.4": [
+    "tech:sakashima"
+   ]
+  },
+  "frames": [
+   "e16@14:19.7",
+   "e16@14:34.4",
+   "e16@14:40.4"
+  ]
+ },
+ {
+  "ep": 16,
+  "from": "16:16.0",
+  "to": "16:46.0",
+  "what": "Маск принимает троих сразу",
+  "fight": [],
+  "tech": [
+   "superstar"
+  ],
+  "who": [
+   "mask"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e16@16:16.5": [
+    "mask",
+    "tech:superstar"
+   ],
+   "e16@16:36.8": [
+    "tech:superstar"
+   ],
+   "e16@16:44.3": [
+    "mask",
+    "tech:superstar"
+   ]
+  },
+  "frames": [
+   "e16@16:16.5",
+   "e16@16:36.8",
+   "e16@16:44.3"
+  ]
+ },
+ {
   "ep": 17,
   "from": "00:11.0",
   "to": "00:46.0",
@@ -9389,6 +10642,83 @@
   "clip": "e17_2236"
  },
  {
+  "ep": 17,
+  "from": "07:07.0",
+  "to": "07:20.0",
+  "what": "Тенген Мёо против Бамбиетты",
+  "fight": [],
+  "tech": [
+   "tenken"
+  ],
+  "who": [
+   "komamura"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e17@07:07.7": [
+    "tech:tenken"
+   ],
+   "e17@07:12.7": [
+    "tech:tenken"
+   ],
+   "e17@07:18.7": [
+    "tech:tenken"
+   ]
+  },
+  "frames": [
+   "e17@07:07.7",
+   "e17@07:12.7",
+   "e17@07:18.7"
+  ]
+ },
+ {
+  "ep": 17,
+  "from": "09:18.0",
+  "to": "10:18.0",
+  "what": "Комамура отдал сердце и бьётся человеком",
+  "fight": [],
+  "tech": [
+   "jinka"
+  ],
+  "who": [
+   "komamura"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e17@09:18.3": [
+    "tech:jinka"
+   ],
+   "e17@09:24.3": [
+    "tech:jinka"
+   ],
+   "e17@09:32.6": [
+    "komamura",
+    "tech:jinka"
+   ],
+   "e17@09:51.2": [
+    "komamura",
+    "tech:jinka"
+   ],
+   "e17@10:16.4": [
+    "komamura",
+    "tech:jinka"
+   ]
+  },
+  "frames": [
+   "e17@09:18.3",
+   "e17@09:24.3",
+   "e17@09:32.6",
+   "e17@09:51.2",
+   "e17@10:16.4"
+  ]
+ },
+ {
   "ep": 18,
   "from": "00:10.0",
   "to": "01:48.0",
@@ -9834,6 +11164,91 @@
    "e18@22:53.5",
    "e18@23:15.0",
    "e18@23:49.5"
+  ]
+ },
+ {
+  "ep": 18,
+  "from": "15:20.0",
+  "to": "15:36.0",
+  "what": "Маск усиливается от криков Джеймса",
+  "fight": [],
+  "tech": [
+   "superstar"
+  ],
+  "who": [
+   "mask"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e18@15:20.5": [
+    "mask",
+    "tech:superstar"
+   ],
+   "e18@15:26.9": [
+    "tech:superstar"
+   ],
+   "e18@15:30.8": [
+    "mask",
+    "tech:superstar"
+   ],
+   "e18@15:34.2": [
+    "mask",
+    "tech:superstar"
+   ]
+  },
+  "frames": [
+   "e18@15:20.5",
+   "e18@15:26.9",
+   "e18@15:30.8",
+   "e18@15:34.2"
+  ]
+ },
+ {
+  "ep": 18,
+  "from": "09:13.0",
+  "to": "10:06.0",
+  "what": "Золотые танцоры, вода и огонь",
+  "fight": [],
+  "tech": [
+   "kinshara"
+  ],
+  "who": [
+   "rose"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e18@09:13.2": [
+    "tech:kinshara"
+   ],
+   "e18@09:14.8": [
+    "tech:kinshara"
+   ],
+   "e18@09:48.6": [
+    "tech:kinshara"
+   ],
+   "e18@09:59.3": [
+    "tech:kinshara"
+   ],
+   "e18@10:01.5": [
+    "tech:kinshara"
+   ],
+   "e18@10:04.2": [
+    "tech:kinshara"
+   ]
+  },
+  "frames": [
+   "e18@09:13.2",
+   "e18@09:14.8",
+   "e18@09:48.6",
+   "e18@09:59.3",
+   "e18@10:01.5",
+   "e18@10:04.2"
   ]
  },
  {
@@ -10495,6 +11910,51 @@
   ]
  },
  {
+  "ep": 19,
+  "from": "15:06.0",
+  "to": "15:26.0",
+  "what": "Истинный облик страха",
+  "fight": [],
+  "tech": [
+   "tatar_foras"
+  ],
+  "who": [
+   "asnodt"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e19@15:06.1": [
+    "tech:tatar_foras"
+   ],
+   "e19@15:11.1": [
+    "tech:tatar_foras"
+   ],
+   "e19@15:17.5": [
+    "asnodt",
+    "tech:tatar_foras"
+   ],
+   "e19@15:22.7": [
+    "asnodt",
+    "rukia",
+    "tech:tatar_foras"
+   ],
+   "e19@15:24.8": [
+    "asnodt",
+    "tech:tatar_foras"
+   ]
+  },
+  "frames": [
+   "e19@15:06.1",
+   "e19@15:11.1",
+   "e19@15:17.5",
+   "e19@15:22.7",
+   "e19@15:24.8"
+  ]
+ },
+ {
   "ep": 20,
   "from": "00:10.0",
   "to": "01:13.0",
@@ -11051,6 +12511,82 @@
    "e20@23:20.8"
   ],
   "clip": "e20_2241"
+ },
+ {
+  "ep": 20,
+  "from": "04:29.0",
+  "to": "04:41.0",
+  "what": "Звери шикая бьют Гуэнаэля",
+  "fight": [],
+  "tech": [
+   "sanpo_kenju"
+  ],
+  "who": [
+   "yachiru"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e20@04:29.6": [
+    "tech:sanpo_kenju"
+   ],
+   "e20@04:35.6": [
+    "tech:sanpo_kenju"
+   ],
+   "e20@04:39.8": [
+    "tech:sanpo_kenju"
+   ]
+  },
+  "frames": [
+   "e20@04:29.6",
+   "e20@04:35.6",
+   "e20@04:39.8"
+  ]
+ },
+ {
+  "ep": 20,
+  "from": "16:35.0",
+  "to": "17:15.0",
+  "what": "Метеорит, рождённый воображением",
+  "fight": [],
+  "tech": [
+   "visionary"
+  ],
+  "who": [
+   "gremmy"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e20@16:35.4": [
+    "tech:visionary"
+   ],
+   "e20@16:39.6": [
+    "gremmy",
+    "tech:visionary"
+   ],
+   "e20@16:52.1": [
+    "tech:visionary"
+   ],
+   "e20@17:07.1": [
+    "tech:visionary"
+   ],
+   "e20@17:13.1": [
+    "gremmy",
+    "tech:visionary"
+   ]
+  },
+  "frames": [
+   "e20@16:35.4",
+   "e20@16:39.6",
+   "e20@16:52.1",
+   "e20@17:07.1",
+   "e20@17:13.1"
+  ]
  },
  {
   "ep": 21,
@@ -11725,6 +13261,48 @@
   "sub": true
  },
  {
+  "ep": 21,
+  "from": "05:00.0",
+  "to": "05:29.0",
+  "what": "Кровь Жизели подчиняет солдат",
+  "fight": [],
+  "tech": [
+   "zombie"
+  ],
+  "who": [
+   "giselle"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e21@05:00.6": [
+    "tech:zombie"
+   ],
+   "e21@05:03.6": [
+    "tech:zombie"
+   ],
+   "e21@05:07.7": [
+    "tech:zombie"
+   ],
+   "e21@05:13.7": [
+    "giselle",
+    "tech:zombie"
+   ],
+   "e21@05:27.8": [
+    "tech:zombie"
+   ]
+  },
+  "frames": [
+   "e21@05:00.6",
+   "e21@05:03.6",
+   "e21@05:07.7",
+   "e21@05:13.7",
+   "e21@05:27.8"
+  ]
+ },
+ {
   "ep": 22,
   "from": "00:21.0",
   "to": "00:26.0",
@@ -12157,6 +13735,69 @@
   ],
   "marks": [],
   "sub": true
+ },
+ {
+  "ep": 22,
+  "from": "11:34.0",
+  "to": "11:45.0",
+  "what": "Иккаку с копьём под взрывами",
+  "fight": [],
+  "tech": [
+   "hozukimaru"
+  ],
+  "who": [
+   "ikkaku"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e22@11:34.6": [
+    "ikkaku",
+    "yumichika",
+    "tech:hozukimaru"
+   ],
+   "e22@11:43.3": [
+    "ikkaku",
+    "yumichika",
+    "tech:hozukimaru"
+   ]
+  },
+  "frames": [
+   "e22@11:34.6",
+   "e22@11:43.3"
+  ]
+ },
+ {
+  "ep": 22,
+  "from": "16:50.0",
+  "to": "17:07.0",
+  "what": "Жизель с зомби против Маюри",
+  "fight": [],
+  "tech": [
+   "zombie"
+  ],
+  "who": [
+   "giselle"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e22@16:50.4": [
+    "giselle",
+    "tech:zombie"
+   ],
+   "e22@17:05.6": [
+    "tech:zombie"
+   ]
+  },
+  "frames": [
+   "e22@16:50.4",
+   "e22@17:05.6"
+  ]
  },
  {
   "ep": 23,
@@ -12749,6 +14390,71 @@
    "e23@23:57.5"
   ],
   "clip": "e23_2340"
+ },
+ {
+  "ep": 23,
+  "from": "11:09.0",
+  "to": "11:24.0",
+  "what": "Сенбонзакура против троих",
+  "fight": [],
+  "tech": [
+   "senbon"
+  ],
+  "who": [
+   "byakuya"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e23@11:09.9": [
+    "byakuya",
+    "tech:senbon"
+   ],
+   "e23@11:22.6": [
+    "tech:senbon"
+   ]
+  },
+  "frames": [
+   "e23@11:09.9",
+   "e23@11:22.6"
+  ]
+ },
+ {
+  "ep": 23,
+  "from": "09:17.0",
+  "to": "09:41.0",
+  "what": "Маюри лишает Хицугаю движения",
+  "fight": [],
+  "tech": [
+   "ashisogi_jizo"
+  ],
+  "who": [
+   "mayuri"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e23@09:17.5": [
+    "mayuri",
+    "tech:ashisogi_jizo"
+   ],
+   "e23@09:20.4": [
+    "tech:ashisogi_jizo"
+   ],
+   "e23@09:39.7": [
+    "mayuri",
+    "tech:ashisogi_jizo"
+   ]
+  },
+  "frames": [
+   "e23@09:17.5",
+   "e23@09:20.4",
+   "e23@09:39.7"
+  ]
  },
  {
   "ep": 24,
@@ -13395,6 +15101,55 @@
   "sub": true
  },
  {
+  "ep": 24,
+  "from": "20:13.0",
+  "to": "21:16.0",
+  "what": "Меч без ножен режет всё",
+  "fight": [],
+  "tech": [
+   "shirafushi"
+  ],
+  "who": [
+   "oetsu"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e24@20:13.5": [
+    "oetsu",
+    "tech:shirafushi"
+   ],
+   "e24@20:19.5": [
+    "oetsu",
+    "tech:shirafushi"
+   ],
+   "e24@20:24.5": [
+    "tech:shirafushi"
+   ],
+   "e24@20:35.5": [
+    "tech:shirafushi"
+   ],
+   "e24@20:54.4": [
+    "oetsu",
+    "tech:shirafushi"
+   ],
+   "e24@21:14.4": [
+    "oetsu",
+    "tech:shirafushi"
+   ]
+  },
+  "frames": [
+   "e24@20:13.5",
+   "e24@20:19.5",
+   "e24@20:24.5",
+   "e24@20:35.5",
+   "e24@20:54.4",
+   "e24@21:14.4"
+  ]
+ },
+ {
   "ep": 25,
   "from": "00:21.0",
   "to": "02:00.0",
@@ -14028,6 +15783,123 @@
    "e25@23:28.6",
    "e25@23:45.4",
    "e25@23:57.4"
+  ]
+ },
+ {
+  "ep": 25,
+  "from": "05:28.0",
+  "to": "05:40.0",
+  "what": "Лук Яхве целится в Ичибея",
+  "fight": [],
+  "tech": [
+   "sanktbogen"
+  ],
+  "who": [
+   "yhwach"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e25@05:28.9": [
+    "yhwach",
+    "tech:sanktbogen"
+   ],
+   "e25@05:36.9": [
+    "tech:sanktbogen"
+   ],
+   "e25@05:38.7": [
+    "tech:sanktbogen"
+   ]
+  },
+  "frames": [
+   "e25@05:28.9",
+   "e25@05:36.9",
+   "e25@05:38.7"
+  ]
+ },
+ {
+  "ep": 25,
+  "from": "04:51.0",
+  "to": "05:22.0",
+  "what": "Исполинская ладонь уносит Яхве",
+  "fight": [],
+  "tech": [
+   "senri_tsutensho"
+  ],
+  "who": [
+   "ichibe"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e25@04:51.4": [
+    "tech:senri_tsutensho"
+   ],
+   "e25@04:53.6": [
+    "tech:senri_tsutensho"
+   ],
+   "e25@04:56.1": [
+    "yhwach",
+    "tech:senri_tsutensho"
+   ],
+   "e25@05:20.9": [
+    "tech:senri_tsutensho"
+   ]
+  },
+  "frames": [
+   "e25@04:51.4",
+   "e25@04:53.6",
+   "e25@04:56.1",
+   "e25@05:20.9"
+  ]
+ },
+ {
+  "ep": 25,
+  "from": "18:16.0",
+  "to": "19:22.0",
+  "what": "Столбы света забирают силу квинси",
+  "fight": [],
+  "tech": [
+   "auswahlen"
+  ],
+  "who": [
+   "yhwach"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e25@18:16.5": [
+    "tech:auswahlen"
+   ],
+   "e25@18:22.1": [
+    "tech:auswahlen"
+   ],
+   "e25@18:38.2": [
+    "tech:auswahlen"
+   ],
+   "e25@18:41.9": [
+    "tech:auswahlen"
+   ],
+   "e25@18:48.4": [
+    "tech:auswahlen"
+   ],
+   "e25@19:20.4": [
+    "tech:auswahlen"
+   ]
+  },
+  "frames": [
+   "e25@18:16.5",
+   "e25@18:22.1",
+   "e25@18:38.2",
+   "e25@18:41.9",
+   "e25@18:48.4",
+   "e25@19:20.4"
   ]
  },
  {
@@ -18203,6 +20075,36 @@
   ]
  },
  {
+  "ep": 31,
+  "from": "08:19.0",
+  "to": "08:36.0",
+  "what": "Сила Курохицуги расходится волной",
+  "fight": [],
+  "tech": [
+   "kurohitsugi"
+  ],
+  "who": [
+   "aizen"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e31@08:19.4": [
+    "tech:kurohitsugi"
+   ],
+   "e31@08:34.5": [
+    "aizen",
+    "tech:kurohitsugi"
+   ]
+  },
+  "frames": [
+   "e31@08:19.4",
+   "e31@08:34.5"
+  ]
+ },
+ {
   "ep": 32,
   "from": "00:16.0",
   "to": "01:34.0",
@@ -19602,6 +21504,112 @@
   ]
  },
  {
+  "ep": 33,
+  "from": "07:08.0",
+  "to": "07:17.0",
+  "what": "Крик Ашисоги Дзизо",
+  "fight": [],
+  "tech": [
+   "ashisogi_jizo"
+  ],
+  "who": [
+   "mayuri"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e33@07:08.6": [
+    "tech:ashisogi_jizo"
+   ],
+   "e33@07:13.4": [
+    "tech:ashisogi_jizo"
+   ],
+   "e33@07:15.9": [
+    "tech:ashisogi_jizo"
+   ]
+  },
+  "frames": [
+   "e33@07:08.6",
+   "e33@07:13.4",
+   "e33@07:15.9"
+  ]
+ },
+ {
+  "ep": 33,
+  "from": "04:56.0",
+  "to": "06:52.0",
+  "what": "Рука Зараки ломается сама",
+  "fight": [],
+  "tech": [
+   "compulsory"
+  ],
+  "who": [
+   "pernida"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e33@04:56.5": [
+    "tech:compulsory"
+   ],
+   "e33@05:02.5": [
+    "zaraki",
+    "tech:compulsory"
+   ],
+   "e33@05:05.7": [
+    "pernida",
+    "tech:compulsory"
+   ],
+   "e33@06:16.8": [
+    "tech:compulsory"
+   ],
+   "e33@06:50.8": [
+    "tech:compulsory"
+   ]
+  },
+  "frames": [
+   "e33@04:56.5",
+   "e33@05:02.5",
+   "e33@05:05.7",
+   "e33@06:16.8",
+   "e33@06:50.8"
+  ]
+ },
+ {
+  "ep": 33,
+  "from": "16:26.0",
+  "to": "16:31.0",
+  "what": "Маюри перенял шаг квинси",
+  "fight": [],
+  "tech": [
+   "hirenkyaku"
+  ],
+  "who": [
+   "mayuri"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e33@16:26.3": [
+    "tech:hirenkyaku"
+   ],
+   "e33@16:29.7": [
+    "mayuri",
+    "tech:hirenkyaku"
+   ]
+  },
+  "frames": [
+   "e33@16:26.3",
+   "e33@16:29.7"
+  ]
+ },
+ {
   "ep": 34,
   "from": "00:38.0",
   "to": "01:17.0",
@@ -20065,6 +22073,52 @@
    "e34@22:20.6"
   ],
   "clip": "e34_2201"
+ },
+ {
+  "ep": 34,
+  "from": "20:22.0",
+  "to": "21:09.0",
+  "what": "Печать выпивает силу банкая",
+  "fight": [],
+  "tech": [
+   "federzwinger"
+  ],
+  "who": [
+   "uryu"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e34@20:22.1": [
+    "tech:federzwinger"
+   ],
+   "e34@20:25.5": [
+    "uryu",
+    "tech:federzwinger"
+   ],
+   "e34@20:32.6": [
+    "tech:federzwinger"
+   ],
+   "e34@20:35.9": [
+    "tech:federzwinger"
+   ],
+   "e34@20:39.0": [
+    "tech:federzwinger"
+   ],
+   "e34@21:07.2": [
+    "tech:federzwinger"
+   ]
+  },
+  "frames": [
+   "e34@20:22.1",
+   "e34@20:25.5",
+   "e34@20:32.6",
+   "e34@20:35.9",
+   "e34@20:39.0",
+   "e34@21:07.2"
+  ]
  },
  {
   "ep": 35,
@@ -20588,6 +22642,44 @@
   "frames": [
    "e35@21:52.8",
    "e35@22:04.8"
+  ]
+ },
+ {
+  "ep": 35,
+  "from": "05:12.0",
+  "to": "06:08.0",
+  "what": "Детские игры Кёраку против Лилье",
+  "fight": [],
+  "tech": [
+   "katen"
+  ],
+  "who": [
+   "kyoraku"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e35@05:12.0": [
+    "kyoraku",
+    "tech:katen"
+   ],
+   "e35@05:32.0": [
+    "tech:katen"
+   ],
+   "e35@05:38.8": [
+    "tech:katen"
+   ],
+   "e35@06:06.3": [
+    "tech:katen"
+   ]
+  },
+  "frames": [
+   "e35@05:12.0",
+   "e35@05:32.0",
+   "e35@05:38.8",
+   "e35@06:06.3"
   ]
  },
  {
@@ -21178,6 +23270,45 @@
    "e36@23:28.5",
    "e36@23:44.0",
    "e36@23:48.8"
+  ]
+ },
+ {
+  "ep": 36,
+  "from": "13:38.0",
+  "to": "13:53.0",
+  "what": "Нэму бьёт частью души",
+  "fight": [],
+  "tech": [
+   "nemu_soul"
+  ],
+  "who": [
+   "nemu"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e36@13:38.5": [
+    "nemu",
+    "tech:nemu_soul"
+   ],
+   "e36@13:41.9": [
+    "nemu",
+    "tech:nemu_soul"
+   ],
+   "e36@13:49.6": [
+    "tech:nemu_soul"
+   ],
+   "e36@13:51.6": [
+    "tech:nemu_soul"
+   ]
+  },
+  "frames": [
+   "e36@13:38.5",
+   "e36@13:41.9",
+   "e36@13:49.6",
+   "e36@13:51.6"
   ]
  },
  {
@@ -22795,6 +24926,94 @@
   ]
  },
  {
+  "ep": 39,
+  "from": "16:04.0",
+  "to": "20:25.0",
+  "what": "Взрывное пламя Юширо",
+  "fight": [],
+  "tech": [
+   "bakuen_muso"
+  ],
+  "who": [
+   "yushiro"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e39@16:04.6": [
+    "yushiro",
+    "tech:bakuen_muso"
+   ],
+   "e39@16:14.9": [
+    "tech:bakuen_muso"
+   ],
+   "e39@16:17.2": [
+    "tech:bakuen_muso"
+   ],
+   "e39@20:23.8": [
+    "tech:bakuen_muso"
+   ]
+  },
+  "frames": [
+   "e39@16:04.6",
+   "e39@16:14.9",
+   "e39@16:17.2",
+   "e39@20:23.8"
+  ]
+ },
+ {
+  "ep": 39,
+  "from": "16:25.0",
+  "to": "17:34.0",
+  "what": "Жерар вырастает в гиганта",
+  "fight": [],
+  "tech": [
+   "the_miracle"
+  ],
+  "who": [
+   "gerard"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e39@16:25.6": [
+    "tech:the_miracle"
+   ],
+   "e39@16:36.0": [
+    "gerard",
+    "tech:the_miracle"
+   ],
+   "e39@16:56.2": [
+    "gerard",
+    "tech:the_miracle"
+   ],
+   "e39@17:19.4": [
+    "gerard",
+    "tech:the_miracle"
+   ],
+   "e39@17:28.1": [
+    "gerard",
+    "tech:the_miracle"
+   ],
+   "e39@17:32.7": [
+    "gerard",
+    "tech:the_miracle"
+   ]
+  },
+  "frames": [
+   "e39@16:25.6",
+   "e39@16:36.0",
+   "e39@16:56.2",
+   "e39@17:19.4",
+   "e39@17:28.1",
+   "e39@17:32.7"
+  ]
+ },
+ {
   "ep": 40,
   "from": "00:00.0",
   "to": "01:14.0",
@@ -23995,6 +26214,35 @@
   "clip": "e41_2146"
  },
  {
+  "ep": 41,
+  "from": "21:46.0",
+  "to": "21:56.0",
+  "what": "Фольштендиг Аскина",
+  "fight": [],
+  "tech": [
+   "hass_heine"
+  ],
+  "who": [
+   "askin"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e41@21:46.2": [
+    "tech:hass_heine"
+   ],
+   "e41@21:54.3": [
+    "tech:hass_heine"
+   ]
+  },
+  "frames": [
+   "e41@21:46.2",
+   "e41@21:54.3"
+  ]
+ },
+ {
   "ep": 42,
   "from": "00:14.0",
   "to": "00:40.0",
@@ -24506,6 +26754,126 @@
   "frames": [
    "e42@22:56.0",
    "e42@23:01.0"
+  ]
+ },
+ {
+  "ep": 42,
+  "from": "03:42.0",
+  "to": "03:54.0",
+  "what": "Аскин объясняет Хасс Хайне",
+  "fight": [],
+  "tech": [
+   "hass_heine"
+  ],
+  "who": [
+   "askin"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e42@03:42.1": [
+    "tech:hass_heine"
+   ],
+   "e42@03:46.1": [
+    "askin",
+    "tech:hass_heine"
+   ],
+   "e42@03:52.2": [
+    "askin",
+    "tech:hass_heine"
+   ]
+  },
+  "frames": [
+   "e42@03:42.1",
+   "e42@03:46.1",
+   "e42@03:52.2"
+  ]
+ },
+ {
+  "ep": 42,
+  "from": "07:08.0",
+  "to": "07:43.0",
+  "what": "Кольцо яда ослепляет Урахару",
+  "fight": [],
+  "tech": [
+   "gift_ring"
+  ],
+  "who": [
+   "askin"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e42@07:08.7": [
+    "tech:gift_ring"
+   ],
+   "e42@07:13.6": [
+    "urahara",
+    "tech:gift_ring"
+   ],
+   "e42@07:17.0": [
+    "askin",
+    "tech:gift_ring"
+   ],
+   "e42@07:33.3": [
+    "tech:gift_ring"
+   ],
+   "e42@07:41.7": [
+    "urahara",
+    "tech:gift_ring"
+   ]
+  },
+  "frames": [
+   "e42@07:08.7",
+   "e42@07:13.6",
+   "e42@07:17.0",
+   "e42@07:33.3",
+   "e42@07:41.7"
+  ]
+ },
+ {
+  "ep": 42,
+  "from": "08:14.0",
+  "to": "09:11.0",
+  "what": "За Урахарой открывается фигура банкая",
+  "fight": [],
+  "tech": [
+   "urahara_bankai"
+  ],
+  "who": [
+   "urahara"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e42@08:14.5": [
+    "tech:urahara_bankai"
+   ],
+   "e42@08:16.5": [
+    "tech:urahara_bankai"
+   ],
+   "e42@08:24.3": [
+    "tech:urahara_bankai"
+   ],
+   "e42@09:07.0": [
+    "tech:urahara_bankai"
+   ],
+   "e42@09:09.5": [
+    "tech:urahara_bankai"
+   ]
+  },
+  "frames": [
+   "e42@08:14.5",
+   "e42@08:16.5",
+   "e42@08:24.3",
+   "e42@09:07.0",
+   "e42@09:09.5"
   ]
  },
  {
@@ -25752,6 +28120,132 @@
   "clip": "e44_2238"
  },
  {
+  "ep": 44,
+  "from": "14:15.0",
+  "to": "14:49.0",
+  "what": "Жерар замерзает целиком",
+  "fight": [],
+  "tech": [
+   "hyoketsu"
+  ],
+  "who": [
+   "hitsugaya"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e44@14:15.3": [
+    "hitsugaya",
+    "tech:hyoketsu"
+   ],
+   "e44@14:32.1": [
+    "hitsugaya",
+    "tech:hyoketsu"
+   ],
+   "e44@14:36.0": [
+    "tech:hyoketsu"
+   ],
+   "e44@14:38.5": [
+    "tech:hyoketsu"
+   ],
+   "e44@14:47.5": [
+    "hitsugaya",
+    "tech:hyoketsu"
+   ]
+  },
+  "frames": [
+   "e44@14:15.3",
+   "e44@14:32.1",
+   "e44@14:36.0",
+   "e44@14:38.5",
+   "e44@14:47.5"
+  ]
+ },
+ {
+  "ep": 44,
+  "from": "15:37.0",
+  "to": "15:56.0",
+  "what": "Мечи разбивают голову Жерару",
+  "fight": [],
+  "tech": [
+   "senkei"
+  ],
+  "who": [
+   "byakuya"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e44@15:37.1": [
+    "byakuya",
+    "tech:senkei"
+   ],
+   "e44@15:40.6": [
+    "tech:senkei"
+   ],
+   "e44@15:43.8": [
+    "tech:senkei"
+   ],
+   "e44@15:48.9": [
+    "tech:senkei"
+   ],
+   "e44@15:54.0": [
+    "tech:senkei"
+   ]
+  },
+  "frames": [
+   "e44@15:37.1",
+   "e44@15:40.6",
+   "e44@15:43.8",
+   "e44@15:48.9",
+   "e44@15:54.0"
+  ]
+ },
+ {
+  "ep": 44,
+  "from": "07:22.0",
+  "to": "09:07.0",
+  "what": "Удар банкая Зараки по Жерару",
+  "fight": [],
+  "tech": [
+   "kenpachi_bankai"
+  ],
+  "who": [
+   "zaraki"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e44@07:22.5": [
+    "tech:kenpachi_bankai"
+   ],
+   "e44@08:28.5": [
+    "gerard",
+    "tech:kenpachi_bankai"
+   ],
+   "e44@08:59.3": [
+    "zaraki",
+    "tech:kenpachi_bankai"
+   ],
+   "e44@09:05.2": [
+    "zaraki",
+    "tech:kenpachi_bankai"
+   ]
+  },
+  "frames": [
+   "e44@07:22.5",
+   "e44@08:28.5",
+   "e44@08:59.3",
+   "e44@09:05.2"
+  ]
+ },
+ {
   "ep": 45,
   "from": "00:14.0",
   "to": "00:46.0",
@@ -26546,6 +29040,44 @@
   "clip": "e45_2307"
  },
  {
+  "ep": 45,
+  "from": "21:12.0",
+  "to": "21:42.0",
+  "what": "Хашвальт и Урю, Лейден Хант",
+  "fight": [],
+  "tech": [
+   "leiden_hant"
+  ],
+  "who": [
+   "haschwalth"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e45@21:12.2": [
+    "tech:leiden_hant"
+   ],
+   "e45@21:14.8": [
+    "tech:leiden_hant"
+   ],
+   "e45@21:35.7": [
+    "uryu",
+    "tech:leiden_hant"
+   ],
+   "e45@21:40.8": [
+    "tech:leiden_hant"
+   ]
+  },
+  "frames": [
+   "e45@21:12.2",
+   "e45@21:14.8",
+   "e45@21:35.7",
+   "e45@21:40.8"
+  ]
+ },
+ {
   "ep": 46,
   "from": "00:35.0",
   "to": "01:08.0",
@@ -27141,6 +29673,49 @@
    "e46@23:50.0"
   ],
   "clip": "e46_2246"
+ },
+ {
+  "ep": 46,
+  "from": "11:25.0",
+  "to": "12:08.0",
+  "what": "Щит, весы и плата за удачу",
+  "fight": [],
+  "tech": [
+   "balance"
+  ],
+  "who": [
+   "haschwalth"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e46@11:25.8": [
+    "tech:balance"
+   ],
+   "e46@11:28.8": [
+    "haschwalth",
+    "tech:balance"
+   ],
+   "e46@11:36.0": [
+    "tech:balance"
+   ],
+   "e46@11:48.7": [
+    "haschwalth",
+    "tech:balance"
+   ],
+   "e46@12:06.0": [
+    "tech:balance"
+   ]
+  },
+  "frames": [
+   "e46@11:25.8",
+   "e46@11:28.8",
+   "e46@11:36.0",
+   "e46@11:48.7",
+   "e46@12:06.0"
+  ]
  },
  {
   "ep": 47,
@@ -28480,6 +31055,86 @@
   ]
  },
  {
+  "ep": 48,
+  "from": "05:34.0",
+  "to": "06:19.0",
+  "what": "Цукишима вмешался в прошлое",
+  "fight": [],
+  "tech": [
+   "book_of_end"
+  ],
+  "who": [
+   "tsukishima"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e48@05:34.2": [
+    "tsukishima",
+    "tech:book_of_end"
+   ],
+   "e48@05:46.5": [
+    "tsukishima",
+    "tech:book_of_end"
+   ],
+   "e48@05:58.8": [
+    "tech:book_of_end"
+   ],
+   "e48@06:17.0": [
+    "tech:book_of_end"
+   ]
+  },
+  "frames": [
+   "e48@05:34.2",
+   "e48@05:46.5",
+   "e48@05:58.8",
+   "e48@06:17.0"
+  ]
+ },
+ {
+  "ep": 48,
+  "from": "16:06.0",
+  "to": "16:21.0",
+  "what": "Яхве понимает, что видел иллюзию",
+  "fight": [],
+  "tech": [
+   "kyoka_suigetsu"
+  ],
+  "who": [
+   "aizen"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e48@16:06.0": [
+    "aizen",
+    "tech:kyoka_suigetsu"
+   ],
+   "e48@16:08.0": [
+    "tech:kyoka_suigetsu"
+   ],
+   "e48@16:11.1": [
+    "yhwach",
+    "tech:kyoka_suigetsu"
+   ],
+   "e48@16:19.6": [
+    "aizen",
+    "ichigo",
+    "tech:kyoka_suigetsu"
+   ]
+  },
+  "frames": [
+   "e48@16:06.0",
+   "e48@16:08.0",
+   "e48@16:11.1",
+   "e48@16:19.6"
+  ]
+ },
+ {
   "ep": 49,
   "from": "02:07.0",
   "to": "02:47.0",
@@ -29536,6 +32191,69 @@
    "e49@24:23.7"
   ],
   "clip": "e49_2338"
+ },
+ {
+  "ep": 49,
+  "from": "10:42.0",
+  "to": "11:00.0",
+  "what": "Урю поднимает себя нитями",
+  "fight": [],
+  "tech": [
+   "ransotengai"
+  ],
+  "who": [
+   "uryu"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e49@10:42.7": [
+    "tech:ransotengai"
+   ],
+   "e49@10:51.0": [
+    "uryu",
+    "tech:ransotengai"
+   ],
+   "e49@10:58.3": [
+    "tech:ransotengai"
+   ]
+  },
+  "frames": [
+   "e49@10:42.7",
+   "e49@10:51.0",
+   "e49@10:58.3"
+  ]
+ },
+ {
+  "ep": 49,
+  "from": "23:26.0",
+  "to": "23:29.0",
+  "what": "Меч Кёраку в тени Яхве",
+  "fight": [],
+  "tech": [
+   "katen"
+  ],
+  "who": [
+   "kyoraku"
+  ],
+  "marks": [
+   "frame"
+  ],
+  "sub": false,
+  "seen": {
+   "e49@23:26.0": [
+    "tech:katen"
+   ],
+   "e49@23:27.7": [
+    "tech:katen"
+   ]
+  },
+  "frames": [
+   "e49@23:26.0",
+   "e49@23:27.7"
+  ]
  },
  {
   "ep": 50,

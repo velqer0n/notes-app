@@ -44,3 +44,10 @@
 21:21-22:31	fight:e5 tech:jail quilge	Квилге жив: тюрьма «Ди Гефэнгнис» для Ичиго (sub) clip cut 21:34.9-21:52.7
 21:41.5-21:45	tech:ransotengai quilge	«Рансотенгай!» · Квилге · серия 4 voice
 11:56.5-12:00	tech:suzumebachi soifon	«Сузумебачи его не пробил?!» · Сой Фон · серия 4 voice
+13:36-13:56	tech:medallion asnodt bambietta cangdu bg9	Медальоны забирают банкаи капитанов frame 13:36=tech:medallion 13:38=tech:medallion 13:42=tech:medallion 13:45=tech:medallion 13:54=tech:medallion
+09:55-10:18	tech:senbon byakuya	Лепестки Сенбонзакуры накрывают Аса Нодта frame 09:55=tech:senbon 10:03=asnodt+tech:senbon 10:16=tech:senbon
+10:40-10:47	tech:zabimaru renji	Забимару обвивает Аса Нодта frame 10:40=tech:zabimaru 10:45=asnodt+tech:zabimaru
+11:56-12:01	tech:suzumebachi soifon	Сузумебачи не пробивает Би-Джи 9 frame 11:56=tech:suzumebachi 11:59=soifon+tech:suzumebachi
+13:29-13:31	tech:tenken komamura	За Комамурой встаёт великан frame 13:29=komamura+tech:tenken
+07:46-07:54	tech:fear asnodt	Страх Аса Нодта убивает офицеров frame 07:46=tech:fear 07:49=tech:fear 07:52=tech:fear
+21:53-22:30	tech:jail quilge	Квилге запирает Ичиго в Гарганте frame 21:53=quilge+tech:jail 21:59=tech:jail 22:09=ichigo+tech:jail 22:23=tech:jail 22:28=tech:jail
