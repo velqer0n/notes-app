@@ -13,8 +13,10 @@ import 'data/models.dart';
 import 'data/settings.dart';
 import 'data/templates.dart';
 import 'data/vault.dart';
+import 'ui/poster_clean.dart';
 import 'ui/widgets/now_playing.dart';
 import 'data/vault_store.dart';
+import 'services/background_work.dart';
 import 'services/platform_services.dart';
 import 'data/exported_packs.dart';
 
@@ -245,6 +247,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     _vault = v;
     _attachSounds(v);
+    void clean() =>
+        unawaited(cleanPosters(v, stopped: () => !identical(_vault, v)));
+    clean();
+    // What a fill from Shikimori left behind goes at once.
+    BackgroundWork.instance.whenIdle = clean;
     try {
       final f = _placeFile;
       pendingPlace = await f.exists() ? (await f.readAsString()).trim() : null;
@@ -311,7 +318,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _reschedulePending = true;
     scheduleMicrotask(() {
       _reschedulePending = false;
+      _dropDeletedSounds();
       unawaited(rescheduleReminders());
+    });
+  }
+
+  /// A sound deleted (or its note) while it plays or waits in the queue.
+  void _dropDeletedSounds() {
+    final v = _vault, np = NowPlaying.instance;
+    if (v == null || !identical(np.vault, v) || !np.started) return;
+    np.keepOnly({
+      for (final n in v.all)
+        if (!v.isHidden(n))
+          for (final a in n.attachments)
+            if (a.kind == AttachmentKind.audio) a.id,
     });
   }
 
@@ -621,15 +641,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     onLock?.call();
     await v.flush();
     v.removeListener(_onVaultChanged);
+    BackgroundWork.instance.whenIdle = null;
     _settingsBeforeUnlock = _decoy
         ? AppSettings.fromJson(await _main.readSettings())
         : v.settings;
     _decoy = false;
     _vault = null;
     // A sound playing goes on, but nothing more is read or kept.
-    NowPlaying.instance
-      ..vault = null
-      ..opener = null;
+    NowPlaying.instance.lockUp();
     status = LockStatus.locked;
     _secureHolds = 0;
     notifyListeners();

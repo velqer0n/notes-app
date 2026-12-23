@@ -475,7 +475,16 @@ class _VideoViewerState extends State<VideoViewer> {
               backgroundColor: Colors.black,
               title: Text('${_index + 1} / ${_videos.length}'),
               actions: [
-                MediaNotesButton(attachment: a),
+                MediaNotesButton(
+                  attachment: a,
+                  // Deleted in the note it was opened from.
+                  onDone: () {
+                    if (context.mounted &&
+                        context.vault.notesWith(a.id).isEmpty) {
+                      Navigator.pop(context);
+                    }
+                  },
+                ),
                 IconButton(
                   key: const Key('videoEdit'),
                   tooltip: 'Изменить видео',

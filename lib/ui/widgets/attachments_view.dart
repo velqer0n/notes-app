@@ -35,7 +35,7 @@ String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes Б';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} КБ';
   if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} МБ';
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1).replaceAll('.', ',')} МБ';
   }
   return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} ГБ';
 }
@@ -733,8 +733,8 @@ class _AudioTileState extends State<AudioTile> {
     }
   }
 
-  String _fmt(Duration d) =>
-      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+  /// Where the finger is on the bar: the sound jumps when it lets go.
+  double? _drag;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -784,19 +784,22 @@ class _AudioTileState extends State<AudioTile> {
                         context,
                       ).copyWith(overlayShape: SliderComponentShape.noOverlay),
                       child: Slider(
-                        value: _np.position.inMilliseconds
-                            .clamp(0, max.toInt())
-                            .toDouble(),
+                        value: (_drag ?? _np.position.inMilliseconds.toDouble())
+                            .clamp(0, max),
                         max: max,
-                        onChanged: (v) =>
-                            _np.seek(Duration(milliseconds: v.round())),
+                        onChanged: (v) => setState(() => _drag = v),
+                        onChangeEnd: (v) {
+                          setState(() => _drag = null);
+                          _np.seek(Duration(milliseconds: v.round()));
+                        },
                       ),
                     ),
                   Row(
                     children: [
                       Text(
                         mine && max > 0
-                            ? '${_fmt(_np.position)} / ${_fmt(_np.duration)}'
+                            ? '${fmtTime(_drag == null ? _np.position : Duration(milliseconds: _drag!.round()))} / '
+                                  '${fmtTime(_np.duration)}'
                             : formatSize(widget.attachment.size),
                         style: dim,
                       ),
@@ -1037,6 +1040,40 @@ class _ImageViewerState extends State<ImageViewer> {
   bool get _mine =>
       _owner(_index).attachments.any((a) => a.id == _images[_index].id);
 
+  /// Files that some note has.
+  Set<String> _inNotes() {
+    final v = context.vault;
+    return {
+      for (final n in v.all)
+        if (!v.isHidden(n))
+          for (final a in n.attachments) a.id,
+    };
+  }
+
+  /// Back from a note: photos deleted there are not shown any more.
+  void _dropGone() {
+    if (!mounted) return;
+    final live = _inNotes();
+    final here = _images[_index].id;
+    final before = _images.length;
+    for (var i = _images.length - 1; i >= 0; i--) {
+      if (live.contains(_images[i].id)) continue;
+      _images.removeAt(i);
+      _owners?.removeAt(i);
+    }
+    if (_images.length == before) return;
+    if (_images.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
+    final at = _images.indexWhere((a) => a.id == here);
+    setState(() {
+      _index = at < 0 ? _index.clamp(0, _images.length - 1) : at;
+      _zoomed = false;
+    });
+    keepPage(_page, _index);
+  }
+
   Future<void> _edit() async {
     _stopShow();
     final n = _owner(_index);
@@ -1149,7 +1186,9 @@ class _ImageViewerState extends State<ImageViewer> {
         ),
       ),
     );
-    if (open == true && mounted) unawaited(openNode(context, n));
+    if (open != true || !mounted) return;
+    await openNode(context, n);
+    _dropGone();
   }
 
   Widget _infoRow(IconData icon, String label, String value) => Padding(
@@ -1169,7 +1208,7 @@ class _ImageViewerState extends State<ImageViewer> {
   );
 
   static String _size(int b) => b >= 1 << 20
-      ? '${(b / (1 << 20)).toStringAsFixed(1)} МБ'
+      ? '${(b / (1 << 20)).toStringAsFixed(1).replaceAll('.', ',')} МБ'
       : '${(b / 1024).ceil()} КБ';
 
   Future<void> _wallpaper() async {
@@ -1209,7 +1248,12 @@ class _ImageViewerState extends State<ImageViewer> {
           ? null
           : AppBar(
               backgroundColor: Colors.black,
-              title: Text('${_index + 1} / ${_images.length}'),
+              titleSpacing: 0,
+              // Whole however many buttons there are, not «1 / …».
+              title: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${_index + 1} / ${_images.length}'),
+              ),
               actions: [
                 ListenableBuilder(
                   listenable: context.vault,
@@ -1226,7 +1270,7 @@ class _ImageViewerState extends State<ImageViewer> {
                     );
                   },
                 ),
-                MediaNotesButton(attachment: a),
+                MediaNotesButton(attachment: a, onDone: _dropGone),
                 if (_mine)
                   IconButton(
                     key: const Key('viewerEdit'),
@@ -1445,14 +1489,20 @@ void keepPage(PageController page, int index) =>
 /// «Заметки» in the bar of a photo or video on the whole screen.
 class MediaNotesButton extends StatelessWidget {
   final Attachment attachment;
-  const MediaNotesButton({super.key, required this.attachment});
+
+  /// Called once it is closed, or one is back from the note it opened.
+  final VoidCallback? onDone;
+  const MediaNotesButton({super.key, required this.attachment, this.onDone});
 
   @override
   Widget build(BuildContext context) => IconButton(
     key: const Key('viewerNotes'),
     tooltip: 'Заметки',
     icon: const Icon(Icons.description_outlined),
-    onPressed: () => showMediaNotes(context, attachment),
+    onPressed: () async {
+      await showMediaNotes(context, attachment);
+      onDone?.call();
+    },
   );
 }
 

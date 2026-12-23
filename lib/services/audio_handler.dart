@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 
 import '../ui/widgets/now_playing.dart';
 
@@ -131,5 +132,8 @@ Future<void> startAudioService() async {
         androidStopForegroundOnPause: false,
       ),
     ).timeout(const Duration(seconds: 5));
+    // Headphones pulled out: no sound out loud.
+    final session = await AudioSession.instance;
+    session.becomingNoisyEventStream.listen((_) => NowPlaying.instance.pause());
   } catch (_) {}
 }

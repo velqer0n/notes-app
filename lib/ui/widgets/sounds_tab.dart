@@ -7,12 +7,15 @@ import '../../data/models.dart';
 import '../../editor/sound_editor_screen.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../navigation.dart';
 import '../theme.dart';
-import 'attachments_view.dart' show formatSize;
+import 'attachments_view.dart'
+    show downloadAttachments, formatSize, shareAttachment;
 import 'audio_player.dart';
 import 'gallery_home.dart';
 import 'media_gallery.dart';
 import 'media_grid.dart';
+import 'media_notes.dart';
 import 'now_playing.dart';
 
 /// Every sound of the notes, outside locked and hidden places.
@@ -20,6 +23,17 @@ List<MediaItem> allSounds(BuildContext context) => eachOnce([
   for (final it in allMedia(context.vault, audio: true))
     if (it.$2.kind == AttachmentKind.audio) it,
 ]);
+
+/// «1 звук», «3 звука», «12 звуков».
+String soundsCount(int n) {
+  final d = n % 10, h = n % 100;
+  final w = d == 1 && h != 11
+      ? 'звук'
+      : d >= 2 && d <= 4 && (h < 12 || h > 14)
+      ? 'звука'
+      : 'звуков';
+  return '$n $w';
+}
 
 /// Sounds taken out of a video («… (звук).m4a»).
 bool fromVideo(Attachment a) => a.name.contains('(звук)');
@@ -35,7 +49,8 @@ void _play(List<MediaItem> items, int index, {bool shuffle = false}) {
 /// from it on, a long press selects.
 class SoundsTab extends StatefulWidget {
   final String query;
-  const SoundsTab({super.key, this.query = ''});
+  final GallerySort sort;
+  const SoundsTab({super.key, this.query = '', this.sort = GallerySort.added});
 
   @override
   State<SoundsTab> createState() => _SoundsTabState();
@@ -52,17 +67,19 @@ class _SoundsTabState extends State<SoundsTab> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([context.vault, _sel, NowPlaying.instance]),
+    // The rows follow the player by themselves.
+    listenable: Listenable.merge([context.vault, _sel]),
     builder: (context, _) {
       final v = context.vault;
       final q = widget.query.trim().toLowerCase();
-      final all = [
+      final (all, groupOf) = _sorted([
         for (final it in allSounds(context))
           if (q.isEmpty ||
               it.$2.name.toLowerCase().contains(q) ||
               it.$1.displayTitle.toLowerCase().contains(q))
             it,
-      ];
+      ]);
+      String? head(int i) => groupOf?.call(all[i]);
       final lists = [
         for (final al in v.media.albums)
           if (al.isPlaylist && v.albumOpen(al)) al,
@@ -122,7 +139,7 @@ class _SoundsTabState extends State<SoundsTab> {
                           _PlaylistCard(
                             key: Key('playlistCard_${al.name}'),
                             title: al.name,
-                            sub: '${albumItems(v, al).length} звук.',
+                            sub: soundsCount(albumItems(v, al).length),
                             icon: Icons.queue_music,
                             onTap: () => _open(context, al.name, album: al),
                           ),
@@ -130,7 +147,7 @@ class _SoundsTabState extends State<SoundsTab> {
                           _PlaylistCard(
                             key: const Key('playlistVideo'),
                             title: 'Звук из видео',
-                            sub: '${video.length} звук.',
+                            sub: soundsCount(video.length),
                             icon: Icons.movie_outlined,
                             onTap: () =>
                                 _open(context, 'Звук из видео', items: video),
@@ -150,7 +167,9 @@ class _SoundsTabState extends State<SoundsTab> {
                         style: TextStyle(color: NColors.textDim),
                       ),
                     ),
-                  for (var i = 0; i < all.length; i++)
+                  for (var i = 0; i < all.length; i++) ...[
+                    if (head(i) case final h? when i == 0 || h != head(i - 1))
+                      _heading(h),
                     SoundRow(
                       item: all[i],
                       selected: _sel.has(all[i].$2),
@@ -159,6 +178,7 @@ class _SoundsTabState extends State<SoundsTab> {
                           : () => _play(all, i),
                       onLongPress: () => _sel.toggle(all[i].$2),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -167,6 +187,26 @@ class _SoundsTabState extends State<SoundsTab> {
       );
     },
   );
+
+  /// As the gallery sorts, but what came on one day keeps the order of its
+  /// note: an album of songs is not played from its end.
+  (List<MediaItem>, String? Function(MediaItem)?) _sorted(
+    List<MediaItem> items,
+  ) {
+    final (l, groupOf) = sortMedia(items, widget.sort);
+    if (widget.sort != GallerySort.added) return (l, groupOf);
+    final at = {for (final (i, it) in items.indexed) it: i};
+    int day(MediaItem it) {
+      final d = it.$2.createdAt;
+      return d.year * 10000 + d.month * 100 + d.day;
+    }
+
+    l.sort((a, b) {
+      final d = day(b).compareTo(day(a));
+      return d != 0 ? d : at[a]!.compareTo(at[b]!);
+    });
+    return (l, groupOf);
+  }
 
   Widget _heading(String t) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
@@ -236,11 +276,55 @@ class _SoundsTabState extends State<SoundsTab> {
                 );
               },
             ),
-          b(
-            'soundsPickTrash',
-            Icons.delete_outline,
-            'В корзину',
-            () => trashMedia(context.vault, picked),
+          PopupMenuButton<String>(
+            key: const Key('soundsPickMore'),
+            onSelected: (k) async {
+              final files = [for (final it in picked) it.$2];
+              switch (k) {
+                case 'all':
+                  _sel.set([for (final it in all) it.$2], true);
+                  return;
+                case 'open':
+                  await openNode(context, picked.single.$1);
+                case 'note':
+                  if (!await addMediaToNotes(context, files)) return;
+                case 'download':
+                  await downloadAttachments(context, files);
+                case 'share':
+                  await shareAttachment(context, files.single);
+                case 'trash':
+                  if (!await trashFromGallery(context, picked)) return;
+              }
+              if (mounted) _sel.clear();
+            },
+            itemBuilder: (c) => [
+              if (picked.length < all.length)
+                const PopupMenuItem(
+                  key: Key('soundsPickAll'),
+                  value: 'all',
+                  child: Text('Выбрать все'),
+                ),
+              if (picked.length == 1)
+                const PopupMenuItem(
+                  value: 'open',
+                  child: Text('Открыть заметку'),
+                ),
+              const PopupMenuItem(
+                value: 'note',
+                child: Text('Добавить в заметку'),
+              ),
+              const PopupMenuItem(value: 'download', child: Text('Скачать')),
+              if (picked.length == 1)
+                const PopupMenuItem(value: 'share', child: Text('Поделиться')),
+              PopupMenuItem(
+                key: const Key('soundsPickTrash'),
+                value: 'trash',
+                child: Text(
+                  'В корзину',
+                  style: TextStyle(color: NColors.danger),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -341,7 +425,12 @@ class SoundRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: NowPlaying.instance,
+    builder: (context, _) => _row(context),
+  );
+
+  Widget _row(BuildContext context) {
     final (n, a) = item;
     final np = NowPlaying.instance;
     final now = np.current?.id == a.id;
@@ -398,11 +487,13 @@ class PlaylistScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([context.vault, NowPlaying.instance]),
+    listenable: context.vault,
     builder: (context, _) {
       final v = context.vault;
       final al = album;
-      final list = al != null ? albumItems(v, al) : items!;
+      final list = al != null
+          ? albumItems(v, al)
+          : aliveMedia(v, items!, audio: true);
       return Scaffold(
         appBar: AppBar(
           title: Text(al?.name ?? title),
@@ -478,8 +569,18 @@ class PlaylistScreen extends StatelessWidget {
                       itemCount: list.length,
                       onReorderItem: (from, to) async {
                         if (al == null) return;
-                        final r = al.items.removeAt(from);
-                        al.items.insert(to.clamp(0, al.items.length), r);
+                        final l = [
+                          for (final (n, a) in list) MediaRef(n.id, a.id),
+                        ];
+                        l.insert(to, l.removeAt(from));
+                        // What is not shown now (locked, in the trash)
+                        // stays in the list, at its end.
+                        final shown = {for (final r in l) r.att};
+                        al.items = [
+                          ...l,
+                          for (final r in al.items)
+                            if (!shown.contains(r.att)) r,
+                        ];
                         await v.saveMedia();
                       },
                       itemBuilder: (c, i) => SoundRow(
@@ -514,7 +615,7 @@ class PlaylistScreen extends StatelessWidget {
               np.addToQueue(tracksOf([it]));
             case 'out':
               final al = album!;
-              al.items.remove(MediaRef(it.$1.id, it.$2.id));
+              al.items.removeWhere((r) => r.att == it.$2.id);
               await context.vault.saveMedia();
           }
         },

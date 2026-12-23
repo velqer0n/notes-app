@@ -35,6 +35,9 @@
 | `story/writer_screen.dart`, `story_sheets.dart`, `story_import.dart` | единый экран добавления и письма (ряд частей, вставка, предложения); оглавление, поиск, выделение; .txt и заметка → рассказ |
 | `screens/bodies/template_body.dart` (1550) | поля шаблона, «Подробнее», `pickTags`, сворачивание описания |
 | `widgets/title_header.dart` (1460) | шапка тайтла: постер, статус, жанры, «+ Другое название», оценка; карточка «Смотрю дальше / Просмотрено» (`continueCard`, `_mayStillAir`) |
+| `poster_clean.dart` | постеры, которые больше нигде не стоят, и копии одной картинки → корзина фото; уборка при входе и после фоновых загрузок |
+| `widgets/gallery_home.dart`, `media_grid.dart`, `media_gallery.dart`, `similar_media.dart` | «Галерея»: вкладки, альбомы, корзина, «Похожие» |
+| `widgets/now_playing.dart`, `sounds_tab.dart`, `audio_player.dart` | звук: очередь и воспроизведение (`NowPlaying`), «Звуки» и плейлисты, полный плеер; шторка — `services/audio_handler.dart` |
 | `widgets/title_parts_view.dart` (920) | список частей, редактор части |
 | `widgets/episode_grid.dart` (1890) | сетка серий, виды частей (по порядку/выходу/типу), `_storyLine` |
 | `shikimori_import.dart` (2430) | окно поиска Shikimori (`ShikiSearchDialog`), загрузка `loadShiki`, окно «Заполнить из Shikimori» (`ShikiOptionsDialog`), применение |

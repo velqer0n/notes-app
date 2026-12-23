@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/vault.dart';
+import '../dialogs/dialogs.dart' show Toasts;
 import '../theme.dart';
 
 /// What the app needs of a sound player: the real one plays files through
@@ -27,6 +28,14 @@ abstract class SoundPlayer {
 
 class _RealSound implements SoundPlayer {
   final _p = AudioPlayer();
+  _RealSound() {
+    // By a timer, not by drawn frames: with the screen off nothing is
+    // drawn, and A–B, «где остановились» and the shade would stand still.
+    _p.positionUpdater = TimerPositionUpdater(
+      getPosition: _p.getCurrentPosition,
+      interval: const Duration(milliseconds: 200),
+    );
+  }
   @override
   Future<void> play(String path) => _p.play(DeviceFileSource(path));
   @override
@@ -164,7 +173,39 @@ class NowPlaying extends ChangeNotifier {
 
   int _lastKept = 0;
   int _skips = 0;
+
+  /// Grows with each start: an older one still opening its file gives up.
+  int _turn = 0;
+
+  /// Silent since then though asked to play: another app took the sound
+  /// (a call, a video elsewhere), and the player does not say so.
+  DateTime? _still;
+  bool _taken = false;
+
+  void _watch(Duration d) {
+    if (d != position) {
+      _still = null;
+      if (_taken) {
+        // The call has ended: it went on by itself.
+        _taken = false;
+        playing = true;
+      }
+      return;
+    }
+    if (!playing || d == Duration.zero || d >= duration) return;
+    final now = DateTime.now();
+    _still ??= now;
+    if (now.difference(_still!) > const Duration(seconds: 2)) {
+      _still = null;
+      _taken = true;
+      playing = false;
+      _remember();
+    }
+  }
+
   void _moved(Duration d) {
+    if (_opening) return; // still of the one before
+    _watch(d);
     position = d;
     final a = this.a, b = this.b;
     if (a != null && b != null && playing && d >= b) unawaited(seek(a));
@@ -190,42 +231,66 @@ class NowPlaying extends ChangeNotifier {
   /// Plays these from [index]; files are made as each comes up.
   Future<void> playTracks(List<NpTrack> tracks, int index) async {
     _remember();
+    _heard.clear();
+    _back.clear();
+    _soon.clear();
     _queue = [...tracks];
     _index = index.clamp(0, _queue.length - 1);
     if (shuffle && index < 0) _index = _rnd.nextInt(_queue.length);
     await _start();
   }
 
+  bool _opening = false;
+
   Future<void> _start() async {
     final t = track;
     if (t == null) return;
+    final turn = ++_turn;
+    bool late() => turn != _turn;
     final p = _player();
+    _opening = true;
+    _taken = false;
+    _still = null;
+    _heard.add(t);
+    _soon.remove(t);
     position = Duration.zero;
     duration = Duration.zero;
     a = b = null;
     resumedFrom = null;
     _fading = false;
-    await p.setVolume(1);
     notifyListeners();
+    var ok = false;
     try {
+      await p.setVolume(1);
       t.path ??= await opener?.call(t.attachment);
+      if (late()) return;
+      if (t.path != null) {
+        await p.setLoop(repeat == NpRepeat.one && !_sleepEndOfTrack);
+        await p.play(t.path!);
+        ok = true;
+      }
     } catch (_) {
+      // Not a sound the phone can play, or its file is gone.
       t.path = null;
     }
-    if (t.path == null) {
+    if (late()) return;
+    _opening = false;
+    if (!ok) {
+      if (opener != null) {
+        Toasts.instance.show('Не играет: ${t.attachment.name}');
+      }
       // Could not be opened (deleted, locked): the next one, unless none
       // of them can.
       if (++_skips >= _queue.length) {
         _skips = 0;
         playing = false;
+        await p.stop();
         notifyListeners();
         return;
       }
       return _advance(byUser: false);
     }
     _skips = 0;
-    await p.setLoop(repeat == NpRepeat.one && !_sleepEndOfTrack);
-    await p.play(t.path!);
     if (rate != 1) await p.setRate(rate);
     playing = true;
     final at = vault?.media.resume[t.attachment.id];
@@ -254,17 +319,42 @@ class NowPlaying extends ChangeNotifier {
     unawaited(_advance(byUser: false));
   }
 
+  /// «Вразброс»: what was played already (each once a round), the way back,
+  /// and what was asked to be next.
+  final _heard = <NpTrack>{};
+  final _back = <NpTrack>[];
+  final _soon = <NpTrack>[];
+
   /// The next one: in order, at random, or round to the first.
   Future<void> _advance({required bool byUser}) async {
     final n = _queue.length;
     if (n == 0) return;
     if (shuffle && n > 1) {
-      var i = _index;
-      while (i == _index) {
-        i = _rnd.nextInt(n);
+      final now = _queue[_index];
+      var left = [
+        for (final t in _queue)
+          if (!_heard.contains(t)) t,
+      ];
+      if (left.isEmpty && (byUser || repeat == NpRepeat.all)) {
+        // All were played: a new round.
+        _heard.clear();
+        left = [
+          for (final t in _queue)
+            if (t != now) t,
+        ];
       }
-      _index = i;
-      return _start();
+      if (left.isNotEmpty) {
+        _back.add(now);
+        _index = _queue.indexOf(
+          _soon.where(_queue.contains).firstOrNull ??
+              left[_rnd.nextInt(left.length)],
+        );
+        return _start();
+      }
+      playing = false;
+      position = duration;
+      notifyListeners();
+      return;
     }
     if (_index + 1 < n) {
       _index++;
@@ -290,6 +380,13 @@ class NowPlaying extends ChangeNotifier {
       return seek(Duration.zero);
     }
     _remember();
+    // In a shuffle: the one really played before.
+    while (shuffle && _back.isNotEmpty) {
+      final i = _queue.indexOf(_back.removeLast());
+      if (i < 0) continue;
+      _index = i;
+      return _start();
+    }
     _index = (_index - 1 + _queue.length) % _queue.length;
     await _start();
   }
@@ -305,13 +402,19 @@ class NowPlaying extends ChangeNotifier {
 
   Future<void> toggle() async {
     final p = _p;
-    if (p == null || current == null) return;
+    if (p == null || current == null || _opening) return;
+    _still = null;
+    _taken = false;
     if (playing) {
       await p.pause();
       playing = false;
       _remember();
     } else if (duration > Duration.zero && position >= duration) {
       // Played to the end: from the start again.
+      await _start();
+      return;
+    } else if (track!.path == null) {
+      // Its file is gone (the app was locked) or never opened.
       await _start();
       return;
     } else {
@@ -332,9 +435,11 @@ class NowPlaying extends ChangeNotifier {
 
   Future<void> stop() async {
     _remember();
-    await _p?.stop();
+    _turn++;
+    _opening = _taken = false;
     playing = false;
     _queue = const [];
+    await _p?.stop();
     a = b = null;
     cancelSleep();
     position = duration = Duration.zero;
@@ -369,6 +474,10 @@ class NowPlaying extends ChangeNotifier {
 
   void setShuffle(bool on) {
     shuffle = on;
+    _back.clear();
+    _heard
+      ..clear()
+      ..addAll([?track]);
     notifyListeners();
   }
 
@@ -393,6 +502,7 @@ class NowPlaying extends ChangeNotifier {
       return;
     }
     _queue = [..._queue]..insertAll(_index + 1, tracks);
+    _soon.insertAll(0, tracks);
     notifyListeners();
   }
 
@@ -434,6 +544,36 @@ class NowPlaying extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The app is locked: the files made for playing are gone; what plays
+  /// goes on to its end.
+  void lockUp() {
+    _remember();
+    vault = null;
+    opener = null;
+    for (final t in _queue) {
+      t.path = null;
+    }
+    notifyListeners();
+  }
+
+  /// Sounds deleted from their notes leave the queue; [alive] says which
+  /// files are still there.
+  void keepOnly(Set<String> alive) {
+    if (_queue.every((t) => alive.contains(t.attachment.id))) return;
+    final now = track!;
+    final left = [
+      for (final t in _queue)
+        if (alive.contains(t.attachment.id)) t,
+    ];
+    if (left.contains(now)) {
+      _queue = left;
+      _index = left.indexOf(now);
+      notifyListeners();
+    } else {
+      unawaited(stop());
+    }
+  }
+
   // -------------------------------------------------------- the sleep timer
 
   DateTime? _sleepAt;
@@ -464,8 +604,10 @@ class NowPlaying extends ChangeNotifier {
         unawaited(_p?.setVolume(left.inMilliseconds / 8000));
       }
       if (left == Duration.zero) {
-        cancelSleep();
-        unawaited(pause());
+        // Paused first: the volume comes back only in silence.
+        unawaited(pause().whenComplete(cancelSleep));
+        _sleepTick?.cancel();
+        _sleepTick = null;
       }
       notifyListeners();
     });
@@ -497,12 +639,13 @@ class NowPlaying extends ChangeNotifier {
 
   // ------------------------------------------------- kept in the vault
 
-  /// A long sound (over 3 minutes) goes on where it was left.
+  /// A long sound (over 3 minutes) goes on where it was left; in a list,
+  /// one over 10: a song there starts from its beginning.
   void _remember() {
     final v = vault, t = track;
     if (v == null || t == null) return;
     final id = t.attachment.id;
-    final long = duration >= const Duration(minutes: 3);
+    final long = duration >= Duration(minutes: isQueue ? 10 : 3);
     final p = position;
     final keep =
         long &&
@@ -564,6 +707,10 @@ class NowPlaying extends ChangeNotifier {
     _p = null;
     _queue = const [];
     _shown.clear();
+    _heard.clear();
+    _back.clear();
+    _soon.clear();
+    _opening = _taken = false;
     playing = false;
     rate = 1;
     repeat = NpRepeat.off;

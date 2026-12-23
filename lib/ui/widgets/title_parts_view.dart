@@ -10,6 +10,7 @@ import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart' show jsonClone;
 import 'toasts.dart';
+import '../poster_clean.dart';
 import '../poster_offers.dart' show posterOffers;
 import '../app_scope.dart';
 import '../theme.dart';
@@ -221,6 +222,7 @@ class TitlePartsView extends StatelessWidget {
 Future<void> editTitlePart(BuildContext context, Node title, int index) async {
   final vault = context.vault;
   final list = title.titleParts;
+  final had = {for (final a in title.attachments) a.id};
   final r = await Navigator.push<TitlePart>(
     context,
     MaterialPageRoute(
@@ -239,8 +241,26 @@ Future<void> editTitlePart(BuildContext context, Node title, int index) async {
       ),
     ),
   );
-  if (r == null || !context.mounted) return;
-  if (r.kind.isEmpty) return deleteParts(context, title, {list[index].id});
+  if (!context.mounted) return;
+  // Posters picked on that screen and not kept.
+  Future<void> dropPicked() async {
+    for (final a in [...title.attachments]) {
+      if (!had.contains(a.id) &&
+          a.kind == AttachmentKind.image &&
+          !posterShown(title, a.id)) {
+        await vault.removeAttachment(title, a.id);
+      }
+    }
+  }
+
+  if (r == null) return dropPicked();
+  if (r.kind.isEmpty) {
+    await dropPicked();
+    if (!context.mounted) return;
+    return deleteParts(context, title, {list[index].id});
+  }
+  final old = index >= 0 ? list[index].poster : '';
+  final oldLabel = index >= 0 ? partLabel(title, list[index]) : '';
   if (r.kind == '\u0000up') {
     list.insert(index - 1, list.removeAt(index));
   } else if (index >= 0) {
@@ -262,6 +282,16 @@ Future<void> editTitlePart(BuildContext context, Node title, int index) async {
   applyParts(title, list);
   syncSkipped(title, before);
   await vault.save(title);
+  await dropPicked();
+  // The poster it had is not left hidden in the note.
+  if (old.isEmpty || old == r.poster) return;
+  final gone = await dropPosters(vault, title, {old: oldLabel});
+  toastPosterGone(vault, title, gone, () {
+    title.titleParts = [
+      for (final p in title.titleParts)
+        if (p.id == r.id) p..poster = old else p,
+    ];
+  });
 }
 
 /// Takes parts [ids] out of [title]: their posters go to the trash with
@@ -512,6 +542,7 @@ class _PartScreenState extends State<PartScreen> {
       files.first,
       kind: AttachmentKind.image,
     );
+    notePickedPoster(widget.title, a.id);
     setState(() => _poster = a.id);
   }
 

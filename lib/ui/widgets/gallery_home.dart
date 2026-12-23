@@ -76,15 +76,16 @@ String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
       final f = DateFormat('LLLL y', 'ru');
       return (l, (it) => _cap(f.format(it.$2.createdAt)));
     case GallerySort.note:
-      final order = <String, int>{};
-      for (final (i, it) in items.indexed) {
-        order.putIfAbsent(it.$1.id, () => i);
-      }
+      // The place of each, kept inside its note.
+      final at = {for (final (i, it) in items.indexed) it: i};
       l.sort((a, b) {
         final t = a.$1.displayTitle.toLowerCase().compareTo(
           b.$1.displayTitle.toLowerCase(),
         );
-        return t != 0 ? t : items.indexOf(a).compareTo(items.indexOf(b));
+        if (t != 0) return t;
+        // Two notes of one name stay apart.
+        final n = a.$1.id.compareTo(b.$1.id);
+        return n != 0 ? n : at[a]!.compareTo(at[b]!);
       });
       return (l, (it) => it.$1.displayTitle);
     case GallerySort.episode:
@@ -157,7 +158,8 @@ PreferredSizeWidget mediaSelectionBar(
   MediaAlbum? album,
   bool hiddenSet = false,
 }) {
-  final picked = sel.of(items);
+  // By notes a file shows under each: it is still one picked.
+  final picked = eachOnce(sel.of(items));
   final vault = context.vault;
   final allFav =
       picked.isNotEmpty &&
@@ -170,7 +172,7 @@ PreferredSizeWidget mediaSelectionBar(
       icon: const Icon(Icons.close),
       onPressed: sel.clear,
     ),
-    title: Text('Выбрано ${sel.length}'),
+    title: Text('Выбрано ${picked.length}'),
     actions: [
       IconButton(
         key: const Key('pickAll'),
@@ -178,7 +180,7 @@ PreferredSizeWidget mediaSelectionBar(
         icon: const Icon(Icons.select_all),
         onPressed: () => sel.set([
           for (final it in items) it.$2,
-        ], picked.length != items.length),
+        ], picked.length != eachOnce(items).length),
       ),
       IconButton(
         key: const Key('pickFavorite'),
@@ -339,7 +341,16 @@ class _GalleryHomeState extends State<GalleryHome>
     length: 3,
     vsync: this,
     initialIndex: _tabIndex,
-  )..addListener(() => _tabIndex = _tab.index);
+  )..addListener(_turned);
+
+  /// Another tab: what was picked here is let go, and the bar changes.
+  void _turned() {
+    if (_tab.index == _tabIndex) return;
+    _tabIndex = _tab.index;
+    _sel.clear();
+    setState(() {});
+  }
+
   final _sel = MediaSelection();
   final _query = TextEditingController();
   bool _searching = false;
@@ -384,8 +395,10 @@ class _GalleryHomeState extends State<GalleryHome>
             key: const Key('gallerySearch'),
             controller: _query,
             autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Название или заметка',
+            decoration: InputDecoration(
+              hintText: _tab.index == 1
+                  ? 'Название альбома'
+                  : 'Название или заметка',
               border: InputBorder.none,
             ),
             onChanged: (_) => setState(() {}),
@@ -400,23 +413,24 @@ class _GalleryHomeState extends State<GalleryHome>
           if (!_searching) _query.clear();
         }),
       ),
-      PopupMenuButton<Object>(
-        key: const Key('galleryMenu'),
-        icon: const Icon(Icons.sort),
-        tooltip: 'Порядок',
-        onSelected: (v) {
-          if (v is GallerySort) setState(() => _sort = v);
-        },
-        itemBuilder: (c) => [
-          for (final s in GallerySort.values)
-            CheckedPopupMenuItem(
-              key: Key('gallerySort_${s.name}'),
-              value: s,
-              checked: _sort == s,
-              child: Text(s.label),
-            ),
-        ],
-      ),
+      if (_tab.index != 1)
+        PopupMenuButton<Object>(
+          key: const Key('galleryMenu'),
+          icon: const Icon(Icons.sort),
+          tooltip: 'Порядок',
+          onSelected: (v) {
+            if (v is GallerySort) setState(() => _sort = v);
+          },
+          itemBuilder: (c) => [
+            for (final s in GallerySort.values)
+              CheckedPopupMenuItem(
+                key: Key('gallerySort_${s.name}'),
+                value: s,
+                checked: _sort == s,
+                child: Text(s.label),
+              ),
+          ],
+        ),
       IconButton(
         key: const Key('galleryTrash'),
         tooltip: 'Корзина',
@@ -493,8 +507,8 @@ class _GalleryHomeState extends State<GalleryHome>
                         : 'Фото и видео из заметок появятся здесь',
                   ),
                 ),
-                const _AlbumsTab(),
-                SoundsTab(query: _query.text),
+                _AlbumsTab(query: _query.text),
+                SoundsTab(query: _query.text, sort: _sort),
               ],
             ),
           ),
@@ -585,7 +599,8 @@ List<_Set> _innerSets(Vault v, String id, List<MediaItem> items) {
 }
 
 class _AlbumsTab extends StatelessWidget {
-  const _AlbumsTab();
+  final String query;
+  const _AlbumsTab({this.query = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -691,46 +706,65 @@ class _AlbumsTab extends StatelessWidget {
       ('Техники', byTemplate('technique')),
     ];
 
+    final q = query.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      bool fits(_Set s) => s.title.toLowerCase().contains(q);
+      own.removeWhere((s) => !fits(s));
+      picks.removeWhere((s) => !fits(s));
+      for (final (_, sets) in rows) {
+        sets.removeWhere((s) => !fits(s));
+      }
+      if (own.isEmpty && picks.isEmpty && rows.every((r) => r.$2.isEmpty)) {
+        return const _Empty('Ничего не нашлось');
+      }
+    }
+
     return ListView(
       key: const Key('albumsList'),
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _SectionTitle('Мои альбомы'),
-        SizedBox(
-          height: 170,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            children: [_NewAlbumCard(), for (final s in own) _AlbumCard(s)],
+        if (q.isEmpty || own.isNotEmpty) _SectionTitle('Мои альбомы'),
+        if (q.isEmpty || own.isNotEmpty)
+          SizedBox(
+            height: 170,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              children: [
+                if (q.isEmpty) _NewAlbumCard(),
+                for (final s in own) _AlbumCard(s),
+              ],
+            ),
           ),
-        ),
-        _SectionTitle('Подборки'),
-        SizedBox(
-          height: 170,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            children: [
-              // An empty pick says nothing; favourites show how to fill.
-              for (final s in picks)
-                if (s.items.isNotEmpty || s.title == 'Избранное') _AlbumCard(s),
-              if (v.media.hidden.isNotEmpty)
-                _AlbumCard(
-                  _Set(
-                    'Скрытые',
-                    Icons.visibility_off_outlined,
-                    allMedia(v, hiddenOnly: true),
-                    hiddenSet: true,
-                    note:
-                        'Есть в заметках, но не в галерее. Выберите и '
-                        '«⋮ › Вернуть в галерею»',
+        if (q.isEmpty || picks.isNotEmpty) _SectionTitle('Подборки'),
+        if (q.isEmpty || picks.isNotEmpty)
+          SizedBox(
+            height: 170,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              children: [
+                // An empty pick says nothing; favourites show how to fill.
+                for (final s in picks)
+                  if (s.items.isNotEmpty || s.title == 'Избранное')
+                    _AlbumCard(s),
+                if (q.isEmpty && v.media.hidden.isNotEmpty)
+                  _AlbumCard(
+                    _Set(
+                      'Скрытые',
+                      Icons.visibility_off_outlined,
+                      allMedia(v, hiddenOnly: true),
+                      hiddenSet: true,
+                      note:
+                          'Есть в заметках, но не в галерее. Выберите и '
+                          '«⋮ › Вернуть в галерею»',
+                    ),
                   ),
-                ),
-              const _SimilarCard(),
-              _TrashCard(count: v.media.trash.length),
-            ],
+                if (q.isEmpty) const _SimilarCard(),
+                if (q.isEmpty) _TrashCard(count: v.media.trash.length),
+              ],
+            ),
           ),
-        ),
         for (final (title, sets) in rows)
           if (sets.isNotEmpty) ...[
             _SectionTitle('$title · ${sets.length}'),
@@ -1041,6 +1075,24 @@ class AlbumScreen extends StatefulWidget {
 /// Folder albums open now, top last: a step of the path goes back there.
 final _openFolderAlbums = <String>[];
 
+/// [items] without what was deleted since the set was opened; a file taken
+/// out of its note only is shown with another note that has it.
+List<MediaItem> aliveMedia(
+  Vault v,
+  List<MediaItem> items, {
+  bool audio = false,
+}) {
+  final now = <String, List<MediaItem>>{};
+  for (final it in allMedia(v, audio: audio)) {
+    (now[it.$2.id] ??= []).add(it);
+  }
+  return [
+    for (final it in items)
+      if (now[it.$2.id] case final l?)
+        l.firstWhere((x) => x.$1.id == it.$1.id, orElse: () => l.first),
+  ];
+}
+
 class _AlbumScreenState extends State<AlbumScreen> {
   final _sel = MediaSelection();
   bool _order = false;
@@ -1130,7 +1182,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ? allMedia(v, hiddenOnly: true)
             : folder != null
             ? folderMedia(v, folder)
-            : widget.items!;
+            : aliveMedia(v, widget.items!);
         final inner = folder == null
             ? const <_Set>[]
             : _innerSets(v, folder, raw);
@@ -1372,7 +1424,37 @@ class MediaTrashScreen extends StatefulWidget {
   State<MediaTrashScreen> createState() => _MediaTrashScreenState();
 }
 
+/// How the media trash is ordered, and so grouped.
+enum _TrashSort {
+  date('По дате удаления'),
+  note('По заметкам'),
+  size('По размеру');
+
+  final String label;
+  const _TrashSort(this.label);
+}
+
 class _MediaTrashScreenState extends State<MediaTrashScreen> {
+  // Kept while the app is open, like the gallery's.
+  static _TrashSort _sort = _TrashSort.date;
+
+  /// «Сегодня», «Вчера», «21 декабря».
+  static String _dayOf(DateTime d, DateTime now) {
+    final days = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+    return switch (days) {
+      0 => 'Сегодня',
+      1 => 'Вчера',
+      _ => DateFormat(
+        d.year == now.year ? 'd MMMM' : 'd MMMM y',
+        'ru',
+      ).format(d),
+    };
+  }
+
   final _sel = MediaSelection();
 
   @override
@@ -1419,7 +1501,36 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
       listenable: Listenable.merge([context.vault, _sel]),
       builder: (context, _) {
         final v = context.vault;
-        final trash = v.media.trash;
+        final trash = [...v.media.trash];
+        String title(TrashedMedia t) =>
+            v.get(t.nodeId)?.displayTitle ?? '(удалена)';
+        int newest(TrashedMedia a, TrashedMedia b) =>
+            b.deletedAt.compareTo(a.deletedAt);
+        switch (_sort) {
+          case _TrashSort.date:
+            trash.sort(newest);
+          case _TrashSort.note:
+            trash.sort((a, b) {
+              final c = title(a)
+                  .toLowerCase()
+                  .compareTo(title(b).toLowerCase());
+              if (c != 0) return c;
+              // Two notes of one title are not mixed.
+              final k = a.nodeId.compareTo(b.nodeId);
+              return k != 0 ? k : newest(a, b);
+            });
+          case _TrashSort.size:
+            trash.sort(
+              (a, b) => b.attachment.size.compareTo(a.attachment.size),
+            );
+        }
+        final now = v.clock();
+        final day = {
+          for (final t in trash) t.attachment.id: _dayOf(t.deletedAt, now),
+        };
+        final bytes = {
+          for (final t in trash) t.attachment.id: t.attachment.size,
+        }.values.fold(0, (a, b) => a + b);
         final items = [
           for (final t in trash)
             (
@@ -1456,8 +1567,24 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
                   ],
                 )
               : AppBar(
-                  title: const Text('Корзина фото и видео'),
+                  title: const Text('Корзина'),
                   actions: [
+                    if (trash.length > 1)
+                      PopupMenuButton<_TrashSort>(
+                        key: const Key('trashSort'),
+                        icon: const Icon(Icons.sort),
+                        tooltip: 'Порядок',
+                        onSelected: (s) => setState(() => _sort = s),
+                        itemBuilder: (c) => [
+                          for (final s in _TrashSort.values)
+                            CheckedPopupMenuItem(
+                              key: Key('trashSort_${s.name}'),
+                              value: s,
+                              checked: _sort == s,
+                              child: Text(s.label),
+                            ),
+                        ],
+                      ),
                     if (trash.isNotEmpty)
                       TextButton(
                         key: const Key('trashEmpty'),
@@ -1472,15 +1599,20 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
             // A tap picks: deleted things are restored or removed, not
             // watched.
             onOpen: (it) => _sel.toggle(it.$2),
-            groupOf: (it) => it.$1.displayTitle,
+            groupOf: switch (_sort) {
+              _TrashSort.date => (it) => day[it.$2.id],
+              _TrashSort.note => (it) => it.$1.displayTitle,
+              _TrashSort.size => null,
+            },
             header: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
                 child: Text(
-                  days > 0
-                      ? 'Удалённое хранится $days дн., потом исчезает само. '
-                            'Нажмите, чтобы выбрать и восстановить.'
-                      : 'Удалённое хранится, пока корзину не очистить.',
+                  (bytes > 0 ? 'Занимает ${formatSize(bytes)}. ' : '') +
+                      (days > 0
+                          ? 'Удалённое хранится $days дн., потом исчезает само. '
+                                'Нажмите, чтобы выбрать и восстановить.'
+                          : 'Удалённое хранится, пока корзину не очистить.'),
                   style: TextStyle(color: NColors.textDim, fontSize: 12),
                 ),
               ),

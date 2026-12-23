@@ -16,7 +16,12 @@ class _FakeSound implements SoundPlayer {
   void end() => _done.add(null);
 
   @override
-  Future<void> play(String path) async => played.add(path);
+  Future<void> play(String path) async {
+    if (bad.contains(path)) throw StateError('no such sound');
+    played.add(path);
+  }
+
+  final bad = <String>{};
   @override
   Future<void> pause() async => calls.add('pause');
   @override
@@ -240,5 +245,101 @@ void main() {
     fake.end();
     await tick();
     expect(v.media.resume.containsKey('lecture'), isFalse);
+  });
+
+  test('shuffle plays each once, then stops; back is what was heard', () async {
+    np.setShuffle(true);
+    await np.playTracks(three(), 0);
+    fake.end();
+    await tick();
+    final second = np.current!.id;
+    fake.end();
+    await tick();
+    expect(fake.played.toSet(), hasLength(3));
+    fake.end();
+    await tick();
+    expect(np.playing, isFalse);
+    expect(fake.played, hasLength(3));
+    np.position = Duration.zero;
+    await np.previous();
+    expect(np.current!.id, second);
+  });
+
+  test('«Играть следующими» is next in a shuffle too', () async {
+    np.setShuffle(true);
+    await np.playTracks([
+      for (var i = 0; i < 30; i++) NpTrack(_a('$i'), path: '/$i.mp3'),
+    ], 0);
+    np.playNext([NpTrack(_a('n'), path: '/n.mp3')]);
+    fake.end();
+    await tick();
+    expect(np.current!.id, 'n');
+  });
+
+  test('a file that does not play is passed by', () async {
+    fake.bad.add('/2.mp3');
+    await np.playTracks(three(), 0);
+    fake.end();
+    await tick();
+    await tick();
+    expect(np.current!.id, '3');
+    expect(np.playing, isTrue);
+  });
+
+  test('two quick «next»: the last one asked for plays', () async {
+    final slow = Completer<String>();
+    np.opener = (a) async => a.id == '2' ? slow.future : '/${a.id}.mp3';
+    await np.playTracks([
+      for (final id in ['1', '2', '3']) NpTrack(_a(id)),
+    ], 0);
+    final a = np.next();
+    final b = np.next();
+    slow.complete('/2.mp3');
+    await Future.wait([a, b]);
+    expect(np.current!.id, '3');
+    expect(fake.played, ['/1.mp3', '/3.mp3']);
+  });
+
+  test('after a lock its files are made anew', () async {
+    np.opener = (a) async => '/new_${a.id}.mp3';
+    await np.playTracks(three(), 0);
+    np.lockUp();
+    np.opener = (a) async => '/new_${a.id}.mp3';
+    await np.next();
+    expect(fake.played.last, '/new_2.mp3');
+  });
+
+  test('a deleted sound leaves the queue, a playing one stops', () async {
+    await np.playTracks(three(), 1);
+    np.keepOnly({'2', '3'});
+    expect(np.current!.id, '2');
+    expect(np.queueLength, 2);
+    np.keepOnly({'3'});
+    expect(np.started, isFalse);
+  });
+
+  test('another app took the sound: shown paused, then goes on', () async {
+    await np.playTracks(three(), 0);
+    fake.long(const Duration(minutes: 1));
+    fake.at(const Duration(seconds: 5));
+    fake.at(const Duration(seconds: 5));
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    fake.at(const Duration(seconds: 5));
+    await tick();
+    expect(np.playing, isFalse);
+    fake.at(const Duration(seconds: 6));
+    await tick();
+    expect(np.playing, isTrue);
+  });
+
+  test('a song of a list starts from its beginning', () async {
+    final (_, v) = await newVault();
+    np.vault = v;
+    await np.playTracks(three(), 0);
+    fake.long(const Duration(minutes: 4));
+    fake.at(const Duration(minutes: 2));
+    await tick();
+    await np.next();
+    expect(v.media.resume, isEmpty);
   });
 }

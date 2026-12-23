@@ -66,6 +66,9 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
   final _whenInFront = <VoidCallback>[];
   bool _observing = false;
 
+  /// Called when the last running work has ended.
+  VoidCallback? whenIdle;
+
   bool get idle => tasks.every((t) => !t.running);
   bool get running => tasks.any((t) => t.running);
 
@@ -116,6 +119,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     t.failed = failed;
     t.progress = null;
     _services?.busy--;
+    if (idle) whenIdle?.call();
     note('■ ${t.title}${result == null ? '' : ': $result'}');
     _changed(force: true);
   }

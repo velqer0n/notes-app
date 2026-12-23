@@ -54,6 +54,10 @@ int _bits(int x) {
   return n;
 }
 
+/// Two fingerprints a few bits apart: the same picture, resized or saved
+/// again.
+bool looksSame(int a, int b, {int maxDiff = 5}) => _bits(a ^ b) <= maxDiff;
+
 /// Groups of pictures that look the same (fingerprints a few bits apart)
 /// and of videos and sounds of the same size, biggest group first.
 List<List<MediaItem>> similarGroups(
@@ -77,7 +81,7 @@ List<List<MediaItem>> similarGroups(
   final h = [for (final it in pics) hashes[it.$2.id]!];
   for (var i = 0; i < pics.length; i++) {
     for (var j = i + 1; j < pics.length; j++) {
-      if (_bits(h[i] ^ h[j]) <= maxDiff) parent[root(j)] = root(i);
+      if (looksSame(h[i], h[j], maxDiff: maxDiff)) parent[root(j)] = root(i);
     }
   }
   final groups = <int, List<MediaItem>>{};

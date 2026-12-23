@@ -207,8 +207,18 @@ class _MediaGalleryScreenState extends State<MediaGalleryScreen> {
   AttachmentKind? _kind;
 
   @override
-  Widget build(BuildContext context) {
-    final all = widget.items;
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: context.vault,
+    builder: (context, _) => _page(context),
+  );
+
+  Widget _page(BuildContext context) {
+    // Without what was deleted since.
+    final here = {for (final a in widget.node.attachments) a.id};
+    final all = [
+      for (final a in widget.items)
+        if (here.contains(a.id)) a,
+    ];
     final shown = _kind == null
         ? all
         : all.where((a) => a.kind == _kind).toList();

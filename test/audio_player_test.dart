@@ -153,6 +153,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(np.queue[np.queueIndex + 1].attachment.id, ids[2]);
 
+    // A ready playlist follows the notes: what is deleted leaves it, the
+    // queue too.
+    await tester.tap(find.byKey(const Key('playlistVideo')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('soundTile_${ids[2]}')), findsOneWidget);
+    await io(tester, () => v.trashAttachment(v.get(n.id)!, ids[2]));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('soundTile_${ids[2]}')), findsNothing);
+    expect(np.queue.any((t) => t.attachment.id == ids[2]), isFalse);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    // Ordered with the sort of the gallery; albums are searched.
+    await tester.tap(find.byKey(const Key('galleryMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('gallerySort_note')));
+    await tester.pumpAndSettle();
+    expect(find.text('Блич OST'), findsWidgets);
+    await tester.tap(find.byKey(const Key('galleryTabAlbums')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('galleryMenu')), findsNothing);
+    expect(find.byKey(const Key('albumSimilar')), findsOneWidget);
+    await tester.tap(find.byTooltip('Поиск'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('gallerySearch')), 'нет');
+    await tester.pumpAndSettle();
+    expect(find.text('Ничего не нашлось'), findsOneWidget);
+
     for (var i = 0; i < 5; i++) {
       await pumpIo(tester);
       await tester.pump(const Duration(seconds: 1));

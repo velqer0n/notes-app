@@ -19,6 +19,7 @@ import 'profile.dart';
 import 'relations.dart';
 import 'settings.dart';
 import 'templates.dart';
+import 'title_parts.dart';
 import 'vault_store.dart';
 
 class VaultException implements Exception {
@@ -1070,7 +1071,10 @@ class Vault extends ChangeNotifier {
       Future<int> len(File f) async => await f.exists() ? await f.length() : 0;
       var files = 0;
       for (final a in n.attachments) {
-        if (a.hasBlob) files += await len(store.attachmentFile(a.id));
+        if (!a.hasBlob) continue;
+        files += await len(store.attachmentFile(a.id));
+        // An edited one keeps the file as it was beside it.
+        if (a.orig case final o?) files += await len(store.attachmentFile(o));
       }
       return (
         note: await len(store.nodeFile(n.id)),
@@ -1485,6 +1489,7 @@ class Vault extends ChangeNotifier {
     Node n,
     String attachmentId, {
     bool keepFile = false,
+    bool touch = true,
   }) async {
     final idx = n.attachments.indexWhere((a) => a.id == attachmentId);
     if (idx < 0) return;
@@ -1502,7 +1507,7 @@ class Vault extends ChangeNotifier {
       n.sections = secs;
     }
     _remapEpisodePhoto(n, a.id, null);
-    await save(n);
+    await save(n, touch: touch);
     if (a.hasBlob && !keepFile) {
       await _deleteFiles({a.id, ?a.orig}.difference(usedFiles()));
     }
@@ -1587,7 +1592,11 @@ class Vault extends ChangeNotifier {
 
   /// Deletes a photo, video or sound into the media trash: gone from the
   /// note, its file kept so «Восстановить» puts it back.
-  Future<void> trashAttachment(Node n, String attachmentId) async {
+  Future<void> trashAttachment(
+    Node n,
+    String attachmentId, {
+    bool touch = true,
+  }) async {
     final a = n.attachments.where((a) => a.id == attachmentId).firstOrNull;
     if (a == null) return;
     if (!a.hasBlob) return removeAttachment(n, attachmentId);
@@ -1601,7 +1610,7 @@ class Vault extends ChangeNotifier {
         galleryIndex: g.indexOf(a.id),
       ),
     );
-    await removeAttachment(n, attachmentId, keepFile: true);
+    await removeAttachment(n, attachmentId, keepFile: true, touch: touch);
     await saveMedia();
   }
 
@@ -1636,6 +1645,17 @@ class Vault extends ChangeNotifier {
       final g = n.gallery;
       g.insert(index.clamp(0, g.length), t.attachment.id);
       n.gallery = g;
+    } else if (!n.titleParts.any((p) => p.poster == t.attachment.id)) {
+      // A poster shown nowhere comes back as a plain photo of the note:
+      // else it would be hidden there, and thrown away again.
+      for (final k in const ['shikiImg', 'posterPics']) {
+        switch (n.data[k]) {
+          case final Map m:
+            m.remove(t.attachment.id);
+          case final List l:
+            l.remove(t.attachment.id);
+        }
+      }
     }
     await save(n);
     await saveMedia();

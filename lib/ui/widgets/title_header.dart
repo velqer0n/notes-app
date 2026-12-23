@@ -9,8 +9,9 @@ import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_faces.dart';
 import '../../data/title_parts.dart';
-import '../../data/vault.dart' show jsonClone;
+import '../../data/vault.dart' show Vault, jsonClone;
 import '../app_scope.dart';
+import '../poster_clean.dart';
 import '../poster_offers.dart';
 import '../theme.dart';
 import '../screens/bodies/template_body.dart' show pickTags;
@@ -97,15 +98,28 @@ class TitleHeader extends StatelessWidget {
     final vault = context.vault;
     final files = await context.services.pickImages();
     if (files.isEmpty) return;
+    final old = _poster;
     final a = await vault.addFileAttachment(
       node,
       files.first,
       kind: AttachmentKind.image,
     );
+    notePickedPoster(node, a.id);
     node.data['photoId'] = a.id;
     final g = node.data['gallery'];
     if (g is List) g.insert(0, a.id);
+    if (old != null) await _drop(vault, old);
     onChanged();
+  }
+
+  /// The cover [id] was taken off: a poster shown nowhere else goes.
+  Future<void> _drop(Vault vault, String id) async {
+    final gone = await dropPosters(vault, node, {id: 'Постер'});
+    toastPosterGone(vault, node, gone, () {
+      _setPoster(id);
+      node.data['gallery'] = [id, ...node.gallery.where((g) => g != id)];
+      onChanged();
+    });
   }
 
   void _setPoster(String id) {
@@ -114,6 +128,7 @@ class TitleHeader extends StatelessWidget {
   }
 
   Future<void> _posterMenu(BuildContext context) async {
+    final vault = context.vault;
     final poster = _poster;
     final images = [
       for (final a in node.attachments)
@@ -175,6 +190,7 @@ class TitleHeader extends StatelessWidget {
         if (node.data['photoId'] == poster) node.data.remove('photoId');
         final first = node.gallery.firstOrNull;
         if (first != null) node.data['photoId'] = first;
+        if (poster != null) await _drop(vault, poster);
         onChanged();
     }
   }

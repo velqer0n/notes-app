@@ -6,6 +6,7 @@ import '../data/title_parts.dart';
 import '../data/vault.dart';
 import 'app_scope.dart';
 import 'navigation.dart';
+import 'poster_clean.dart' show cleanTitlePosters;
 import 'shikimori_import.dart' show shikiPicBig, shikiPicSrc;
 import 'theme.dart';
 import 'widgets/attachments_view.dart';
@@ -154,6 +155,8 @@ Future<void> acceptPosterOffer(Vault vault, Node t, PosterOffer o) async {
     if (m is Map) m.remove(o.cur);
   }
   await vault.save(t);
+  // A season may still show a weak copy of the same picture.
+  await cleanTitlePosters(vault, t);
 }
 
 /// «Оставить»: the new picture goes and is not offered again.
