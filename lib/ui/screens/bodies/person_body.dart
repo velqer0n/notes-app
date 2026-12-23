@@ -7,6 +7,7 @@ import '../../dialogs/dialogs.dart';
 import '../../theme.dart';
 import '../../widgets/attachments_view.dart';
 import '../../widgets/photo_gallery.dart';
+import '../../widgets/row_focus.dart';
 
 /// Age in full years on [today].
 int ageOn(DateTime birthday, DateTime today) {
@@ -57,6 +58,7 @@ class _PersonBodyState extends State<PersonBody> {
     for (final c in _entryC.values) {
       c.dispose();
     }
+    _rows.dispose();
     super.dispose();
   }
 
@@ -68,6 +70,8 @@ class _PersonBodyState extends State<PersonBody> {
     }
     widget.onChanged();
   }
+
+  final _rows = RowFocus();
 
   void _commitEntries() {
     widget.node.entries = _entries;
@@ -244,11 +248,10 @@ class _PersonBodyState extends State<PersonBody> {
                 icon: const Icon(Icons.add),
                 label: const Text('Запись'),
                 onPressed: () {
-                  setState(
-                    () =>
-                        _entries.insert(0, TimelineEntry(date: DateTime.now())),
-                  );
+                  final e = TimelineEntry(date: DateTime.now());
+                  setState(() => _entries.insert(0, e));
                   _commitEntries();
+                  _rows.ask(e.id);
                 },
               ),
           ],
@@ -331,7 +334,7 @@ class _PersonBodyState extends State<PersonBody> {
             controller: c,
             readOnly: widget.viewMode,
             maxLines: null,
-            autofocus: e.text.isEmpty && !widget.viewMode,
+            focusNode: _rows.of(e.id),
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
               hintText: 'Текст записи',

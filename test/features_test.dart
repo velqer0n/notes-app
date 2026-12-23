@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:notty/app_state.dart';
@@ -646,6 +647,11 @@ void main() {
       await pumpEventQueue();
       expect(services.secure, isTrue);
       app.releaseSecure();
+      await pumpEventQueue();
+      expect(services.secure, isFalse);
+      // Android made the window anew (blocked) while the app went on.
+      services.secure = true;
+      app.didChangeAppLifecycleState(AppLifecycleState.resumed);
       await pumpEventQueue();
       expect(services.secure, isFalse);
       await app.updateSettings(

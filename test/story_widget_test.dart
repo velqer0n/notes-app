@@ -85,16 +85,14 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('addPart')));
     await tester.tap(find.byKey(const Key('addPart')));
     await settle(tester);
-    await tester.tap(find.byKey(const Key('from_write')));
-    await settle(tester);
-    await tester.enterText(find.byKey(const Key('partTitle')), 'Встреча');
+    // One part needs no name of its own.
+    expect(find.byKey(const Key('partTitle')), findsNothing);
     await tester.enterText(
       find.byKey(const Key('partText')),
       'Он вошёл.\nОна *тихо* ждала.\nДождь шёл.',
     );
     await tester.pump(const Duration(seconds: 1));
     await settle(tester);
-    expect(storyParts(n).single.title, 'Встреча');
     expect(storyParts(n).single.words, 7);
     expect(find.text('7 слов'), findsOneWidget);
 
@@ -111,7 +109,12 @@ void main() {
       'Он вошёл.\nОна *тихо* ждала.\n',
       'Дождь шёл.',
     ]);
-    expect(find.text('2 из 2'), findsOneWidget);
+    // Two now: they stand in a row, and this one can be named.
+    expect(find.byKey(const Key('strip_1')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('partTitle')), 'Встреча');
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(storyParts(n)[1].title, 'Встреча');
 
     // Reading opens at the same part, with the text as it is read.
     await tester.tap(find.byKey(const Key('writerRead')));
@@ -365,14 +368,14 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('addPart')));
     await tester.tap(find.byKey(const Key('addPart')));
     await settle(tester);
-    await tester.tap(find.byKey(const Key('from_file')));
+    await tester.tap(find.byKey(const Key('putFile')));
     await settle(tester);
-    await tester.tap(find.byKey(const Key('found_2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('keepOk')));
+    expect(storyParts(n).map((s) => s.title), ['Пролог', 'Глава 1', 'Глава 2']);
+    // Not wanted after all.
+    await tester.tap(find.text('ВЕРНУТЬ'));
     await settle(tester);
-    expect(storyParts(n).map((s) => s.title), ['Пролог', 'Глава 1']);
-    expect(storyParts(n)[1].text, contains('Глава 2'));
+    expect(hasText(n), isFalse);
+    expect(storyParts(n).length, 1);
     await tester.binding.handlePopRoute();
     await settle(tester);
 

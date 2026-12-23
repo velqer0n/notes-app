@@ -56,10 +56,18 @@ const _offersKey = 'posterOffers';
 const _declinedKey = 'posterNo';
 
 /// The posters of [t] waiting for a yes or no.
-List<PosterOffer> posterOffers(Node t) => [
-  for (final j in (t.data[_offersKey] as List?) ?? const [])
-    ?PosterOffer.fromJson(j),
-];
+List<PosterOffer> posterOffers(Node t) {
+  final raw = t.data[_offersKey] as List?;
+  if (raw == null) return [];
+  final parts = {for (final p in t.titleParts) p.id};
+  return [
+    for (final j in raw)
+      // One for a season deleted since has nowhere to go.
+      if (PosterOffer.fromJson(j) case final o?
+          when o.at.isEmpty || parts.contains(o.at))
+        o,
+  ];
+}
 
 void _setOffers(Node t, List<PosterOffer> l) {
   if (l.isEmpty) {

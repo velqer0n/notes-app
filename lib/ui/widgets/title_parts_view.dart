@@ -10,6 +10,7 @@ import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart' show jsonClone;
 import 'toasts.dart';
+import '../poster_offers.dart' show posterOffers;
 import '../app_scope.dart';
 import '../theme.dart';
 import '../../data/episodes.dart';
@@ -277,6 +278,11 @@ Future<void> deleteParts(
       ? '«${partLabel(title, gone.first)}» удалено'
       : 'Удалено частей: ${gone.length}';
   final saved = jsonClone(title.data);
+  // New posters for them, still waiting for a yes or no, go with them.
+  final offered = [
+    for (final o in posterOffers(title))
+      if (ids.contains(o.at)) o.got,
+  ];
   removeParts(title, ids);
   final used = {
     title.str('photoId'),
@@ -287,6 +293,8 @@ Future<void> deleteParts(
   final posters = {
     for (final p in gone)
       if (p.poster.isNotEmpty && !used.contains(p.poster)) p.poster,
+    for (final id in offered)
+      if (!used.contains(id)) id,
   };
   for (final id in posters) {
     await vault.trashAttachment(title, id);

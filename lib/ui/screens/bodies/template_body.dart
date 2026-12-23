@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models.dart';
+import '../../../data/recipe.dart';
 import '../../../data/episodes.dart';
 import '../../../data/templates.dart';
 import '../../../data/title_faces.dart';
@@ -24,6 +26,7 @@ import '../../widgets/lifestyle_view.dart';
 import '../../widgets/recipe_view.dart';
 import 'account_body.dart' show clipboardClear, clipboardNote;
 import '../../widgets/tier_list.dart';
+import '../../widgets/row_focus.dart';
 
 /// Structured fields of a template note (title / character / recipe).
 class TemplateBody extends StatefulWidget {
@@ -53,8 +56,15 @@ class _TemplateBodyState extends State<TemplateBody> {
     for (final c in _c.values) {
       c.dispose();
     }
+    _rows.dispose();
     super.dispose();
   }
+
+  final _rows = RowFocus();
+
+  /// Bumped when a plain step is deleted: the fields below show their own
+  /// text again.
+  int _stepsGen = 0;
 
   TextEditingController _ctl(String key) => _c.putIfAbsent(
     key,
@@ -79,6 +89,7 @@ class _TemplateBodyState extends State<TemplateBody> {
     if (widget.template.id == 'title') return _titleBody(fields);
     if (widget.template.id == 'character') return _characterBody(fields);
     if (widget.template.id == 'event') return _eventBody(fields);
+    if (widget.template.id == 'recipe') return _recipeBody(fields);
     if (widget.template.id == 'group') return _groupBody(fields);
     if (widget.template.id == 'technique') return _techniqueBody(fields);
     return Column(
@@ -86,6 +97,157 @@ class _TemplateBodyState extends State<TemplateBody> {
       children: [for (final f in fields) _field(f), const SizedBox(height: 4)],
     );
   }
+
+  /// A recipe. Reading: a line about it, what to take, what to do. Writing:
+  /// portions and time, the same two, and the rest under «Подробнее».
+  Widget _recipeBody(List<TemplateField> fields) {
+    TemplateField f(String key) => fields.firstWhere((x) => x.key == key);
+    final main = [_field(f('ingredients')), _field(f('steps'))];
+    if (widget.viewMode) {
+      final total = totalMinutes(node);
+      final prep = int.tryParse(node.str('prep')) ?? 0;
+      final servings = int.tryParse(node.str('servings')) ?? 0;
+      final what = [
+        for (final k in const ['category', 'cuisine', 'difficulty'])
+          if (node.str(k).isNotEmpty) node.str(k),
+        ...node.fieldValues(f('methods')),
+      ];
+      final facts = [
+        if (total > 0)
+          (
+            Icons.schedule,
+            formatMinutes(total) +
+                (prep > 0 && prep < total
+                    ? ' (подготовка ${formatMinutes(prep)})'
+                    : ''),
+          ),
+        // With amounts the portions are in the line that recounts them.
+        if (servings > 0 && !ingredientsOf(node).any((i) => i.amount != null))
+          (Icons.people_outline, 'на $servings'),
+        if (node.str('kcal').isNotEmpty)
+          (Icons.local_fire_department_outlined, '${node.str('kcal')} ккал'),
+      ];
+      final dim = TextStyle(color: NColors.textDim, fontSize: 13);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (what.isNotEmpty || facts.isNotEmpty || node.rating > 0)
+            Padding(
+              key: const Key('recipeAbout'),
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (what.isNotEmpty) Text(what.join(' · '), style: dim),
+                  for (final (icon, text) in facts)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 16, color: NColors.textDim),
+                        const SizedBox(width: 4),
+                        Flexible(child: Text(text, style: dim)),
+                      ],
+                    ),
+                  if (node.rating > 0)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.star, size: 16, color: NColors.yellow),
+                        const SizedBox(width: 4),
+                        Text('${node.rating}', style: dim),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ...main,
+        ],
+      );
+    }
+    final rest = [
+      for (final k in const [
+        'category',
+        'cuisine',
+        'difficulty',
+        'methods',
+        'kcal',
+      ])
+        f(k),
+    ];
+    final open = _details ?? false;
+    Widget number(String key, String label) => Expanded(
+      child: TextField(
+        key: Key('tf_$key'),
+        controller: _ctl(key),
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          labelText: label,
+          suffixText: key == 'servings' ? null : 'мин',
+          contentPadding: const EdgeInsets.fromLTRB(10, 12, 8, 8),
+          isDense: true,
+        ),
+        onChanged: (v) {
+          _set(key, v.trim());
+          setState(() {});
+        },
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            number('servings', 'Порций'),
+            const SizedBox(width: 6),
+            number('prep', 'Подготовка'),
+            const SizedBox(width: 6),
+            number('time', 'Готовка'),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...main,
+        _field(f('rating')),
+        _fold('recipeDetails', open, 'категория, кухня, сложность, ккал'),
+        if (open)
+          for (final x in rest) _field(x),
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+
+  /// The line «Подробнее: …» that opens the fields under it.
+  Widget _fold(String key, bool open, String names) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Material(
+      color: NColors.panel,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        key: Key(key),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _details = !open),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  open ? 'Подробнее' : 'Подробнее: $names',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: NColors.textDim),
+                ),
+              ),
+              Icon(open ? Icons.expand_less : Icons.expand_more),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// «Подробнее» open or folded: kept per note while the app runs.
   static final _detailsOpen = <String, bool>{};
@@ -800,6 +962,7 @@ class _TemplateBodyState extends State<TemplateBody> {
               Expanded(
                 child: TextFormField(
                   initialValue: it.text,
+                  focusNode: _rows.of(it.id),
                   readOnly: widget.viewMode,
                   decoration: const InputDecoration(
                     isDense: true,
@@ -833,8 +996,10 @@ class _TemplateBodyState extends State<TemplateBody> {
               icon: const Icon(Icons.add),
               label: const Text('Добавить'),
               onPressed: () {
-                items.add(ChecklistItem());
+                final it = ChecklistItem();
+                items.add(it);
                 commit();
+                _rows.ask(it.id);
               },
             ),
           ),
@@ -868,7 +1033,7 @@ class _TemplateBodyState extends State<TemplateBody> {
       children: [
         for (var i = 0; i < steps.length; i++)
           Row(
-            key: ValueKey('${f.key}_$i'),
+            key: ValueKey('${f.key}_${_stepsGen}_$i'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
@@ -885,6 +1050,7 @@ class _TemplateBodyState extends State<TemplateBody> {
               Expanded(
                 child: TextFormField(
                   initialValue: steps[i],
+                  focusNode: _rows.of((f.key, _stepsGen, i)),
                   readOnly: widget.viewMode,
                   maxLines: null,
                   decoration: const InputDecoration(
@@ -903,6 +1069,7 @@ class _TemplateBodyState extends State<TemplateBody> {
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () {
                     steps.removeAt(i);
+                    _stepsGen++;
                     commit();
                   },
                 ),
@@ -917,6 +1084,7 @@ class _TemplateBodyState extends State<TemplateBody> {
               onPressed: () {
                 steps.add('');
                 commit();
+                _rows.ask((f.key, _stepsGen, steps.length - 1));
               },
             ),
           ),
@@ -1250,6 +1418,7 @@ class _TemplateBodyState extends State<TemplateBody> {
                     TextFormField(
                       key: Key('rank_${e.id}'),
                       initialValue: e.text,
+                      focusNode: _rows.of(e.id),
                       readOnly: widget.viewMode,
                       style: const TextStyle(fontSize: 16),
                       decoration: const InputDecoration(
@@ -1324,8 +1493,10 @@ class _TemplateBodyState extends State<TemplateBody> {
                 icon: const Icon(Icons.add),
                 label: const Text('Место'),
                 onPressed: () {
-                  entries.add(RankEntry());
+                  final e = RankEntry();
+                  entries.add(e);
                   commit();
+                  _rows.ask(e.id);
                 },
               ),
               TextButton.icon(

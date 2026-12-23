@@ -42,6 +42,29 @@ class _Stalling extends FakeServices {
   }
 }
 
+/// Brings a picture little by little, longer than its limit in all.
+class _Slow extends FakeServices {
+  _Slow(super.root);
+
+  @override
+  bool lineCuts(String url) => true;
+
+  @override
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    for (var i = 1; i <= 10; i++) {
+      await Future.delayed(const Duration(milliseconds: 50));
+      if (cancelled?.call() ?? false) throw const HttpException('cancelled');
+      onProgress?.call(i, 10);
+    }
+    return super.download(url, target);
+  }
+}
+
 /// A line that cuts, but lets pictures through.
 class _Cutting extends FakeServices {
   _Cutting(super.root);
@@ -62,6 +85,23 @@ void main() {
     shikiPause = const Duration(milliseconds: 250);
     shikiStopped = false;
     shikiBigLimit = const Duration(seconds: 10);
+  });
+
+  test('only Shikimori: a picture that keeps coming is waited for', () async {
+    shikiSmallLimit = const Duration(milliseconds: 200);
+    addTearDown(() => shikiSmallLimit = const Duration(seconds: 15));
+    final (_, v) = await newVault();
+    final t = await v.createNode(NodeType.note, null, template: 'title');
+    final got = await shikiPicture(
+      v,
+      _Slow(await tempDir()),
+      t,
+      'https://x/big.jpg',
+      'Постер',
+      fallback: 'https://x/small.jpg',
+      sources: [PosterSource.shiki],
+    );
+    expect(got, isNotNull);
   });
 
   test('a full-size picture that stalls gives way to the small one', () async {

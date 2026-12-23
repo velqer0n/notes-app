@@ -1,19 +1,188 @@
 import 'models.dart';
 
-/// Units offered for ingredients. "по вкусу" has no amount and never scales.
-const ingredientUnits = [
-  'г',
-  'кг',
-  'мл',
-  'л',
-  'шт',
-  'ст. л.',
-  'ч. л.',
-  'стакан',
-  'щепотка',
-  'зубчик',
-  'пучок',
-  'по вкусу',
+/// Units offered for ingredients, in groups; a unit of one's own may be
+/// written too. "по вкусу" has no amount and never scales.
+const ingredientUnitGroups = {
+  'Ложки': ['ложка', 'ст. л.', 'ч. л.', 'дес. л.'],
+  'Вес и объём': ['г', 'кг', 'мл', 'л', 'стакан'],
+  'Штуки': [
+    'шт',
+    'зубчик',
+    'головка',
+    'пучок',
+    'веточка',
+    'лист',
+    'кусок',
+    'ломтик',
+    'банка',
+    'упаковка',
+  ],
+  'На глаз': ['щепотка', 'горсть', 'по вкусу'],
+};
+
+/// What a short unit is in full.
+const unitNames = {
+  'ст. л.': 'столовая ложка',
+  'ч. л.': 'чайная ложка',
+  'дес. л.': 'десертная ложка',
+  'г': 'граммы',
+  'кг': 'килограммы',
+  'мл': 'миллилитры',
+  'л': 'литры',
+  'шт': 'штуки',
+};
+
+/// Of these an amount is always needed: "соль, г" says nothing.
+const _measures = {'г', 'кг', 'мл', 'л', 'шт'};
+
+/// 2–4 and fractions, then 5 and more.
+const _unitForms = {
+  'ложка': ('ложки', 'ложек'),
+  'стакан': ('стакана', 'стаканов'),
+  'зубчик': ('зубчика', 'зубчиков'),
+  'головка': ('головки', 'головок'),
+  'пучок': ('пучка', 'пучков'),
+  'веточка': ('веточки', 'веточек'),
+  'лист': ('листа', 'листов'),
+  'кусок': ('куска', 'кусков'),
+  'ломтик': ('ломтика', 'ломтиков'),
+  'банка': ('банки', 'банок'),
+  'упаковка': ('упаковки', 'упаковок'),
+  'щепотка': ('щепотки', 'щепоток'),
+  'горсть': ('горсти', 'горстей'),
+};
+
+/// "ложка" for [amount]: 1 ложка, ½ ложки, 2 ложки, 5 ложек.
+String unitWord(String unit, double? amount) {
+  final f = _unitForms[unit];
+  if (f == null || amount == null) return unit;
+  // As it is printed: from 20 on without fractions.
+  final a = amount >= 20 ? amount.roundToDouble() : amount;
+  if ((a - a.round()).abs() >= .02) return f.$1;
+  final n = a.round();
+  final m10 = n % 10, m100 = n % 100;
+  if (m10 == 1 && m100 != 11) return unit;
+  return m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? f.$1 : f.$2;
+}
+
+/// How units are written in recipes, longest first.
+final _unitWords = [
+  for (final (p, u) in const [
+    (r'столов[а-яё]*\s+лож[а-яё]*|ст\.?\s*л(?:ож[а-яё]*)?\.?', 'ст. л.'),
+    (r'чайн[а-яё]*\s+лож[а-яё]*|ч\.?\s*л(?:ож[а-яё]*)?\.?', 'ч. л.'),
+    (r'десертн[а-яё]*\s+лож[а-яё]*|дес\.?\s*л(?:ож[а-яё]*)?\.?', 'дес. л.'),
+    (r'лож(?:ка|ки|ек|ку)', 'ложка'),
+    (r'килограмм[а-яё]*|кг\.?', 'кг'),
+    (r'миллилитр[а-яё]*|мл\.?', 'мл'),
+    (r'грамм[а-яё]*|гр?\.?', 'г'),
+    (r'литр[а-яё]*|л\.?', 'л'),
+    (r'штук[а-яё]*|шт\.?', 'шт'),
+    (r'стакан[а-яё]*|ст\.', 'стакан'),
+    (r'зубчик[а-яё]*|зуб(?:ок|ка|ков)', 'зубчик'),
+    (r'голов(?:ка|ки|ок|ку)', 'головка'),
+    (r'пуч(?:ок|ка|ков)', 'пучок'),
+    (r'веточ(?:ка|ки|ек|ку)', 'веточка'),
+    (r'лист(?:а|ов|ик|ика|иков)?', 'лист'),
+    (r'кус(?:ок|ка|ков|очек|очка|очков)', 'кусок'),
+    (r'ломтик[а-яё]*', 'ломтик'),
+    (r'бан(?:ка|ки|ок|ку)', 'банка'),
+    (r'упаков(?:ка|ки|ок|ку)|уп\.', 'упаковка'),
+    (r'щепот(?:ка|ки|ок|ку)', 'щепотка'),
+    (r'горст[а-яё]*', 'горсть'),
+  ])
+    (RegExp('^(?:$p)(?=[\\s,.;)]|\$)', caseSensitive: false), u),
+];
+
+const _num = r'(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?\s*[½¼¾⅓⅔]?|[½¼¾⅓⅔])';
+final _amountLast = RegExp('^(.*?[^\\d\\s])[\\s:—–-]+($_num)\\s*([^\\d]*)\$');
+final _amountFirst = RegExp('^($_num)\\s*(.+)\$');
+final _toTaste = RegExp(r'[\s,:—–-]*\(?по вкусу\)?\.?$', caseSensitive: false);
+
+/// The unit [s] begins with and what comes after it.
+(String, String)? _unitAt(String s) {
+  for (final (re, u) in _unitWords) {
+    final m = re.firstMatch(s);
+    if (m != null) return (u, s.substring(m.end).trim());
+  }
+  return null;
+}
+
+/// A line of a list copied from a site: "Мука — 300 г", "2 ст. л. сахара",
+/// "Соль по вкусу", "Лук 1 шт. (крупный)". What is not understood stays in
+/// the name whole. Null for an empty line.
+Ingredient? parseIngredient(String line) {
+  var s = line
+      .replaceAll('\u00a0', ' ')
+      .replaceFirst(RegExp(r'^\s*[-–—•*·▪◦☐✓]\s*'), '')
+      .replaceFirst(RegExp(r'[\s;,]+$'), '')
+      .trim();
+  if (s.isEmpty) return null;
+  final whole = s;
+  var note = '';
+  final p = RegExp(r'\s*\(([^()]*)\)$').firstMatch(s);
+  if (p != null && !p[1]!.toLowerCase().contains('по вкусу')) {
+    note = p[1]!.trim();
+    s = s.substring(0, p.start).trim();
+  }
+  final taste = _toTaste.firstMatch(s);
+  if (taste != null && taste.start > 0) {
+    return Ingredient(
+      name: s.substring(0, taste.start).trim(),
+      unit: 'по вкусу',
+      note: note,
+    );
+  }
+  final last = _amountLast.firstMatch(s);
+  if (last != null) {
+    final a = parseAmount(last[2]!);
+    final rest = last[3]!.trim();
+    final u = _unitAt(rest);
+    if (a != null && (rest.isEmpty || u != null)) {
+      return Ingredient(
+        name: last[1]!.trim(),
+        amount: a,
+        unit: u?.$1 ?? '',
+        note: [
+          (u?.$2 ?? '').replaceFirst(RegExp(r'^[\s,.;]+'), ''),
+          note,
+        ].where((x) => x.isNotEmpty).join(', '),
+      );
+    }
+  }
+  final first = _amountFirst.firstMatch(s);
+  if (first != null) {
+    final a = parseAmount(first[1]!);
+    final rest = first[2]!.trim();
+    final u = _unitAt(rest);
+    final name = (u?.$2 ?? rest).replaceFirst(RegExp(r'^[\s,.;]+'), '');
+    if (a != null &&
+        RegExp('^[a-zа-яё]', caseSensitive: false).hasMatch(name)) {
+      return Ingredient(
+        name: name[0].toUpperCase() + name.substring(1),
+        amount: a,
+        unit: u?.$1 ?? '',
+        note: note,
+      );
+    }
+  }
+  return Ingredient(name: whole);
+}
+
+/// Steps in a text copied from a site: one a paragraph, without "1.",
+/// "Шаг 2:".
+List<String> parseSteps(String text) => [
+  for (final l in text.split('\n'))
+    if (l
+            .replaceFirst(
+              RegExp(
+                r'^\s*(?:шаг\s*\d+\s*[.:)—–-]*|\d+\s*[.)]|[-–—•*·▪])\s*',
+                caseSensitive: false,
+              ),
+              '',
+            )
+            .trim()
+        case final s when s.isNotEmpty)
+      s,
 ];
 
 /// How a step is cooked.
@@ -99,10 +268,10 @@ class Ingredient {
   String quantity([double factor = 1]) {
     if (unit == 'по вкусу') return unit;
     final a = amount;
-    if (a == null) return unit;
+    if (a == null) return _measures.contains(unit) ? '' : unit;
     return [
       formatAmount(a * factor),
-      unit,
+      unitWord(unit, a * factor),
     ].where((s) => s.isNotEmpty).join(' ');
   }
 }
@@ -216,6 +385,12 @@ List<Ingredient> ingredientsOf(Node n) =>
 
 List<CookStep> stepsOf(Node n, [String key = 'steps']) =>
     ((n.data[key] as List?) ?? []).map(CookStep.fromJson).toList();
+
+/// There is something to cook by: such a recipe opens for reading.
+bool recipeFilled(Node n) =>
+    n.data['template'] == 'recipe' &&
+    (ingredientsOf(n).any((i) => i.name.trim().isNotEmpty) ||
+        stepsOf(n).any((s) => s.text.trim().isNotEmpty));
 
 /// Total minutes: "time" if set, otherwise the sum of the steps, plus the
 /// preparation time.

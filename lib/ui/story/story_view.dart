@@ -116,20 +116,8 @@ class _StoryViewState extends State<StoryView> {
   Future<void> _write(String part) =>
       _go(() => openWriter(context, node, Place(part, -1)));
 
-  Future<void> _add() async {
-    if (await addPartTo(context, node, onWrite: _addBlank) && mounted) {
-      widget.onReturned();
-    }
-  }
-
-  Future<void> _addBlank() async {
-    final parts = storyParts(node);
-    final s = Section();
-    if (parts.isNotEmpty) s.vol = parts.last.vol;
-    node.sections = [...parts, s];
-    widget.onChanged();
-    await _write(s.id);
-  }
+  Future<void> _add() =>
+      _go(() => openWriter(context, node, const Place('', -1), addPart: true));
 
   Future<void> _addVolume() async {
     final vols = volumesOf(node);

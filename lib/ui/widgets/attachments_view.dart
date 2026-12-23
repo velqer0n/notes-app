@@ -22,6 +22,7 @@ import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../ocr.dart';
+import '../poster_offers.dart' show posterOffers;
 import 'photo_gallery.dart' show hasGallery;
 import 'item_icon.dart';
 import 'media_gallery.dart';
@@ -226,6 +227,24 @@ Set<String> picturesInParts(Node node) => {
   ...episodePhotoIds(node),
 };
 
+/// Posters of a title that would only puzzle among its pictures: new ones
+/// waiting for a yes or no (they are compared on their own screen), ones the
+/// app brought that nothing shows any more, and the only season's own: the
+/// title's is at the top, the season's in its card.
+Set<String> _postersApart(Node t) {
+  final parts = t.titleParts;
+  final used = {...t.gallery, for (final p in parts) p.poster};
+  final brought = t.data['shikiImg'];
+  return {
+    for (final o in posterOffers(t))
+      if (!used.contains(o.got)) o.got,
+    if (brought is Map)
+      for (final id in brought.keys)
+        if (!used.contains(id)) '$id',
+    if (parts.length == 1 && t.gallery.isNotEmpty) parts.single.poster,
+  };
+}
+
 class AttachmentsView extends StatelessWidget {
   /// Up to this many photos and videos are shown whole; more go into a
   /// strip and the gallery.
@@ -256,6 +275,7 @@ class AttachmentsView extends StatelessWidget {
       },
     ];
     final inSections = picturesInParts(node);
+    final apart = _postersApart(node);
     // A sound's text goes with the sound, not as a file of its own.
     final texts = lyricsFiles(node);
     final all = node.attachments
@@ -263,6 +283,7 @@ class AttachmentsView extends StatelessWidget {
           (a) =>
               (!inGallery.contains(a.id) || posters.contains(a.id)) &&
               !inSections.contains(a.id) &&
+              !apart.contains(a.id) &&
               !texts.contains(a.id) &&
               !(noImages && a.kind == AttachmentKind.image),
         )

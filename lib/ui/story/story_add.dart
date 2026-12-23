@@ -14,45 +14,40 @@ import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
-import '../screens/editor_screen.dart';
 import '../theme.dart';
 import 'story_import.dart' show FoundTiles;
+import 'writer_screen.dart';
 
 final _url = RegExp(r'^https?://\S+$', caseSensitive: false);
 
 /// A link standing alone.
 bool isLink(String s) => _url.hasMatch(s.trim());
 
-/// "+ → Рассказ": stories are mostly kept from elsewhere, so it begins with
-/// where from; to write one is the last choice.
+/// "+ → Рассказ": straight to a clean page, where words are typed, pasted,
+/// taken from files and pages. Nothing put in, nothing kept.
 Future<void> addStory(
   BuildContext context,
   String? parentId, {
   Map<String, Object>? preset,
 }) async {
-  final from = await _askSource(context, 'Новый рассказ');
-  if (from == null || !context.mounted) return;
-  if (from == 'write') {
-    final vault = context.vault;
-    final n = await vault.createNode(
-      NodeType.note,
-      parentId,
-      template: 'story',
-    );
-    n.data['kind'] = ownKind;
-    if (!context.mounted) return;
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EditorScreen(nodeId: n.id, isNew: true),
+  final n = await context.vault.createNode(
+    NodeType.note,
+    parentId,
+    template: 'story',
+  );
+  if (preset != null) n.data.addAll(preset);
+  if (!context.mounted) return;
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => WriterScreen(
+        nodeId: n.id,
+        at: const Place('', -1),
+        isNew: true,
+        preset: preset,
       ),
-    );
-    return;
-  }
-  final books = await _booksFrom(context, from);
-  if (books == null || !context.mounted) return;
-  final n = await keepBooks(context, books, parentId: parentId, preset: preset);
-  if (n != null && context.mounted) await openNode(context, n);
+    ),
+  );
 }
 
 /// Keeps [books]: several as stories of their own or as one, as the user
@@ -66,37 +61,20 @@ Future<Node?> keepBooks(
 }) async {
   if (books.isEmpty) return null;
   if (books.length > 1 && into == null) {
-    final one = await _askTogether(context, books.length);
+    final one = await askTogether(context, books.length);
     if (one == null || !context.mounted) return null;
     if (!one) {
-      await _keepAll(context, books, parentId, preset);
+      await keepAllBooks(context, books, parentId, preset);
       return null;
     }
   }
   return _keepBook(
     context,
-    _together(books),
+    joinBooks(books),
     parentId: parentId,
     into: into,
     preset: preset,
   );
-}
-
-/// More of the story [node]: true when something was added.
-Future<bool> addPartTo(
-  BuildContext context,
-  Node node, {
-  required Future<void> Function() onWrite,
-}) async {
-  final from = await _askSource(context, 'Добавить часть', part: true);
-  if (from == null || !context.mounted) return false;
-  if (from == 'write') {
-    await onWrite();
-    return false;
-  }
-  final books = await _booksFrom(context, from);
-  if (books == null || !context.mounted) return false;
-  return await keepBooks(context, books, into: node) != null;
 }
 
 /// Shows [book] before it is kept: as a new story, or as the next parts of
@@ -115,100 +93,31 @@ Future<Node?> _keepBook(
   ),
 );
 
-Future<String?> _askSource(
-  BuildContext context,
-  String title, {
-  bool part = false,
-}) {
-  ListTile tile(String v, IconData icon, String label, String about) =>
-      ListTile(
-        key: Key('from_$v'),
-        leading: Icon(icon),
-        title: Text(label),
-        subtitle: Text(about),
-        onTap: () => Navigator.pop(context, v),
-      );
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    builder: (_) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(title, style: const TextStyle(fontSize: 18))),
-            tile(
-              'paste',
-              Icons.content_paste,
-              'Вставить текст',
-              'То, что скопировано',
-            ),
-            tile(
-              'file',
-              Icons.upload_file,
-              'Из файла',
-              'fb2, epub, docx, txt, html — можно несколько',
-            ),
-            tile(
-              'link',
-              Icons.link,
-              'По ссылке',
-              'Текст возьмётся со страницы сайта',
-            ),
-            tile(
-              'write',
-              Icons.edit,
-              'Написать самому',
-              part ? 'Чистая часть' : 'Чистый лист',
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// What the user picked, read; null = given up or nothing could be read
+/// Files the user picked, read; null = given up or nothing could be read
 /// (said why).
-Future<List<Book>?> _booksFrom(BuildContext context, String from) async {
-  final services = context.services;
-  switch (from) {
-    case 'paste':
-      final clip = (await services.pasteText()).trim();
-      if (!context.mounted) return null;
-      if (isLink(clip)) return _one(await bookFromLink(context, clip));
-      // Something short is more likely a word copied for another reason.
-      final text = clip.length >= 200
-          ? clip
-          : await Navigator.push<String>(
-              context,
-              MaterialPageRoute(builder: (_) => _PasteScreen(initial: clip)),
-            );
-      if (text == null || !context.mounted) return null;
-      return _one(await bookFromText(context, text));
-    case 'link':
-      final clip = (await services.pasteText()).trim();
-      if (!context.mounted) return null;
-      final url = await promptText(
-        context,
-        'Ссылка на рассказ',
-        initial: isLink(clip) ? clip : '',
-        hint: 'https://…',
-        keyboard: TextInputType.url,
-        ok: 'ВЗЯТЬ',
-      );
-      if (url == null || url.trim().isEmpty || !context.mounted) return null;
-      return _one(await bookFromLink(context, url.trim()));
-    default:
-      final files = await services.pickFiles();
-      if (files.isEmpty || !context.mounted) return null;
-      return booksFromFiles(context, [
-        for (final f in files) (f, f.uri.pathSegments.last),
-      ]);
-  }
+Future<List<Book>?> booksFromPicker(BuildContext context) async {
+  final files = await context.services.pickFiles();
+  if (files.isEmpty || !context.mounted) return null;
+  return booksFromFiles(context, [
+    for (final f in files) (f, f.uri.pathSegments.last),
+  ]);
 }
 
-List<Book>? _one(Book? b) => b == null ? null : [b];
+/// The story of a page whose address the user gives.
+Future<Book?> bookFromAsked(BuildContext context) async {
+  final clip = (await context.services.pasteText()).trim();
+  if (!context.mounted) return null;
+  final url = await promptText(
+    context,
+    'Ссылка на рассказ',
+    initial: isLink(clip) ? clip : '',
+    hint: 'https://…',
+    keyboard: TextInputType.url,
+    ok: 'ВЗЯТЬ',
+  );
+  if (url == null || url.trim().isEmpty || !context.mounted) return null;
+  return bookFromLink(context, url.trim());
+}
 
 /// A big book is taken apart off the screen's thread.
 Future<Book> _parse(Uint8List b, {String name = '', String type = ''}) =>
@@ -284,13 +193,24 @@ Future<Book?> bookFromLink(BuildContext context, String url) async {
   return b;
 }
 
-/// Copied or shared words: the link a browser puts after them is where they
-/// are from, and its quotes are not theirs.
 Future<Book?> bookFromText(
   BuildContext context,
   String text, {
   String title = '',
 }) async {
+  final b = bookOfText(text, title: title);
+  if (b == null) showSnack(context, 'Текста нет');
+  return b;
+}
+
+/// Copied or shared words: the link a browser puts after them is where they
+/// are from, and its quotes are not theirs. Null = there are none.
+/// [pics] = the letters standing for pictures that are to stay.
+Book? bookOfText(
+  String text, {
+  String title = '',
+  Set<String> pics = const {},
+}) {
   var t = text.trim();
   var source = '';
   final end = RegExp(r'\s(https?://\S+)$').firstMatch(t);
@@ -301,11 +221,13 @@ Future<Book?> bookFromText(
       t = t.substring(1, t.length - 1);
     }
   }
-  final (clean, n) = tidyText(t.replaceAll(RegExp('[\uE000-\uF8FF]'), ''));
-  if (clean.isEmpty) {
-    showSnack(context, 'Текста нет');
-    return null;
-  }
+  final (clean, n) = tidyText(
+    t.replaceAllMapped(
+      RegExp('[\uE000-\uF8FF]'),
+      (m) => pics.contains(m[0]) ? m[0]! : '',
+    ),
+  );
+  if (clean.isEmpty) return null;
   final b = Book(title: title.trim(), text: clean, source: source)..cleaned = n;
   // A short first line with no full stop, set apart: the name, and it need
   // not stand in the text again.
@@ -316,7 +238,7 @@ Future<Book?> bookFromText(
       !isPartHeading(line) &&
       !isSceneBreak(line) &&
       !RegExp(r'^[-–—]|[.,;:…]$').hasMatch(line) &&
-      (b.title.isEmpty || _plain(b.title) == _plain(line))) {
+      (b.title.isEmpty || plainName(b.title) == plainName(line))) {
     b
       ..title = line
       ..text = clean.substring(first!.end);
@@ -371,7 +293,7 @@ Future<void> _say(BuildContext context, String title, String text) =>
     );
 
 /// Several files: true = one story of them, false = a story each.
-Future<bool?> _askTogether(BuildContext context, int count) =>
+Future<bool?> askTogether(BuildContext context, int count) =>
     showModalBottomSheet<bool>(
       context: context,
       builder: (c) => SafeArea(
@@ -400,7 +322,7 @@ Future<bool?> _askTogether(BuildContext context, int count) =>
 
 /// Several books as one: each begins with its name, when it has no
 /// chapters of its own.
-Book _together(List<Book> books) {
+Book joinBooks(List<Book> books) {
   if (books.length == 1) return books.single;
   final out = StringBuffer();
   final all = Book(
@@ -433,33 +355,34 @@ Book _together(List<Book> books) {
 
 // ---- keeping ----
 
-String _plain(String s) => s
+String plainName(String s) => s
     .toLowerCase()
     .replaceAll('ё', 'е')
     .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
     .trim();
 
 String _start(String s) {
-  final t = _plain(plainText(s));
+  // Only the beginning: a long part is not gone through for it.
+  final t = plainName(plainText(s.length > 1000 ? s.substring(0, 1000) : s));
   return t.length < 150 ? t : t.substring(0, 150);
 }
 
 /// The story there already is: from the same page, of the same beginning,
 /// or of the same name and author.
-Node? sameStory(Vault vault, Book b, {String? title}) {
-  final name = _plain(title ?? b.title);
+Node? sameStory(Vault vault, Book b, {String? title, Node? but}) {
+  final name = plainName(title ?? b.title);
   final parts = findParts(b.text);
   final begins = parts.isEmpty ? '' : _start(parts.first.text);
   for (final n in vault.allNotes()) {
-    if (!isStory(n)) continue;
+    if (!isStory(n) || n.id == but?.id) continue;
     if (b.source.isNotEmpty && sourceOf(n)?.url == b.source) return n;
     final first = n.sections.where((s) => s.text.trim().isNotEmpty).firstOrNull;
     if (begins.length > 40 && first != null && _start(first.text) == begins) {
       return n;
     }
-    if (name.isEmpty || _plain(n.title) != name) continue;
-    final author = _plain(n.str('author'));
-    if (author.isEmpty || b.author.isEmpty || author == _plain(b.author)) {
+    if (name.isEmpty || plainName(n.title) != name) continue;
+    final author = plainName(n.str('author'));
+    if (author.isEmpty || b.author.isEmpty || author == plainName(b.author)) {
       return n;
     }
   }
@@ -472,7 +395,7 @@ Attachment? sourceOf(Node n) => n.attachments
     .firstOrNull;
 
 /// Writes [found] of [book] into [n], pictures and all.
-Future<void> _fill(
+Future<void> fillStory(
   Vault vault,
   PlatformServices services,
   Node n,
@@ -542,11 +465,11 @@ Future<Node> _create(
   if (status.isNotEmpty) n.data['status'] = status;
   if (book.genres.isNotEmpty) n.data['genres'] = book.genres;
   n.text = book.about;
-  await _fill(vault, services, n, book, found);
+  await fillStory(vault, services, n, book, found);
   return n;
 }
 
-String _nameFor(Book b) {
+String nameFor(Book b) {
   if (b.title.isNotEmpty) return b.title;
   final first = plainText(b.text)
       .split('\n')
@@ -558,7 +481,7 @@ String _nameFor(Book b) {
 }
 
 /// Every book a story of its own; those there already are left out.
-Future<void> _keepAll(
+Future<void> keepAllBooks(
   BuildContext context,
   List<Book> books,
   String? parentId,
@@ -578,7 +501,7 @@ Future<void> _keepAll(
         b,
         findParts(b.text),
         parentId: parentId,
-        title: _nameFor(b),
+        title: nameFor(b),
         author: b.author,
         status: storyToRead,
         preset: preset,
@@ -596,55 +519,6 @@ Future<void> _keepAll(
       'Уже были, второй раз не добавлены:\n${had.join('\n')}',
     );
   }
-}
-
-/// A place to paste into, when nothing long is copied.
-class _PasteScreen extends StatefulWidget {
-  final String initial;
-  const _PasteScreen({required this.initial});
-  @override
-  State<_PasteScreen> createState() => _PasteScreenState();
-}
-
-class _PasteScreenState extends State<_PasteScreen> {
-  late final _c = TextEditingController(text: widget.initial);
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Текст рассказа'),
-      actions: [
-        TextButton(
-          key: const Key('pasteOk'),
-          onPressed: () => Navigator.pop(context, _c.text),
-          child: const Text('ДАЛЬШЕ'),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: TextField(
-        key: const Key('pasteField'),
-        controller: _c,
-        autofocus: true,
-        expands: true,
-        maxLines: null,
-        keyboardType: TextInputType.multiline,
-        textAlignVertical: TextAlignVertical.top,
-        decoration: const InputDecoration(
-          hintText: 'Вставьте сюда текст',
-          contentPadding: EdgeInsets.all(16),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-        ),
-      ),
-    ),
-  );
 }
 
 /// What was read, before it is kept: name, author, where to, its parts.
@@ -668,7 +542,7 @@ class _KeepScreenState extends State<_KeepScreen> {
   late final _found = findParts(book.text);
   late final _keep = {for (var i = 0; i < _found.length; i++) i};
   late final _title = TextEditingController(
-    text: widget.into == null ? _nameFor(book) : _partTitle(),
+    text: widget.into == null ? nameFor(book) : _partTitle(),
   );
   late final _author = TextEditingController(text: book.author);
   late String? _parent = widget.parentId;
@@ -682,7 +556,9 @@ class _KeepScreenState extends State<_KeepScreen> {
     if (_found.length != 1) return '';
     final own = _found.single.title;
     if (own.isNotEmpty) return own;
-    return _plain(book.title) == _plain(widget.into!.title) ? '' : book.title;
+    return plainName(book.title) == plainName(widget.into!.title)
+        ? ''
+        : book.title;
   }
 
   @override
@@ -733,7 +609,7 @@ class _KeepScreenState extends State<_KeepScreen> {
         ];
       }
       n = into;
-      await _fill(
+      await fillStory(
         context.vault,
         context.services,
         n,

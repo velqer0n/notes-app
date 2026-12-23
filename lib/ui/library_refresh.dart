@@ -123,7 +123,7 @@ String titlesWord(int n, {bool inWhich = false}) {
 }
 
 /// Pictures narrower than this are too small for a poster.
-const _smallPoster = 300;
+const _smallPoster = smallPosterWidth;
 
 /// Brings every anime from Shikimori up to date without touching what is
 /// yours: only what is empty is filled. New seasons, films and extras are

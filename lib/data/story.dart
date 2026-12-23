@@ -732,6 +732,49 @@ void addParts(
   n.sections = parts;
 }
 
+/// Cuts part [id] of [n] into [found] (made of its own text): the first
+/// stays that part, the others follow it. Bookmarks go with their words.
+void splitFound(Node n, String id, List<FoundPart> found, DateTime now) {
+  if (found.isEmpty) return;
+  final parts = storyParts(n);
+  final vols = volumesOf(n);
+  final i = parts.indexWhere((s) => s.id == id);
+  if (i < 0) return;
+  final old = parts[i];
+  final pics = PartText.of(old).pics;
+  final made = <Section>[];
+  // Where each begins, in paragraphs of the old text.
+  final from = <int>[];
+  var at = 0;
+  var vol = old.vol;
+  var volAt = vols.indexWhere((v) => v.id == vol) + 1;
+  for (final (k, f) in found.indexed) {
+    if (f.volume.isNotEmpty) {
+      final v = Volume(name: f.volume);
+      vols.insert(volAt++, v);
+      vol = v.id;
+      at++;
+    }
+    if (f.line.isNotEmpty) at++;
+    from.add(at);
+    final s = k == 0 ? old : Section();
+    if (k > 0 || f.title.isNotEmpty) s.title = f.title;
+    s
+      ..vol = vol
+      ..write(PartText(f.text, pics).toBlocks(), now);
+    at += storyItems(s, 0).length;
+    made.add(s);
+  }
+  parts.replaceRange(i, i + 1, made);
+  setVolumes(n, vols);
+  n.sections = parts;
+  _moved(n, (part, index) {
+    if (part != id) return null;
+    final k = from.lastIndexWhere((x) => x <= index);
+    return k < 0 ? (id, 0) : (made[k].id, index - from[k]);
+  });
+}
+
 const _cp1251 =
     'ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u0098™љ›њќћџ\u00a0ЎўЈ¤Ґ¦§Ё©Є«¬\u00ad®Ї°±Ііґµ¶·ё№є»јЅѕї';
 

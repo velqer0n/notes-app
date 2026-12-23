@@ -14,6 +14,7 @@ import 'package:notty/data/story.dart';
 import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/story/reader_look.dart';
 import 'package:notty/ui/story/reader_screen.dart';
+import 'package:notty/ui/story/story_add.dart';
 import 'package:notty/ui/story/writer_screen.dart';
 
 import 'fakes.dart';
@@ -236,6 +237,32 @@ void main() {
     await shot(tester, 'write_menu');
     await tester.tapAt(const Offset(20, 800));
     await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const Key('strip_1')));
+    await tester.pumpAndSettle();
+    await shot(tester, 'write_part');
+    await back(tester);
+    await back(tester);
+    await settle();
+
+    unawaited(addStory(ctx(), null));
+    await settle();
+    await shot(tester, 'new');
+    services.clipboard = 'Глава 1\n\n$text\n\nГлава 2\n\n$text';
+    await tester.tap(find.byKey(const Key('putPaste')));
+    await settle();
+    await shot(tester, 'new_found');
+    await tester.tap(find.byKey(const Key('foundCut')));
+    await settle();
+    await shot(tester, 'new_cut');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle();
+    services
+      ..clipboard = 'Глава 3\n\n${text * 2}'
+      ..clipboardAt = DateTime.now();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    await settle();
+    await shot(tester, 'new_clip');
     await tester.pumpWidget(const SizedBox());
     for (var i = 0; i < 6; i++) {
       await pumpIo(tester);

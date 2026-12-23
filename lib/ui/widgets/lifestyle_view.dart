@@ -11,6 +11,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import 'item_tile.dart' show CoverIcon;
 import 'relations_view.dart' show RelationsView, addRelationFlow;
+import 'row_focus.dart';
 
 const _dueSoon = Color(0xFFFFB74D);
 
@@ -201,6 +202,13 @@ class ExercisesView extends StatefulWidget {
 
 class _ExercisesViewState extends State<ExercisesView> {
   late List<Exercise> _items = exercisesOf(widget.node, widget.field.key);
+  final _names = RowFocus();
+
+  @override
+  void dispose() {
+    _names.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(ExercisesView old) {
@@ -249,8 +257,10 @@ class _ExercisesViewState extends State<ExercisesView> {
               icon: const Icon(Icons.add),
               label: const Text('Упражнение'),
               onPressed: () {
-                _items.add(Exercise());
+                final e = Exercise();
+                _items.add(e);
                 _commit();
+                _names.ask(e.id);
               },
             ),
           ),
@@ -339,6 +349,7 @@ class _ExercisesViewState extends State<ExercisesView> {
         child: TextFormField(
           key: Key('exName_$i'),
           initialValue: e.name,
+          focusNode: _names.of(e.id),
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             isDense: true,

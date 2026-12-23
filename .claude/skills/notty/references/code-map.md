@@ -31,8 +31,8 @@
 | `story/story_view.dart` | «Рассказ» в заметке: части, тома, порядок (данные — `lib/data/story.dart`: части = `sections`) |
 | `story/reader_screen.dart`, `story_page.dart`, `reader_look.dart` | чтение: экран, раскладка на страницы и прокрутка от абзаца, вид |
 | `widgets/focus_observer.dart` | клавиатура не всплывает при возврате с другого экрана |
-| `story/story_add.dart`, `data/book_reader.dart` | добавление рассказа (вставка, файл, ссылка, «Поделиться»), повторы; разбор fb2/epub/docx/html и чистка |
-| `story/writer_screen.dart`, `story_sheets.dart`, `story_import.dart` | письмо части; оглавление, поиск, выделение; .txt и заметка → рассказ |
+| `story/story_add.dart`, `data/book_reader.dart` | рассказ из файла, ссылки, «Поделиться», повторы; разбор fb2/epub/docx/html и чистка |
+| `story/writer_screen.dart`, `story_sheets.dart`, `story_import.dart` | единый экран добавления и письма (ряд частей, вставка, предложения); оглавление, поиск, выделение; .txt и заметка → рассказ |
 | `screens/bodies/template_body.dart` (1550) | поля шаблона, «Подробнее», `pickTags`, сворачивание описания |
 | `widgets/title_header.dart` (1460) | шапка тайтла: постер, статус, жанры, «+ Другое название», оценка; карточка «Смотрю дальше / Просмотрено» (`continueCard`, `_mayStillAir`) |
 | `widgets/title_parts_view.dart` (920) | список частей, редактор части |

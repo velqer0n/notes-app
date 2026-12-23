@@ -55,6 +55,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Where to go once unlocked: the folder or note open last time.
   String? pendingPlace;
 
+  /// The story part being written when the app was left: words are copied
+  /// in a browser meanwhile, so after the password it opens there again.
+  ({String node, String part, bool isNew, DateTime since})? writing;
+
+  /// The screens are being closed by the lock, not by the user.
+  bool get closing => _placeFrozen;
+
   File get _placeFile => File('${store.root.path}/place');
 
   void enterPlace(String id) {
@@ -338,6 +345,29 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> stopCookTimer(String key) async {
     if (cookTimers.remove(key) == null) return;
+    notifyListeners();
+    await rescheduleReminders();
+  }
+
+  /// Steps of [noteId] were moved or deleted: their timers follow them.
+  /// [to] gives the new place of an old one, null when it is gone.
+  Future<void> moveCookTimers(String noteId, int? Function(int) to) async {
+    final old = {
+      for (final e in cookTimers.entries)
+        if (e.key.startsWith('$noteId#')) e.key: e.value,
+    };
+    if (old.isEmpty) return;
+    cookTimers.removeWhere((k, _) => old.containsKey(k));
+    for (final MapEntry(:key, value: t) in old.entries) {
+      final i = to(int.parse(key.substring(noteId.length + 1)));
+      if (i == null) continue;
+      cookTimers['$noteId#$i'] = CookTimer(
+        at: t.at,
+        noteId: noteId,
+        title: t.title,
+        body: t.body.replaceFirst(RegExp(r'^Шаг \d+'), 'Шаг ${i + 1}'),
+      );
+    }
     notifyListeners();
     await rescheduleReminders();
   }
@@ -698,6 +728,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         // open editors have not saved yet.
         _flushEditors();
       case AppLifecycleState.resumed:
+        // The window may be a new one, made with screenshots blocked.
+        _secureApplied = null;
+        unawaited(_applySecure());
         final since = _backgroundSince;
         if (since != null && isUnlocked) unawaited(maybeAutoBackup());
         _backgroundSince = null;

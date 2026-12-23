@@ -27,6 +27,7 @@ import 'widgets/item_icon.dart' show emblemById;
 import 'widgets/relations_view.dart' show addRelationFlow;
 import 'story/reader_screen.dart';
 import 'story/story_add.dart';
+import 'story/writer_screen.dart';
 
 /// [around]: the notes shown next to [node] (a folder's list), in that
 /// order: a character's swipe goes through these.
@@ -80,6 +81,31 @@ void restorePlace(BuildContext context, String id) {
           : isStory(n) && hasText(n)
           ? ReaderScreen(nodeId: n.id)
           : EditorScreen(nodeId: n.id),
+    ),
+  );
+}
+
+/// Back to the part being written when the app was locked.
+void restoreWriting(
+  BuildContext context,
+  ({String node, String part, bool isNew, DateTime since}) w,
+) {
+  final vault = context.vault;
+  final n = vault.get(w.node);
+  if (n == null || n.isTrashed || vault.isHidden(n)) return;
+  final nav = Navigator.of(context);
+  for (final f in vault.path(n.parentId)) {
+    if (!f.isFolder || vault.needsUnlock(f)) return;
+    nav.push(folderRoute(f.id));
+  }
+  nav.push(
+    MaterialPageRoute<void>(
+      builder: (_) => WriterScreen(
+        nodeId: n.id,
+        at: Place(w.part, -1),
+        isNew: w.isNew,
+        since: w.since,
+      ),
     ),
   );
 }

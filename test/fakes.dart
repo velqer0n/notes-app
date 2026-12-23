@@ -490,6 +490,9 @@ class FakeServices extends PlatformServices {
   String clipboard = '';
   @override
   Future<String> pasteText() async => clipboard;
+  DateTime? clipboardAt;
+  @override
+  Future<DateTime?> copiedAt() async => clipboardAt;
 
   /// Thrown by the next downloads, while set.
   Object? downloadError;

@@ -25,6 +25,11 @@ import io.flutter.plugin.common.MethodChannel
 // Audio keeps playing with the screen off and shows its controls in the
 // notification shade (audio_service); a FragmentActivity, as local_auth needs.
 class MainActivity : AudioServiceFragmentActivity() {
+    companion object {
+        /** What the app asked for last, kept for as long as it runs. */
+        private var secure = true
+    }
+
     private var channel: MethodChannel? = null
     private val sound by lazy { SoundTools(applicationContext) }
     private val video by lazy { VideoTools(applicationContext) }
@@ -35,7 +40,11 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Secure by default until the app says otherwise: nothing leaks into
         // screenshots or the recent-apps preview before the vault is unlocked.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // Android may make the window anew while the app itself goes on
+        // running: then what it said last holds.
+        if (secure) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readShare(intent)
     }
@@ -88,12 +97,20 @@ class MainActivity : AudioServiceFragmentActivity() {
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notty/window")
         channel!!.setMethodCallHandler { call, result ->
                 if (call.method == "setSecure") {
+                    secure = call.arguments == true
                     if (call.arguments == true) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     }
                     result.success(null)
+                } else if (call.method == "copiedAt") {
+                    // Only the time: the words are not read here.
+                    val clip = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val about = clip.primaryClipDescription
+                    result.success(
+                        if (about != null && Build.VERSION.SDK_INT >= 26) about.timestamp else null
+                    )
                 } else if (call.method == "addCalendarEvent") {
                     // The calendar's own "new event" screen, filled in: no
                     // calendar permission, the person saves it there.

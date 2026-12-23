@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:material_ui/material_ui.dart';
 
 import 'widgets/net_image.dart';
+import '../core/image_size.dart';
 import '../data/models.dart';
 import '../data/anilist.dart';
 import '../data/kitsu.dart';
@@ -2558,7 +2560,9 @@ Future<ShikiReport> applyShiki(
           return false;
         }
         r.postersMissed.remove('постер тайтла');
-        if (!(isBig && got.first)) r.smallPics++;
+        if (!(isBig && got.first) && await _narrow(vault, got)) {
+          r.smallPics++;
+        }
         // The user put another poster meanwhile: theirs stays. Kitsu's or
         // AniList's in place of one as good: nothing gained.
         if (t.str('photoId') != cur ||
@@ -2681,7 +2685,9 @@ Future<ShikiReport> applyShiki(
           return false;
         }
         r.postersMissed.remove(label);
-        if (!(isBig && got.first)) r.smallPics++;
+        if (!(isBig && got.first) && await _narrow(vault, got)) {
+          r.smallPics++;
+        }
         // Read again: the user may have changed the parts meanwhile.
         final now = t.titleParts;
         final q = now.where((x) => x.id == partId).firstOrNull;
@@ -3111,8 +3117,12 @@ Future<String?> shikiPhoto(
   sources: [PosterSource.shiki, if (backup != null) PosterSource.anilist],
 ))?.id;
 
-/// How long Shikimori's small copy may take before it is given up.
-Duration shikiSmallLimit = const Duration(seconds: 6);
+/// How long Shikimori's small copy may bring nothing before it is given up.
+Duration shikiSmallLimit = const Duration(seconds: 15);
+
+/// With no other site to ask, a picture is let come for as long as it does
+/// come, up to this.
+const _shikiPatience = Duration(seconds: 90);
 
 /// How long a picture from AniList may take.
 Duration shikiAniLimit = const Duration(seconds: 10);
@@ -3304,7 +3314,15 @@ Future<ShikiPic?> shikiPicture(
   final alt = useShiki && fallback != null && fallback != url ? fallback : null;
 
   Future<ShikiPic?> small(bool late) async {
-    final id = await _shikiPic(vault, s, n, alt!, name, shikiSmallLimit);
+    final id = await _shikiPic(
+      vault,
+      s,
+      n,
+      alt!,
+      name,
+      shikiSmallLimit,
+      patient: true,
+    );
     return id == null
         ? null
         : (id: id, first: false, src: PosterSource.shiki, late: late);
@@ -3352,7 +3370,15 @@ Future<ShikiPic?> shikiPicture(
     final wait = more
         ? shikiBigLimit
         : (p == PosterSource.shiki ? limit : (limit ?? shikiAniLimit));
-    final id = await _shikiPic(vault, s, n, u, name, wait);
+    final id = await _shikiPic(
+      vault,
+      s,
+      n,
+      u,
+      name,
+      wait,
+      patient: steps.length == 1,
+    );
     if (id != null) {
       return (id: id, first: p == PosterSource.shiki, src: p, late: late);
     }
@@ -3381,16 +3407,28 @@ Future<ShikiPic?> shikiPicture(
   return got;
 }
 
+/// Pictures on their way: the same one twice at once gets a file each.
+final _picFiles = <String>{};
+
+/// [patient]: [limit] is how long it may bring nothing, not how long it may
+/// take.
 Future<String?> _shikiPic(
   Vault vault,
   PlatformServices s,
   Node n,
   String url,
   String name,
-  Duration? limit,
-) async {
+  Duration? limit, {
+  bool patient = false,
+}) async {
   final dir = await s.tempDir();
-  final f = File('${dir.path}/shiki_${DateTime.now().microsecondsSinceEpoch}');
+  // Named after the address: given up halfway, the next try goes on.
+  final key = url.replaceAll(RegExp('[^A-Za-z0-9]+'), '_');
+  var path = '${dir.path}/shiki_${key.substring(max(0, key.length - 150))}';
+  final own = _picFiles.add(path);
+  if (!own) path = '${path}_${DateTime.now().microsecondsSinceEpoch}';
+  if (own) s.goOn.add(path);
+  final f = File(path);
   var over = false;
   final done = Completer<bool>();
   void end(bool ok) {
@@ -3398,24 +3436,47 @@ Future<String?> _shikiPic(
   }
 
   // A plain clock, outside any test's fake one: it ends on its own.
-  final timer = limit == null
-      ? null
-      : Zone.root.createTimer(limit, () {
-          over = true;
-          end(false);
-        });
+  final clock = Stopwatch()..start();
+  Timer? timer;
+  void wait() {
+    if (limit == null || over) return;
+    timer?.cancel();
+    final left = _shikiPatience - clock.elapsed;
+    timer = Zone.root.createTimer(patient && left < limit ? left : limit, () {
+      over = true;
+      end(false);
+    });
+  }
+
+  wait();
   void stop() => end(false);
   // Its own run, also when the downloader calls back from elsewhere.
   final run = shikiRun;
   run._onStop.add(stop);
+  var asked = false;
   try {
     await Future.delayed(shikiPause);
     if (shikiStopped) return null;
+    var had = 0;
+    asked = true;
     _shikiTry(
-      url,
-      (u) => s.download(u, f, cancelled: () => over || run.stopped),
-      given: () => over || run.stopped,
-    ).then((_) => end(true), onError: (_) => end(false));
+          url,
+          (u) => s.download(
+            u,
+            f,
+            cancelled: () => over || run.stopped,
+            onProgress: (got, _) {
+              if (patient && got > had) wait();
+              had = got;
+            },
+          ),
+          given: () => over || run.stopped,
+        )
+        .whenComplete(() {
+          // Only now is the file free for another try.
+          if (own) _picFiles.remove(path);
+        })
+        .then((_) => end(true), onError: (_) => end(false));
     if (!await done.future) return null;
     final ext = url.split('?').first.split('.').last.toLowerCase();
     final a = await vault.addFileAttachment(
@@ -3431,6 +3492,7 @@ Future<String?> _shikiPic(
     over = true;
     timer?.cancel();
     run._onStop.remove(stop);
+    if (own && !asked) _picFiles.remove(path);
     if (f.existsSync()) f.deleteSync();
   }
 }
@@ -3447,6 +3509,19 @@ bool? shikiPicBig(Node t, String id, String label) {
   final base = dot > 0 ? a.name.substring(0, dot) : a.name;
   return base == 'Постер' || base == label ? false : null;
 }
+
+/// Whether [p] is really a small one: a wide poster of another site is as
+/// good as Shikimori's, there is nothing to replace.
+Future<bool> _narrow(Vault vault, ShikiPic p) async {
+  try {
+    final size = imageSize(await vault.readAttachment(p.id));
+    if (size != null) return size.$1 < smallPosterWidth;
+  } catch (_) {}
+  return p.src == PosterSource.shiki;
+}
+
+/// A poster narrower than this looks blurred on the title's screen.
+const smallPosterWidth = 300;
 
 /// Notes where picture [id] came from: Shikimori's full-size (1) or small
 /// (0) one, AniList's (2) or Kitsu's (3) copy — those two are taken as not

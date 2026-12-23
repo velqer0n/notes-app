@@ -120,10 +120,20 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
   /// reminder or something shared asks for another place).
   void _openPlace() {
     final app = widget.app;
+    if (!app.isUnlocked) return;
+    final writing = app.writing;
+    app.writing = null;
     final id = app.pendingPlace;
-    if (id == null || !app.isUnlocked) return;
     app.pendingPlace = null;
     if (app.pendingOpenId != null || app.pendingShare != null) return;
+    if (writing != null && app.vault.get(writing.node) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _navigator.currentContext;
+        if (ctx != null) restoreWriting(ctx, writing);
+      });
+      return;
+    }
+    if (id == null) return;
     if (!app.settings.reopenLast) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _navigator.currentContext;

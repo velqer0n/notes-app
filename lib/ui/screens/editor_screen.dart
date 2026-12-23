@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/character.dart' show showsPowers;
 import '../../data/models.dart';
+import '../../data/recipe.dart';
 import '../../data/relations.dart';
 import '../../data/templates.dart';
 import '../widgets/world_map.dart';
@@ -84,9 +85,22 @@ class _EditorScreenState extends State<EditorScreen> {
   final _undo = UndoHistoryController();
 
   /// Each note remembers how it was left: viewing or editing.
-  late bool _viewMode =
-      !widget.isNew &&
-      ((node.data['viewMode'] as bool?) ?? _vault.settings.openInViewMode);
+  late bool _viewMode = !widget.isNew && _opensInView();
+
+  /// A recipe being written when the app locked: written on after.
+  static String? _writingOn;
+
+  bool _opensInView() {
+    // Written once, read many times: every field with its choices would
+    // only be in the way at the stove.
+    if (recipeFilled(node)) {
+      final on = _writingOn == node.id;
+      _writingOn = null;
+      return !on;
+    }
+    return (node.data['viewMode'] as bool?) ?? _vault.settings.openInViewMode;
+  }
+
   late bool _showRating = node.rating > 0;
 
   /// The note's fields as created; must be taken when the editor opens
@@ -198,6 +212,7 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void dispose() {
     _app.beforeLock.remove(_flushNow);
+    if (_app.closing && !_viewMode && recipeFilled(node)) _writingOn = node.id;
     _app.leavePlace(node.id);
     _debounce?.cancel();
     _histTimer?.cancel();
@@ -230,6 +245,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   /// Stored with the note, but it is not an edit: no new date or version.
   void _rememberViewMode() {
+    if (recipeFilled(node)) return;
     if (_viewMode == _vault.settings.openInViewMode) {
       node.data.remove('viewMode');
     } else {
@@ -492,7 +508,8 @@ class _EditorScreenState extends State<EditorScreen> {
                             },
                           ),
                         ),
-                        if (!_rich)
+                        if (!_rich &&
+                            !(_viewMode && node.template?.id == 'recipe'))
                           Padding(
                             padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
                             child: Text(
@@ -535,7 +552,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         if (!_isChar &&
                             node.type != NodeType.account &&
                             !_noRelations.contains(node.template?.id) &&
-                            (!_bare || _vault.relationsOf(node).isNotEmpty))
+                            (!_bare && node.template?.id != 'recipe' ||
+                                _vault.relationsOf(node).isNotEmpty))
                           RelationsView(
                             node: node,
                             viewMode: _viewMode,
@@ -892,7 +910,9 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             if (t.id == 'wifi') WifiActions(node: node),
             if (t.id == 'place') PlaceActions(node: node),
-            if (t.id != 'story') _foldable(content, t),
+            if (t.id != 'story' &&
+                !(t.id == 'recipe' && _viewMode && node.text.trim().isEmpty))
+              _foldable(content, t),
           ],
         );
       case NodeType.checklist:

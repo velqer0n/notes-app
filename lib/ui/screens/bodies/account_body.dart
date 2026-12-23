@@ -5,6 +5,7 @@ import '../../../data/models.dart';
 import '../../app_scope.dart';
 import '../../dialogs/dialogs.dart';
 import '../../theme.dart';
+import '../../widgets/row_focus.dart';
 
 const accountFields = <(String, String)>[
   ('url', 'Сайт'),
@@ -78,6 +79,7 @@ class _AccountBodyState extends State<AccountBody> {
       a.dispose();
       b.dispose();
     }
+    _rows.dispose();
     super.dispose();
   }
 
@@ -89,6 +91,8 @@ class _AccountBodyState extends State<AccountBody> {
     }
     widget.onChanged();
   }
+
+  final _rows = RowFocus();
 
   void _commitExtra() {
     widget.node.extraFields = _extra;
@@ -142,6 +146,7 @@ class _AccountBodyState extends State<AccountBody> {
                     ));
                   });
                   _commitExtra();
+                  _rows.ask(_extraC.last);
                 },
               ),
             ),
@@ -300,6 +305,7 @@ class _AccountBodyState extends State<AccountBody> {
             width: 110,
             child: TextField(
               controller: labelC,
+              focusNode: _rows.of(_extraC[i]),
               readOnly: widget.viewMode,
               decoration: InputDecoration(
                 hintText: 'Название',

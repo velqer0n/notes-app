@@ -193,6 +193,34 @@ void main() {
     expect(int.parse(m.group(2)!) - int.parse(m.group(1)!) + 1, 4096);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('given up halfway, the next try goes on from there', () async {
+    final (server, body, ranges) = await _stallingServer();
+    final s = RealPlatformServices();
+    final f = File('${(await tempDir()).path}/poster4.jpg');
+    s.goOn.add(f.path);
+    final url = 'http://127.0.0.1:${server.port}/poster4.jpg';
+    var got = 0;
+    try {
+      await expectLater(
+        s.download(
+          url,
+          f,
+          onProgress: (n, _) => got = n,
+          cancelled: () => got >= 24 * 1024,
+        ),
+        throwsA(anything),
+      );
+      final had = File('${f.path}.part').lengthSync();
+      expect(had, greaterThan(0));
+      final before = ranges.length;
+      await s.download(url, f);
+      expect(ranges[before], startsWith('bytes=$had-'));
+    } finally {
+      await server.close();
+    }
+    expect(f.readAsBytesSync(), body);
+  }, timeout: const Timeout(Duration(minutes: 1)));
+
   test('small boxes ask Shikimori for small pictures', () {
     const big = 'https://shikimori.io/system/animes/original/33.jpg?1';
     expect(shikiSized(big), 'https://shikimori.io/system/animes/x96/33.jpg?1');

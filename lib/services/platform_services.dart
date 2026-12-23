@@ -272,6 +272,10 @@ abstract class PlatformServices {
   Future<String> pasteText() async =>
       (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
 
+  /// When the words lying in the clipboard were copied; null when the phone
+  /// does not say. Asking this reads nothing (Android tells of reading).
+  Future<DateTime?> copiedAt() async => null;
+
   /// The frame of the video at [path] at [at], written to [out] as JPEG;
   /// false when the phone cannot take it.
   Future<bool> videoFrame(String path, Duration at, File out) async => false;
@@ -372,10 +376,14 @@ abstract class PlatformServices {
   /// copy of a picture is then the better ask).
   bool lineCuts(String url) => false;
 
+  /// Targets whose half-downloaded file stays when given up: the next try
+  /// (into the same target) goes on from there.
+  final goOn = <String>{};
+
   /// Downloads [url] into [target], reporting bytes received / total.
   /// A cut download is continued where it stopped, on its own a few times
   /// and on the next call. While [cancelled] says so it gives up at once
-  /// and keeps nothing.
+  /// and keeps nothing (but see [goOn]).
   Future<void> download(
     String url,
     File target, {
@@ -386,6 +394,18 @@ abstract class PlatformServices {
 
 class RealPlatformServices extends PlatformServices {
   static const _window = MethodChannel('notty/window');
+  @override
+  Future<DateTime?> copiedAt() async {
+    try {
+      final ms = await _window.invokeMethod<int>('copiedAt');
+      return ms == null || ms <= 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(ms);
+    } catch (_) {
+      return null;
+    }
+  }
+
   final _auth = LocalAuthentication();
   final _secure = const FlutterSecureStorage();
   final _picker = ImagePicker();
@@ -1181,6 +1201,12 @@ class RealPlatformServices extends PlatformServices {
   static const _maxPiece = 512 * 1024;
   static const _pieceFor = Duration(seconds: 30);
 
+  /// A piece comes in half a second or not at all: a connection that went
+  /// dead is left soon and the piece asked for again. (Ten seconds each,
+  /// one dead connection cost a picture all the time it had.)
+  static const _pieceStart = Duration(seconds: 6);
+  static const _pieceQuiet = Duration(seconds: 3);
+
   /// How long a stalled size holds pieces under it; after that they try
   /// bigger again (the line may be fine).
   @visibleForTesting
@@ -1407,7 +1433,9 @@ class RealPlatformServices extends PlatformServices {
       }
     }
     if (stop()) {
-      if (await part.exists()) await part.delete();
+      if (!goOn.contains(target.path) && await part.exists()) {
+        await part.delete();
+      }
       throw const _Cancelled();
     }
     throw last ?? const HttpException('Загрузка прервалась');
@@ -1431,13 +1459,11 @@ class RealPlatformServices extends PlatformServices {
       final piece = _pieceHosts[host] ?? _piece;
       final client = HttpClient()
         ..userAgent = _agent
-        ..connectionTimeout = const Duration(seconds: 20);
+        ..connectionTimeout = _pieceStart;
       try {
-        final req = await client
-            .getUrl(Uri.parse(url))
-            .timeout(const Duration(seconds: 20));
+        final req = await client.getUrl(Uri.parse(url)).timeout(_pieceStart);
         req.headers.set('Range', 'bytes=$have-${have + piece - 1}');
-        final res = await req.close().timeout(const Duration(seconds: 20));
+        final res = await req.close().timeout(_pieceStart);
         if (res.statusCode == 416 && have > 0) {
           await res.drain<void>();
           return;
@@ -1453,7 +1479,7 @@ class RealPlatformServices extends PlatformServices {
         final range = res.headers.value('content-range') ?? '';
         total = int.tryParse(range.split('/').last) ?? -1;
         final bytes = <int>[];
-        await for (final c in res.timeout(const Duration(seconds: 10))) {
+        await for (final c in res.timeout(_pieceQuiet)) {
           if (stop()) throw const _Cancelled();
           bytes.addAll(c);
         }
