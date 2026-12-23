@@ -55,6 +55,10 @@ rest = [n for n in range(1, 51) if n not in (26, 49)]
 groups = [rest[i:i + 8] for i in range(0, len(rest), 8)]
 for g in groups:
     part(f'photos_{g[0]:02d}', g, 'frame', 'voice')
+if not os.path.exists(f'{d}/speech.done'):
+    py('run_speech.txt', 'listen.py', f'{d}/speech')
+    if len([x for x in os.listdir(f'{d}/speech') if x.endswith('.tsv')]) == 50:
+        open(f'{d}/speech.done', 'w').close()
 part('clips_00', [26, 49], 'clip')
 for g in groups:
     part(f'clips_{g[0]:02d}', g, 'clip')
