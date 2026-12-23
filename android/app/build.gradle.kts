@@ -63,6 +63,14 @@ android {
     }
 }
 
+// The common APK is for phones: --target-platform drops only Flutter's own
+// x86_64 libraries, those of the plugins (40 MB) stay without this.
+if (project.hasProperty("phones-only")) {
+    androidComponents {
+        onVariants { it.packaging.jniLibs.excludes.add("lib/x86_64/**") }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

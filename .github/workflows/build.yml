@@ -71,7 +71,11 @@ jobs:
             --android-project-arg=force-version-code-ignoring-abi=true
         run: |
           # x86_64 is for emulators only: 70 MB no phone needs.
-          flutter build apk $FLAGS --target-platform android-arm,android-arm64
+          flutter build apk $FLAGS --target-platform android-arm,android-arm64 --android-project-arg=phones-only=true
+          if unzip -l build/app/outputs/flutter-apk/app-release.apk | grep x86_64; then
+            echo "::error::x86_64 is still in the common APK"
+            exit 1
+          fi
           flutter build apk $FLAGS --split-per-abi
 
       - name: Rename
