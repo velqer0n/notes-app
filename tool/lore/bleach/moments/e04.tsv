@@ -1,5 +1,5 @@
 # time	tags	what
-01:52.5-01:55.5	tech:sklaverei quilge	«Склавераи» · Квилге · серия 4 voice
+01:52.8-01:55.3	tech:sklaverei quilge	«Склавераи» · Квилге · серия 4 voice
 02:32-02:55	recap	повтор конца 3 серии (Базз-Би, 3-й отряд) (sub)
 04:24-04:41	fight:e7 byakuya asnodt	Бьякуя и Ас Нодт стоят друг против друга, вокруг лепестки clip frame 04:28.4=byakuya 04:33.0=byakuya 04:35.5=asnodt
 04:44-05:17	report	сводка: Кира и трое офицеров 3-го отряда пропали (sub)
@@ -26,16 +26,16 @@
 13:07.5-13:17	tech:kageyoshi byakuya	«Банкай. Сенбонзакура Кагэёси» · Бьякуя · серия 4 voice
 13:08-13:22	tech:senbonzakura_kageyoshi byakuya clip	Банкай: Сенбонзакура Кагэёси (sub 13:08, 13:14; 13:17-13:22 без суба) bankai epic frame 13:19.0=
 13:27-13:29	tech:kokujo komamura clip	Кокуджо Тенген Мёо (sub) bankai epic
-13:27.5-13:31	tech:tenken komamura	«Кокуджо Тенген Мёо!» · Комамура · серия 4 voice
-13:30.5-13:33	tech:jakuho soifon	«Дзякухо Райкобэн!» · Сой Фон · серия 4 voice
+13:27.5-13:30.6	tech:tenken komamura	«Кокуджо Тенген Мёо!» · Комамура · серия 4 voice
+13:30.6-13:33	tech:jakuho soifon	«Дзякухо Райкобэн!» · Сой Фон · серия 4 voice
 13:31-13:35	tech:jakuho soifon	Дзякухо Райкoбен (sub) bankai frame 13:31.0=soifon
 13:32-13:35	tech:daiguren hitsugaya clip	Дайгурен Хьёринмару (sub 13:33; без суба) bankai epic frame 13:35.0=hitsugaya
-13:32.5-13:36	tech:daiguren hitsugaya	«Дайгурен Хьёринмару!» · Хицугая · серия 4 voice
+13:32.9-13:36	tech:daiguren hitsugaya	«Дайгурен Хьёринмару!» · Хицугая · серия 4 voice
 13:36-13:54	tech:medallion steal	медальоны крадут банкаи (13:36-13:45 без суба; «Это не печать») epic clip cut 13:36.2-13:54.0 frame 13:40.3=byakuya
 13:59-14:39	steal soifon bambietta	«Мой банкай…»; Бамбьетта/Цан Ду с украденными банкаями; Хицугая зовёт Хьёринмару (sub) frame 14:21.5=bg9 14:28.5=komamura+bambietta
 14:38.9-14:40.4	tech:hyorinmaru hitsugaya	«Хьёринмару!» · Хицугая · серия 4 voice
 14:45-15:08	tech:tenteikura rangiku	Мацумото Тентейкура — предупредить капитанов (sub) clip cut 14:45.0-15:03.8 frame 14:58.5=hitsugaya 15:07.5=rangiku
-14:51.5-14:54.5	tech:tenteikura hitsugaya	«Используй Тентейкуру!» · Хицугая · серия 4 voice
+14:51.5-14:54.3	tech:tenteikura hitsugaya	«Используй Тентейкуру!» · Хицугая · серия 4 voice
 15:12-16:08	kyoraku nanao? mayuri	реакция: «украли у 2, 6, 7 и 10» (sub)
 16:18-16:54	fight:e13 renji	Ренджи хочет банкай, Бьякуя не пускает (sub) frame 09:19.5=mask+renji
 17:05-17:38	akon urahara	Акон звонит Урахаре (sub)
@@ -43,7 +43,7 @@
 19:17-19:43	urahara ichigo	Ичиго идёт на помощь (sub)
 19:51-21:16	urahara	Урахара разбирает приёмы: Фольштендиг, Блют, кража банкаев (sub)
 21:21-22:31	fight:e5 tech:jail quilge	Квилге жив: тюрьма «Ди Гефэнгнис» для Ичиго (sub) clip cut 21:34.9-21:52.7
-21:41.5-21:45	tech:ransotengai quilge	«Рансотенгай!» · Квилге · серия 4 voice
+21:41.7-21:44.7	tech:ransotengai quilge	«Рансотенгай!» · Квилге · серия 4 voice
 11:56.5-12:00	tech:suzumebachi soifon	«Сузумебачи его не пробил?!» · Сой Фон · серия 4 voice
 13:36-13:56	tech:medallion asnodt bambietta cangdu bg9	Медальоны забирают банкаи капитанов frame 13:36=tech:medallion 13:38=tech:medallion 13:42=tech:medallion 13:45=tech:medallion 13:54=tech:medallion
 09:55-10:18	tech:senbon byakuya	Лепестки Сенбонзакуры накрывают Аса Нодта frame 09:55=tech:senbon 10:03=asnodt+tech:senbon 10:16=tech:senbon

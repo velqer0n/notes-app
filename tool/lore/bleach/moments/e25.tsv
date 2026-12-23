@@ -3,14 +3,14 @@
 03:49-04:32	fight:ichibe_yhwach ichibe yhwach	Ичибей против Яхве: «не вини, если потеряешь голос» (sub) frame 04:22.1=ichibe
 04:46-05:19	fight:ichibe_yhwach tech:senri_tsutensho ichibe yhwach	«Не произноси моё имя всуе… Сенри Цутэнсё» — Яхве отброшен на тысячу ри epic clip cut 04:53.2-05:19.0 frame 04:54.5=
 04:57.5-05:05.5	tech:senri_tsutensho ichibe	«Сенри Цутэнсё» · Ичибей · серия 25 voice
-05:31.5-05:34.5	tech:sanktbogen yhwach	«Санкт Богэн!» · Яхве · серия 25 voice
+05:32-05:34.5	tech:sanktbogen yhwach	«Санкт Богэн!» · Яхве · серия 25 voice
 05:32-06:22	fight:ichibe_yhwach tech:sanktbogen yhwach ichibe	«Санкт Богэн!» — Яхве возвращается; «Я убью тебя» (sub) clip cut 06:11.9-06:22.0
 06:54-07:38	fight:senjumaru_uryu_first senjumaru uryu kirio tenjiro haschwalth	Тенджиро окатывает квинси водой, а Сендзюмару спеленывает Урю тканью, как младенца (sub) beauty clip cut 07:15.7-07:31.1 frame 07:21.5=senjumaru 07:26.9=senjumaru 07:29.4=senjumaru+uryu 07:31.5=uryu
-07:40.5-07:43	tech:kinpika tenjiro	«Кинпика!» · Тенджиро · серия 25 voice
+07:40.8-07:43	tech:kinpika tenjiro	«Кинпика!» · Тенджиро · серия 25 voice
 07:41-07:47	fight:tenjiro_haschwalth tech:kinpika tenjiro haschwalth	«Кинпика!» — Тенджиро слепит Хашвальта (sub) shikai frame 07:42.1=tenjiro
 07:49-08:05	fight:oetsu_askin oetsu askin	Нимайя считает бой оконченным, но Аскин за его спиной шевелится (sub) clip frame 07:55.3=oetsu
 08:05-09:36	fight:oetsu_askin tech:deathdealing askin oetsu	Аскин объясняет «Смертельную дозу»: ядом для Нимайи стала его собственная кровь (sub) clip cut 08:05.0-09:03.8 frame 09:02.7=oetsu 08:19.7=askin 08:41.7=oetsu 09:33.6=
-08:29.5-08:35.5	tech:deathdealing askin	«Мой шрифт — „D“, „Смертельная доза“» · Аскин · серия 25 voice
+08:29.5-08:35.2	tech:deathdealing askin	«Мой шрифт — „D“, „Смертельная доза“» · Аскин · серия 25 voice
 09:38-10:06	fight:senjumaru_uryu_first tech:lichtregen uryu senjumaru	«Лихт Реген»: ливень стрел Урю тает в клетке и доходит до Сендзюмару редким дождём (sub) clip cut 09:44.5-09:57.6 frame 09:49.5=uryu 09:51.0=senjumaru 09:58.0=uryu
 10:07-10:36	fight:tenjiro_haschwalth tech:kinpika tenjiro haschwalth	Хашвальт давит мечом, но Тенджиро ставит его на колени (sub) frame 10:13.5=haschwalth 10:20.0=tenjiro 10:27.5=haschwalth
 10:39-13:20	fight:oetsu_askin tech:deathdealing oetsu askin tenjiro	Нимайя выпускает отравленную кровь, красная вода Тенджиро заменяет её, и Аскин падает (sub) clip cut 12:33.1-13:20.0 frame 11:27.9=oetsu 12:37.8= 12:57.2=oetsu 13:18.0=askin
@@ -24,7 +24,7 @@
 18:17-19:44	fight:auswahlen_ev tech:auswahlen sternritter yhwach liltotto candice bazzb bambietta	«Аусвелен»: свет забирает силы штернриттеров; «Я не умру, Бамби!» (sub) epic clip cut 19:01.6-19:20.0 frame 18:25.9=
 19:48-19:58	kyoraku nanao	Кёраку: «опасность во дворце» (sub)
 20:14-21:21	fight:auswahlen_ev yhwach ichibe	Яхве: Аусвелен отдаёт силы нужным — «Чаша весов склонилась. Нулевой отряд ждёт смерть» (sub) epic clip cut 20:31.5-21:06.6 frame 20:22.5=
-20:56.5-21:02.5	tech:auswahlen yhwach	«Аусвелен» · Яхве · серия 25 voice
+20:57.2-21:02.4	tech:auswahlen yhwach	«Аусвелен» · Яхве · серия 25 voice
 23:03-24:05	kyoraku ukitake	Кёраку и Укитаке говорят в развалинах перед худшим epic frame 23:16.6=kyoraku 23:22.6=ukitake 23:28.6=kyoraku+ukitake 23:45.4=kyoraku 23:57.4=ukitake
 05:28-05:40	tech:sanktbogen yhwach	Лук Яхве целится в Ичибея frame 05:28=yhwach+tech:sanktbogen 05:36=tech:sanktbogen 05:38=tech:sanktbogen
 04:51-05:22	tech:senri_tsutensho ichibe	Исполинская ладонь уносит Яхве frame 04:51=tech:senri_tsutensho 04:53=tech:senri_tsutensho 04:56=yhwach+tech:senri_tsutensho 05:20=tech:senri_tsutensho
