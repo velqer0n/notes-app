@@ -2,6 +2,7 @@
 
     python3 -I cut_local.py jobs bleach 26,49 [frame voice clip] > jobs.json
     python cut_local.py run jobs.json OUT                     (there)
+    python cut_local.py strip 49 05:08 05:14 OUT.jpg          (a look at a place)
 
 Can be stopped and run again: a file gets its name only when it is whole.
 Episodes are found by folder and number: drive letters change after a
@@ -13,6 +14,7 @@ import json
 import math
 import os
 import re
+import shutil
 import string
 import subprocess
 import sys
@@ -240,6 +242,15 @@ def voice(src, j, part):
     return ''
 
 
+def strip(ep, a, b, dst):
+    """Every fifth picture from a to b on one sheet, six in a row."""
+    a, b = sec(a), sec(b)
+    rows = math.ceil((b - a) * FPS / 5 / 6)
+    run(['-ss', f'{a:.3f}', '-t', f'{b - a:.3f}', '-i', episodes()[ep], '-vf',
+         f"select='not(mod(n,5))',scale=320:180,tile=6x{rows}",
+         '-frames:v', '1', '-q:v', '4', dst])
+
+
 def main(listed, out):
     todo = json.load(open(listed, encoding='utf-8'))
     log = open(os.path.join(out, 'log.txt'), 'a', encoding='utf-8',
@@ -252,6 +263,8 @@ def main(listed, out):
         base, ext = os.path.splitext(dst)
         part, t = base + '.part' + ext, time.time()
         try:
+            if shutil.disk_usage(out).free < 2e9:
+                raise RuntimeError('no room left')
             src = found[j['ep']]
             note = {'clip': clip, 'frame': frame, 'voice': voice}[j['kind']](
                 src, j, part)
@@ -278,6 +291,8 @@ if __name__ == '__main__':
         kinds = sys.argv[4:] or ['frame', 'voice', 'clip']
         json.dump(jobs(sys.argv[2], {int(x) for x in sys.argv[3].split(',')},
                        kinds), sys.stdout, ensure_ascii=False)
+    elif sys.argv[1] == 'strip':
+        strip(int(sys.argv[2]), *sys.argv[3:6])
     else:
         os.makedirs(sys.argv[3], exist_ok=True)
         main(sys.argv[2], sys.argv[3])

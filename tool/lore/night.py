@@ -1,10 +1,11 @@
-"""The long work on the laptop, one after another and unattended: waits for
-what cut_local.py is cutting, makes the sheets and the numbers to look at, then
-cuts the clips of the rest and checks them too.
+"""The long work on the laptop, one part after another and unattended.
 
-    python night.py DIR        (DIR holds the scripts, the data, out, ph, all)
+    python night.py DIR        (DIR holds the scripts and the data)
 
-Reports: DIR/report_*.txt, progress in DIR/night.txt.
+Photos and voices go to DIR/all, clips to DIR/clips_NN, a few episodes at a
+time, and every part is checked at once, so it can be looked at while the next
+one is cut. Started again it goes on from where it was: what is cut stays.
+Reports: DIR/report_*.txt, sheets: DIR/sheets_*, progress: DIR/night.txt.
 """
 import os
 import subprocess
@@ -30,29 +31,31 @@ def py(out, *args):
     say(f'done {args[0]} {r.returncode}')
 
 
-def ended(sub):
-    """Whether the cutting into DIR/sub has come to its end."""
-    try:
-        with open(f'{d}/{sub}/log.txt', encoding='utf-8') as f:
-            return f.read().rstrip().endswith('END')
-    except OSError:
-        return False
+def part(name, eps, *kinds):
+    """One part: cut, then check. A part that is over is not begun again."""
+    out = 'all' if 'frame' in kinds else name
+    mark = f'{d}/{name}.done'
+    if os.path.exists(mark):
+        return
+    py(f'jobs_{name}.json', 'cut_local.py', 'jobs', d,
+       ','.join(map(str, eps)), *kinds)
+    py(f'run_{name}.txt', 'cut_local.py', 'run', f'{d}/jobs_{name}.json',
+       f'{d}/{out}')
+    py(f'report_{out}.txt', 'check_cut.py', f'{d}/{out}', f'{d}/sheets_{out}')
+    open(mark, 'w').close()
 
 
-def wait(sub):
-    say('wait ' + sub)
-    while not ended(sub):
-        time.sleep(20)
-
+if os.name == 'nt':
+    # The computer does not fall asleep while this runs (the screen may).
+    import ctypes
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
 
 say('begin')
-py('report_ph.txt', 'check_cut.py', f'{d}/ph', f'{d}/sheets_ph')
-wait('out')
-py('report_out.txt', 'check_cut.py', f'{d}/out', f'{d}/sheets_out')
-wait('all')
-py('report_all.txt', 'check_cut.py', f'{d}/all', f'{d}/sheets_all')
-rest = ','.join(str(n) for n in range(1, 51) if n not in (26, 49))
-py('j4.json', 'cut_local.py', 'jobs', d, rest, 'clip')
-py('run_clips.txt', 'cut_local.py', 'run', f'{d}/j4.json', f'{d}/clips')
-py('report_clips.txt', 'check_cut.py', f'{d}/clips', f'{d}/sheets_clips')
+rest = [n for n in range(1, 51) if n not in (26, 49)]
+groups = [rest[i:i + 8] for i in range(0, len(rest), 8)]
+for g in groups:
+    part(f'photos_{g[0]:02d}', g, 'frame', 'voice')
+part('clips_00', [26, 49], 'clip')
+for g in groups:
+    part(f'clips_{g[0]:02d}', g, 'clip')
 say('all done')
