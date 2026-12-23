@@ -1,36 +1,36 @@
 # time	tags	what
-00:44-01:22	fight:e32 akon jidanbo rin hiyosu pepe	Джиданбо проламывает Институт, Рин бьёт Хиёсу; издалека смотрит Пепе frame 00:56 01:01 01:16
-01:21-02:24	fight:e5 ichigo akon	Ичиго заперт в клетке Квилге и слышит по телефону, как гибнут шинигами epic frame 01:33 01:41 01:57 02:20
+00:44-01:22	fight:e32 akon jidanbo rin hiyosu pepe	Джиданбо проламывает Институт, Рин бьёт Хиёсу; издалека смотрит Пепе frame 00:56.5=akon 01:01.2=akon 01:16.6=
+01:21-02:24	fight:e5 ichigo akon	Ичиго заперт в клетке Квилге и слышит по телефону, как гибнут шинигами epic frame 01:33.9=ichigo 01:57.8=ichigo 02:20.0=ichigo
 04:10-04:39	fight:e5 tech:jail quilge	Квилге: «Тюрьма», Ичиго заперт (sub) clip cut 04:10.0-04:30.0
 04:15.5-04:21.5	tech:jail quilge	«Квилге Опи, „Тюрьма“!» · Квилге · серия 5 voice
-04:30-04:54	fight:e31 grimmjow quilge urahara orihime	Квилге встаёт добить врагов, и удар со спины разрубает его пополам; к горлу Урахары приставлен меч epic frame 04:33 04:39 04:41 04:43 04:50
+04:30-04:54	fight:e31 grimmjow quilge urahara orihime	Квилге встаёт добить врагов, и удар со спины разрубает его пополам; к горлу Урахары приставлен меч epic frame 04:33.7=chad+orihime+nel 04:39.3=urahara 04:42.0=quilge 04:43.7=urahara+chad+orihime 04:50.5=urahara
 04:47-05:02	ichigo	Гецуга не ломает тюрьму (sub)
-05:10-05:32	fight:e7 byakuya renji	Бьякуя: «наблюдай и пойми его способности» (sub) frame
+05:10-05:32	fight:e7 byakuya renji	Бьякуя: «наблюдай и пойми его способности» (sub) frame 05:21.0=byakuya
 05:37-08:35	fight:e7 tech:furcht asnodt	Ас Нодт объясняет страх (Фурхт) (sub) clip cut 07:45.9-08:00.8
 06:23.5-06:25.5	tech:fear asnodt	«Это страх» · Ас Нодт · серия 5 voice
-08:49-09:45	fight:e7 tech:senbonzakura_kageyoshi byakuya asnodt defeat rukia	Бьякую режут его же украденным банкаем; Рукия «Брат!» (sub 09:12-09:45) epic clip cut 09:03.5-09:26.6 frame 08:56.2
-09:41.5-09:58	fight:e14 rukia meninas	Рукия бежит к брату и получает удар в спину frame 09:43 09:51
+08:49-09:45	fight:e7 tech:senbonzakura_kageyoshi byakuya asnodt defeat rukia	Бьякую режут его же украденным банкаем; Рукия «Брат!» (sub 09:12-09:45) epic clip cut 09:03.5-09:26.6 frame 08:56.2=
+09:41.5-09:58	fight:e14 rukia meninas	Рукия бежит к брату и получает удар в спину frame 09:43.1=rukia 09:51.1=rukia
 09:59.5-10:02	tech:zabimaru renji	«Забимару!» · Ренджи · серия 5 voice
 10:00-10:32	fight:e7 tech:zabimaru renji	Ренджи — Забимару, хочет банкай, «Прекрати!» (sub) shikai clip
-10:31-10:42	fight:e13 renji mask	Ренджи начинает банкай, и Маск сносит его ударом двух ног frame 10:31 10:33 10:34
+10:31-10:42	fight:e13 renji mask	Ренджи начинает банкай, и Маск сносит его ударом двух ног frame 10:31.5=renji 10:33.1=renji 10:34.9=renji
 10:42-10:53	asnodt mask	«Ты ведь мог его украсть», «Датен Его Величества» (sub)
 11:10-11:22	renji rukia byakuya	Бьякуя: «Ренджи… Рукия… Простите» (sub)
 11:24-11:28	garganta	карточка «Гарганта»
-11:42-13:15	tech:yourself fight:e15 zaraki royd full	Кенпачи против «Яхве» (Ройд Ллойд); рассказ, как убил трёх Штернриттеров 12:21-12:51 (sub) epic clip cut 11:42.0-12:11.3 frame 11:47.1
+11:42-13:15	tech:yourself fight:e15 zaraki royd full	Кенпачи против «Яхве» (Ройд Ллойд); рассказ, как убил трёх Штернриттеров 12:21-12:51 (sub) epic clip cut 11:42.0-12:11.3
 12:21-12:27	tech:roar fight:e6 zaraki jerome	Джером — обезьяна, Кенпачи рубит (sub; флешбек) clip
 12:30-12:37	tech:question fight:e6 zaraki berenice	Беренис — «Вопрос», вырвал кадык (sub; флешбек) clip
-12:39-12:51	tech:yourself fight:e6 zaraki loyd	Ллойд стал Кенпачи, «пришлось повозиться» (sub; флешбек) frame
-13:26-14:06	tech:getsuga ichigo	Ичиго ломает тюрьму, «Я хочу всех защитить!» (sub) epic clip cut 13:32.6-13:47.7 frame 13:34.2
-14:07.5-14:11.5	tech:kazeshini hisagi	Раненый Хисаги опирается на Казешини frame 14:09
-14:15-15:06	tech:overkill fight:e16 hisagi driscoll	Дрисколл против Хисаги/лейтенантов: «О — всех убью», убил Сасакибе (sub) clip cut 14:57.1-15:06.0 frame 14:58.6
+12:39-12:51	tech:yourself fight:e6 zaraki loyd	Ллойд стал Кенпачи, «пришлось повозиться» (sub; флешбек) frame 12:50.2=zaraki+loyd
+13:26-14:06	tech:getsuga ichigo	Ичиго ломает тюрьму, «Я хочу всех защитить!» (sub) epic clip cut 13:32.6-13:47.7
+14:07.5-14:11.5	tech:kazeshini hisagi	Раненый Хисаги опирается на Казешини frame 14:09.8=hisagi
+14:15-15:06	tech:overkill fight:e16 hisagi driscoll	Дрисколл против Хисаги/лейтенантов: «О — всех убью», убил Сасакибе (sub) clip cut 14:57.1-15:06.0 frame 14:58.6=sasakibe
 14:32.5-14:39	tech:overkill driscoll	«Его Величество дал мне имя „O“ — „Сверхубийство“» · Дрисколл · серия 5 voice
-15:14-15:31	fight:e17 yamamoto driscoll	Ямамото прибывает, Дрисколл: «твоим подчинённым» (sub) epic clip frame 15:20.6
-15:34-16:17	tech:koko driscoll clip	Дрисколл: банкай Сасакибе «Коко Гонрё Рикю» (15:38, надписи; 15:45-16:17) bankai epic frame 15:50
-16:19-19:18	sasakibe yamamoto flashback	флешбек: Чоджиро и «Эйдзисай», банкай Сасакибе 17:47-17:49 (sub) bankai frame 17:48
+15:14-15:31	fight:e17 yamamoto driscoll	Ямамото прибывает, Дрисколл: «твоим подчинённым» (sub) epic clip frame 15:20.6=driscoll
+15:34-16:17	tech:koko driscoll clip	Дрисколл: банкай Сасакибе «Коко Гонрё Рикю» (15:38, надписи; 15:45-16:17) bankai epic frame 15:50.4=driscoll
+16:19-19:18	sasakibe yamamoto flashback	флешбек: Чоджиро и «Эйдзисай», банкай Сасакибе 17:47-17:49 (sub) bankai frame 17:48.0=sasakibe
 17:47-17:52	tech:koko sasakibe	«Банкай! Коко Гонрё Рикю» · Сасакибе · серия 5 voice
-19:25-20:18	fight:e17 tech:ryujin yamamoto driscoll	Ямамото: «Чоджиро… прощай»; сжигает Дрисколла 20:09-20:18 (sub) epic clip cut 19:41.3-20:18.0 frame 20:12
-20:18-20:36	yamamoto	Ямамото в огне, «порублен моим клинком» (20:18, кадры) epic frame 20:18 20:36
+19:25-20:18	fight:e17 tech:ryujin yamamoto driscoll	Ямамото: «Чоджиро… прощай»; сжигает Дрисколла 20:09-20:18 (sub) epic clip cut 19:41.3-20:18.0 frame 20:12.0=
+20:18-20:36	yamamoto	Ямамото в огне, «порублен моим клинком» (20:18, кадры) epic frame 20:36.8=yamamoto
 20:40-21:29	soifon hitsugaya komamura	капитаны поднимаются: «встать!» (sub)
-21:31-21:42	bambietta	Бамбьетта (21:34, sub) beauty frame 21:34 21:31.5 21:33.5
+21:31-21:42	bambietta	Бамбьетта (21:34, sub) beauty frame 21:34.1=bambietta 21:31.5=bambietta
 21:42-21:55	kyoraku	Кёраку: «не помню, чтобы растил слабаком» (sub)
-23:30-24:05	tech:yourself fight:e19 yamamoto royd byakuya	Ямамото приходит в огне к «Яхве» (это Ройд): он сам положит ему конец epic clip frame 23:43 23:57 24:01 24:03
+23:30-24:05	tech:yourself fight:e19 yamamoto royd byakuya	Ямамото приходит в огне к «Яхве» (это Ройд): он сам положит ему конец epic clip frame 23:43.8=royd 23:57.0=royd 24:01.5=yamamoto

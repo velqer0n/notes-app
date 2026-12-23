@@ -1,18 +1,18 @@
 # time	tags	what
-00:10-00:30	uryu	Урю под мостом читает записи деда о квинси frame 00:17 00:21
-02:13-02:43	fight:e19 yamamoto royd kyoraku	Огонь Ямамото виден всему Сейрейтею clip cut 02:13.0-02:38.8 frame 02:21 02:31 02:43
-02:50-03:17	fight:e11 kyoraku robert	Кёраку с раненым глазом и Роберт прерывают бой из-за пламени frame 02:57 03:01
-03:17-03:53	fight:e18 yamamoto asnodt nanana bazzb	Троих, бросившихся на Ямамото, сжигает столб огня epic frame 03:18 03:44 03:50
-03:50-04:28	fight:e19 yamamoto royd full	Ямамото против «Яхве» (Ройд Ллойд): «как же ты постарел» (sub) epic clip cut 03:53.0-04:28.0 frame 03:52.9
-04:29-05:23	fight:e19 yamamoto	удар пламенем, «наконец-то ты его обнажил» (sub; 04:58-05:03 без суба) epic clip cut 04:30.6-05:03.2 frame 05:00
-05:24-05:34	yamamoto	поле боя, тела (без суба) frame 05:28
+00:10-00:30	uryu	Урю под мостом читает записи деда о квинси frame 00:17.6=uryu
+02:13-02:43	fight:e19 yamamoto royd kyoraku	Огонь Ямамото виден всему Сейрейтею clip cut 02:13.0-02:38.8 frame 02:21.4=yamamoto 02:31.7=yamamoto
+02:50-03:17	fight:e11 kyoraku robert	Кёраку с раненым глазом и Роберт прерывают бой из-за пламени frame 02:57.8=robert 03:01.7=kyoraku
+03:17-03:53	fight:e18 yamamoto asnodt nanana bazzb	Троих, бросившихся на Ямамото, сжигает столб огня epic frame 03:18.8=asnodt+bazzb+nanana
+03:50-04:28	fight:e19 yamamoto royd full	Ямамото против «Яхве» (Ройд Ллойд): «как же ты постарел» (sub) epic clip cut 03:53.0-04:28.0 frame 03:52.9=yamamoto
+04:29-05:23	fight:e19 yamamoto	удар пламенем, «наконец-то ты его обнажил» (sub; 04:58-05:03 без суба) epic clip cut 04:30.6-05:03.2 frame 05:00.0=
+05:24-05:34	yamamoto	поле боя, тела (без суба) frame 05:28.0=haschwalth
 05:39-06:05	unohana isane	Унохана и Исане: «кожа сухая» — жар банкая (sub)
-06:14-06:56	tech:zanka hitsugaya yamamoto	Банкай: Занка но Тачи — «обугленный клинок» (sub 06:30) bankai epic clip cut 06:14.0-06:28.1 frame 06:34.6
+06:14-06:56	tech:zanka hitsugaya yamamoto	Банкай: Занка но Тачи — «обугленный клинок» (sub 06:30) bankai epic clip cut 06:14.0-06:28.1 frame 06:34.6=royd
 06:29.5-06:34	tech:zanka yamamoto	«Банкай. Занка-но Тачи» · Ямамото · серия 6 voice
-07:04-08:22	fight:e19 tech:zanka_east yamamoto	Занка но Тачи, Восток: Кёкуджицу Джин (sub 07:55) bankai epic clip cut 07:15.7-08:15.4 frame 07:38.1
+07:04-08:22	fight:e19 tech:zanka_east yamamoto	Занка но Тачи, Восток: Кёкуджицу Джин (sub 07:55) bankai epic clip cut 07:15.7-08:15.4 frame 07:38.1=
 07:54.5-07:59.5	tech:zanka_e yamamoto	«Занка-но Тачи, Восток: Кёкудзицудзин» · Ямамото · серия 6 voice
 08:30-08:51	yamamoto	«Вы все умерли тысячу лет назад» (sub)
-09:01-09:32	tech:zanka_west yamamoto	Занка но Тачи, Запад: Дзандзицу Гокуи — 15 млн градусов (sub 09:12) bankai epic clip cut 09:01.0-09:18.5 frame 09:10.8
+09:01-09:32	tech:zanka_west yamamoto	Занка но Тачи, Запад: Дзандзицу Гокуи — 15 млн градусов (sub 09:12) bankai epic clip cut 09:01.0-09:18.5 frame 09:10.8=
 09:11.5-09:16.5	tech:zanka_w yamamoto	«Занка-но Тачи, Запад: Дзандзицу Гокуи» · Ямамото · серия 6 voice
 09:37-10:15	yamamoto	«пора заканчивать, Яхве» (sub)
 10:20-10:43	lore	тысячу лет назад Лихт Рейх; 200 лет назад (sub)
@@ -20,14 +20,14 @@
 11:23-12:19	fight:e19 royd	Ройд горит, Блют спасает (sub) clip cut 11:54.5-12:19.0
 12:23-12:58	fight:e19 tech:kirchenlied royd	Кирхенлид: Цвингер — защита квинси (sub 12:28) clip cut 12:26.0-12:53.6
 13:00.5-13:06	tech:zanka_s yamamoto	«Занка-но Тачи, Юг: Кака Дзюманокуси Дайсодзин» · Ямамото · серия 6 voice
-13:01-13:45	tech:zanka_south clip yamamoto	Занка но Тачи, Юг: Кака Джюман Окуши Дайсодзин — скелеты (sub 13:10) bankai epic frame 13:07.2
-13:51-15:19	fight:e19 royd seydlitz lallau kleich	Ройд видит своих мёртвых — Зайдлиц, Аргола, Хуберт ; «ты не сможешь украсть то, чего не понимаешь» (sub) clip cut 14:05.3-14:25.6 frame 14:22.6
+13:01-13:45	tech:zanka_south clip yamamoto	Занка но Тачи, Юг: Кака Джюман Окуши Дайсодзин — скелеты (sub 13:10) bankai epic frame 13:07.2=
+13:51-15:19	fight:e19 royd seydlitz lallau kleich	Ройд видит своих мёртвых — Зайдлиц, Аргола, Хуберт ; «ты не сможешь украсть то, чего не понимаешь» (sub) clip cut 14:05.3-14:25.6 frame 14:22.6=
 15:31-16:24	fight:e19 yamamoto	Ямамото: «ненависть погибших» (sub) clip cut 15:38.6-16:24.0
 16:30.5-16:38	tech:zanka_n yamamoto	«Занка-но Тачи, Север: Тэнти Кайдзин» · Ямамото · серия 6 voice
-16:31-17:23	tech:zanka_north clip yamamoto	Занка но Тачи, Север: Тэнти Кайдзин (sub 16:35) — разрубает bankai epic frame 17:08.5
+16:31-17:23	tech:zanka_north clip yamamoto	Занка но Тачи, Север: Тэнти Кайдзин (sub 16:35) — разрубает bankai epic
 17:38-18:06	royd	«Мне не хватило сил… Ваше Величество» — Ройд был заменой (sub)
-18:08-18:46	death royd yhwach	Яхве: «К», Ройд Ллойд — «молодец» (sub) epic frame 18:20.7
+18:08-18:46	death royd yhwach	Яхве: «К», Ройд Ллойд — «молодец» (sub) epic
 19:00-20:49	yhwach aizen	Яхве в подземной тюрьме у Айзена: отказ (sub)
-21:02-21:46	fight:e20 tech:medallion yamamoto yhwach	Ямамото: «Банкай!», Яхве крадёт Занка но Тачи (sub 21:10-21:29) epic clip frame 21:18.4
-21:51-22:30	fight:e20 death yamamoto	Яхве разрубает Ямамото (21:51-22:19 без суба, 22:23-22:30 кровь) epic clip frame 22:10
+21:02-21:46	fight:e20 tech:medallion yamamoto yhwach	Ямамото: «Банкай!», Яхве крадёт Занка но Тачи (sub 21:10-21:29) epic clip
+21:51-22:30	fight:e20 death yamamoto	Яхве разрубает Ямамото (21:51-22:19 без суба, 22:23-22:30 кровь) epic clip frame 22:10.0=yamamoto
 12:22.5-12:31	tech:sanktzwinger royd	«Кирхенлид! Санкт Цвингер!» · Ройд · серия 6 voice

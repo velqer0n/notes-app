@@ -1,46 +1,46 @@
 # time	tags	what
 01:52.5-01:55.5	tech:sklaverei quilge	«Склавераи» · Квилге · серия 4 voice
 02:32-02:55	recap	повтор конца 3 серии (Базз-Би, 3-й отряд) (sub)
-04:24-04:41	fight:e7 byakuya asnodt	Бьякуя и Ас Нодт стоят друг против друга, вокруг лепестки clip frame 04:28 04:32 04:35
+04:24-04:41	fight:e7 byakuya asnodt	Бьякуя и Ас Нодт стоят друг против друга, вокруг лепестки clip frame 04:28.4=byakuya 04:33.0=byakuya 04:35.5=asnodt
 04:44-05:17	report	сводка: Кира и трое офицеров 3-го отряда пропали (sub)
 05:28-05:52	asnodt 13th	13-й отряд против Аса Нодта: «Насмехаешься над 13 отрядом?!» (sub)
-06:07-07:31	fight:rose_nanana rose nanana full	Роуз против НаНаНа Наджакупа: гитара, «через пять минут ты умрёшь» (sub) frame 06:14.7
-07:34-08:13	fight:e7 tech:furcht asnodt	Ас Нодт и 13-й отряд в страхе; карточка «Штернриттер F» (кадр без суба) clip frame 07:42
+06:07-07:31	fight:rose_nanana rose nanana full	Роуз против НаНаНа Наджакупа: гитара, «через пять минут ты умрёшь» (sub) frame 06:14.7=rose
+07:34-08:13	fight:e7 tech:furcht asnodt	Ас Нодт и 13-й отряд в страхе; карточка «Штернриттер F» (кадр без суба) clip frame 07:42.0=asnodt
 08:19-08:29	renji	Ренджи прибывает к 13-му отряду (sub)
-08:31-08:49	fight:e10 komamura bambietta	7-й отряд разбит, Бамбьетта: «капитаны — псы» (sub) beauty frame 08:32 08:33.5 08:38 08:44 08:50
-08:52-08:56	fight:e11 kyoraku robert	Кёраку и Робер (кадр) frame 08:52
-08:56-09:00	fight:e9 soifon bg9	Сой Фон и Би-Джи 9 frame 08:56
-09:00-09:04	fight:e8 hitsugaya cangdu	Хицугая и Цан Ду frame 09:00
-09:05-09:28	fight:e7 renji asnodt	Ренджи против Аса Нодта, Бьякуя: «бей всем, что есть» (sub) frame
-09:37-09:41	byakuya	Бьякуя (кадр без суба, beauty) beauty frame 09:37
+08:31-08:49	fight:e10 komamura bambietta	7-й отряд разбит, Бамбьетта: «капитаны — псы» (sub) beauty frame 08:33.5=bambietta 08:38.0=komamura+bambietta 08:44.5=bambietta 08:50.0=bambietta
+08:52-08:56	fight:e16 hisagi driscoll	Хисаги и Дрисколл (кадр) frame 08:52.4=hisagi+driscoll
+08:56-09:00	fight:e9 soifon bg9	Сой Фон и Би-Джи 9 frame 08:56.4=soifon+bg9
+09:00-09:04	fight:e8 hitsugaya cangdu	Хицугая и Цан Ду frame 09:00.4=hitsugaya+cangdu
+09:05-09:28	fight:e7 renji asnodt	Ренджи против Аса Нодта, Бьякуя: «бей всем, что есть» (sub)
+09:37-09:41	byakuya	Бьякуя (кадр без суба, beauty) beauty frame 09:37.1=byakuya
 09:39-09:45	mayuri	лаборатория Маюри
-09:51-10:29	fight:e7 tech:senbonzakura byakuya asnodt	Сенбонзакура против Аса Нодта (sub «Рассыпься») shikai clip cut 10:05.2-10:29.0 frame 10:14.6
+09:51-10:29	fight:e7 tech:senbonzakura byakuya asnodt	Сенбонзакура против Аса Нодта (sub «Рассыпься») shikai clip cut 10:05.2-10:29.0 frame 10:14.6=
 10:08-10:12	fight:e10 bambietta	Бамбьетта: «Что ты творишь?» (sub)
-10:13-10:17	mask	Маск де Маскулин (кадр) frame 10:13
+10:13-10:17	mask	Маск де Маскулин (кадр) frame 10:13.4=mask
 10:23.5-10:26	tech:senbon byakuya	«Рассыпься, Сенбонзакура» · Бьякуя · серия 4 voice
-10:29-11:06	fight:e7 byakuya asnodt	Ас Нодт не берёт Сенбонзакуру (без суба 10:29-10:52) frame 10:40
-11:13-11:18	fight:e10 komamura	Комамура бьёт (без суба) frame
-11:20-11:52	fight:e8 hitsugaya cangdu	Хицугая против Цан Ду, Мацумото: «рукой ты больше…» (sub 11:31) frame
+10:29-11:06	fight:e7 byakuya asnodt renji	Ас Нодт не берёт Сенбонзакуру (без суба 10:29-10:52) frame 10:40.2=asnodt+tech:zabimaru
+11:13-11:18	fight:e10 komamura	Комамура бьёт (без суба) frame 11:17.1=komamura+bambietta
+11:20-11:52	fight:e8 hitsugaya cangdu	Хицугая против Цан Ду, Мацумото: «рукой ты больше…» (sub 11:31) frame 11:27.2=hitsugaya+cangdu
 11:56-12:11	fight:e9 tech:suzumebachi soifon bg9	Сузумебачи не пробил (sub 11:57) clip
 12:16-13:04	byakuya renji	Бьякуя решает использовать банкай: «если запечатают — ты свой» (sub)
 13:07.5-13:17	tech:kageyoshi byakuya	«Банкай. Сенбонзакура Кагэёси» · Бьякуя · серия 4 voice
-13:08-13:22	tech:senbonzakura_kageyoshi byakuya clip	Банкай: Сенбонзакура Кагэёси (sub 13:08, 13:14; 13:17-13:22 без суба) bankai epic frame 13:19
+13:08-13:22	tech:senbonzakura_kageyoshi byakuya clip	Банкай: Сенбонзакура Кагэёси (sub 13:08, 13:14; 13:17-13:22 без суба) bankai epic frame 13:19.0=
 13:27-13:29	tech:kokujo komamura clip	Кокуджо Тенген Мёо (sub) bankai epic
 13:27.5-13:31	tech:tenken komamura	«Кокуджо Тенген Мёо!» · Комамура · серия 4 voice
 13:30.5-13:33	tech:jakuho soifon	«Дзякухо Райкобэн!» · Сой Фон · серия 4 voice
-13:31-13:35	tech:jakuho soifon	Дзякухо Райкoбен (sub) bankai frame 13:31
-13:32-13:35	tech:daiguren hitsugaya clip	Дайгурен Хьёринмару (sub 13:33; без суба) bankai epic frame 13:35
+13:31-13:35	tech:jakuho soifon	Дзякухо Райкoбен (sub) bankai frame 13:31.0=soifon
+13:32-13:35	tech:daiguren hitsugaya clip	Дайгурен Хьёринмару (sub 13:33; без суба) bankai epic frame 13:35.0=hitsugaya
 13:32.5-13:36	tech:daiguren hitsugaya	«Дайгурен Хьёринмару!» · Хицугая · серия 4 voice
-13:36-13:54	tech:medallion steal	медальоны крадут банкаи (13:36-13:45 без суба; «Это не печать») epic clip cut 13:36.2-13:54.0 frame 13:40
-13:59-14:39	steal soifon bambietta	«Мой банкай…»; Бамбьетта/Цан Ду с украденными банкаями; Хицугая зовёт Хьёринмару (sub) frame 14:21.5 14:28.5
-14:45-15:08	tech:tenteikura rangiku	Мацумото Тентейкура — предупредить капитанов (sub) clip cut 14:45.0-15:03.8 frame 14:58.5 15:07.5
+13:36-13:54	tech:medallion steal	медальоны крадут банкаи (13:36-13:45 без суба; «Это не печать») epic clip cut 13:36.2-13:54.0 frame 13:40.3=byakuya
+13:59-14:39	steal soifon bambietta	«Мой банкай…»; Бамбьетта/Цан Ду с украденными банкаями; Хицугая зовёт Хьёринмару (sub) frame 14:21.5=bg9 14:28.5=komamura+bambietta
+14:45-15:08	tech:tenteikura rangiku	Мацумото Тентейкура — предупредить капитанов (sub) clip cut 14:45.0-15:03.8 frame 14:58.5=hitsugaya 15:07.5=rangiku
 14:51.5-14:54.5	tech:tenteikura hitsugaya	«Используй Тентейкуру!» · Хицугая · серия 4 voice
 15:12-16:08	kyoraku nanao? mayuri	реакция: «украли у 2, 6, 7 и 10» (sub)
-16:18-16:54	fight:e13 renji	Ренджи хочет банкай, Бьякуя не пускает (sub) frame
+16:18-16:54	fight:e13 renji	Ренджи хочет банкай, Бьякуя не пускает (sub) frame 09:19.5=mask+renji
 17:05-17:38	akon urahara	Акон звонит Урахаре (sub)
-17:45-19:15	fight:e5 quilge ichigo	Квилге не может запечатать банкай Ичиго; «вы его боитесь?» (sub) frame
+17:45-19:15	fight:e5 quilge ichigo	Квилге не может запечатать банкай Ичиго; «вы его боитесь?» (sub) frame 18:37.5=
 19:17-19:43	urahara ichigo	Ичиго идёт на помощь (sub)
 19:51-21:16	urahara	Урахара разбирает приёмы: Фольштендиг, Блют, кража банкаев (sub)
-21:21-22:31	fight:e5 tech:jail quilge	Квилге жив: тюрьма «Ди Гефэнгнис» для Ичиго (sub) clip cut 21:34.9-21:52.7 frame 21:32.7
+21:21-22:31	fight:e5 tech:jail quilge	Квилге жив: тюрьма «Ди Гефэнгнис» для Ичиго (sub) clip cut 21:34.9-21:52.7
 21:41.5-21:45	tech:ransotengai quilge	«Рансотенгай!» · Квилге · серия 4 voice
 11:56.5-12:00	tech:suzumebachi soifon	«Сузумебачи его не пробил?!» · Сой Фон · серия 4 voice
