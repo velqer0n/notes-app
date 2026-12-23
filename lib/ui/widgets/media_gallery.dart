@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/lyrics.dart';
 import '../../data/media_library.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
@@ -8,6 +9,7 @@ import '../dialogs/dialogs.dart';
 import 'media_grid.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
+import 'note_media.dart';
 import 'photo_gallery.dart' show allPhotoIds;
 import 'video_view.dart';
 
@@ -27,10 +29,28 @@ List<Attachment> noteMedia(Node node) {
   ];
 }
 
-void openGalleryScreen(BuildContext context, Node node) => Navigator.push(
+/// [noteMedia] and the sounds, files and links after it.
+List<Attachment> noteFiles(Node node) {
+  final texts = lyricsFiles(node);
+  return [
+    ...noteMedia(node),
+    for (final a in node.attachments)
+      if (!isPicture(a) && !texts.contains(a.id)) a,
+  ];
+}
+
+/// Everything of the note on a screen of its own.
+void openGalleryScreen(
+  BuildContext context,
+  Node node, {
+  List<Attachment> Function(Node) items = noteFiles,
+  bool gallery = true,
+  Attachment? pick,
+}) => Navigator.push(
   context,
   MaterialPageRoute(
-    builder: (_) => MediaGalleryScreen(node: node, items: noteMedia(node)),
+    builder: (_) =>
+        NoteMediaScreen(node: node, items: items, gallery: gallery, pick: pick),
   ),
 );
 
@@ -88,6 +108,8 @@ class MediaTile extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   EncryptedImage(attachmentId: attachment.id),
+                  if (attachment.caption.isNotEmpty)
+                    const Positioned(right: 4, bottom: 4, child: CaptionMark()),
                   // When in the episode the frame is.
                   if (_at(attachment) case final at?)
                     Positioned(
@@ -119,50 +141,26 @@ class MediaTile extends StatelessWidget {
 }
 
 /// Photos and videos of a note as one strip that scrolls sideways, with
-/// «Все» opening them in a gallery: a note with thirty frames stays short.
+/// all of them on a screen behind it: a note with thirty frames stays short.
 class MediaStrip extends StatelessWidget {
   final Node node;
   final List<Attachment> items;
-  final void Function(Attachment a)? onMenu;
+
+  /// Opens all of them; with one held, that one is picked.
+  final void Function([Attachment? pick]) onAll;
   const MediaStrip({
     super.key,
     required this.node,
     required this.items,
-    this.onMenu,
+    required this.onAll,
   });
 
   @override
   Widget build(BuildContext context) {
-    final photos = items.where((a) => a.kind == AttachmentKind.image).length;
-    final videos = items.length - photos;
     const h = 112.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                [
-                  if (photos > 0) 'Фото $photos',
-                  if (videos > 0) 'Видео $videos',
-                ].join(' · '),
-                style: TextStyle(color: NColors.textDim, fontSize: 13),
-              ),
-            ),
-            TextButton.icon(
-              key: const Key('mediaAll'),
-              icon: const Icon(Icons.grid_view, size: 18),
-              label: Text('Все ${items.length}'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => MediaGalleryScreen(node: node, items: items),
-                ),
-              ),
-            ),
-          ],
-        ),
         SizedBox(
           height: h,
           child: ListView.separated(
@@ -176,120 +174,12 @@ class MediaStrip extends StatelessWidget {
                 node: node,
                 items: items,
                 attachment: items[i],
-                onLongPress: onMenu == null ? null : () => onMenu!(items[i]),
+                onLongPress: () => onAll(items[i]),
               ),
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-/// All photos and videos of a note: «Все / Фото / Видео», two tiles a
-/// row in the shape of a frame; grouped by episode when they come from
-/// episodes.
-class MediaGalleryScreen extends StatefulWidget {
-  final Node node;
-  final List<Attachment> items;
-  const MediaGalleryScreen({
-    super.key,
-    required this.node,
-    required this.items,
-  });
-
-  @override
-  State<MediaGalleryScreen> createState() => _MediaGalleryScreenState();
-}
-
-class _MediaGalleryScreenState extends State<MediaGalleryScreen> {
-  /// null = all.
-  AttachmentKind? _kind;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: context.vault,
-    builder: (context, _) => _page(context),
-  );
-
-  Widget _page(BuildContext context) {
-    // Without what was deleted since.
-    final here = {for (final a in widget.node.attachments) a.id};
-    final all = [
-      for (final a in widget.items)
-        if (here.contains(a.id)) a,
-    ];
-    final shown = _kind == null
-        ? all
-        : all.where((a) => a.kind == _kind).toList();
-    final photos = all.where((a) => a.kind == AttachmentKind.image).length;
-    final videos = all.length - photos;
-    // Runs of one episode get a heading; others go under none.
-    final groups = <(int?, List<Attachment>)>[];
-    for (final a in shown) {
-      final ep = episodeOf(a);
-      if (groups.isEmpty || groups.last.$1 != ep) groups.add((ep, []));
-      groups.last.$2.add(a);
-    }
-    final grouped = groups.any((g) => g.$1 != null);
-    Widget chip(String label, AttachmentKind? k) => Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        key: Key('mediaKind_${k?.name ?? 'all'}'),
-        label: Text(label),
-        selected: _kind == k,
-        onSelected: (_) => setState(() => _kind = k),
-      ),
-    );
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.node.title)),
-      body: CustomScrollView(
-        slivers: [
-          if (photos > 0 && videos > 0)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Row(
-                  children: [
-                    chip('Все ${all.length}', null),
-                    chip('Фото $photos', AttachmentKind.image),
-                    chip('Видео $videos', AttachmentKind.video),
-                  ],
-                ),
-              ),
-            ),
-          for (final (ep, items) in groups) ...[
-            if (grouped)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
-                  child: Text(
-                    ep == null ? 'Другое' : 'Серия $ep',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-              sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 6,
-                  crossAxisSpacing: 6,
-                  childAspectRatio: 16 / 9,
-                ),
-                itemCount: items.length,
-                itemBuilder: (c, i) => MediaTile(
-                  node: widget.node,
-                  items: shown,
-                  attachment: items[i],
-                ),
-              ),
-            ),
-          ],
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
-      ),
     );
   }
 }

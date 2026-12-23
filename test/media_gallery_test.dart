@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/ui/widgets/attachments_view.dart';
 import 'package:notty/ui/widgets/media_gallery.dart';
+import 'package:notty/ui/widgets/note_media.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -68,14 +69,14 @@ void main() {
     await tester.tap(find.byKey(const Key('mediaAll')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    expect(find.byType(MediaGalleryScreen), findsOneWidget);
-    expect(find.text('Серия 1'), findsOneWidget);
-    expect(find.text('Серия 2'), findsOneWidget);
+    expect(find.byType(NoteMediaScreen), findsOneWidget);
+    expect(find.textContaining('Серия 1', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Серия 2', findRichText: true), findsOneWidget);
     // Only photos: no «Фото / Видео» choice.
     expect(find.byKey(const Key('mediaKind_all')), findsNothing);
 
     // A tap opens that photo among all of them.
-    await tester.tap(find.byKey(Key('mediaTile_${n.attachments[2].id}')));
+    await tester.tap(find.byKey(Key('gridTile_${n.attachments[2].id}')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.text('3 / 5'), findsOneWidget);

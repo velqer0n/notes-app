@@ -36,6 +36,8 @@
 | `screens/bodies/template_body.dart` (1550) | поля шаблона, «Подробнее», `pickTags`, сворачивание описания |
 | `widgets/title_header.dart` (1460) | шапка тайтла: постер, статус, жанры, «+ Другое название», оценка; карточка «Смотрю дальше / Просмотрено» (`continueCard`, `_mayStillAir`) |
 | `poster_clean.dart` | постеры, которые больше нигде не стоят, и копии одной картинки → корзина фото; уборка при входе и после фоновых загрузок |
+| `media_add.dart` | добавление фото, видео, файлов: очередь в фоне (`MediaAdder`), повторы, качество видео, лист «Добавить», подпись |
+| `widgets/note_media.dart` | экран вложений заметки: вкладки, выделение, порядок, перенос |
 | `widgets/gallery_home.dart`, `media_grid.dart`, `media_gallery.dart`, `similar_media.dart` | «Галерея»: вкладки, альбомы, корзина, «Похожие» |
 | `widgets/now_playing.dart`, `sounds_tab.dart`, `audio_player.dart` | звук: очередь и воспроизведение (`NowPlaying`), «Звуки» и плейлисты, полный плеер; шторка — `services/audio_handler.dart` |
 | `widgets/title_parts_view.dart` (920) | список частей, редактор части |

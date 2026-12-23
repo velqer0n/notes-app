@@ -214,7 +214,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(add);
     await tester.pumpAndSettle();
-    // Compression starts at the setting; switched off for this add.
+    // Compression starts at the setting; switched off here.
     expect(find.text('Сжать (WebP)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('pickCompress')));
     await tester.pumpAndSettle();
@@ -233,8 +233,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(services.pickCompress.last, isFalse);
     expect(v.get(hero.id)!.sections.first.images, hasLength(2));
-    // The setting itself is unchanged.
-    expect(v.settings.compressImages, isTrue);
+    // Remembered for the next ones.
+    expect(v.settings.compressImages, isFalse);
   });
 
   testWidgets('screens opened from the menu open it with a swipe', (

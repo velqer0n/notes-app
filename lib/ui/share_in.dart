@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import '../data/story.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'media_add.dart';
 import 'navigation.dart';
 import 'story/story_add.dart';
 import 'theme.dart';
@@ -179,8 +181,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     return;
   }
   final n = target;
-  final services = context.services;
-  await services.whileBusy(() async {
+  await context.services.whileBusy(() async {
     if (text.isNotEmpty && !maybe) {
       if (_url.hasMatch(text)) {
         await vault.addLink(n, text);
@@ -189,46 +190,48 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
         n.data['text'] = old.isEmpty ? text : '$old\n\n$text';
       }
     }
-    final toGallery = hasGallery(n);
-    final gallery = n.gallery;
-    final compress = vault.settings.compressImages;
-    for (final f in d.files) {
-      var file = File(f.path);
-      var name = f.name;
-      if (f.isImage && compress) {
-        final c = await services.compressImage(file);
-        if (c.path != file.path) {
-          file = c;
-          final dot = name.lastIndexOf('.');
-          name = '${dot > 0 ? name.substring(0, dot) : name}.webp';
-        }
-      }
-      final a = await vault.addFileAttachment(
-        n,
-        file,
-        kind: f.isImage
-            ? AttachmentKind.image
-            : f.isAudio
-            ? AttachmentKind.audio
-            : f.isVideo
-            ? AttachmentKind.video
-            : AttachmentKind.file,
-        name: name,
-      );
-      if (file.path != f.path) await services.discardPicked(file);
-      if (f.isImage && toGallery) gallery.add(a.id);
-    }
-    if (toGallery) n.gallery = gallery;
-    // A frame shared for "may watch" becomes its picture.
-    if (maybe && n.data['photoId'] == null) {
-      final first = n.attachments
-          .where((a) => a.kind == AttachmentKind.image)
-          .firstOrNull;
-      if (first != null) n.data['photoId'] = first.id;
-    }
     await vault.save(n);
   });
-  await d.discard();
+  final batch = d.files.isEmpty || !context.mounted
+      ? null
+      : await addFilesTo(
+          context,
+          n,
+          [for (final f in d.files) File(f.path)],
+          names: [for (final f in d.files) f.name],
+          as: [
+            for (final f in d.files)
+              f.isImage
+                  ? AttachmentKind.image
+                  : f.isAudio
+                  ? AttachmentKind.audio
+                  : f.isVideo
+                  ? AttachmentKind.video
+                  : AttachmentKind.file,
+          ],
+          gallery: hasGallery(n),
+        );
+  if (batch == null) {
+    await d.discard();
+  } else {
+    // Saved while the note is open already.
+    unawaited(batch.gone.then((_) => d.discard()));
+    if (maybe) {
+      // A frame shared for "may watch" becomes its picture.
+      unawaited(
+        batch.tried.then((_) async {
+          final first = batch.added
+              .where((a) => a.kind == AttachmentKind.image)
+              .firstOrNull;
+          final now = vault.get(n.id);
+          if (first == null || now == null) return;
+          if (now.data['photoId'] != null) return;
+          now.data['photoId'] = first.id;
+          await vault.save(now);
+        }),
+      );
+    }
+  }
   if (context.mounted) await openNode(context, n);
 }
 

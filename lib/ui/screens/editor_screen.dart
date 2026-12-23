@@ -586,7 +586,11 @@ class _EditorScreenState extends State<EditorScreen> {
                               onChanged: changed,
                               showAdd: !_bare,
                             ),
-                          AttachmentsView(node: node, readOnly: _viewMode),
+                          AttachmentsView(
+                            node: node,
+                            readOnly: _viewMode,
+                            barShown: !_viewMode && !_rich,
+                          ),
                           _Backlinks(node: node),
                         ],
                       ],
@@ -757,7 +761,12 @@ class _EditorScreenState extends State<EditorScreen> {
           readOnly: _viewMode,
           onChanged: () => setState(() {}),
         ),
-        AttachmentsView(node: node, readOnly: _viewMode, noImages: true),
+        AttachmentsView(
+          node: node,
+          readOnly: _viewMode,
+          noImages: true,
+          barShown: true,
+        ),
       ],
       _ => [
         const SizedBox(height: 8),

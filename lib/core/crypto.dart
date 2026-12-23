@@ -25,6 +25,11 @@ final _random = Random.secure();
 Uint8List randomBytes(int length) =>
     Uint8List.fromList(List<int>.generate(length, (_) => _random.nextInt(256)));
 
+/// The work on a file was stopped by who asked for it.
+class FileStoppedException implements Exception {
+  const FileStoppedException();
+}
+
 /// Key derivation + authenticated encryption used by the whole app.
 ///
 /// Small blobs (notes, wrapped keys) are stored as `nonce(12) | ciphertext | mac(16)`.
@@ -99,7 +104,13 @@ class Cipher {
   /// Encrypts [source] into [target] chunk by chunk.
   /// Every chunk is bound to its index and to "is last" so chunks
   /// cannot be reordered, dropped or truncated unnoticed.
-  Future<int> encryptFile(File source, File target) async {
+  /// [onPart] hears how many bytes are done; its false stops the work
+  /// ([FileStoppedException], nothing is left behind).
+  Future<int> encryptFile(
+    File source,
+    File target, {
+    bool Function(int done, int all)? onPart,
+  }) async {
     final input = await source.open();
     final tmp = File('${target.path}.part');
     final out = await tmp.open(mode: FileMode.write);
@@ -118,12 +129,19 @@ class Cipher {
         await out.writeFrom(_u32(enc.length));
         await out.writeFrom(enc);
         index++;
+        if (onPart != null && !onPart(offset, length)) {
+          throw const FileStoppedException();
+        }
         if (last) break;
       } while (true);
-    } finally {
+    } catch (_) {
       await input.close();
       await out.close();
+      if (await tmp.exists()) await tmp.delete();
+      rethrow;
     }
+    await input.close();
+    await out.close();
     await tmp.rename(target.path);
     return total;
   }

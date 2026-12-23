@@ -1064,6 +1064,9 @@ class Vault extends ChangeNotifier {
   /// Versions kept per note unless the settings say otherwise.
   static const historyLimit = 30;
 
+  /// Work that writes here and has to stop before it is locked.
+  final beforeClose = <Future<void> Function()>{};
+
   /// Bytes [n] takes on the phone: the note itself, its files, its history.
   Future<({int note, int files, int history})> storageOf(Node n) async {
     await flush();
@@ -1162,6 +1165,138 @@ class Vault extends ChangeNotifier {
     return a;
   }
 
+  /// Encrypts [source] as a new file of the vault, that no note has yet. Not
+  /// one after another with the saving of notes: a long video would hold
+  /// them up. [onPart]: see [Cipher.encryptFile].
+  Future<({String id, int size})> importFile(
+    File source, {
+    bool Function(int done, int all)? onPart,
+  }) async {
+    final id = newId();
+    final size = await store.importAttachment(
+      cipher,
+      source,
+      id,
+      onPart: onPart,
+    );
+    return (id: id, size: size);
+  }
+
+  /// Puts files made by [importFile], or ones of other notes, into [n];
+  /// photos also into its gallery when it has one ([gallery]).
+  Future<void> attachAll(
+    Node n,
+    List<Attachment> list, {
+    bool gallery = false,
+  }) async {
+    final have = {for (final a in n.attachments) a.id};
+    final fresh = [
+      for (final a in list)
+        if (have.add(a.id)) a,
+    ];
+    if (fresh.isEmpty) return;
+    n.attachments.addAll(fresh);
+    if (gallery) {
+      final g = n.gallery;
+      n.gallery = [
+        ...g,
+        for (final a in fresh)
+          if (a.kind == AttachmentKind.image) a.id,
+      ];
+    }
+    await save(n);
+  }
+
+  /// A file with the same content as [f]: in [first], else in a note that
+  /// can be seen. Only files of the same size are looked into.
+  Future<(Node, Attachment)?> sameFile(File f, Node first) async {
+    final size = await f.length();
+    final seen = <String>{};
+    for (final n in [first, ..._nodes.values]) {
+      if (n.id != first.id && (n.isTrashed || isHidden(n) || isBehindLock(n))) {
+        continue;
+      }
+      for (final a in n.attachments) {
+        if (a.size != size || !a.hasBlob || !seen.add(a.id)) continue;
+        if (await _sameContent(f, a.id)) return (n, a);
+      }
+    }
+    return null;
+  }
+
+  Future<bool> _sameContent(File f, String id) async {
+    final enc = store.attachmentFile(id);
+    if (!await enc.exists()) return false;
+    final raf = await f.open();
+    try {
+      await for (final chunk in cipher.decryptFileChunks(enc)) {
+        if (!listEquals(chunk, await raf.read(chunk.length))) return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// The words under a file, the same in every note it stands in.
+  Future<void> setCaption(String id, String text) async {
+    for (final n in notesWith(id)) {
+      for (final a in n.attachments) {
+        if (a.id == id) a.caption = text.trim();
+      }
+      await save(n);
+    }
+  }
+
+  /// Takes [ids] out of [from] into [to]: files, words and albums go along.
+  Future<void> moveAttachments(Node from, Node to, Set<String> ids) async {
+    if (from.id == to.id) return;
+    final list = [
+      for (final a in from.attachments)
+        if (ids.contains(a.id)) a,
+    ];
+    for (final a in list) {
+      await shareAttachmentTo(to, a);
+      for (final al in media.albums) {
+        al.items = [
+          for (final r in al.items)
+            r.att == a.id && r.node == from.id ? MediaRef(to.id, a.id) : r,
+        ];
+      }
+      await removeAttachment(from, a.id, keepFile: true);
+    }
+    await saveMedia();
+  }
+
+  /// The attachments [ids] of [n] in this order, in the places they had; the
+  /// photos among them so in the gallery too.
+  Future<void> orderAttachments(Node n, List<String> ids) async {
+    final by = {for (final a in n.attachments) a.id: a};
+    final all = [
+      for (final id in ids)
+        if (by.containsKey(id)) id,
+    ];
+    final set = all.toSet();
+    var i = 0;
+    n.attachments = [
+      for (final a in n.attachments) set.contains(a.id) ? by[all[i++]]! : a,
+    ];
+    final g = n.gallery;
+    final mine = g.toSet();
+    final inG = [
+      for (final id in all)
+        if (mine.contains(id)) id,
+    ];
+    if (inG.length > 1) {
+      final inSet = inG.toSet();
+      var k = 0;
+      n.gallery = [for (final id in g) inSet.contains(id) ? inG[k++] : id];
+    }
+    await save(n);
+  }
+
   /// Puts a new file in place of an attachment's (a smaller copy of a
   /// photo). The id stays, so galleries and links keep pointing at it; the
   /// old file is replaced only once the new one is fully written.
@@ -1187,6 +1322,7 @@ class Vault extends ChangeNotifier {
       name: name ?? old.name,
       size: size,
       createdAt: old.createdAt,
+      caption: old.caption,
     );
     for (final x in notesWith(id)) {
       final k = x.attachments.indexWhere((a) => a.id == id);
@@ -1277,6 +1413,7 @@ class Vault extends ChangeNotifier {
       size: a.origSize ?? a.size,
       sha: a.was ?? a.sha,
       createdAt: a.createdAt,
+      caption: a.caption,
     );
     final now = Attachment(
       id: id,
@@ -1288,6 +1425,7 @@ class Vault extends ChangeNotifier {
       origSize: keep ? old.size : null,
       was: old.sha,
       createdAt: a.createdAt,
+      caption: a.caption,
     );
     if (!keep && alone) {
       media.trash.insert(
@@ -1360,6 +1498,7 @@ class Vault extends ChangeNotifier {
       size: a.origSize ?? a.size,
       sha: a.was,
       createdAt: a.createdAt,
+      caption: a.caption,
     );
     for (final x in notesWith(a.id)) {
       await _putInstead(x, a.id, now);
@@ -1427,6 +1566,10 @@ class Vault extends ChangeNotifier {
       if (!keep.contains(name.replaceFirst('.bin', ''))) await f.delete();
     }
   }
+
+  /// Deletes a file no note shows.
+  Future<void> dropFile(String id) =>
+      _deleteFiles({id}.difference(usedFiles()));
 
   Future<void> _deleteFiles(Iterable<String> ids) => _enqueue(() async {
     for (final id in ids) {

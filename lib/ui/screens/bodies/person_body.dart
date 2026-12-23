@@ -85,10 +85,9 @@ class _PersonBodyState extends State<PersonBody> {
       return;
     }
     if (widget.viewMode) return;
-    if (await addGalleryPhoto(context, widget.node)) {
-      widget.onChanged();
-      if (mounted) setState(() {});
-    }
+    await addGalleryPhoto(context, widget.node);
+    widget.onChanged();
+    if (mounted) setState(() {});
   }
 
   Future<void> _pickBirthday() async {

@@ -375,4 +375,23 @@ void main() {
     m.stop();
     expect(await work, isFalse);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('a smaller copy: size, length, sound, picture', () async {
+    final f = store.files['']!;
+    final out = await store.fresh('.mp4');
+    expect(
+      await services.videoSmall(f.path, out, side: 180, bits: 400000),
+      'ok',
+    );
+    final i = (await services.videoInfo(out.path))!;
+    expect((i.width, i.height, i.sound), (320, 180, true));
+    expect(i.us / 1e6, closeTo(3, 0.15));
+    for (final t in const [0.5, 1.5, 2.5]) {
+      final off = _off(
+        await _parts(await frame(f, t)),
+        await _parts(await frame(out, t)),
+      );
+      expect(off, lessThan(10), reason: 'at $t');
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

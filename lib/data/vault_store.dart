@@ -136,9 +136,14 @@ class VaultStore {
 
   File attachmentFile(String id) => File(p.join(filesDir.path, '$id.bin'));
 
-  Future<int> importAttachment(Cipher c, File source, String id) async {
+  Future<int> importAttachment(
+    Cipher c,
+    File source,
+    String id, {
+    bool Function(int done, int all)? onPart,
+  }) async {
     await filesDir.create(recursive: true);
-    return c.encryptFile(source, attachmentFile(id));
+    return c.encryptFile(source, attachmentFile(id), onPart: onPart);
   }
 
   Future<void> deleteAttachment(String id) async {

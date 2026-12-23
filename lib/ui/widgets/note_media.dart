@@ -1,0 +1,564 @@
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/lyrics.dart';
+import '../../data/models.dart';
+import '../../editor/sound_editor_screen.dart' show revertFile;
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../media_add.dart';
+import '../theme.dart';
+import 'attachments_view.dart';
+import 'media_gallery.dart';
+import 'media_grid.dart';
+import 'media_notes.dart';
+import 'photo_gallery.dart' show hasGallery;
+import 'video_view.dart' show VideoStill;
+
+bool isPicture(Attachment a) =>
+    a.kind == AttachmentKind.image || a.kind == AttachmentKind.video;
+
+/// The tab an attachment is under: links go with files.
+AttachmentKind _tabOf(Attachment a) => switch (a.kind) {
+  AttachmentKind.link || AttachmentKind.noteLink => AttachmentKind.file,
+  _ => a.kind,
+};
+
+IconData iconOf(Attachment a) => switch (a.kind) {
+  AttachmentKind.image => Icons.image,
+  AttachmentKind.video => Icons.movie,
+  AttachmentKind.audio => Icons.audiotrack,
+  AttachmentKind.link =>
+    (a.url ?? '').startsWith('geo:') ? Icons.place : Icons.link,
+  AttachmentKind.noteLink => Icons.description,
+  _ => Icons.insert_drive_file,
+};
+
+/// What a hold or a choice of a menu does with one attachment of [node].
+Future<void> attachmentAction(
+  BuildContext context,
+  Node node,
+  Attachment a,
+  String what,
+) async {
+  final vault = context.vault;
+  switch (what) {
+    case 'cover':
+      if (node.data['photoId'] == a.id) {
+        node.data.remove('photoId');
+      } else {
+        node.data['photoId'] = a.id;
+      }
+      await vault.save(node);
+    case 'download':
+      await downloadAttachments(context, [a]);
+    case 'edit':
+      await editMedia(context, node, a);
+    case 'revert':
+      await revertFile(vault, a);
+    case 'share':
+      await shareAttachment(context, a);
+    case 'caption':
+      await editCaption(context, a);
+    case 'rename':
+      final t = await promptText(context, 'Название', initial: a.name);
+      if (t != null && t.trim().isNotEmpty) {
+        // A sound's text file keeps going with it.
+        final text = a.kind == AttachmentKind.audio
+            ? lyricsFileOf(node, a)
+            : null;
+        a.name = t.trim();
+        if (text != null) {
+          text.name =
+              '${a.name.replaceFirst(RegExp(r'\.[^.]+$'), '')}'
+              '${text.name.substring(text.name.lastIndexOf('.'))}';
+        }
+        await vault.save(node);
+      }
+    case 'delete':
+      await deleteAttachments(context, node, [a]);
+  }
+}
+
+/// Photos, videos and sounds go to the trash (with «Отменить»); links and
+/// files have nothing to keep and are asked about.
+Future<bool> deleteAttachments(
+  BuildContext context,
+  Node node,
+  List<Attachment> list,
+) async {
+  final vault = context.vault;
+  bool kept(Attachment a) => isPicture(a) || a.kind == AttachmentKind.audio;
+  final gone = [
+    for (final a in list)
+      if (!kept(a)) a,
+  ];
+  if (gone.isNotEmpty &&
+      !await confirm(
+        context,
+        gone.length == 1
+            ? 'Удалить вложение?'
+            : 'Удалить файлы и ссылки: ${gone.length}?',
+        message: gone.length == 1
+            ? gone.single.name
+            : 'В корзине их не будет, вернуть не выйдет.',
+        ok: 'УДАЛИТЬ',
+        danger: true,
+      )) {
+    return false;
+  }
+  for (final a in gone) {
+    await vault.removeAttachment(node, a.id);
+  }
+  await trashMedia(vault, [
+    for (final a in list)
+      if (kept(a)) (node, a),
+  ]);
+  return true;
+}
+
+/// Takes [list] out of [node] into a note the user picks.
+Future<bool> moveToNote(
+  BuildContext context,
+  Node node,
+  List<Attachment> list,
+) async {
+  final vault = context.vault;
+  final to = await showDialog<Node>(
+    context: context,
+    builder: (_) => NotePickerDialog(
+      vault: vault,
+      exclude: node.id,
+      filter: (n) => !n.isFolder,
+      hint: 'В какую заметку перенести',
+    ),
+  );
+  if (to == null) return false;
+  final ids = {for (final a in list) a.id};
+  final had = {for (final a in to.attachments) a.id};
+  final before = [...node.attachments];
+  final gallery = node.gallery;
+  final cover = node.data['photoId'];
+  await vault.moveAttachments(node, to, ids);
+  Toasts.instance.show(
+    'Перенесено в «${to.displayTitle}»: ${ids.length}',
+    action: ToastAction('ОТМЕНИТЬ', () async {
+      // What stood there before stays there.
+      for (final a in list) {
+        if (had.contains(a.id)) await vault.shareAttachmentTo(node, a);
+      }
+      await vault.moveAttachments(to, node, ids.difference(had));
+      // Each on its old place.
+      final now = {for (final a in node.attachments) a.id: a};
+      node.attachments = [
+        for (final a in before) ?now.remove(a.id),
+        ...now.values,
+      ];
+      node.gallery = [
+        for (final id in gallery)
+          if (node.attachments.any((a) => a.id == id)) id,
+      ];
+      if (cover == null) {
+        node.data.remove('photoId');
+      } else {
+        node.data['photoId'] = cover;
+      }
+      await vault.save(node);
+    }),
+  );
+  return true;
+}
+
+/// Everything attached to a note: «Всё / Фото / Видео / Звук / Файлы», as a
+/// grid or a list, with picking, order and adding.
+class NoteMediaScreen extends StatefulWidget {
+  final Node node;
+
+  /// What of the note is shown here, looked at anew after each change.
+  final List<Attachment> Function(Node) items;
+
+  /// Added photos go into the note's gallery.
+  final bool gallery;
+
+  /// Held in the note: picked already.
+  final Attachment? pick;
+  const NoteMediaScreen({
+    super.key,
+    required this.node,
+    required this.items,
+    this.gallery = false,
+    this.pick,
+  });
+
+  @override
+  State<NoteMediaScreen> createState() => _NoteMediaScreenState();
+}
+
+class _NoteMediaScreenState extends State<NoteMediaScreen> {
+  /// null = all.
+  AttachmentKind? _kind;
+
+  /// Kept while the app runs.
+  static bool _list = false;
+  bool _order = false;
+  final _sel = MediaSelection();
+
+  Node get node => widget.node;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pick case final a?) _sel.set([a], true);
+  }
+
+  @override
+  void dispose() {
+    _sel.dispose();
+    super.dispose();
+  }
+
+  void _open(List<MediaItem> items, MediaItem it) {
+    final a = it.$2;
+    if (isPicture(a)) {
+      openMediaItem(context, items, it);
+    } else if (a.kind == AttachmentKind.audio) {
+      playSounds(context, a, [
+        for (final x in items)
+          if (x.$2.kind == AttachmentKind.audio) x.$2,
+      ], node);
+    } else {
+      openOther(context, a);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([context.vault, _sel]),
+    builder: (context, _) => _page(context),
+  );
+
+  Widget _page(BuildContext context) {
+    final all = widget.items(node);
+    final counts = <AttachmentKind, int>{};
+    for (final a in all) {
+      counts.update(_tabOf(a), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final kind = counts.containsKey(_kind) ? _kind : null;
+    final shown = [
+      for (final a in all)
+        if (kind == null || _tabOf(a) == kind) a,
+    ];
+    final items = [for (final a in shown) (node, a)];
+    final episodes = shown.any((a) => episodeOf(a) != null);
+    // Only names and sizes tell sounds and files apart.
+    final list = _list || !shown.any(isPicture);
+    Widget chip(String key, String label, AttachmentKind? k) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        key: Key('mediaKind_$key'),
+        label: Text(label),
+        selected: kind == k,
+        onSelected: (_) => setState(() => _kind = k),
+      ),
+    );
+    final chips = counts.length < 2
+        ? null
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+            child: Row(
+              children: [
+                chip('all', 'Всё ${all.length}', null),
+                for (final (k, t) in const [
+                  (AttachmentKind.image, 'Фото'),
+                  (AttachmentKind.video, 'Видео'),
+                  (AttachmentKind.audio, 'Звук'),
+                  (AttachmentKind.file, 'Файлы'),
+                ])
+                  if (counts[k] case final n?) chip(k.name, '$t $n', k),
+              ],
+            ),
+          );
+    return PopScope(
+      canPop: !_sel.active && !_order,
+      onPopInvokedWithResult: (done, _) {
+        if (done) return;
+        _sel.clear();
+        setState(() => _order = false);
+      },
+      child: Scaffold(
+        appBar: _sel.active
+            ? _pickBar(context, items)
+            : AppBar(
+                title: Text(_order ? 'Порядок' : node.displayTitle),
+                actions: _order
+                    ? [
+                        TextButton(
+                          key: const Key('mediaOrderDone'),
+                          onPressed: () => setState(() => _order = false),
+                          child: const Text('ГОТОВО'),
+                        ),
+                      ]
+                    : [
+                        if (shown.any(isPicture))
+                          IconButton(
+                            key: const Key('mediaView'),
+                            tooltip: _list ? 'Сеткой' : 'Списком',
+                            icon: Icon(
+                              _list ? Icons.grid_view : Icons.view_list,
+                            ),
+                            onPressed: () => setState(() => _list = !_list),
+                          ),
+                        if (counts.values.any((n) => n > 1))
+                          IconButton(
+                            key: const Key('mediaOrder'),
+                            tooltip: 'Порядок',
+                            icon: const Icon(Icons.swap_vert),
+                            onPressed: () => setState(() {
+                              // One kind at a time: in the note they stand
+                              // apart anyway.
+                              if (kind == null || counts[kind]! < 2) {
+                                _kind = _tabOf(
+                                  all.firstWhere((a) => counts[_tabOf(a)]! > 1),
+                                );
+                              }
+                              _order = true;
+                            }),
+                          ),
+                        IconButton(
+                          key: const Key('mediaAdd'),
+                          tooltip: 'Добавить',
+                          icon: const Icon(Icons.add),
+                          onPressed: () => showAddSheet(
+                            context,
+                            node,
+                            gallery: widget.gallery,
+                          ),
+                        ),
+                      ],
+              ),
+        body: _order
+            ? _ordering(context, shown)
+            : MediaGrid(
+                items: items,
+                selection: _sel,
+                list: list,
+                onOpen: (it) => _open(items, it),
+                groupOf: episodes
+                    ? (it) => switch (episodeOf(it.$2)) {
+                        final ep? => 'Серия $ep',
+                        _ => 'Другое',
+                      }
+                    : null,
+                header: [
+                  ?chips,
+                  PendingMedia(
+                    node: node,
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                  ),
+                ],
+                empty: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Text(
+                    'Вложений нет',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: NColors.textDim),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _ordering(BuildContext context, List<Attachment> shown) =>
+      ReorderableListView.builder(
+        key: const Key('mediaOrderList'),
+        buildDefaultDragHandles: false,
+        itemCount: shown.length,
+        header: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text(
+            'Тяните за полоски справа',
+            style: TextStyle(color: NColors.textDim),
+          ),
+        ),
+        onReorderItem: (from, to) {
+          final ids = [for (final a in shown) a.id];
+          ids.insert(to, ids.removeAt(from));
+          context.vault.orderAttachments(node, ids);
+        },
+        itemBuilder: (c, i) => Padding(
+          key: ValueKey(shown[i].id),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+          child: Row(
+            children: [
+              Expanded(child: AttachmentRow(attachment: shown[i])),
+              ReorderableDragStartListener(
+                key: Key('mediaDrag_$i'),
+                index: i,
+                child: const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: Icon(Icons.drag_handle),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  PreferredSizeWidget _pickBar(BuildContext context, List<MediaItem> items) {
+    final picked = [for (final it in _sel.of(items)) it.$2];
+    final one = picked.length == 1 ? picked.single : null;
+    final blobs = picked.where((a) => a.hasBlob).toList();
+    final album =
+        picked.isNotEmpty &&
+        (picked.every(isPicture) ||
+            picked.every((a) => a.kind == AttachmentKind.audio));
+    PopupMenuItem<String> item(String v, String t) =>
+        PopupMenuItem(key: Key('notePick_$v'), value: v, child: Text(t));
+    return AppBar(
+      key: const Key('notePickBar'),
+      leading: IconButton(
+        tooltip: 'Отменить выбор',
+        icon: const Icon(Icons.close),
+        onPressed: _sel.clear,
+      ),
+      title: Text('Выбрано ${picked.length}'),
+      actions: [
+        IconButton(
+          key: const Key('notePickAll'),
+          tooltip: 'Выбрать все',
+          icon: const Icon(Icons.select_all),
+          onPressed: () => _sel.set([
+            for (final it in items) it.$2,
+          ], picked.length != items.length),
+        ),
+        if (blobs.isNotEmpty)
+          IconButton(
+            key: const Key('notePick_share'),
+            tooltip: 'Поделиться',
+            icon: const Icon(Icons.share),
+            onPressed: () async {
+              await shareAttachments(context, blobs);
+              _sel.clear();
+            },
+          ),
+        IconButton(
+          key: const Key('notePick_delete'),
+          tooltip: 'Удалить',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () async {
+            if (await deleteAttachments(context, node, picked)) _sel.clear();
+          },
+        ),
+        PopupMenuButton<String>(
+          key: const Key('notePickMore'),
+          onSelected: (v) async {
+            switch (v) {
+              case 'download':
+                await downloadAttachments(context, blobs);
+              case 'move':
+                if (!await moveToNote(context, node, picked)) return;
+              case 'also':
+                if (!await addMediaToNotes(context, picked)) return;
+              case 'album':
+                if (!await pickAlbumFor(context, [
+                  for (final a in picked) (node, a),
+                ])) {
+                  return;
+                }
+              default:
+                await attachmentAction(context, node, one!, v);
+            }
+            _sel.clear();
+          },
+          itemBuilder: (_) => [
+            if (one != null) ...[
+              if (isPicture(one))
+                item(
+                  'caption',
+                  one.caption.isEmpty ? 'Подписать' : 'Изменить подпись',
+                ),
+              item('rename', 'Переименовать'),
+              if (one.kind == AttachmentKind.image && !hasGallery(node))
+                item(
+                  'cover',
+                  node.data['photoId'] == one.id
+                      ? 'Убрать с обложки'
+                      : 'Сделать обложкой',
+                ),
+              if (isPicture(one) || one.kind == AttachmentKind.audio)
+                item('edit', 'Изменить'),
+              if (one.orig != null) item('revert', 'Вернуть оригинал'),
+            ],
+            if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
+            item('move', 'Перенести в заметку'),
+            if (blobs.length == picked.length)
+              item('also', 'Добавить и в другую заметку'),
+            if (album)
+              item(
+                'album',
+                picked.every(isPicture) ? 'В альбом' : 'В плейлист',
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One attachment as a line: a small picture, the name, the words under it.
+class AttachmentRow extends StatelessWidget {
+  final Attachment attachment;
+  const AttachmentRow({super.key, required this.attachment});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = attachment;
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            width: 76,
+            height: 56,
+            color: NColors.panel,
+            child: switch (a.kind) {
+              AttachmentKind.image => EncryptedImage(
+                attachmentId: a.id,
+                cacheWidth: 220,
+              ),
+              AttachmentKind.video => VideoStill(attachment: a),
+              _ => Icon(iconOf(a), color: context.accent),
+            },
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                a.caption.isEmpty ? a.name : a.caption,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                [
+                  if (a.kind == AttachmentKind.video) 'Видео',
+                  if (a.hasBlob) formatSize(a.size),
+                  if (a.url case final u? when u != a.name) u,
+                  DateFormat('d MMM y', 'ru').format(a.createdAt),
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

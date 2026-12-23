@@ -333,6 +333,23 @@ class VideoTools(private val context: Context) {
         return b.setEffects(Effects(emptyList(), fx)).build()
     }
 
+    /** The whole video, its shorter side made [side], its sound as it was. */
+    fun small(path: String, side: Int, bits: Int, sound: Boolean, out: String, done: (String) -> Unit) {
+        stopped = false
+        try {
+            val e = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(path))))
+                .setEffects(Effects(emptyList(), listOf<Effect>(Presentation.createForShortSide(side))))
+                .setRemoveAudio(!sound).build()
+            val line = if (sound) EditedMediaItemSequence.withAudioAndVideoFrom(listOf(e))
+                else EditedMediaItemSequence.withVideoFrom(listOf(e))
+            val c = Composition.Builder(line)
+                .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL).build()
+            run(c, out, VideoEncoderSettings.Builder().setBitrate(bits).build(), false, done)
+        } catch (e: Exception) {
+            done("${e.message}")
+        }
+    }
+
     /** The stretch [from]..[to] (microseconds) of a video, last frame first.
      *  Phones cannot play backwards: every frame is made to stand on its own,
      *  then they are put down in the other order. */

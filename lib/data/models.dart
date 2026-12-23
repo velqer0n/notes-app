@@ -42,6 +42,9 @@ class Attachment {
   /// Which frame of a video stands for it, in milliseconds.
   int? still;
 
+  /// The user's own words about it, '' when there are none.
+  String caption;
+
   bool get edited => orig != null || was != null;
 
   Attachment({
@@ -57,6 +60,7 @@ class Attachment {
     this.origSize,
     this.was,
     this.still,
+    this.caption = '',
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -80,6 +84,7 @@ class Attachment {
     if (origSize != null) 'origSize': origSize,
     if (was != null) 'was': was,
     if (still != null) 'still': still,
+    if (caption.isNotEmpty) 'caption': caption,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -99,6 +104,7 @@ class Attachment {
     origSize: (j['origSize'] as num?)?.toInt(),
     was: j['was'] as String?,
     still: (j['still'] as num?)?.toInt(),
+    caption: (j['caption'] as String?) ?? '',
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (j['createdAt'] as int?) ?? 0,
     ),
@@ -318,6 +324,9 @@ class Node {
     final b = StringBuffer()
       ..writeln(title)
       ..writeln(tags.join(' '));
+    for (final a in attachments) {
+      if (a.caption.isNotEmpty) b.writeln(a.caption);
+    }
     switch (type) {
       case NodeType.folder:
         break;

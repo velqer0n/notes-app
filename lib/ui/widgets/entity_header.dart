@@ -70,7 +70,8 @@ class EntityHeader extends StatelessWidget {
                     : viewMode
                     ? null
                     : () async {
-                        if (await addGalleryPhoto(context, node)) onChanged();
+                        await addGalleryPhoto(context, node);
+                        onChanged();
                       },
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),

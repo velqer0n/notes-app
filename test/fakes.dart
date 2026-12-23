@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/ui/media_add.dart';
 import 'package:notty/ui/widgets/toasts.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 import 'package:notty/app_state.dart';
@@ -105,6 +106,45 @@ class FakeServices extends PlatformServices {
     return all;
   }
 
+  @override
+  Future<List<File>> pickMedia({void Function()? onCopy}) async {
+    final all = List.of(images.take(pickMany));
+    images.removeRange(0, all.length);
+    return all;
+  }
+
+  File? video;
+  @override
+  Future<File?> takeVideo() async => video;
+
+  /// The clipboard: a copied picture.
+  File? clipImage;
+  @override
+  Future<String?> clipKind() async => clipImage == null ? null : 'image';
+  @override
+  Future<File?> pasteImage() async => clipImage;
+
+  final sharedFiles = <File>[];
+  @override
+  Future<void> shareFiles(List<File> files) async => sharedFiles.addAll(files);
+
+  /// What [videoSmall] makes; null: it cannot.
+  List<int>? smallVideo;
+  final smallSides = <int>[];
+  @override
+  Future<String> videoSmall(
+    String path,
+    File out, {
+    required int side,
+    required int bits,
+    bool sound = true,
+  }) async {
+    smallSides.add(side);
+    if (smallVideo == null) return 'error';
+    await out.writeAsBytes(smallVideo!);
+    return 'ok';
+  }
+
   /// How many images one multi-pick returns.
   int pickMany = 1;
 
@@ -155,8 +195,13 @@ class FakeServices extends PlatformServices {
   static bool isVideo(Uint8List b) =>
       b.length > 1000 && String.fromCharCodes(b.take(4)) == 'VID1';
 
+  /// What [videoInfo] says of a file, by the end of its name.
+  final infos = <String, VideoInfo>{};
   @override
   Future<VideoInfo?> videoInfo(String path) async {
+    for (final MapEntry(:key, :value) in infos.entries) {
+      if (path.endsWith(key)) return value;
+    }
     final b = await File(path).readAsBytes();
     if (!isVideo(b)) return null;
     return VideoInfo(
@@ -343,8 +388,10 @@ class FakeServices extends PlatformServices {
       '${root.path}/compressed_${DateTime.now().microsecondsSinceEpoch}',
     ).create(recursive: true);
     final out = File('${dir.path}/$base.webp');
-    // A real (tiny) picture, so it still shows.
-    await writeImage(out.path, 0x445566, width: 8, height: 8);
+    // A real (tiny) picture, so it still shows; another one for another
+    // photo, or they would be taken for the same.
+    final color = Object.hashAll(await f.readAsBytes()) & 0xFFFFFF;
+    await writeImage(out.path, color, width: 8, height: 8);
     compressed.add(base);
     return out;
   }
@@ -612,6 +659,20 @@ Future<(AppState, FakeServices)> startApp(
   await tester.pumpWidget(NottyApp(app: app));
   await tester.pump();
   return (app, services);
+}
+
+/// Until everything chosen for a note is saved (or failed).
+Future<void> waitAdded(WidgetTester tester) async {
+  // What was tapped may not have joined the line yet.
+  await pumpIo(tester);
+  bool busy() =>
+      MediaAdder.instance.jobs.any((j) => j.state != AddState.failed);
+  for (var i = 0; i < 300 && busy(); i++) {
+    await pumpIo(tester, rounds: 5);
+  }
+  expect(busy(), isFalse, reason: 'adding did not end');
+  await pumpIo(tester);
+  await tester.pumpAndSettle();
 }
 
 /// Pumps until all background work (Shikimori, update) has ended.

@@ -23,8 +23,11 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../ocr.dart';
 import '../poster_offers.dart' show posterOffers;
-import 'photo_gallery.dart' show hasGallery;
+import 'photo_gallery.dart' show allPhotoIds, hasGallery;
 import 'item_icon.dart';
+import '../media_add.dart';
+import 'media_grid.dart' show CaptionMark;
+import 'note_media.dart';
 import 'media_gallery.dart';
 import 'media_notes.dart';
 import 'video_view.dart';
@@ -48,8 +51,7 @@ class ImagePick {
   const ImagePick(this.camera, this.compress);
 }
 
-/// Asks for the source of new photos. The «Сжать» switch starts at the
-/// setting and applies to this add only.
+/// Asks for the source of new photos. The «Сжать» switch is remembered.
 Future<ImagePick?> chooseImageSource(BuildContext context) {
   var compress = context.vault.settings.compressImages;
   return showModalBottomSheet<ImagePick>(
@@ -80,7 +82,13 @@ Future<ImagePick?> chooseImageSource(BuildContext context) {
                     : 'Без изменений, как в галерее',
               ),
               value: compress,
-              onChanged: (v) => set(() => compress = v),
+              onChanged: (v) {
+                final app = context.app;
+                app.updateSettings(
+                  app.vault.settings.copyWith(compressImages: v),
+                );
+                set(() => compress = v);
+              },
             ),
           ],
         ),
@@ -254,15 +262,19 @@ class AttachmentsView extends StatelessWidget {
 
   /// Pictures are shown elsewhere (the «Фото» tab): only other files here.
   final bool noImages;
+
+  /// Other buttons for adding are at hand: with nothing here, none more.
+  final bool barShown;
   const AttachmentsView({
     super.key,
     required this.node,
     required this.readOnly,
     this.noImages = false,
+    this.barShown = false,
   });
 
-  @override
-  Widget build(BuildContext context) {
+  /// What is shown here of [node], in order: photos, videos, the rest.
+  static List<Attachment> shown(Node node, {bool noImages = false}) {
     // Gallery photos are shown at the top of the note already.
     final inGallery = hasGallery(node) ? node.gallery.toSet() : <String>{};
     // Every season's and film's poster is here, each once and in the
@@ -278,47 +290,134 @@ class AttachmentsView extends StatelessWidget {
     final apart = _postersApart(node);
     // A sound's text goes with the sound, not as a file of its own.
     final texts = lyricsFiles(node);
-    final all = node.attachments
-        .where(
-          (a) =>
-              (!inGallery.contains(a.id) || posters.contains(a.id)) &&
-              !inSections.contains(a.id) &&
-              !apart.contains(a.id) &&
-              !texts.contains(a.id) &&
-              !(noImages && a.kind == AttachmentKind.image),
-        )
-        .toList();
-    if (all.isEmpty) return const SizedBox.shrink();
-    final images = all.where((a) => a.kind == AttachmentKind.image).toList()
-      ..sort((a, b) {
-        int at(Attachment x) {
-          final i = posters.indexOf(x.id);
-          return i < 0 ? posters.length : i;
-        }
+    final all = [
+      for (final a in node.attachments)
+        if ((!inGallery.contains(a.id) || posters.contains(a.id)) &&
+            !inSections.contains(a.id) &&
+            !apart.contains(a.id) &&
+            !texts.contains(a.id) &&
+            !(noImages && a.kind == AttachmentKind.image))
+          a,
+    ];
+    final images = [
+      for (final a in all)
+        if (a.kind == AttachmentKind.image) a,
+    ];
+    return [
+      // The posters first, the rest in the order they stand.
+      for (final id in posters) ...images.where((a) => a.id == id),
+      ...images.where((a) => !posters.contains(a.id)),
+      ...all.where((a) => a.kind == AttachmentKind.video),
+      ...all.where((a) => !isPicture(a)),
+    ];
+  }
 
-        return at(a).compareTo(at(b)); // stable: the rest keep their order
-      });
+  void _openAll(BuildContext context, [Attachment? pick]) => openGalleryScreen(
+    context,
+    node,
+    items: (n) => shown(n, noImages: noImages),
+    gallery: noImages,
+    pick: pick,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final all = shown(node, noImages: noImages);
+    final images = all.where((a) => a.kind == AttachmentKind.image).toList();
     final videos = all.where((a) => a.kind == AttachmentKind.video).toList();
-    final others = all
-        .where(
-          (a) =>
-              a.kind != AttachmentKind.image && a.kind != AttachmentKind.video,
-        )
-        .toList();
+    final others = all.where((a) => !isPicture(a)).toList();
+    final strip = images.length + videos.length > _gridMax;
+    Widget tile(Attachment a, List<Attachment> same, int i) => GestureDetector(
+      key: Key(
+        a.kind == AttachmentKind.video ? 'videoThumb_$i' : 'imageThumb_$i',
+      ),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => a.kind == AttachmentKind.video
+              ? VideoViewer(node: node, videos: same, initial: i)
+              : ImageViewer(node: node, images: same, initial: i),
+        ),
+      ),
+      onLongPress: () => _openAll(context, a),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            a.kind == AttachmentKind.video
+                ? VideoThumb(attachment: a)
+                : EncryptedImage(attachmentId: a.id),
+            if (a.caption.isNotEmpty)
+              const Positioned(right: 4, bottom: 4, child: CaptionMark()),
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (all.isNotEmpty || !barShown)
+            Row(
+              children: [
+                if (all.isNotEmpty)
+                  Expanded(
+                    child: InkWell(
+                      key: const Key('attachmentsAll'),
+                      onTap: () => _openAll(context),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          strip
+                              ? [
+                                  if (images.isNotEmpty)
+                                    'Фото ${images.length}',
+                                  if (videos.isNotEmpty)
+                                    'Видео ${videos.length}',
+                                  if (others.isNotEmpty) 'Ещё ${others.length}',
+                                ].join(' · ')
+                              : 'Вложения · ${all.length}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (strip)
+                  TextButton(
+                    key: const Key('mediaAll'),
+                    onPressed: () => _openAll(context),
+                    child: Text('Все ${all.length}'),
+                  ),
+                TextButton.icon(
+                  key: const Key('attachAdd'),
+                  style: all.isEmpty
+                      ? TextButton.styleFrom(foregroundColor: NColors.textDim)
+                      : null,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(all.isEmpty ? 'Фото, видео, файл' : 'Добавить'),
+                  onPressed: () =>
+                      showAddSheet(context, node, gallery: noImages),
+                ),
+              ],
+            ),
+          // With photos of their own above, they come in there.
+          if (!noImages || allPhotoIds(node).isEmpty)
+            PendingMedia(node: node, padding: const EdgeInsets.only(bottom: 6)),
           // Many pictures and clips (frames of a battle) make one strip
           // with a gallery behind it, not a long grid.
-          if (images.length + videos.length > _gridMax)
+          if (strip)
             MediaStrip(
               node: node,
               items: [...videos, ...images],
-              onMenu: readOnly ? null : (a) => _attachmentMenu(context, a),
+              onAll: ([a]) => _openAll(context, a),
             ),
-          if (images.length + videos.length <= _gridMax && images.isNotEmpty)
+          if (!strip && images.isNotEmpty)
             GridView.count(
               crossAxisCount: 3,
               shrinkWrap: true,
@@ -326,26 +425,10 @@ class AttachmentsView extends StatelessWidget {
               mainAxisSpacing: 4,
               crossAxisSpacing: 4,
               children: [
-                for (var i = 0; i < images.length; i++)
-                  GestureDetector(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            ImageViewer(node: node, images: images, initial: i),
-                      ),
-                    ),
-                    onLongPress: readOnly
-                        ? null
-                        : () => _attachmentMenu(context, images[i]),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: EncryptedImage(attachmentId: images[i].id),
-                    ),
-                  ),
+                for (final (i, a) in images.indexed) tile(a, images, i),
               ],
             ),
-          if (images.length + videos.length <= _gridMax && videos.isNotEmpty)
+          if (!strip && videos.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: GridView.count(
@@ -357,27 +440,7 @@ class AttachmentsView extends StatelessWidget {
                 crossAxisSpacing: 4,
                 childAspectRatio: 16 / 9,
                 children: [
-                  for (var i = 0; i < videos.length; i++)
-                    GestureDetector(
-                      key: Key('videoThumb_$i'),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => VideoViewer(
-                            node: node,
-                            videos: videos,
-                            initial: i,
-                          ),
-                        ),
-                      ),
-                      onLongPress: readOnly
-                          ? null
-                          : () => _attachmentMenu(context, videos[i]),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: VideoThumb(attachment: videos[i]),
-                      ),
-                    ),
+                  for (final (i, a) in videos.indexed) tile(a, videos, i),
                 ],
               ),
             ),
@@ -414,128 +477,85 @@ class AttachmentsView extends StatelessWidget {
   }
 
   Future<void> _attachmentMenu(BuildContext context, Attachment a) async {
-    final vault = context.vault;
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            if (a.kind == AttachmentKind.image && !hasGallery(node))
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                leading: const Icon(Icons.wallpaper),
                 title: Text(
-                  node.data['photoId'] == a.id
-                      ? 'Убрать с обложки'
-                      : 'Сделать обложкой',
+                  a.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                onTap: () => Navigator.pop(c, 'cover'),
               ),
-            if (a.hasBlob)
-              ListTile(
-                key: const Key('attDownload'),
-                leading: const Icon(Icons.download),
-                title: const Text('Скачать на телефон'),
-                onTap: () => Navigator.pop(c, 'download'),
-              ),
-            if (a.hasBlob)
-              ListTile(
-                leading: const Icon(Icons.share),
-                title: const Text('Поделиться'),
-                onTap: () => Navigator.pop(c, 'share'),
-              ),
-            if (a.kind == AttachmentKind.audio ||
-                a.kind == AttachmentKind.video)
-              ListTile(
-                key: const Key('attEdit'),
-                leading: const Icon(Icons.content_cut),
-                title: Text(
-                  a.kind == AttachmentKind.audio
-                      ? 'Изменить: обрезка, склейка, звук'
-                      : 'Изменить: обрезка, склейка, текст, музыка',
+              if (a.kind == AttachmentKind.image && !hasGallery(node))
+                ListTile(
+                  leading: const Icon(Icons.wallpaper),
+                  title: Text(
+                    node.data['photoId'] == a.id
+                        ? 'Убрать с обложки'
+                        : 'Сделать обложкой',
+                  ),
+                  onTap: () => Navigator.pop(c, 'cover'),
                 ),
-                onTap: () => Navigator.pop(c, 'edit'),
-              ),
-            if ((a.kind == AttachmentKind.audio ||
-                    a.kind == AttachmentKind.video) &&
-                a.orig != null)
+              if (a.hasBlob)
+                ListTile(
+                  key: const Key('attDownload'),
+                  leading: const Icon(Icons.download),
+                  title: const Text('Скачать на телефон'),
+                  onTap: () => Navigator.pop(c, 'download'),
+                ),
+              if (a.hasBlob)
+                ListTile(
+                  leading: const Icon(Icons.share),
+                  title: const Text('Поделиться'),
+                  onTap: () => Navigator.pop(c, 'share'),
+                ),
+              if (a.kind == AttachmentKind.audio ||
+                  a.kind == AttachmentKind.video)
+                ListTile(
+                  key: const Key('attEdit'),
+                  leading: const Icon(Icons.content_cut),
+                  title: Text(
+                    a.kind == AttachmentKind.audio
+                        ? 'Изменить: обрезка, склейка, звук'
+                        : 'Изменить: обрезка, склейка, текст, музыка',
+                  ),
+                  onTap: () => Navigator.pop(c, 'edit'),
+                ),
+              if ((a.kind == AttachmentKind.audio ||
+                      a.kind == AttachmentKind.video) &&
+                  a.orig != null)
+                ListTile(
+                  key: const Key('attRevert'),
+                  leading: const Icon(Icons.restore),
+                  title: const Text('Вернуть оригинал'),
+                  onTap: () => Navigator.pop(c, 'revert'),
+                ),
               ListTile(
-                key: const Key('attRevert'),
-                leading: const Icon(Icons.restore),
-                title: const Text('Вернуть оригинал'),
-                onTap: () => Navigator.pop(c, 'revert'),
+                leading: const Icon(Icons.edit),
+                title: const Text('Переименовать'),
+                onTap: () => Navigator.pop(c, 'rename'),
               ),
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Переименовать'),
-              onTap: () => Navigator.pop(c, 'rename'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete, color: NColors.danger),
-              title: const Text(
-                'Удалить',
-                style: TextStyle(color: NColors.danger),
+              ListTile(
+                leading: const Icon(Icons.delete, color: NColors.danger),
+                title: const Text(
+                  'Удалить',
+                  style: TextStyle(color: NColors.danger),
+                ),
+                onTap: () => Navigator.pop(c, 'delete'),
               ),
-              onTap: () => Navigator.pop(c, 'delete'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
     if (r == null || !context.mounted) return;
-    switch (r) {
-      case 'cover':
-        if (node.data['photoId'] == a.id) {
-          node.data.remove('photoId');
-        } else {
-          node.data['photoId'] = a.id;
-        }
-        await vault.save(node);
-      case 'download':
-        await downloadAttachments(context, [a]);
-      case 'edit':
-        a.kind == AttachmentKind.audio
-            ? await editSound(context, node, a)
-            : await editVideo(context, node, a);
-      case 'revert':
-        await revertFile(vault, a);
-      case 'share':
-        await shareAttachment(context, a);
-      case 'rename':
-        final t = await promptText(context, 'Название', initial: a.name);
-        if (t != null && t.trim().isNotEmpty) {
-          // A sound's text file keeps going with it.
-          final text = a.kind == AttachmentKind.audio
-              ? lyricsFileOf(node, a)
-              : null;
-          a.name = t.trim();
-          if (text != null) {
-            text.name =
-                '${a.name.replaceFirst(RegExp(r'\.[^.]+$'), '')}'
-                '${text.name.substring(text.name.lastIndexOf('.'))}';
-          }
-          await vault.save(node);
-        }
-      case 'delete':
-        // Photos, videos and sounds go to the trash (with «Отменить»);
-        // a link or a file has nothing to keep and is asked about.
-        if (a.kind == AttachmentKind.image ||
-            a.kind == AttachmentKind.video ||
-            a.kind == AttachmentKind.audio) {
-          await trashMedia(vault, [(node, a)]);
-        } else if (await confirm(
-          context,
-          'Удалить вложение?',
-          message: a.name,
-          ok: 'УДАЛИТЬ',
-          danger: true,
-        )) {
-          await vault.removeAttachment(node, a.id);
-        }
-    }
+    await attachmentAction(context, node, a, r);
   }
 }
 
@@ -596,6 +616,81 @@ Future<void> shareAttachment(BuildContext context, Attachment a) async {
   await services.shareFile(f);
 }
 
+/// Several at once; one is shared as before.
+Future<void> shareAttachments(
+  BuildContext context,
+  List<Attachment> list,
+) async {
+  final services = context.services;
+  if (list.length == 1) return shareAttachment(context, list.single);
+  final files = <File>[];
+  for (final a in list) {
+    if (!context.mounted) return;
+    files.add(await decryptToTemp(context, a));
+  }
+  await services.shareFiles(files);
+}
+
+/// The editor of its kind.
+Future<void> editMedia(BuildContext context, Node node, Attachment a) async {
+  switch (a.kind) {
+    case AttachmentKind.audio:
+      await editSound(context, node, a);
+    case AttachmentKind.video:
+      await editVideo(context, node, a);
+    case AttachmentKind.image:
+      await editPhoto(context, node, a);
+    default:
+  }
+}
+
+/// Plays [a] of [node], and the others of [list] after it.
+Future<void> playSounds(
+  BuildContext context,
+  Attachment a,
+  List<Attachment> list,
+  Node node,
+) async {
+  try {
+    final f = await decryptToTemp(context, a);
+    await NowPlaying.instance.playTracks([
+      for (final x in list)
+        NpTrack(
+          x,
+          from: node.title,
+          noteId: node.id,
+          path: x.id == a.id ? f.path : null,
+        ),
+    ], list.indexWhere((x) => x.id == a.id));
+  } catch (_) {
+    if (context.mounted) showSnack(context, 'Не удалось воспроизвести');
+  }
+}
+
+/// A link, another note or a file in the app that knows it.
+Future<void> openOther(BuildContext context, Attachment a) async {
+  final services = context.services;
+  switch (a.kind) {
+    case AttachmentKind.link:
+      if (!await services.openUrl(a.url!) && context.mounted) {
+        showSnack(context, 'Не удалось открыть ссылку');
+      }
+    case AttachmentKind.noteLink:
+      final target = context.vault.get(a.targetId);
+      if (target == null || context.vault.isHidden(target)) {
+        showSnack(context, 'Заметка удалена');
+        return;
+      }
+      await openNode(context, target);
+    default:
+      final f = await decryptToTemp(context, a);
+      final err = await services.openFile(f);
+      if (err != null && context.mounted) {
+        showSnack(context, 'Нет приложения для открытия: $err');
+      }
+  }
+}
+
 class _OtherTile extends StatelessWidget {
   final Attachment attachment;
   final VoidCallback? onMenu;
@@ -633,34 +728,10 @@ class _OtherTile extends StatelessWidget {
         trailing: onMenu == null
             ? null
             : IconButton(icon: const Icon(Icons.more_vert), onPressed: onMenu),
-        onTap: () => _open(context),
+        onTap: () => openOther(context, a),
         onLongPress: onMenu,
       ),
     );
-  }
-
-  Future<void> _open(BuildContext context) async {
-    final a = attachment;
-    final services = context.services;
-    switch (a.kind) {
-      case AttachmentKind.link:
-        if (!await services.openUrl(a.url!) && context.mounted) {
-          showSnack(context, 'Не удалось открыть ссылку');
-        }
-      case AttachmentKind.noteLink:
-        final target = context.vault.get(a.targetId);
-        if (target == null || context.vault.isHidden(target)) {
-          showSnack(context, 'Заметка удалена');
-          return;
-        }
-        await openNode(context, target);
-      default:
-        final f = await decryptToTemp(context, a);
-        final err = await services.openFile(f);
-        if (err != null && context.mounted) {
-          showSnack(context, 'Нет приложения для открытия: $err');
-        }
-    }
   }
 }
 
@@ -1137,6 +1208,11 @@ class _ImageViewerState extends State<ImageViewer> {
     setState(() => _ui = true);
   }
 
+  Future<void> _caption() async {
+    await editCaption(context, _images[_index]);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _info() async {
     final a = _images[_index];
     final n = _owner(_index);
@@ -1155,6 +1231,10 @@ class _ImageViewerState extends State<ImageViewer> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(a.name, style: const TextStyle(fontSize: 16)),
+              if (a.caption.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(a.caption),
+              ],
               const SizedBox(height: 8),
               _infoRow(
                 Icons.description,
@@ -1288,6 +1368,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   key: const Key('viewerMore'),
                   onSelected: (v) => switch (v) {
                     'info' => _info(),
+                    'caption' => _caption(),
                     'revert' => _revert(),
                     'share' => shareAttachment(context, a),
                     'show' => _slideshow(),
@@ -1300,6 +1381,13 @@ class _ImageViewerState extends State<ImageViewer> {
                     const PopupMenuItem(
                       value: 'share',
                       child: Text('Поделиться'),
+                    ),
+                    PopupMenuItem(
+                      key: const Key('viewerCaptionEdit'),
+                      value: 'caption',
+                      child: Text(
+                        a.caption.isEmpty ? 'Подписать' : 'Изменить подпись',
+                      ),
                     ),
                     if (a.orig != null)
                       const PopupMenuItem(
@@ -1371,6 +1459,27 @@ class _ImageViewerState extends State<ImageViewer> {
               ),
             ),
           ),
+          // Under the photo, never over it; gone with the buttons.
+          if (_ui && a.caption.isNotEmpty && _drag == 0)
+            SafeArea(
+              top: false,
+              bottom: !many,
+              child: GestureDetector(
+                key: const Key('viewerCaption'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _info,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                  child: Text(
+                    a.caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
           if (_ui && many && _drag == 0)
             SafeArea(
               top: false,
@@ -1690,7 +1799,7 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
   }
 }
 
-/// Bottom bar of the editor: audio, photo, file, link — like E-notty.
+/// Bottom bar of the editor: photos and videos, camera, voice, file, link.
 class AttachmentBar extends StatelessWidget {
   final Node node;
   const AttachmentBar({super.key, required this.node});
@@ -1719,6 +1828,20 @@ class AttachmentBar extends StatelessWidget {
           child: Row(
             children: [
               btn(
+                'bar_image',
+                Icons.photo_library,
+                const Color(0xFF81C784),
+                'Фото и видео',
+                () => addFromPhone(context, node),
+              ),
+              btn(
+                'bar_camera',
+                Icons.photo_camera,
+                const Color(0xFF4DD0E1),
+                'Камера',
+                () => addFromCamera(context, node),
+              ),
+              btn(
                 'bar_audio',
                 Icons.mic,
                 const Color(0xFFFFB74D),
@@ -1726,11 +1849,18 @@ class AttachmentBar extends StatelessWidget {
                 () => _record(context),
               ),
               btn(
-                'bar_image',
-                Icons.image,
-                const Color(0xFF81C784),
-                'Фото',
-                () => _image(context),
+                'bar_file',
+                Icons.attach_file,
+                const Color(0xFF90A4AE),
+                'Файл',
+                () => addFromFiles(context, node),
+              ),
+              btn(
+                'bar_link',
+                Icons.link,
+                const Color(0xFF64B5F6),
+                'Ссылка',
+                () => _link(context),
               ),
               btn(
                 'bar_ocr',
@@ -1740,113 +1870,17 @@ class AttachmentBar extends StatelessWidget {
                 () => ocrNewPhoto(context, node),
               ),
               btn(
-                'bar_file',
-                Icons.attach_file,
-                const Color(0xFF90A4AE),
-                'Файл',
-                () => _file(context),
-              ),
-              btn(
-                'bar_link',
-                Icons.link,
-                const Color(0xFF64B5F6),
-                'Ссылка',
-                () => _link(context),
+                'bar_more',
+                Icons.add_circle_outline,
+                NColors.textDim,
+                'Ещё: из Notty, вставить',
+                () => showAddSheet(context, node),
               ),
             ],
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _withProgress(
-    BuildContext context,
-    Future<void> Function() job,
-  ) async {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(width: 16),
-              Expanded(child: Text('Шифрую и сохраняю…')),
-            ],
-          ),
-        ),
-      ),
-    );
-    try {
-      await job();
-    } catch (e) {
-      if (context.mounted) showSnack(context, 'Ошибка: $e');
-    } finally {
-      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-    }
-  }
-
-  Future<void> _image(BuildContext context) async {
-    final vault = context.vault;
-    final services = context.services;
-    final pick = await chooseImageSource(context);
-    if (pick == null) return;
-    final files = await pickImagesFor(services, pick);
-    if (files.isEmpty || !context.mounted) return;
-    await _withProgress(context, () async {
-      for (final f in files) {
-        await vault.addFileAttachment(node, f, kind: AttachmentKind.image);
-        await services.discardPicked(f);
-      }
-    });
-  }
-
-  Future<void> _file(BuildContext context) async {
-    final vault = context.vault;
-    final services = context.services;
-    final files = await services.pickFiles();
-    if (files.isEmpty || !context.mounted) return;
-    await _withProgress(context, () async {
-      for (final f in files) {
-        final kind = _kindFor(f.path);
-        await vault.addFileAttachment(node, f, kind: kind);
-        await services.discardPicked(f);
-      }
-    });
-  }
-
-  static AttachmentKind _kindFor(String path) {
-    final ext = path.split('.').last.toLowerCase();
-    if (const [
-      'jpg',
-      'jpeg',
-      'png',
-      'gif',
-      'webp',
-      'heic',
-      'bmp',
-    ].contains(ext)) {
-      return AttachmentKind.image;
-    }
-    if (const [
-      'mp3',
-      'm4a',
-      'aac',
-      'wav',
-      'ogg',
-      'opus',
-      'flac',
-      'amr',
-    ].contains(ext)) {
-      return AttachmentKind.audio;
-    }
-    if (const ['mp4', 'm4v', 'mkv', 'webm', 'mov', '3gp'].contains(ext)) {
-      return AttachmentKind.video;
-    }
-    return AttachmentKind.file;
   }
 
   Future<void> _record(BuildContext context) async {

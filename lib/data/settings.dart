@@ -46,6 +46,9 @@ class AppSettings {
   final SortSpec rootSort;
   final bool compressImages;
 
+  /// The last choice for big videos: the shorter side, 0 — as they are.
+  final int videoSide;
+
   /// Show the home screen as a list instead of the grid.
   final bool rootList;
 
@@ -149,6 +152,7 @@ class AppSettings {
     this.gridColumns = 4,
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = true,
+    this.videoSide = 0,
     this.rootList = false,
     this.trashList = false,
     this.accent = defaultAccent,
@@ -192,6 +196,7 @@ class AppSettings {
     int? gridColumns,
     SortSpec? rootSort,
     bool? compressImages,
+    int? videoSide,
     bool? rootList,
     bool? trashList,
     int? accent,
@@ -233,6 +238,7 @@ class AppSettings {
     gridColumns: gridColumns ?? this.gridColumns,
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
+    videoSide: videoSide ?? this.videoSide,
     rootList: rootList ?? this.rootList,
     trashList: trashList ?? this.trashList,
     accent: accent ?? this.accent,
@@ -274,6 +280,7 @@ class AppSettings {
     'gridColumns': gridColumns,
     'rootSort': rootSort.toJson(),
     'compressImages': compressImages,
+    if (videoSide > 0) 'videoSide': videoSide,
     'rootList': rootList,
     'trashList': trashList,
     'accent': accent,
@@ -324,6 +331,7 @@ class AppSettings {
         (j['rootSort'] as Map?)?.cast<String, dynamic>(),
       ),
       compressImages: (j['compressImages'] as bool?) ?? d.compressImages,
+      videoSide: (j['videoSide'] as num?)?.toInt() ?? 0,
       rootList: (j['rootList'] as bool?) ?? d.rootList,
       trashList: (j['trashList'] as bool?) ?? d.trashList,
       accent: (j['accent'] as int?) ?? d.accent,

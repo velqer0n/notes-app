@@ -28,7 +28,8 @@ class CharacterHeader extends StatelessWidget {
   });
 
   Future<void> _addPhoto(BuildContext context) async {
-    if (await addGalleryPhoto(context, node)) onChanged();
+    await addGalleryPhoto(context, node);
+    onChanged();
   }
 
   Future<void> _role(BuildContext context) async {

@@ -33,6 +33,7 @@ class MainActivity : AudioServiceFragmentActivity() {
     private var channel: MethodChannel? = null
     private val sound by lazy { SoundTools(applicationContext) }
     private val video by lazy { VideoTools(applicationContext) }
+    private val small by lazy { VideoTools(applicationContext) }
 
     /** What another app shared and Flutter hasn't picked up yet. */
     private var pendingShare: Map<String, Any?>? = null
@@ -217,6 +218,51 @@ class MainActivity : AudioServiceFragmentActivity() {
                     ) { result.success(it) }
                 } else if (call.method == "videoProgress") {
                     result.success(video.progress())
+                } else if (call.method == "videoSmall") {
+                    // Apart from the editor's: both may be at work.
+                    small.small(
+                        call.argument<String>("path")!!, call.argument<Int>("side")!!,
+                        call.argument<Int>("bits")!!, call.argument<Boolean>("sound") == true,
+                        call.argument<String>("out")!!,
+                    ) { result.success(it) }
+                } else if (call.method == "videoSmallProgress") {
+                    result.success(small.progress())
+                } else if (call.method == "videoSmallStop") {
+                    small.stop()
+                    result.success(true)
+                } else if (call.method == "clipKind") {
+                    // Only what kind it is: nothing is read here.
+                    val clip = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val about = clip.primaryClipDescription
+                    result.success(
+                        when {
+                            about == null -> null
+                            about.hasMimeType("image/*") -> "image"
+                            about.hasMimeType("text/*") -> "text"
+                            else -> null
+                        }
+                    )
+                } else if (call.method == "clipImage") {
+                    val clip = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val uri = clip.primaryClip?.let { c ->
+                        (0 until c.itemCount).firstNotNullOfOrNull { c.getItemAt(it).uri }
+                    }
+                    Thread {
+                        val path = try {
+                            uri?.let { u ->
+                                val ext = android.webkit.MimeTypeMap.getSingleton()
+                                    .getExtensionFromMimeType(contentResolver.getType(u)) ?: "png"
+                                val f = File(cacheDir, "copied_${System.currentTimeMillis()}.$ext")
+                                contentResolver.openInputStream(u)?.use { i ->
+                                    f.outputStream().use { o -> i.copyTo(o) }
+                                    f.path
+                                }
+                            }
+                        } catch (e: Exception) {
+                            null
+                        }
+                        runOnUiThread { result.success(path) }
+                    }.start()
                 } else if (call.method == "videoStop") {
                     video.stop()
                     result.success(true)

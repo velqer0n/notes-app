@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
+import 'note_media.dart' show AttachmentRow, iconOf;
 import 'video_view.dart';
 
 /// A photo, video or sound and the note it is in.
@@ -97,6 +98,9 @@ class MediaGrid extends StatefulWidget {
   final void Function(MediaItem it)? onOpen;
   final Widget? empty;
 
+  /// Lines with names instead of tiles.
+  final bool list;
+
   const MediaGrid({
     super.key,
     required this.items,
@@ -105,6 +109,7 @@ class MediaGrid extends StatefulWidget {
     this.header = const [],
     this.onOpen,
     this.empty,
+    this.list = false,
   });
 
   @override
@@ -235,55 +240,105 @@ class _MediaGridState extends State<MediaGrid> {
         onLongPressStart: (_) => _startPick(i),
         onLongPressMoveUpdate: (d) => _slidePick(d.globalPosition),
         onLongPressEnd: (_) => _dragFrom = null,
-        child: AnimatedPadding(
-          duration: const Duration(milliseconds: 120),
-          padding: EdgeInsets.all(picked ? 6 : 0),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(picked ? 10 : 4),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Container(
-                  color: NColors.panel,
-                  child: a.kind == AttachmentKind.video
-                      ? VideoStill(attachment: a)
-                      : EncryptedImage(attachmentId: a.id),
+        child: widget.list
+            ? _line(a, picked)
+            : AnimatedPadding(
+                duration: const Duration(milliseconds: 120),
+                padding: EdgeInsets.all(picked ? 6 : 0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(picked ? 10 : 4),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Container(
+                        color: NColors.panel,
+                        child: switch (a.kind) {
+                          AttachmentKind.video => VideoStill(attachment: a),
+                          AttachmentKind.image => EncryptedImage(
+                            attachmentId: a.id,
+                          ),
+                          // A sound or a file among them: what it is and its name.
+                          _ => Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(iconOf(a), color: context.accent),
+                                const SizedBox(height: 4),
+                                Flexible(
+                                  child: Text(
+                                    a.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        },
+                      ),
+                      if (a.kind == AttachmentKind.video)
+                        const Positioned(
+                          right: 4,
+                          top: 4,
+                          child: Icon(
+                            Icons.play_circle_fill,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      if (a.caption.isNotEmpty)
+                        const Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: CaptionMark(),
+                        ),
+                      if (fav)
+                        const Positioned(
+                          left: 4,
+                          bottom: 4,
+                          child: Icon(
+                            Icons.favorite,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      if (at != null && !small && !fav)
+                        Positioned(left: 4, bottom: 4, child: _badge(at)),
+                      if (sel.active)
+                        Positioned(
+                          left: 4,
+                          top: 4,
+                          child: Icon(
+                            picked ? Icons.check_circle : Icons.circle_outlined,
+                            color: picked ? context.accent : Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                if (a.kind == AttachmentKind.video)
-                  const Positioned(
-                    right: 4,
-                    top: 4,
-                    child: Icon(
-                      Icons.play_circle_fill,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                if (fav)
-                  const Positioned(
-                    left: 4,
-                    bottom: 4,
-                    child: Icon(Icons.favorite, color: Colors.white, size: 16),
-                  ),
-                if (at != null && !small && !fav)
-                  Positioned(left: 4, bottom: 4, child: _badge(at)),
-                if (sel.active)
-                  Positioned(
-                    left: 4,
-                    top: 4,
-                    child: Icon(
-                      picked ? Icons.check_circle : Icons.circle_outlined,
-                      color: picked ? context.accent : Colors.white,
-                      size: 22,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+              ),
       ),
     );
   }
+
+  Widget _line(Attachment a, bool picked) => Container(
+    color: picked ? context.accent.withValues(alpha: 0.18) : null,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    child: Row(
+      children: [
+        Expanded(child: AttachmentRow(attachment: a)),
+        if (widget.selection.active)
+          Icon(
+            picked ? Icons.check_circle : Icons.circle_outlined,
+            color: picked ? context.accent : NColors.textDim,
+          ),
+      ],
+    ),
+  );
 
   Widget _badge(String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
@@ -347,21 +402,27 @@ class _MediaGridState extends State<MediaGrid> {
                       items: [for (final it in items.sublist(from, to)) it.$2],
                     ),
                   ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  sliver: SliverGrid.builder(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: c,
-                      mainAxisSpacing: 3,
-                      crossAxisSpacing: 3,
-                      // Frames are wide: few a row show them whole-ish,
-                      // many a row become squares like a phone gallery.
-                      childAspectRatio: c <= 2 ? 16 / 9 : 1,
-                    ),
+                if (widget.list)
+                  SliverList.builder(
                     itemCount: to - from,
                     itemBuilder: (_, k) => _tile(from + k),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: c,
+                        mainAxisSpacing: 3,
+                        crossAxisSpacing: 3,
+                        // Frames are wide: few a row show them whole-ish,
+                        // many a row become squares like a phone gallery.
+                        childAspectRatio: c <= 2 ? 16 / 9 : 1,
+                      ),
+                      itemCount: to - from,
+                      itemBuilder: (_, k) => _tile(from + k),
+                    ),
                   ),
-                ),
               ],
               const SliverToBoxAdapter(child: SizedBox(height: 80)),
             ],
@@ -370,6 +431,22 @@ class _MediaGridState extends State<MediaGrid> {
       ),
     );
   }
+}
+
+/// On a tile: there are words under this photo or video.
+class CaptionMark extends StatelessWidget {
+  const CaptionMark({super.key});
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.black54,
+      borderRadius: BorderRadius.all(Radius.circular(4)),
+    ),
+    child: Padding(
+      padding: EdgeInsets.all(2),
+      child: Icon(Icons.notes, color: Colors.white, size: 12),
+    ),
+  );
 }
 
 /// A group's heading; while picking, a tap on its circle picks the group.

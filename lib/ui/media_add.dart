@@ -1,0 +1,1024 @@
+/// Adding photos, videos, sounds and files to a note. What was chosen is
+/// saved in the background, one file after another: cards with the share
+/// done stand in the note at once, the note can be left, a file that did not
+/// save does not stop the rest and can be tried again.
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/crypto.dart';
+import '../data/models.dart';
+import '../data/vault.dart';
+import '../editor/video_pick.dart' show pickOwnMedia;
+import '../services/background_work.dart';
+import '../services/platform_services.dart';
+import 'app_scope.dart';
+import 'dialogs/dialogs.dart';
+import 'theme.dart';
+import 'widgets/attachments_view.dart' show formatSize;
+import 'widgets/photo_gallery.dart' show allPhotoIds;
+
+/// What a file is, by its name.
+AttachmentKind kindOfFile(String path) {
+  final ext = path.split('.').last.toLowerCase();
+  return switch (ext) {
+    'jpg' ||
+    'jpeg' ||
+    'png' ||
+    'gif' ||
+    'webp' ||
+    'heic' ||
+    'heif' ||
+    'avif' ||
+    'bmp' => AttachmentKind.image,
+    'mp3' ||
+    'm4a' ||
+    'aac' ||
+    'wav' ||
+    'ogg' ||
+    'opus' ||
+    'flac' ||
+    'amr' => AttachmentKind.audio,
+    'mp4' ||
+    'm4v' ||
+    'mkv' ||
+    'webm' ||
+    'mov' ||
+    'avi' ||
+    'ts' ||
+    '3gp' => AttachmentKind.video,
+    _ => AttachmentKind.file,
+  };
+}
+
+// ----------------------------------------------------------- video quality
+
+/// The sizes offered for [side] (the shorter one): only ones really below.
+List<int> smallerSides(int side) => [
+  for (final s in const [1080, 720])
+    if (side >= s * 1.2) s,
+];
+
+/// Bits a second for a video made [side] high.
+int smallBits(VideoInfo i, int side) {
+  final short = i.width < i.height ? i.width : i.height;
+  final k = side / short;
+  return (i.width * i.height * k * k * i.fps.clamp(1, 60) * 0.1)
+      .clamp(6e5, 2e7)
+      .round();
+}
+
+/// How big it would come out, sound and all.
+int smallSize(VideoInfo i, int side) =>
+    ((smallBits(i, side) + 160000) * (i.us / 1e6) / 8).round();
+
+/// The size to make a video of [bytes] for the wish [side]; 0: it stays as
+/// it is — it is not bigger than that, or would hardly get lighter.
+int sideFor(VideoInfo? i, int bytes, int side) {
+  if (i == null || side == 0) return 0;
+  final short = i.width < i.height ? i.width : i.height;
+  return smallerSides(short).contains(side) && smallSize(i, side) < bytes * 0.85
+      ? side
+      : 0;
+}
+
+// ------------------------------------------------------------------- queue
+
+enum AddState { waiting, shrinking, saving, failed }
+
+/// One file on its way into a note.
+class AddJob {
+  final AddBatch batch;
+  final File file;
+  final AttachmentKind kind;
+  final String name;
+
+  /// The shorter side a video is made to have; 0: as it is.
+  final int side;
+  final VideoInfo? info;
+
+  AddState state = AddState.waiting;
+  double progress = 0;
+  String? error;
+  bool cancelled = false;
+
+  AddJob(
+    this.batch,
+    this.file,
+    this.kind,
+    this.name, {
+    this.side = 0,
+    this.info,
+  });
+}
+
+/// Files chosen together.
+class AddBatch {
+  final Vault vault;
+  final PlatformServices services;
+  final Node node;
+
+  /// Photos also go into the note's gallery.
+  final bool gallery;
+
+  /// Photos are made lighter on the way.
+  final bool compress;
+
+  /// The same file twice in a note is wanted.
+  bool again = false;
+
+  /// What came in, in order.
+  final added = <Attachment>[];
+
+  /// Files the note has already, not added a second time.
+  /// The files came with names worth keeping.
+  bool named = false;
+
+  final repeats = <AddJob>[];
+  int shared = 0;
+
+  final _tried = Completer<void>();
+  final _gone = Completer<void>();
+
+  /// Every file was tried once.
+  Future<void> get tried => _tried.future;
+
+  /// Nothing of it waits any more, not even for a second try: the files
+  /// given can be thrown away.
+  Future<void> get gone => _gone.future;
+
+  AddBatch(
+    this.vault,
+    this.services,
+    this.node, {
+    this.gallery = false,
+    this.compress = false,
+  });
+}
+
+class MediaAdder extends ChangeNotifier {
+  MediaAdder._();
+  static final instance = MediaAdder._();
+
+  final jobs = <AddJob>[];
+  bool _working = false;
+  WorkTask? _task;
+  Timer? _showTask;
+
+  /// What is on its way into [n].
+  List<AddJob> of(Node n) => [
+    for (final j in jobs)
+      if (j.batch.node.id == n.id) j,
+  ];
+
+  /// Puts [files] into the line. [names]: other than the files' own.
+  Future<AddBatch> add(
+    Vault vault,
+    PlatformServices services,
+    Node node,
+    List<File> files, {
+    List<String>? names,
+    List<AttachmentKind>? kinds,
+    List<VideoInfo?>? infos,
+    bool gallery = false,
+    bool? compress,
+    int side = 0,
+    bool again = false,
+  }) async {
+    final b =
+        AddBatch(
+            vault,
+            services,
+            vault.get(node.id) ?? node,
+            gallery: gallery,
+            compress: compress ?? vault.settings.compressImages,
+          )
+          ..again = again
+          ..named = names != null;
+    final list = <AddJob>[];
+    for (final (i, f) in files.indexed) {
+      final info = infos?[i];
+      list.add(
+        AddJob(
+          b,
+          f,
+          kinds?[i] ?? kindOfFile(f.path),
+          names?[i] ?? f.uri.pathSegments.last,
+          info: info,
+          side: side == 0 ? 0 : sideFor(info, await f.length(), side),
+        ),
+      );
+    }
+    if (list.isEmpty) {
+      b._tried.complete();
+      b._gone.complete();
+      return b;
+    }
+    vault.beforeClose.add(stopAll);
+    jobs.addAll(list);
+    notifyListeners();
+    unawaited(_work());
+    return b;
+  }
+
+  void cancel(AddJob j) {
+    if (j.cancelled) return;
+    j.cancelled = true;
+    if (j.state == AddState.shrinking) {
+      unawaited(j.batch.services.videoSmallStop());
+    }
+    // The one at work goes by itself, once it has stopped.
+    if (j.state == AddState.waiting || j.state == AddState.failed) _drop(j);
+  }
+
+  /// The vault is being locked: nothing more can be saved into it.
+  Future<void> stopAll() async {
+    final n = jobs.length;
+    if (n == 0) return;
+    for (final j in List.of(jobs)) {
+      cancel(j);
+    }
+    while (_working) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    Toasts.instance.show('Приложение закрыто: не успело сохраниться $n');
+  }
+
+  void retry(AddJob j) {
+    if (j.state != AddState.failed) return;
+    j
+      ..state = AddState.waiting
+      ..error = null
+      ..progress = 0;
+    notifyListeners();
+    unawaited(_work());
+  }
+
+  void _drop(AddJob j) {
+    jobs.remove(j);
+    if (!j.batch.repeats.contains(j)) {
+      unawaited(j.batch.services.discardPicked(j.file));
+    }
+    _settle(j.batch);
+    notifyListeners();
+  }
+
+  void _settle(AddBatch b) {
+    final mine = jobs.where((j) => j.batch == b);
+    if (!b._tried.isCompleted &&
+        mine.every((j) => j.state == AddState.failed)) {
+      b._tried.complete();
+      _say(b, mine.length);
+    }
+    if (mine.isEmpty && b.repeats.isEmpty && !b._gone.isCompleted) {
+      b._gone.complete();
+    }
+  }
+
+  void _say(AddBatch b, int failed) {
+    final n = b.repeats.length;
+    if (n > 0) {
+      final list = List.of(b.repeats);
+      var asked = false;
+      Toasts.instance.show(
+        n == 1
+            ? '«${list.single.name}» здесь уже есть — второй раз не добавлено'
+            : 'Уже есть здесь: $n — второй раз не добавлено',
+        action: ToastAction('ВСЁ РАВНО ДОБАВИТЬ', () {
+          if (asked) return;
+          asked = true;
+          b.again = true;
+          b.repeats.clear();
+          for (final j in list) {
+            j.state = AddState.waiting;
+          }
+          jobs.addAll(list);
+          notifyListeners();
+          unawaited(_work());
+        }),
+      );
+      // Not asked for while the words were on the screen: let go.
+      Timer(const Duration(seconds: 20), () {
+        if (asked) return;
+        asked = true;
+        for (final j in list) {
+          unawaited(b.services.discardPicked(j.file));
+        }
+        b.repeats.clear();
+        _settle(b);
+      });
+    } else if (failed > 0) {
+      Toasts.instance.show(
+        'Не сохранилось: $failed. Нажмите на карточку, чтобы повторить',
+      );
+    } else if (b.shared > 0) {
+      Toasts.instance.show(
+        b.shared == 1
+            ? 'Этот файл уже был в Notty: места не занял'
+            : 'Уже были в Notty: ${b.shared} — места не заняли',
+      );
+    }
+  }
+
+  Future<void> _work() async {
+    if (_working) return;
+    _working = true;
+    PlatformServices? held;
+    try {
+      while (true) {
+        final j = jobs.where((j) => j.state == AddState.waiting).firstOrNull;
+        if (j == null) break;
+        if (held != j.batch.services) {
+          held?.busy--;
+          held = j.batch.services;
+          held.busy++; // no auto-lock meanwhile
+        }
+        _bar(j);
+        try {
+          await _one(j);
+        } on FileStoppedException {
+          j.cancelled = true;
+        } catch (e) {
+          j
+            ..state = AddState.failed
+            ..error = e is _Why ? e.text : 'Не вышло: $e';
+        }
+        if (j.cancelled) {
+          _drop(j);
+        } else if (j.state == AddState.failed) {
+          _settle(j.batch);
+          notifyListeners();
+        } else {
+          _drop(j);
+        }
+      }
+    } finally {
+      held?.busy--;
+      _working = false;
+      _showTask?.cancel();
+      _showTask = null;
+      final t = _task;
+      _task = null;
+      if (t != null) {
+        final bad = jobs.where((j) => j.state == AddState.failed).length;
+        BackgroundWork.instance.finish(
+          t,
+          result: bad == 0 ? 'Готово' : 'Не сохранилось: $bad',
+          failed: bad > 0,
+        );
+        // The cards said it all: no bar to close by hand.
+        if (bad == 0) BackgroundWork.instance.dismiss(t);
+      }
+    }
+  }
+
+  /// The bar and the shade: only for work that takes a while.
+  void _bar(AddJob j) {
+    final all = jobs.where((x) => x.state != AddState.failed).length;
+    final line = all > 1 ? 'Осталось: $all' : j.name;
+    final t = _task;
+    if (t != null) return BackgroundWork.instance.update(t, line: line);
+    _showTask ??= Timer(const Duration(milliseconds: 1500), () {
+      if (!_working) return;
+      _task = BackgroundWork.instance.start(
+        j.batch.services,
+        'Добавляю в «${j.batch.node.displayTitle}»',
+        onStop: () {
+          for (final x in List.of(jobs)) {
+            if (x.state != AddState.failed) cancel(x);
+          }
+        },
+      );
+      BackgroundWork.instance.update(_task!, line: line);
+    });
+  }
+
+  DateTime _told = DateTime(0);
+  void _step(AddJob j, double p) {
+    j.progress = p.clamp(0, 1);
+    final now = DateTime.now();
+    if (now.difference(_told) < const Duration(milliseconds: 100)) return;
+    _told = now;
+    if (_task case final t?) {
+      BackgroundWork.instance.update(t, progress: j.progress);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _one(AddJob j) async {
+    final b = j.batch, v = b.vault, s = b.services;
+    if (!await j.file.exists()) throw const _Why('Файл пропал из памяти');
+    var file = j.file;
+    var name = j.name;
+    final made = <File>[];
+    void renamed(String ext) {
+      final dot = name.lastIndexOf('.');
+      name = '${dot > 0 ? name.substring(0, dot) : name}.$ext';
+    }
+
+    try {
+      j.state = AddState.saving;
+      notifyListeners();
+      if (j.kind == AttachmentKind.image && b.compress) {
+        final c = await s.compressImage(file);
+        if (c.path != file.path) {
+          made.add(file = c);
+          renamed(c.path.split('.').last);
+        }
+      } else if (j.kind == AttachmentKind.video && j.side > 0) {
+        j.state = AddState.shrinking;
+        notifyListeners();
+        final small = await _shrink(j);
+        if (small != null) {
+          made.add(small);
+          // Not lighter after all: the untouched one is better.
+          if (await small.length() < await file.length() * 0.95) {
+            file = small;
+            renamed('mp4');
+          }
+        }
+        j
+          ..state = AddState.saving
+          ..progress = 0;
+        notifyListeners();
+      }
+      if (j.cancelled) throw const FileStoppedException();
+      final same = await v.sameFile(file, b.node);
+      if (same != null && same.$1.id == b.node.id && !b.again) {
+        b.repeats.add(j);
+        return;
+      }
+      if (same != null && same.$1.id != b.node.id) {
+        // One file for both notes.
+        final a = Attachment.fromJson(same.$2.toJson());
+        await _put(b, a);
+        b.shared++;
+        return;
+      }
+      final size = await file.length();
+      final free = await s.freeSpace();
+      if (free != null && free < size + 100 * 1024 * 1024) {
+        throw _Why(
+          'Мало места: нужно ${formatSize(size)}, '
+          'свободно ${formatSize(free)}',
+        );
+      }
+      final got = await v.importFile(
+        file,
+        onPart: (done, all) {
+          _step(j, all == 0 ? 1 : done / all);
+          return !j.cancelled;
+        },
+      );
+      await _put(
+        b,
+        Attachment(
+          id: got.id,
+          kind: j.kind,
+          name: name,
+          size: got.size,
+          createdAt: v.clock(),
+        ),
+      );
+    } finally {
+      for (final f in made) {
+        try {
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _put(AddBatch b, Attachment a) async {
+    final n = b.vault.get(b.node.id);
+    if (n == null) {
+      // Deleted for good meanwhile: not brought back by its file.
+      await b.vault.dropFile(a.id);
+      throw const FileStoppedException();
+    }
+    if (b.gallery && a.kind == AttachmentKind.image) {
+      // Photos attached beside the gallery are shown in it too: they keep
+      // their place before the new one.
+      final ids = allPhotoIds(n);
+      n.gallery = ids;
+      if (!b.named) a.name = 'Фото ${ids.length + 1}';
+    }
+    await b.vault.attachAll(n, [a], gallery: b.gallery);
+    b.added.add(a);
+  }
+
+  /// The smaller video; null: it could not be made, the video goes in as it
+  /// is.
+  Future<File?> _shrink(AddJob j) async {
+    final s = j.batch.services, i = j.info!;
+    final out = File(
+      '${(await s.tempDir()).path}/small_${DateTime.now().microsecondsSinceEpoch}.mp4',
+    );
+    final ask = Timer.periodic(const Duration(milliseconds: 400), (_) async {
+      final p = await s.videoSmallProgress();
+      if (j.state == AddState.shrinking) _step(j, p);
+    });
+    final String r;
+    try {
+      r = await s.videoSmall(
+        j.file.path,
+        out,
+        side: j.side,
+        bits: smallBits(i, j.side),
+        sound: i.sound,
+      );
+    } finally {
+      ask.cancel();
+    }
+    if (r == 'ok' && !j.cancelled && await out.exists()) return out;
+    if (await out.exists()) await out.delete();
+    if (j.cancelled || r == 'stopped') throw const FileStoppedException();
+    Toasts.instance.show('Сжать «${j.name}» не вышло: сохраняю как есть');
+    return null;
+  }
+
+  @visibleForTesting
+  void reset() {
+    jobs.clear();
+    _working = false;
+    _task = null;
+    _showTask?.cancel();
+    _showTask = null;
+  }
+}
+
+class _Why implements Exception {
+  final String text;
+  const _Why(this.text);
+}
+
+// ------------------------------------------------------------ ways to add
+
+/// Asks what is not clear (the quality of big videos) and starts saving
+/// [files] into [node].
+Future<AddBatch?> addFilesTo(
+  BuildContext context,
+  Node node,
+  List<File> files, {
+  bool gallery = false,
+  List<AttachmentKind>? as,
+  List<String>? names,
+}) async {
+  if (files.isEmpty) return null;
+  final vault = context.vault, services = context.services;
+  final app = context.app;
+  final kinds = as ?? [for (final f in files) kindOfFile(f.path)];
+  final infos = <VideoInfo?>[
+    for (final (i, f) in files.indexed)
+      kinds[i] == AttachmentKind.video
+          ? await services.videoInfo(f.path)
+          : null,
+  ];
+  final sizes = [for (final f in files) await f.length()];
+  var side = 0;
+  final can = {
+    for (final s in const [1080, 720])
+      if (infos.indexed.any((e) => sideFor(e.$2, sizes[e.$1], s) > 0)) s,
+  };
+  if (can.isNotEmpty) {
+    if (!context.mounted) return null;
+    final free = await services.freeSpace();
+    if (!context.mounted) return null;
+    final got = await _askQuality(context, infos, sizes, can, free);
+    if (got == null) {
+      for (final f in files) {
+        await services.discardPicked(f);
+      }
+      return null;
+    }
+    side = got;
+    if (side != vault.settings.videoSide) {
+      app.updateSettings(vault.settings.copyWith(videoSide: side));
+    }
+  }
+  return MediaAdder.instance.add(
+    vault,
+    services,
+    node,
+    files,
+    kinds: kinds,
+    infos: infos,
+    names: names,
+    side: side,
+    gallery: gallery,
+  );
+}
+
+Future<int?> _askQuality(
+  BuildContext context,
+  List<VideoInfo?> infos,
+  List<int> sizes,
+  Set<int> can,
+  int? free,
+) {
+  final last = context.vault.settings.videoSide;
+  int total(int side) {
+    var sum = 0;
+    for (final (i, v) in infos.indexed) {
+      if (v == null) continue;
+      final s = sideFor(v, sizes[i], side);
+      sum += s == 0 ? sizes[i] : smallSize(v, s);
+    }
+    return sum;
+  }
+
+  final videos = infos.whereType<VideoInfo>().length;
+  int short(VideoInfo i) => i.width < i.height ? i.width : i.height;
+  final stay = infos.indexed
+      .where(
+        (e) =>
+            e.$2 != null &&
+            can.every((s) => sideFor(e.$2, sizes[e.$1], s) == 0),
+      )
+      .length;
+  return showModalBottomSheet<int>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text(
+              videos == 1
+                  ? 'Видео ${short(infos.whereType<VideoInfo>().first)}p'
+                  : 'Видео: $videos',
+            ),
+            subtitle: Text(
+              [
+                if (free != null) 'Свободно на телефоне ${formatSize(free)}',
+                if (stay > 0) 'Небольшие останутся как есть: $stay',
+              ].join('\n'),
+            ),
+          ),
+          for (final s in [0, ...can])
+            ListTile(
+              key: Key('videoSide_$s'),
+              leading: Icon(
+                last == s || (s == 0 && !can.contains(last))
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+                color: c.accent,
+              ),
+              title: Text(s == 0 ? 'Как есть' : 'Сжать до ${s}p'),
+              trailing: Text(
+                s == 0 ? formatSize(total(0)) : '≈ ${formatSize(total(s))}',
+              ),
+              onTap: () => Navigator.pop(c, s),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The phone's gallery, photos and videos together, straight away.
+Future<AddBatch?> addFromPhone(
+  BuildContext context,
+  Node node, {
+  bool gallery = false,
+}) async {
+  final files = await context.services.pickMedia(
+    onCopy: () => Toasts.instance.show('Беру выбранное…'),
+  );
+  if (!context.mounted) return null;
+  return addFilesTo(context, node, files, gallery: gallery);
+}
+
+Future<AddBatch?> addFromFiles(
+  BuildContext context,
+  Node node, {
+  bool gallery = false,
+}) async {
+  final files = await context.services.pickFiles();
+  if (!context.mounted) return null;
+  return addFilesTo(context, node, files, gallery: gallery);
+}
+
+/// The camera: a photo or a video.
+Future<AddBatch?> addFromCamera(
+  BuildContext context,
+  Node node, {
+  bool gallery = false,
+}) async {
+  final services = context.services;
+  final video = await showModalBottomSheet<bool>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            key: const Key('takePhoto'),
+            leading: const Icon(Icons.photo_camera),
+            title: const Text('Сделать фото'),
+            onTap: () => Navigator.pop(c, false),
+          ),
+          ListTile(
+            key: const Key('takeVideo'),
+            leading: const Icon(Icons.videocam),
+            title: const Text('Снять видео'),
+            onTap: () => Navigator.pop(c, true),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (video == null) return null;
+  final f = video
+      ? await services.takeVideo()
+      : await services.pickImage(camera: true, compress: false);
+  if (f == null || !context.mounted) return null;
+  return addFilesTo(context, node, [f], gallery: gallery);
+}
+
+/// Photos and videos other notes have already: the same files, no copies.
+Future<bool> addFromNotty(
+  BuildContext context,
+  Node node, {
+  bool gallery = false,
+}) async {
+  final vault = context.vault;
+  final got = await pickOwnMedia(context, node);
+  if (got == null || got.isEmpty) return false;
+  await vault.attachAll(node, [
+    for (final a in got) Attachment.fromJson(a.toJson()),
+  ], gallery: gallery);
+  Toasts.instance.show('Добавлено: ${got.length}. Места больше не занимает');
+  return true;
+}
+
+/// A copied picture or link.
+Future<void> pasteInto(
+  BuildContext context,
+  Node node,
+  String kind, {
+  bool gallery = false,
+}) async {
+  final vault = context.vault, services = context.services;
+  if (kind == 'image') {
+    final f = await services.pasteImage();
+    if (!context.mounted) return;
+    if (f == null) {
+      Toasts.instance.show('Скопированную картинку открыть не вышло');
+      return;
+    }
+    await addFilesTo(context, node, [f], gallery: gallery);
+    return;
+  }
+  final text = (await services.pasteText()).trim();
+  final link = RegExp(r'https?://\S+').firstMatch(text)?[0];
+  if (link == null) {
+    Toasts.instance.show('В скопированном нет ссылки');
+    return;
+  }
+  await vault.addLink(node, link);
+}
+
+/// «Добавить»: every way at once.
+Future<void> showAddSheet(
+  BuildContext context,
+  Node node, {
+  bool gallery = false,
+}) async {
+  final clip = await context.services.clipKind();
+  if (!context.mounted) return;
+  final app = context.app;
+  final run = await showModalBottomSheet<Future<void> Function()>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: StatefulBuilder(
+          builder: (c, set) {
+            Widget row(
+              String key,
+              IconData icon,
+              String title,
+              Future<void> Function() f, [
+              String? sub,
+            ]) => ListTile(
+              key: Key(key),
+              leading: Icon(icon, color: c.accent),
+              title: Text(title),
+              subtitle: sub == null ? null : Text(sub),
+              onTap: () => Navigator.pop(c, f),
+            );
+            final small = app.vault.settings.compressImages;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (clip != null)
+                  row(
+                    'addPaste',
+                    Icons.content_paste,
+                    clip == 'image'
+                        ? 'Вставить картинку'
+                        : 'Вставить ссылку из буфера',
+                    () => pasteInto(context, node, clip, gallery: gallery),
+                  ),
+                row(
+                  'addPhone',
+                  Icons.photo_library,
+                  'Фото и видео',
+                  () => addFromPhone(context, node, gallery: gallery),
+                  'Из галереи телефона, сколько угодно',
+                ),
+                row(
+                  'addCamera',
+                  Icons.photo_camera,
+                  'Камера',
+                  () => addFromCamera(context, node, gallery: gallery),
+                ),
+                row(
+                  'addNotty',
+                  Icons.collections_bookmark,
+                  'Взять из Notty',
+                  () => addFromNotty(context, node, gallery: gallery),
+                  'Из других заметок, без второй копии',
+                ),
+                row(
+                  'addFile',
+                  Icons.attach_file,
+                  'Файл или звук',
+                  () => addFromFiles(context, node, gallery: gallery),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const Key('pickCompress'),
+                  secondary: const Icon(Icons.compress),
+                  title: const Text('Сжимать фото'),
+                  subtitle: Text(
+                    small
+                        ? 'Меньше места, качество почти то же'
+                        : 'Фото хранятся как в галерее',
+                  ),
+                  value: small,
+                  onChanged: (v) {
+                    app.updateSettings(
+                      app.vault.settings.copyWith(compressImages: v),
+                    );
+                    set(() {});
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+  if (run != null && context.mounted) await run();
+}
+
+/// «Подпись»: words under a photo or video.
+Future<void> editCaption(BuildContext context, Attachment a) async {
+  final vault = context.vault;
+  final t = await promptText(
+    context,
+    'Подпись',
+    initial: a.caption,
+    hint: 'Видна под фото и находится поиском',
+  );
+  if (t != null) await vault.setCaption(a.id, t);
+}
+
+// ------------------------------------------------------------------ cards
+
+/// The files on their way into [node], with the share done and a way out.
+class PendingMedia extends StatelessWidget {
+  final Node node;
+  final EdgeInsets padding;
+  const PendingMedia({
+    super.key,
+    required this.node,
+    this.padding = EdgeInsets.zero,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: MediaAdder.instance,
+    builder: (context, _) {
+      final jobs = MediaAdder.instance.of(node);
+      if (jobs.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: padding,
+        child: SizedBox(
+          height: 104,
+          child: ListView.separated(
+            key: const Key('pendingMedia'),
+            scrollDirection: Axis.horizontal,
+            itemCount: jobs.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (_, i) => _PendingCard(jobs[i]),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _PendingCard extends StatelessWidget {
+  final AddJob job;
+  const _PendingCard(this.job);
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = job.state == AddState.failed;
+    const small = TextStyle(color: Colors.white, fontSize: 11);
+    return SizedBox(
+      width: 104,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: GestureDetector(
+          onTap: failed ? () => MediaAdder.instance.retry(job) : null,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(
+                color: NColors.panel,
+                child: job.kind == AttachmentKind.image
+                    ? Image.file(
+                        job.file,
+                        fit: BoxFit.cover,
+                        cacheWidth: 300,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      )
+                    : Align(
+                        alignment: const Alignment(-0.9, -0.9),
+                        child: Icon(
+                          switch (job.kind) {
+                            AttachmentKind.video => Icons.movie,
+                            AttachmentKind.audio => Icons.audiotrack,
+                            _ => Icons.insert_drive_file,
+                          },
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+              ),
+              const ColoredBox(color: Colors.black54),
+              Align(
+                alignment: Alignment(0, failed ? -0.55 : 0),
+                child: failed
+                    ? const Icon(Icons.refresh, color: Colors.white, size: 28)
+                    : SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          color: context.accent,
+                          backgroundColor: Colors.white24,
+                          value: job.state == AddState.waiting
+                              ? 0
+                              : job.progress > 0
+                              ? job.progress
+                              : null,
+                        ),
+                      ),
+              ),
+              Positioned(
+                left: 4,
+                right: 4,
+                bottom: 4,
+                child: Text(
+                  switch (job.state) {
+                    AddState.waiting => 'Ждёт',
+                    AddState.shrinking =>
+                      'Сжимаю ${(job.progress * 100).round()}%',
+                    AddState.saving =>
+                      'Сохраняю ${(job.progress * 100).round()}%',
+                    AddState.failed => job.error ?? 'Не вышло',
+                  },
+                  maxLines: failed ? 3 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: small,
+                ),
+              ),
+              Positioned(
+                right: 0,
+                top: 0,
+                child: IconButton(
+                  key: Key('pendingCancel_${job.name}'),
+                  tooltip: failed ? 'Убрать' : 'Не добавлять',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 18,
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => MediaAdder.instance.cancel(job),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

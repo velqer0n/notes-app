@@ -635,6 +635,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final v = _vault;
     if (v == null) return;
     await services.clearSessionKey();
+    for (final f in v.beforeClose) {
+      await f();
+    }
     _flushEditors();
     // Screens closing now must not count as the user leaving them.
     _placeFrozen = true;

@@ -254,9 +254,9 @@ void main() {
     final v = app.vault;
     final sylphie = await _make(tester, v, 'Сильфи', template: 'character');
     await tester.pumpAndSettle();
-    Future<SharedFile> image(String name) async {
+    Future<SharedFile> image(String name, int colour) async {
       final f = File('${services.root.path}/shared_$name');
-      await tester.runAsync(() => writeImage(f.path, 0xFF3366));
+      await tester.runAsync(() => writeImage(f.path, colour));
       return SharedFile(f.path, name, 'image/bmp');
     }
 
@@ -278,8 +278,8 @@ void main() {
     await _back(tester);
 
     // Two photos from the gallery → into Сильфи's photo gallery.
-    final shot1 = await image('1.bmp');
-    final shot2 = await image('2.bmp');
+    final shot1 = await image('1.bmp', 0xFF3366);
+    final shot2 = await image('2.bmp', 0x3366FF);
     unawaited(
       receiveShared(
         tester.element(find.byType(Scaffold).first),
@@ -293,14 +293,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('pickManyOk')));
     // The photos are compressed, stored, then the unencrypted copies go.
-    for (var i = 0; i < 100 && File(shot1.path).existsSync(); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    await pumpIo(tester);
-    await tester.pumpAndSettle();
+    await waitAdded(tester);
     expect(v.get(sylphie.id)!.gallery, hasLength(2));
     expect(File(shot1.path).existsSync(), isFalse);
     expect(

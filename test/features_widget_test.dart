@@ -1358,8 +1358,6 @@ void main() {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(button));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Из галереи (можно несколько)'));
       // Photos are compressed first; slow machines show a spinner longer.
       await pumpUntil(tester, find.byKey(appears));
       for (
@@ -1441,9 +1439,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('personAvatar')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Из галереи (можно несколько)'));
-    await pumpIo(tester);
+    await tester.tap(find.byKey(const Key('addPhone')));
     await tester.pumpAndSettle();
+    await waitAdded(tester);
     expect(app.vault.get(p.id)!.gallery, hasLength(1));
     // Now a tap on the avatar shows the photo.
     await tester.tap(find.byKey(const Key('personAvatar')));

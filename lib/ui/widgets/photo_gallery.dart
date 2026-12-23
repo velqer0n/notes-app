@@ -5,6 +5,7 @@ import '../../data/templates.dart';
 import '../../editor/photo_editor_screen.dart';
 import '../app_scope.dart';
 import '../theme.dart';
+import '../media_add.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart' show openGalleryScreen, trashMedia;
 
@@ -58,30 +59,10 @@ void openGallery(
   );
 }
 
-/// Adds photos (one from the camera, or several from the gallery) to the
-/// end of [node]'s gallery.
-Future<bool> addGalleryPhoto(BuildContext context, Node node) async {
-  final vault = context.vault;
-  final services = context.services;
-  final pick = await chooseImageSource(context);
-  if (pick == null) return false;
-  final files = await pickImagesFor(services, pick);
-  if (files.isEmpty) return false;
-  final ids = allPhotoIds(node);
-  for (final f in files) {
-    final a = await vault.addFileAttachment(
-      node,
-      f,
-      kind: AttachmentKind.image,
-      name: 'Фото ${ids.length + 1}',
-    );
-    await services.discardPicked(f);
-    ids.add(a.id);
-  }
-  node.gallery = ids;
-  await vault.save(node);
-  return true;
-}
+/// Adds photos to the end of [node]'s gallery (videos stand beside it).
+/// They come in one by one, in the background.
+Future<void> addGalleryPhoto(BuildContext context, Node node) =>
+    showAddSheet(context, node, gallery: true);
 
 /// The photos of a character, group, person… The first is the main one:
 /// big here (unless [compact], where the caller shows it) and the note's
@@ -103,7 +84,8 @@ class PhotoGallery extends StatelessWidget {
   });
 
   Future<void> _add(BuildContext context) async {
-    if (await addGalleryPhoto(context, node)) onChanged();
+    await addGalleryPhoto(context, node);
+    onChanged();
   }
 
   Future<void> _menu(BuildContext context, String id) =>
@@ -243,70 +225,94 @@ Future<void> photoMenu(
   ids = [...ids];
   final r = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (ids.first != id)
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (ids.first != id)
+              ListTile(
+                key: const Key('photoMain'),
+                leading: const Icon(Icons.star),
+                title: const Text('Сделать главным'),
+                onTap: () => Navigator.pop(c, 'main'),
+              ),
             ListTile(
-              key: const Key('photoMain'),
-              leading: const Icon(Icons.star),
-              title: const Text('Сделать главным'),
-              onTap: () => Navigator.pop(c, 'main'),
+              key: const Key('photoEdit'),
+              leading: const Icon(Icons.edit),
+              title: const Text('Изменить'),
+              subtitle: const Text('Обрезка, фон, цвет, рисунок, текст'),
+              onTap: () => Navigator.pop(c, 'edit'),
             ),
-          ListTile(
-            key: const Key('photoEdit'),
-            leading: const Icon(Icons.edit),
-            title: const Text('Изменить'),
-            subtitle: const Text('Обрезка, фон, цвет, рисунок, текст'),
-            onTap: () => Navigator.pop(c, 'edit'),
-          ),
-          if (node.attachments.any((a) => a.id == id && a.orig != null))
+            if (node.attachments.any((a) => a.id == id && a.orig != null))
+              ListTile(
+                key: const Key('photoRevert'),
+                leading: const Icon(Icons.settings_backup_restore),
+                title: const Text('Вернуть оригинал'),
+                onTap: () => Navigator.pop(c, 'revert'),
+              ),
+            if (ids.indexOf(id) > 0)
+              ListTile(
+                leading: const Icon(Icons.arrow_back),
+                title: const Text('Сдвинуть левее'),
+                onTap: () => Navigator.pop(c, 'left'),
+              ),
+            if (ids.indexOf(id) < ids.length - 1)
+              ListTile(
+                leading: const Icon(Icons.arrow_forward),
+                title: const Text('Сдвинуть правее'),
+                onTap: () => Navigator.pop(c, 'right'),
+              ),
             ListTile(
-              key: const Key('photoRevert'),
-              leading: const Icon(Icons.settings_backup_restore),
-              title: const Text('Вернуть оригинал'),
-              onTap: () => Navigator.pop(c, 'revert'),
+              key: const Key('photoDownload'),
+              leading: const Icon(Icons.download),
+              title: const Text('Скачать на телефон'),
+              onTap: () => Navigator.pop(c, 'download'),
             ),
-          if (ids.indexOf(id) > 0)
+            if (ids.length > 1)
+              ListTile(
+                key: const Key('photoDownloadAll'),
+                leading: const Icon(Icons.download_for_offline),
+                title: Text('Скачать все фото (${ids.length})'),
+                onTap: () => Navigator.pop(c, 'downloadAll'),
+              ),
             ListTile(
-              leading: const Icon(Icons.arrow_back),
-              title: const Text('Сдвинуть левее'),
-              onTap: () => Navigator.pop(c, 'left'),
+              key: const Key('photoCaption'),
+              leading: const Icon(Icons.notes),
+              title: const Text('Подпись'),
+              onTap: () => Navigator.pop(c, 'caption'),
             ),
-          if (ids.indexOf(id) < ids.length - 1)
             ListTile(
-              leading: const Icon(Icons.arrow_forward),
-              title: const Text('Сдвинуть правее'),
-              onTap: () => Navigator.pop(c, 'right'),
+              key: const Key('photoPick'),
+              leading: const Icon(Icons.checklist),
+              title: const Text('Выбрать несколько'),
+              onTap: () => Navigator.pop(c, 'pick'),
             ),
-          ListTile(
-            key: const Key('photoDownload'),
-            leading: const Icon(Icons.download),
-            title: const Text('Скачать на телефон'),
-            onTap: () => Navigator.pop(c, 'download'),
-          ),
-          if (ids.length > 1)
             ListTile(
-              key: const Key('photoDownloadAll'),
-              leading: const Icon(Icons.download_for_offline),
-              title: Text('Скачать все фото (${ids.length})'),
-              onTap: () => Navigator.pop(c, 'downloadAll'),
+              key: const Key('photoDelete'),
+              leading: const Icon(Icons.delete, color: NColors.danger),
+              title: const Text(
+                'Удалить фото',
+                style: TextStyle(color: NColors.danger),
+              ),
+              onTap: () => Navigator.pop(c, 'delete'),
             ),
-          ListTile(
-            key: const Key('photoDelete'),
-            leading: const Icon(Icons.delete, color: NColors.danger),
-            title: const Text(
-              'Удалить фото',
-              style: TextStyle(color: NColors.danger),
-            ),
-            onTap: () => Navigator.pop(c, 'delete'),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
   if (r == null || !context.mounted) return;
+  if (r == 'caption' || r == 'pick') {
+    final a = node.attachments.where((a) => a.id == id).firstOrNull;
+    if (a == null) return;
+    r == 'caption'
+        ? await editCaption(context, a)
+        : openGalleryScreen(context, node, pick: a);
+    onChanged();
+    return;
+  }
   if (r == 'edit' || r == 'revert') {
     final a = node.attachments.where((a) => a.id == id).firstOrNull;
     if (a == null) return;
@@ -377,7 +383,8 @@ class _PhotoGridState extends State<PhotoGrid> {
   }
 
   Future<void> _add() async {
-    if (await addGalleryPhoto(context, node)) _changed();
+    await addFromPhone(context, node, gallery: true);
+    _changed();
   }
 
   Future<void> _move(List<String> ids, String id, int to) async {
@@ -492,12 +499,6 @@ class _PhotoGridState extends State<PhotoGrid> {
     final ids = allPhotoIds(node);
     final dim = TextStyle(color: NColors.textDim, fontSize: 13);
     if (ids.isEmpty) {
-      if (widget.readOnly) {
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text('Фото нет', style: TextStyle(color: NColors.textDim)),
-        );
-      }
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: OutlinedButton.icon(
@@ -508,7 +509,7 @@ class _PhotoGridState extends State<PhotoGrid> {
             side: BorderSide(color: NColors.panelLight),
           ),
           icon: const Icon(Icons.add_a_photo),
-          label: const Text('Добавить фото'),
+          label: const Text('Добавить фото и видео'),
           onPressed: _add,
         ),
       );
@@ -545,14 +546,28 @@ class _PhotoGridState extends State<PhotoGrid> {
                   label: Text(_order ? 'Готово' : 'Порядок'),
                   onPressed: () => setState(() => _order = !_order),
                 ),
-              if (!widget.readOnly && !_order)
+              if (!_order)
+                IconButton(
+                  key: const Key('galleryCamera'),
+                  tooltip: 'Снять',
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  onPressed: () async {
+                    await addFromCamera(context, node, gallery: true);
+                    _changed();
+                  },
+                ),
+              if (!_order)
                 IconButton(
                   key: const Key('galleryMore'),
-                  tooltip: 'Добавить фото',
-                  icon: const Icon(Icons.add_a_photo_outlined),
+                  tooltip: 'Добавить фото и видео',
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
                   onPressed: _add,
                 ),
             ],
+          ),
+          PendingMedia(
+            node: node,
+            padding: const EdgeInsets.symmetric(vertical: 4),
           ),
           if (!_order) ...[
             const SizedBox(height: 4),

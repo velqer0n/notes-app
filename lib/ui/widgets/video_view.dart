@@ -12,6 +12,7 @@ import '../../services/platform_services.dart';
 import '../theme.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../media_add.dart' show editCaption;
 import 'attachments_view.dart';
 import 'now_playing.dart';
 import '../../editor/sound_editor_screen.dart' show revertFile;
@@ -989,6 +990,9 @@ class _VideoPageState extends State<VideoPage> {
         await _marksSheet();
       case 'ab':
         _ab();
+      case 'caption':
+        await editCaption(context, widget.attachment);
+        if (mounted) setState(() {});
       case 'cover':
         if (c != null) await widget.onCover?.call(c.value.position);
       case 'cut':
@@ -1277,6 +1281,15 @@ class _VideoPageState extends State<VideoPage> {
                 value: 'cut',
                 child: Text('Сохранить кусок A–B'),
               ),
+            PopupMenuItem(
+              key: const Key('videoCaptionEdit'),
+              value: 'caption',
+              child: Text(
+                widget.attachment.caption.isEmpty
+                    ? 'Подписать'
+                    : 'Изменить подпись',
+              ),
+            ),
             if (widget.onCover != null)
               const PopupMenuItem(
                 key: Key('videoCover'),
@@ -1324,6 +1337,18 @@ class _VideoPageState extends State<VideoPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Only while it stands: nothing to read over a playing video.
+            if (paused && widget.attachment.caption.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Text(
+                  widget.attachment.caption,
+                  key: const Key('videoCaption'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: w),
+                ),
+              ),
             if (max > 0)
               LayoutBuilder(
                 builder: (_, box) => Stack(

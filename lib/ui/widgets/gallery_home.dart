@@ -373,6 +373,7 @@ class _GalleryHomeState extends State<GalleryHome>
                 (_kind == 'fav' && v.media.favorites.contains(it.$2.id))) &&
             (q.isEmpty ||
                 it.$2.name.toLowerCase().contains(q) ||
+                it.$2.caption.toLowerCase().contains(q) ||
                 it.$1.displayTitle.toLowerCase().contains(q)))
           it,
     ];

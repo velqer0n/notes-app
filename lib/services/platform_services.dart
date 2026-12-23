@@ -10,6 +10,7 @@ import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -166,6 +167,32 @@ abstract class PlatformServices {
   /// Text in a picture (Russian and English), recognised on the phone.
   Future<String> recognizeText(File image);
   Future<List<File>> pickFiles();
+
+  /// Photos and videos together from the phone's gallery, as they are.
+  /// [onCopy]: chosen, and being copied now (long for big videos).
+  Future<List<File>> pickMedia({void Function()? onCopy}) => pickFiles();
+
+  /// A video taken with the camera.
+  Future<File?> takeVideo() async => null;
+
+  /// What lies in the clipboard: 'image', 'text' or null. Reads nothing
+  /// (Android tells the user of reading).
+  Future<String?> clipKind() async => null;
+
+  /// The copied picture as a file; null when there is none.
+  Future<File?> pasteImage() async => null;
+
+  /// The video at [path] made again with its shorter side [side]: 'ok',
+  /// 'stopped' or what went wrong.
+  Future<String> videoSmall(
+    String path,
+    File out, {
+    required int side,
+    required int bits,
+    bool sound = true,
+  }) async => 'error';
+  Future<double> videoSmallProgress() async => 0;
+  Future<void> videoSmallStop() async {}
   Future<File?> pickBackup();
 
   /// A pack (.notty) to take in: read where it lies when it can be, as
@@ -189,6 +216,11 @@ abstract class PlatformServices {
 
   Future<void> setSecureScreen(bool on);
   Future<void> shareFile(File f, {String? text});
+  Future<void> shareFiles(List<File> files) async {
+    for (final f in files) {
+      await shareFile(f);
+    }
+  }
 
   /// Called when something is shared while the app is running.
   void Function()? onSharedArrived;
@@ -658,6 +690,63 @@ class RealPlatformServices extends PlatformServices {
       ShareParams(files: [XFile(f.path)], text: text),
     ),
   );
+
+  @override
+  Future<void> shareFiles(List<File> files) => whileBusy(
+    () => SharePlus.instance.share(
+      ShareParams(files: [for (final f in files) XFile(f.path)]),
+    ),
+  );
+
+  @override
+  Future<List<File>> pickMedia({void Function()? onCopy}) =>
+      whileBusy(() async {
+        // The picker is gone, the files are still being copied.
+        final back = AppLifecycleListener(onResume: onCopy);
+        try {
+          final xs = await _picker.pickMultipleMedia();
+          return [for (final x in xs) File(x.path)];
+        } finally {
+          back.dispose();
+        }
+      });
+
+  @override
+  Future<File?> takeVideo() => whileBusy(() async {
+    final x = await _picker.pickVideo(source: ImageSource.camera);
+    return x == null ? null : File(x.path);
+  });
+
+  @override
+  Future<String?> clipKind() => _call<String>('clipKind');
+
+  @override
+  Future<File?> pasteImage() async {
+    final path = await _call<String>('clipImage');
+    return path == null ? null : File(path);
+  }
+
+  @override
+  Future<String> videoSmall(
+    String path,
+    File out, {
+    required int side,
+    required int bits,
+    bool sound = true,
+  }) async =>
+      await _call<String>('videoSmall', {
+        'path': path,
+        'out': out.path,
+        'side': side,
+        'bits': bits,
+        'sound': sound,
+      }) ??
+      'error';
+  @override
+  Future<double> videoSmallProgress() async =>
+      (await _call<int>('videoSmallProgress') ?? 0) / 100;
+  @override
+  Future<void> videoSmallStop() => _call<bool>('videoSmallStop');
 
   RealPlatformServices() {
     _window.setMethodCallHandler((call) async {
