@@ -75,9 +75,43 @@ def run(args):
     r = subprocess.run(['ffmpeg', '-nostdin', '-y', '-v', 'error', *args],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        creationflags=QUIET)
-    if r.returncode:
-        raise RuntimeError(r.stderr.decode('utf-8', 'replace')[-400:])
+    err = r.stderr.decode('utf-8', 'replace')
+    if r.returncode or torn(err):
+        raise RuntimeError(err[-400:])
     return r.stdout
+
+
+def torn(err):
+    """The episode stopped being read halfway (Google Drive was gone):
+    ffmpeg calls that a success and gives what it had."""
+    return 'Error during demuxing' in err or 'partial file' in err
+
+
+def readable(src):
+    try:
+        with open(src, 'rb') as f:
+            size = f.seek(0, 2)
+            for part in (0, .35, .7):
+                f.seek(int(size * part))
+                if len(f.read(1 << 20)) < 1 << 20:
+                    return False
+            f.seek(size - (1 << 20))
+            return len(f.read(1 << 20)) == 1 << 20
+    except OSError:
+        return False
+
+
+def wait_for(ep, hours=12):
+    """The path of episode [ep] once it can be read; drives come back after a
+    lost connection, at times under another letter."""
+    end = time.time() + hours * 3600
+    while True:
+        src = episodes().get(ep)
+        if src and readable(src):
+            return src
+        if time.time() > end:
+            raise RuntimeError(f'episode {ep} cannot be read')
+        time.sleep(60)
 
 
 def length(p):
@@ -173,6 +207,8 @@ def louder(src, cut):
                         '-filter_complex', f, '-f', 'null', '-'],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        creationflags=QUIET).stderr.decode('utf-8', 'replace')
+    if torn(e):
+        raise RuntimeError(e[-400:])
     loud = re.findall(r'I:\s+(-?[\d.]+) LUFS', e)
     peak = re.findall(r'Peak:\s+(-?[\d.]+) dBFS', e)
     if not loud or not peak or float(loud[-1]) < -60:
@@ -262,12 +298,19 @@ def main(listed, out):
             return
         base, ext = os.path.splitext(dst)
         part, t = base + '.part' + ext, time.time()
+        make = {'clip': clip, 'frame': frame, 'voice': voice}[j['kind']]
         try:
-            if shutil.disk_usage(out).free < 2e9:
-                raise RuntimeError('no room left')
-            src = found[j['ep']]
-            note = {'clip': clip, 'frame': frame, 'voice': voice}[j['kind']](
-                src, j, part)
+            for left in (2, 1, 0):
+                if shutil.disk_usage(out).free < 2e9:
+                    raise RuntimeError('no room left')
+                try:
+                    note = make(found.get(j['ep']) or wait_for(j['ep']), j,
+                                part)
+                    break
+                except Exception:
+                    if not left:
+                        raise
+                    found[j['ep']] = wait_for(j['ep'])
             os.replace(part, dst)
             log.write(f'ok {j["out"]} {note} {time.time() - t:.0f}s '
                       f'{os.path.getsize(dst) / 1e6:.1f}MB\n')

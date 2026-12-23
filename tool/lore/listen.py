@@ -7,7 +7,6 @@ its file only when it is whole, so it can be stopped and run again.
 Needs faster-whisper (looked for in DIR/pylib first) and ffmpeg.
 """
 import os
-import subprocess
 import sys
 import time
 
@@ -21,11 +20,11 @@ def clock(t):
 
 def hear(model, src, part=()):
     import numpy as np
-    raw = subprocess.run(
-        ['ffmpeg', '-nostdin', '-v', 'error', *part, '-i', src, '-vn',
-         '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
-        stdout=subprocess.PIPE, check=True,
-        creationflags=0x08004000 if os.name == 'nt' else 0).stdout
+    from cut_local import length, run
+    raw = run([*part, '-i', src, '-vn', '-ac', '1', '-ar', '16000',
+               '-f', 'f32le', '-'])
+    if not part and len(raw) / 4 / 16000 < length(src) - 5:
+        raise RuntimeError('only a part of the sound was read')
     # Shouts over loud music are what is looked for: a low bar for a voice.
     segs, _ = model.transcribe(
         np.frombuffer(raw, np.float32), language='ja', beam_size=3,
@@ -42,7 +41,7 @@ def hear(model, src, part=()):
 
 def main():
     from faster_whisper import WhisperModel
-    from cut_local import episodes
+    from cut_local import wait_for
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     want = [int(x) for x in sys.argv[2].split(',')] if len(sys.argv) > 2 \
@@ -50,18 +49,18 @@ def main():
     model = WhisperModel('small', device='cpu', compute_type='int8',
                          cpu_threads=3,
                          download_root=os.path.join(here, 'speech_model'))
-    all_eps, bad = episodes(), 0
+    bad = 0
     for n in want:
         name = f'{out}/e{n:02d}.tsv'
         if os.path.exists(name):
             continue
         t = time.time()
-        if n not in all_eps:
-            print(f'e{n:02d} NO FILE', flush=True)
-            bad += 1
-            continue
         try:
-            rows = list(hear(model, all_eps[n]))
+            try:
+                rows = list(hear(model, wait_for(n)))
+            except RuntimeError as e:
+                print(f'e{n:02d} again: {e}', flush=True)
+                rows = list(hear(model, wait_for(n)))
         except Exception as e:  # one bad episode does not stop the rest
             print(f'e{n:02d} FAIL {e}', flush=True)
             bad += 1
