@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../app_scope.dart';
-import '../dialogs/dialogs.dart';
 import '../theme.dart';
 
 /// Shows where a long text will be cut; null = given up.
@@ -45,31 +44,11 @@ class _PartsPreviewState extends State<_PartsPreview> {
               style: TextStyle(color: NColors.textDim),
             ),
           ),
-          for (final (i, p) in found.indexed) ...[
-            if (p.volume.isNotEmpty)
-              ListTile(
-                dense: true,
-                title: Text(
-                  p.volume,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            CheckboxListTile(
-              key: Key('found_$i'),
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(p.title.isEmpty ? 'Начало' : p.title),
-              subtitle: Text(
-                '${wordsLabel(countWords(p.text))} · ${p.text.trim().split('\n').first}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              value: _keep.contains(i),
-              onChanged: i == 0
-                  ? null
-                  : (v) => setState(() => v! ? _keep.add(i) : _keep.remove(i)),
-            ),
-          ],
+          FoundTiles(
+            found: found,
+            keep: _keep,
+            onChanged: () => setState(() {}),
+          ),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -88,30 +67,52 @@ class _PartsPreviewState extends State<_PartsPreview> {
   }
 }
 
-/// Parts from a .txt file added to the story [node]; true when some were.
-Future<bool> addPartsFromFile(BuildContext context, Node node) async {
-  final vault = context.vault;
-  final files = await context.services.pickFiles();
-  if (files.isEmpty || !context.mounted) return false;
-  final texts = <String>[];
-  for (final f in files) {
-    final b = await f.readAsBytes();
-    // Zero bytes right at the start: a Word file or a picture, not text.
-    final utf16 = b.length > 1 && (b[0] == 0xFF || b[0] == 0xFE);
-    if (!utf16 && b.take(4000).contains(0)) {
-      if (context.mounted) {
-        showSnack(context, 'Это не текстовый файл — нужен .txt');
-      }
-      return false;
-    }
-    texts.add(decodeTextFile(b));
-  }
-  if (!context.mounted) return false;
-  final found = await askParts(context, texts.join('\n\n'));
-  if (found == null || found.isEmpty) return false;
-  addParts(node, found, DateTime.now());
-  await vault.save(node);
-  return true;
+/// The parts found in a text, each to be ticked off as no part.
+class FoundTiles extends StatelessWidget {
+  final List<FoundPart> found;
+  final Set<int> keep;
+  final VoidCallback onChanged;
+  const FoundTiles({
+    super.key,
+    required this.found,
+    required this.keep,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final (i, p) in found.indexed) ...[
+        if (p.volume.isNotEmpty)
+          ListTile(
+            dense: true,
+            title: Text(
+              p.volume,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        CheckboxListTile(
+          key: Key('found_$i'),
+          dense: true,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(p.title.isEmpty ? 'Начало' : p.title),
+          subtitle: Text(
+            '${wordsLabel(countWords(p.text))} · '
+            '${plainText(p.text).trim().split('\n').first}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          value: keep.contains(i),
+          onChanged: i == 0
+              ? null
+              : (v) {
+                  v! ? keep.add(i) : keep.remove(i);
+                  onChanged();
+                },
+        ),
+      ],
+    ],
+  );
 }
 
 /// Makes a story of the long plain note [node]: a new note, the old one

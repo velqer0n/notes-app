@@ -9,6 +9,7 @@ import '../dialogs/dialogs.dart';
 import '../pdf_export.dart' show sharePdf;
 import '../theme.dart';
 import 'reader_screen.dart';
+import 'story_add.dart';
 import 'story_import.dart';
 import 'story_sheets.dart' show shortDate;
 import 'writer_screen.dart';
@@ -103,12 +104,25 @@ class _StoryViewState extends State<StoryView> {
     if (mounted) widget.onReturned();
   }
 
-  Future<void> _read([Place? at]) =>
-      _go(() => openReader(context, node, at: at));
+  Future<void> _read([Place? at]) async {
+    // The reader is right below: back to it, no second one above.
+    if (ModalRoute.of(context)?.settings.name == storyCardRoute) {
+      Navigator.pop(context, at);
+      return;
+    }
+    await _go(() => openReader(context, node, at: at, fromCard: true));
+  }
+
   Future<void> _write(String part) =>
       _go(() => openWriter(context, node, Place(part, -1)));
 
   Future<void> _add() async {
+    if (await addPartTo(context, node, onWrite: _addBlank) && mounted) {
+      widget.onReturned();
+    }
+  }
+
+  Future<void> _addBlank() async {
     final parts = storyParts(node);
     final s = Section();
     if (parts.isNotEmpty) s.vol = parts.last.vol;
@@ -206,7 +220,7 @@ class _StoryViewState extends State<StoryView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (!widget.viewMode) ...[
-                tile('write', Icons.edit, 'Писать'),
+                tile('write', Icons.edit, 'Править'),
                 tile('name', Icons.title, 'Переименовать'),
               ],
               tile(
@@ -277,6 +291,7 @@ class _StoryViewState extends State<StoryView> {
 
   /// All the parts as one: a text to paste or a file.
   Future<void> _whole() async {
+    final extra = widget.viewMode ? 0 : extraBlanks(node);
     ListTile tile(String v, IconData icon, String label, String about) =>
         ListTile(
           key: Key('whole_$v'),
@@ -293,6 +308,13 @@ class _StoryViewState extends State<StoryView> {
           children: [
             tile('copy', Icons.copy, 'Скопировать', 'Все части одним текстом'),
             tile('txt', Icons.description, 'Файл .txt', 'Только текст'),
+            if (extra > 0)
+              tile(
+                'tidy',
+                Icons.cleaning_services,
+                'Убрать лишние пустые строки',
+                'Нашлось: $extra. Одна между абзацами останется',
+              ),
             tile(
               'pdf',
               Icons.picture_as_pdf,
@@ -312,6 +334,10 @@ class _StoryViewState extends State<StoryView> {
         await shareStoryText(context, node);
       case 'pdf':
         await sharePdf(context, node);
+      case 'tidy':
+        dropBlanksOf(context, node, () {
+          if (mounted) widget.onChanged();
+        });
     }
   }
 
@@ -345,6 +371,34 @@ class _StoryViewState extends State<StoryView> {
     restorePart(node, id);
     widget.onChanged();
   }
+
+  /// How the only part begins.
+  Widget _snippet(Section s) => InkWell(
+    key: const Key('storySnippet'),
+    onTap: s.isBlank ? () => _write(s.id) : _read,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (s.title.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                s.title.trim(),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          Text(
+            s.isBlank ? 'Пусто — нажмите, чтобы писать' : plainText(s.text),
+            maxLines: 5,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(height: 1.4, color: NColors.textDim),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _row(int at, _Line l, List<Section> parts, Set<String> read) {
     final edit = !widget.viewMode;
@@ -440,13 +494,6 @@ class _StoryViewState extends State<StoryView> {
               ),
             ),
           ),
-          if (edit)
-            IconButton(
-              key: Key('writePart_$i'),
-              tooltip: 'Писать',
-              icon: const Icon(Icons.edit, size: 20),
-              onPressed: () => _write(s.id),
-            ),
           IconButton(
             key: Key('partMenu_$i'),
             icon: const Icon(Icons.more_vert, size: 20),
@@ -484,6 +531,8 @@ class _StoryViewState extends State<StoryView> {
     List<(Section, DateTime)> gone,
     bool edit,
   ) {
+    // One part and no volumes: the story is its text, not a list of one.
+    final single = parts.length < 2 && volumesOf(node).isEmpty;
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -501,7 +550,11 @@ class _StoryViewState extends State<StoryView> {
                 key: const Key('storyRead'),
                 icon: const Icon(Icons.menu_book),
                 label: Text(
-                  i < 0 ? 'Читать' : 'Продолжить: ${partName(i, parts[i])}',
+                  i < 0
+                      ? 'Читать'
+                      : single
+                      ? 'Продолжить'
+                      : 'Продолжить: ${partName(i, parts[i])}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -512,9 +565,9 @@ class _StoryViewState extends State<StoryView> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
             child: Text(
               parts.isEmpty
-                  ? 'Частей пока нет'
+                  ? 'Текста пока нет'
                   : [
-                      partsLabel(parts.length),
+                      if (!single) partsLabel(parts.length),
                       wordsLabel(words),
                       if (words > 0) 'читать ${readingTime(words)}',
                     ].join(' · '),
@@ -522,56 +575,54 @@ class _StoryViewState extends State<StoryView> {
               style: TextStyle(color: NColors.textDim),
             ),
           ),
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            itemCount: lines.length,
-            onReorderItem: _reorder,
-            itemBuilder: (_, n) => _row(n, lines[n], parts, read),
-          ),
-          if (words > 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('storyWhole'),
-                  icon: const Icon(Icons.ios_share),
-                  label: const Text('Весь рассказ: копия, .txt, PDF'),
-                  onPressed: _whole,
-                ),
-              ),
+          if (single && parts.isNotEmpty)
+            _snippet(parts.single)
+          else
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: lines.length,
+              onReorderItem: _reorder,
+              itemBuilder: (_, n) => _row(n, lines[n], parts, read),
             ),
-          if (edit)
+          if (edit || words > 0)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Wrap(
                 spacing: 4,
                 children: [
-                  TextButton.icon(
-                    key: const Key('addPart'),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Часть'),
-                    onPressed: _add,
-                  ),
-                  TextButton.icon(
-                    key: const Key('addVolume'),
-                    icon: const Icon(Icons.library_books_outlined),
-                    label: const Text('Том'),
-                    onPressed: _addVolume,
-                  ),
-                  TextButton.icon(
-                    key: const Key('addFromFile'),
-                    icon: const Icon(Icons.upload_file),
-                    label: const Text('Из .txt'),
-                    onPressed: () async {
-                      if (await addPartsFromFile(context, node) && mounted) {
-                        widget.onChanged();
-                      }
-                    },
-                  ),
-                  if (gone.isNotEmpty)
+                  if (edit && single && parts.isNotEmpty)
+                    TextButton.icon(
+                      key: const Key('storyEdit'),
+                      icon: const Icon(Icons.edit),
+                      label: const Text('Править'),
+                      onPressed: () => _write(parts.single.id),
+                    ),
+                  if (edit)
+                    TextButton.icon(
+                      key: const Key('addPart'),
+                      icon: const Icon(Icons.add),
+                      label: Text(
+                        parts.isEmpty ? 'Добавить текст' : 'Добавить часть',
+                      ),
+                      onPressed: _add,
+                    ),
+                  if (words > 0)
+                    TextButton.icon(
+                      key: const Key('storyWhole'),
+                      icon: const Icon(Icons.ios_share),
+                      label: const Text('Весь рассказ'),
+                      onPressed: _whole,
+                    ),
+                  if (edit && !single)
+                    TextButton.icon(
+                      key: const Key('addVolume'),
+                      icon: const Icon(Icons.library_books_outlined),
+                      label: const Text('Том'),
+                      onPressed: _addVolume,
+                    ),
+                  if (edit && gone.isNotEmpty)
                     TextButton.icon(
                       key: const Key('removedParts'),
                       icon: const Icon(Icons.delete_outline),

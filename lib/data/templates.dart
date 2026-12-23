@@ -130,6 +130,18 @@ class NoteTemplate {
   });
 }
 
+/// A story kept to be read, and one written here (`kind` «Свой»).
+const storyToRead = 'Хочу прочитать';
+const storyReading = 'Читаю';
+const storyRead = 'Прочитано';
+const storyStatuses = [
+  storyToRead,
+  storyReading,
+  storyRead,
+  'Любимое',
+  'Брошено',
+];
+
 /// Watched on a screen with actors: films, series, dramas.
 const screenKinds = ['Фильм', 'Сериал', 'Дорама', 'Мультфильм'];
 
@@ -551,8 +563,13 @@ const templates = <NoteTemplate>[
         'status',
         'Статус',
         FieldKind.choice,
-        options: ['Идея', 'Пишу', 'Закончен', 'Заброшен'],
+        options: storyStatuses,
+        kindOptions: {
+          'Свой': ['Идея', 'Пишу', 'Закончен', 'Заброшен'],
+        },
       ),
+      TemplateField('author', 'Автор', FieldKind.text),
+      TemplateField('rating', 'Оценка', FieldKind.rating),
       TemplateField(
         'form',
         'Что это',

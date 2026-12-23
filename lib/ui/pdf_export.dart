@@ -333,12 +333,15 @@ Future<List<pw.Widget>> _note(
     );
     if (!hasText) continue;
     out.add(pw.SizedBox(height: 10));
-    out.add(
-      pw.Text(
-        s.title.isEmpty ? 'Раздел' : s.title,
-        style: pw.TextStyle(font: fonts.bold, fontSize: 13, color: accent),
-      ),
-    );
+    // A story of one unnamed part is just the text.
+    if (s.title.isNotEmpty || !isStory(n)) {
+      out.add(
+        pw.Text(
+          s.title.isEmpty ? 'Раздел' : s.title,
+          style: pw.TextStyle(font: fonts.bold, fontSize: 13, color: accent),
+        ),
+      );
+    }
     out.add(pw.SizedBox(height: 4));
     for (final b in blocks) {
       switch (b.kind) {

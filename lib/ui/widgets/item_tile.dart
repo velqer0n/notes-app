@@ -314,9 +314,10 @@ String nodeSummary(Vault v, Node n) {
         case 'story':
           final parts = storyParts(n);
           return join([
+            n.str('author'),
             n.str('status'),
             if (parts.isNotEmpty) ...[
-              partsLabel(parts.length),
+              if (parts.length > 1) partsLabel(parts.length),
               wordsLabel(parts.fold(0, (a, s) => a + s.words)),
             ],
           ]);

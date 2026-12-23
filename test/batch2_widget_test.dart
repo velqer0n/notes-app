@@ -74,13 +74,17 @@ void main() {
     await tester.tap(find.byKey(const Key('toUniverse')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('toUniverse_Госпожа Кагуя')));
-    await pumpIo(tester);
+    // Offered once everything is written: on a slow machine not at once.
+    await pumpUntil(tester, find.text('ОТМЕНИТЬ'));
     await tester.pumpAndSettle();
     for (final n in [kaguya, chika]) {
       expect(v.get(n.id)!.parentId, uni.id);
       expect(v.get(n.id)!.data['sourceId'], anime.id);
     }
     await tester.tap(find.text('ОТМЕНИТЬ'));
+    for (var i = 0; i < 100 && v.get(chika.id)!.data['sourceId'] != null; i++) {
+      await pumpIo(tester, rounds: 10);
+    }
     await pumpIo(tester);
     await tester.pumpAndSettle();
     for (final n in [kaguya, chika]) {

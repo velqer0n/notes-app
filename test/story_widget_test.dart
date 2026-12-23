@@ -40,7 +40,9 @@ Future<void> settle(WidgetTester tester) async {
 
 Future<void> open(WidgetTester tester, Node n) async {
   await tester.pumpAndSettle();
-  unawaited(openNode(tester.element(find.byType(Scaffold).last), n));
+  unawaited(
+    openNode(tester.element(find.byType(Scaffold).last), n, card: true),
+  );
   await settle(tester);
 }
 
@@ -79,9 +81,11 @@ void main() {
     await setupVault(tester);
     final n = await make(tester, app, []);
     await open(tester, n);
-    expect(find.text('Частей пока нет'), findsOneWidget);
+    expect(find.text('Текста пока нет'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('addPart')));
     await tester.tap(find.byKey(const Key('addPart')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('from_write')));
     await settle(tester);
     await tester.enterText(find.byKey(const Key('partTitle')), 'Встреча');
     await tester.enterText(
@@ -358,12 +362,14 @@ void main() {
     );
     services.pickedFiles = [f];
     await open(tester, n);
-    await tester.ensureVisible(find.byKey(const Key('addFromFile')));
-    await tester.tap(find.byKey(const Key('addFromFile')));
+    await tester.ensureVisible(find.byKey(const Key('addPart')));
+    await tester.tap(find.byKey(const Key('addPart')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('from_file')));
     await settle(tester);
     await tester.tap(find.byKey(const Key('found_2')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('foundOk')));
+    await tester.tap(find.byKey(const Key('keepOk')));
     await settle(tester);
     expect(storyParts(n).map((s) => s.title), ['Пролог', 'Глава 1']);
     expect(storyParts(n)[1].text, contains('Глава 2'));
@@ -423,7 +429,8 @@ void main() {
     }
 
     await cursorInTitle();
-    await tapKey('writePart_0');
+    await tapKey('partMenu_0');
+    await tapKey('part_write');
     expect(find.byKey(const Key('partText')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settle(tester);

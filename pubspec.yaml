@@ -22,6 +22,8 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   flutter_secure_storage: ^11.2.0
   flutter_timezone: ^5.1.1
+  # Stories out of web pages, epub, fb2 and Word files.
+  html: ^0.15.8
   image_picker: ^1.2.4
   intl: ^0.20.3
   local_auth: ^3.0.2
@@ -38,6 +40,7 @@ dependencies:
   url_launcher: ^6.3.3
   uuid: ^4.6.0
   video_player: ^2.14.1
+  xml: ^7.2.0
 
 dev_dependencies:
   flutter_test:

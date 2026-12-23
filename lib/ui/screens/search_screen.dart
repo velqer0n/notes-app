@@ -247,11 +247,12 @@ class _SearchScreenState extends State<SearchScreen> {
   /// A story opens right at the found words.
   void _open(Node n) {
     final q = _q.text.trim();
-    unawaited(openNode(context, n));
-    if (!isStory(n) || q.isEmpty) return;
-    final parts = storyParts(n);
+    final parts = isStory(n) && q.isNotEmpty ? storyParts(n) : <Section>[];
     final hit = findInStory(parts, q, limit: 1).firstOrNull;
-    if (hit == null || n.title.toLowerCase().contains(q.toLowerCase())) return;
+    if (hit == null || n.title.toLowerCase().contains(q.toLowerCase())) {
+      unawaited(openNode(context, n));
+      return;
+    }
     final id = parts[hit.part].id;
     final item = storyItems(parts[hit.part], hit.part)[hit.index];
     unawaited(openReader(context, n, at: Place.at(id, item), find: q));

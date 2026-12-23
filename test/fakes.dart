@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -472,6 +473,23 @@ class FakeServices extends PlatformServices {
     if (t == null) throw const SocketException('offline');
     return t;
   }
+
+  /// Pages by URL; a number is the answer the site refuses with.
+  final pages = <String, Object>{};
+  @override
+  Future<(Uint8List, String)> fetchPage(String url) async =>
+      switch (pages[url]) {
+        final int code => throw HttpException('HTTP $code'),
+        final String s => (
+          Uint8List.fromList(utf8.encode(s)),
+          'text/html; charset=utf-8',
+        ),
+        _ => throw const SocketException('offline'),
+      };
+
+  String clipboard = '';
+  @override
+  Future<String> pasteText() async => clipboard;
 
   /// Thrown by the next downloads, while set.
   Object? downloadError;

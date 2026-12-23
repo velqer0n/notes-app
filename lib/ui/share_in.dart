@@ -2,11 +2,14 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/book_reader.dart';
 import '../data/models.dart';
+import '../data/story.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'navigation.dart';
+import 'story/story_add.dart';
 import 'theme.dart';
 import 'widgets/note_multi_picker.dart';
 import 'widgets/photo_gallery.dart' show hasGallery;
@@ -25,6 +28,39 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     if (images > 0) '$images фото',
     if (others > 0) '$others ${others == 1 ? 'файл' : 'файла(ов)'}',
   ].join(', ');
+  // Words, a page or book files may be a story.
+  final books = [
+    for (final f in d.files)
+      if (looksLikeBook(f.name)) (File(f.path), f.name),
+  ];
+  final story =
+      images == 0 &&
+      books.length == d.files.length &&
+      (books.isNotEmpty || text.isNotEmpty);
+  final hasStories = story && vault.allNotes().any(isStory);
+  // What is surely one is offered first.
+  final sure = books.isNotEmpty || text.length > 400;
+  final storyTiles = [
+    if (story)
+      ListTile(
+        key: const Key('shareStory'),
+        leading: const Icon(Icons.auto_stories),
+        title: const Text('Рассказ'),
+        subtitle: Text(
+          _url.hasMatch(text) && books.isEmpty
+              ? 'текст возьмётся со страницы'
+              : 'новый, для чтения',
+        ),
+        onTap: () => Navigator.pop(context, 'story'),
+      ),
+    if (hasStories)
+      ListTile(
+        key: const Key('sharePart'),
+        leading: const Icon(Icons.library_add),
+        title: const Text('Следующая часть к рассказу…'),
+        onTap: () => Navigator.pop(context, 'part'),
+      ),
+  ];
   final r = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -48,6 +84,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
                   style: TextStyle(color: NColors.textDim),
                 ),
               ),
+            if (sure) ...storyTiles,
             ListTile(
               key: const Key('shareNew'),
               leading: const Icon(Icons.note_add),
@@ -77,6 +114,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
               ),
               onTap: () => Navigator.pop(c, 'existing'),
             ),
+            if (!sure) ...storyTiles,
           ],
         ),
       ),
@@ -84,6 +122,14 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   );
   if (!context.mounted || r == null) {
     await d.discard();
+    return;
+  }
+  if (r == 'story' || r == 'part') {
+    try {
+      await _shareStory(context, d, books, part: r == 'part');
+    } finally {
+      await d.discard();
+    }
     return;
   }
   Node? target;
@@ -184,6 +230,29 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   });
   await d.discard();
   if (context.mounted) await openNode(context, n);
+}
+
+Future<void> _shareStory(
+  BuildContext context,
+  SharedData d,
+  List<(File, String)> files, {
+  required bool part,
+}) async {
+  final into = part ? await pickStory(context) : null;
+  if (part && into == null || !context.mounted) return;
+  final text = d.text.trim();
+  final List<Book>? books;
+  if (files.isNotEmpty) {
+    books = await booksFromFiles(context, files);
+  } else {
+    final b = isLink(text)
+        ? await bookFromLink(context, text)
+        : await bookFromText(context, text, title: d.subject);
+    books = b == null ? null : [b];
+  }
+  if (books == null || !context.mounted) return;
+  final n = await keepBooks(context, books, into: into);
+  if (n != null && context.mounted) await openNode(context, n);
 }
 
 /// Subject, the first line of the text, a link's site or "Фото".

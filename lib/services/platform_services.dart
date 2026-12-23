@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:tesseract_ocr/ocr_engine_config.dart';
 import 'package:tesseract_ocr/tesseract_ocr.dart';
@@ -262,6 +263,14 @@ abstract class PlatformServices {
   /// GET a text page (the release feed when GitHub's API is out of reach).
   Future<String> fetchText(String url) async =>
       throw UnsupportedError('fetchText');
+
+  /// GET a page or a file as it is, with its Content-Type.
+  Future<(Uint8List, String)> fetchPage(String url) async =>
+      throw UnsupportedError('fetchPage');
+
+  /// What is copied, '' when it is no text.
+  Future<String> pasteText() async =>
+      (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
 
   /// The frame of the video at [path] at [at], written to [out] as JPEG;
   /// false when the phone cannot take it.
@@ -1265,6 +1274,30 @@ class RealPlatformServices extends PlatformServices {
       return body;
     } finally {
       client.close();
+    }
+  }
+
+  @override
+  Future<(Uint8List, String)> fetchPage(String url) async {
+    final client = HttpClient()..userAgent = _agent;
+    try {
+      final req = await client
+          .getUrl(Uri.parse(url))
+          .timeout(const Duration(seconds: 20));
+      req.headers.set('Accept', 'text/html,application/xhtml+xml,*/*;q=0.8');
+      req.headers.set('Accept-Language', 'ru,en;q=0.7');
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        throw HttpException('HTTP ${res.statusCode}');
+      }
+      final out = BytesBuilder(copy: false);
+      await for (final b in res.timeout(const Duration(seconds: 20))) {
+        out.add(b);
+        if (out.length > 60 << 20) throw const HttpException('60+ МБ');
+      }
+      return (out.takeBytes(), '${res.headers.contentType ?? ''}');
+    } finally {
+      client.close(force: true);
     }
   }
 

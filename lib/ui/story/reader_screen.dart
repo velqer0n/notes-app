@@ -10,7 +10,9 @@ import '../../data/story.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../../data/templates.dart';
 import '../screens/bodies/note_body.dart' show openWikiLink;
+import '../screens/editor_screen.dart';
 import 'reader_look.dart';
 import 'story_page.dart';
 import 'story_sheets.dart';
@@ -22,12 +24,17 @@ Future<void> openReader(
   Node node, {
   Place? at,
   String find = '',
+  bool fromCard = false,
 }) => Navigator.push<void>(
   context,
   MaterialPageRoute(
-    builder: (_) => ReaderScreen(nodeId: node.id, at: at, find: find),
+    builder: (_) =>
+        ReaderScreen(nodeId: node.id, at: at, find: find, fromCard: fromCard),
   ),
 );
+
+/// The note opened from the reader: reading goes on by going back.
+const storyCardRoute = 'storyCard';
 
 class ReaderScreen extends StatefulWidget {
   final String nodeId;
@@ -35,11 +42,15 @@ class ReaderScreen extends StatefulWidget {
 
   /// Words shown lit (opened from a search).
   final String find;
+
+  /// Opened from the story's note.
+  final bool fromCard;
   const ReaderScreen({
     super.key,
     required this.nodeId,
     this.at,
     this.find = '',
+    this.fromCard = false,
   });
 
   @override
@@ -96,6 +107,18 @@ class _ReaderScreenState extends State<ReaderScreen>
     unawaited(_services.keepScreenOn(true));
     if (_look.light != null) unawaited(_services.setBrightness(_look.light));
     _load();
+    _slowTimer = Timer(
+      Duration(
+        seconds: math.min(
+          30,
+          _parts.fold(0, (a, s) => a + s.words) ~/ (readingSpeed / 15),
+        ),
+      ),
+      () {
+        _slow = true;
+        if (_ended) _remember();
+      },
+    );
     final at = widget.at ?? placeOf(node);
     if (at != null) _aim(at);
     _bars = at == null;
@@ -240,12 +263,36 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (!_dirty || _vault.isDisposed || _vault.get(node.id) == null) return;
     _dirty = false;
     setPlace(node, _here);
+    _keepStatus();
     // Not an edit: no new date.
     unawaited(_vault.save(node, touch: false));
   }
 
+  /// Looked through in a moment is not read.
+  bool _slow = false;
+  bool _ended = false;
+  Timer? _slowTimer;
+
+  /// «Хочу прочитать» → «Читаю» → «Прочитано» go by themselves; what the
+  /// user chose otherwise stays.
+  void _keepStatus() {
+    if (isOwnStory(node)) return;
+    final s = node.str('status');
+    if (_ended && _slow) {
+      if (const {'', storyToRead, storyReading}.contains(s)) {
+        node.data['status'] = storyRead;
+      }
+    } else if (s == storyToRead && (_part > 0 || _here.index > 2)) {
+      node.data['status'] = storyReading;
+    }
+  }
+
   void _done(int part) {
     if (part >= _parts.length || _parts[part].isBlank) return;
+    if (part == _parts.length - 1 && !_ended) {
+      _ended = true;
+      _remember();
+    }
     final id = _parts[part].id;
     if (readParts(node).contains(id)) return;
     setRead(node, id, true);
@@ -265,6 +312,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_flush);
     _saveTimer?.cancel();
+    _slowTimer?.cancel();
     if (_lookTimer?.isActive ?? false) {
       _lookTimer!.cancel();
       final (app, vault, look) = (_app, _vault, _look);
@@ -321,6 +369,32 @@ class _ReaderScreenState extends State<ReaderScreen>
     final (hit, q) = r;
     setState(() => _find = q);
     _go(Place.at(_parts[hit.part].id, _of(hit.part)[hit.index + 1]));
+  }
+
+  /// The note of the story: its cover, parts, author, marks.
+  Future<void> _card() async {
+    _flush();
+    // Opened from there: it is right below.
+    if (widget.fromCard) {
+      Navigator.pop(context);
+      return;
+    }
+    final to = await Navigator.push<Place>(
+      context,
+      MaterialPageRoute(
+        settings: const RouteSettings(name: storyCardRoute),
+        builder: (_) => EditorScreen(nodeId: node.id),
+      ),
+    );
+    if (!mounted || _vault.get(node.id) == null) return;
+    final here = _here;
+    setState(() {
+      _load();
+      if (_parts.isEmpty) return;
+      _part = _part.clamp(0, _parts.length - 1);
+      _aim(to ?? here);
+      _restart();
+    });
   }
 
   Future<void> _edit([Place? at]) async {
@@ -456,7 +530,9 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   PageHost get _host => PageHost(
     look: _look,
-    nameOf: (p) => partName(p, _parts[p]),
+    nameOf: (p) => _parts.length == 1 && _parts[p].title.trim().isEmpty
+        ? node.displayTitle
+        : partName(p, _parts[p]),
     volumeOf: _volumeAt,
     tints: _tints,
     bookmarked: (i) => _booked.contains('${i.part}:${i.index}'),
@@ -484,7 +560,12 @@ class _ReaderScreenState extends State<ReaderScreen>
             ),
           if (last)
             Text(
-              node.str('status') == 'Закончен'
+              _parts.length == 1 ||
+                      const {
+                        'Закончен',
+                        storyRead,
+                        'Любимое',
+                      }.contains(node.str('status'))
                   ? 'Конец'
                   : 'Это последняя часть',
               style: TextStyle(color: page.dim),
@@ -653,7 +734,8 @@ class _ReaderScreenState extends State<ReaderScreen>
             Expanded(
               child: Text(
                 [
-                  'Часть ${_part + 1} из ${_parts.length}',
+                  if (_parts.length > 1)
+                    'Часть ${_part + 1} из ${_parts.length}',
                   '${(share * 100).round()}%',
                   if (left >= 20) 'ещё ${readingTime(left)}',
                 ].join(' · '),
@@ -707,6 +789,12 @@ class _ReaderScreenState extends State<ReaderScreen>
               tooltip: 'Закладка',
               icon: Icon(_bookedHere ? Icons.bookmark : Icons.bookmark_border),
               onPressed: _parts.isEmpty ? null : _bookmark,
+            ),
+            IconButton(
+              key: const Key('readerCard'),
+              tooltip: 'О рассказе: части, автор, обложка',
+              icon: const Icon(Icons.info_outline),
+              onPressed: _card,
             ),
             IconButton(
               key: const Key('readerEdit'),

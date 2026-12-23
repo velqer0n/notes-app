@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/episodes.dart';
 import '../data/models.dart';
+import '../data/story.dart';
 import '../data/smart.dart';
 import '../data/templates.dart' show TemplateNode, customTemplates;
 import '../data/vault.dart';
@@ -24,13 +25,17 @@ import 'widgets/icon_picker.dart';
 import 'widgets/episode_grid.dart' show episodeLabel;
 import 'widgets/item_icon.dart' show emblemById;
 import 'widgets/relations_view.dart' show addRelationFlow;
+import 'story/reader_screen.dart';
+import 'story/story_add.dart';
 
 /// [around]: the notes shown next to [node] (a folder's list), in that
 /// order: a character's swipe goes through these.
+/// A story opens at its text, where it was left; [card] = its note.
 Future<void> openNode(
   BuildContext context,
   Node node, {
   List<String>? around,
+  bool card = false,
 }) async {
   final vault = context.vault;
   final target = node.isFolder ? node : vault.get(node.parentId);
@@ -43,6 +48,8 @@ Future<void> openNode(
       context,
       MaterialPageRoute(builder: (_) => SmartFolderScreen(nodeId: node.id)),
     );
+  } else if (!card && isStory(node) && hasText(node)) {
+    await openReader(context, node);
   } else {
     await Navigator.push(
       context,
@@ -70,6 +77,8 @@ void restorePlace(BuildContext context, String id) {
     MaterialPageRoute<void>(
       builder: (_) => n.isSmart
           ? SmartFolderScreen(nodeId: n.id)
+          : isStory(n) && hasText(n)
+          ? ReaderScreen(nodeId: n.id)
           : EditorScreen(nodeId: n.id),
     ),
   );
@@ -204,6 +213,7 @@ Future<void> createAndOpen(
     );
     return;
   }
+  if (template == 'story') return addStory(context, parentId, preset: preset);
   final n = await vault.createNode(type, parentId, template: template);
   if (preset != null) n.data.addAll(preset);
   if (!context.mounted) return;

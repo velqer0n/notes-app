@@ -47,6 +47,13 @@ extension StoryPart on Section {
   void _put(String k, Object? v) => v == null ? more.remove(k) : more[k] = v;
 }
 
+/// Kept from elsewhere to read, or written here.
+const ownKind = 'Свой';
+bool isOwnStory(Node n) => n.str('kind') == ownKind;
+
+/// Whether there is something to read.
+bool hasText(Node n) => n.sections.any((s) => !s.isBlank);
+
 String partName(int index, Section s) =>
     s.title.trim().isEmpty ? 'Часть ${index + 1}' : s.title.trim();
 
@@ -268,6 +275,8 @@ class PartText {
     final c = ch.codeUnitAt(0);
     return c >= _first && c < 0xF900;
   }
+
+  static bool hasPic(String s) => s.split('').any(isPic);
 
   /// A letter for one more picture.
   String add(Block b) {
@@ -618,6 +627,12 @@ final _volRe = RegExp(
 );
 final _hashRe = RegExp(r'^#{1,4}\s+(\S.*)$');
 
+/// Whether a line reads as the name of a part or a volume.
+bool isPartHeading(String line) {
+  final l = line.replaceAll('*', '').trim();
+  return l.length <= 90 && (_headRe.hasMatch(l) || _volRe.hasMatch(l));
+}
+
 /// Cuts a long text at its headings («Глава 1», «Часть 2», «Пролог»,
 /// «# Название»). Text before the first heading is a part of its own.
 List<FoundPart> findParts(String text) {
@@ -689,7 +704,14 @@ List<FoundPart> joinUnticked(List<FoundPart> found, Set<int> keep) {
 }
 
 /// Adds [found] after the parts of [n], with their volumes.
-void addParts(Node n, List<FoundPart> found, DateTime now) {
+/// [pics] = the pictures standing in the texts as single letters
+/// ([PartText.isPic]).
+void addParts(
+  Node n,
+  List<FoundPart> found,
+  DateTime now, {
+  Map<String, Block> pics = const {},
+}) {
   final parts = storyParts(n);
   final vols = volumesOf(n);
   // Without volumes of their own they go on from the last part.
@@ -703,7 +725,7 @@ void addParts(Node n, List<FoundPart> found, DateTime now) {
     parts.add(
       Section(title: f.title)
         ..vol = vol
-        ..write([Block(text: f.text)], now),
+        ..write(PartText(f.text, pics).toBlocks(), now),
     );
   }
   setVolumes(n, vols);
@@ -744,9 +766,11 @@ Node storyForExport(Node n, {String? only}) {
   final out = n.clone();
   final names = {for (final v in volumesOf(n)) v.id: v.name};
   final parts = storyParts(out);
+  // A story of one unnamed part is just the text: no «Часть 1».
+  final single = parts.length == 1;
   var vol = '';
   for (final (i, s) in parts.indexed) {
-    final name = partName(i, s);
+    final name = single ? s.title.trim() : partName(i, s);
     final head = s.vol != vol && names[s.vol] != null && only == null;
     vol = s.vol;
     s.title = head ? '${names[vol]}\n$name' : name;
@@ -774,8 +798,45 @@ String storyText(Node n, {String? only}) {
     if (only == null) n.displayTitle,
     if (only == null && about.isNotEmpty) about,
     for (final s in out.sections)
-      if (s.text.trim().isEmpty) s.title else '${s.title}\n\n${s.text.trim()}',
+      [s.title, s.text.trim()].where((t) => t.isNotEmpty).join('\n\n'),
   ].join('\n\n\n');
+}
+
+/// Blank lines more than one in a row, in the story's parts.
+int extraBlanks(Node n) => n.sections.fold(
+  0,
+  (a, s) =>
+      a +
+      s.blocks.fold(
+        0,
+        (x, b) => x + (b.kind == BlockKind.text ? squeeze(b.text).$2 : 0),
+      ),
+);
+
+/// Leaves one blank line at most between paragraphs. Paragraphs keep their
+/// places, so bookmarks and highlights do too.
+void dropExtraBlanks(Node n) {
+  final parts = storyParts(n);
+  for (final s in parts) {
+    final blocks = [
+      for (final b in s.blocks)
+        if (b.kind == BlockKind.text) b..text = squeeze(b.text).$1 else b,
+    ];
+    s.blocks = blocks;
+  }
+  n.sections = parts;
+}
+
+final _blanks = RegExp(r'\n(?:[^\S\n]*\n){2,}');
+
+/// [text] with single blank lines, and how many were taken out.
+(String, int) squeeze(String text) {
+  var out = 0;
+  final t = text.replaceAllMapped(_blanks, (m) {
+    out += '\n'.allMatches(m[0]!).length - 2;
+    return '\n\n';
+  });
+  return (t, out);
 }
 
 // ---- finding ----
