@@ -409,8 +409,17 @@ void applyParts(Node t, List<TitlePart> next) {
   final before = {for (final r in t.partRanges) r.part.id: r};
   final marks = t.episodeMarks;
   final done = progressOf(t).done;
+  final status = t.data['status'];
   t.titleParts = next;
   if (before.isEmpty) return;
+  // Fewer episodes than «watched up to» looked like all watched: a dropped
+  // title became a finished one. What is left is counted below.
+  final guessed = t.data['status'] != status;
+  if (status == null) {
+    t.data.remove('status');
+  } else {
+    t.data['status'] = status;
+  }
   final after = {for (final r in t.partRanges) r.part.id: r};
   final moved = <int, EpisodeMark>{};
   for (final e in marks.entries) {
@@ -479,6 +488,7 @@ void applyParts(Node t, List<TitlePart> next) {
     }
     t.diary = out;
   }
+  if (guessed) settleExtras(t);
 }
 
 (String, int)? _where(Map<String, PartRange> ranges, int i) {
@@ -586,6 +596,44 @@ String episodesText(Node t, List<int> eps, {int limit = 8}) {
   ].join(' · ');
   final more = eps.length - shown.length;
   return more > 0 ? '$text и ещё $more' : text;
+}
+
+/// Links of parts taken out by hand: the library update does not bring
+/// them back.
+const partsGoneKey = 'partsGone';
+
+Set<String> partsGone(Node t) => {
+  if (t.data[partsGoneKey] case final List l)
+    for (final x in l) '$x',
+};
+
+/// The parts with these links are wanted again.
+void keepParts(Node t, Set<String> links) {
+  final left = partsGone(t).difference(links);
+  if (left.isEmpty) {
+    t.data.remove(partsGoneKey);
+  } else {
+    t.data[partsGoneKey] = [...left];
+  }
+}
+
+/// Takes the parts [ids] out of [t] with their marks and diary days.
+void removeParts(Node t, Set<String> ids) {
+  final parts = t.titleParts;
+  final gone = {
+    ...partsGone(t),
+    for (final p in parts)
+      if (ids.contains(p.id) && p.src.isNotEmpty) p.src,
+  };
+  if (gone.isNotEmpty) t.data[partsGoneKey] = [...gone];
+  applyParts(t, [
+    for (final p in parts)
+      if (!ids.contains(p.id)) p,
+  ]);
+  // The number of episodes was the parts' own.
+  if (!t.hasParts) t.data.remove('count');
+  // Only what was watched is left: it is finished now.
+  settleExtras(t);
 }
 
 /// Parts set to "Пропущу" are done; those set back are not: their marks

@@ -20,6 +20,7 @@ const _ruleTemplates = [
   'event',
   'creature',
   'item',
+  'story',
   'recipe',
   'top',
   'tier',

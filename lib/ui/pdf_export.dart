@@ -7,6 +7,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../data/models.dart';
+import '../data/story.dart';
 import '../data/relations.dart' show wikiLinkRe;
 import '../data/templates.dart';
 import '../data/vault.dart';
@@ -217,6 +218,7 @@ Future<List<pw.Widget>> _note(
     ),
   );
 
+  if (isStory(n)) n = storyForExport(n);
   // Everything but the sections, as the text export has it (secrets off).
   final core = n.clone()..sections = [];
   final lines = _glyphs(exportText(core, vault: v, secrets: false)).split('\n');

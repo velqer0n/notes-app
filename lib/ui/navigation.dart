@@ -404,6 +404,13 @@ const createOptions = <CreateOption>[
   CreateOption(NodeType.note, 'map', Icons.map, Color(0xFF4DB6AC), 'Карта'),
   CreateOption(
     NodeType.note,
+    'story',
+    Icons.auto_stories,
+    Color(0xFFCE93D8),
+    'Рассказ',
+  ),
+  CreateOption(
+    NodeType.note,
     'recipe',
     Icons.restaurant,
     Color(0xFFFF8A65),
@@ -451,6 +458,7 @@ const defaultCreateKeys = [
   'person',
   'title',
   'character',
+  'story',
 ];
 
 /// Built-in options and the user's own templates.

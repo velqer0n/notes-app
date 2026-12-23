@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
+import '../../data/vault.dart' show jsonClone;
+import 'toasts.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../../data/episodes.dart';
@@ -236,11 +238,10 @@ Future<void> editTitlePart(BuildContext context, Node title, int index) async {
       ),
     ),
   );
-  if (r == null) return;
+  if (r == null || !context.mounted) return;
+  if (r.kind.isEmpty) return deleteParts(context, title, {list[index].id});
   if (r.kind == '\u0000up') {
     list.insert(index - 1, list.removeAt(index));
-  } else if (r.kind.isEmpty) {
-    list.removeAt(index);
   } else if (index >= 0) {
     list[index] = r;
   } else {
@@ -248,7 +249,7 @@ Future<void> editTitlePart(BuildContext context, Node title, int index) async {
   }
   // "Together with the part before": that one joins the season too.
   final at = index >= 0 ? index : list.length - 1;
-  if (r.kind.isNotEmpty && r.season.isNotEmpty && at > 0) {
+  if (r.season.isNotEmpty && at > 0) {
     final prev = list[at - 1];
     if (prev.season.isEmpty &&
         (prev.name == r.season || partLabel(title, prev) == r.season)) {
@@ -260,6 +261,54 @@ Future<void> editTitlePart(BuildContext context, Node title, int index) async {
   applyParts(title, list);
   syncSkipped(title, before);
   await vault.save(title);
+}
+
+/// Takes parts [ids] out of [title]: their posters go to the trash with
+/// them, «ВЕРНУТЬ» brings back all as it was.
+Future<void> deleteParts(
+  BuildContext context,
+  Node title,
+  Set<String> ids,
+) async {
+  final vault = context.vault;
+  final gone = title.titleParts.where((p) => ids.contains(p.id)).toList();
+  if (gone.isEmpty) return;
+  final what = gone.length == 1
+      ? '«${partLabel(title, gone.first)}» удалено'
+      : 'Удалено частей: ${gone.length}';
+  final saved = jsonClone(title.data);
+  removeParts(title, ids);
+  final used = {
+    title.str('photoId'),
+    ...title.gallery,
+    ...episodePhotoIds(title),
+    for (final p in title.titleParts) p.poster,
+  };
+  final posters = {
+    for (final p in gone)
+      if (p.poster.isNotEmpty && !used.contains(p.poster)) p.poster,
+  };
+  for (final id in posters) {
+    await vault.trashAttachment(title, id);
+  }
+  await vault.save(title);
+  Toasts.instance.show(
+    what,
+    action: ToastAction('ВЕРНУТЬ', () async {
+      if (vault.get(title.id) == null) return;
+      for (final x
+          in vault.media.trash
+              .where(
+                (x) =>
+                    x.nodeId == title.id && posters.contains(x.attachment.id),
+              )
+              .toList()) {
+        await vault.restoreMedia(x);
+      }
+      title.data = jsonClone(saved);
+      await vault.save(title);
+    }),
+  );
 }
 
 /// One season / film: poster, what it is, its score, when it was watched

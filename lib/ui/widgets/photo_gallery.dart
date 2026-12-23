@@ -17,6 +17,7 @@ const galleryTemplates = {
   'location',
   'place',
   'car',
+  'story',
 };
 
 bool hasGallery(Node n) =>
@@ -123,7 +124,9 @@ class PhotoGallery extends StatelessWidget {
             side: BorderSide(color: NColors.panelLight),
           ),
           icon: const Icon(Icons.add_a_photo),
-          label: const Text('Добавить фото'),
+          label: Text(
+            node.template?.id == 'story' ? 'Обложка' : 'Добавить фото',
+          ),
           onPressed: () => _add(context),
         ),
       );

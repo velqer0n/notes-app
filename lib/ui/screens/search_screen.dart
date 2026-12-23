@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/story.dart';
+import '../story/reader_screen.dart';
 import '../../data/search_query.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
@@ -223,7 +227,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  onTap: () => openNode(context, n),
+                  onTap: () => _open(n),
                   onLongPress: () => showItemActions(context, n),
                 );
               },
@@ -239,6 +243,19 @@ class _SearchScreenState extends State<SearchScreen> {
     for (final g in (n.data['genres'] as List?) ?? const []) '$g',
     ...n.tags,
   };
+
+  /// A story opens right at the found words.
+  void _open(Node n) {
+    final q = _q.text.trim();
+    unawaited(openNode(context, n));
+    if (!isStory(n) || q.isEmpty) return;
+    final parts = storyParts(n);
+    final hit = findInStory(parts, q, limit: 1).firstOrNull;
+    if (hit == null || n.title.toLowerCase().contains(q.toLowerCase())) return;
+    final id = parts[hit.part].id;
+    final item = storyItems(parts[hit.part], hit.part)[hit.index];
+    unawaited(openReader(context, n, at: Place.at(id, item), find: q));
+  }
 
   String _snippet(Node n, String q) {
     final word = q.trim().split(RegExp(r'\s+')).first.toLowerCase();

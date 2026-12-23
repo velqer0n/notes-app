@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
 import '../../data/models.dart';
+import '../../data/story.dart' show removedParts;
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart';
@@ -220,6 +221,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
 /// episode), not to the note's own photos.
 Set<String> picturesInParts(Node node) => {
   for (final s in node.sections) ...s.images,
+  for (final (s, _) in removedParts(node)) ...s.images,
   ?node.data['mapImage'] as String?,
   ...episodePhotoIds(node),
 };

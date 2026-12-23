@@ -162,6 +162,27 @@ void main() {
     expect(p.map((x) => x.src).skip(5), ['a99999', 'a62244']);
     expect(p[5].extra, isTrue);
     expect(p[5].name, 'Спешл');
+
+    // Deleted by hand: the update does not bring it back, though it is not
+    // among what was seen before.
+    Future<int> again3() async {
+      final note = v.get(t.id)!;
+      note.data
+        ..['shikiSeen'] = [
+          for (final x in note.data['shikiSeen'] as List)
+            if (x != 99999) x,
+        ]
+        ..['shikiSeenAt'] = '2020-01-01T00:00:00.000';
+      await v.save(note);
+      return (await refreshLibrary(v, s)).added;
+    }
+
+    removeParts(v.get(t.id)!, {p[5].id});
+    expect(await again3(), 0);
+    expect(v.get(t.id)!.titleParts, hasLength(6));
+    // Ticked again in the window: not held back any more.
+    keepParts(v.get(t.id)!, {'a99999'});
+    expect(await again3(), 1);
   });
 
   test('the library is brought up to date; what is yours stays', () async {

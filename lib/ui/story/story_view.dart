@@ -1,0 +1,514 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/story.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../pdf_export.dart' show sharePdf;
+import '../theme.dart';
+import 'reader_screen.dart';
+import 'story_import.dart';
+import 'story_sheets.dart' show shortDate;
+import 'writer_screen.dart';
+
+/// The parts of a story in its note: go on reading, the list, order,
+/// volumes.
+class StoryView extends StatefulWidget {
+  final Node node;
+  final bool viewMode;
+
+  /// An edit made here (can be undone in the note).
+  final VoidCallback onChanged;
+
+  /// The parts were changed on another screen: steps kept for undo are
+  /// about an older text.
+  final VoidCallback onReturned;
+  const StoryView({
+    super.key,
+    required this.node,
+    required this.viewMode,
+    required this.onChanged,
+    required this.onReturned,
+  });
+
+  @override
+  State<StoryView> createState() => _StoryViewState();
+}
+
+/// A line of the list: a volume (with the parts folded into it) or a part.
+class _Line {
+  final Volume? vol;
+  final Section? part;
+  final List<Section> inside;
+  _Line({this.vol, this.part, this.inside = const []});
+}
+
+class _StoryViewState extends State<StoryView> {
+  Node get node => widget.node;
+
+  List<_Line> _lines() {
+    final parts = storyParts(node);
+    return [
+      for (final s in parts)
+        if (s.vol.isEmpty) _Line(part: s),
+      for (final v in volumesOf(node)) ...[
+        _Line(
+          vol: v,
+          inside: v.folded
+              ? [
+                  for (final s in parts)
+                    if (s.vol == v.id) s,
+                ]
+              : const [],
+        ),
+        if (!v.folded)
+          for (final s in parts)
+            if (s.vol == v.id) _Line(part: s),
+      ],
+    ];
+  }
+
+  void _reorder(int from, int to) {
+    final lines = _lines();
+    final moved = lines.removeAt(from);
+    lines.insert(to, moved);
+    if (moved.vol != null) {
+      // A volume moves whole, wherever among the parts it was dropped.
+      setVolumes(node, [for (final l in lines) ?l.vol]);
+      node.sections = storyParts(node);
+      widget.onChanged();
+      return;
+    }
+    final vols = <Volume>[];
+    final parts = <Section>[];
+    var vol = '';
+    for (final l in lines) {
+      if (l.vol != null) {
+        vol = l.vol!.id;
+        vols.add(l.vol!);
+        parts.addAll(l.inside);
+      } else {
+        parts.add(l.part!..vol = vol);
+      }
+    }
+    setVolumes(node, vols);
+    node.sections = parts;
+    widget.onChanged();
+  }
+
+  Future<void> _go(Future<void> Function() open) async {
+    await open();
+    if (mounted) widget.onReturned();
+  }
+
+  Future<void> _read([Place? at]) =>
+      _go(() => openReader(context, node, at: at));
+  Future<void> _write(String part) =>
+      _go(() => openWriter(context, node, Place(part, -1)));
+
+  Future<void> _add() async {
+    final parts = storyParts(node);
+    final s = Section();
+    if (parts.isNotEmpty) s.vol = parts.last.vol;
+    node.sections = [...parts, s];
+    widget.onChanged();
+    await _write(s.id);
+  }
+
+  Future<void> _addVolume() async {
+    final vols = volumesOf(node);
+    final name = await promptText(
+      context,
+      'Новый том или арка',
+      initial: 'Том ${vols.length + 1}',
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    final v = Volume(name: name.trim());
+    // The first volume takes the parts there are: they were its beginning.
+    if (vols.isEmpty) {
+      final parts = storyParts(node);
+      for (final s in parts) {
+        s.vol = v.id;
+      }
+      node.sections = parts;
+    }
+    setVolumes(node, [...vols, v]);
+    widget.onChanged();
+  }
+
+  void _keepParts(void Function(List<Section> parts) change) {
+    final parts = storyParts(node);
+    change(parts);
+    node.sections = parts;
+    widget.onChanged();
+  }
+
+  Future<void> _volMenu(Volume v) async {
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text('Переименовать'),
+              onTap: () => Navigator.pop(c, 'name'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_off),
+              title: const Text('Убрать том'),
+              subtitle: const Text('Его части останутся'),
+              onTap: () => Navigator.pop(c, 'drop'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    final vols = volumesOf(node);
+    final i = vols.indexWhere((x) => x.id == v.id);
+    if (r == 'name') {
+      final t = await promptText(context, 'Название тома', initial: v.name);
+      if (t == null || t.trim().isEmpty) return;
+      vols[i].name = t.trim();
+    } else {
+      // They go to the volume before it, else stand without one.
+      final to = i > 0 ? vols[i - 1].id : '';
+      final parts = storyParts(node);
+      for (final s in parts) {
+        if (s.vol == v.id) s.vol = to;
+      }
+      node.sections = parts;
+      vols.removeAt(i);
+    }
+    setVolumes(node, vols);
+    widget.onChanged();
+  }
+
+  Future<void> _menu(Section s, int i, int count) async {
+    final read = readParts(node).contains(s.id);
+    ListTile tile(String v, IconData icon, String label, {Color? color}) =>
+        ListTile(
+          key: Key('part_$v'),
+          leading: Icon(icon, color: color),
+          title: Text(label, style: TextStyle(color: color)),
+          onTap: () => Navigator.pop(context, v),
+        );
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!widget.viewMode) ...[
+                tile('write', Icons.edit, 'Писать'),
+                tile('name', Icons.title, 'Переименовать'),
+              ],
+              tile(
+                'read',
+                read ? Icons.remove_done : Icons.done_all,
+                read ? 'Отметить непрочитанной' : 'Отметить прочитанной',
+              ),
+              tile('txt', Icons.description, 'Отправить часть как .txt'),
+              tile('pdf', Icons.picture_as_pdf, 'Сохранить часть в PDF'),
+              if (!widget.viewMode) ...[
+                if (i + 1 < count)
+                  tile('join', Icons.merge, 'Склеить со следующей'),
+                tile('delete', Icons.delete, 'Удалить', color: NColors.danger),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    final vault = context.vault;
+    switch (r) {
+      case 'write':
+        await _write(s.id);
+      case 'name':
+        final t = await promptText(context, 'Название части', initial: s.title);
+        if (t == null) return;
+        _keepParts((p) => p[i].title = t.trim());
+      case 'read':
+        setRead(node, s.id, !read);
+        await vault.save(node, touch: false);
+        if (mounted) widget.onReturned();
+      case 'txt':
+        await shareStoryText(context, node, part: s.id);
+      case 'pdf':
+        final one = node.clone()
+          ..title = '${node.displayTitle} — ${partName(i, s)}';
+        final only = storyForExport(node, only: s.id).sections;
+        one.sections = only;
+        one.text = '';
+        one.data.remove('vols');
+        await sharePdf(context, one);
+      case 'join':
+        joinNext(node, s.id, DateTime.now());
+        widget.onChanged();
+        showSnack(context, 'Склеено. Вернуть — «Отменить» вверху');
+      case 'delete':
+        removePart(
+          node,
+          s.id,
+          DateTime.now(),
+          keepDays: vault.settings.trashDays,
+        );
+        widget.onChanged();
+        Toasts.instance.show(
+          'Часть удалена',
+          action: ToastAction('ВЕРНУТЬ', () {
+            restorePart(node, s.id);
+            unawaited(vault.save(node));
+          }),
+        );
+    }
+  }
+
+  Future<void> _removed() async {
+    final gone = removedParts(node);
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text('Удалённые части'),
+              subtitle: Text('Нажмите, чтобы вернуть в конец рассказа'),
+            ),
+            for (final (s, at) in gone)
+              ListTile(
+                key: Key('gone_${s.id}'),
+                leading: const Icon(Icons.restore),
+                title: Text(s.title.isEmpty ? 'Без названия' : s.title),
+                subtitle: Text(
+                  '${wordsLabel(s.words)} · удалена ${shortDate(at)}',
+                ),
+                onTap: () => Navigator.pop(c, s.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (id == null) return;
+    restorePart(node, id);
+    widget.onChanged();
+  }
+
+  Widget _row(int at, _Line l, List<Section> parts, Set<String> read) {
+    final edit = !widget.viewMode;
+    final grip = edit
+        ? ReorderableDragStartListener(
+            index: at,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+              child: Icon(Icons.drag_handle, size: 20, color: NColors.textDim),
+            ),
+          )
+        : const SizedBox(width: 10);
+    final v = l.vol;
+    if (v != null) {
+      final inside = parts.where((s) => s.vol == v.id);
+      return InkWell(
+        key: ValueKey('vol_${v.id}'),
+        onTap: () {
+          final vols = volumesOf(node);
+          final x = vols.firstWhere((x) => x.id == v.id);
+          x.folded = !x.folded;
+          setVolumes(node, vols);
+          setState(() {});
+          unawaited(context.vault.save(node, touch: false));
+          widget.onReturned();
+        },
+        child: Row(
+          children: [
+            grip,
+            Icon(v.folded ? Icons.chevron_right : Icons.expand_more, size: 20),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  '${v.name} · ${partsLabel(inside.length)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            if (edit)
+              IconButton(
+                key: Key('volMenu_${v.id}'),
+                icon: const Icon(Icons.more_vert, size: 20),
+                onPressed: () => _volMenu(v),
+              ),
+          ],
+        ),
+      );
+    }
+    final s = l.part!;
+    final i = parts.indexWhere((x) => x.id == s.id);
+    final isHere = placeOf(node)?.part == s.id;
+    return InkWell(
+      key: ValueKey('part_${s.id}'),
+      onTap: () => s.isBlank && edit
+          ? _write(s.id)
+          : _read(isHere ? null : Place(s.id, -1)),
+      onLongPress: () => _menu(s, i, parts.length),
+      child: Row(
+        children: [
+          grip,
+          SizedBox(
+            width: 28,
+            child: read.contains(s.id)
+                ? const Icon(Icons.check, size: 18, color: NColors.ok)
+                : Text('${i + 1}', textAlign: TextAlign.center),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    partName(i, s),
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: isHere ? context.accent : null,
+                    ),
+                  ),
+                  Text(
+                    [
+                      s.isBlank ? 'пусто' : wordsLabel(s.words),
+                      if (s.goal > 0) 'цель ${s.goal}',
+                      if (s.edited != null) shortDate(s.edited!),
+                      if (s.draft.isNotEmpty) 'есть заметки',
+                    ].join(' · '),
+                    style: TextStyle(fontSize: 12, color: NColors.textDim),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (edit)
+            IconButton(
+              key: Key('writePart_$i'),
+              tooltip: 'Писать',
+              icon: const Icon(Icons.edit, size: 20),
+              onPressed: () => _write(s.id),
+            ),
+          IconButton(
+            key: Key('partMenu_$i'),
+            icon: const Icon(Icons.more_vert, size: 20),
+            onPressed: () => _menu(s, i, parts.length),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = storyParts(node);
+    final lines = _lines();
+    final read = readParts(node);
+    final words = parts.fold(0, (a, s) => a + s.words);
+    final at = placeOf(node);
+    final i = at == null ? -1 : parts.indexWhere((s) => s.id == at.part);
+    final gone = removedParts(node);
+    final edit = !widget.viewMode;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (words > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: FilledButton.icon(
+                key: const Key('storyRead'),
+                icon: const Icon(Icons.menu_book),
+                label: Text(
+                  i < 0 ? 'Читать' : 'Продолжить: ${partName(i, parts[i])}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onPressed: _read,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            child: Text(
+              parts.isEmpty
+                  ? 'Частей пока нет'
+                  : [
+                      partsLabel(parts.length),
+                      wordsLabel(words),
+                      if (words > 0) 'читать ${readingTime(words)}',
+                    ].join(' · '),
+              key: const Key('storyTotal'),
+              style: TextStyle(color: NColors.textDim),
+            ),
+          ),
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: lines.length,
+            onReorderItem: _reorder,
+            itemBuilder: (_, n) => _row(n, lines[n], parts, read),
+          ),
+          if (edit)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  TextButton.icon(
+                    key: const Key('addPart'),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Часть'),
+                    onPressed: _add,
+                  ),
+                  TextButton.icon(
+                    key: const Key('addVolume'),
+                    icon: const Icon(Icons.library_books_outlined),
+                    label: const Text('Том'),
+                    onPressed: _addVolume,
+                  ),
+                  TextButton.icon(
+                    key: const Key('addFromFile'),
+                    icon: const Icon(Icons.upload_file),
+                    label: const Text('Из .txt'),
+                    onPressed: () async {
+                      if (await addPartsFromFile(context, node) && mounted) {
+                        widget.onChanged();
+                      }
+                    },
+                  ),
+                  if (gone.isNotEmpty)
+                    TextButton.icon(
+                      key: const Key('removedParts'),
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text('Удалённые (${gone.length})'),
+                      onPressed: _removed,
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

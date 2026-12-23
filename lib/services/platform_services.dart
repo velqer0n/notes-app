@@ -352,6 +352,9 @@ abstract class PlatformServices {
   Future<void> setBrightness(double? value) async {}
   Future<double> brightness() async => 0.5;
 
+  /// The screen stays lit while [on] (reading a story).
+  Future<void> keepScreenOn(bool on) async {}
+
   /// A small window over other apps (picture in picture): false when the
   /// phone has none.
   Future<bool> enterPip(int width, int height) async => false;
@@ -729,6 +732,13 @@ class RealPlatformServices extends PlatformServices {
   Future<void> setBrightness(double? value) async {
     try {
       await _window.invokeMethod<bool>('setBrightness', {'value': value});
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> keepScreenOn(bool on) async {
+    try {
+      await _window.invokeMethod<bool>('keepScreenOn', {'on': on});
     } catch (_) {}
   }
 

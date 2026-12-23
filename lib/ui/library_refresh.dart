@@ -683,6 +683,7 @@ Future<Set<String>> _newParts(
       all.firstWhere((f) => have.containsKey(f.ref.id)).kind == 'movie') {
     return const {};
   }
+  final gone = partsGone(t);
   final before = t.data[shikiSeenKey];
   final seen = before is List
       ? {
@@ -701,6 +702,7 @@ Future<Set<String>> _newParts(
   var want = [
     for (final f in own)
       if (!have.containsKey(f.ref.id) &&
+          !gone.contains(f.ref.key) &&
           !const {'cm', 'pv'}.contains(f.kind) &&
           !shikiRecap(f) &&
           (seen == null

@@ -268,6 +268,13 @@ final drawerItems = <DrawerItem>[
     (c) => _list(c, 'location'),
   ),
   DrawerItem(
+    'stories',
+    Icons.auto_stories,
+    const Color(0xFFCE93D8),
+    'Рассказы',
+    (c) => _list(c, 'story'),
+  ),
+  DrawerItem(
     'recipes',
     Icons.restaurant,
     const Color(0xFFFFB74D),

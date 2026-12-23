@@ -275,8 +275,14 @@ class FakeServices extends PlatformServices {
   @override
   Future<void> setBrightness(double? value) async => brightnessSet = value;
 
+  bool screenKeptOn = false;
   @override
-  Future<List<File>> pickFiles() async => [];
+  Future<void> keepScreenOn(bool on) async => screenKeptOn = on;
+
+  /// What the next "pick files" returns.
+  List<File> pickedFiles = [];
+  @override
+  Future<List<File>> pickFiles() async => pickedFiles;
   @override
   Future<File?> pickBackup() async => backupFile;
 

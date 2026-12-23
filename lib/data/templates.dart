@@ -542,6 +542,32 @@ const templates = <NoteTemplate>[
     ],
   ),
   NoteTemplate(
+    id: 'story',
+    name: 'Рассказ',
+    titleHint: 'Название рассказа',
+    contentHint: 'О чём он — коротко…',
+    fields: [
+      TemplateField(
+        'status',
+        'Статус',
+        FieldKind.choice,
+        options: ['Идея', 'Пишу', 'Закончен', 'Заброшен'],
+      ),
+      TemplateField(
+        'form',
+        'Что это',
+        FieldKind.choice,
+        options: ['Рассказ', 'Фанфик', 'Роман', 'Ранобэ', 'Сказка', 'Стихи'],
+      ),
+      TemplateField(
+        'genres',
+        'Жанры',
+        FieldKind.tags,
+        options: genreSuggestions,
+      ),
+    ],
+  ),
+  NoteTemplate(
     id: 'recipe',
     name: 'Рецепт',
     titleHint: 'Название блюда',

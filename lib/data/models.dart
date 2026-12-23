@@ -636,14 +636,20 @@ class Section {
   String text;
   List<String> images;
   List<Block>? _blocks;
+
+  /// What else is stored with it, kept as it is (a story's parts: volume,
+  /// words, own notes… see story.dart).
+  final Map<String, dynamic> more;
   Section({
     String? id,
     this.title = '',
     this.text = '',
     List<String>? images,
     List<Block>? blocks,
+    Map<String, dynamic>? more,
   }) : id = id ?? newId(),
        images = images ?? [],
+       more = more ?? {},
        // ignore: prefer_initializing_formals
        _blocks = blocks;
 
@@ -700,7 +706,10 @@ class Section {
     }
   }
 
+  static const _known = {'id', 'title', 'text', 'images', 'blocks'};
+
   Map<String, dynamic> toJson() => {
+    ...more,
     'id': id,
     'title': title,
     'text': text,
@@ -719,6 +728,10 @@ class Section {
               if (b is Map) Block.fromJson(b),
           ]
         : null,
+    more: {
+      for (final e in j.entries)
+        if (!_known.contains(e.key)) e.key: e.value,
+    },
   );
 }
 

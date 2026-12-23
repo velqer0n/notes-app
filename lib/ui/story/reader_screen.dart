@@ -1,0 +1,972 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app_state.dart';
+import '../../data/models.dart';
+import '../../data/story.dart';
+import '../../data/vault.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../screens/bodies/note_body.dart' show openWikiLink;
+import 'reader_look.dart';
+import 'story_page.dart';
+import 'story_sheets.dart';
+import 'writer_screen.dart';
+
+/// Opens the story [node] for reading: at [at], else where it was left.
+Future<void> openReader(
+  BuildContext context,
+  Node node, {
+  Place? at,
+  String find = '',
+}) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (_) => ReaderScreen(nodeId: node.id, at: at, find: find),
+  ),
+);
+
+class ReaderScreen extends StatefulWidget {
+  final String nodeId;
+  final Place? at;
+
+  /// Words shown lit (opened from a search).
+  final String find;
+  const ReaderScreen({
+    super.key,
+    required this.nodeId,
+    this.at,
+    this.find = '',
+  });
+
+  @override
+  State<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends State<ReaderScreen>
+    with WidgetsBindingObserver {
+  late final Vault _vault = context.vault;
+  late final _app = context.app;
+  late final _services = context.services;
+  late final Node node = _vault.get(widget.nodeId)!;
+  final _scaffold = GlobalKey<ScaffoldState>();
+  bool _ready = false;
+
+  late ReaderLook _look = ReaderLook.fromJson(_vault.settings.reader);
+  late List<Section> _parts;
+  final _items = <int, List<StoryItem>>{};
+  final _tinted = <String, List<Tint>>{};
+  final _booked = <String>{};
+  late String _find = widget.find;
+
+  /// Where the reader is: the part, the item in its list (0 = its name).
+  int _part = 0;
+  int _item = 0;
+  double _into = 0;
+  (int, int)? _page;
+
+  /// The same for the bottom of the screen (scrolled text).
+  int _low = 0;
+  double _lowInto = 0;
+
+  /// Moving there starts the text widget anew.
+  int _rev = 0;
+  PageController? _swipe;
+  GlobalKey<PagedTextState> _paged = GlobalKey();
+
+  /// Before the last jump, for the way back.
+  Place? _cameFrom;
+
+  bool _bars = false;
+  bool _auto = false;
+  bool _left = false;
+  Timer? _saveTimer;
+  Timer? _lookTimer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ready) return;
+    _ready = true;
+    WidgetsBinding.instance.addObserver(this);
+    _app.beforeLock.add(_flush);
+    unawaited(_services.keepScreenOn(true));
+    if (_look.light != null) unawaited(_services.setBrightness(_look.light));
+    _load();
+    final at = widget.at ?? placeOf(node);
+    if (at != null) _aim(at);
+    _bars = at == null;
+  }
+
+  void _load() {
+    _parts = storyParts(node);
+    _items.clear();
+    _feedCache = null;
+    _readMarks();
+  }
+
+  void _readMarks() {
+    _tinted.clear();
+    _booked.clear();
+    for (final m in marksOf(node)) {
+      final p = _parts.indexWhere((s) => s.id == m.part);
+      if (p < 0) continue;
+      // [0] is the part's name, the last one its end.
+      final list = _of(p);
+      final at = m.find(list.sublist(1, list.length - 1));
+      if (at == null) continue;
+      final key = '$p:${at.$1}';
+      if (m.isBookmark) {
+        _booked.add(key);
+      } else {
+        (_tinted[key] ??= []).add(
+          Tint(
+            at.$2,
+            at.$2 + m.quote.length,
+            Color(m.color!).withValues(alpha: _look.page.dark ? 0.35 : 0.5),
+          ),
+        );
+      }
+    }
+  }
+
+  List<StoryItem> _of(int part) => _items[part] ??= [
+    StoryItem(ItemKind.heading, part: part),
+    ...storyItems(_parts[part], part),
+    StoryItem(ItemKind.end, part: part),
+  ];
+
+  List<StoryItem>? _feedCache;
+  List<StoryItem> get _feed =>
+      _feedCache ??= [for (var p = 0; p < _parts.length; p++) ..._of(p)];
+  int _feedStart(int part) {
+    var n = 0;
+    for (var p = 0; p < part; p++) {
+      n += _of(p).length;
+    }
+    return n;
+  }
+
+  void _aim(Place at) {
+    final p = _parts.indexWhere((s) => s.id == at.part);
+    if (p < 0) return;
+    _part = p;
+    final list = _of(p);
+    final body = list.sublist(1, list.length - 1);
+    // The very beginning shows the part's name too.
+    final i = at.index < 0 || body.isEmpty ? 0 : at.find(body) + 1;
+    _item = i == 1 && at.into == 0 ? 0 : i;
+    _into = at.into;
+  }
+
+  Place get _here {
+    if (_parts.isEmpty) return const Place('', 0);
+    final list = _of(_part);
+    final i = list[_item.clamp(0, list.length - 1)];
+    final id = _parts[_part].id;
+    if (i.kind == ItemKind.heading) return Place(id, -1);
+    if (i.kind == ItemKind.end) {
+      return list.length > 2
+          ? Place.at(id, list[list.length - 2], 1)
+          : Place(id, -1);
+    }
+    return Place.at(id, i, _into);
+  }
+
+  /// Goes there; the way back is offered.
+  void _go(Place at, {bool back = true}) {
+    if (back) _cameFrom = _here;
+    setState(() {
+      _aim(at);
+      _restart();
+    });
+    _remember();
+  }
+
+  void _restart() {
+    _rev++;
+    _paged = GlobalKey();
+    final old = _swipe;
+    _swipe = null;
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
+
+  void _toPart(int part, {bool animate = false}) {
+    if (part < 0 || part >= _parts.length) return;
+    if (animate && _look.mode == ReadMode.scroll && _swipe != null) {
+      _swipe!.animateToPage(
+        part,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+      return;
+    }
+    _go(Place(_parts[part].id, -1), back: false);
+  }
+
+  void _moved(int part, int item, double into, {(int, int)? page}) {
+    final show = part != _part || page != _page;
+    _part = part;
+    _item = item;
+    _into = into;
+    _page = page;
+    _remember();
+    // The line below follows; during layout it waits for the frame.
+    _progress.value++;
+    if (show && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  final _progress = ValueNotifier(0);
+
+  void _remember() {
+    if (_parts.isEmpty) return;
+    _dirty = true;
+    _saveTimer ??= Timer(const Duration(seconds: 4), _flush);
+  }
+
+  bool _dirty = false;
+  void _flush() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (!_dirty || _vault.isDisposed || _vault.get(node.id) == null) return;
+    _dirty = false;
+    setPlace(node, _here);
+    // Not an edit: no new date.
+    unawaited(_vault.save(node, touch: false));
+  }
+
+  void _done(int part) {
+    if (part >= _parts.length || _parts[part].isBlank) return;
+    final id = _parts[part].id;
+    if (readParts(node).contains(id)) return;
+    setRead(node, id, true);
+    _remember();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _flush();
+      if (_auto) setState(() => _auto = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _app.beforeLock.remove(_flush);
+    _saveTimer?.cancel();
+    if (_lookTimer?.isActive ?? false) {
+      _lookTimer!.cancel();
+      final (app, vault, look) = (_app, _vault, _look);
+      Future.microtask(() => _keepLook(app, vault, look));
+    }
+    unawaited(_services.keepScreenOn(false));
+    if (_look.light != null) unawaited(_services.setBrightness(null));
+    // Listeners may not be told while the tree is being torn down.
+    Future.microtask(_flush);
+    _swipe?.dispose();
+    _progress.dispose();
+    super.dispose();
+  }
+
+  static void _keepLook(AppState app, Vault vault, ReaderLook look) {
+    if (vault.isDisposed) return;
+    unawaited(
+      app.updateSettings(vault.settings.copyWith(reader: look.toJson())),
+    );
+  }
+
+  void _setLook(ReaderLook l) {
+    final old = _look;
+    if (old.light != l.light) unawaited(_services.setBrightness(l.light));
+    setState(() {
+      _look = l;
+      if (old.mode != l.mode) {
+        _auto = false;
+        _restart();
+      }
+      if (old.page.dark != l.page.dark) _readMarks();
+    });
+    _lookTimer?.cancel();
+    _lookTimer = Timer(
+      const Duration(milliseconds: 700),
+      () => _keepLook(_app, _vault, _look),
+    );
+  }
+
+  Future<void> _openLook() async {
+    setState(() => _bars = false);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      // The page stays in sight, undimmed.
+      barrierColor: Colors.transparent,
+      builder: (_) => LookSheet(look: _look, onChanged: _setLook),
+    );
+  }
+
+  Future<void> _search() async {
+    final r = await showStoryFind(context, node, initial: _find);
+    if (r == null || !mounted) return;
+    final (hit, q) = r;
+    setState(() => _find = q);
+    _go(Place.at(_parts[hit.part].id, _of(hit.part)[hit.index + 1]));
+  }
+
+  Future<void> _edit([Place? at]) async {
+    _flush();
+    final here = at ?? _here;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            WriterScreen(nodeId: node.id, at: here, fromReader: true),
+      ),
+    );
+    if (!mounted || _vault.get(node.id) == null) return;
+    setState(() {
+      _load();
+      if (_parts.isEmpty) return;
+      _part = _part.clamp(0, _parts.length - 1);
+      _aim(placeOf(node) ?? here);
+      _restart();
+    });
+  }
+
+  void _bookmark([StoryItem? item]) {
+    final place = item == null ? _here : Place.at(_parts[item.part].id, item);
+    final part = _parts.indexWhere((s) => s.id == place.part);
+    if (part < 0) return;
+    final body = storyItems(_parts[part], part);
+    if (body.isEmpty) return;
+    final index = place.index < 0 ? 0 : place.find(body);
+    final marks = marksOf(node);
+    final had = marks
+        .where(
+          (m) =>
+              m.isBookmark && m.part == place.part && m.find(body)?.$1 == index,
+        )
+        .toList();
+    if (had.isNotEmpty) {
+      marks.removeWhere((m) => had.any((h) => h.id == m.id));
+    } else {
+      final at = Place.at(place.part, body[index]);
+      marks.add(
+        StoryMark(
+          part: at.part,
+          index: index,
+          quote: at.quote,
+          at: DateTime.now(),
+        ),
+      );
+    }
+    _keepMarks(marks);
+    showSnack(context, had.isEmpty ? 'Закладка поставлена' : 'Закладка убрана');
+  }
+
+  void _keepMarks(List<StoryMark> marks) {
+    setMarks(node, marks);
+    setState(_readMarks);
+    _dirty = true;
+    _flush();
+  }
+
+  bool get _bookedHere {
+    if (_parts.isEmpty) return false;
+    return _booked.contains('$_part:${math.max(0, _here.index)}');
+  }
+
+  Future<void> _hold(StoryItem item, int offset) async {
+    unawaited(HapticFeedback.selectionClick());
+    final r = await showHoldSheet(context, item, offset);
+    if (r == null || !mounted) return;
+    switch (r) {
+      case HoldCopy(:final text):
+        await _services.copy(text);
+        if (mounted) showSnack(context, 'Скопировано');
+      case HoldBookmark():
+        _bookmark(item);
+      case HoldEdit():
+        await _edit(Place.at(_parts[item.part].id, item));
+      case HoldMark(:final quote, :final color, :final note):
+        if (quote.isEmpty) return;
+        _keepMarks([
+          ...marksOf(node),
+          StoryMark(
+            part: _parts[item.part].id,
+            index: item.index,
+            quote: quote,
+            color: color,
+            note: note,
+            at: DateTime.now(),
+          ),
+        ]);
+    }
+  }
+
+  Future<void> _editMark(StoryMark m, {required bool remove}) async {
+    if (remove) {
+      _keepMarks([...marksOf(node)]..removeWhere((x) => x.id == m.id));
+      Toasts.instance.show(
+        'Убрано',
+        action: ToastAction('ВЕРНУТЬ', () {
+          if (mounted) _keepMarks([...marksOf(node), m]);
+        }),
+      );
+      return;
+    }
+    final t = await promptText(context, 'Заметка', initial: m.note);
+    if (t == null || !mounted) return;
+    final marks = marksOf(node);
+    for (final x in marks) {
+      if (x.id == m.id) x.note = t.trim();
+    }
+    _keepMarks(marks);
+  }
+
+  List<Tint> _tints(StoryItem i) {
+    final own = _tinted['${i.part}:${i.index}'] ?? const <Tint>[];
+    if (_find.isEmpty) return own;
+    String norm(String s) => s.toLowerCase().replaceAll('ё', 'е');
+    final t = norm(i.text);
+    final q = norm(_find);
+    if (t.length != i.text.length || !t.contains(q)) return own;
+    return [
+      ...own,
+      for (var at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + q.length))
+        Tint(at, at + q.length, const Color(0x99FF9800)),
+    ];
+  }
+
+  String _volumeAt(int part) {
+    final vol = _parts[part].vol;
+    if (vol.isEmpty || part > 0 && _parts[part - 1].vol == vol) return '';
+    return volumesOf(node).where((v) => v.id == vol).firstOrNull?.name ?? '';
+  }
+
+  PageHost get _host => PageHost(
+    look: _look,
+    nameOf: (p) => partName(p, _parts[p]),
+    volumeOf: _volumeAt,
+    tints: _tints,
+    bookmarked: (i) => _booked.contains('${i.part}:${i.index}'),
+    onLink: (t) => openWikiLink(context, t, near: node),
+    onHold: _hold,
+    onImage: (id) => openNotePictures(context, node, id),
+    ending: _ending,
+  );
+
+  Widget _ending(int part) {
+    final last = part + 1 >= _parts.length;
+    final feed = _look.mode == ReadMode.feed;
+    final page = _look.page;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: _look.size * 2),
+      child: Column(
+        children: [
+          if (_parts[part].isBlank)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(
+                'Здесь пока пусто',
+                style: TextStyle(color: page.dim),
+              ),
+            ),
+          if (last)
+            Text(
+              node.str('status') == 'Закончен'
+                  ? 'Конец'
+                  : 'Это последняя часть',
+              style: TextStyle(color: page.dim),
+            )
+          else if (feed)
+            Divider(color: page.dim)
+          else
+            OutlinedButton(
+              key: const Key('nextPart'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: page.ink,
+                side: BorderSide(color: page.dim),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 14,
+                ),
+              ),
+              onPressed: () => _toPart(part + 1, animate: true),
+              child: Text(
+                'Дальше: ${partName(part + 1, _parts[part + 1])}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// How much of the part's text stands before item [item], 0…1.
+  double _behind(int item, double into) {
+    var before = 0.0;
+    var all = 0.0;
+    for (final (i, x) in _of(_part).indexed) {
+      if (x.index < 0) continue;
+      all += x.size;
+      if (i < item) before += x.size;
+      if (i == item) before += x.size * into;
+    }
+    return all == 0 ? 0 : (before / all).clamp(0, 1);
+  }
+
+  /// How far in the part: 0 with its beginning on the screen, 1 with its
+  /// end; and how much of it the screen holds.
+  (double, double) get _seen {
+    if (_page case (final p, final n)) {
+      return (n < 2 ? 1 : p / (n - 1), 1 / n);
+    }
+    final top = _behind(_item, _into);
+    final low = math.max(top, _behind(_low, _lowInto));
+    final rest = top + 1 - low;
+    return (rest <= 0 ? 1 : top / rest, low - top);
+  }
+
+  double get _share => _seen.$1;
+
+  void _seek(double share) {
+    final list = _of(_part);
+    final all = list.where((x) => x.index >= 0).fold(0, (a, x) => a + x.size);
+    var left = all * share * (1 - _seen.$2);
+    for (final (i, x) in list.indexed) {
+      if (x.index < 0) continue;
+      if (left <= x.size || i == list.length - 2) {
+        _go(
+          share <= 0.001
+              ? Place(_parts[_part].id, -1)
+              : Place.at(_parts[_part].id, x, (left / x.size).clamp(0, 0.99)),
+          back: false,
+        );
+        return;
+      }
+      left -= x.size;
+    }
+  }
+
+  void _tap(TapUpDetails d) {
+    if (_look.mode == ReadMode.pages && !_bars) {
+      final w = MediaQuery.sizeOf(context).width;
+      if (d.globalPosition.dx < w * 0.28) {
+        _paged.currentState?.turn(-1);
+        return;
+      }
+      if (d.globalPosition.dx > w * 0.72) {
+        _paged.currentState?.turn(1);
+        return;
+      }
+    }
+    setState(() => _bars = !_bars);
+  }
+
+  Widget _text() {
+    final host = _host;
+    final auto = _auto ? 6.0 + _look.speed * 7 : 0.0;
+    switch (_look.mode) {
+      case ReadMode.pages:
+        return PagedText(
+          key: _paged,
+          itemsOf: _of,
+          parts: _parts.length,
+          host: host,
+          part: _part,
+          start: _item,
+          into: _into,
+          onMove: (part, item, into, page, pages) {
+            _moved(part, item, into, page: (page, pages));
+            if (page + 1 == pages) _done(part);
+          },
+        );
+      case ReadMode.feed:
+        final all = _feed;
+        return ScrollText(
+          items: all,
+          host: host,
+          start: _feedStart(_part) + _item,
+          into: _into,
+          auto: auto,
+          onAutoEnd: () => setState(() => _auto = false),
+          onMove: (i, into, atEnd, low, lowInto) {
+            final part = all[i].part;
+            _low = low - _feedStart(part);
+            _lowInto = lowInto;
+            if (part > _part) _done(part - 1);
+            if (atEnd) _done(_parts.length - 1);
+            _moved(part, i - _feedStart(part), into);
+          },
+        );
+      case ReadMode.scroll:
+        _swipe ??= PageController(initialPage: _part);
+        return PageView.builder(
+          key: ValueKey('parts$_rev'),
+          controller: _swipe,
+          itemCount: _parts.length,
+          onPageChanged: (p) {
+            _low = 0;
+            _lowInto = 0;
+            _moved(p, 0, 0);
+          },
+          itemBuilder: (_, p) => ScrollText(
+            key: ValueKey('part$p'),
+            items: _of(p),
+            host: host,
+            start: p == _part ? _item : 0,
+            into: p == _part ? _into : 0,
+            auto: p == _part ? auto : 0,
+            onAutoEnd: () => setState(() => _auto = false),
+            onMove: (i, into, atEnd, low, lowInto) {
+              if (p != _part) return;
+              _low = low;
+              _lowInto = lowInto;
+              if (atEnd) _done(p);
+              _moved(p, i, into);
+            },
+          ),
+        );
+    }
+  }
+
+  Widget _status() => ValueListenableBuilder(
+    valueListenable: _progress,
+    builder: (context, _, _) {
+      final share = _share;
+      final left = _parts[_part].words * (1 - share);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(_look.margin, 2, _look.margin, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                [
+                  'Часть ${_part + 1} из ${_parts.length}',
+                  '${(share * 100).round()}%',
+                  if (left >= 20) 'ещё ${readingTime(left)}',
+                ].join(' · '),
+                key: const Key('readerStatus'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: _look.page.dim),
+              ),
+            ),
+            if (_page case (final p, final n))
+              Text(
+                '${p + 1}/$n',
+                style: TextStyle(fontSize: 11, color: _look.page.dim),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _topBar() => Material(
+    elevation: 3,
+    child: SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            IconButton(
+              key: const Key('readerBack'),
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            Expanded(
+              child: Text(
+                node.displayTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 17),
+              ),
+            ),
+            if (_find.isNotEmpty)
+              IconButton(
+                key: const Key('findClear'),
+                tooltip: 'Убрать подсветку поиска',
+                icon: const Icon(Icons.search_off),
+                onPressed: () => setState(() => _find = ''),
+              ),
+            IconButton(
+              key: const Key('readerBookmark'),
+              tooltip: 'Закладка',
+              icon: Icon(_bookedHere ? Icons.bookmark : Icons.bookmark_border),
+              onPressed: _parts.isEmpty ? null : _bookmark,
+            ),
+            IconButton(
+              key: const Key('readerEdit'),
+              tooltip: 'Править',
+              icon: const Icon(Icons.edit),
+              onPressed: _parts.isEmpty ? null : _edit,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _bottomBar() => Material(
+    elevation: 3,
+    child: SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ValueListenableBuilder(
+            valueListenable: _progress,
+            builder: (_, _, _) => _Seek(
+              value: _share,
+              onPrev: _part > 0 ? () => _toPart(_part - 1) : null,
+              onNext: _part + 1 < _parts.length
+                  ? () => _toPart(_part + 1)
+                  : null,
+              onSeek: _seek,
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              IconButton(
+                key: const Key('readerToc'),
+                tooltip: 'Оглавление и закладки',
+                icon: const Icon(Icons.toc),
+                onPressed: () => _scaffold.currentState?.openDrawer(),
+              ),
+              IconButton(
+                key: const Key('readerFind'),
+                tooltip: 'Найти',
+                icon: const Icon(Icons.search),
+                onPressed: _search,
+              ),
+              if (_look.mode != ReadMode.pages)
+                IconButton(
+                  key: const Key('readerAuto'),
+                  tooltip: 'Листать само',
+                  icon: const Icon(Icons.keyboard_double_arrow_down),
+                  onPressed: () => setState(() {
+                    _auto = true;
+                    _bars = false;
+                  }),
+                ),
+              if (_cameFrom != null)
+                IconButton(
+                  key: const Key('readerReturn'),
+                  tooltip: 'Туда, где был',
+                  icon: const Icon(Icons.undo),
+                  onPressed: () {
+                    final to = _cameFrom!;
+                    _cameFrom = null;
+                    _go(to, back: false);
+                  },
+                ),
+              TextButton(
+                key: const Key('readerLook'),
+                onPressed: _openLook,
+                child: const Text('Аа', style: TextStyle(fontSize: 18)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _autoBar() => Positioned(
+    right: 12,
+    bottom: 40,
+    child: Material(
+      elevation: 3,
+      borderRadius: BorderRadius.circular(24),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Медленнее',
+            icon: const Icon(Icons.remove),
+            onPressed: _look.speed > 0
+                ? () => _setLook(_look.copyWith(speed: _look.speed - 1))
+                : null,
+          ),
+          IconButton(
+            key: const Key('autoStop'),
+            tooltip: 'Стоп',
+            icon: const Icon(Icons.pause),
+            onPressed: () => setState(() => _auto = false),
+          ),
+          IconButton(
+            tooltip: 'Быстрее',
+            icon: const Icon(Icons.add),
+            onPressed: _look.speed < 10
+                ? () => _setLook(_look.copyWith(speed: _look.speed + 1))
+                : null,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _vault,
+    builder: (context, _) {
+      if (_vault.get(node.id) == null || _vault.isHidden(node)) {
+        if (!_left) {
+          _left = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) Navigator.of(context).maybePop();
+          });
+        }
+        return const Scaffold();
+      }
+      final page = _look.page;
+      final over = page.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark;
+      return SecureZone(
+        active: _vault.path(node.parentId).any((f) => f.isLocked),
+        child: AnnotatedRegion(
+          value: over.copyWith(statusBarColor: Colors.transparent),
+          child: Scaffold(
+            key: _scaffold,
+            backgroundColor: page.back,
+            drawerEnableOpenDragGesture: false,
+            drawer: _parts.isEmpty
+                ? null
+                : StoryContents(
+                    node: node,
+                    current: _parts[_part].id,
+                    onPart: (id) {
+                      _scaffold.currentState?.closeDrawer();
+                      setState(() => _bars = false);
+                      _go(Place(id, -1));
+                    },
+                    onMark: (m) {
+                      _scaffold.currentState?.closeDrawer();
+                      setState(() => _bars = false);
+                      _go(
+                        Place(
+                          m.part,
+                          m
+                                  .find(
+                                    storyItems(
+                                      _parts.firstWhere((s) => s.id == m.part),
+                                      0,
+                                    ),
+                                  )
+                                  ?.$1 ??
+                              m.index,
+                        ),
+                      );
+                    },
+                    onEditMark: _editMark,
+                  ),
+            body: _parts.isEmpty
+                ? Center(
+                    child: Text(
+                      'Частей пока нет',
+                      style: TextStyle(color: page.dim),
+                    ),
+                  )
+                : Stack(
+                    children: [
+                      SafeArea(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: GestureDetector(
+                                key: const Key('readerText'),
+                                behavior: HitTestBehavior.translucent,
+                                onTapUp: _tap,
+                                child: KeyedSubtree(
+                                  key: ValueKey(_rev),
+                                  child: _text(),
+                                ),
+                              ),
+                            ),
+                            _status(),
+                          ],
+                        ),
+                      ),
+                      if (_bars) ...[
+                        Positioned(top: 0, left: 0, right: 0, child: _topBar()),
+                        Positioned(
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          child: _bottomBar(),
+                        ),
+                      ],
+                      if (_auto && !_bars) _autoBar(),
+                    ],
+                  ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// How far in the part; dragged, it goes there when let go.
+class _Seek extends StatefulWidget {
+  final double value;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+  final ValueChanged<double> onSeek;
+  const _Seek({
+    required this.value,
+    required this.onPrev,
+    required this.onNext,
+    required this.onSeek,
+  });
+
+  @override
+  State<_Seek> createState() => _SeekState();
+}
+
+class _SeekState extends State<_Seek> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      IconButton(
+        key: const Key('prevPartButton'),
+        tooltip: 'Предыдущая часть',
+        icon: const Icon(Icons.skip_previous),
+        onPressed: widget.onPrev,
+      ),
+      Expanded(
+        child: Slider(
+          key: const Key('readerSeek'),
+          value: _drag ?? widget.value,
+          onChanged: (v) => setState(() => _drag = v),
+          onChangeEnd: (v) {
+            setState(() => _drag = null);
+            widget.onSeek(v);
+          },
+        ),
+      ),
+      IconButton(
+        key: const Key('nextPartButton'),
+        tooltip: 'Следующая часть',
+        icon: const Icon(Icons.skip_next),
+        onPressed: widget.onNext,
+      ),
+    ],
+  );
+}

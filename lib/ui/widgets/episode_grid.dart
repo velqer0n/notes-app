@@ -12,7 +12,7 @@ import '../navigation.dart' show openNode;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'note_multi_picker.dart';
 import 'star_rating.dart';
-import 'title_parts_view.dart' show editTitlePart, partIcon;
+import 'title_parts_view.dart' show deleteParts, editTitlePart, partIcon;
 import 'watch_day.dart';
 import '../app_scope.dart';
 import '../theme.dart';
@@ -166,6 +166,109 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (mainTotal == 0 || x.total == 0) return null;
     final pct = (mainDone * 100 / mainTotal).floor();
     return 'основная история $pct% · допы ${x.done} из ${x.total}';
+  }
+
+  /// Parts picked by holding a card (their ids), with a bar below for what
+  /// to do with them.
+  final _picked = ValueNotifier(<String>{});
+  PersistentBottomSheetController? _pickBar;
+
+  void _pick(Iterable<String> ids, {bool add = false}) {
+    final next = {..._picked.value};
+    for (final id in ids) {
+      if (add || !next.remove(id)) next.add(id);
+    }
+    setState(() => _picked.value = next);
+    if (next.isEmpty) return _pickBar?.close();
+    if (_pickBar != null) return;
+    FocusScope.of(context).unfocus();
+    final bar = _pickBar = Scaffold.of(context).showBottomSheet(
+      enableDrag: false,
+      backgroundColor: NColors.bar,
+      shape: const RoundedRectangleBorder(),
+      (_) => ValueListenableBuilder(
+        valueListenable: _picked,
+        builder: (context, ids, _) => _pickRow(context, ids),
+      ),
+    );
+    bar.closed.whenComplete(() {
+      _pickBar = null;
+      if (mounted) setState(() => _picked.value = {});
+    });
+  }
+
+  @override
+  void dispose() {
+    // The bar may be closing yet and listens till then.
+    final bar = _pickBar;
+    if (bar == null) {
+      _picked.dispose();
+    } else {
+      bar.closed.whenComplete(_picked.dispose);
+    }
+    super.dispose();
+  }
+
+  Widget _pickRow(BuildContext context, Set<String> ids) {
+    final parts = t.titleParts;
+    final mine = parts.where((p) => ids.contains(p.id));
+    final back = mine.isNotEmpty && mine.every((p) => p.skip);
+    return SafeArea(
+      child: Row(
+        children: [
+          IconButton(
+            key: const Key('partsPickOff'),
+            tooltip: 'Снять выбор',
+            icon: const Icon(Icons.close),
+            onPressed: () => _pickBar?.close(),
+          ),
+          Text('${ids.length}', key: const Key('partsPicked')),
+          IconButton(
+            key: const Key('partsPickAll'),
+            tooltip: 'Выбрать все',
+            icon: const Icon(Icons.select_all),
+            onPressed: () => _pick([for (final p in parts) p.id], add: true),
+          ),
+          const Spacer(),
+          TextButton(
+            key: const Key('partsSkip'),
+            onPressed: () => _skipParts(ids, !back),
+            child: Text(back ? 'Смотрю' : 'Не смотрю'),
+          ),
+          TextButton(
+            key: const Key('partsDelete'),
+            style: TextButton.styleFrom(foregroundColor: NColors.danger),
+            child: const Text('Удалить'),
+            onPressed: () async {
+              _pickBar?.close();
+              await deleteParts(this.context, t, {...ids});
+              // The cards are other ones under the same numbers now.
+              _open.clear();
+              if (mounted) setState(() {});
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _skipParts(Set<String> ids, bool skip) async {
+    final saved = jsonClone(t.data);
+    final before = t.titleParts;
+    t.titleParts = [
+      for (final p in t.titleParts)
+        ids.contains(p.id) && !p.soon ? (p..skip = skip) : p,
+    ];
+    syncSkipped(t, before);
+    _pickBar?.close();
+    await _save();
+    Toasts.instance.show(
+      skip ? 'Отмечено «не смотрю»' : 'Снова в списке',
+      action: ToastAction('ОТМЕНИТЬ', () async {
+        t.data = jsonClone(saved);
+        await _save();
+      }),
+    );
   }
 
   /// Episodes picked by holding and sliding (first, current).
@@ -497,39 +600,48 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       final w = watchedIn(t, from, to);
       final unit = progressUnits(t.str('kind')).itemsShort;
       out.add(
-        Padding(
+        GestureDetector(
           key: Key('seasonGroup_$a'),
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
-          child: Row(
-            children: [
-              Icon(Icons.layers, size: 18, color: context.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      seasonTitle(parts, parts[a]),
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
+          behavior: HitTestBehavior.opaque,
+          // Held: the whole season with all its cours.
+          onLongPress: widget.viewMode
+              ? null
+              : () => _pick([
+                  for (var i = a; i <= b; i++) parts[i].id,
+                ], add: true),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+            child: Row(
+              children: [
+                Icon(Icons.layers, size: 18, color: context.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        seasonTitle(parts, parts[a]),
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Text(
-                      [
-                        '${b - a + 1} части',
-                        if (n > 0) '$n $unit',
-                        if (n > 0 && w >= n)
-                          'всё ${watchWords(t).done}'
-                        else if (w > 0)
-                          'смотрю, $w из $n',
-                      ].join(' · '),
-                      style: TextStyle(color: NColors.textDim, fontSize: 12),
-                    ),
-                  ],
+                      Text(
+                        [
+                          '${b - a + 1} части',
+                          if (n > 0) '$n $unit',
+                          if (n > 0 && w >= n)
+                            'всё ${watchWords(t).done}'
+                          else if (w > 0)
+                            'смотрю, $w из $n',
+                        ].join(' · '),
+                        style: TextStyle(color: NColors.textDim, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -695,6 +807,8 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ],
       ),
     );
+    final picking = _picked.value.isNotEmpty;
+    final picked = part != null && _picked.value.contains(part.id);
     final card = Container(
       key: Key('epBlock_$b'),
       margin: const EdgeInsets.only(top: 8),
@@ -702,6 +816,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         color: NColors.panel,
         borderRadius: BorderRadius.circular(10),
       ),
+      foregroundDecoration: picked
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: accent, width: 2),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -709,7 +829,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             key: Key('season_$b'),
             borderRadius: BorderRadius.circular(10),
             // A tap opens the part; the arrow shows its episodes.
-            onTap: ro || part == null
+            onLongPress: ro || part == null ? null : () => _pick([part.id]),
+            onTap: picking && part != null
+                ? () => _pick([part.id])
+                : ro || part == null
                 ? (single || n <= 0 || soon
                       ? null
                       : () => setState(
@@ -720,6 +843,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
               child: Row(
                 children: [
+                  if (picking && part != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Icon(
+                        picked
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        color: picked ? accent : NColors.textDim,
+                      ),
+                    ),
                   if (hasPoster) thumb() else ring(),
                   const SizedBox(width: 12),
                   Expanded(

@@ -452,6 +452,8 @@ IconData templateIcon(Node n) {
   switch (n.template?.id) {
     case 'character':
       return Icons.face;
+    case 'story':
+      return Icons.auto_stories;
     case 'recipe':
       return Icons.restaurant;
     case 'top':
@@ -509,6 +511,7 @@ Color templateColor(Node n) => n.template?.color != null
     ? Color(cardStyleColors(n.str('cardStyle'), n.str('bank'))!.$2)
     : switch (n.template?.id) {
         'character' => const Color(0xFF8E24AA),
+        'story' => const Color(0xFF7B1FA2),
         'recipe' => const Color(0xFFE64A19),
         'top' || 'tier' => const Color(0xFFFFA000),
         'group' => const Color(0xFF3949AB),

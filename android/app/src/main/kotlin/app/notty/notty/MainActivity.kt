@@ -225,6 +225,11 @@ class MainActivity : AudioServiceFragmentActivity() {
                         ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                     window.attributes = lp
                     result.success(true)
+                } else if (call.method == "keepScreenOn") {
+                    val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (call.argument<Boolean>("on") == true) window.addFlags(flag)
+                    else window.clearFlags(flag)
+                    result.success(true)
                 } else if (call.method == "apkPath") {
                     // The installed APK, byte for byte as it was installed:
                     // an update patch is made against it.

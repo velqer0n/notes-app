@@ -61,6 +61,7 @@ class ListScreen extends StatelessWidget {
       'med' => 'Лекарства',
       'title' => status == null ? 'Тайтлы' : statusLabel(status!, ''),
       'character' => 'Персонажи',
+      'story' => 'Рассказы',
       'recipe' => 'Рецепты',
       'place' => 'Места',
       'top' => 'Топы',

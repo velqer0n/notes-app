@@ -1242,6 +1242,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
       if (!t.hasParts)
         for (final f in _bundle.franchise)
           if (!_bundle.apart.contains(f.ref.id) &&
+              !partsGone(t).contains(f.ref.key) &&
               (f.announced ? _o.soon : _main(f) || _o.extras))
             f.ref.id,
     };
@@ -1400,10 +1401,13 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
       return p == null ? '' : partLabel(_target, p);
     }
 
+    final gone = partsGone(_target);
     String about(ShikiItem f) => [
       shikiKindLabel(f),
       if (f.year > 0) '${f.year}',
       if (shikiEpisodesLabel(f) case final e when e.isNotEmpty) e,
+      if (gone.contains(f.ref.key) && !have.containsKey(f.ref.id))
+        'вы удалили — отметьте, чтобы вернуть',
     ].join(' · ');
     Widget partRow(ShikiItem f) => have.containsKey(f.ref.id)
         // Already a part of the note: stays, can't be unticked.
@@ -2451,6 +2455,8 @@ Future<ShikiReport> applyShiki(
     final ordered = seasonsTogether(parts);
     numberShikiSeasons(ordered, own);
     applyParts(t, ordered);
+    // Ticked again: one deleted before is back for good.
+    keepParts(t, {for (final f in chosen) f.ref.key});
     r.parts = chosen.length;
   } else if (o.info && !t.hasParts && !item.ref.manga) {
     // A single film or season still gets its card (poster, year, dates)

@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import '../../data/story.dart' show findParts, isStory;
+import '../story/story_import.dart';
+import '../story/story_view.dart';
 import '../widgets/spoiler_veil.dart';
 import '../widgets/lifestyle_view.dart';
 
@@ -131,6 +134,16 @@ class _EditorScreenState extends State<EditorScreen> {
     _history.add(_last!);
     if (_history.length > 100) _history.removeAt(0);
     _last = now;
+  }
+
+  /// A story's parts were written on their own screen, with an undo of
+  /// their own: the steps kept here would bring back the old text.
+  void _returned() {
+    _histTimer?.cancel();
+    _histPending = false;
+    _history.clear();
+    _last = _state();
+    if (mounted) setState(() {});
   }
 
   bool get _canUndo => _history.isNotEmpty || _histPending;
@@ -546,13 +559,15 @@ class _EditorScreenState extends State<EditorScreen> {
                             },
                           ),
                         if (!_isChar) ...[
-                          SectionsView(
-                            key: _sectionsKey,
-                            node: node,
-                            viewMode: _viewMode,
-                            onChanged: changed,
-                            showAdd: !_bare,
-                          ),
+                          // A story's sections are its parts, shown above.
+                          if (!isStory(node))
+                            SectionsView(
+                              key: _sectionsKey,
+                              node: node,
+                              viewMode: _viewMode,
+                              onChanged: changed,
+                              showAdd: !_bare,
+                            ),
                           AttachmentsView(node: node, readOnly: _viewMode),
                           _Backlinks(node: node),
                         ],
@@ -843,6 +858,18 @@ class _EditorScreenState extends State<EditorScreen> {
                 readOnly: _viewMode,
                 onChanged: () => setState(() {}),
               ),
+            if (t.id == 'story')
+              StoryView(
+                node: node,
+                viewMode: _viewMode,
+                onChanged: changed,
+                onReturned: _returned,
+              ),
+            if (t.id == 'story') ...[
+              const SizedBox(height: 8),
+              _foldable(content, t),
+              const SizedBox(height: 8),
+            ],
             OnMapsChips(node: node),
             if (t.id == 'car') CarSummary(node: node),
             TemplateBody(
@@ -865,7 +892,7 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             if (t.id == 'wifi') WifiActions(node: node),
             if (t.id == 'place') PlaceActions(node: node),
-            _foldable(content, t),
+            if (t.id != 'story') _foldable(content, t),
           ],
         );
       case NodeType.checklist:
@@ -1002,6 +1029,17 @@ class _EditorScreenState extends State<EditorScreen> {
             await _editReminder();
           case 'relation':
             await addRelationFlow(context, node);
+          case 'story':
+            _dirty = true;
+            await _saveNow();
+            if (!mounted) return;
+            final story = await noteToStory(context, node);
+            if (story == null || !mounted) return;
+            showSnack(context, 'Рассказ создан рядом, заметка осталась');
+            await openNode(context, story);
+          case 'storyTxt':
+            await _saveNow();
+            if (mounted) await shareStoryText(context, node);
           case 'section':
             await _sectionsKey.currentState?.add();
           case 'plain':
@@ -1108,6 +1146,21 @@ class _EditorScreenState extends State<EditorScreen> {
             key: Key('menuAttach'),
             value: 'attach',
             child: Text('Прикрепить (фото, файл, голос…)'),
+          ),
+        // Only where there is something to cut: the menu is long as it is.
+        if (_bare &&
+            (node.text.length > 3000 ||
+                node.sections.length > 1 ||
+                findParts(node.text).length > 1))
+          const PopupMenuItem(
+            key: Key('menuStory'),
+            value: 'story',
+            child: Text('Сделать рассказом'),
+          ),
+        if (isStory(node))
+          const PopupMenuItem(
+            value: 'storyTxt',
+            child: Text('Сохранить в .txt'),
           ),
         if (_bare && !_viewMode)
           const PopupMenuItem(
@@ -1910,6 +1963,7 @@ const _richCards = {
   'location',
   'creature',
   'item',
+  'story',
 };
 
 const _noRelations = {'card', 'wifi', 'doc', 'med', 'car', 'workout'};

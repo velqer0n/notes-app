@@ -132,6 +132,9 @@ class AppSettings {
   /// Own default ticks of «Заполнить из Shikimori» (the last ones used).
   final Map<String, Object> shikiDefaults;
 
+  /// How stories are read: size, font, background… (see ReaderLook).
+  final Map<String, dynamic> reader;
+
   static const textScales = [0.85, 1.0, 1.15, 1.3, 1.5];
 
   const AppSettings({
@@ -172,6 +175,7 @@ class AppSettings {
     this.posterOrder = PosterSource.values,
     this.posterOff = const {},
     this.tmdbKey = '',
+    this.reader = const {},
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -216,6 +220,7 @@ class AppSettings {
     Set<PosterSource>? posterOff,
     String? tmdbKey,
     int? galleryColumns,
+    Map<String, dynamic>? reader,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -254,6 +259,7 @@ class AppSettings {
     posterOrder: posterOrder ?? this.posterOrder,
     posterOff: posterOff ?? this.posterOff,
     tmdbKey: tmdbKey ?? this.tmdbKey,
+    reader: reader ?? this.reader,
   );
 
   Map<String, dynamic> toJson() => {
@@ -294,6 +300,7 @@ class AppSettings {
     'posterOrder': [for (final p in posterOrder) p.name],
     if (posterOff.isNotEmpty) 'posterOff': [for (final p in posterOff) p.name],
     if (tmdbKey.isNotEmpty) 'tmdbKey': tmdbKey,
+    if (reader.isNotEmpty) 'reader': reader,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -354,6 +361,7 @@ class AppSettings {
       galleryColumns: ((j['galleryColumns'] as num?)?.toInt() ?? 3).clamp(2, 5),
       posterOrder: _posterOrder(j['posterOrder']),
       tmdbKey: (j['tmdbKey'] as String?) ?? '',
+      reader: ((j['reader'] as Map?) ?? const {}).cast<String, dynamic>(),
       posterOff: {
         for (final n in (j['posterOff'] as List?) ?? const [])
           ...PosterSource.values.where((p) => p.name == n),

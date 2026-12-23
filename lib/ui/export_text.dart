@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../data/profile.dart';
 import '../data/title_parts.dart';
 import '../data/relations.dart';
+import '../data/story.dart';
 import '../data/templates.dart';
 import '../data/vault.dart';
 import 'screens/bodies/account_body.dart' show accountFields;
@@ -16,6 +17,7 @@ import 'screens/bodies/account_body.dart' show accountFields;
 /// order they appear on screen. Used by "Скрыть лишнее", copy and share.
 /// [secrets] = include passwords, CVV, PIN (only when asked explicitly).
 String exportText(Node n, {Vault? vault, bool secrets = true}) {
+  if (isStory(n)) n = storyForExport(n);
   final b = StringBuffer();
   void line([String s = '']) => b.writeln(s);
   void field(String label, Object? v) {

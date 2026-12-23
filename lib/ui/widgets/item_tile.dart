@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/card_utils.dart';
 import '../../data/criteria.dart';
 import '../../data/models.dart';
+import '../../data/story.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart';
@@ -310,6 +311,15 @@ String nodeSummary(Vault v, Node n) {
           return join([n.str('kind'), '${v.membersOf(n).length} участн.']);
         case 'card':
           return join([n.str('bank'), maskCardNumber(n.str('number'))]);
+        case 'story':
+          final parts = storyParts(n);
+          return join([
+            n.str('status'),
+            if (parts.isNotEmpty) ...[
+              partsLabel(parts.length),
+              wordsLabel(parts.fold(0, (a, s) => a + s.words)),
+            ],
+          ]);
         case 'recipe':
           return join([
             n.str('category'),
