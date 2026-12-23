@@ -1,15 +1,15 @@
 # time	tags	what
 03:00-03:58	fight:lille_zero tech:x_axis lille oetsu senjumaru kirio tenjiro	Лилье объясняет «Ось X»: его выстрел проходит сквозь всё, что стоит на линии (sub) frame 03:00=kirio+senjumaru+tenjiro 03:14=lille 03:25=lille 03:31=tech:x_axis 03:40=oetsu 03:43=lille 03:51=senjumaru 03:55=lille
-03:41-03:50.5	tech:x_axis lille	«Название моей силы — Ось X» · Лилье · серия 26 voice
+03:41-03:50.7	tech:x_axis lille	«Название моей силы — Ось X» · Лилье · серия 26 voice
 04:01-04:36.5	fight:lille_zero tenjiro oetsu senjumaru kirio	Тенджиро поднимает Оэцу горячей водой, и Нулевой отряд снова стоит вчетвером (sub) frame 04:05=oetsu 04:10=oetsu 04:19=tenjiro+oetsu+senjumaru+kirio 04:31=tenjiro+oetsu+senjumaru 04:34=kirio 04:36=kirio
 04:59-05:24	fight:senjumaru_gerard tech:shigarami senjumaru gerard	Сендзюмару связывает Жерара нитями — «Шигарами» (sub) beauty clip cut 04:59.0-05:22.4 frame 05:00=gerard 05:02=senjumaru+gerard 05:08=senjumaru 05:20=senjumaru
-05:17-05:19	tech:shigarami senjumaru	«Шигарами» · Сендзюмару · серия 26 voice
+05:17-05:18.7	tech:shigarami senjumaru	«Шигарами» · Сендзюмару · серия 26 voice
 05:24-05:38	fight:kirio_pernida kirio pernida	На Кирио опускается Пернида с золотыми крыльями frame 05:24=pernida
 05:38-06:06.5	fight:tenjiro_askin tech:kinpika tenjiro askin	Тенджиро ослепляет Аскина «Кинпикой» и бьёт мечом (sub) clip frame 05:40=tenjiro+askin 05:43=tenjiro 05:49=tenjiro 05:57=tenjiro
 05:39-05:43	tech:kinpika tenjiro	«Священная вспышка! Кинпика!» · Тенджиро · серия 26 voice
 06:19-07:09	fight:ichibe_yhwach tech:hyapporankan tech:teppusatsu tech:blut ichibe yhwach	Ичибей засыпает Яхве «Хяппоранканом» и бьёт железным кулаком, но Блют хватает его за руку (sub) epic clip frame 06:30=yhwach 06:34=ichibe 06:43=ichibe 06:46=yhwach 06:54= 06:59=yhwach 07:05=yhwach
-06:44-06:45.5	tech:hyapporankan ichibe	«Хяппоранкан!» · Ичибей · серия 26 voice
-06:49-06:52.5	tech:teppusatsu ichibe	«Секретный хадо номер три: Теппусацу!» · Ичибей · серия 26 voice
+06:43.4-06:45.2	tech:hyapporankan ichibe	«Хяппоранкан!» · Ичибей · серия 26 voice
+06:48.4-06:52.5	tech:teppusatsu ichibe	«Секретный хадо номер три: Теппусацу!» · Ичибей · серия 26 voice
 07:20-08:45	fight:ichibe_yhwach tech:ichimonji ichibe yhwach	«Почерней, Ичимонджи»: чернила ложатся на меч Яхве, и он теряет имя, а с ним и силу (sub) shikai epic clip frame 07:32=yhwach 07:42=ichibe+yhwach 07:46=tech:ichimonji 07:48=ichibe+yhwach+tech:ichimonji 07:51=yhwach 07:56=ichibe 08:11=ichibe 08:30=yhwach 08:45=ichibe
 07:27-07:32.5	tech:ichimonji ichibe	Освобождение: «Окрась всё в чёрный, Ичимонджи» · Ичибей · серия 26 voice
 08:48-09:06	fight:senjumaru_gerard senjumaru gerard	Сендзюмару колет Жерара иглой в сердце (sub) beauty clip frame 08:49=senjumaru 09:03=senjumaru
@@ -18,7 +18,7 @@
 09:58-10:44.5	fight:lille_zero tech:x_axis oetsu lille	Оэцу уходит от выстрелов и прикрывается спиной Яхве, но «Ось X» бьёт только его (sub) clip frame 10:02=oetsu 10:05=lille 10:15=lille 10:22=oetsu 10:25=lille+oetsu 10:37=lille
 10:44.5-10:51	fight:kirio_pernida kirio pernida	Силы кончились: Кирио стоит перед Пернидой одна frame 10:45=kirio+pernida
 10:54-11:19	fight:ichibe_yhwach tech:sankt_altar yhwach ichibe	«Санкт Алтар»: Яхве вытягивает силу Ичибея (sub) epic clip frame 10:59=yhwach 11:04=ichibe+tech:sankt_altar 11:05=yhwach+tech:sankt_altar 11:10=ichibe 11:17=ichibe
-11:05-11:08.5	tech:sankt_altar yhwach	«Санкт Алтар!» · Яхве · серия 26 voice
+11:05.4-11:08.3	tech:sankt_altar yhwach	«Санкт Алтар!» · Яхве · серия 26 voice
 11:29-13:05	fight:senjumaru_schutzstaffel senjumaru tenjiro oetsu kirio	Тенджиро, Оэцу и Кирио убивают себя: три жизни снимают печать с банкая Сендзюмару (sub) epic beauty clip cut 11:29.0-13:03.9 frame 11:22=senjumaru 11:49=oetsu 11:59=senjumaru 12:03=kirio+oetsu+tenjiro 12:16=senjumaru+tenjiro+kirio+oetsu 12:19=senjumaru+tenjiro+kirio+oetsu 12:34=senjumaru 12:42=senjumaru 12:48=senjumaru 12:55=senjumaru
 13:04-16:20	fight:senjumaru_schutzstaffel tech:shigaraminotsuji senjumaru lille askin pernida gerard haschwalth uryu	Банкай Сендзюмару целиком: каждому из шести врагов своё полотно (sub) bankai beauty epic clip frame 13:05=senjumaru 13:22= 13:36=senjumaru 13:52= 13:54=gerard+askin 14:01=lille 14:03=lille 14:04=senjumaru 14:10=senjumaru 14:17= 14:20=askin 14:23=senjumaru 14:29=askin 14:37=pernida 14:55=gerard 15:08=gerard 15:12=senjumaru 15:14=gerard 15:24= 15:26=haschwalth 15:31=senjumaru 15:34=haschwalth 15:47= 15:52=uryu 16:09=senjumaru 16:15=senjumaru
 13:07.5-13:44	tech:shigaraminotsuji senjumaru	«Банкай. Шатацу Карагара Шигарами-но-Цудзи» · Сендзюмару · серия 26 voice also 13:07.5-13:10 also 13:39.5-13:44
@@ -27,4 +27,4 @@
 20:18-20:56	kon	Кон открывает «Иллюстрированный справочник синигами» (sub) frame 20:25 20:49
 21:15-22:04	kon mayuri ichigo	омаке: Кон-качок и Маюри о том, почему сломанный банкай не чинится (sub) frame 21:38=kon
 22:20-23:45	rukia renji senjumaru	омаке: Рукия и Ренджи вспоминают, как Сендзюмару снимала с Ренджи мерки (sub) frame 23:19=senjumaru+renji 23:22=senjumaru
-06:44.8-06:48	tech:blutvene yhwach	«Блют Вене Ауфхабен!» · Яхве · серия 26 voice
+06:45.1-06:47.6	tech:blutvene yhwach	«Блют Вене Ауфхабен!» · Яхве · серия 26 voice

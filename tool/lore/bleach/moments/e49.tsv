@@ -4,10 +4,10 @@
 03:25-03:56	fight:yhwach_seireitei ichigo uryu yhwach	Ичиго и Урю снова и снова не могут подобраться к Яхве (sub) frame 03:31=ichigo 03:39=ichigo 03:44=ichigo
 03:58-04:40	fight:yhwach_seireitei tech:getsuga tech:silver_arrow ichigo uryu yhwach	План Урю: Ичиго бьёт Гецугой прямо в него, и Урю возвращает удар по Яхве (sub) epic clip frame 04:00=ichigo 04:06=ichigo+uryu 04:24=ichigo 04:26=ichigo+tech:getsuga 04:28=uryu 04:32=
 04:42-05:13	fight:yhwach_seireitei tech:mukyu soifon	Сой Фон ведёт Отряд тайных операций в авангарде — «Сюнко!» (sub) beauty clip cut 04:41.5-05:10.6 frame 04:47=soifon 04:53=soifon 04:57=tech:mukyu 05:03=soifon+tech:mukyu
-04:47-04:49.5	soifon	«В конце концов, мы — Готэй 13!» · Сой Фон · серия 49 voice
+04:46.5-04:50.1	soifon	«В конце концов, мы — Готэй 13!» · Сой Фон · серия 49 voice
 04:57.5-05:00.5	tech:mukyu soifon	«Сюнко!» · Сой Фон · серия 49 voice
 05:13-05:26	fight:yhwach_seireitei tech:cascada harribel	«Каскада» Харрибел смывает чёрных тварей (sub) beauty clip cut 05:10.6-05:25.9 frame 05:16=tech:cascada 05:19=tech:cascada 05:22=tech:cascada 05:24=harribel
-05:15-05:17	tech:cascada harribel	«Каскада» · Харрибел · серия 49 voice
+05:14.7-05:16.2	tech:cascada harribel	«Каскада» · Харрибел · серия 49 voice
 05:25.9-06:00.5	fight:yhwach_seireitei tech:hakuteiken byakuya yhwach	Бьякуя: «Хакутэйкэн» белыми крыльями пробивает тварей, но Яхве ранит его (sub) epic clip frame 05:26=byakuya 05:30=byakuya+tech:hakuteiken 05:31=tech:hakuteiken 05:35=byakuya 05:54=byakuya
 05:26-05:29.5	tech:hakuteiken byakuya	«Сюкэй: Хакутэйкэн» · Бьякуя · серия 49 voice
 06:04-06:19	fight:yhwach_seireitei tech:cascada harribel yhwach	Яхве останавливает волну Харрибел: эта боль — сама жизнь (sub) frame 06:13=tech:cascada 06:15=harribel
@@ -33,7 +33,7 @@
 22:13-23:05	fight:yhwach_seireitei tech:silver_arrow uryu yhwach	Стрела Урю входит Яхве в сердце, и силы исчезают (sub) epic clip frame 22:13=tech:silver_arrow 22:22=uryu 22:34=yhwach 22:46=yhwach 22:50=yhwach 22:54=yhwach+tech:silver_arrow 22:57=uryu 22:59=tech:silver_arrow
 22:56.5-23:02	uryu	«Ради этого я и живу» · Урю · серия 49 voice
 23:08-23:38	fight:yhwach_seireitei tech:katen kyoraku yhwach	«Знаешь, что такое Кагэони?» — Кёраку бьёт Яхве из тени (sub) clip frame 23:16=yhwach
-23:25-23:31.5	tech:katen kyoraku	«Знаешь, что такое Кагэони?» · Кёраку · серия 49 voice
+23:28.8-23:32	tech:katen kyoraku	«Знаешь, что такое Кагэони?» · Кёраку · серия 49 voice
 23:38-24:31	fight:yhwach_seireitei ichigo yhwach haschwalth	«Вперёд, Куросаки»: Ичиго разрубает Яхве — это и был сон, показанный Хашвальтом (sub) epic clip frame 23:40=ichigo 24:02=yhwach 24:17=ichigo 24:19=ichigo+yhwach 24:23=haschwalth
 10:42-11:00	tech:ransotengai uryu	Урю поднимает себя нитями frame 10:42=tech:ransotengai 10:51=uryu+tech:ransotengai 10:58=tech:ransotengai
 23:26-23:29	tech:katen kyoraku	Меч Кёраку в тени Яхве frame 23:26=tech:katen 23:27=tech:katen
