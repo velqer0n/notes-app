@@ -78,6 +78,16 @@ void _setOffers(Node t, List<PosterOffer> l) {
   }
 }
 
+/// Takes back the offers for parts [ids]; returns them.
+List<PosterOffer> forgetOffers(Node t, Set<String> ids) {
+  final l = posterOffers(t);
+  final gone = l.where((o) => ids.contains(o.at)).toList();
+  if (gone.isNotEmpty) {
+    _setOffers(t, l.where((o) => !ids.contains(o.at)).toList());
+  }
+  return gone;
+}
+
 /// How many posters wait for a yes or no in [notes].
 int posterOffersCount(Iterable<Node> notes) =>
     notes.fold(0, (n, t) => n + posterOffers(t).length);

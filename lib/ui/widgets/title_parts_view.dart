@@ -11,7 +11,8 @@ import '../../data/title_parts.dart';
 import '../../data/vault.dart' show jsonClone;
 import 'toasts.dart';
 import '../poster_clean.dart';
-import '../poster_offers.dart' show posterOffers;
+import '../poster_offers.dart'
+    show posterOffers, forgetOffers, posterOfferLabel;
 import '../app_scope.dart';
 import '../theme.dart';
 import '../../data/episodes.dart';
@@ -349,6 +350,142 @@ Future<void> deleteParts(
   );
 }
 
+/// What to take off the picked parts.
+enum PartWipe { posters, about, all, parts }
+
+/// Asks what goes from parts [ids]: the posters, the descriptions, all but
+/// the seasons themselves, or the seasons.
+Future<PartWipe?> askPartWipe(
+  BuildContext context,
+  Node title,
+  Set<String> ids,
+) {
+  final parts = title.titleParts.where((p) => ids.contains(p.id)).toList();
+  final posters = parts.where((p) => p.poster.isNotEmpty).length;
+  final about = parts.where((p) => p.about.isNotEmpty).length;
+  final notes = parts.where((p) => p.note.isNotEmpty).length;
+  return showModalBottomSheet<PartWipe>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) {
+      Widget row(
+        PartWipe what,
+        IconData icon,
+        String text, {
+        String? sub,
+        bool on = true,
+        Color? color,
+      }) => ListTile(
+        key: Key('partWipe_${what.name}'),
+        enabled: on,
+        leading: Icon(icon, color: on ? color : null),
+        title: Text(text, style: on ? TextStyle(color: color) : null),
+        subtitle: sub == null ? null : Text(sub),
+        onTap: () => Navigator.pop(c, what),
+      );
+      return SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text('Что удалить · выбрано ${parts.length}')),
+              row(
+                PartWipe.posters,
+                Icons.image_outlined,
+                'Только постеры · $posters',
+                on: posters > 0,
+              ),
+              row(
+                PartWipe.about,
+                Icons.notes,
+                'Только описания · $about',
+                on: about > 0,
+              ),
+              row(
+                PartWipe.all,
+                Icons.cleaning_services_outlined,
+                'Всё, кроме самих сезонов',
+                sub:
+                    'Постеры, описания и свои заметки к сезонам. Серии, '
+                    'отметки и оценки останутся',
+                on: posters + about + notes > 0,
+              ),
+              row(
+                PartWipe.parts,
+                Icons.delete_outline,
+                'Сезоны целиком',
+                sub: 'Вместе с отметками просмотра и оценками',
+                color: NColors.danger,
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Takes the posters, descriptions or all but the parts themselves off
+/// parts [ids]: episodes, marks and scores stay. «ВЕРНУТЬ» undoes it.
+Future<void> wipeParts(
+  BuildContext context,
+  Node title,
+  Set<String> ids,
+  PartWipe what,
+) async {
+  if (what == PartWipe.parts) return deleteParts(context, title, ids);
+  final vault = context.vault;
+  final saved = jsonClone(title.data);
+  final posters = what != PartWipe.about;
+  final about = what != PartWipe.posters;
+  final old = <String, String>{};
+  if (posters) {
+    for (final p in title.titleParts) {
+      if (ids.contains(p.id) && p.poster.isNotEmpty) {
+        old[p.poster] = partLabel(title, p);
+      }
+    }
+    // New ones waiting to be compared with them have nothing to replace.
+    for (final o in forgetOffers(title, ids)) {
+      old[o.got] = posterOfferLabel(title, o);
+    }
+  }
+  title.titleParts = [
+    for (final p in title.titleParts)
+      if (!ids.contains(p.id))
+        p
+      else
+        p
+          ..noPoster = p.noPoster || posters && p.poster.isNotEmpty
+          ..poster = posters ? '' : p.poster
+          ..noAbout = p.noAbout || about && p.about.isNotEmpty
+          ..about = about ? '' : p.about
+          ..note = what == PartWipe.all ? '' : p.note,
+  ];
+  final gone = await dropPosters(vault, title, old);
+  await vault.save(title);
+  Toasts.instance.show(
+    switch (what) {
+      PartWipe.posters => 'Постеры убраны',
+      PartWipe.about => 'Описания убраны',
+      _ => 'Остались только сезоны с отметками',
+    },
+    action: ToastAction('ВЕРНУТЬ', () async {
+      if (vault.get(title.id) == null) return;
+      for (final x
+          in vault.media.trash
+              .where(
+                (x) => x.nodeId == title.id && gone.contains(x.attachment.id),
+              )
+              .toList()) {
+        await vault.restoreMedia(x);
+      }
+      title.data = jsonClone(saved);
+      await vault.save(title);
+    }),
+  );
+}
+
 /// One season / film: poster, what it is, its score, when it was watched
 /// and rewatched, a note. Pops the changed part; kind '' = delete.
 class PartScreen extends StatefulWidget {
@@ -460,6 +597,12 @@ class _PartScreenState extends State<PartScreen> {
             (int.tryParse(_count.text.trim()) ?? 0) != widget.initial.count),
     minutes: int.tryParse(_minutes.text.trim()) ?? 0,
     // Same for the length.
+    noPoster:
+        _poster.isEmpty &&
+        (widget.initial.noPoster || widget.initial.poster.isNotEmpty),
+    noAbout:
+        _about.text.trim().isEmpty &&
+        (widget.initial.noAbout || widget.initial.about.isNotEmpty),
     ownMinutes:
         widget.initial.ownMinutes ||
         (int.tryParse(_minutes.text.trim()) ?? 0) != widget.initial.minutes,

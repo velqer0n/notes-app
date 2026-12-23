@@ -463,7 +463,7 @@ Future<bool> _refreshTitle(
     final ref = ShikiRef.parse(p.src);
     final x = ref == null || ref.manga ? null : now[ref.id];
     if (x == null) continue;
-    if (p.about.isEmpty && x.description.isNotEmpty) {
+    if (p.about.isEmpty && !p.noAbout && x.description.isNotEmpty) {
       p.about = x.description;
       r.about++;
       r.note(t, '${partLabel(t, p)}: описание');
@@ -509,7 +509,8 @@ Future<bool> _refreshTitle(
     final url = x.poster;
     // The title's own part shows the title's poster (below).
     final own = ref?.id == self.id && now[self.id]?.poster != null;
-    if (url != null && !own && !shikiStopped) {
+    final off = p.poster.isEmpty && p.noPoster; // taken off by hand
+    if (url != null && !own && !off && !shikiStopped) {
       final has = have.contains(p.poster);
       final shiki = has ? shikiPicBig(t, p.poster, partLabel(t, p)) : null;
       final mal = ref?.id;
@@ -631,6 +632,7 @@ Future<bool> _refreshTitle(
     final old = <String>[];
     for (final p in ps) {
       if (ShikiRef.parse(p.src) != self || p.poster == first) continue;
+      if (p.poster.isEmpty && p.noPoster) continue;
       // Its own copy of the same poster (Shikimori's or AniList's): the
       // title's one instead, the copy goes. A picture of yours stays.
       final theirs =

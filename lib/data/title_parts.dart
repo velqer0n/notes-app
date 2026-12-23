@@ -62,6 +62,11 @@ class TitlePart {
   /// set by hand ([ownMinutes]), then a refresh keeps it.
   int minutes;
   bool ownMinutes;
+
+  /// Taken off by the user: «Обновить всю библиотеку» does not bring the
+  /// poster or the description back (a fill of this very title does).
+  bool noPoster;
+  bool noAbout;
   TitlePart({
     String? id,
     this.name = '',
@@ -83,6 +88,8 @@ class TitlePart {
     this.extraSet,
     this.minutes = 0,
     this.ownMinutes = false,
+    this.noPoster = false,
+    this.noAbout = false,
   }) : id = id ?? newId(),
        rewatches = rewatches ?? [];
 
@@ -107,6 +114,8 @@ class TitlePart {
     if (extraSet != null) 'x': extraSet,
     if (minutes > 0) 'm': minutes,
     if (ownMinutes) 'mo': true,
+    if (noPoster && poster.isEmpty) 'np': true,
+    if (noAbout && about.isEmpty) 'na': true,
   };
 
   factory TitlePart.fromJson(Map j) => TitlePart(
@@ -130,6 +139,8 @@ class TitlePart {
     extraSet: j['x'] is bool ? j['x'] as bool : null,
     minutes: (j['m'] as num?)?.toInt() ?? 0,
     ownMinutes: j['mo'] == true,
+    noPoster: j['np'] == true,
+    noAbout: j['na'] == true,
   );
 
   /// When an announced part comes out, as far as known: «14 января 2027»,

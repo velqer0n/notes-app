@@ -85,9 +85,17 @@ void main() {
         kind: AttachmentKind.image,
       );
       poster = a.id;
+      t.data['shikiImg'] = {a.id: 'shiki'};
       t.titleParts = [
         TitlePart(id: 'a', count: 12, rating: 6),
-        TitlePart(id: 'b', count: 12, rating: 4, poster: poster),
+        TitlePart(
+          id: 'b',
+          count: 12,
+          rating: 4,
+          poster: poster,
+          about: 'О чём',
+          note: 'моё',
+        ),
         TitlePart(id: 'c', count: 1, kind: 'Фильм'),
       ];
       markWatched(t, 1, 14);
@@ -124,6 +132,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('partsPicked'))).data, '2');
     await tester.tap(find.byKey(const Key('partsDelete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('partWipe_parts')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(t.titleParts.map((p) => p.id), ['a']);
@@ -147,6 +157,40 @@ void main() {
     expect(watchedTotal(t), 14);
     expect(t.attachments.single.id, poster);
     expect(t.titleParts[1].poster, poster);
+
+    // Only what is on the seasons goes; the seasons and marks stay.
+    Future<void> wipe(String what) async {
+      await tester.longPress(find.byKey(const Key('season_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('partsDelete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('partWipe_$what')));
+      for (var i = 0; i < 4; i++) {
+        await pumpIo(tester);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    TitlePart b() => t.titleParts[1];
+    await wipe('about');
+    expect((b().about, b().poster, b().note), ('', poster, 'моё'));
+    await wipe('posters');
+    expect((b().poster, b().note, b().rating), ('', 'моё', 4));
+    expect(b().noPoster && b().noAbout, isTrue);
+    expect(t.attachments, isEmpty);
+    await tester.tap(find.text('ВЕРНУТЬ').last);
+    for (var i = 0; i < 4; i++) {
+      await pumpIo(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(b().poster, poster);
+    expect(t.attachments.single.id, poster);
+    await wipe('all');
+    expect((b().poster, b().about, b().note), ('', '', ''));
+    expect((b().count, b().rating), (12, 4));
+    expect(watchedTotal(t), 14);
 
     // Back closes the picking, not the note; «не смотрю» for several.
     await tester.longPress(find.byKey(const Key('season_1')));

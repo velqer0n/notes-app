@@ -1017,14 +1017,43 @@ Future<ShikiFranchise> loadShikiFranchise(
 
 // --------------------------------------------------------------- options
 
+/// Which parts get posters at a fill.
+enum PartPics {
+  all('Всем'),
+  main('Без допов'),
+  first('Первому сезону'),
+  none('Никому');
+
+  final String label;
+  const PartPics(this.label);
+
+  /// The ids of [parts] that get one. A title of one part shows its poster
+  /// there anyway.
+  Set<String> of(List<TitlePart> parts) {
+    if (parts.length < 2) return {for (final p in parts) p.id};
+    final story = parts.where((p) => !p.extra);
+    return switch (this) {
+      all => {for (final p in parts) p.id},
+      main => {for (final p in story) p.id},
+      first => {
+        (story.where((p) => p.kind == 'Сезон').firstOrNull ??
+                story.firstOrNull ??
+                parts.first)
+            .id,
+      },
+      none => {},
+    };
+  }
+}
+
 class ShikiOptions {
   bool info = true;
   bool name = false;
   bool text = false;
   bool poster = false;
 
-  /// Each season / film gets its own poster.
-  bool partPosters = true;
+  /// Which seasons / films get their own poster.
+  PartPics partPics = PartPics.all;
 
   /// Found, but they belong to another title (shown via its franchise).
   final elsewhere = <String>[];
@@ -1071,7 +1100,7 @@ class ShikiOptions {
     'info': info,
     'extras': extras,
     'soon': soon,
-    'partPosters': partPosters,
+    'partPics': partPics.name,
     'main': main,
     'supporting': supporting,
     'supportingLimit': supportingLimit,
@@ -1089,7 +1118,9 @@ class ShikiOptions {
     info = b('info', info);
     extras = b('extras', extras);
     soon = b('soon', soon);
-    partPosters = b('partPosters', partPosters);
+    partPics =
+        PartPics.values.where((x) => x.name == d['partPics']).firstOrNull ??
+        partPics;
     main = b('main', main);
     supporting = b('supporting', supporting);
     if (d['supportingLimit'] case final num n) supportingLimit = n.toInt();
@@ -1617,7 +1648,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
             if (d.item.image != null)
               _check(
                 'shikiOptPoster',
-                'Постер',
+                b.franchise.isEmpty ? 'Постер' : 'Главный постер',
                 _o.poster,
                 (v) => _o.poster = v,
               ),
@@ -1811,6 +1842,31 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
                   child: Text(_allParts ? 'Свернуть' : 'Выбрать по одной'),
                 ),
               ),
+              if (inNote.length + added.length > 1 || picked.length > 1) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 4),
+                  child: Text('Постеры сезонам и фильмам', style: dim),
+                ),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final w in PartPics.values)
+                      ChoiceChip(
+                        key: Key('shikiPartPics_${w.name}'),
+                        label: Text(w.label),
+                        selected: _o.partPics == w,
+                        onSelected: (_) => setState(() => _o.partPics = w),
+                      ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, bottom: 8),
+                  child: Text(
+                    'Что уже стоит — остаётся. Выбор запомнится.',
+                    style: dim,
+                  ),
+                ),
+              ],
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
@@ -2482,10 +2538,18 @@ Future<ShikiReport> applyShiki(
     t.data[shikiSeenKey] = [for (final f in b.franchise) f.ref.id];
   }
 
+  // Parts left without a poster on purpose: the library update does not
+  // put one there either.
+  final withPics = o.partPics.of(t.titleParts);
+  if (t.hasParts) {
+    t.titleParts = [
+      for (final p in t.titleParts)
+        p..noPoster = p.poster.isEmpty && !withPics.contains(p.id),
+    ];
+  }
   String? posterId;
   // Full-size pictures where Shikimori has them (else the small ones).
-  final wantsPictures =
-      (o.poster && li.image != null) || (o.partPosters && t.hasParts);
+  final wantsPictures = (o.poster && li.image != null) || (withPics.isNotEmpty);
   final big = wantsPictures && !shikiStopped
       ? await shikiBigPictures(s, [
           li.ref.id,
@@ -2615,13 +2679,13 @@ Future<ShikiReport> applyShiki(
       });
     }
   }
-  // Every part gets its own poster (the title's own one is reused).
-  if (o.partPosters) {
+  // The parts chosen get their own poster (the title's own one is reused).
+  if (withPics.isNotEmpty) {
     final parts = t.titleParts;
     var changed = false;
     final have = {for (final a in t.attachments) a.id};
     for (final p in parts) {
-      if (p.src.isEmpty) continue;
+      if (p.src.isEmpty || !withPics.contains(p.id)) continue;
       final cur = p.poster;
       final has = have.contains(cur);
       final curShiki = has ? shikiPicBig(t, cur, partLabel(t, p)) : null;

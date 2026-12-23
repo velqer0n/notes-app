@@ -417,6 +417,11 @@ void main() {
       await tester.pump();
       await tester.drag(find.byType(ListView).last, const Offset(0, -600));
       await tester.pumpAndSettle();
+      // Which parts get a poster is asked.
+      expect(
+        find.byKey(const Key('shikiPartPics_first'), skipOffstage: false),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('shikiOptSupporting')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('shikiApply')));
@@ -513,9 +518,63 @@ void main() {
       expect(done, isTrue);
       expect(v.charactersOf(t.id).length, 3);
       expect(v.get(t.id)!.titleParts.length, 3);
+
+      // Posters for the first season only: the others are left without.
+      Future<void> fill(PartPics pics) async {
+        n.titleParts = [for (final p in n.titleParts) p..poster = ''];
+        var ready = false;
+        () async {
+          final b = await loadShiki(
+            services,
+            parseShikiList(services.web[shikiSearchUrl('Кагуя')]).single,
+          );
+          await applyShiki(
+            v,
+            services,
+            n,
+            b!,
+            ShikiOptions()
+              ..main = false
+              ..partPics = pics
+              ..parts = {_s1.id, _s2.id, _film.id},
+          );
+          ready = true;
+        }();
+        for (var i = 0; i < 100 && !ready; i++) {
+          await pumpIo(tester, rounds: 10);
+        }
+        await waitWork(tester);
+      }
+
+      await fill(PartPics.first);
+      expect(n.titleParts.map((p) => p.poster.isNotEmpty), [
+        true,
+        false,
+        false,
+      ]);
+      expect(n.titleParts.map((p) => p.noPoster), [false, true, true]);
+      await fill(PartPics.none);
+      expect(n.titleParts.every((p) => p.poster.isEmpty), isTrue);
       expect(v.get(t.id)!.pinned, isTrue); // not unpinned the second time
     });
   }
+
+  test('which parts get a poster', () {
+    final parts = [
+      TitlePart(id: 'o', kind: 'OVA / спешл', count: 1),
+      TitlePart(id: 'a', count: 12),
+      TitlePart(id: 'f', kind: 'Фильм', count: 1),
+      TitlePart(id: 'b', count: 12),
+    ];
+    expect(PartPics.all.of(parts), {'o', 'a', 'f', 'b'});
+    expect(PartPics.main.of(parts), {'a', 'f', 'b'});
+    expect(PartPics.first.of(parts), {'a'});
+    expect(PartPics.none.of(parts), isEmpty);
+    // The last choice is kept for next time.
+    final o = ShikiOptions()
+      ..useDefaults((ShikiOptions()..partPics = PartPics.first).defaults);
+    expect(o.partPics, PartPics.first);
+  });
 
   testWidgets('franchise: episodes shown, only the story checked', (
     tester,

@@ -12,7 +12,8 @@ import '../navigation.dart' show openNode;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'note_multi_picker.dart';
 import 'star_rating.dart';
-import 'title_parts_view.dart' show deleteParts, editTitlePart, partIcon;
+import 'title_parts_view.dart'
+    show PartWipe, askPartWipe, editTitlePart, partIcon, wipeParts;
 import 'watch_day.dart';
 import '../app_scope.dart';
 import '../theme.dart';
@@ -238,12 +239,15 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           TextButton(
             key: const Key('partsDelete'),
             style: TextButton.styleFrom(foregroundColor: NColors.danger),
-            child: const Text('Удалить'),
+            child: const Text('Удалить…'),
             onPressed: () async {
+              final picked = {...ids};
+              final what = await askPartWipe(this.context, t, picked);
+              if (what == null || !mounted) return;
               _pickBar?.close();
-              await deleteParts(this.context, t, {...ids});
+              await wipeParts(this.context, t, picked, what);
               // The cards are other ones under the same numbers now.
-              _open.clear();
+              if (what == PartWipe.parts) _open.clear();
               if (mounted) setState(() {});
             },
           ),
