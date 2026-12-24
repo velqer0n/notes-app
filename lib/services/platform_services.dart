@@ -342,12 +342,13 @@ abstract class PlatformServices {
     File out,
   ) async => null;
 
-  /// 16-bit samples of two channels packed into an .m4a.
+  /// 16-bit samples of two channels (or one) packed into an .m4a.
   Future<bool> soundEncode(
     File pcm,
     File out, {
     required int rate,
     int bits = 192000,
+    int channels = 2,
   }) async => false;
 
   /// Gives up the unpacking or packing going on.
@@ -910,12 +911,14 @@ class RealPlatformServices extends PlatformServices {
     File out, {
     required int rate,
     int bits = 192000,
+    int channels = 2,
   }) async =>
       await _call<bool>('soundEncode', {
         'path': pcm.path,
         'out': out.path,
         'rate': rate,
         'bits': bits,
+        'channels': channels,
       }) ??
       false;
 

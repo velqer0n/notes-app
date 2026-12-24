@@ -16,6 +16,7 @@ import '../ui/widgets/now_playing.dart';
 import 'platform_services.dart';
 import 'voice_engine.dart';
 import 'voice_store.dart';
+import 'voiced_store.dart';
 
 /// A piece said in one breath, and where it stands in the story.
 class Phrase {
@@ -228,6 +229,9 @@ class _Book {
   Cast cast = Cast();
   List<Phrase> phrases = const [];
   List<String> names = const [];
+
+  /// What was voiced beforehand.
+  VoicedPack? pack;
   _Book(this.id, this.title);
 }
 
@@ -401,6 +405,7 @@ class ReadAloud extends ChangeNotifier {
       ),
     );
     return _Book(node.id, node.displayTitle)
+      ..pack = await VoicedPack.open(v, node.id)
       ..cast = cast
       ..names = names
       ..phrases = phrases;
@@ -676,6 +681,17 @@ class ReadAloud extends ChangeNotifier {
     );
     if (voice == null) throw StateError('no voices');
     final t = Stopwatch()..start();
+    // Voiced beforehand: nothing to compute.
+    if (_book?.pack case final pack?) {
+      final b = await pack.read(voicedKey(p, cast));
+      if (turn != _turn) return null;
+      if (b != null) {
+        final f = File('${_dir!.path}/${turn}_$i.${isWav(b) ? 'wav' : 'm4a'}');
+        await f.writeAsBytes(b);
+        return f.path;
+      }
+    }
+    t.reset();
     final wav = await makeWav(
       p.say,
       voice,
@@ -789,7 +805,29 @@ class ReadAloud extends ChangeNotifier {
     });
   }
 
+  /// Someone else speaks with the same network (voicing beforehand).
+  int _holds = 0;
+  void holdEngine() => _holds++;
+  void releaseEngine() {
+    _holds--;
+    if (!active || !playing) _restSoon();
+  }
+
+  int get soundRate => _engine?.rate ?? 44100;
+
+  /// [p] made in the best quality.
+  Future<Uint8List> phraseWav(Phrase p, Cast cast) {
+    final role = cast.roleOf(p.who, her: p.her, part: p.partId);
+    final voice = VoiceStore.instance.orOther(
+      role.voice,
+      her: cast.byId(p.who)?.her ?? p.her,
+    );
+    if (voice == null) throw StateError('no voices');
+    return makeWav(p.say, voice, role, mood: p.mood, silence: p.gap);
+  }
+
   Future<void> _closeEngine() async {
+    if (_holds > 0) return;
     final e = _engine;
     _engine = null;
     // The phrase being made is finished first.
@@ -1035,6 +1073,7 @@ void shareCast(Vault vault, Node folder, {Node? from}) {
 /// The voices of [node], with those found in its text; kept if it changed.
 /// Of a folder — found in all its stories.
 Future<Cast> gatherCast(Vault vault, Node node) async {
+  if (node.isFolder && node.data['cast'] is! Map) shareCast(vault, node);
   final home = castHome(vault, node);
   final cast = Cast.of(node, home);
   String now() => jsonEncode([home.data['cast'], node.data['castFixes']]);
@@ -1087,6 +1126,12 @@ Future<void> saveCast(Vault vault, Node node, Cast cast) async {
   cast.keep(node);
   await vault.save(node, touch: false);
   if (cast.home case final h? when h != node) await vault.save(h, touch: false);
+}
+
+/// The phrases of [node] with its voices as they are now.
+Future<(List<Phrase>, Cast)> phrasesOfNode(Vault v, Node node) async {
+  final b = await ReadAloud._cut(v, node, castOf(v, node));
+  return (b.phrases, b.cast);
 }
 
 /// Every line of [node] with who says it.

@@ -11,6 +11,8 @@ import '../../editor/photo_sets.dart';
 import '../../editor/video_editor_screen.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../../data/trash_rules.dart';
+import '../trash_filter_ui.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart';
@@ -1438,6 +1440,8 @@ enum _TrashSort {
 class _MediaTrashScreenState extends State<MediaTrashScreen> {
   // Kept while the app is open, like the gallery's.
   static _TrashSort _sort = _TrashSort.date;
+  TrashFilter _filter = TrashFilter();
+  static const _kinds = {'image', 'video', 'audio', 'file'};
 
   /// «Сегодня», «Вчера», «21 декабря».
   static String _dayOf(DateTime d, DateTime now) {
@@ -1502,7 +1506,13 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
       listenable: Listenable.merge([context.vault, _sel]),
       builder: (context, _) {
         final v = context.vault;
-        final trash = [...v.media.trash];
+        final now = v.clock();
+        final any = v.media.trash.isNotEmpty;
+        final found = [
+          for (final t in v.media.trash)
+            if (Trashed.file(v, t) case final x when _filter.fits(x, now)) x,
+        ];
+        final trash = [for (final x in found) x.media!];
         String title(TrashedMedia t) =>
             v.get(t.nodeId)?.displayTitle ?? '(удалена)';
         int newest(TrashedMedia a, TrashedMedia b) =>
@@ -1525,7 +1535,6 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
               (a, b) => b.attachment.size.compareTo(a.attachment.size),
             );
         }
-        final now = v.clock();
         final day = {
           for (final t in trash) t.attachment.id: _dayOf(t.deletedAt, now),
         };
@@ -1570,6 +1579,25 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
               : AppBar(
                   title: const Text('Корзина'),
                   actions: [
+                    if (any)
+                      IconButton(
+                        key: const Key('trashFilter'),
+                        tooltip: 'Фильтр',
+                        icon: Icon(
+                          Icons.filter_alt,
+                          color: _filter.isEmpty ? null : NColors.yellow,
+                        ),
+                        onPressed: () async {
+                          final r = await editTrashFilter(
+                            context,
+                            _filter,
+                            kinds: _kinds,
+                          );
+                          if (r != null && mounted) {
+                            setState(() => _filter = r.$1);
+                          }
+                        },
+                      ),
                     if (trash.length > 1)
                       PopupMenuButton<_TrashSort>(
                         key: const Key('trashSort'),
@@ -1586,7 +1614,7 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
                             ),
                         ],
                       ),
-                    if (trash.isNotEmpty)
+                    if (trash.isNotEmpty && _filter.isEmpty)
                       TextButton(
                         key: const Key('trashEmpty'),
                         onPressed: () => _purge([...trash]),
@@ -1606,6 +1634,14 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
               _TrashSort.size => null,
             },
             header: [
+              if (!_filter.isEmpty)
+                TrashFilterLine(
+                  filter: _filter,
+                  found: found,
+                  kinds: _kinds,
+                  onChanged: (f) => setState(() => _filter = f),
+                  onPurge: () => purgeFound(context, found),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
                 child: Text(
@@ -1618,7 +1654,9 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
                 ),
               ),
             ],
-            empty: const _Empty('Корзина пуста'),
+            empty: _Empty(
+              any ? 'Под фильтр ничего не подошло' : 'Корзина пуста',
+            ),
           ),
         );
       },

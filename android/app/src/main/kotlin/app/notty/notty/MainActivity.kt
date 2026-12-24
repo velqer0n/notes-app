@@ -173,7 +173,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                         val path = call.argument<String>("path")!!
                         val out = call.argument<String>("out")!!
                         val r: Any? = if (call.method == "soundDecode") sound.decode(path, out)
-                            else sound.encode(path, out, call.argument<Int>("rate")!!, call.argument<Int>("bits")!!)
+                            else sound.encode(
+                                path, out, call.argument<Int>("rate")!!, call.argument<Int>("bits")!!,
+                                call.argument<Int>("channels") ?: 2,
+                            )
                         runOnUiThread { result.success(r) }
                     }.start()
                 } else if (call.method == "soundStop") {

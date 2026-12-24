@@ -26,6 +26,9 @@ import 'backups_screen.dart';
 import 'exports_screen.dart';
 import '../library_refresh.dart';
 import '../story/voices_screen.dart';
+import '../trash_filter_ui.dart';
+import '../../data/trash_rules.dart';
+import 'place_screen.dart';
 import '../../data/story.dart' show manyWord;
 import '../../services/voice_store.dart';
 import '../theme.dart';
@@ -289,6 +292,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _I(
       _Sec.storage,
       ListTile(
+        key: const Key('place'),
+        leading: const Icon(Icons.pie_chart_outline),
+        title: const Text('Что сколько занимает'),
+        subtitle: const Text(
+          'Видео, корзина, история, голоса, копии — и очистить',
+        ),
+        onTap: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const PlaceScreen()),
+        ),
+      ),
+      words: 'Место память занимает очистить освободить',
+    ),
+    _I(
+      _Sec.storage,
+      ListTile(
         key: const Key('storageUse'),
         leading: const Icon(Icons.pie_chart_outline),
         title: const Text('Сколько занимает'),
@@ -513,6 +532,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }
         },
       ),
+    ),
+    _I(
+      _Sec.notes,
+      ListTile(
+        key: const Key('trashRules'),
+        title: const Text('Правила корзины'),
+        subtitle: Text(switch (trashRules(s).where((r) => r.on).length) {
+          0 =>
+            'Свой срок для видео, больших фото, заметок — по типу, '
+                'размеру, названию',
+          final n => '$n ${manyWord(n, 'правило', 'правила', 'правил')}',
+        }),
+        onTap: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const TrashRulesScreen()),
+        ),
+      ),
+      words: 'Правила корзины фильтр срок удалять видео фото размер',
     ),
     _I(
       _Sec.notes,

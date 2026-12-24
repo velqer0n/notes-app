@@ -13,6 +13,7 @@ import 'package:notty/data/story.dart';
 import 'package:notty/services/read_aloud.dart';
 import 'package:notty/services/voice_engine.dart';
 import 'package:notty/services/voice_store.dart';
+import 'package:notty/services/voiced_store.dart';
 import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/story/cast_screen.dart';
 import 'package:notty/ui/story/reader_screen.dart';
@@ -142,6 +143,8 @@ void main() {
     same('Привет 😊♥ «друг»', 'Привет друг');
     same('***', '');
     same('ФБР и США', 'ФБР и США');
+    same('М-м-м… А-ах!', 'Ммм... Аах!');
+    same('кто-то, во-вторых, П-подожди', 'кто-то, во-вторых, П-подожди');
     same('ЕГЭ, ВУЗ, VIP и HP', 'Егэ, Вуз, вип и эйч пи');
     same('Г-н Танака и д-р Сато', 'господин Танака и доктор Сато');
     same('НЕТ! ТЫ КТО', 'Нет! Ты Кто');
@@ -492,6 +495,68 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('voiced beforehand: kept packed, played without computing', (
+    tester,
+  ) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final vault = app.vault;
+    final n = await story(tester, app, 'Клинок', [_talk, 'Конец.']);
+    final job = Voicing.instance;
+    expect(
+      await io(tester, () => job.make(s, vault, [n], title: 'Клинок')),
+      isTrue,
+    );
+    final made = voice.said.length;
+    expect(made, 10);
+    final st = await io(tester, () => voicedState(vault, n));
+    expect((st.ready, st.all), (10, 10));
+    // It is not readable on the disk.
+    final pack = File('${VoicedPack.folder(vault).path}/${n.id}.pack');
+    expect(pack.existsSync(), isTrue);
+
+    // Listening makes nothing.
+    final r = ReadAloud.instance;
+    await io(tester, () => r.start(s, vault, n));
+    for (var i = 0; i < 20 && r.playing; i++) {
+      await pumpIo(tester);
+      await ends(tester);
+    }
+    expect(sound.played.length, 10);
+    expect(voice.said.length, made);
+    await io(tester, r.stop);
+
+    // Another voice for one: only his words are made again.
+    await io(tester, () async {
+      final c = castOf(vault, n)..give('рен', VoiceRole('M2', 1.2));
+      await saveCast(vault, n, c);
+    });
+    expect((await io(tester, () => voicedState(vault, n))).ready, 9);
+    await io(tester, () => job.make(s, vault, [n], title: 'Клинок'));
+    expect(voice.said.length, made + 1);
+
+    // Each part as a file.
+    final d = await io(tester, tempDir);
+    final files = await io(tester, () => job.export(s, vault, n, d));
+    expect(
+      [for (final f in files!) f.uri.pathSegments.last],
+      ['Клинок - 1 Глава 1.m4a', 'Клинок - 2 Глава 2.m4a'],
+    );
+    expect(files.first.lengthSync(), greaterThan(8 * 8820));
+
+    // A spoiled index: made anew, not broken.
+    File('${VoicedPack.folder(vault).path}/${n.id}.idx')
+        .writeAsBytesSync([1, 2, 3]);
+    expect((await io(tester, () => voicedState(vault, n))).ready, 0);
+    // Of a note gone for good nothing is left.
+    await io(tester, () => vault.purge(n.id));
+    expect(await io(tester, () => VoicedPack.all(vault)), isEmpty);
+    expect(pack.existsSync(), isFalse);
+    await io(tester, r.reset);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('locked by hand it falls silent', (tester) async {
     final (app, s) = await startApp(tester);
     await setupVault(tester);
@@ -523,7 +588,9 @@ void main() {
     await tester.tap(find.byKey(const Key('readerListen')));
     await pumpUntil(tester, find.byKey(const Key('sayToggle')));
     final r = ReadAloud.instance;
-    await pumpIo(tester);
+    for (var i = 0; i < 100 && !r.playing; i++) {
+      await pumpIo(tester, rounds: 5);
+    }
     expect(r.playing, isTrue);
     // Its own bar is here, so the common one is not.
     await tester.pump();

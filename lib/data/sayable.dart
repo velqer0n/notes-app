@@ -199,6 +199,15 @@ String sayable(String text, [Map<String, String> words = const {}]) {
       (m) => '$value${m[1]}',
     );
   }
+  // «М-м-м», «а-ах» are said as one sound, not by letters.
+  t = t.replaceAllMapped(
+    RegExp(
+      r'(?<![\p{L}-])(\p{L})(?:-\1)+(?=\p{L}{0,2}(?![\p{L}-]))',
+      unicode: true,
+      caseSensitive: false,
+    ),
+    (m) => m[0]!.replaceAll('-', ''),
+  );
   t = t.replaceAllMapped(_latinRe, (m) => _latin[m[0]!.toLowerCase()]!);
   t = t.replaceAllMapped(_titledRe, (m) => _titled[m[0]!.toLowerCase()]!);
   for (final (re, w) in _shorts) {

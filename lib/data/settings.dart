@@ -42,6 +42,9 @@ class AppSettings {
   final bool linkNames;
   final SecureMode secureMode;
   final int trashDays;
+
+  /// The user's own terms for some things in the trash (TrashRule).
+  final List<Object?> trashRules;
   final int gridColumns;
   final SortSpec rootSort;
   final bool compressImages;
@@ -159,6 +162,7 @@ class AppSettings {
     this.linkNames = true,
     this.secureMode = SecureMode.sensitive,
     this.trashDays = 30,
+    this.trashRules = const [],
     this.gridColumns = 4,
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = true,
@@ -206,6 +210,7 @@ class AppSettings {
     bool? linkNames,
     SecureMode? secureMode,
     int? trashDays,
+    List<Object?>? trashRules,
     int? gridColumns,
     SortSpec? rootSort,
     bool? compressImages,
@@ -251,6 +256,7 @@ class AppSettings {
     linkNames: linkNames ?? this.linkNames,
     secureMode: secureMode ?? this.secureMode,
     trashDays: trashDays ?? this.trashDays,
+    trashRules: trashRules ?? this.trashRules,
     gridColumns: gridColumns ?? this.gridColumns,
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
@@ -296,6 +302,7 @@ class AppSettings {
     'linkNames': linkNames,
     'secureMode': secureMode.name,
     'trashDays': trashDays,
+    if (trashRules.isNotEmpty) 'trashRules': trashRules,
     'gridColumns': gridColumns,
     'rootSort': rootSort.toJson(),
     'compressImages': compressImages,
@@ -348,6 +355,7 @@ class AppSettings {
             j['secureScreen'] == false ? SecureMode.off : d.secureMode,
       ),
       trashDays: (j['trashDays'] as int?) ?? d.trashDays,
+      trashRules: (j['trashRules'] as List?) ?? const [],
       gridColumns: ((j['gridColumns'] as int?) ?? d.gridColumns).clamp(3, 6),
       rootSort: SortSpec.fromJson(
         (j['rootSort'] as Map?)?.cast<String, dynamic>(),

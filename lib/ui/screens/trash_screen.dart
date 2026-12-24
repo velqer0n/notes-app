@@ -4,12 +4,23 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../../data/trash_rules.dart';
 import '../theme.dart';
+import '../trash_filter_ui.dart';
+import '../widgets/gallery_home.dart' show MediaTrashScreen;
 import '../widgets/item_icon.dart';
 import '../widgets/node_grid.dart';
 
-class TrashScreen extends StatelessWidget {
+class TrashScreen extends StatefulWidget {
   const TrashScreen({super.key});
+
+  @override
+  State<TrashScreen> createState() => _TrashScreenState();
+}
+
+class _TrashScreenState extends State<TrashScreen> {
+  TrashFilter _filter = TrashFilter();
+  static const _kinds = {'note', 'folder'};
 
   @override
   Widget build(BuildContext context) {
@@ -17,12 +28,36 @@ class TrashScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: vault,
       builder: (context, _) {
-        final items = vault.trashed();
+        final now = vault.clock();
+        final found = [
+          for (final t in trashOf(vault))
+            if (t.node != null && _filter.fits(t, now)) t,
+        ];
+        final any = vault.trashed().isNotEmpty;
+        final items = [for (final t in found) t.node!];
+        final files = vault.media.trash.length;
         final asList = vault.settings.trashList;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Корзина'),
             actions: [
+              if (any)
+                IconButton(
+                  key: const Key('trashFilter'),
+                  tooltip: 'Фильтр',
+                  icon: Icon(
+                    Icons.filter_alt,
+                    color: _filter.isEmpty ? null : NColors.yellow,
+                  ),
+                  onPressed: () async {
+                    final r = await editTrashFilter(
+                      context,
+                      _filter,
+                      kinds: _kinds,
+                    );
+                    if (r != null && mounted) setState(() => _filter = r.$1);
+                  },
+                ),
               if (items.isNotEmpty)
                 IconButton(
                   key: const Key('trashView'),
@@ -32,7 +67,7 @@ class TrashScreen extends StatelessWidget {
                     vault.settings.copyWith(trashList: !asList),
                   ),
                 ),
-              if (items.isNotEmpty)
+              if (any && _filter.isEmpty)
                 TextButton(
                   onPressed: () async {
                     if (await confirm(
@@ -49,73 +84,108 @@ class TrashScreen extends StatelessWidget {
                 ),
             ],
           ),
-          body: items.isEmpty
-              ? Center(
-                  child: Text(
-                    'Корзина пуста.\nУдалённое хранится ${vault.settings.trashDays} дней.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: NColors.textDim),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (files > 0)
+                ListTile(
+                  key: const Key('trashFiles'),
+                  dense: true,
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: Text('Удалённые фото, видео и звуки · $files'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MediaTrashScreen()),
                   ),
-                )
-              : !asList
-              ? NodeGrid(
-                  nodes: items,
-                  onTap: (n) => _actions(context, n),
-                  onLongPress: (n) => _actions(context, n),
-                )
-              : ListView.builder(
-                  itemCount: items.length,
-                  itemBuilder: (c, i) {
-                    final n = items[i];
-                    final inside = n.isFolder ? vault.childCount(n.id) : 0;
-                    return ListTile(
-                      leading: SizedBox(
-                        width: 40,
-                        child: ItemIcon(node: n, size: 34),
-                      ),
-                      title: Text(n.displayTitle),
-                      subtitle: Text(
-                        [
-                          'Удалено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(n.deletedAt!)}',
-                          if (inside > 0) 'внутри: $inside',
-                        ].join(' · '),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Восстановить',
-                            icon: const Icon(Icons.restore, color: NColors.ok),
-                            onPressed: () async {
-                              await vault.restore(n.id);
-                              if (context.mounted) {
-                                showSnack(context, 'Восстановлено');
-                              }
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Удалить навсегда',
-                            icon: const Icon(
-                              Icons.delete_forever,
-                              color: NColors.danger,
-                            ),
-                            onPressed: () async {
-                              if (await confirm(
-                                context,
-                                'Удалить навсегда?',
-                                message: n.displayTitle,
-                                ok: 'УДАЛИТЬ',
-                                danger: true,
-                              )) {
-                                await vault.purge(n.id);
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    );
-                  },
                 ),
+              if (!_filter.isEmpty)
+                TrashFilterLine(
+                  filter: _filter,
+                  found: found,
+                  kinds: _kinds,
+                  onChanged: (f) => setState(() => _filter = f),
+                  onPurge: () => purgeFound(context, found),
+                ),
+              Expanded(
+                child: items.isEmpty
+                    ? Center(
+                        child: Text(
+                          any
+                              ? 'Под фильтр ничего не подошло'
+                              : 'Корзина пуста.\nУдалённое хранится '
+                                    '${vault.settings.trashDays} дней.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                      )
+                    : !asList
+                    ? NodeGrid(
+                        nodes: items,
+                        onTap: (n) => _actions(context, n),
+                        onLongPress: (n) => _actions(context, n),
+                      )
+                    : ListView.builder(
+                        itemCount: items.length,
+                        itemBuilder: (c, i) {
+                          final n = items[i];
+                          final inside = n.isFolder
+                              ? vault.childCount(n.id)
+                              : 0;
+                          return ListTile(
+                            leading: SizedBox(
+                              width: 40,
+                              child: ItemIcon(node: n, size: 34),
+                            ),
+                            title: Text(n.displayTitle),
+                            subtitle: Text(
+                              [
+                                'Удалено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(n.deletedAt!)}',
+                                if (inside > 0) 'внутри: $inside',
+                              ].join(' · '),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Восстановить',
+                                  icon: const Icon(
+                                    Icons.restore,
+                                    color: NColors.ok,
+                                  ),
+                                  onPressed: () async {
+                                    await vault.restore(n.id);
+                                    if (context.mounted) {
+                                      showSnack(context, 'Восстановлено');
+                                    }
+                                  },
+                                ),
+                                IconButton(
+                                  tooltip: 'Удалить навсегда',
+                                  icon: const Icon(
+                                    Icons.delete_forever,
+                                    color: NColors.danger,
+                                  ),
+                                  onPressed: () async {
+                                    if (await confirm(
+                                      context,
+                                      'Удалить навсегда?',
+                                      message: n.displayTitle,
+                                      ok: 'УДАЛИТЬ',
+                                      danger: true,
+                                    )) {
+                                      await vault.purge(n.id);
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         );
       },
     );

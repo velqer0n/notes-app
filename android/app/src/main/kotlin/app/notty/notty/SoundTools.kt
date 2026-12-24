@@ -108,13 +108,13 @@ class SoundTools(private val context: Context) {
         return o.array()
     }
 
-    /** 16-bit samples, two channels, into an .m4a. */
-    fun encode(pcm: String, out: String, rate: Int, bits: Int): Boolean {
+    /** 16-bit samples, one or two channels, into an .m4a. */
+    fun encode(pcm: String, out: String, rate: Int, bits: Int, channels: Int = 2): Boolean {
         stop = false
         var codec: MediaCodec? = null
         var mux: MediaMuxer? = null
         try {
-            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 2)
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels)
             format.setInteger(MediaFormat.KEY_BIT_RATE, bits)
             format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1 shl 15)
@@ -146,7 +146,7 @@ class SoundTools(private val context: Context) {
                             val at = frames * 1_000_000 / rate
                             b.clear()
                             b.put(buf, 0, n)
-                            frames += n / 4
+                            frames += n / (2 * channels)
                             fed = n < want
                             c.queueInputBuffer(
                                 i, 0, n, at,

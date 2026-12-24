@@ -289,6 +289,7 @@ class FakeServices extends PlatformServices {
     File out, {
     required int rate,
     int bits = 192000,
+    int channels = 2,
   }) async {
     await pcm.copy(out.path);
     return true;

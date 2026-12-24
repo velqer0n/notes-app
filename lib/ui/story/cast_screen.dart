@@ -11,6 +11,7 @@ import '../../services/voice_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
+import 'voiced_tile.dart';
 import 'voices_screen.dart';
 
 String voiceName(String id) => VoiceStore.info(id)?.name ?? 'не выбран';
@@ -442,6 +443,7 @@ class _CastScreenState extends State<CastScreen> {
                         if (mounted) await _gather();
                       },
                     ),
+                  VoicedTile(node: node),
                   _title('Персонажи'),
                   if (c.people.isEmpty)
                     Padding(

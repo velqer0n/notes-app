@@ -18,6 +18,7 @@ import 'search_query.dart';
 import 'profile.dart';
 import 'relations.dart';
 import 'settings.dart';
+import 'trash_rules.dart';
 import 'templates.dart';
 import 'title_parts.dart';
 import 'vault_store.dart';
@@ -1016,15 +1017,21 @@ class Vault extends ChangeNotifier {
     }
   }
 
-  Future<void> purgeExpiredTrash() async {
-    final days = settings.trashDays;
-    if (days <= 0) return;
-    final limit = clock().subtract(Duration(days: days));
-    for (final n in trashed()) {
-      if (n.deletedAt!.isBefore(limit)) await purge(n.id);
+  /// These things of the trash go for good.
+  Future<void> purgeTrashed(List<Trashed> list) async {
+    for (final t in list) {
+      if (t.node case final n?) await purge(n.id);
     }
-    final old = media.trash.where((t) => t.deletedAt.isBefore(limit));
-    if (old.isNotEmpty) await purgeMedia(old.toList());
+    final files = [
+      for (final t in list)
+        if (t.media case final m? when media.trash.contains(m)) m,
+    ];
+    if (files.isNotEmpty) await purgeMedia(files);
+  }
+
+  /// What lay there longer than its rule, or the common term, allows.
+  Future<void> purgeExpiredTrash() async {
+    await purgeTrashed(expired(this));
   }
 
   // --------------------------------------------------------- folder lock
