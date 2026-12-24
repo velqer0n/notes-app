@@ -90,7 +90,10 @@ def media(p):
     probe = ff(['-v', 'error', '-show_entries',
                 'stream=codec_name,height,nb_frames:format=duration', '-of',
                 'default=nw=1', p], 'ffprobe')
-    long = float(re.search(r'duration=([\d.]+)', probe)[1])
+    long = re.search(r'duration=([\d.]+)', probe)
+    if not long:
+        return f'{name(p)} BROKEN'
+    long = float(long[1])
     a = ['-nostdin', '-hide_banner', '-i', p, '-af',
          'silencedetect=n=-45dB:d=1.2,ebur128=peak=true']
     a += (['-vf', 'scale=320:-2,blackdetect=d=0.4:pix_th=0.08,'

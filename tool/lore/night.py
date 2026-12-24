@@ -14,6 +14,8 @@ import subprocess
 import sys
 import time
 
+from cut_local import sound
+
 d = sys.argv[1]
 QUIET = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 ENV = dict(os.environ, PYTHONIOENCODING='utf-8')
@@ -63,7 +65,7 @@ def part(name, eps, *kinds):
 
     def missing():
         return [j['out'] for j in now
-                if not os.path.exists(f'{d}/{out}/{j["out"]}')]
+                if not sound(f'{d}/{out}/{j["out"]}')]
 
     if os.path.exists(mark) and not missing():
         return True
@@ -80,11 +82,11 @@ def part(name, eps, *kinds):
 
 
 def heard(eps):
-    if all(os.path.exists(f'{d}/speech/e{n:02d}.tsv') for n in eps):
+    if all(sound(f'{d}/speech/e{n:02d}.tsv') for n in eps):
         return True
     py(f'run_speech_{eps[0]:02d}.txt', 'listen.py', f'{d}/speech',
        ','.join(map(str, eps)))
-    return all(os.path.exists(f'{d}/speech/e{n:02d}.tsv') for n in eps)
+    return all(sound(f'{d}/speech/e{n:02d}.tsv') for n in eps)
 
 
 if os.name == 'nt':

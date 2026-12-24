@@ -287,6 +287,19 @@ def strip(ep, a, b, dst):
          '-frames:v', '1', '-q:v', '4', dst])
 
 
+def sound(path):
+    """The file is there and holds what was written: a computer that goes down
+    leaves files of the right size with nothing but zeros from some place on."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, 'rb') as f:
+            head = f.read(4096)
+            f.seek(max(0, size - 4096))
+            return any(head) and any(f.read(4096))
+    except OSError:
+        return False
+
+
 def main(listed, out):
     todo = json.load(open(listed, encoding='utf-8'))
     log = open(os.path.join(out, 'log.txt'), 'a', encoding='utf-8',
@@ -294,7 +307,7 @@ def main(listed, out):
 
     def one(j):
         dst = os.path.join(out, *j['out'].split('/'))
-        if os.path.exists(dst):
+        if sound(dst):
             return
         base, ext = os.path.splitext(dst)
         part, t = base + '.part' + ext, time.time()
@@ -311,6 +324,8 @@ def main(listed, out):
                     if not left:
                         raise
                     found[j['ep']] = wait_for(j['ep'])
+            with open(part, 'rb+') as f:
+                os.fsync(f.fileno())  # on the disk before it counts as cut
             os.replace(part, dst)
             log.write(f'ok {j["out"]} {note} {time.time() - t:.0f}s '
                       f'{os.path.getsize(dst) / 1e6:.1f}MB\n')
