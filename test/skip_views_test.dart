@@ -211,7 +211,7 @@ void main() {
     expect(find.text('сегодня 5 ✓'), findsOneWidget);
     await tester.tap(find.byKey(const Key('stripToday')));
     await _settle(tester);
-    expect(find.text('Сегодня посмотрел'), findsOneWidget);
+    expect(find.text('Сегодня'), findsOneWidget);
     expect(find.text('5 серий · 2 тайтла'), findsOneWidget);
 
     // Блич was yesterday, not today.
@@ -235,7 +235,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('dayPrev')));
     await tester.pumpAndSettle();
-    expect(find.text('Вчера посмотрел'), findsOneWidget);
+    expect(find.text('Вчера'), findsOneWidget);
     expect(find.text('4 серии · 2 тайтла'), findsOneWidget);
   });
 }

@@ -1,12 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/vault.dart' show Vault, jsonClone;
 import '../../data/episodes.dart';
 import '../../data/mentions.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
-import '../../data/vault.dart' show jsonClone;
 import '../dialogs/dialogs.dart';
 import '../navigation.dart' show openNode;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
@@ -111,8 +111,18 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   int get _partsView =>
       EpisodeGrid.views[t.id] ?? context.vault.settings.partsView;
 
+  /// Kept: «ОТМЕНИТЬ» of a message may come after the note was left.
+  late Vault _vault;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _vault = context.vault;
+  }
+
   Future<void> _save() async {
-    await context.vault.save(t);
+    if (_vault.isDisposed || _vault.get(t.id) == null) return;
+    await _vault.save(t);
     if (mounted) setState(() {});
   }
 
@@ -1302,12 +1312,13 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       return;
     }
     // Marked for today: another day is one tap away.
+    final nav = Navigator.of(context);
     Toasts.instance.show(
       '${episodeLabel(t, i)} ✓ · сегодня',
       action: ToastAction('ДРУГОЙ ДЕНЬ', () async {
-        if (!mounted) return;
-        final d = await askWatchDay(context, subtitle: episodeLabel(t, i));
-        if (d == null || !mounted) return;
+        if (!nav.mounted) return;
+        final d = await askWatchDay(nav.context, subtitle: episodeLabel(t, i));
+        if (d == null) return;
         setWatchDay(t, i, i, d);
         await _save();
       }),

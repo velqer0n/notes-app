@@ -7,6 +7,7 @@ import '../../data/stats.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../widgets/title_header.dart' show statusLabel;
 import '../../data/year_summary.dart' show summaryGroups, summaryGroupOf;
 import 'day_screen.dart';
 import 'picked_screen.dart';
@@ -306,7 +307,12 @@ class _StatsScreenState extends State<StatsScreen> {
       if (s.byKind.isNotEmpty)
         _Bars(title: 'Тайтлы по типам', rows: _sorted(s.byKind)),
       if (s.byStatus.isNotEmpty)
-        _Bars(title: 'По статусу', rows: _sorted(s.byStatus)),
+        _Bars(
+          title: 'По статусу',
+          rows: _sorted({
+            for (final e in s.byStatus.entries) statusLabel(e.key, ''): e.value,
+          }),
+        ),
       if (s.genres.isNotEmpty)
         _Bars(
           title: 'Любимые жанры',

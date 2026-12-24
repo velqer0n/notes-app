@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/story.dart' show manyWord;
 import '../../data/releases.dart';
 import 'release_banner.dart' show addReleaseToCalendar;
 
@@ -792,7 +793,7 @@ class ContinueCard extends StatelessWidget {
                       Text(
                         movie
                             ? 'Просмотрено${_lastDay(node)}'
-                                  '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}'
+                                  '${node.timesWatched > 1 ? ' · ${node.timesWatched} ${manyWord(node.timesWatched, 'раз', 'раза', 'раз')}' : ''}'
                             : '${read ? 'Прочитано' : 'Просмотрено'}'
                                   '${node.data['stoppedAt'] is String
                                       ? ''
@@ -801,7 +802,7 @@ class ContinueCard extends StatelessWidget {
                                       : ahead.isEmpty
                                       ? ' всё'
                                       : ' вышедшее'} · $total'
-                                  '${node.timesWatched > 1 ? ' · ${node.timesWatched} раза' : ''}',
+                                  '${node.timesWatched > 1 ? ' · ${node.timesWatched} ${manyWord(node.timesWatched, 'раз', 'раза', 'раз')}' : ''}',
                         key: const Key('doneLine'),
                         style: const TextStyle(fontSize: 15),
                       ),

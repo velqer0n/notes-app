@@ -1,6 +1,8 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library_refresh.dart' show titlesWord;
+import '../../data/story.dart' show manyWord;
 import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/title_parts.dart';
@@ -35,10 +37,10 @@ class _DayScreenState extends State<DayScreen> {
   }
 
   String _title() {
-    if (_day == _today) return 'Сегодня посмотрел';
+    if (_day == _today) return 'Сегодня';
     final y = dayKey(episodeClock().subtract(const Duration(days: 1)));
-    if (_day == y) return 'Вчера посмотрел';
-    return DateFormat('d MMMM, EEEE', 'ru').format(DateTime.parse(_day));
+    if (_day == y) return 'Вчера';
+    return DateFormat('d MMMM', 'ru').format(DateTime.parse(_day));
   }
 
   Future<void> _pickDay() async {
@@ -119,7 +121,7 @@ class _DayScreenState extends State<DayScreen> {
               ),
               IconButton(
                 tooltip: 'Выбрать день',
-                icon: const Icon(Icons.calendar_month),
+                icon: const Icon(Icons.edit_calendar_outlined),
                 onPressed: _pickDay,
               ),
             ],
@@ -143,7 +145,7 @@ class _DayScreenState extends State<DayScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
                       child: Text(
-                        '$eps ${_plural(eps)} · ${titles == 1 ? '1 тайтл' : '$titles тайтла'}',
+                        '$eps ${manyWord(eps, 'серия', 'серии', 'серий')} · ${titlesWord(titles)}',
                         key: const Key('dayTotal'),
                         style: TextStyle(color: NColors.textDim),
                       ),
@@ -196,12 +198,5 @@ class _DayScreenState extends State<DayScreen> {
         );
       },
     );
-  }
-
-  static String _plural(int n) {
-    final m10 = n % 10, m100 = n % 100;
-    if (m10 == 1 && m100 != 11) return 'серия';
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'серии';
-    return 'серий';
   }
 }

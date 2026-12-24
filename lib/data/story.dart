@@ -70,7 +70,8 @@ String readingTime(num words) {
   return m % 60 == 0 ? '${m ~/ 60} ч' : '${m ~/ 60} ч ${m % 60} мин';
 }
 
-String _many(int n, String one, String few, String many) {
+/// «слово», «слова» or «слов» for [n].
+String manyWord(int n, String one, String few, String many) {
   final t = n % 100;
   if (t >= 11 && t <= 14) return many;
   return switch (n % 10) {
@@ -86,8 +87,8 @@ String _digits(int n) => '$n'.replaceAllMapped(
 );
 
 String wordsLabel(int n) =>
-    '${_digits(n)} ${_many(n, 'слово', 'слова', 'слов')}';
-String partsLabel(int n) => '$n ${_many(n, 'часть', 'части', 'частей')}';
+    '${_digits(n)} ${manyWord(n, 'слово', 'слова', 'слов')}';
+String partsLabel(int n) => '$n ${manyWord(n, 'часть', 'части', 'частей')}';
 
 // ---- volumes ----
 

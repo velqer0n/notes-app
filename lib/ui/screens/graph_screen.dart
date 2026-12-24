@@ -385,6 +385,8 @@ class _GraphNode extends StatelessWidget {
             child: Text(
               node.displayTitle,
               maxLines: 2,
+              // The place of a node is fixed; the graph is pinched instead.
+              textScaler: TextScaler.noScaling,
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

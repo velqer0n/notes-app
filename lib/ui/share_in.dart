@@ -28,7 +28,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   final what = [
     if (text.isNotEmpty) _url.hasMatch(text) ? 'ссылка' : 'текст',
     if (images > 0) '$images фото',
-    if (others > 0) '$others ${others == 1 ? 'файл' : 'файла(ов)'}',
+    if (others > 0) '$others ${manyWord(others, 'файл', 'файла', 'файлов')}',
   ].join(', ');
   // Words, a page or book files may be a story.
   final books = [

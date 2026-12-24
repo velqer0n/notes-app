@@ -681,7 +681,7 @@ class _FolderScreenState extends State<FolderScreen> {
             if (g == null || !mounted) return;
             final saved = vault.remember([g.id, for (final n in nodes) n.id]);
             await addToGroup(context, g, nodes, undo: saved);
-            setState(_selected.clear);
+            if (mounted) setState(_selected.clear);
           },
         ),
         IconButton(
@@ -698,7 +698,7 @@ class _FolderScreenState extends State<FolderScreen> {
           icon: const Icon(Icons.drive_file_move),
           onPressed: () async {
             await moveItems(context, _selected.toList());
-            setState(_selected.clear);
+            if (mounted) setState(_selected.clear);
           },
         ),
         IconButton(
@@ -706,7 +706,7 @@ class _FolderScreenState extends State<FolderScreen> {
           icon: const Icon(Icons.delete),
           onPressed: () async {
             await deleteItems(context, _selected.toList());
-            setState(_selected.clear);
+            if (mounted) setState(_selected.clear);
           },
         ),
       ],

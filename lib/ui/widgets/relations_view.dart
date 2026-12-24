@@ -199,7 +199,12 @@ class RelationsView extends StatelessWidget {
                   : TextButton.icon(
                       key: const Key('addRelation'),
                       icon: const Icon(Icons.add_link),
-                      label: const Text('Связь (семья, клан, учитель, враг…)'),
+                      label: Text(
+                        node.type == NodeType.person ||
+                                node.data['template'] == 'character'
+                            ? 'Связь (семья, клан, учитель, враг…)'
+                            : 'Связь с другой заметкой',
+                      ),
                       onPressed: () => addRelationFlow(context, node),
                     ),
             ),

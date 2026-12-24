@@ -399,6 +399,7 @@ class _PhaseDialogState extends State<_PhaseDialog> {
                   for (final a in pics)
                     FilterChip(
                       key: Key('phaseMedia_${a.id}'),
+                      showCheckmark: false,
                       avatar: Icon(
                         a.kind == AttachmentKind.video
                             ? Icons.movie_outlined

@@ -166,7 +166,7 @@ Future<void> dropOnNote(
   final first = dragged.first;
   final names = dragged.length == 1
       ? '«${first.displayTitle}»'
-      : '${dragged.length} заметки';
+      : '${dragged.length} ${manyWord(dragged.length, 'заметка', 'заметки', 'заметок')}';
   final r = await showModalBottomSheet<String>(
     context: context,
     builder: (c) => SafeArea(

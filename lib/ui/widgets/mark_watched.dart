@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/story.dart' show manyWord;
 import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
@@ -233,7 +234,7 @@ class _MarkScreenState extends State<_MarkScreen> {
             ),
             if (s.times > 1)
               Text(
-                'Смотрел ${s.times} раза — повторы запишутся к частям '
+                'Смотрел ${s.times} ${manyWord(s.times, 'раз', 'раза', 'раз')} — повторы запишутся к частям '
                 'этого отрезка (без даты, её можно поправить в части).',
                 style: TextStyle(color: NColors.textDim, fontSize: 12),
               ),

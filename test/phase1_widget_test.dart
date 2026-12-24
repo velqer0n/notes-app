@@ -230,7 +230,8 @@ void main() {
         break;
       }
     }
-    await tester.pumpAndSettle();
+    // Not «settle»: the pictures may still be read, with a wheel turning.
+    await pumpIo(tester);
     expect(services.pickCompress.last, isFalse);
     expect(v.get(hero.id)!.sections.first.images, hasLength(2));
     // Remembered for the next ones.

@@ -224,6 +224,12 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void changed() {
+    // «ОТМЕНИТЬ» of a message still shown after the note was left.
+    if (!mounted) {
+      if (_vault.isDisposed || _vault.get(node.id) == null) return;
+      _vault.save(node);
+      return;
+    }
     if (!_versioned && !widget.isNew && _vault.settings.history) {
       _versioned = true;
       _vault.snapshot(_before);
@@ -520,6 +526,8 @@ class _EditorScreenState extends State<EditorScreen> {
                               ),
                             ),
                           ),
+                        if (_rich && node.tags.isEmpty)
+                          const SizedBox(height: 6),
                         if (node.reminder != null)
                           _ReminderChip(
                             node: node,
@@ -910,6 +918,8 @@ class _EditorScreenState extends State<EditorScreen> {
             if (t.id == 'technique')
               TechniqueHub(node: node, viewMode: _viewMode),
             if (t.id == 'event') EventHub(event: node, viewMode: _viewMode),
+            if (const {'group', 'technique', 'event'}.contains(t.id))
+              const SizedBox(height: 8),
             if (_headerPhoto.contains(t.id) && node.gallery.length > 1)
               PhotoGallery(
                 node: node,

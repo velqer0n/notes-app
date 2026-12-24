@@ -671,7 +671,7 @@ class _PartScreenState extends State<PartScreen> {
         await _pickPoster();
       case 'choose':
         final id = await choosePicture(context, images, _poster);
-        if (id != null) setState(() => _poster = id);
+        if (id != null && mounted) setState(() => _poster = id);
       case 'remove':
         setState(() => _poster = '');
     }
@@ -686,6 +686,7 @@ class _PartScreenState extends State<PartScreen> {
       kind: AttachmentKind.image,
     );
     notePickedPoster(widget.title, a.id);
+    if (!mounted) return;
     setState(() => _poster = a.id);
   }
 
@@ -832,6 +833,7 @@ class _PartScreenState extends State<PartScreen> {
                       for (final k in partKinds)
                         ChoiceChip(
                           key: Key('partKind_$k'),
+                          showCheckmark: false,
                           avatar: Icon(partIcon(k), size: 16),
                           label: Text(k),
                           visualDensity: VisualDensity.compact,

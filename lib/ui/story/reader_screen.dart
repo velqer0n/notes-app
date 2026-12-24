@@ -494,7 +494,11 @@ class _ReaderScreenState extends State<ReaderScreen>
       Toasts.instance.show(
         'Убрано',
         action: ToastAction('ВЕРНУТЬ', () {
-          if (mounted) _keepMarks([...marksOf(node), m]);
+          if (mounted) return _keepMarks([...marksOf(node), m]);
+          // The book was closed by now.
+          if (_vault.isDisposed || _vault.get(node.id) == null) return;
+          setMarks(node, [...marksOf(node), m]);
+          unawaited(_vault.save(node, touch: false));
         }),
       );
       return;

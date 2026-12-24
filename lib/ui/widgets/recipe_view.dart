@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app_state.dart' show AppState;
 import '../../app_state.dart' show CookTimer;
 import '../../data/models.dart';
 import '../../data/recipe.dart';
@@ -112,7 +113,7 @@ class _IngredientsViewState extends State<IngredientsView> {
     Toasts.instance.show(
       'Удалено: ${it.name.trim().isEmpty ? 'ингредиент' : it.name.trim()}',
       action: ToastAction('ВЕРНУТЬ', () {
-        if (!mounted) return;
+        if (!mounted) _items = ingredientsOf(node);
         _items.insert(at.clamp(0, _items.length), it);
         _commit();
       }),
@@ -139,7 +140,6 @@ class _IngredientsViewState extends State<IngredientsView> {
     Toasts.instance.show(
       'Разложено по строкам: ${got.length}',
       action: ToastAction('ВЕРНУТЬ', () {
-        if (!mounted) return;
         it.name = text.replaceAll(RegExp(r'\s*\n\s*'), ', ');
         _items = before;
         _commit();
@@ -170,7 +170,7 @@ class _IngredientsViewState extends State<IngredientsView> {
       node.data['ingredients'] = _items.map((e) => e.toJson()).toList();
     }
     widget.onChanged();
-    if (rebuild) setState(() {});
+    if (rebuild && mounted) setState(() {});
   }
 
   @override
@@ -585,6 +585,15 @@ class _CookStepsViewState extends State<CookStepsView> {
   final _texts = RowFocus();
   Timer? _ticker;
 
+  /// Kept: «ВЕРНУТЬ» of a message may come after the note was left.
+  late AppState _app;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _app = context.app;
+  }
+
   Node get node => widget.node;
 
   @override
@@ -619,7 +628,7 @@ class _CookStepsViewState extends State<CookStepsView> {
     final before = [..._steps];
     f();
     unawaited(
-      context.app.moveCookTimers(node.id, (i) {
+      _app.moveCookTimers(node.id, (i) {
         final to = i < before.length ? _steps.indexOf(before[i]) : -1;
         return to < 0 ? null : to;
       }),
@@ -634,7 +643,7 @@ class _CookStepsViewState extends State<CookStepsView> {
     Toasts.instance.show(
       'Удалён шаг ${at + 1}',
       action: ToastAction('ВЕРНУТЬ', () {
-        if (!mounted) return;
+        if (!mounted) _steps = stepsOf(node, widget.fieldKey);
         _change(() => _steps.insert(at.clamp(0, _steps.length), s));
       }),
     );
@@ -654,7 +663,7 @@ class _CookStepsViewState extends State<CookStepsView> {
       'Абзацев: ${parts.length}',
       action: ToastAction('РАЗБИТЬ НА ШАГИ', () {
         final at = _steps.indexOf(s);
-        if (!mounted || at < 0) return;
+        if (at < 0) return;
         _change(
           () => _steps.replaceRange(at, at + 1, [
             CookStep(
@@ -677,7 +686,7 @@ class _CookStepsViewState extends State<CookStepsView> {
       node.data[widget.fieldKey] = _steps.map((e) => e.toJson()).toList();
     }
     widget.onChanged();
-    if (rebuild) setState(() {});
+    if (rebuild && mounted) setState(() {});
   }
 
   String _timerKey(int i) => '${node.id}#$i';

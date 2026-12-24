@@ -716,6 +716,8 @@ class _VideoPageState extends State<VideoPage> {
       if (at != null && at > 0 && at < c.value.duration.inMilliseconds) {
         await c.seekTo(Duration(milliseconds: at));
       }
+      // Swiped away meanwhile: nobody else would let go of the player.
+      if (!mounted) return await c.dispose();
       c.addListener(_tick);
       setState(() => _c = c);
       if (at != null && at > 0) {

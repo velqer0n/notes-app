@@ -189,6 +189,7 @@ class _LyricsEditScreenState extends State<LyricsEditScreen> {
       await files.first.readAsBytes(),
       allowMalformed: true,
     );
+    if (!mounted) return;
     setState(() => _text.text = t);
   }
 

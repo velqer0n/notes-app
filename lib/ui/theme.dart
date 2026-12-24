@@ -91,7 +91,12 @@ ThemeData buildTheme([Color accent = NColors.yellow]) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: NColors.panel,
-      border: OutlineInputBorder(borderSide: BorderSide.none),
+      // Not an outline: there the name of a filled field lies half over
+      // its edge.
+      border: UnderlineInputBorder(
+        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.all(Radius.circular(4)),
+      ),
       hintStyle: TextStyle(color: NColors.textDim),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(

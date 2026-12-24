@@ -489,7 +489,9 @@ class _TemplateBodyState extends State<TemplateBody> {
     return factChip(
       key: key,
       icon: Icons.live_tv_outlined,
-      label: ep == null ? '$prefix…' : '$prefix ${episodeText(title, ep)}',
+      label: ep == null
+          ? '$prefix серия?'
+          : '$prefix ${episodeText(title, ep)}',
       onTap: widget.viewMode
           ? null
           : () async {
@@ -1186,7 +1188,11 @@ class _TemplateBodyState extends State<TemplateBody> {
           children: [
             SizedBox(
               width: 64,
-              child: Text(label, style: TextStyle(color: NColors.textDim)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(label, style: TextStyle(color: NColors.textDim)),
+              ),
             ),
             InkWell(
               key: Key('${id}Value'),

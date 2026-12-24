@@ -68,6 +68,10 @@ class ListScreen extends StatelessWidget {
       'wifi' => 'Wi‑Fi',
       'car' => 'Авто',
       'workout' => 'Тренировки',
+      'group' => 'Организации',
+      'tier' => 'Тир-листы',
+      'technique' => 'Техники',
+      'location' => 'Локации',
       _ => templateById(template)?.name ?? '',
     },
   };
@@ -174,33 +178,40 @@ class ListScreen extends StatelessWidget {
     );
     return SizedBox(
       height: 48,
-      child: ListView(
+      child: SingleChildScrollView(
         key: const Key('titleStatusBar'),
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              key: const Key('titleFilter_all'),
-              label: const Text('Все'),
-              selected: status == null,
-              onSelected: (_) => go(null),
-            ),
-          ),
-          for (final s in titleStatuses)
-            if ((counts[s] ?? 0) > 0 || status == s)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  key: Key('titleFilter_$s'),
-                  avatar: Icon(statusIcon(s), size: 16),
-                  label: Text('${statusLabel(s, '')} · ${counts[s] ?? 0}'),
-                  selected: status == s,
-                  onSelected: (_) => go(s),
-                ),
+        child: Row(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                key: const Key('titleFilter_all'),
+                label: const Text('Все'),
+                selected: status == null,
+                onSelected: (_) => go(null),
               ),
-        ],
+            ),
+            for (final s in titleStatuses)
+              if ((counts[s] ?? 0) > 0 || status == s)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: _Seen(
+                    on: status == s,
+                    child: ChoiceChip(
+                      key: Key('titleFilter_$s'),
+                      // The tick would lie over the picture.
+                      showCheckmark: false,
+                      avatar: Icon(statusIcon(s), size: 16),
+                      label: Text('${statusLabel(s, '')} · ${counts[s] ?? 0}'),
+                      selected: status == s,
+                      onSelected: (_) => go(s),
+                    ),
+                  ),
+                ),
+          ],
+        ),
       ),
     );
   }
@@ -257,4 +268,28 @@ class ListScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the row so that the chosen chip is on the screen.
+class _Seen extends StatefulWidget {
+  final bool on;
+  final Widget child;
+  const _Seen({required this.on, required this.child});
+
+  @override
+  State<_Seen> createState() => _SeenState();
+}
+
+class _SeenState extends State<_Seen> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.on) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

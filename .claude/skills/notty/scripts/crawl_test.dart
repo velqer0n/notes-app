@@ -5,7 +5,9 @@
 // menus and sheets that open, every button there. Errors go to $NOTTY_CRAWL.
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +27,9 @@ final shard = int.parse(env['CRAWL_SHARD'] ?? '0');
 final shards = int.parse(env['CRAWL_SHARDS'] ?? '1');
 final only = env['CRAWL_ONLY'] ?? '';
 final big = env['CRAWL_BIG'] == '1';
+
+/// Set: only a picture of every screen goes there, nothing is pressed.
+final shots = env['CRAWL_SHOTS'] ?? '';
 const fonts = '/opt/sdk/flutter/bin/cache/artifacts/material_fonts';
 
 void say(String s) =>
@@ -38,6 +43,17 @@ Future<void> _font(String family, List<String> files) async {
     );
   }
   await l.load();
+}
+
+Future<void> _shot(WidgetTester tester, String path) async {
+  final ro = tester.binding.renderViews.first;
+  await tester.runAsync(() async {
+    final img = await (ro.debugLayer! as OffsetLayer).toImage(ro.paintBounds);
+    final png = await img.toByteData(format: ui.ImageByteFormat.png);
+    File(path)
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(png!.buffer.asUint8List());
+  });
 }
 
 String _label(Element e) {
@@ -263,7 +279,13 @@ void main() {
       if (t != NodeType.folder) note('${t.name} полная', null, true, t);
     }
     for (final d in drawerItems) {
-      targets.add(('меню ${d.id}', () async => d.open(ctx())));
+      // The way out of the screen must not be waited for.
+      targets.add((
+        'меню ${d.id}',
+        () async {
+          d.open(ctx());
+        },
+      ));
     }
     for (final s in SettingsSection.values) {
       targets.add((
@@ -299,6 +321,8 @@ void main() {
     }
 
     var presses = 0;
+    // The same sheet opens from many places: looked through once.
+    final walked = <String>{};
     for (final (i, (name, open)) in targets.indexed) {
       if (i % shards != shard) continue;
       if (only.isNotEmpty && !name.contains(only)) continue;
@@ -316,8 +340,27 @@ void main() {
       }
 
       if (!await fresh()) return;
+      if (shots.isNotEmpty) {
+        for (var p = 0; p < 3; p++) {
+          await _shot(tester, '$shots/${name.replaceAll(' ', '_')}_$p.png');
+          final list = find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          );
+          if (list.evaluate().isEmpty) break;
+          final at = tester.state<ScrollableState>(list.first).position;
+          if (at.pixels >= at.maxScrollExtent - 1) break;
+          at.jumpTo((at.pixels + 1200).clamp(0, at.maxScrollExtent));
+          await settle(4);
+        }
+        continue;
+      }
       final labels = [for (final e in pressables(tester)) _label(e)];
+      final alike = <String, int>{};
       for (var k = 0; k < labels.length; k++) {
+        // Of a row of like chips two are enough.
+        final near = labels[k].split('"').first;
+        final many = alike[near] = (alike[near] ?? 0) + 1;
+        if (near.startsWith('^') && many > 6) continue;
         where = '$name → ${labels[k]}';
         if (!await fresh()) return;
         final now = pressables(tester);
@@ -331,7 +374,9 @@ void main() {
             if (!before.contains(_label(e))) _label(e),
         ];
         final top = where;
-        for (var j = 0; j < then.length && j < 14; j++) {
+        final sheet = [for (final t in then) t.replaceAll(RegExp(r'\d'), '')];
+        if (!walked.add(sheet.join('|'))) continue;
+        for (var j = 0; j < then.length && j < 20; j++) {
           where = '$top → ${then[j]}';
           if (!await fresh()) return;
           final a = pressables(tester);
@@ -351,5 +396,5 @@ void main() {
     say('КОНЕЦ, нажатий $presses');
     FlutterError.onError = wasOn;
     await home();
-  }, timeout: const Timeout(Duration(hours: 1)));
+  }, timeout: const Timeout(Duration(hours: 6)));
 }

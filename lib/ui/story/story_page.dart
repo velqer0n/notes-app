@@ -459,7 +459,12 @@ class ScrollTextState extends State<ScrollText>
       index: i,
       shown: _shown,
       child: Padding(
-        padding: EdgeInsets.only(top: spaceBefore(item, widget.host.look)),
+        padding: EdgeInsets.only(
+          // A part opens with the bars over it: its name stands below them.
+          top: item.kind == ItemKind.heading
+              ? 40
+              : spaceBefore(item, widget.host.look),
+        ),
         child: StoryRow(item, widget.host),
       ),
     );

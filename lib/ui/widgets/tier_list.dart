@@ -76,6 +76,7 @@ class _TierListViewState extends State<TierListView> {
       for (final k in const ['tiers', 'tierPool', 'tierOut'])
         if (n.data.containsKey(k)) k: jsonClone(n.data[k]),
     };
+    final changed = widget.onChanged;
     clear ? clearTier(n, context.vault) : resetTier(n);
     _rows = tierRows(n);
     _pool = tierPool(n);
@@ -88,10 +89,11 @@ class _TierListViewState extends State<TierListView> {
           n.data.remove(k);
         }
         n.data.addAll(before);
+        // Saved also when the note has been left by now.
+        changed();
         if (!mounted) return;
         _rows = tierRows(n);
         _pool = tierPool(n);
-        widget.onChanged();
         setState(() {});
       }),
     );

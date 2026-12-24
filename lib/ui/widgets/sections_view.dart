@@ -242,11 +242,11 @@ class SectionsViewState extends State<SectionsView> {
             child: TextButton.icon(
               key: const Key('addSection'),
               icon: const Icon(Icons.playlist_add),
-              label: Text(
-                widget.node.data['template'] == 'recipe'
-                    ? 'Раздел (соус, подача, хранение…)'
-                    : 'Раздел (характер, история, способности…)',
-              ),
+              label: Text(switch (widget.node.data['template']) {
+                'recipe' => 'Раздел (соус, подача, хранение…)',
+                'character' => 'Раздел (характер, история, способности…)',
+                _ => 'Свой раздел',
+              }),
               onPressed: _add,
             ),
           ),
