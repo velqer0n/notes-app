@@ -25,7 +25,7 @@ import 'package:notty/ui/widgets/now_playing.dart';
 import 'fakes.dart';
 import 'helpers.dart';
 
-class FakeVoice implements VoiceEngine {
+class FakeVoice extends VoiceEngine {
   final said = <(String text, String voice)>[];
   bool closed = false;
   @override
@@ -466,7 +466,7 @@ void main() {
     await tap('howPause_2.0');
     await tester.tap(find.byKey(const Key('howHear')));
     await pumpIo(tester);
-    expect(voice.said.last, ('Сам делал.', 'M2'));
+    expect(voice.said.last, ('Сам де\u0301лал.', 'M2'));
     await keep();
     expect(
       scoreOf(n),
@@ -695,6 +695,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('personVoice')));
     await tester.pumpAndSettle();
+    // Only the voices on the phone; the others are got from here.
+    expect(find.byKey(const Key('role_F5')), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('roleMore')),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Соня, Марк, Тимур, Лев'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('role_F2')),
+      -200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(find.byKey(const Key('role_F2')));
     await tester.tap(find.byKey(const Key('place_from')));
     await tester.pumpAndSettle();

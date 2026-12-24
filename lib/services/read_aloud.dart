@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
+import '../data/breath.dart';
 import '../data/models.dart';
 import '../data/sayable.dart';
 import '../data/score.dart';
@@ -147,6 +148,10 @@ String withYo(String text, Map<String, String> yo) =>
           ? l.toUpperCase()
           : l[0].toUpperCase() + l.substring(1);
     });
+
+/// The ordinary words for this isolate.
+void openPlain(Uint8List packed) =>
+    ordinary ??= Ordinary(Uint8List.fromList(gzip.decode(packed)));
 
 /// The whole story cut into phrases, each with who says it.
 List<Phrase> phrasesOf(
@@ -405,6 +410,9 @@ class ReadAloud extends ChangeNotifier {
       if (VoiceStore.instance.dir == null) {
         await VoiceStore.instance.look(services);
       }
+      if (VoiceStore.instance.ready) {
+        unawaited((_engine ??= makeEngine(VoiceStore.instance.dir!)).warm());
+      }
       final book = await _open(vault, node);
       if (turn != _turn) return;
       _book = book;
@@ -428,7 +436,15 @@ class ReadAloud extends ChangeNotifier {
     }
   }
 
-  static Future<Uint8List>? _yo;
+  static Future<Uint8List> _asset(String name) => rootBundle
+      .load(name)
+      .then((b) => b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes));
+  static Uint8List? _yo, _plain;
+
+  /// The ordinary words, packed: opened with [openPlain] where they are
+  /// needed.
+  static Future<Uint8List> get plainWords async =>
+      _plain ??= await _asset('assets/say/words.txt.gz');
   static Future<_Book> _open(Vault v, Node node) async {
     final cast = await gatherCast(v, node);
     return _cut(v, node, cast);
@@ -450,11 +466,11 @@ class ReadAloud extends ChangeNotifier {
     final fixes = cast.fixes;
     final not = cast.not;
     final words = wordsOf(v.settings.speech);
-    final packed = await (_yo ??= rootBundle
-        .load('assets/say/yo.txt.gz')
-        .then((b) => b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes)));
-    final phrases = await Isolate.run(
-      () => phrasesOf(
+    final packed = _yo ??= await _asset('assets/say/yo.txt.gz');
+    final plain = await plainWords;
+    final phrases = await Isolate.run(() {
+      openPlain(plain);
+      return phrasesOf(
         lines,
         ids,
         people: people,
@@ -463,8 +479,8 @@ class ReadAloud extends ChangeNotifier {
         yo: openYo(packed),
         not: not,
         quotes: quotes,
-      ),
-    );
+      );
+    });
     final book = _Book(node.id, node.displayTitle)
       ..pack = await VoicedPack.open(v, node.id)
       ..cast = cast
@@ -633,7 +649,7 @@ class ReadAloud extends ChangeNotifier {
     if (!active || opening) return;
     if (playing && waiting && !_sounding) {
       // A slow phone gathers a few, or it would stop at every phrase.
-      final need = _hungry > 1 && (pace ?? 2) < 1.2 * rate ? 3 : 1;
+      final need = _hungry > 1 && _can(_least) < 1.1 * rate ? 3 : 1;
       var have = 0;
       while (have < need &&
           (_made.containsKey(index + have) || index + have >= phrases.length)) {
@@ -698,7 +714,7 @@ class ReadAloud extends ChangeNotifier {
   }
 
   /// How much is made ahead: seconds of sound.
-  static const _ahead = 25;
+  static const _ahead = 60;
 
   Future<void> _make() async {
     if (_work != null || !playing) return;
@@ -713,6 +729,7 @@ class ReadAloud extends ChangeNotifier {
           ready += phrases[i].say.length / 14;
           i++;
         }
+        if (ready > 20) await _engine?.tune();
         if (i >= phrases.length || ready > _ahead * rate) break;
         final path = await _phrase(i, turn);
         if (path == null) continue;
@@ -738,6 +755,25 @@ class ReadAloud extends ChangeNotifier {
     if (turn != _turn && playing) _go();
   }
 
+  /// Milliseconds a step takes for a second of sound; null = not known yet.
+  double? _cost;
+  bool _opened = false;
+  static const _least = 4;
+
+  /// How many times faster than it sounds a phrase is made in [steps].
+  double _can(int steps) => _cost == null ? 2 : 1000 / (_cost! * steps);
+
+  /// More steps are a cleaner sound, but nobody should wait for it: as many
+  /// as this phone has time for. [empty] — someone is listening to silence.
+  int stepsNow(bool empty) {
+    final most = _fine ? 8 : 5;
+    if (_cost == null) return 5;
+    for (var n = most; n > _least; n--) {
+      if (_can(n) >= (empty ? 2.5 : 1.3) * rate) return n;
+    }
+    return _least;
+  }
+
   Future<String?> _phrase(int i, int turn) async {
     final p = phrases[i];
     final (role, voice) = voiceOf(p, cast);
@@ -754,6 +790,7 @@ class ReadAloud extends ChangeNotifier {
       }
     }
     t.reset();
+    final steps = stepsNow(waiting && !_made.containsKey(index));
     final wav = await makeWav(
       p.say,
       voice,
@@ -761,17 +798,38 @@ class ReadAloud extends ChangeNotifier {
       mood: p.mood,
       silence: p.gap,
       gag: p.gag,
-      steps: _fine && !(_hungry > 1 && (pace ?? 2) < 1.4 * rate) ? 8 : 5,
+      steps: steps,
     );
     final seconds = (wav.length - 44) / 2 / _engine!.rate;
     if (t.elapsedMilliseconds > 0) {
       final x = seconds * 1000 / t.elapsedMilliseconds;
       pace = pace == null ? x : pace! * 0.6 + x * 0.4;
+      // The first one opens the network too: it tells nothing.
+      if (_opened) {
+        final c = 1000 / (x * steps);
+        _cost = _cost == null ? c : _cost! * 0.6 + c * 0.4;
+      }
+      _opened = true;
     }
     if (turn != _turn) return null;
     final f = File('${_dir!.path}/${turn}_$i.wav');
     await f.writeAsBytes(wav);
     return f.path;
+  }
+
+  static Ordinary? _stress;
+
+  /// The dictionary for the stress; kept open, it is 4 MB.
+  static Future<Ordinary?> _dictionary() async {
+    if (_stress != null) return _stress;
+    try {
+      final packed = await plainWords;
+      return _stress = Ordinary(
+        await Isolate.run(() => Uint8List.fromList(gzip.decode(packed))),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Uint8List> makeWav(
@@ -786,22 +844,40 @@ class ReadAloud extends ChangeNotifier {
     final e = _engine ??= makeEngine(VoiceStore.instance.dir!);
     final (gain, speed, pitch) = moodSound(mood);
     final high = role.pitch * pitch;
-    final x = await e.say(
-      switch (mood) {
-        Mood.laugh => '<laugh> $say',
-        Mood.tired => '<sigh> $say',
-        _ => say,
-      },
-      voice,
-      speed: 1.05 * role.speed * speed / high,
-      steps: steps,
-    );
+    final words = await _dictionary();
+    // Cut first: a word with the mark in it is not known by its letters.
+    final cut = [
+      for (final b in breathsOf(say)) (say: stressed(b.say, words), gap: b.gap),
+    ];
+    final slow = 1 / (role.speed * speed);
+    final all = <Float32List>[];
+    for (final (i, b) in cut.indexed) {
+      final x = await e.say(
+        switch (mood) {
+          Mood.laugh when i == 0 => '<laugh> ${b.say}',
+          Mood.tired when i == 0 => '<sigh> ${b.say}',
+          _ => b.say,
+        },
+        voice,
+        speed: 1.05 * role.speed * speed / high,
+        steps: steps,
+      );
+      all.add(trimmed(x, e.rate));
+      if (b.gap > 0) all.add(Float32List((b.gap * slow * e.rate).round()));
+    }
+    final x = Float32List(all.fold(0, (a, l) => a + l.length));
+    var at = 0;
+    for (final l in all) {
+      x.setAll(at, l);
+      at += l.length;
+    }
     return wavOf(
       x,
       e.rate,
       pitch: high,
       gain: gain,
-      silence: silence,
+      // What is trimmed was a pause between the phrases too.
+      silence: silence + 0.25 * slow,
       gag: gag,
     );
   }
@@ -1100,7 +1176,8 @@ class ReadAloud extends ChangeNotifier {
     _left.clear();
     _leftRead.clear();
     _shown = 0;
-    pace = null;
+    pace = _cost = null;
+    _opened = false;
     rate = 1;
   }
 }
@@ -1161,9 +1238,33 @@ Future<Cast> gatherCast(Vault vault, Node node) async {
     for (final n in node.isFolder ? storiesOfVoices(vault, node) : [node])
       (storyLines(n), Cast.of(n).fixes),
   ];
-  final people = cast.people;
   final not = cast.not;
+  final plain = await ReadAloud.plainWords;
+  // Whether a name is a stray one is told by all the stories it is kept for.
+  final whole = home.isFolder && home != node
+      ? [
+          for (final n in storiesOfVoices(vault, home))
+            for (final l in storyLines(n))
+              if (!l.scene) l.text,
+        ]
+      : [
+          for (final (text, _) in texts)
+            for (final l in text)
+              if (!l.scene) l.text,
+        ];
+  final kept = {
+    for (final n in home.isFolder ? storiesOfVoices(vault, home) : [node])
+      ...Cast.of(n).fixes.values,
+  };
+  final had = cast.people;
+  final stray = await Isolate.run(() {
+    openPlain(plain);
+    return strayPeople(whole, had);
+  });
+  cast.people.removeWhere((p) => stray.contains(p.id) && !kept.contains(p.id));
+  final people = cast.people;
   final found = await Isolate.run(() {
+    openPlain(plain);
     final all = <String, Person>{};
     final lines = <String, int>{};
     for (final (text, fixes) in texts) {
@@ -1228,12 +1329,14 @@ Future<Directed> tryScore(Vault v, Node node, String text) async {
 }
 
 /// Every line of [node] with who says it.
-Future<List<Spoken>> linesOf(Node node, Cast cast) {
+Future<List<Spoken>> linesOf(Node node, Cast cast) async {
   final lines = storyLines(node);
   final people = cast.people;
   final fixes = cast.fixes;
   final not = cast.not;
-  return Isolate.run(
-    () => readStory(lines, people: people, fixes: fixes, not: not).lines,
-  );
+  final plain = await ReadAloud.plainWords;
+  return Isolate.run(() {
+    openPlain(plain);
+    return readStory(lines, people: people, fixes: fixes, not: not).lines;
+  });
 }

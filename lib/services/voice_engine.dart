@@ -21,6 +21,46 @@ abstract class VoiceEngine {
 
   /// Gives the memory back; it opens again by itself.
   Future<void> close();
+
+  /// Finds how it works fastest on this phone; asked while there is nothing
+  /// to do. Only the first time takes any.
+  Future<void> tune() async {}
+
+  /// Opens the networks beforehand, while the text is being read through.
+  Future<void> warm() async {}
+}
+
+/// Without the silence the network leaves at both ends: the pauses are the
+/// reader's own.
+Float32List trimmed(Float32List x, int rate) {
+  final h = rate ~/ 100;
+  final n = x.length ~/ h;
+  if (n < 3) return x;
+  final loud = Float32List(n);
+  var top = 0.0;
+  for (var i = 0; i < n; i++) {
+    var e = 0.0;
+    for (var k = i * h; k < (i + 1) * h; k++) {
+      e += x[k] * x[k];
+    }
+    loud[i] = e;
+    if (e > top) top = e;
+  }
+  // 38 dB under the loudest.
+  final least = top * 0.00016;
+  if (least <= 0) return x;
+  var a = 0, b = n - 1;
+  while (loud[a] <= least) {
+    a++;
+  }
+  while (loud[b] <= least) {
+    b--;
+  }
+  return Float32List.sublistView(
+    x,
+    math.max(0, (a - 3) * h),
+    math.min(x.length, (b + 9) * h),
+  );
 }
 
 /// What is made of a letter with a mark over it: the network knows «й» as
@@ -50,7 +90,7 @@ Int64List speechIds(String text, List<int> index, {String lang = 'ru'}) {
   ]);
 }
 
-class OnnxVoice implements VoiceEngine {
+class OnnxVoice extends VoiceEngine {
   /// Where the files of the voices are.
   final Directory dir;
   OnnxVoice(this.dir);
@@ -67,15 +107,111 @@ class OnnxVoice implements VoiceEngine {
   final _rnd = math.Random();
   Future<void>? _opening;
 
-  static int get _threads => (Platform.numberOfProcessors ~/ 2).clamp(1, 4);
+  /// The slow cores of a phone hold the fast ones back, so more threads may
+  /// be slower: [tune] tries and keeps the answer beside the voices.
+  int _threads = (Platform.numberOfProcessors ~/ 2).clamp(1, 4);
+  bool _tuned = false;
+  File get _found => File('${dir.path}/threads.txt');
+
+  Future<OrtSession> _net(String name, int threads) =>
+      OnnxRuntime().createSession(
+        '${dir.path}/$name.onnx',
+        options: OrtSessionOptions(intraOpNumThreads: threads, useArena: false),
+      );
+
+  /// One thing at a time: a network is not closed or changed under a phrase.
+  Future<void> _line = Future.value();
+  Future<T> _next<T>(Future<T> Function() f) {
+    final done = _line.then((_) => f());
+    _line = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
+  @override
+  Future<void> warm() => _next(() async {
+    try {
+      await _open();
+    } catch (_) {
+      // The first phrase tries again and tells.
+      _opening = null;
+    }
+  });
+
+  @override
+  Future<void> tune() => _next(_tune);
+
+  Future<void> _tune() async {
+    if (_tuned || _draw == null) return;
+    _tuned = true;
+    try {
+      if (_found.existsSync()) return;
+      final n = Platform.numberOfProcessors;
+      var best = _threads;
+      var least = await _time(_draw!);
+      for (final t in {2, 3, 4, if (n > 6) 6}) {
+        if (t == _threads || t > n) continue;
+        final s = await _net('vector_estimator', t);
+        final ms = await _time(s);
+        if (ms < least * 0.93) {
+          least = ms;
+          best = t;
+          await _draw?.close();
+          _draw = s;
+        } else {
+          await s.close();
+        }
+      }
+      _threads = best;
+      await _found.writeAsString('$best');
+    } catch (_) {
+      // It goes on as it was.
+    }
+  }
+
+  /// One step over four seconds of nothing, the faster of two.
+  Future<int> _time(OrtSession s) async {
+    const cols = 58, letters = 50;
+    final mine = <OrtValue>[];
+    Future<OrtValue> of(int size, List<int> shape, double x) async {
+      final v = await OrtValue.fromList(
+        Float32List(size)..fillRange(0, size, x),
+        shape,
+      );
+      mine.add(v);
+      return v;
+    }
+
+    try {
+      final x = {
+        'noisy_latent': await of(_tall * cols, [1, _tall, cols], 0.1),
+        'text_emb': await of(256 * letters, [1, 256, letters], 0.1),
+        'style_ttl': await of(50 * 256, [1, 50, 256], 0.1),
+        'text_mask': await of(letters, [1, 1, letters], 1),
+        'latent_mask': await of(cols, [1, 1, cols], 1),
+        'current_step': await of(1, [1], 0),
+        'total_step': await of(1, [1], 8),
+      };
+      var best = 1 << 30;
+      for (var i = 0; i < 3; i++) {
+        final t = Stopwatch()..start();
+        mine.add((await s.run(x)).values.first);
+        if (i > 0) best = math.min(best, t.elapsedMilliseconds);
+      }
+      return best;
+    } finally {
+      for (final v in mine) {
+        await v.dispose();
+      }
+    }
+  }
 
   Future<void> _open() => _opening ??= () async {
-    final options = OrtSessionOptions(
-      intraOpNumThreads: _threads,
-      useArena: false,
-    );
-    Future<OrtSession> net(String name) =>
-        OnnxRuntime().createSession('${dir.path}/$name.onnx', options: options);
+    if (_found.existsSync()) {
+      _threads =
+          int.tryParse(_found.readAsStringSync().trim())?.clamp(1, 8) ??
+          _threads;
+    }
+    Future<OrtSession> net(String name) => _net(name, _threads);
     final path = '${dir.path}/unicode_indexer.json';
     _index = await Isolate.run(
       () => (jsonDecode(File(path).readAsStringSync()) as List)
@@ -122,7 +258,14 @@ class OnnxVoice implements VoiceEngine {
     String voice, {
     double speed = 1,
     int steps = 8,
-  }) async {
+  }) => _next(() => _say(text, voice, speed, steps));
+
+  Future<Float32List> _say(
+    String text,
+    String voice,
+    double speed,
+    int steps,
+  ) async {
     try {
       await _open();
     } catch (_) {
@@ -201,7 +344,9 @@ class OnnxVoice implements VoiceEngine {
   }
 
   @override
-  Future<void> close() async {
+  Future<void> close() => _next(_close);
+
+  Future<void> _close() async {
     for (final (a, b) in _styles.values) {
       await a.dispose();
       await b.dispose();

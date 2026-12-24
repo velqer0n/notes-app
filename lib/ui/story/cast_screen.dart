@@ -841,22 +841,55 @@ class _RoleSheetState extends State<_RoleSheet> {
                         value: '',
                         title: Text('Как у всех остальных'),
                       ),
+                    // Those on the phone; the one chosen before stays in
+                    // sight though it was taken away.
                     for (final v in VoiceStore.voices)
-                      RadioListTile(
-                        key: Key('role_${v.id}'),
-                        value: v.id,
-                        title: Text(v.name),
+                      if (store.have.contains(v.id) || v.id == _role.voice)
+                        RadioListTile(
+                          key: Key('role_${v.id}'),
+                          value: v.id,
+                          title: Text(v.name),
+                          subtitle: Text(
+                            store.have.contains(v.id)
+                                ? v.about
+                                : store.orOther(v.id) == null
+                                ? '${v.about} · не скачан'
+                                : 'Не скачан, пока читает '
+                                      '${voiceName(store.orOther(v.id)!)}',
+                          ),
+                          secondary: IconButton(
+                            key: Key('roleHear_${v.id}'),
+                            tooltip: 'Послушать',
+                            icon: const Icon(Icons.play_circle_outline),
+                            onPressed: () => playSample(context, v.id),
+                          ),
+                        ),
+                    if (store.have.length < VoiceStore.voices.length)
+                      ListTile(
+                        key: const Key('roleMore'),
+                        leading: const Icon(Icons.download_outlined),
+                        title: Text(
+                          store.have.isEmpty
+                              ? 'Скачать голоса'
+                              : 'Скачать ещё голоса',
+                        ),
                         subtitle: Text(
-                          store.ready && !store.have.contains(v.id)
-                              ? '${v.about} · не скачан'
-                              : v.about,
+                          store.have.isEmpty
+                              ? 'На телефоне пока нет ни одного'
+                              : [
+                                  for (final v in VoiceStore.voices)
+                                    if (!store.have.contains(v.id)) v.name,
+                                ].join(', '),
                         ),
-                        secondary: IconButton(
-                          key: Key('roleHear_${v.id}'),
-                          tooltip: 'Послушать',
-                          icon: const Icon(Icons.play_circle_outline),
-                          onPressed: () => playSample(context, v.id),
-                        ),
+                        onTap: () async {
+                          await Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const VoicesScreen(),
+                            ),
+                          );
+                          if (mounted) setState(() {});
+                        },
                       ),
                   ],
                 ),

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -7,6 +8,7 @@ import 'package:notty/data/sayable.dart';
 import 'package:notty/data/speech.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/services/read_aloud.dart';
+import 'package:notty/services/voice_engine.dart';
 import 'package:notty/services/voice_store.dart';
 
 // The real voices on a phone: they are downloaded, open, and speak.
@@ -46,6 +48,20 @@ void main() {
       expect(loud, greaterThan(300));
     }
     await r.reset();
+    // The best number of threads is found once, and it speaks after that.
+    final e = ReadAloud.makeEngine(store.dir!);
+    await e.warm();
+    for (final steps in [5, 5]) {
+      final t = Stopwatch()..start();
+      final x = await e.say('Ве\u0301жливая. ', 'F1', steps: steps);
+      debugPrint('voice: ${x.length / 44100} s in ${t.elapsedMilliseconds} ms');
+      expect(trimmed(x, 44100).length, inInclusiveRange(15000, 120000));
+      t.reset();
+      await e.tune();
+      final n = File('${store.dir!.path}/threads.txt').readAsStringSync();
+      debugPrint('voice: $n threads, found in ${t.elapsedMilliseconds} ms');
+    }
+    await e.close();
     await store.removeAll(s);
     expect(store.ready, isFalse);
   }, timeout: const Timeout(Duration(minutes: 15)));

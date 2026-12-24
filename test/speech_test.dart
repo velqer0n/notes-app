@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/speech.dart';
@@ -33,6 +35,82 @@ List<String> read(
 void main() {
   void check(String name, String text, List<String> want) =>
       test(name, () => expect(read(text), want));
+
+  setUpAll(() => openPlain(File('assets/say/words.txt.gz').readAsBytesSync()));
+
+  List<String> people(String text) {
+    final l = text.trim().split('\n');
+    return [for (final p in findPeople(l)) p.name];
+  }
+
+  test('ordinary words are nobody, however they are written', () {
+    expect(
+      people('''
+*Сначала дышать.* Он сел. *Остановиться* было нельзя.
+— Тише, — сказала Мадина.
+Стучала дверь. *Зад* болел.
+Сначала крикнула Мадина, потом все.
+Стучала, стучала, крикнула. Голос к ней вернулся прежний.
+— ЗАД! — крикнула Мадина. — Убери ЗАД!
+'''),
+      ['Мадина'],
+    );
+    // A nickname is written with a capital where others are not.
+    expect(
+      people('''
+— Да, — сказала вдруг Лиса.
+— Нет, — ответил ей Рен и увидел, что Лиса ушла.
+'''),
+      ['Лиса', 'Рен'],
+    );
+  });
+
+  test('those found before by mistake go, what the user made stays', () {
+    final all = [
+      Person(id: 'стучала', name: 'Стучала'),
+      Person(id: 'зад', name: 'Зад', role: VoiceRole('M1')),
+      Person(id: 'голос', name: 'Голос', own: true),
+      Person(id: 'я', name: 'Я (рассказчик)'),
+      Person(id: 'гульнур', name: 'Гульнур'),
+    ];
+    final told = [
+      for (var i = 0; i < 8; i++) 'Он вошёл. Стучала дверь.',
+      '— Иди, — сказала Гульнур.',
+    ];
+    expect(strayPeople(told, all), {'стучала', 'зад', 'я'});
+  });
+
+  check(
+    'a hero with no name is somebody too',
+    '''
+Мадина открыла дверь.
+— Заходи, — сказала она.
+— Спасибо, — сказал он.
+— Ключи.
+— Зачем? — спросил он.
+— Чтобы не утонули.
+— Ладно, — вздохнул он.
+Он долго смотрел в ковёр.
+— Я не знаю.
+— Знаешь. «Мне было мало».
+— Мне... мало.
+— Не хитри.
+''',
+    [
+      '_: Мадина открыла дверь.',
+      'Мадина: Заходи, / _: сказала она.',
+      'Он: Спасибо, / _: сказал он.',
+      'Мадина: Ключи.',
+      'Он: Зачем? / _: спросил он.',
+      'Мадина: Чтобы не утонули.',
+      'Он(tired): Ладно, / _: вздохнул он.',
+      '_: Он долго смотрел в ковёр.',
+      'Он: Я не знаю.',
+      'Мадина: Знаешь. «Мне было мало».',
+      'Он: Мне... мало.',
+      'Мадина: Не хитри.',
+    ],
+  );
 
   check(
     'in stars: thoughts, a word leaned on, an act',

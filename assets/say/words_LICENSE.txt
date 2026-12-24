@@ -1,0 +1,8 @@
+words.txt.gz is made by tool/lore/words.py from:
+- wordfreq 3.1.1 by Robyn Speer: the data is under CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/), https://github.com/rspeer/wordfreq
+- pymorphy3 dictionaries, from OpenCorpora (http://opencorpora.org), CC BY-SA.
+- OpenRussian (https://github.com/Badestrand/russian-dictionary): the stress,
+  CC BY-SA 4.0
+Changed: only words that are no first names are kept, "e" with dots is written
+without them, verbs and adverbs are marked. The list is under CC BY-SA 4.0.

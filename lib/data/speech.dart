@@ -7,7 +7,9 @@
 /// speaks where nobody says so (the turns of a dialogue, [_solve]).
 library;
 
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'models.dart';
 import 'story.dart';
@@ -475,7 +477,8 @@ const _roles = <String, bool?>{
   'королева': true, 'принц': false, 'принцесса': true, 'ведьма': true,
   'маг': false, 'демон': false, 'рыцарь': false, 'монстр': false,
   'хозяин': false, 'хозяйка': true, 'директор': null, 'тренер': null,
-  'голос': null, 'блондинка': true, 'брюнетка': true, 'брюнет': false,
+  'госпожа': true, 'господин': false, 'рабыня': true, 'раб': false,
+  'блондинка': true, 'брюнетка': true, 'брюнет': false,
   'блондин': false, 'стражник': false, 'генерал': false, 'командир': false,
   'служанка': true, 'горничная': true, 'дворецкий': false, 'кот': false,
   'кошка': true, 'ребенок': null, 'малыш': false, 'малышка': true,
@@ -536,6 +539,75 @@ const _not = {
   'здесь', 'сейчас', 'теперь', 'правда', 'правду', 'господи', 'боже', 'бог',
 };
 
+/// Ordinary words (assets/say/words.txt.gz unpacked: sorted, a line each,
+/// '!' after those that are no thing at all, then which vowel is stressed):
+/// «Сначала» with a capital is no
+/// name. Looked through in place, a set of so many would be slow to make.
+class Ordinary {
+  final Uint8List _all;
+  const Ordinary(this._all);
+
+  /// null = not one of them; false = a verb, an adverb: nobody's nickname.
+  bool? thing(String word) {
+    final at = _find(word);
+    return at == null ? null : at >= _all.length || _all[at] != 33;
+  }
+
+  /// Which of its vowels is stressed, from 0; null = not known, or it may be
+  /// two: «замок».
+  int? stress(String word) {
+    var at = _find(word);
+    if (at == null) return null;
+    if (at < _all.length && _all[at] == 33) at++;
+    return at < _all.length && _all[at] != 10 ? _all[at] - 48 : null;
+  }
+
+  /// Where the marks after [word] are.
+  int? _find(String word) {
+    final w = utf8.encode(word);
+    var a = 0, b = _all.length;
+    while (a < b) {
+      var from = (a + b) >> 1;
+      while (from > a && _all[from - 1] != 10) {
+        from--;
+      }
+      // A mark or the end of the line is less than any letter.
+      int at(int i) {
+        final c = from + i < _all.length ? _all[from + i] : 10;
+        return c < 45 || c > 47 && c < 58 ? 0 : c;
+      }
+
+      var i = 0;
+      while (i < w.length && at(i) == w[i]) {
+        i++;
+      }
+      if (i == w.length && at(i) == 0) return from + i;
+      if (i < w.length && at(i) < w[i]) {
+        while (from < b && _all[from] != 10) {
+          from++;
+        }
+        a = from + 1;
+      } else {
+        b = from;
+      }
+    }
+    return null;
+  }
+}
+
+/// Set by whoever reads a story, in the isolate it is read in.
+Ordinary? ordinary;
+
+final _acting = RegExp(r'.{2}(?:ться|тся|лась|лось|лись|лся|вшись|вши)$');
+
+/// Is [l] an ordinary word and not a name? [caps] are those met with a
+/// capital where only a name has it: «Лиса» may be somebody's nickname.
+bool _plain(String l, Set<String> caps) {
+  if (_names.containsKey(l) || _roles.containsKey(l) || l == 'я') return false;
+  final t = _acting.hasMatch(l) ? false : ordinary?.thing(l);
+  return t == false || t != null && !caps.contains(l);
+}
+
 final _wordRe = RegExp(
   r"\p{L}[\p{L}\p{N}]*(?:[-'’]\p{L}[\p{L}\p{N}]*)*",
   unicode: true,
@@ -559,6 +631,7 @@ String _asPerson(String w, bool? her, Set<String> caps, bool last) {
   if (l == 'я') return 'я';
   if (_not.contains(l) || l.length < 2 || _verb(w).$1) return '';
   if (_roles.containsKey(l)) return l;
+  if (_plain(l, caps)) return '';
   if (_capital(w) || caps.contains(l) || _names.containsKey(l)) {
     // «сказал Рену»: Рен is the one spoken to.
     if (RegExp(r'[уюе]$|[оеё]м$|ой$').hasMatch(l) && !_names.containsKey(l)) {
@@ -659,6 +732,7 @@ String? _baseOf(String l, bool Function(String) has) {
           _names.containsKey(l) ||
           (_capital(w) &&
               !_not.contains(l) &&
+              !_plain(l, caps) &&
               // «Аки кивнула» at the start of a sentence: a thing that
               // nods is a person.
               (caps.contains(l) || k == i - 1 && her != null))) {
@@ -674,19 +748,34 @@ String? _baseOf(String l, bool Function(String) has) {
 /// that is never met without its last letter (so it is not a case of
 /// another name).
 Set<String> _capitals(List<String> lines) {
-  final out = <String>{};
+  final out = <String, int>{}, small = <String, int>{};
   for (final l in lines) {
     for (final m in _words(l)) {
       final w = m[0]!;
-      if (!_capital(w) || w.length < 2) continue;
-      final before = l.substring(0, m.start).trimRight();
-      if (before.isEmpty || RegExp(r'[.!?…:«"“(—–-]$').hasMatch(before)) {
+      final k = _low(w);
+      if (!_capital(w)) {
+        small[k] = (small[k] ?? 0) + 1;
         continue;
       }
-      out.add(_low(w));
+      if (w.length < 2) continue;
+      final before = l.substring(0, m.start).trimRight();
+      if (before.isEmpty || RegExp(r'[.!?…:«"“(—–*_-]$').hasMatch(before)) {
+        continue;
+      }
+      out[k] = (out[k] ?? 0) + 1;
+      // «ЗАД» is said loudly, it is not a name.
+      if (w == w.toUpperCase()) small[k] = (small[k] ?? 0) + 1;
     }
   }
-  return out;
+  // An ordinary word has to be written so more than once, and more often
+  // than without a capital.
+  out.removeWhere(
+    (k, n) =>
+        ordinary?.thing(k) != null &&
+        !_names.containsKey(k) &&
+        (n < 2 || n <= (small[k] ?? 0)),
+  );
+  return out.keys.toSet();
 }
 
 final _script = RegExp(
@@ -735,6 +824,10 @@ List<Person> findPeople(List<String> lines) {
   }
   for (final MapEntry(:key, value: (n, how)) in roles.entries) {
     if (n < 2 && !how || _not.contains(key)) continue;
+    // «Сначала: …», «Итог: …».
+    if (_plain(key, caps) && (ordinary?.thing(key) != true || n < 3 && !how)) {
+      continue;
+    }
     heard(key, _roles[key]);
     all[key]!.n += n;
     caps.add(key);
@@ -758,6 +851,7 @@ List<Person> findPeople(List<String> lines) {
       heard(s.who, s.her, family);
     }
   }
+  if (all.containsKey('я') && !_toldByMe(lines)) all.remove('я');
   // Those who are only called or only do things: two signs of a name.
   final small = <String>{};
   final signs = <String, Set<int>>{};
@@ -772,6 +866,7 @@ List<Person> findPeople(List<String> lines) {
         continue;
       }
       if (k.length < 2 || _not.contains(k) || _roles.containsKey(k)) continue;
+      if (_plain(k, caps)) continue;
       final s = signs[k] ??= {if (caps.contains(k)) 0};
       if (_names.containsKey(k)) s.addAll(const {0, 1});
       final before = l.substring(0, m.start).trimRight();
@@ -818,11 +913,91 @@ List<Person> findPeople(List<String> lines) {
         lines: h.n,
       ),
   ];
+  // «Я» whom the others call Рудеус: only spoken to, nothing is told of him.
+  final me = out.where((p) => p.id == 'я').firstOrNull;
+  if (me != null) {
+    final calls = <String, int>{}, acts = <String>{};
+    final names = {for (final p in out) p.id: p.id};
+    for (final l in lines) {
+      final cut = cutLine(l, caps, names.containsKey);
+      final said = [
+        for (final b in cut.bits)
+          if (b.speech) b.text,
+      ].join(' ');
+      if (_called(said, names) case final id?) {
+        calls[id] = (calls[id] ?? 0) + 1;
+      }
+      for (final b in cut.bits) {
+        if (b.speech) continue;
+        for (final w in _words(b.text)) {
+          if (names[_low(w[0]!)] case final id?) acts.add(id);
+        }
+      }
+    }
+    final mine = [
+      for (final p in out)
+        if (p != me && (calls[p.id] ?? 0) > 2 && !acts.contains(p.id)) p,
+    ];
+    if (mine.length == 1) {
+      me.also.add(mine.single.name);
+      me.her ??= mine.single.her;
+      out.remove(mine.single);
+    }
+  }
+  // A hero with no name: «сказал он», and no other man speaks.
+  for (final (id, name, her) in const [
+    ('он', 'Он', false),
+    ('она', 'Она', true),
+  ]) {
+    if (out.any((p) => p.her == her && p.lines > 2)) continue;
+    var n = 0;
+    for (final l in lines) {
+      for (final r in _remarks(l)) {
+        final s = _speaker(r, caps);
+        if (s != null && s.who.isEmpty && s.her == her) n++;
+      }
+    }
+    if (n > 2) out.add(Person(id: id, name: name, her: her, lines: n));
+  }
   // A family name met alone is the same one.
   out.removeWhere(
     (p) => out.any((x) => x != p && x.also.any((a) => _low(a) == p.id)),
   );
   return out..sort((a, b) => b.lines.compareTo(a.lines));
+}
+
+/// Is the story told by one of those in it: «я вошёл» outside of talk?
+bool _toldByMe(List<String> lines) {
+  var me = 0, all = 0;
+  for (final l in lines) {
+    if (_dash.hasMatch(l) || _script.hasMatch(l)) continue;
+    final t = l.replaceAll(_quotes, ' ').replaceAll(RegExp(r'\*[^*]+\*'), ' ');
+    all++;
+    if (_words(t)
+        .any((w) => const {'я', 'мне', 'меня', 'мной'}.contains(_low(w[0]!)))) {
+      me++;
+    }
+  }
+  return all < 5 || me * 12 > all;
+}
+
+/// Ids of [people] taken for someone by mistake: ordinary words by which
+/// the story calls nobody. What the user added or joined is not touched.
+Set<String> strayPeople(List<String> lines, List<Person> people) {
+  bool may(Person p) =>
+      !p.own && p.also.isEmpty && p.role.speed == 1 && p.role.pitch == 1;
+  final me = !_toldByMe(lines);
+  if (!people.any((p) => may(p) && (_plain(p.id, const {}) || p.id == 'я'))) {
+    return const {};
+  }
+  final caps = _capitals(lines);
+  final found = {for (final p in findPeople(lines)) p.id};
+  return {
+    for (final p in people)
+      if (may(p) &&
+          (p.id == 'я' ? me : _plain(p.id, caps) && !found.contains(p.id)))
+        p.id,
+  };
 }
 
 /// What may be the author's words of a line: for the first look.
@@ -1166,6 +1341,55 @@ Cut _cutLine(
   return Cut([Bit(text)]);
 }
 
+/// He only sees, feels or waits: the words are more likely another's.
+final _still = RegExp(
+  '$_beg(?:он|она)\\s+(?:\\p{L}+\\s+){0,2}?'
+  '(?:увид|видел|смотрел|услыш|слыш|почувств|чувств|понял|поняла|замет|'
+  'стоял|сидел|лежал|ждал|хотел|замер|думал|знал|помнил|боял|вздрогн)',
+  unicode: true,
+);
+
+/// «Пройдитесь», «Теперь сесть», «Ступню сюда»: told to do something.
+final _order = RegExp(
+  '(?:йтесь|итесь|айте|ейте|уйте|ойте|дите|жите|ните|вите|рите|мите|тань|'
+  'ерни(?:сь)?|авай|ядь|лчи|жись|нись)$_end|^(?:(?:теперь|а|и|ну)\\s+)?'
+  '(?:\\p{L}+(?:сть|ть)|\\p{L}+ (?:сюда|вперед|вместе))[.!]',
+  unicode: true,
+);
+
+/// Who acted last in the telling: «Гульнур обернулась. Посмотрела вниз.
+/// Долго.» — Гульнур.
+({String who, bool? her})? _about(
+  List<Spoken> told,
+  bool Function(String) known,
+) {
+  ({String who, bool? her})? seen;
+  for (final (n, t) in told.reversed.indexed) {
+    final all = t.text
+        .split(RegExp(r'(?<=[.!?…])\s+'))
+        .where((x) => _words(x).isNotEmpty)
+        .toList();
+    for (final (i, x) in all.reversed.indexed) {
+      if (_subject(x, known) case final s?) {
+        if (!_still.hasMatch(_low(x))) return s;
+        seen ??= s;
+        continue;
+      }
+      final w = _words(x);
+      final l = _low(w[0][0]!);
+      if (l.length > 4 && ordinary?.thing(l) != true) {
+        if (RegExp(r'(?:ла|лась)$').hasMatch(l)) return (who: '', her: true);
+        if (RegExp(r'[аеиоуыя](?:л|лся)$').hasMatch(l)) {
+          return (who: '', her: false);
+        }
+      }
+      if (n == 0 && i > 3) return seen;
+    }
+    if (n > 0) break;
+  }
+  return seen;
+}
+
 /// The one a narrating sentence is about: a name standing first.
 ({String who, bool? her})? _subject(String s, bool Function(String) known) {
   // The last sentence is the nearest to the words.
@@ -1261,6 +1485,16 @@ Cut _dashed(String t, Set<String> caps, bool Function(String) known) {
       if (!sp) s,
   ];
   ({String who, bool? her})? by;
+  // «— Ну что. — Гульнур заглянула в бумажку, и он…»: she who begins it.
+  for (final r in remarks) {
+    if (by != null) break;
+    final w = _words(r);
+    if (w.length < 2 || !_capital(w[0][0]!)) continue;
+    final l = _low(w[0][0]!);
+    if (known(l) && RegExp(r'.(?:л|ла|лся|лась)$').hasMatch(_low(w[1][0]!))) {
+      by = (who: l, her: RegExp(r'ла(?:сь)?$').hasMatch(_low(w[1][0]!)));
+    }
+  }
   for (final r in remarks) {
     by ??= _speaker(r, caps, known: known);
   }
@@ -1306,6 +1540,9 @@ class Spoken {
   List<String> _aside = const [];
   ({String who, bool? her})? _of;
   bool _nod = false;
+
+  /// How long that telling is.
+  int _long = 0;
   Spoken(
     this.part,
     this.item,
@@ -1318,6 +1555,10 @@ class Spoken {
     this.sure = false,
   });
   bool get talks => bits.any((b) => b.speech);
+  String get _said => [
+    for (final b in bits)
+      if (b.speech) b.text,
+  ].join(' ');
 }
 
 /// What [readStory] works on; plain, to go to another isolate.
@@ -1384,6 +1625,11 @@ List<StoryLine> storyLines(Node n) => [
     }
   }
   final hers = {for (final p in all) p.id: p.her};
+  // «Он» is a word of every other line, not a name in it.
+  final hero = <bool, String?>{
+    false: names.remove('он'),
+    true: names.remove('она'),
+  };
   bool known(String w) => names.containsKey(w);
   // «Аки: …» of those met so.
   final scripts = <String>{
@@ -1434,11 +1680,9 @@ List<StoryLine> storyLines(Node n) => [
           ..who = names[w]
           ..sure = names[w] != null;
       }
-      final said = [
-        for (final b in c.bits)
-          if (b.speech) b.text,
-      ].join(' ');
-      s._to = _called(said, names);
+      final said = s._said;
+      // «— Гульнур.»: she names herself, or he calls her: the turn tells.
+      s._to = _words(said).length < 2 ? null : _called(said, names);
       s._aside = [
         for (final b in c.bits)
           if (!b.speech)
@@ -1469,7 +1713,7 @@ List<StoryLine> storyLines(Node n) => [
     }
     out.add(s);
   }
-  _solve(out, names, hers);
+  _solve(out, names, hers, hero);
 
   final count = <String, int>{};
   for (final s in out) {
@@ -1525,23 +1769,85 @@ bool? _ofMyself(String said) {
   return null;
 }
 
+/// Words that point at a man or a woman.
+const _pointer = {
+  'он': false, 'его': false, 'ему': false, 'него': false, 'нему': false, //
+  'она': true, 'ее': true, 'ей': true, 'нее': true, 'ней': true,
+};
+
 final _nods = RegExp(
   r'кивну|кивал|покачал|мотну|помота|молч|пожал|не ответил|ничего не|'
   r'развел',
 );
+
+/// Notes in every line of talk what is told just before it; gives back
+/// those with something told.
+List<Spoken> _toldBefore(
+  List<Spoken> all,
+  Map<String, String> names,
+  Map<bool, String?> hero,
+) {
+  final out = <Spoken>[];
+  var told = <Spoken>[];
+  var part = -1;
+  for (final s in all) {
+    if (s.scene || s.part != part) told = [];
+    part = s.part;
+    if (s.scene) continue;
+    if (!s.talks) {
+      told.add(s);
+      continue;
+    }
+    if (told.isNotEmpty) {
+      s._met = [
+        for (final t in told)
+          for (final w in _words(t.text))
+            ?names[_low(w[0]!)] ?? hero[_pointer[_low(w[0]!)]],
+      ].where((id) => id != 'я').toList();
+      s._of = _about(told, names.containsKey);
+      // «Она кивнула, заперла дверь и протянула ладонь» is more than a nod.
+      final close = _low(told.last.text.split(RegExp(r'(?<=[.!?…])\s+')).last);
+      s._nod = close.length < 70 && _nods.hasMatch(close);
+      s._long = told.fold(0, (a, t) => a + t.text.length);
+      told = [];
+      out.add(s);
+    }
+  }
+  return out;
+}
 
 /// Names nobody named: a dialogue goes by turns.
 void _solve(
   List<Spoken> all,
   Map<String, String> names,
   Map<String, bool?> hers,
+  Map<bool, String?> hero,
 ) {
   // Those met lately, the last one first.
   final met = <String>[];
+  // «Я хотела ещё, — сказал он»: such a hero may speak of himself so.
+  final either = <String>{
+    for (final s in all)
+      if (s.talks && s.her != null && !s._hers)
+        if (hero[s.her] case final h? when s.who == null || s.who == h)
+          if (_ofMyself(s._said) case final said? when said != s.her) h,
+  };
+  final after = _toldBefore(all, names, hero);
+  for (final h in [false, true]) {
+    final id = hero[h];
+    if (id == null) continue;
+    var other = 0, own = 0;
+    for (final s in after) {
+      if (s._of?.who != '' || s._of?.her != h) continue;
+      if (_ofMyself(s._said) case final said?) said == h ? own++ : other++;
+    }
+    if (other > 1 && other > own) either.add(id);
+  }
   bool fits(String id, bool? her) =>
       her == null || hers[id] == null || hers[id] == her;
   String? last(List<String> of, bool? her, [String? not]) =>
       of.where((id) => id != not && hers[id] == her).firstOrNull ??
+      hero[her] ??
       of.where((id) => id != not && fits(id, her)).firstOrNull;
 
   void block(List<Spoken> b, List<String> before) {
@@ -1559,6 +1865,9 @@ void _solve(
         ],
         for (final s in b) s._to,
         ...before,
+        for (final s in b) ...s._met.reversed,
+        hero[false],
+        hero[true],
       ])
         if (near != null && near != byOthers) near,
     ];
@@ -1566,11 +1875,23 @@ void _solve(
       final s = b[i];
       final can = [
         for (final id in of)
-          if (id != null && id != not && id != s._to && fits(id, s.her)) id,
+          if (id != null &&
+              id != not &&
+              id != s._to &&
+              (fits(id, s.her) || s._hers && either.contains(id)))
+            id,
       ];
       bool likely(String id) =>
           id != rather && (s._not == null || hers[id] != s._not);
-      return can.where(likely).firstOrNull ?? can.firstOrNull ?? byOthers;
+      return can.where(likely).firstOrNull ??
+          can.firstOrNull ??
+          // «Я хотела» may be said by him in such a story.
+          (s._hers
+              ? of
+                    .where((id) => id != null && id != not && id != s._to)
+                    .firstOrNull
+              : null) ??
+          byOthers;
     }
 
     // Before the first named one: back from it, by turns.
@@ -1586,6 +1907,7 @@ void _solve(
         ], not: b[i + 1].who);
       }
     }
+    int told(int i) => b[i]._long;
     String? two;
     for (final (i, s) in b.indexed) {
       s._met.forEach(meet);
@@ -1609,6 +1931,30 @@ void _solve(
           if (!s._nod) of,
           if (of != null || b.length > 1) ...before.take(3),
         ]);
+      } else if (s._hers &&
+          prev != null &&
+          prev != of &&
+          of != null &&
+          hero.containsValue(of) &&
+          b[i - 1]._said.endsWith('?')) {
+        // Asked, he answers of himself as of a woman.
+        s.who = of;
+      } else if (of != null &&
+          s._nod &&
+          b[i - 1]._said.endsWith('?') &&
+          !s._said.contains('?') &&
+          s._said.length < 40 &&
+          prev != of) {
+        // «— Боишься? Он пожал плечами. — Немного.»
+        s.who = pick(i, [of], not: prev);
+      } else if (of != null &&
+          prev != null &&
+          prev != of &&
+          told(i) < 90 &&
+          !b[i - 1]._said.endsWith('?') &&
+          _order.hasMatch(_low(b[i - 1]._said))) {
+        // «— Пройдитесь. Он прошёлся. — Ещё раз.»
+        s.who = pick(i, [prev], not: of);
       } else if (of != null) {
         // «Света кивнула» was her answer; else it is she who goes on.
         s.who = s._nod && prev != of
@@ -1655,15 +2001,7 @@ void _solve(
       if (told.length > 2) close();
       continue;
     }
-    if (told.isNotEmpty) {
-      s._met = [
-        for (final t in told)
-          for (final w in _words(t.text)) ?names[_low(w[0]!)],
-      ].where((id) => id != 'я').toList();
-      s._of = _subject(told.last.text, names.containsKey);
-      s._nod = _nods.hasMatch(_low(told.last.text));
-      told = [];
-    }
+    told = [];
     run.add(s);
   }
   close();
