@@ -57,6 +57,32 @@ def subs(ep):
     return rows
 
 
+def tidy(text):
+    """The words for the note, without my own remarks on the times."""
+    def bracket(m):
+        b = m.group(1)
+        if not re.search(r'\bsub\b|суба|\d\d:\d\d|\bкадр|\?$|флешбек|надпис', b):
+            return m.group(0)
+        b = re.sub(r'\bsub\b( «[^»]*»)?|(\d\d:\d\d(-\d\d:\d\d)?,? ?)+'
+                   r'( ?без суба)?|без суба|кадр|надписи|исп\. надпись', '', b)
+        b = b.strip(' ;,?-')
+        return f' ({b})' if len(b) > 3 else ''
+    text = re.sub(r' ?\(([^()]*)\)', bracket, text)
+    text = re.sub(r',? ?\b\d\d:\d\d(-\d\d:\d\d)?( без суба)?', '', text)
+    text = re.sub(r'\s+([;,.:!?])', r'\1', re.sub(r'\s+', ' ', text))
+    text = re.sub(r'^(БОЙ|БАНКАЙ|ВОЗВРАЩЕНИЕ ИЧИГО)\b',
+                  lambda m: m.group(1).capitalize().replace('ичиго', 'Ичиго'),
+                  text).strip(' ;,—+')
+    return text[:1].upper() + text[1:]
+
+
+def short(text, n=110):
+    if len(text) <= n:
+        return text
+    t = text[:n].rsplit(' ', 1)[0].rstrip(' ,;:—«')
+    return t + '…' + ('»' if t.count('«') > t.count('»') else '')
+
+
 def on_sheet(ep, t):
     """The time of the very picture that was marked. A sheet names the second
     its picture is in, and the picture is taken 0.4 s into a shot: "08:49" may
@@ -148,8 +174,15 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
         text = ' '.join(w for w in re.sub(rf'\b(cut|also) {TIME}-{TIME}', '', what).split()
                         if w not in MARKS
                         and not re.fullmatch(TIME + r'(=\S*)?', w)).replace('(sub)', '').strip()
-        text = re.sub(r'\s+', ' ', re.sub(r' also\b', '', text)).strip()
+        text = tidy(re.sub(r' also\b', '', text))
         tag = tags.split()
+        # "clip" one column too early was once left out without a word, and
+        # five bankai stayed without their clips.
+        lost = [w for w in tag if w in MARKS - {'bankai', 'shikai'}
+                or re.match(TIME, w) or w == 'cut']
+        lost += re.findall(r'\((?:clip|epic|frame|beauty)\b[^)]*\)', what)
+        if lost:
+            sys.exit(f'{path}: {when} has {lost} among the tags')
         item = {
             'ep': ep, 'from': mmss(a), 'to': mmss(b), 'what': text,
             'fight': [t[6:] for t in tag if t.startswith('fight:')],
@@ -180,7 +213,7 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
             own = re.search(rf'\bcut ({TIME})-({TIME})', what)
             x, y = (sec(own.group(1)), sec(own.group(2))) if own else (a, b)
             x, y = whole_lines(ep, x, y)
-            spec = {'name': name, 'title': text[:80], 'ep': ep,
+            spec = {'name': name, 'title': short(text), 'ep': ep,
                     'cut': [[mmss(x), mmss(y)]]}
             if FULL & set(item['fight']):
                 spec['height'] = 1080

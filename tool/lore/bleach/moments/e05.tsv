@@ -7,6 +7,7 @@
 04:47-05:02	ichigo	Гецуга не ломает тюрьму (sub)
 05:10-05:32	fight:e7 byakuya renji	Бьякуя: «наблюдай и пойми его способности» (sub) frame 05:21.0=byakuya
 05:37-08:35	fight:e7 tech:furcht asnodt	Ас Нодт объясняет страх (Фурхт) (sub) clip cut 07:45.9-08:00.8
+06:16-06:38	fight:e7 tech:fear asnodt byakuya	«Это страх»: стрелы Ас Нодта заставляют бояться всего clip cut 06:16.1-06:37.7
 06:22.6-06:25.7	tech:fear asnodt	«Это страх» · Ас Нодт · серия 5 voice
 08:49-09:45	fight:e7 tech:senbonzakura_kageyoshi byakuya asnodt defeat rukia	Бьякую режут его же украденным банкаем; Рукия «Брат!» (sub 09:12-09:45) epic clip cut 09:03.5-09:26.6 frame 08:56.2=
 09:41.5-09:58	fight:e14 rukia meninas	Рукия бежит к брату и получает удар в спину frame 09:43.1=rukia 09:51.1=rukia
@@ -16,16 +17,16 @@
 10:42-10:53	asnodt mask	«Ты ведь мог его украсть», «Датен Его Величества» (sub)
 11:10-11:22	renji rukia byakuya	Бьякуя: «Ренджи… Рукия… Простите» (sub)
 11:24-11:28	garganta	карточка «Гарганта»
-11:42-13:15	tech:yourself fight:e15 zaraki royd full	Кенпачи против «Яхве» (Ройд Ллойд); рассказ, как убил трёх Штернриттеров 12:21-12:51 (sub) epic clip cut 11:42.0-12:11.3
+11:42-13:15	tech:yourself fight:e15 zaraki royd	Кенпачи против «Яхве» (Ройд Ллойд); рассказ, как убил трёх Штернриттеров 12:21-12:51 (sub) epic clip cut 11:42.0-12:11.3
 12:21-12:27	tech:roar fight:e6 zaraki jerome	Джером — обезьяна, Кенпачи рубит (sub; флешбек) clip
 12:30-12:37	tech:question fight:e6 zaraki berenice	Беренис — «Вопрос», вырвал кадык (sub; флешбек) clip
 12:39-12:51	tech:yourself fight:e6 zaraki loyd	Ллойд стал Кенпачи, «пришлось повозиться» (sub; флешбек) frame 12:50.2=zaraki+loyd
 13:26-14:06	tech:getsuga ichigo	Ичиго ломает тюрьму, «Я хочу всех защитить!» (sub) epic clip cut 13:32.6-13:47.7
 14:07.5-14:11.5	tech:kazeshini hisagi	Раненый Хисаги опирается на Казешини frame 14:09.8=hisagi
-14:15-15:06	tech:overkill fight:e16 hisagi driscoll	Дрисколл против Хисаги/лейтенантов: «О — всех убью», убил Сасакибе (sub) clip cut 14:57.1-15:06.0 frame 14:58.6=sasakibe
+14:15-15:06	tech:overkill fight:e16 hisagi driscoll	Дрисколл против Хисаги/лейтенантов: «О — всех убью», убил Сасакибе (sub) clip cut 14:26.4-15:06.0 frame 14:58.6=sasakibe
 14:33-14:39.1	tech:overkill driscoll	«Его Величество дал мне имя „O“ — „Сверхубийство“» · Дрисколл · серия 5 voice
 15:14-15:31	fight:e17 yamamoto driscoll	Ямамото прибывает, Дрисколл: «твоим подчинённым» (sub) epic clip frame 15:20.6=driscoll
-15:34-16:17	tech:koko driscoll clip	Дрисколл: банкай Сасакибе «Коко Гонрё Рикю» (15:38, надписи; 15:45-16:17) bankai epic frame 15:50.4=driscoll
+15:34-16:17	fight:e17 tech:koko driscoll	Дрисколл выпускает украденный банкай Сасакибе — Коко Гонрё Рикю bankai epic clip cut 15:31.0-16:16.9 frame 15:50.4=driscoll
 16:19-19:18	sasakibe yamamoto flashback	флешбек: Чоджиро и «Эйдзисай», банкай Сасакибе 17:47-17:49 (sub) bankai frame 17:48.0=sasakibe
 17:47-17:52	tech:koko sasakibe	«Банкай! Коко Гонрё Рикю» · Сасакибе · серия 5 voice
 19:25-20:18	fight:e17 tech:ryujin yamamoto driscoll	Ямамото: «Чоджиро… прощай»; сжигает Дрисколла 20:09-20:18 (sub) epic clip cut 19:41.3-20:18.0 frame 20:12.0=
@@ -41,5 +42,5 @@
 12:24-12:29	tech:roar jerome	Гориллоподобный штернриттер и рык frame 12:24=jerome+tech:roar 12:27=jerome+tech:roar
 12:30-12:35	tech:question berenice	Вопрос против Зараки frame 12:30=berenice+tech:question 12:33=tech:question
 15:45-16:15	tech:koko driscoll	Дрисколл бьёт украденным банкаем frame 15:45=tech:koko 15:58=driscoll+tech:koko 16:07=tech:koko 16:13=driscoll+tech:koko
-17:47-17:53	tech:koko sasakibe	Молодой Сасакибе показывает банкай frame 17:47=sasakibe+tech:koko 17:51=tech:koko
+17:47-17:53	tech:koko sasakibe	Молодой Сасакибе показывает банкай clip cut 17:41.0-18:01.2 frame 17:47=sasakibe+tech:koko 17:51=tech:koko
 15:33.5-15:40	tech:koko driscoll	«Банкай… Коко Гонрё Рикю!» · Дрисколл · серия 5 voice

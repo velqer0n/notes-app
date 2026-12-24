@@ -4,7 +4,7 @@
 04:24-04:41	fight:e7 byakuya asnodt	Бьякуя и Ас Нодт стоят друг против друга, вокруг лепестки clip frame 04:28.4=byakuya 04:33.0=byakuya 04:35.5=asnodt
 04:44-05:17	report	сводка: Кира и трое офицеров 3-го отряда пропали (sub)
 05:28-05:52	asnodt 13th	13-й отряд против Аса Нодта: «Насмехаешься над 13 отрядом?!» (sub)
-06:07-07:31	fight:rose_nanana rose nanana full	Роуз против НаНаНа Наджакупа: гитара, «через пять минут ты умрёшь» (sub) frame 06:14.7=rose
+06:07-07:31	fight:rose_nanana rose nanana	Роуз против НаНаНа Наджакупа: гитара, «через пять минут ты умрёшь» (sub) frame 06:14.7=rose
 07:34-08:13	fight:e7 tech:furcht asnodt	Ас Нодт и 13-й отряд в страхе; карточка «Штернриттер F» (кадр без суба) clip frame 07:42.0=asnodt
 08:19-08:29	renji	Ренджи прибывает к 13-му отряду (sub)
 08:31-08:49	fight:e10 komamura bambietta	7-й отряд разбит, Бамбьетта: «капитаны — псы» (sub) beauty frame 08:33.5=bambietta 08:38.0=komamura+bambietta 08:44.5=bambietta 08:50.0=bambietta
@@ -12,7 +12,7 @@
 08:56-09:00	fight:e9 soifon bg9	Сой Фон и Би-Джи 9 frame 08:56.4=soifon+bg9
 09:00-09:04	fight:e8 hitsugaya cangdu	Хицугая и Цан Ду frame 09:00.4=hitsugaya+cangdu
 09:05-09:28	fight:e7 renji asnodt	Ренджи против Аса Нодта, Бьякуя: «бей всем, что есть» (sub)
-09:37-09:41	byakuya	Бьякуя (кадр без суба, beauty) beauty frame 09:37.1=byakuya
+09:37-09:41	byakuya	Бьякуя beauty beauty frame 09:37.1=byakuya
 09:39-09:45	mayuri	лаборатория Маюри
 09:51-10:29	fight:e7 tech:senbonzakura byakuya asnodt	Сенбонзакура против Аса Нодта (sub «Рассыпься») shikai clip cut 10:05.2-10:29.0 frame 10:14.6=
 10:08-10:12	fight:e10 bambietta	Бамбьетта: «Что ты творишь?» (sub)
@@ -24,17 +24,17 @@
 11:56-12:11	fight:e9 tech:suzumebachi soifon bg9	Сузумебачи не пробил (sub 11:57) clip
 12:16-13:04	byakuya renji	Бьякуя решает использовать банкай: «если запечатают — ты свой» (sub)
 13:07.5-13:17	tech:kageyoshi byakuya	«Банкай. Сенбонзакура Кагэёси» · Бьякуя · серия 4 voice
-13:08-13:22	tech:senbonzakura_kageyoshi byakuya clip	Банкай: Сенбонзакура Кагэёси (sub 13:08, 13:14; 13:17-13:22 без суба) bankai epic frame 13:19.0=
-13:27-13:29	tech:kokujo komamura clip	Кокуджо Тенген Мёо (sub) bankai epic
+13:08-13:22	tech:senbonzakura_kageyoshi byakuya	Банкай Бьякуи: Сенбонзакура Кагэёси (sub) bankai epic clip cut 13:04.3-13:27.4 frame 13:19.0=
+13:27-13:29	tech:kokujo komamura	Кокуджо Тенген Мёо (sub) bankai epic
 13:27.5-13:30.6	tech:tenken komamura	«Кокуджо Тенген Мёо!» · Комамура · серия 4 voice
 13:30.6-13:33	tech:jakuho soifon	«Дзякухо Райкобэн!» · Сой Фон · серия 4 voice
 13:31-13:35	tech:jakuho soifon	Дзякухо Райкoбен (sub) bankai frame 13:31.0=soifon
-13:32-13:35	tech:daiguren hitsugaya clip	Дайгурен Хьёринмару (sub 13:33; без суба) bankai epic frame 13:35.0=hitsugaya
+13:32-13:35	tech:daiguren hitsugaya	Дайгурен Хьёринмару (sub 13:33; без суба) bankai epic frame 13:35.0=hitsugaya
 13:32.9-13:36	tech:daiguren hitsugaya	«Дайгурен Хьёринмару!» · Хицугая · серия 4 voice
-13:36-13:54	tech:medallion steal	медальоны крадут банкаи (13:36-13:45 без суба; «Это не печать») epic clip cut 13:36.2-13:54.0 frame 13:40.3=byakuya
+13:36-13:54	tech:daiguren tech:jakuho tech:tenken tech:medallion steal komamura soifon hitsugaya	Банкаи Комамуры, Сой Фон и Хицугаи — и медальоны их крадут epic clip cut 13:27.4-13:54.0 frame 13:40.3=byakuya
 13:59-14:39	steal soifon bambietta	«Мой банкай…»; Бамбьетта/Цан Ду с украденными банкаями; Хицугая зовёт Хьёринмару (sub) frame 14:21.5=bg9 14:28.5=komamura+bambietta
 14:38.9-14:40.4	tech:hyorinmaru hitsugaya	«Хьёринмару!» · Хицугая · серия 4 voice
-14:45-15:08	tech:tenteikura rangiku	Мацумото Тентейкура — предупредить капитанов (sub) clip cut 14:45.0-15:03.8 frame 14:58.5=hitsugaya 15:07.5=rangiku
+14:45-15:08	tech:hyorinmaru tech:tenteikura rangiku hitsugaya	Хьёринмару молчит; Рангику бежит предупредить капитанов clip cut 14:31.4-15:03.8 frame 14:58.5=hitsugaya 15:07.5=rangiku
 14:51.5-14:54.3	tech:tenteikura hitsugaya	«Используй Тентейкуру!» · Хицугая · серия 4 voice
 15:12-16:08	kyoraku nanao? mayuri	реакция: «украли у 2, 6, 7 и 10» (sub)
 16:18-16:54	fight:e13 renji	Ренджи хочет банкай, Бьякуя не пускает (sub) frame 09:19.5=mask+renji

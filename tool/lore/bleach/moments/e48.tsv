@@ -1,11 +1,12 @@
 # time	tags	what
 00:07-01:23.5	nanao orihime rukia ichigo	Нанао лечит раненых под барьером; Орихиме без сил ползёт к Ичиго и лечит его; Рукия рядом (sub) frame 00:09.5=pesche 00:12.3=nanao 00:20.5=nanao+orihime 00:33.4=orihime 00:34.5=orihime 00:37.5=orihime+tech:sotenkisshun 00:38.6=nanao 00:40.5=orihime 00:43.2=nanao 00:47.5=rukia 00:51.5=nanao 00:53.0=rukia 00:57.5=ichigo 00:59.5=nanao 01:02.5=nanao 01:07.0=ichigo 01:13.5=nanao
 03:08-03:54	kyoraku nanao	«Господин Генрюсай…» — Готэй идёт на финальный бой (sub)
-04:07-04:46	orihime ichigo rukia	Орихиме: «Я не могу восстановить Тенса Зангецу… сломанное в будущем нельзя отвергнуть» orihime — плачет: «Прости» (sub) frame 04:09.5=orihime 04:12.3=orihime 04:02.5=nanao 04:09.5=orihime 04:43.6=orihime 04:55.6=rukia
+04:07-04:46	orihime ichigo rukia	Орихиме: «Я не могу восстановить Тенса Зангецу… сломанное в будущем нельзя отвергнуть» — плачет: «Прости» (sub) frame 04:09.5=orihime 04:12.3=orihime 04:02.5=nanao 04:09.5=orihime 04:43.6=orihime 04:55.6=rukia
 04:46-05:30	ichigo renji rukia	Меч сломан: Ренджи поднимает Ичиго epic frame 04:53.0=ichigo+renji 05:07.6=renji 05:23.0=ichigo+renji
 05:30-06:21	tech:book_of_end tsukishima ginjo riruka ichigo	Цукишима: «Я заранее вмешался в прошлое — твой меч не был сломан» (sub) epic frame 05:58.8=tech:book_of_end 06:17.0=tech:book_of_end
 06:27-06:52	ichigo tsukishima	меч восстановлен: «Ну что, теперь мы в расчёте?» (sub) frame 06:49.3=tsukishima
 07:03-07:48	tech:silver_arrow ryuken isshin uryu	Рюукен и Иссин находят Исиду: серебряный наконечник «Ты должен выстрелить им» (sub) frame 07:17.2=ryuken+isshin+uryu 07:30.7=tech:silver_arrow
+07:13-07:35	ryuken uryu	Рюукен отдаёт Урю серебряный наконечник clip cut 07:13.6-07:34.8
 07:58-08:52	fight:yhwach_seireitei yhwach	Яхве в Сейрейтее: «Добро пожаловать в моё Общество Душ» (sub) epic
 09:05-09:21	ichigo renji orihime	Орихиме открывает им путь домой frame 09:20.5=renji+ichigo
 09:21-10:32	renji ichigo rukia	Ренджи: «Ты свёл нас с Рукией снова… я потащу тебя вперёд» (sub) epic
@@ -13,9 +14,9 @@
 11:45-12:40	yhwach ichigo renji	«Ичиго, ты умираешь» (sub)
 12:56-13:22	fight:yhwach_seireitei tech:renji_bankai renji yhwach	«Сōō Забимару!» — «Здесь банкай бесполезен» (sub) bankai clip
 13:00.5-13:06	tech:soo_zabimaru renji	«Банкай! Со-О Забимару!» · Ренджи · серия 48 voice
-13:42-14:05	fight:yhwach_seireitei tech:goryutenmetsu aizen yhwach	Айзен: Хадо № 99 «Горютэнмэцу» против Яхве (sub) epic frame 13:43.0=aizen 13:49.0=aizen 13:52.5=aizen+tech:goryutenmetsu 13:56.5=tech:goryutenmetsu 13:58.5=tech:goryutenmetsu 14:00.3=tech:goryutenmetsu 14:01.5=aizen 14:02.5=aizen+tech:goryutenmetsu
+13:42-14:05	fight:yhwach_seireitei tech:goryutenmetsu aizen yhwach	Айзен: Хадо № 99 «Горютэнмэцу» против Яхве (sub) epic clip cut 13:42.2-14:04.7 frame 13:43.0=aizen 13:49.0=aizen 13:52.5=aizen+tech:goryutenmetsu 13:56.5=tech:goryutenmetsu 13:58.5=tech:goryutenmetsu 14:00.3=tech:goryutenmetsu 14:01.5=aizen 14:02.5=aizen+tech:goryutenmetsu
 14:06-15:04	fight:yhwach_seireitei yhwach aizen ichigo	«Кёка Суйгэцу уже сломана?» — Яхве видит всё наперёд (sub) frame 14:42.1=ichigo 14:56.3=yhwach
-15:10-15:52	fight:yhwach_seireitei tech:getsuga ichigo yhwach	«Гецуга Теншо!» — Яхве разрублен (sub) epic clip cut 15:25.1-15:52.0 frame 15:32.0=ichigo 15:52.9=ichigo
+15:10-15:52	tech:kyoka_suigetsu fight:yhwach_seireitei tech:getsuga ichigo yhwach aizen	«Гецуга Теншо!» — Яхве разрублен (sub) epic clip cut 15:25.1-16:04.0 frame 15:32.0=ichigo 15:52.9=ichigo
 15:30.5-15:34.5	tech:getsuga ichigo	«Гецуга Теншо!» · Ичиго · серия 48 voice
 15:55.5-16:00.5	tech:kyoka_suigetsu aizen	«…под мою Кёка Суйгэцу» · Айзен · серия 48 voice
 16:04-16:19	fight:yhwach_seireitei tech:kyoka_suigetsu aizen	Айзен: «Я применил Кёка Суйгэцу ещё до твоего появления» (sub) epic clip frame 16:06.0=aizen+tech:kyoka_suigetsu 16:08.0=tech:kyoka_suigetsu

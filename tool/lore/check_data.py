@@ -196,6 +196,16 @@ for v in json.load(open(f'{d}/voices.json')):
     ):
         bad['clip ends on the name, no result'].append(v['name'])
 
+# A clip that stops a moment before the name is called, or starts right after
+# it: fifty of them did. The whole name goes in, or the clip is elsewhere.
+for v in json.load(open(f'{d}/voices.json')):
+    a, b = _sec(v['cut'][0][0]), _sec(v['cut'][-1][1])
+    here = [(x, y) for e, x, y in _clips if e == v['ep']]
+    if not any(x <= a + .6 and y >= b - .8 for x, y in here) and any(
+        x - 12 < b and y + 12 > a for x, y in here
+    ):
+        bad['the name is just outside the clip'].append(v['name'])
+
 if media:
     for key, x in M.items():
         for f in x.get('imgs', []):

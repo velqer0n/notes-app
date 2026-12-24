@@ -1,7 +1,7 @@
 # time	tags	what
 01:58-03:16	fight:ichigo_yhwach_final yhwach orihime ichigo	Яхве ломает щит Орихиме, Ичиго падает clip cut 02:02.7-02:25.7 frame 02:25.0=yhwach 02:57.0=orihime 03:03.0=ichigo 03:09.0=orihime
 02:16.5-02:19	tech:santen orihime	«Сантен Кешшун!» · Орихиме · серия 43 voice
-03:18-03:47	fight:ichigo_yhwach_final tech:santen orihime yhwach ichigo	Орихиме: «Я защищу его! … я отвергаю!» — Сюнсюн Рикка против Яхве orihime (sub) epic clip frame 03:38.9=ichigo 02:22.5=orihime 02:27.0=orihime+tech:santen 02:34.5=orihime 02:47.5=orihime 02:50.5=orihime 03:09.0=orihime
+03:18-03:47	fight:ichigo_yhwach_final tech:santen orihime yhwach ichigo	Орихиме: «Я защищу его! … я отвергаю!» — Сюнсюн Рикка против Яхве (sub) epic clip frame 03:38.9=ichigo 02:22.5=orihime 02:27.0=orihime+tech:santen 02:34.5=orihime 02:47.5=orihime 02:50.5=orihime 03:09.0=orihime
 04:03-04:17	fight:ichigo_yhwach_final tech:getsuga ichigo yhwach	Гецуга Теншо (sub) clip
 04:27-05:18	fight:uryu_jugram jugram uryu	Хашвальт: «убийство Его Величества обречёт мир» (sub) clip cut 04:53.7-05:18.0
 05:18-05:47	fight:uryu_jugram uryu haschwalth	Стрелы Исиды ломаются, он раненый встаёт clip cut 05:24.8-05:47.0 frame 05:37.0=uryu 05:43.0=uryu
@@ -21,13 +21,13 @@
 13:29-14:26	fight:ichigo_yhwach_final ichigo yhwach	«Похоже, родителю придётся исправить ошибку ребёнка» (sub) clip cut 13:54.4-14:20.2 frame 13:57.3=ichigo
 14:40-16:05	yhwach ichigo orihime	«Тебя это устраивает, Ичиго?», «Сражайся» (sub) frame 13:45.0=orihime 14:08.0=orihime 15:33.5=ichigo+orihime 15:35.0=orihime
 16:05-16:31	fight:ichigo_yhwach_final yhwach ichigo orihime	Яхве накрывает их тьмой, щит держится clip frame 16:05.7=yhwach
-16:31-17:06	ichigo orihime	«Спасибо, Иноуэ» — меч белеет orihime (sub) frame 16:44.5=ichigo 16:55.9=orihime
-18:51-19:02	fight:hitsugaya_gerard hitsugaya gerard	Хицугая замораживает Жерара (clip) frame 18:51.0=hitsugaya
+16:31-17:06	ichigo orihime	«Спасибо, Иноуэ» — меч белеет (sub) frame 16:44.5=ichigo 16:55.9=orihime
+18:51-19:02	fight:hitsugaya_gerard hitsugaya gerard	Хицугая замораживает Жерара clip cut 18:50.6-19:09.6 frame 18:51.0=hitsugaya
 19:15-19:39	fight:gotei_gerard hitsugaya kenpachi gerard byakuya	Кенпачи: «Позволь помочь» — двое против одного (sub)
 19:59-20:15	fight:gotei_gerard gerard	«Моя правая рука стала сильнее!» (sub) frame 20:09.8=gerard
 20:15-21:07	fight:hitsugaya_gerard byakuya hitsugaya kenpachi	Бьякуя закрывает собой Хицугаю, приходит Зараки clip cut 20:45.7-21:07.0 frame 20:42.0=kenpachi 21:06.7=kenpachi
 21:07-21:51	fight:kenpachi_gerard kenpachi gerard	Кенпачи падает вместе с Жераром (sub) clip cut 21:17.2-21:45.5 frame 21:35.6=kenpachi
 22:10.5-22:16.5	tech:nozarashi zaraki	«Пей, Нозараши!» · Кенпачи · серия 43 voice
-22:13-22:22	fight:kenpachi_gerard tech:nozarashi kenpachi shikai	шикай Кенпачи: «Пей, Нозараши» (sub) epic shikai clip frame 22:13.4=kenpachi+tech:nozarashi 22:36.5=kenpachi+tech:nozarashi
+22:13-22:22	fight:kenpachi_gerard tech:nozarashi kenpachi shikai	шикай Кенпачи: «Пей, Нозараши» (sub) epic shikai clip cut 22:07.0-22:22.0 frame 22:13.4=kenpachi+tech:nozarashi 22:36.5=kenpachi+tech:nozarashi
 22:38-23:11	fight:kenpachi_gerard kenpachi hitsugaya gerard	Хицугая: «Хёрю Сэмпи», атака на Жерара (sub) clip cut 22:41.8-23:11.0 frame 23:02.0=hitsugaya
 23:11-23:58	fight:gotei_gerard hitsugaya gerard kenpachi	Хицугая ранен мечом Жерара; Зараки обещает его разрубить frame 23:33.5=gerard 23:40.4=kenpachi 23:56.0=gerard

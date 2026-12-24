@@ -4,7 +4,7 @@
 05:03-05:18	fight:uryu_jugram haschwalth uryu	Хашвальт стоит над раненым Исидой clip frame 05:07.9=uryu 05:10.5=haschwalth
 05:18-06:04	yhwach ichigo	«Чаша весов склонилась» — истинный ужас Всемогущего (sub)
 06:14-07:38	fight:ichigo_yhwach_final tech:almighty yhwach ichigo	«Будущее — бесчисленные песчинки», «способность изменять будущее» (sub) epic clip cut 07:08.7-07:32.7 frame 06:20.3=ichigo
-07:50-08:16	fight:ichigo_yhwach_final orihime yhwach ichigo	Орихиме ранена: «Прости меня… Ичиго» — «Таково будущее этой женщины» orihime (sub) frame 07:53.5=orihime 07:46.0=ichigo 08:04.5=yhwach 08:06.5=rukia 08:19.0=orihime
+07:50-08:16	fight:ichigo_yhwach_final orihime yhwach ichigo	Орихиме ранена: «Прости меня… Ичиго» — «Таково будущее этой женщины» (sub) frame 07:53.5=orihime 07:46.0=ichigo 08:04.5=yhwach 08:06.5=rukia 08:19.0=orihime
 08:23-08:57	fight:uryu_jugram jugram uryu	Хашвальт: «Все мы идём по весам… Кто ты, Урю Исида?» (sub)
 08:57-09:36	fight:uryu_jugram haschwalth uryu	Исида поднимается, ради чего он сражается clip cut 09:17.9-09:36.0 frame 09:02.6=haschwalth 09:28.5=uryu
 09:37.5-09:43	orihime	карточка-справка (японский текст) с Орихиме в облике Сётэн Кешшун (sub) frame 09:37.5=orihime
@@ -25,7 +25,7 @@
 18:00.5-18:08	tech:ichigo_true_bankai ichigo	«Банкай! Тенса Зангецу!» · Ичиго · серия 46 voice
 18:01-18:31	fight:ichigo_yhwach_final tech:tensa_zangetsu ichigo yhwach bankai	«Банкай! Тенса Зангецу!» — Яхве ломает его в будущем (sub) bankai epic clip frame 18:04.0=ichigo 18:14.3=ichigo
 18:31-18:58	fight:ichigo_yhwach_final ichigo yhwach	Тьма накрывает Ичиго frame 18:41.7=ichigo
-18:58-20:17	fight:ichigo_yhwach_final yhwach ichigo	«Банкай, значит? Мне нравится это слово… рассеку будущее, которое ты изменил» (sub) frame 20:11.7=ichigo
+18:58-20:17	tech:tensa fight:ichigo_yhwach_final yhwach ichigo	«Банкай, значит? Мне нравится это слово… рассеку будущее, которое ты изменил» (sub) clip cut 18:55.2-19:18.5 frame 20:11.7=ichigo
 20:17-21:50	orihime rukia nel	Эндинг: Орихиме (губы, шаги), Рукия, Нелл (взрослая) с Гриммджоу (sub) frame 20:53.1=renji+uryu+ichigo+rukia+orihime+chad 21:13.9=nel+grimmjow
 21:54-22:43	fight:uryu_jugram jugram uryu	Хашвальт: «Для меня честь…», «Я скоро умру» (sub) frame 22:27.0=uryu
 22:46-24:04	fight:uryu_jugram haschwalth uryu bazzb	Хашвальт забирает раны Исиды и умирает, вспоминая Базза epic clip cut 23:20.8-24:04.0 frame 22:47.9=uryu 23:25.9=uryu 23:39.7=haschwalth 23:50.0=haschwalth
