@@ -67,5 +67,7 @@ flutter:
     - assets/tessdata/
     # The network that cuts figures out of photos.
     - assets/cut/
+    # Samples of the voices that read aloud, and where «ё» is written «е».
+    - assets/say/
     # Fonts for PDF export (Cyrillic).
     - assets/fonts/

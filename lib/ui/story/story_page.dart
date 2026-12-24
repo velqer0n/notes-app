@@ -780,6 +780,13 @@ class PagedTextState extends State<PagedText> {
     _gather();
   });
 
+  /// Whether these words are on the page shown now.
+  bool shows(int part, int item, double into) {
+    if (_run.isEmpty || _size == Size.zero) return false;
+    final (p, page) = _run[_shown];
+    return p == part && _pageFor(part, item, into) == page;
+  }
+
   void turn(int by) {
     final to = _shown + by;
     if (to < 0 || to >= _run.length) return;

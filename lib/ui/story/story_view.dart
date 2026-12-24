@@ -8,7 +8,9 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../pdf_export.dart' show sharePdf;
 import '../theme.dart';
+import 'cast_screen.dart';
 import 'reader_screen.dart';
+import 'say_bar.dart';
 import 'story_add.dart';
 import 'story_import.dart';
 import 'story_sheets.dart' show shortDate;
@@ -595,6 +597,27 @@ class _StoryViewState extends State<StoryView> {
                         parts.isEmpty ? 'Добавить текст' : 'Добавить часть',
                       ),
                       onPressed: _add,
+                    ),
+                  if (words > 0)
+                    TextButton.icon(
+                      key: const Key('storyListen'),
+                      icon: const Icon(Icons.headphones),
+                      label: const Text('Слушать'),
+                      onPressed: () async {
+                        if (await listen(context, node) && mounted) _read();
+                      },
+                    ),
+                  if (words > 0)
+                    TextButton.icon(
+                      key: const Key('storyCast'),
+                      icon: const Icon(Icons.record_voice_over_outlined),
+                      label: const Text('Персонажи и голоса'),
+                      onPressed: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CastScreen(nodeId: node.id),
+                        ),
+                      ),
                     ),
                   if (words > 0)
                     TextButton.icon(

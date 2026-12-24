@@ -1,0 +1,589 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/sayable.dart';
+import 'package:notty/data/speech.dart';
+import 'package:notty/data/story.dart';
+import 'package:notty/services/read_aloud.dart';
+import 'package:notty/services/voice_engine.dart';
+import 'package:notty/services/voice_store.dart';
+import 'package:notty/ui/navigation.dart';
+import 'package:notty/ui/story/cast_screen.dart';
+import 'package:notty/ui/story/reader_screen.dart';
+import 'package:notty/ui/widgets/now_playing.dart';
+
+import 'fakes.dart';
+import 'helpers.dart';
+
+class FakeVoice implements VoiceEngine {
+  final said = <(String text, String voice)>[];
+  bool closed = false;
+  @override
+  int get rate => 44100;
+  @override
+  Future<Float32List> say(
+    String text,
+    String voice, {
+    double speed = 1,
+    int steps = 8,
+  }) async {
+    said.add((text, voice));
+    return Float32List(4410);
+  }
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
+class FakeSound implements SoundPlayer {
+  final played = <String>[];
+  final done = StreamController<void>.broadcast();
+  String state = '';
+  @override
+  Future<void> play(String path) async {
+    played.add(path);
+    state = 'playing';
+  }
+
+  @override
+  Future<void> pause() async => state = 'paused';
+  @override
+  Future<void> resume() async => state = 'playing';
+  @override
+  Future<void> stop() async => state = 'stopped';
+  @override
+  Future<void> seek(Duration d) async {}
+  @override
+  Future<void> setRate(double r) async {}
+  @override
+  Future<void> setLoop(bool on) async {}
+  @override
+  Future<void> setVolume(double v) async {}
+  @override
+  Future<void> dispose() async {}
+  @override
+  Stream<Duration> get position => const Stream.empty();
+  @override
+  Stream<Duration> get duration => const Stream.empty();
+  @override
+  Stream<void> get completed => done.stream;
+}
+
+const _talk =
+    '— Привет, — сказала Лена. — Ты где был?\n'
+    '— Дома, — ответил Рен.\n'
+    'Лена вздохнула.\n'
+    '— Ясно.';
+
+late FakeVoice voice;
+late FakeSound sound;
+
+/// Voices «on the phone»: tiny files in place of the real ones.
+Future<void> giveVoices(FakeServices s, [List<String>? ids]) async {
+  final d = Directory('${s.root.path}/voices')..createSync(recursive: true);
+  for (final f in VoiceStore.base) {
+    File('${d.path}/${f.name}').writeAsBytesSync(List.filled(f.size, 0));
+  }
+  for (final id in ids ?? ['F1', 'F2', 'F3', 'F4', 'M1', 'M2']) {
+    final f = VoiceStore.own.firstWhere((x) => x.name == '$id.json');
+    File('${d.path}/${f.name}').writeAsBytesSync(List.filled(f.size, 0));
+  }
+  await VoiceStore.instance.look(s);
+}
+
+void main() {
+  final realBase = VoiceStore.base, realOwn = VoiceStore.own;
+  setUp(() async {
+    voice = FakeVoice();
+    sound = FakeSound();
+    ReadAloud.makeEngine = (_) => voice;
+    NowPlaying.makePlayer = () => sound;
+    // 10 zeros and their fingerprint.
+    const zeros =
+        '01d448afd928065458cf670b60f5a594d735af0172c8d67f22a81680132681ca';
+    VoiceStore.base = [
+      for (final f in realBase) VoiceFile(f.name, f.url, 10, zeros),
+    ];
+    VoiceStore.own = [
+      for (final f in realOwn) VoiceFile(f.name, f.url, 10, zeros),
+    ];
+  });
+  tearDown(() async {
+    await ReadAloud.instance.reset();
+    VoiceStore.instance.reset();
+    VoiceStore.base = realBase;
+    VoiceStore.own = realOwn;
+  });
+
+  group('text as it is said', () {
+    void same(String a, String b) => test(a, () => expect(sayable(a), b));
+    same('В 1995 году', 'В тысяча девятьсот девяносто пятом году');
+    same('к 2003 году', 'к две тысячи третьем году');
+    same('в 2000 году', 'в двухтысячном году');
+    same('Глава 12', 'Глава двенадцать');
+    same('в 21:30', 'в двадцать один тридцать');
+    same('в 9:05', 'в девять ноль пять');
+    same('ровно в 7:00', 'ровно в семь ровно');
+    same('2 минуты и 2 дня', 'две минуты и два дня');
+    same(
+      '21 девушка, 12 000 рублей',
+      'двадцать одна девушка, двенадцать тысяч рублей',
+    );
+    same('на 3-м этаже, 5-я палата', 'на третьем этаже, пятая палата');
+    same('100% и №7', 'сто процентов и номер семь');
+    same('яблоки, груши и т. д.', 'яблоки, груши и так далее.');
+    same('СТОЙ!!!!! Ааааааа…', 'Стой! Аааа...');
+    same('Привет 😊♥ «друг»', 'Привет друг');
+    same('***', '');
+    same('ФБР и США', 'ФБР и США');
+    same('ЕГЭ, ВУЗ, VIP и HP', 'Егэ, Вуз, вип и эйч пи');
+    same('Г-н Танака и д-р Сато', 'господин Танака и доктор Сато');
+    same('НЕТ! ТЫ КТО', 'Нет! Ты Кто');
+    same(
+      '87770001122',
+      'восемь семь семь семь ноль ноль ноль один один два два',
+    );
+    test('own words, with endings too', () {
+      const w = {'кьёраку': 'кёраку', 'айзен*': 'Айзэн'};
+      expect(
+        sayable('Кьёраку видел Айзена и айзен-куна', w),
+        'кёраку видел Айзэна и Айзэн-куна',
+      );
+    });
+    test('pieces are whole sentences and cover everything', () {
+      final rnd = math.Random(4);
+      for (var k = 0; k < 200; k++) {
+        final t = [
+          for (var i = 0; i < 40; i++)
+            ['Да.', 'слово', 'Нет!', 'дом,', '— Ага', 'А. С. Пушкин', '…'][rnd
+                .nextInt(7)],
+        ].join(' ');
+        var at = 0;
+        for (final (a, b) in sayPieces(t)) {
+          expect(t.substring(at, a).trim(), '');
+          expect(b, greaterThan(a));
+          expect(b - a, lessThanOrEqualTo(180));
+          at = b;
+        }
+        expect(t.substring(at).trim(), '');
+      }
+      expect(sayPieces('Я'), [(0, 1)]);
+      expect(sayPieces('А' * 500).length, greaterThan(2));
+    });
+  });
+
+  test('letters are given to the network as it was taught', () {
+    final index = List.generate(0x2100, (i) => i);
+    expect(
+      String.fromCharCodes(speechIds('Ещё раз — стой, Аки', index)),
+      '<ru>Еще\u0308 раз - стои\u0306, Аки.</ru>',
+    );
+    // A letter it does not know is left out, not said wrong.
+    index['☃'.codeUnitAt(0) < index.length ? 0 : 1] = 1;
+    expect(speechIds('☃', index).length, '<ru>.</ru>'.length);
+  });
+
+  test('a sound file: size, loudness, height, silence', () {
+    final x = Float32List.fromList([
+      for (var i = 0; i < 44100; i++) math.sin(i / 20) * 0.9,
+    ]);
+    final plain = wavOf(x, 44100, silence: 0.5);
+    expect(plain.length, 44 + 2 * (44100 + 22050));
+    final high = wavOf(x, 44100, pitch: 1.25);
+    expect((high.length - 44) / 2, closeTo(44100 / 1.25, 2));
+    final loud = ByteData.sublistView(wavOf(x, 44100, gain: 3), 44);
+    for (var i = 0; i < 44100; i++) {
+      expect(
+        loud.getInt16(i * 2, Endian.little).abs(),
+        lessThanOrEqualTo(32767),
+      );
+    }
+  });
+
+  testWidgets('«ё» comes back where it is meant', (tester) async {
+    final b = await io(tester, () => rootBundle.load('assets/say/yo.txt.gz'));
+    final yo = openYo(b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes));
+    expect(yo.length, greaterThan(50000));
+    expect(
+      withYo('Еще идет теплый дождь, Алена.', yo),
+      'Ещё идёт тёплый дождь, Алёна.',
+    );
+    // «Все» may be «всё»: not touched.
+    expect(withYo('Все небо', yo), 'Все небо');
+  });
+
+  Future<Node> story(
+    WidgetTester tester,
+    dynamic app,
+    String title,
+    List<String> parts,
+  ) => io(tester, () async {
+    final n = await app.vault.createNode(
+      NodeType.note,
+      null,
+      title: title,
+      template: 'story',
+    ) as Node;
+    n.sections = [
+      for (final (i, t) in parts.indexed)
+        Section(title: 'Глава ${i + 1}')
+          ..write([Block(text: t)], DateTime.now()),
+    ];
+    await app.vault.save(n);
+    return n;
+  });
+
+  /// The phrase that sounds ends.
+  Future<void> ends(WidgetTester tester) async {
+    sound.done.add(null);
+    await pumpIo(tester);
+    await tester.pump();
+  }
+
+  testWidgets('a story by roles: voices, order, the place, the end', (
+    tester,
+  ) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final n = await story(tester, app, 'Клинок', [_talk, 'Конец.']);
+    final r = ReadAloud.instance;
+    await io(tester, () => r.start(s, app.vault, n));
+    await pumpUntil(tester, find.byKey(const Key('readingBar')));
+    expect(r.error, isNull);
+    final by = {for (final p in r.cast.people) p.name: p.lines};
+    expect(by, {'Лена': 2, 'Рен': 1});
+    expect(
+      [for (final p in r.phrases) '${p.who}: ${p.say}'],
+      [
+        '*author: Глава один',
+        'лена: Привет,',
+        '*author: сказала Лена.',
+        'лена: Ты где был?',
+        'рен: Дома,',
+        '*author: ответил Рен.',
+        '*author: Лена вздохнула.',
+        'лена: Ясно.',
+        '*author: Глава два',
+        '*author: Конец.',
+      ],
+    );
+    for (var i = 0; i < 20 && r.playing; i++) {
+      await pumpIo(tester);
+      await ends(tester);
+    }
+    expect(r.playing, isFalse);
+    expect(sound.played.length, 10);
+    expect(sound.played.toSet().length, 10);
+    // The author and those who speak differ.
+    final author = r.cast.author.voice;
+    expect(voice.said.first.$2, author);
+    expect(voice.said[1].$2, isNot(author));
+    expect(VoiceStore.info(voice.said[4].$2)!.her, isFalse);
+    expect(readParts(n).length, 2);
+    // Kept in the story itself, no notes made.
+    expect(Cast.of(n).people.length, 2);
+    expect(app.vault.all.length, 1);
+    await io(tester, r.stop);
+    expect(voice.closed, isTrue);
+    expect(
+      Directory('${(await io(tester, s.tempDir)).path}_say').existsSync(),
+      isFalse,
+    );
+  });
+
+  testWidgets('pause, jump, one put right, a voice taken away', (tester) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final n = await story(tester, app, 'Клинок', [_talk]);
+    final r = ReadAloud.instance;
+    await io(tester, () => r.start(s, app.vault, n));
+    await pumpIo(tester);
+    await io(tester, r.pause);
+    expect(sound.state, 'paused');
+    final made = voice.said.length;
+    await pumpIo(tester);
+    expect(voice.said.length, made, reason: 'nothing is made at a pause');
+    await io(tester, r.toggle);
+    expect(sound.state, 'playing');
+    await io(tester, () => r.jump(7));
+    await pumpIo(tester);
+    expect(r.now!.say, 'Ясно.');
+    expect(placeOf(n), isNotNull);
+    // «Ясно» was said by Ren.
+    final c = Cast.of(n)
+      ..fixes[lineKey(storyParts(n).single.id, '— Ясно.')] = 'рен'
+      ..keep(n);
+    expect(c.fixes.length, 1);
+    await io(tester, r.refresh);
+    await pumpIo(tester);
+    expect(r.now!.say, 'Ясно.');
+    expect(r.speaker, 'Рен');
+    expect(VoiceStore.info(voice.said.last.$2)!.her, isFalse);
+    // Every man's voice is taken away: a woman reads him.
+    await io(tester, () async {
+      await VoiceStore.instance.remove(s, 'M1');
+      await VoiceStore.instance.remove(s, 'M2');
+      await r.refresh();
+    });
+    await pumpIo(tester);
+    expect(VoiceStore.info(voice.said.last.$2)!.her, isTrue);
+    await io(tester, r.stop);
+  });
+
+  testWidgets('a folder in a row, and on after the app locks itself', (
+    tester,
+  ) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final a = await story(tester, app, 'Первый', ['Раз.']);
+    final b = await story(tester, app, 'Второй', ['Два.']);
+    final r = ReadAloud.instance;
+    await io(tester, () => r.start(s, app.vault, a, queue: [b.id]));
+    await pumpIo(tester);
+    // The screen is off, then the app locks itself.
+    for (final st in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(st);
+    }
+    await io(tester, app.lock);
+    await pumpIo(tester);
+    expect(r.playing, isTrue);
+    expect(r.private, isTrue);
+    for (var i = 0; i < 6 && r.playing; i++) {
+      await ends(tester);
+      await pumpIo(tester);
+    }
+    expect(voice.said.map((x) => x.$1), containsAllInOrder(['Раз.', 'Два.']));
+    expect(r.playing, isFalse);
+    // Back in: what was heard is marked.
+    for (final st in const [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(st);
+    }
+    await pumpIo(tester);
+    await tester.enterText(find.byType(TextField).first, 'master');
+    await io(tester, () => app.unlock('master'));
+    await pumpIo(tester);
+    expect(readParts(app.vault.get(a.id)!).length, 1);
+    expect(readParts(app.vault.get(b.id)!).length, 1);
+    await io(tester, r.stop);
+  });
+
+  testWidgets('one set of voices for a folder, other ones for a part', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final vault = app.vault;
+    final folder = await io(
+      tester,
+      () => vault.createNode(NodeType.folder, null, title: 'Ранобэ'),
+    );
+    final vols = <Node>[];
+    for (final t in ['Том 1', 'Том 2', 'Том 3']) {
+      final n = await story(tester, app, t, [_talk, _talk, _talk]);
+      n.parentId = folder.id;
+      await io(tester, () => vault.save(n));
+      vols.add(n);
+    }
+    // Voices were already chosen in one of them: they are taken along.
+    await io(tester, () async {
+      final c = await gatherCast(vault, vols[1]);
+      c.give('лена', VoiceRole('F4'));
+      await saveCast(vault, vols[1], c);
+    });
+    unawaited(openNode(tester.element(find.byType(Scaffold).last), folder));
+    await pumpUntil(tester, find.byKey(const Key('folderVoices')));
+    await tester.pumpAndSettle();
+    expect(find.text('Слушать подряд · 3'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('folderVoices')));
+    await pumpUntil(tester, find.byKey(const Key('cast_лена')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('18 реплик'), findsOneWidget);
+    expect(find.textContaining('Для всей папки: 3 рассказа'), findsOneWidget);
+    for (final n in vols) {
+      expect(castOf(vault, n).roleOf('лена').voice, 'F4');
+    }
+    // A volume added later has them too, and its newcomers join.
+    final v4 = await story(tester, app, 'Том 4', [
+      List.filled(4, '— Стой, — сказала Аки.').join('\n'),
+    ]);
+    v4.parentId = folder.id;
+    await io(tester, () async {
+      await vault.save(v4);
+      await gatherCast(vault, v4);
+    });
+    expect(castOf(vault, vols[0]).byId('аки')!.role.voice, isNotEmpty);
+    expect(castOf(vault, v4).roleOf('лена').voice, 'F4');
+    // What is put right in lines is not the folder's.
+    await io(tester, () async {
+      final c = castOf(vault, v4);
+      await fixSpeaker(vault, v4, c, 'x', 'лена');
+    });
+    expect(castOf(vault, v4).fixes, {'x': 'лена'});
+    expect(castOf(vault, vols[0]).fixes, isEmpty);
+
+    // From the second part of the first volume on she sounds otherwise.
+    final parts = storyParts(vols[0]);
+    Navigator.pop(tester.element(find.byType(CastScreen)));
+    await tester.pumpAndSettle();
+    unawaited(
+      Navigator.push<void>(
+        tester.element(find.byType(Scaffold).last),
+        MaterialPageRoute(
+          builder: (_) => CastScreen(nodeId: vols[0].id, part: parts[1].id),
+        ),
+      ),
+    );
+    await pumpUntil(tester, find.byKey(const Key('cast_лена')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Голоса папки «Ранобэ»'), findsOneWidget);
+    expect(find.byKey(const Key('cast_аки')), findsNothing);
+    await tester.tap(find.byKey(const Key('cast_лена')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('personVoice')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('role_F2')));
+    await tester.tap(find.byKey(const Key('place_from')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('roleKeep')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    final c = castOf(vault, vols[0]);
+    expect(
+      [for (final p in parts) c.roleOf('лена', part: p.id).voice],
+      ['F4', 'F2', 'F2'],
+    );
+    expect(castOf(vault, vols[1]).roleOf('лена').voice, 'F4');
+    expect(find.textContaining('«Глава 2» и дальше'), findsOneWidget);
+    // Just the third one, by the nearest place.
+    c.give('лена', VoiceRole('F1'), parts[2].id);
+    expect(c.roleOf('лена', part: parts[2].id).voice, 'F1');
+    expect(c.roleOf('лена', part: parts[1].id).voice, 'F2');
+
+    // This volume leaves the common voices; then comes back.
+    await tester.tap(find.byKey(const Key('castOwn')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(castHome(vault, vols[0]), vols[0]);
+    await tester.tap(find.byKey(const Key('castShare')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(castHome(vault, vols[0]), folder);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('locked by hand it falls silent', (tester) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final n = await story(tester, app, 'Клинок', [_talk]);
+    final r = ReadAloud.instance;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await io(tester, () => r.start(s, app.vault, n));
+    await pumpIo(tester);
+    await io(tester, app.lock);
+    await pumpIo(tester);
+    expect(r.active, isFalse);
+  });
+
+  testWidgets('the reader: listen, the bar, «Это говорит…»', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final n = await story(tester, app, 'Клинок', [
+      [for (var i = 0; i < 40; i++) 'Абзац $i. ${'Слова идут. ' * 8}']
+          .join('\n'),
+    ]);
+    unawaited(openReader(tester.element(find.byType(Scaffold).last), n));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('readerListen')));
+    await pumpUntil(tester, find.byKey(const Key('sayToggle')));
+    final r = ReadAloud.instance;
+    await pumpIo(tester);
+    expect(r.playing, isTrue);
+    // Its own bar is here, so the common one is not.
+    await tester.pump();
+    expect(find.byKey(const Key('readingBar')), findsNothing);
+    Finder para(int i) => find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().contains('Абзац $i.'),
+    );
+    expect(para(30).hitTestable(), findsNothing);
+    // It follows what sounds.
+    await io(tester, () => r.jump(r.phrases.indexWhere((p) => p.item == 30)));
+    await pumpIo(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(para(30).hitTestable(), findsOneWidget);
+    // Held: who says it.
+    await tester.longPress(para(30).hitTestable());
+    await tester
+        .pumpAndSettle(
+          const Duration(milliseconds: 50),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 3),
+        )
+        .catchError((_) => 0);
+    await tester.tap(find.byKey(const Key('holdWho')));
+    await pumpUntil(tester, find.byKey(const Key('say_*others')));
+    await tester.tap(find.byKey(const Key('say_*others')));
+    await pumpIo(tester);
+    expect(Cast.of(n).fixes.values, [byOthers]);
+    await io(tester, r.stop);
+    await tester.pumpWidget(const SizedBox());
+    await pumpIo(tester);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  test('voices: got, checked, one taken away and got again', () async {
+    final s = FakeServices(await tempDir());
+    final store = VoiceStore.instance;
+    for (final f in [...VoiceStore.base, ...VoiceStore.own]) {
+      s.files[f.url] = List.filled(10, 0);
+    }
+    expect(await store.install(s, ['F1', 'M1']), isTrue);
+    expect(store.ready, isTrue);
+    expect(store.have, {'F1', 'M1'});
+    expect(s.downloads.length, VoiceStore.base.length + 2);
+    await store.remove(s, 'F1');
+    expect(store.have, {'M1'});
+    expect(store.orOther('F1'), 'M1');
+    await store.install(s, ['F1']);
+    expect(store.have, {'F1', 'M1'});
+    expect(s.downloads.length, VoiceStore.base.length + 3);
+    // A spoiled file is not taken.
+    s.files[VoiceStore.own[1].url] = List.filled(10, 1);
+    expect(await store.install(s, ['F2']), isFalse);
+    expect(store.have, {'F1', 'M1'});
+    // No room: nothing is begun.
+    s.free = 1000;
+    final n = s.downloads.length;
+    expect(await store.install(s, ['F3']), isFalse);
+    expect(s.downloads.length, n);
+    await store.removeAll(s);
+    expect(store.ready, isFalse);
+    expect(await store.size(), 0);
+  });
+}

@@ -85,6 +85,9 @@ class AppSettings {
 
   /// How many versions of each note to keep.
   final int historyKeep;
+
+  /// Versions of a note not edited for so many days go; 0 = never.
+  final int historyDays;
   static const historyKeeps = [5, 10, 20, 30, 50, 100];
 
   /// Copied passwords and card data are wiped from the clipboard after this
@@ -141,6 +144,10 @@ class AppSettings {
   /// How stories are read: size, font, background… (see ReaderLook).
   final Map<String, dynamic> reader;
 
+  /// Reading aloud: 'rate', 'fine' (slower, cleaner), 'words' (how to say
+  /// a word), 'author' (the voice new stories begin with).
+  final Map<String, dynamic> speech;
+
   static const textScales = [0.85, 1.0, 1.15, 1.3, 1.5];
 
   const AppSettings({
@@ -169,6 +176,7 @@ class AppSettings {
     this.releaseBanner = true,
     this.history = true,
     this.historyKeep = 30,
+    this.historyDays = 0,
     this.clipboardSeconds = 60,
     this.drawerItems,
     this.createItems,
@@ -184,6 +192,7 @@ class AppSettings {
     this.posterOff = const {},
     this.tmdbKey = '',
     this.reader = const {},
+    this.speech = const {},
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -214,6 +223,7 @@ class AppSettings {
     bool? releaseBanner,
     bool? history,
     int? historyKeep,
+    int? historyDays,
     int? clipboardSeconds,
     List<String>? drawerItems,
     bool resetDrawer = false,
@@ -231,6 +241,7 @@ class AppSettings {
     String? tmdbKey,
     int? galleryColumns,
     Map<String, dynamic>? reader,
+    Map<String, dynamic>? speech,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -257,6 +268,7 @@ class AppSettings {
     releaseBanner: releaseBanner ?? this.releaseBanner,
     history: history ?? this.history,
     historyKeep: historyKeep ?? this.historyKeep,
+    historyDays: historyDays ?? this.historyDays,
     clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
     drawerItems: resetDrawer ? null : (drawerItems ?? this.drawerItems),
     createItems: resetCreate ? null : (createItems ?? this.createItems),
@@ -272,6 +284,7 @@ class AppSettings {
     posterOff: posterOff ?? this.posterOff,
     tmdbKey: tmdbKey ?? this.tmdbKey,
     reader: reader ?? this.reader,
+    speech: speech ?? this.speech,
   );
 
   Map<String, dynamic> toJson() => {
@@ -300,6 +313,7 @@ class AppSettings {
     'releaseBanner': releaseBanner,
     'history': history,
     'historyKeep': historyKeep,
+    if (historyDays > 0) 'historyDays': historyDays,
     'clipboardSeconds': clipboardSeconds,
     'drawerItems': ?drawerItems,
     'createItems': ?createItems,
@@ -315,6 +329,7 @@ class AppSettings {
     if (posterOff.isNotEmpty) 'posterOff': [for (final p in posterOff) p.name],
     if (tmdbKey.isNotEmpty) 'tmdbKey': tmdbKey,
     if (reader.isNotEmpty) 'reader': reader,
+    if (speech.isNotEmpty) 'speech': speech,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -358,6 +373,7 @@ class AppSettings {
       releaseBanner: (j['releaseBanner'] as bool?) ?? d.releaseBanner,
       history: (j['history'] as bool?) ?? d.history,
       historyKeep: ((j['historyKeep'] as int?) ?? d.historyKeep).clamp(1, 500),
+      historyDays: ((j['historyDays'] as num?)?.toInt() ?? 0).clamp(0, 36500),
       clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,
       drawerItems: (j['drawerItems'] as List?)?.whereType<String>().toList(),
       createItems: (j['createItems'] as List?)?.whereType<String>().toList(),
@@ -378,6 +394,7 @@ class AppSettings {
       posterOrder: _posterOrder(j['posterOrder']),
       tmdbKey: (j['tmdbKey'] as String?) ?? '',
       reader: ((j['reader'] as Map?) ?? const {}).cast<String, dynamic>(),
+      speech: ((j['speech'] as Map?) ?? const {}).cast<String, dynamic>(),
       posterOff: {
         for (final n in (j['posterOff'] as List?) ?? const [])
           ...PosterSource.values.where((p) => p.name == n),

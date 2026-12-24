@@ -18,6 +18,8 @@ import 'ui/widgets/now_playing.dart';
 import 'data/vault_store.dart';
 import 'services/background_work.dart';
 import 'services/platform_services.dart';
+import 'services/read_aloud.dart';
+import 'services/voice_store.dart';
 import 'data/backup_check.dart';
 import 'data/exported_packs.dart';
 import 'data/updates.dart' show formatSize;
@@ -249,6 +251,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     _vault = v;
     _attachSounds(v);
+    ReadAloud.instance.unlocked(v);
+    unawaited(VoiceStore.instance.look(services).catchError((_) {}));
     void clean() =>
         unawaited(cleanPosters(v, stopped: () => !identical(_vault, v)));
     clean();
@@ -274,6 +278,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(maybeAutoBackup());
     // Folder files exported over a day ago go.
     unawaited(services.appDir().then(purgeExports).catchError((_) {}));
+    if (v.settings.historyDays > 0) {
+      unawaited(
+        v
+            .dropOldHistory(Duration(days: v.settings.historyDays))
+            .then((_) {}, onError: (_) {}),
+      );
+    }
   }
 
   AppSettings? _settingsBeforeUnlock;
@@ -675,6 +686,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _vault = null;
     // A sound playing goes on, but nothing more is read or kept.
     NowPlaying.instance.lockUp();
+    ReadAloud.instance.lockUp();
     status = LockStatus.locked;
     _secureHolds = 0;
     notifyListeners();

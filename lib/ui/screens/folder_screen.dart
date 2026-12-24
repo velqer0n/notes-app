@@ -12,6 +12,10 @@ import '../dialogs/selection_info.dart';
 import '../dialogs/mass_edit.dart';
 import '../dialogs/to_universe.dart';
 import '../navigation.dart';
+import '../dialogs/dialogs.dart' show showSnack;
+import '../../services/read_aloud.dart' show storiesToHear, shareCast;
+import '../story/cast_screen.dart';
+import '../story/say_bar.dart' show listenInRow;
 import '../theme.dart';
 import '../widgets/drag_drop.dart';
 import '../widgets/node_grid.dart';
@@ -186,6 +190,33 @@ class _FolderScreenState extends State<FolderScreen> {
                       !_selecting &&
                       _filters.isEmpty)
                     UniverseHub(folder: folder),
+                  if (!isRoot && !_selecting)
+                    if (_stories(items) case final l when l.length > 1)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Wrap(
+                            children: [
+                              TextButton.icon(
+                                key: const Key('listenInRow'),
+                                icon: const Icon(Icons.headphones, size: 20),
+                                label: Text('Слушать подряд · ${l.length}'),
+                                onPressed: () => listenInRow(context, l),
+                              ),
+                              TextButton.icon(
+                                key: const Key('folderVoices'),
+                                icon: const Icon(
+                                  Icons.record_voice_over_outlined,
+                                  size: 20,
+                                ),
+                                label: const Text('Голоса папки'),
+                                onPressed: () => _voices(folder!),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   if (showKinds && !_selecting)
                     SizedBox(
                       height: 44,
@@ -285,6 +316,27 @@ class _FolderScreenState extends State<FolderScreen> {
           ),
         );
       },
+    );
+  }
+
+  /// Stories here or, when there are only folders of them, deeper.
+  List<Node> _stories(List<Node> items) {
+    final l = storiesToHear(items);
+    if (l.length > 1 || _filters.isNotEmpty) return l;
+    return storiesToHear(context.vault.notesUnder(widget.folderId));
+  }
+
+  /// One set of voices for every story of the folder.
+  Future<void> _voices(Node folder) async {
+    final vault = context.vault;
+    if (folder.data['cast'] is! Map) {
+      shareCast(vault, folder);
+      await vault.save(folder, touch: false);
+    }
+    if (!mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => CastScreen(nodeId: folder.id)),
     );
   }
 
@@ -623,6 +675,18 @@ class _FolderScreenState extends State<FolderScreen> {
             switch (v) {
               case 'info':
                 await showSelectionInfo(context, ids);
+              case 'listen':
+                // In the order of the screen, not of the choosing.
+                final l = storiesToHear([
+                  for (final n in items)
+                    if (_selected.contains(n.id)) n,
+                ]);
+                if (l.isEmpty) {
+                  showSnack(context, 'Среди выбранного нет рассказов');
+                  return;
+                }
+                await listenInRow(context, l);
+                if (mounted) setState(_selected.clear);
               case 'star':
                 final allStarred = ids.every(
                   (id) => vault.get(id)?.starred ?? false,
@@ -645,6 +709,11 @@ class _FolderScreenState extends State<FolderScreen> {
               key: Key('selStar'),
               value: 'star',
               child: Text('В избранное / убрать'),
+            ),
+            PopupMenuItem(
+              key: Key('selListen'),
+              value: 'listen',
+              child: Text('Слушать рассказы подряд'),
             ),
           ],
         ),

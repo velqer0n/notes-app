@@ -95,6 +95,12 @@ class NowPlaying extends ChangeNotifier {
   @visibleForTesting
   static SoundPlayer Function() makePlayer = _RealSound.new;
 
+  /// A player for another part of the app (reading aloud).
+  static SoundPlayer newPlayer() => makePlayer();
+
+  /// Silences the reading aloud: one sound for the whole app.
+  Future<void> Function()? quiet;
+
   /// Makes a playable file of a sound (decrypts it); set once unlocked.
   Future<String> Function(Attachment)? opener;
 
@@ -245,6 +251,7 @@ class NowPlaying extends ChangeNotifier {
   Future<void> _start() async {
     final t = track;
     if (t == null) return;
+    unawaited(quiet?.call());
     final turn = ++_turn;
     bool late() => turn != _turn;
     final p = _player();
@@ -418,6 +425,7 @@ class NowPlaying extends ChangeNotifier {
       await _start();
       return;
     } else {
+      unawaited(quiet?.call());
       await p.resume();
       playing = true;
     }
@@ -426,6 +434,7 @@ class NowPlaying extends ChangeNotifier {
 
   /// A video starts: the sound waits.
   Future<void> pause() async {
+    unawaited(quiet?.call());
     if (!playing) return;
     await _p?.pause();
     playing = false;

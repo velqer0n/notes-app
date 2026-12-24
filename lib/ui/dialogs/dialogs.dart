@@ -55,6 +55,7 @@ Future<String?> promptText(
   String ok = 'СОХРАНИТЬ',
   TextInputType? keyboard,
   bool required = false,
+  bool multiline = false,
 }) {
   return showDialog<String>(
     context: context,
@@ -66,6 +67,7 @@ Future<String?> promptText(
       ok: ok,
       keyboard: keyboard,
       required: required,
+      multiline: multiline,
     ),
   );
 }
@@ -78,6 +80,7 @@ class _TextPrompt extends StatefulWidget {
   /// The OK button waits for some text (a password): an empty one would
   /// otherwise close the dialog like «Отмена».
   final bool required;
+  final bool multiline;
   const _TextPrompt({
     required this.title,
     required this.initial,
@@ -86,6 +89,7 @@ class _TextPrompt extends StatefulWidget {
     required this.ok,
     this.keyboard,
     this.required = false,
+    this.multiline = false,
   });
 
   @override
@@ -112,7 +116,10 @@ class _TextPromptState extends State<_TextPrompt> {
         controller: _c,
         autofocus: true,
         obscureText: _hidden,
-        keyboardType: widget.keyboard,
+        maxLines: widget.multiline ? null : 1,
+        keyboardType: widget.multiline
+            ? TextInputType.multiline
+            : widget.keyboard,
         decoration: InputDecoration(
           hintText: widget.hint,
           suffixIcon: widget.obscure

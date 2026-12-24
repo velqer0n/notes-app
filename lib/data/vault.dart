@@ -1093,6 +1093,25 @@ class Vault extends ChangeNotifier {
     });
   }
 
+  /// Earlier versions of notes not edited for [age] go (the notes stay).
+  /// With [count] they are only counted. (notes, bytes)
+  Future<(int, int)> dropOldHistory(Duration age, {bool count = false}) async {
+    await flush();
+    final before = clock().subtract(age);
+    var notes = 0, bytes = 0;
+    for (final n in [..._nodes.values]) {
+      if (n.updatedAt.isAfter(before)) continue;
+      await _enqueue(() async {
+        final f = store.historyFile(n.id);
+        if (!await f.exists()) return;
+        notes++;
+        bytes += await f.length();
+        if (!count) await store.deleteHistory(n.id);
+      });
+    }
+    return (notes, bytes);
+  }
+
   /// Earlier versions of [id], newest first.
   Future<List<NoteVersion>> versions(String id) async {
     await flush();

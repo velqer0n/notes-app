@@ -347,6 +347,29 @@ class HoldBookmark extends HoldAction {}
 
 class HoldEdit extends HoldAction {}
 
+/// «Это говорит…».
+class HoldWho extends HoldAction {}
+
+/// Read aloud from here.
+class HoldListen extends HoldAction {}
+
+/// «Читать как…»: a word the voice says wrong.
+class HoldWord extends HoldAction {
+  final String word;
+  HoldWord(this.word);
+}
+
+/// The word of [text] at [at].
+String wordAt(String text, int at) {
+  for (final m in RegExp(
+    r"[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*",
+    unicode: true,
+  ).allMatches(text)) {
+    if (at <= m.end) return m[0]!;
+  }
+  return '';
+}
+
 /// The sentence of [text] around [at].
 (int, int) sentenceAt(String text, int at) {
   final ends = RegExp(r'[.!?…]+["»)”]*(?=\s|$)').allMatches(text);
@@ -473,6 +496,27 @@ class _HoldState extends State<_Hold> {
                   icon: const Icon(Icons.bookmark_border),
                   label: const Text('Закладка'),
                   onPressed: () => Navigator.pop(context, HoldBookmark()),
+                ),
+                TextButton.icon(
+                  key: const Key('holdListen'),
+                  icon: const Icon(Icons.headphones),
+                  label: const Text('Слушать отсюда'),
+                  onPressed: () => Navigator.pop(context, HoldListen()),
+                ),
+                TextButton.icon(
+                  key: const Key('holdWho'),
+                  icon: const Icon(Icons.record_voice_over_outlined),
+                  label: const Text('Это говорит…'),
+                  onPressed: () => Navigator.pop(context, HoldWho()),
+                ),
+                TextButton.icon(
+                  key: const Key('holdWord'),
+                  icon: const Icon(Icons.spellcheck),
+                  label: const Text('Читать слово как…'),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    HoldWord(wordAt(widget.item.text, widget.offset)),
+                  ),
                 ),
                 TextButton.icon(
                   key: const Key('holdEdit'),

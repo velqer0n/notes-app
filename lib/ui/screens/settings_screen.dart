@@ -25,6 +25,9 @@ import '../folder_pack_ui.dart';
 import 'backups_screen.dart';
 import 'exports_screen.dart';
 import '../library_refresh.dart';
+import '../story/voices_screen.dart';
+import '../../data/story.dart' show manyWord;
+import '../../services/voice_store.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'bodies/account_body.dart' show clipboardLabel;
@@ -174,6 +177,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
       ],
     );
+  }
+
+  /// After how many days without edits the versions of a note go: any
+  /// number; what goes now is told before.
+  Future<void> _historyDays(int now) async {
+    final app = context.app;
+    final vault = app.vault;
+    final days = await showDialog<int>(
+      context: context,
+      builder: (_) => _DaysDialog(now),
+    );
+    if (days == null || !mounted) return;
+    if (days > 0) {
+      final (notes, bytes) = await vault.dropOldHistory(
+        Duration(days: days),
+        count: true,
+      );
+      if (!mounted) return;
+      if (notes > 0) {
+        final ok = await confirm(
+          context,
+          'Очистить историю сейчас?',
+          message:
+              'Не менялись ${daysLabel(days)} и дольше: $notes '
+              '${manyWord(notes, 'заметка', 'заметки', 'заметок')}. Их прошлые '
+              'версии (${formatSize(bytes)}) удалятся насовсем, сами заметки '
+              'останутся. Дальше это будет делаться само',
+          ok: 'Очистить',
+          danger: true,
+        );
+        if (!ok) return;
+        await vault.dropOldHistory(Duration(days: days));
+      }
+    }
+    await app.updateSettings(vault.settings.copyWith(historyDays: days));
   }
 
   /// What is set now, for a section's line on the first screen.
@@ -518,6 +556,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ),
+    ),
+    _I(
+      _Sec.notes,
+      ListTile(
+        key: const Key('historyDays'),
+        title: const Text('Удалять старую историю сама'),
+        subtitle: Text(
+          s.historyDays == 0
+              ? 'Нет: версии хранятся всегда'
+              : 'У заметок, которые не меняли ${daysLabel(s.historyDays)}. '
+                    'Сами заметки остаются',
+        ),
+        onTap: () => _historyDays(s.historyDays),
+      ),
+    ),
+    _I(
+      _Sec.notes,
+      ListTile(
+        key: const Key('voices'),
+        title: const Text('Голоса для чтения вслух'),
+        subtitle: Text(
+          VoiceStore.instance.ready
+              ? 'На телефоне: ${VoiceStore.instance.have.length}. Словарь '
+                    'произношения, качество'
+              : 'Рассказы голосом, без интернета. Скачать, послушать',
+        ),
+        onTap: () async {
+          await Navigator.push<void>(
+            context,
+            MaterialPageRoute(builder: (_) => const VoicesScreen()),
+          );
+          if (mounted) setState(() {});
+        },
+      ),
+      words: 'Голоса для чтения вслух озвучка рассказы слушать словарь',
     ),
     _I(
       _Sec.anime,
@@ -1475,6 +1548,88 @@ class _DecoyTileState extends State<_DecoyTile> {
 }
 
 /// The sections of the settings.
+String daysLabel(int n) => '$n ${manyWord(n, 'день', 'дня', 'дней')}';
+
+/// A number of days: typed, or one of the usual ones.
+class _DaysDialog extends StatefulWidget {
+  final int now;
+  const _DaysDialog(this.now);
+
+  @override
+  State<_DaysDialog> createState() => _DaysDialogState();
+}
+
+class _DaysDialogState extends State<_DaysDialog> {
+  late final _c = TextEditingController(
+    text: widget.now == 0 ? '' : '${widget.now}',
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = int.tryParse(_c.text.trim());
+    return AlertDialog(
+      title: const Text('Удалять историю'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Если заметку не меняли столько дней:'),
+            TextField(
+              key: const Key('daysText'),
+              controller: _c,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                hintText: 'Любое число',
+                suffixText: 'дней',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (d, label) in const [
+                  (1, 'День'),
+                  (3, '3 дня'),
+                  (7, 'Неделя'),
+                  (30, 'Месяц'),
+                  (365, 'Год'),
+                ])
+                  ActionChip(
+                    key: Key('days_$d'),
+                    label: Text(label),
+                    onPressed: () => setState(() => _c.text = '$d'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('daysNever'),
+          onPressed: () => Navigator.pop(context, 0),
+          child: const Text('НЕ УДАЛЯТЬ'),
+        ),
+        TextButton(
+          key: const Key('daysOk'),
+          onPressed: n == null || n < 1 || n > 36500
+              ? null
+              : () => Navigator.pop(context, n),
+          child: const Text('ГОТОВО'),
+        ),
+      ],
+    );
+  }
+}
+
 enum SettingsSection {
   look('Внешний вид', Icons.palette_outlined),
   menus('Меню и шаблоны', Icons.menu),

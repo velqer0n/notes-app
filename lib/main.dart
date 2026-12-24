@@ -8,11 +8,14 @@ import 'data/settings.dart';
 import 'services/audio_handler.dart';
 import 'services/background_work.dart';
 import 'services/platform_services.dart';
+import 'services/read_aloud.dart';
 import 'ui/widgets/audio_player.dart';
 import 'ui/widgets/drawer_swipe.dart';
 import 'ui/widgets/now_playing.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
+import 'ui/story/reader_screen.dart';
+import 'ui/story/say_bar.dart';
 import 'ui/widgets/work_bar.dart';
 import 'ui/widgets/focus_observer.dart';
 import 'ui/widgets/toasts.dart';
@@ -116,6 +119,17 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _openById(id));
   }
 
+  /// The story read aloud, opened where it sounds.
+  void _openReading() {
+    final id = ReadAloud.instance.nodeId;
+    final c = _navigator.currentContext;
+    final n = id == null || !widget.app.isUnlocked
+        ? null
+        : widget.app.vault.get(id);
+    if (n == null || c == null) return;
+    unawaited(openReader(c, n));
+  }
+
   /// After unlocking: back to the folder or note open last time (unless a
   /// reminder or something shared asks for another place).
   void _openPlace() {
@@ -198,14 +212,18 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
                   child: WorkBar(
                     private: !app.isUnlocked,
                     navigator: () => _navigator.currentState,
-                    child: NowPlayingBar(
+                    child: ReadingBar(
                       private: !app.isUnlocked,
-                      onOpen: () => _navigator.currentState?.push(
-                        MaterialPageRoute(
-                          builder: (_) => const AudioPlayerScreen(),
+                      onOpen: _openReading,
+                      child: NowPlayingBar(
+                        private: !app.isUnlocked,
+                        onOpen: () => _navigator.currentState?.push(
+                          MaterialPageRoute(
+                            builder: (_) => const AudioPlayerScreen(),
+                          ),
                         ),
+                        child: child!,
                       ),
-                      child: child!,
                     ),
                   ),
                 ),

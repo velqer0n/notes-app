@@ -13,9 +13,14 @@ import '../dialogs/dialogs.dart';
 import '../../data/templates.dart';
 import '../screens/bodies/note_body.dart' show openWikiLink;
 import '../screens/editor_screen.dart';
+import '../../data/speech.dart';
+import '../../services/read_aloud.dart';
+import 'cast_screen.dart';
 import 'reader_look.dart';
+import 'say_bar.dart';
 import 'story_page.dart';
 import 'story_sheets.dart';
+import 'words_screen.dart';
 import 'writer_screen.dart';
 
 /// Opens the story [node] for reading: at [at], else where it was left.
@@ -107,6 +112,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     unawaited(_services.keepScreenOn(true));
     if (_look.light != null) unawaited(_services.setBrightness(_look.light));
     _load();
+    ReadAloud.instance.addListener(_heard);
     _slowTimer = Timer(
       Duration(
         seconds: math.min(
@@ -119,9 +125,91 @@ class _ReaderScreenState extends State<ReaderScreen>
         if (_ended) _remember();
       },
     );
-    final at = widget.at ?? placeOf(node);
+    // Read aloud now: right where it sounds.
+    final at = widget.at ?? _saying?.place ?? placeOf(node);
     if (at != null) _aim(at);
+    _heard();
     _bars = at == null;
+  }
+
+  // ------------------------------------------------------- read aloud
+
+  final _aloud = ReadAloud.instance;
+  bool _saysThis = false;
+  Phrase? _said;
+
+  /// The page was turned away from the words that sound.
+  bool _away = false;
+
+  /// What of this story sounds now.
+  Phrase? get _saying => _aloud.nodeId == node.id ? _aloud.now : null;
+
+  /// The phrase is on the screen.
+  bool _sees(Phrase p) {
+    final item = p.item < 0 ? 0 : p.item + 1;
+    final into = p.size == 0 ? 0.0 : p.from / p.size;
+    if (_look.mode == ReadMode.pages) {
+      return _paged.currentState?.shows(p.part, item, into) ?? false;
+    }
+    if (p.part != _part) return false;
+    final before = item < _item || item == _item && into < _into;
+    final after = item > _low || item == _low && into > _lowInto - 0.02;
+    return !before && !after;
+  }
+
+  void _heard() {
+    final on = _aloud.nodeId == node.id;
+    if (on != _saysThis) {
+      _saysThis = on;
+      // Under this screen the bar of the app is not needed.
+      _aloud.show(on);
+      if (on) _bars = _auto = false;
+    }
+    final p = _saying;
+    if (identical(p, _said) || !mounted) {
+      if (mounted) _redraw();
+      return;
+    }
+    final was = _said;
+    _said = p;
+    if (p != null && !_sees(p)) {
+      // Turned away by hand: it is not pulled back.
+      final followed = was == null || !_away && _sees(was);
+      if (followed) {
+        _away = false;
+        _toSaid(p);
+      } else {
+        _away = true;
+      }
+    } else {
+      _away = false;
+    }
+    _redraw();
+  }
+
+  bool _asked = false;
+  void _redraw() {
+    if (_asked) return;
+    _asked = true;
+    scheduleMicrotask(() {
+      _asked = false;
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _toSaid(Phrase p) {
+    _away = false;
+    final item = p.item < 0 ? 0 : p.item + 1;
+    final into = p.size == 0 ? 0.0 : p.from / p.size;
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      setState(() {
+        _part = p.part;
+        _item = item;
+        _into = into;
+        _restart();
+      });
+    });
   }
 
   void _load() {
@@ -310,6 +398,8 @@ class _ReaderScreenState extends State<ReaderScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _aloud.removeListener(_heard);
+    if (_saysThis) _aloud.show(false);
     _app.beforeLock.remove(_flush);
     _saveTimer?.cancel();
     _slowTimer?.cancel();
@@ -470,6 +560,16 @@ class _ReaderScreenState extends State<ReaderScreen>
         if (mounted) showSnack(context, 'Скопировано');
       case HoldBookmark():
         _bookmark(item);
+      case HoldListen():
+        await listen(
+          context,
+          node,
+          from: Place.at(_parts[item.part].id, item, offset / item.size),
+        );
+      case HoldWord(:final word):
+        await editWord(context, word: word);
+      case HoldWho():
+        await _who(item);
       case HoldEdit():
         await _edit(Place.at(_parts[item.part].id, item));
       case HoldMark(:final quote, :final color, :final note):
@@ -486,6 +586,27 @@ class _ReaderScreenState extends State<ReaderScreen>
           ),
         ]);
     }
+  }
+
+  /// «Это говорит…»: the one chosen is remembered, the lines after it are
+  /// thought over again.
+  Future<void> _who(StoryItem item) async {
+    final cast = await gatherCast(_vault, node);
+    final key = lineKey(_parts[item.part].id, item.text);
+    final now = (await linesOf(
+      node,
+      cast,
+    )).where((l) => l.key == key).firstOrNull;
+    if (!mounted) return;
+    final who = await pickSpeaker(
+      context,
+      cast,
+      current: now == null || !now.talks ? byAuthor : now.who,
+      fixed: cast.fixes.containsKey(key),
+    );
+    if (who == null || !mounted) return;
+    await fixSpeaker(_vault, node, cast, key, who);
+    if (mounted) showSnack(context, 'Запомнил');
   }
 
   Future<void> _editMark(StoryMark m, {required bool remove}) async {
@@ -513,7 +634,16 @@ class _ReaderScreenState extends State<ReaderScreen>
   }
 
   List<Tint> _tints(StoryItem i) {
-    final own = _tinted['${i.part}:${i.index}'] ?? const <Tint>[];
+    final p = _saying;
+    final own = [
+      ...?_tinted['${i.part}:${i.index}'],
+      if (p != null && p.part == i.part && p.item == i.index && p.size > 0)
+        Tint(
+          p.from,
+          p.to.clamp(0, i.text.length),
+          _look.page.dark ? const Color(0x5542A5F5) : const Color(0x6690CAF9),
+        ),
+    ];
     if (_find.isEmpty) return own;
     String norm(String s) => s.toLowerCase().replaceAll('ё', 'е');
     final t = norm(i.text);
@@ -845,6 +975,15 @@ class _ReaderScreenState extends State<ReaderScreen>
                 icon: const Icon(Icons.search),
                 onPressed: _search,
               ),
+              IconButton(
+                key: const Key('readerListen'),
+                tooltip: 'Слушать',
+                icon: const Icon(Icons.headphones),
+                onPressed: () async {
+                  _flush();
+                  await listen(context, node, from: _here);
+                },
+              ),
               if (_look.mode != ReadMode.pages)
                 IconButton(
                   key: const Key('readerAuto'),
@@ -991,6 +1130,13 @@ class _ReaderScreenState extends State<ReaderScreen>
                               ),
                             ),
                             _status(),
+                            if (_saysThis)
+                              SayBar(
+                                node: node,
+                                onReturn: _away && _said != null
+                                    ? () => _toSaid(_said!)
+                                    : null,
+                              ),
                           ],
                         ),
                       ),
