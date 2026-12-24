@@ -205,6 +205,29 @@ class OnnxVoice extends VoiceEngine {
     }
   }
 
+  // Static: what is sent to an isolate must not hold this object, its queue
+  // cannot be sent.
+  static Future<List<int>> _readIndex(String path) => Isolate.run(
+    () => (jsonDecode(File(path).readAsStringSync()) as List)
+        .take(0x2100)
+        .cast<int>()
+        .toList(),
+  );
+
+  static Future<(Float32List, Float32List)> _readStyle(String path) =>
+      Isolate.run(() {
+        final j = jsonDecode(File(path).readAsStringSync()) as Map;
+        Float32List flat(Object? x) {
+          final out = <double>[];
+          void go(Object? x) =>
+              x is List ? x.forEach(go) : out.add((x as num).toDouble());
+          go((x as Map)['data']);
+          return Float32List.fromList(out);
+        }
+
+        return (flat(j['style_ttl']), flat(j['style_dp']));
+      });
+
   Future<void> _open() => _opening ??= () async {
     if (_found.existsSync()) {
       _threads =
@@ -212,13 +235,7 @@ class OnnxVoice extends VoiceEngine {
           _threads;
     }
     Future<OrtSession> net(String name) => _net(name, _threads);
-    final path = '${dir.path}/unicode_indexer.json';
-    _index = await Isolate.run(
-      () => (jsonDecode(File(path).readAsStringSync()) as List)
-          .take(0x2100)
-          .cast<int>()
-          .toList(),
-    );
+    _index = await _readIndex('${dir.path}/unicode_indexer.json');
     _length = await net('duration_predictor');
     _read = await net('text_encoder');
     _draw = await net('vector_estimator');
@@ -228,18 +245,7 @@ class OnnxVoice extends VoiceEngine {
   Future<(OrtValue, OrtValue)> _style(String voice) async {
     if (_styles[voice] case final s?) return s;
     final path = '${dir.path}/$voice.json';
-    final (a, b) = await Isolate.run(() {
-      final j = jsonDecode(File(path).readAsStringSync()) as Map;
-      Float32List flat(Object? x) {
-        final out = <double>[];
-        void go(Object? x) =>
-            x is List ? x.forEach(go) : out.add((x as num).toDouble());
-        go((x as Map)['data']);
-        return Float32List.fromList(out);
-      }
-
-      return (flat(j['style_ttl']), flat(j['style_dp']));
-    });
+    final (a, b) = await _readStyle(path);
     return _styles[voice] = (
       await OrtValue.fromList(a, [1, 50, 256]),
       await OrtValue.fromList(b, [1, 8, 16]),
