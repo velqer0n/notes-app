@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/sayable.dart';
+import 'package:notty/data/score.dart';
 import 'package:notty/data/speech.dart';
 import 'package:notty/data/story.dart';
 import 'package:notty/services/directed.dart';
@@ -422,6 +423,94 @@ void main() {
     final ask = scoreAsk(n, partNamesOf(n), castOf(app.vault, n));
     expect(ask, contains('Персонажи: Лена (жен.), Рен (муж.).'));
     expect(ask, contains('#часть: Глава 2\n\nКонец.'));
+  });
+
+  testWidgets('«Как сказать»: one phrase told from the text itself', (
+    tester,
+  ) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final n = await story(tester, app, 'Дорога', [
+      '— Прости, — сказала Лена. — Я пойду.\n*Сам делал.*',
+    ]);
+    unawaited(openReader(tester.element(find.byType(Scaffold).last), n));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    Future<void> hold(String text) async {
+      await tester.longPress(find.textContaining(text, findRichText: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('holdHow')));
+      await pumpUntil(tester, find.byKey(const Key('howKeep')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> keep() async {
+      await tester.tap(find.byKey(const Key('howKeep')));
+      await tester.pumpAndSettle();
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await hold('Сам делал');
+    expect(find.text('«Сам делал.»'), findsOneWidget);
+    await tap('howVoice_Глеб');
+    await tap('howMood_Mood.shame');
+    await tap('howPause_2.0');
+    await tester.tap(find.byKey(const Key('howHear')));
+    await pumpIo(tester);
+    expect(voice.said.last, ('Сам делал.', 'M2'));
+    await keep();
+    expect(
+      scoreOf(n),
+      '#разметка 1\n#часть: Глава 1\n'
+      '«Сам делал» | голос=Глеб | манера=стыд | пауза=2',
+    );
+    final (ps, _) = await io(tester, () => phrasesOfNode(app.vault, n));
+    expect(
+      (ps.last.role!.voice, ps.last.mood, ps.last.gap),
+      ('M2', Mood.shame, 2.0),
+    );
+    // Opened again it shows what was told; put back, nothing is left of it.
+    await hold('Сам делал');
+    bool on(String key) =>
+        tester.widget<ChoiceChip>(find.byKey(Key(key))).selected;
+    expect(on('howVoice_Глеб'), isTrue);
+    expect(on('howMood_Mood.shame'), isTrue);
+    expect(on('howPause_2.0'), isTrue);
+    await tap('howVoice_null');
+    await tap('howMood_null');
+    await tap('howPause_null');
+    await keep();
+    expect(readScore(scoreOf(n)).lines, isEmpty);
+    // Two pieces of one paragraph at once.
+    await hold('Прости');
+    Finder piece(String s) =>
+        find.descendant(of: find.byType(ListTile), matching: find.text(s));
+    await tester.tap(piece('Прости,'));
+    await tester.pump();
+    await tap('howMood_Mood.plead');
+    await tester.ensureVisible(piece('Я пойду.'));
+    await tester.tap(piece('Я пойду.'));
+    await tester.pump();
+    expect(on('howMood_null'), isTrue);
+    await tap('howMood_Mood.whisper');
+    await keep();
+    expect(
+      [for (final l in readScore(scoreOf(n)).lines) (l.quote, l.manner)],
+      [('Прости', 'мольба'), ('Я пойду', 'шёпотом')],
+    );
+    await io(tester, ReadAloud.instance.reset);
+    await tester.pumpWidget(const SizedBox());
+    await pumpIo(tester);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   test('a gag lets through only what is low', () {

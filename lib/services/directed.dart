@@ -74,8 +74,7 @@ Directed direct(
   Cast cast,
 ) {
   final score = readScore(text);
-  final plain = [for (final p in phrases) (p.part, p.item < 0 ? '' : p.raw)];
-  final (placed, bad) = placeScore(score, plain, partNames);
+  final (placed, bad) = placeScore(score, _plainOf(phrases), partNames);
   final troubles = [...bad];
   final out = [...phrases];
   var found = 0, silent = 0;
@@ -165,6 +164,82 @@ Directed direct(
   troubles.sort((a, b) => a.$1.compareTo(b.$1));
   return Directed(out, troubles, found, silent);
 }
+
+/// What is told by the score of one reply (thought, stretch of the author's
+/// words) — the one under a finger.
+class PhraseTold {
+  /// Where it begins among [phrases].
+  final int at;
+  final List<Phrase> phrases;
+
+  /// As the score names them; null — as usual.
+  final String? voice, manner;
+  final double? pause;
+  const PhraseTold(this.at, this.phrases, this.voice, this.manner, this.pause);
+
+  String get text {
+    final b = StringBuffer(phrases[at].raw);
+    for (var k = at + 1; k < phrases.length; k++) {
+      final (p, q) = (phrases[at], phrases[k]);
+      if (p.part != q.part || p.item != q.item || p.bit != q.bit) break;
+      b.write(' ${q.raw}');
+    }
+    return '$b'.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+}
+
+List<(int, String)> _plainOf(List<Phrase> phrases) => [
+  for (final p in phrases) (p.part, p.item < 0 ? '' : p.raw),
+];
+
+/// The reply of [part], [item] that holds the place [offset] in its text.
+PhraseTold? toldAt(
+  List<Phrase> phrases,
+  String score,
+  List<String> partNames,
+  int part,
+  int item,
+  int offset,
+) {
+  final here = [
+    for (final (i, p) in phrases.indexed)
+      if (p.part == part && p.item == item) i,
+  ];
+  if (here.isEmpty) return null;
+  final on = here.lastWhere(
+    (i) => phrases[i].from <= offset,
+    orElse: () => here.first,
+  );
+  final placed = placeScore(readScore(score), _plainOf(phrases), partNames).$1;
+  var at = on;
+  while (at > here.first &&
+      phrases[at - 1].bit == phrases[on].bit &&
+      !placed.containsKey(at)) {
+    at--;
+  }
+  String? voice, manner;
+  double? pause;
+  for (final l in placed[at] ?? const <ScoreLine>[]) {
+    voice = l.voice ?? voice;
+    manner = l.manner ?? manner;
+    pause = l.pause ?? pause;
+  }
+  return PhraseTold(at, phrases, voice, manner, pause);
+}
+
+/// The score [text] with [told] said so from now on.
+String tellPhrase(
+  String text,
+  PhraseTold told,
+  List<String> partNames, {
+  String? voice,
+  String? manner,
+  double? pause,
+}) => orderPhrase(text, _plainOf(told.phrases), partNames, told.at, {
+  'голос': voice,
+  'манера': manner,
+  'пауза': pause == null ? null : '$pause'.replaceFirst(RegExp(r'\.0$'), ''),
+});
 
 /// The «@Имя: голос=…» lines, put among the voices of the story, where they
 /// can be changed by hand afterwards. Returns what did not work out.

@@ -93,4 +93,79 @@ void main() {
     expect(bad[1].$2, contains('не по порядку'));
     expect(at.keys, [4, 6]);
   });
+
+  group('one phrase told by hand', () {
+    const names = ['Попутчица', 'Втроём', '***'];
+    const ph = [
+      (0, ''),
+      (0, 'Да.'),
+      (0, 'Она молчала долго.'),
+      (0, 'Да.'),
+      (0, 'Нет, «Аня», не хочу я этого совсем.'),
+      (0, 'Нет, «Аня», не хочу никак.'),
+      (0, 'Да.'),
+      (1, 'Сам делал.'),
+      (1, 'Она ушла.'),
+      (2, 'Конец.'),
+    ];
+    Map<int, String> falls(String s) {
+      final (at, bad) = placeScore(readScore(s), ph, names);
+      expect(bad, isEmpty, reason: s);
+      return {
+        for (final MapEntry(:key, :value) in at.entries)
+          for (final l in value) key: ?l.manner,
+      };
+    }
+
+    String tell(String s, int i, String? m) =>
+        orderPhrase(s, ph, names, i, {'манера': m});
+
+    test('written in its place, whatever the order they are told in', () {
+      for (final order in [
+        [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [9, 8, 7, 6, 5, 4, 3, 2, 1],
+        [6, 3, 9, 1, 5, 7, 2, 8, 4],
+      ]) {
+        var s = '';
+        final want = <int, String>{};
+        for (final i in order) {
+          s = tell(s, i, 'm$i');
+          want[i] = 'm$i';
+          expect(falls(s), want, reason: s);
+        }
+        // Changed, not doubled; then taken back one by one.
+        s = tell(s, 3, 'иначе');
+        want[3] = 'иначе';
+        expect(falls(s), want);
+        for (final i in order) {
+          s = tell(s, i, null);
+          want.remove(i);
+          expect(falls(s), want, reason: s);
+        }
+      }
+    });
+
+    test('what is written there by hand stays', () {
+      const s =
+          '#разметка 1\n@Лена: голос=Марта\n// моё\n\n#часть: 2\n'
+          '«Она ушла» | кто=Лена | пауза=2 | звук=дверь до';
+      final a = orderPhrase(s, ph, names, 8, {'голос': 'Вера', 'пауза': null});
+      expect(
+        a,
+        '#разметка 1\n@Лена: голос=Марта\n// моё\n\n#часть: 2\n'
+        '«Она ушла» | кто=Лена | звук=дверь до | голос=Вера',
+      );
+      final b = orderPhrase(a, ph, names, 1, {'голос': 'Вера'});
+      expect(b.split('\n').take(6).toList(), [
+        '#разметка 1',
+        '@Лена: голос=Марта',
+        '// моё',
+        '',
+        '#часть: Попутчица',
+        '«Да» | голос=Вера',
+      ]);
+      expect(b, contains('#часть: 2\n«Она ушла» | кто=Лена'));
+      expect(orderPhrase(s, ph, names, 2, {'голос': null}), s);
+    });
+  });
 }

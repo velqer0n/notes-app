@@ -192,6 +192,9 @@ Score readScore(String text) {
       if (f.trim().isEmpty) continue;
       final (k, v) = _pair(f);
       switch (k) {
+        // Tells nothing: only keeps the place among the same words.
+        case 'метка':
+          break;
         case 'кто':
           who = v;
         case 'манера':
@@ -405,6 +408,141 @@ List<List<String>> scoreQuotes(String text) => [
   }
   bad.sort((a, b) => a.$1.compareTo(b.$1));
   return (out, bad);
+}
+
+/// The score [text] with the phrase [i] told to be said so: «голос»,
+/// «манера», «пауза» → what, null — as usual. The rest of it is left as it
+/// was written. [phrases] and [partNames] are those of [placeScore].
+String orderPhrase(
+  String text,
+  List<(int part, String text)> phrases,
+  List<String> partNames,
+  int i,
+  Map<String, String?> set,
+) {
+  final rows = text.trim().isEmpty ? <String>[] : text.trimRight().split('\n');
+  // Which row speaks of which phrase.
+  Map<int, int> placed(List<String> r) => {
+    for (final MapEntry(:key, :value) in placeScore(
+      readScore(r.join('\n')),
+      phrases,
+      partNames,
+    ).$1.entries)
+      for (final l in value) l.at - 1: key,
+  };
+  final before = placed(rows);
+  final mine = [
+    for (final MapEntry(:key, :value) in before.entries)
+      if (value == i) key,
+  ]..sort();
+
+  if (mine.isNotEmpty) {
+    final out = [...rows];
+    for (final (n, at) in mine.indexed) {
+      final fields = rows[at].split('|');
+      final kept = [
+        for (final f in fields.skip(1))
+          if (f.trim().isNotEmpty && !set.containsKey(_pair(f).$1)) f.trim(),
+        if (n == 0)
+          for (final MapEntry(:key, :value) in set.entries)
+            if (value != null) '$key=$value',
+      ];
+      out[at] = kept.isEmpty
+          ? ''
+          : [fields.first.trimRight(), ...kept].join(' | ');
+    }
+    // A row that tells nothing any more goes — unless those after it would
+    // then fall on the same words said earlier.
+    for (final at in mine.reversed) {
+      if (out[at].isNotEmpty) continue;
+      final less = [...out]..removeAt(at);
+      final now = placed(less);
+      final same = before.entries.every(
+        (e) =>
+            mine.contains(e.key) ||
+            now[e.key - (e.key > at ? 1 : 0)] == e.value,
+      );
+      if (same && mine.length == 1) {
+        return less.join('\n');
+      }
+      out[at] = '${rows[at].split('|').first.trimRight()} | метка';
+    }
+    return out.join('\n');
+  }
+
+  final fields = [
+    for (final MapEntry(:key, :value) in set.entries)
+      if (value != null) '$key=$value',
+  ];
+  if (fields.isEmpty) return text;
+  final (part, words) = phrases[i];
+  if (rows.isEmpty) rows.add('#разметка 1');
+
+  // After the last row about something earlier in this part.
+  var at = -1, last = -1;
+  for (final MapEntry(:key, :value) in placed(rows).entries) {
+    if (phrases[value].$1 == part && value < i && value >= last) {
+      last = value;
+      if (key + 1 > at) at = key + 1;
+    }
+  }
+  if (at < 0) {
+    int? partOf(String row) {
+      final m = RegExp(
+        r'^\s*#+\s*часть\s*:?\s*(.*)$',
+        caseSensitive: false,
+      ).firstMatch(row);
+      if (m == null) return null;
+      final want = _words(m[1]!).join(' ');
+      final n = [for (final x in partNames) _words(x).join(' ')].indexOf(want);
+      return n >= 0 ? n : (int.tryParse(want) ?? 0) - 1;
+    }
+
+    var next = rows.length;
+    for (var r = rows.length - 1; r >= 0; r--) {
+      final p = partOf(rows[r]);
+      if (p == null) continue;
+      if (p == part) {
+        at = r + 1;
+        break;
+      }
+      if (p > part) next = r;
+    }
+    if (at < 0) {
+      final name = partNames[part].replaceAll('\n', ' ').trim();
+      final own =
+          _words(name).isNotEmpty &&
+          partNames.indexWhere(
+                (x) => _words(x).join(' ') == _words(name).join(' '),
+              ) ==
+              part;
+      rows.insert(next, '#часть: ${own ? name : part + 1}');
+      at = next + 1;
+    }
+  }
+
+  // Its first words: as few as tell it from what stands before it.
+  final all = _word.allMatches(words).toList();
+  String first(int n) => words
+      .substring(all.first.start, all[n - 1].end)
+      .replaceAll(RegExp('[«»"“”„|\n]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (all.isEmpty) return text;
+  final line = fields.join(' | ');
+  for (var n = all.length < 4 ? all.length : 4; n <= all.length; n++) {
+    final out = [...rows]..insert(at, '«${first(n)}» | $line');
+    if (placed(out)[at] == i) return out.join('\n');
+  }
+  // Word for word said before: those are marked, to be passed over.
+  for (var k = 0; k < 200; k++) {
+    final out = [...rows]..insert(at, '«${first(all.length)}» | $line');
+    final on = placed(out)[at];
+    if (on == i) return out.join('\n');
+    if (on == null || on > i) break;
+    rows.insert(at++, '«${first(all.length)}» | метка');
+  }
+  return text;
 }
 
 /// Which states hold at each phrase; all end with the part.

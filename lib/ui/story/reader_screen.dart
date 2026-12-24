@@ -19,6 +19,7 @@ import 'cast_screen.dart';
 import 'reader_look.dart';
 import 'say_bar.dart';
 import 'story_page.dart';
+import 'phrase_sheet.dart';
 import 'story_sheets.dart';
 import 'words_screen.dart';
 import 'writer_screen.dart';
@@ -570,6 +571,8 @@ class _ReaderScreenState extends State<ReaderScreen>
         await editWord(context, word: word);
       case HoldWho():
         await _who(item);
+      case HoldHow():
+        await tellHow(context, node, item.part, item.index, offset);
       case HoldEdit():
         await _edit(Place.at(_parts[item.part].id, item));
       case HoldMark(:final quote, :final color, :final note):

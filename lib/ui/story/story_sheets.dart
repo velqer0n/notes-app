@@ -350,6 +350,9 @@ class HoldEdit extends HoldAction {}
 /// «Это говорит…».
 class HoldWho extends HoldAction {}
 
+/// «Как сказать…»: the voice, the manner, the pause of this one phrase.
+class HoldHow extends HoldAction {}
+
 /// Read aloud from here.
 class HoldListen extends HoldAction {}
 
@@ -508,6 +511,12 @@ class _HoldState extends State<_Hold> {
                   icon: const Icon(Icons.record_voice_over_outlined),
                   label: const Text('Это говорит…'),
                   onPressed: () => Navigator.pop(context, HoldWho()),
+                ),
+                TextButton.icon(
+                  key: const Key('holdHow'),
+                  icon: const Icon(Icons.theater_comedy_outlined),
+                  label: const Text('Как сказать…'),
+                  onPressed: () => Navigator.pop(context, HoldHow()),
                 ),
                 TextButton.icon(
                   key: const Key('holdWord'),
