@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/vault.dart';
 import '../app_scope.dart';
+import '../changes_view.dart';
 import '../dialogs/dialogs.dart';
 import '../export_text.dart';
 import '../theme.dart';
@@ -84,27 +85,41 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final restore = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (c) => Scaffold(
-          appBar: AppBar(
-            title: Text(DateFormat('d MMM yyyy, HH:mm', 'ru').format(v.at)),
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              SelectableText(
-                exportText(v.asNode(node), vault: vault),
-                style: const TextStyle(fontSize: 16, height: 1.4),
+        builder: (c) => DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(DateFormat('d MMM yyyy, HH:mm', 'ru').format(v.at)),
+              bottom: const TabBar(
+                tabs: [
+                  Tab(text: 'Как было'),
+                  Tab(key: Key('versionChanges'), text: 'Что стало другим'),
+                ],
               ),
-            ],
-          ),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: FilledButton.icon(
-                key: const Key('restoreVersion'),
-                icon: const Icon(Icons.restore),
-                label: const Text('Вернуть эту версию'),
-                onPressed: () => Navigator.pop(c, true),
+            ),
+            body: TabBarView(
+              children: [
+                ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    SelectableText(
+                      exportText(v.asNode(node), vault: vault),
+                      style: const TextStyle(fontSize: 16, height: 1.4),
+                    ),
+                  ],
+                ),
+                ChangesView(was: v.asNode(node), now: node.clone()),
+              ],
+            ),
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: FilledButton.icon(
+                  key: const Key('restoreVersion'),
+                  icon: const Icon(Icons.restore),
+                  label: const Text('Вернуть эту версию'),
+                  onPressed: () => Navigator.pop(c, true),
+                ),
               ),
             ),
           ),

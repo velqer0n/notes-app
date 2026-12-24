@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../changes_view.dart';
 import '../../data/story.dart' show findParts, isStory;
 import '../story/story_import.dart';
 import '../story/story_view.dart';
@@ -474,6 +475,8 @@ class _EditorScreenState extends State<EditorScreen> {
                             count: list.length,
                             onGo: (step) => _goSibling(step),
                           ),
+                        if (!widget.isNew)
+                          ChangesStrip(key: const Key('changes'), node: node),
                         _Panel(
                           child: TextField(
                             key: const Key('titleField'),

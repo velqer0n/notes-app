@@ -91,6 +91,9 @@ class AppSettings {
 
   /// Versions of a note not edited for so many days go; 0 = never.
   final int historyDays;
+
+  /// A note not opened for a day tells what was changed the last time.
+  final bool showChanges;
   static const historyKeeps = [5, 10, 20, 30, 50, 100];
 
   /// Copied passwords and card data are wiped from the clipboard after this
@@ -181,6 +184,7 @@ class AppSettings {
     this.history = true,
     this.historyKeep = 30,
     this.historyDays = 0,
+    this.showChanges = true,
     this.clipboardSeconds = 60,
     this.drawerItems,
     this.createItems,
@@ -229,6 +233,7 @@ class AppSettings {
     bool? history,
     int? historyKeep,
     int? historyDays,
+    bool? showChanges,
     int? clipboardSeconds,
     List<String>? drawerItems,
     bool resetDrawer = false,
@@ -275,6 +280,7 @@ class AppSettings {
     history: history ?? this.history,
     historyKeep: historyKeep ?? this.historyKeep,
     historyDays: historyDays ?? this.historyDays,
+    showChanges: showChanges ?? this.showChanges,
     clipboardSeconds: clipboardSeconds ?? this.clipboardSeconds,
     drawerItems: resetDrawer ? null : (drawerItems ?? this.drawerItems),
     createItems: resetCreate ? null : (createItems ?? this.createItems),
@@ -321,6 +327,7 @@ class AppSettings {
     'history': history,
     'historyKeep': historyKeep,
     if (historyDays > 0) 'historyDays': historyDays,
+    if (!showChanges) 'showChanges': false,
     'clipboardSeconds': clipboardSeconds,
     'drawerItems': ?drawerItems,
     'createItems': ?createItems,
@@ -381,6 +388,7 @@ class AppSettings {
       releaseBanner: (j['releaseBanner'] as bool?) ?? d.releaseBanner,
       history: (j['history'] as bool?) ?? d.history,
       historyKeep: ((j['historyKeep'] as int?) ?? d.historyKeep).clamp(1, 500),
+      showChanges: j['showChanges'] != false,
       historyDays: ((j['historyDays'] as num?)?.toInt() ?? 0).clamp(0, 36500),
       clipboardSeconds: (j['clipboardSeconds'] as int?) ?? d.clipboardSeconds,
       drawerItems: (j['drawerItems'] as List?)?.whereType<String>().toList(),

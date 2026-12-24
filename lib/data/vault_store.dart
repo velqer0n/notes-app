@@ -176,13 +176,29 @@ class VaultStore {
     }
   }
 
+  /// The change of the note (by its date) already shown to the reader;
+  /// lies beside the versions and goes with the next one written.
+  Future<int> readSeen(Cipher c, String id) async {
+    final f = _historyFile(id);
+    if (!await f.exists()) return 0;
+    try {
+      final j = jsonDecode(await c.decryptString(await f.readAsBytes()));
+      return ((j as Map)['seen'] as int?) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<void> writeHistory(
     Cipher c,
     String id,
-    List<Map<String, dynamic>> versions,
-  ) async {
+    List<Map<String, dynamic>> versions, {
+    int seen = 0,
+  }) async {
     if (versions.isEmpty) return deleteHistory(id);
-    final enc = await c.encryptString(jsonEncode({'versions': versions}));
+    final enc = await c.encryptString(
+      jsonEncode({'versions': versions, if (seen > 0) 'seen': seen}),
+    );
     await writeAtomic(_historyFile(id), enc);
   }
 

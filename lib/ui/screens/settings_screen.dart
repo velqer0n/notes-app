@@ -594,6 +594,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     ),
+    if (s.history)
+      _I(
+        _Sec.notes,
+        SwitchListTile(
+          key: const Key('showChanges'),
+          title: const Text('Показывать, что изменилось'),
+          subtitle: const Text(
+            'Полоска вверху заметки, если меняли её вчера или раньше. '
+            'Один раз на каждое изменение',
+          ),
+          value: s.showChanges,
+          onChanged: (v) => context.app.updateSettings(
+            context.vault.settings.copyWith(showChanges: v),
+          ),
+        ),
+      ),
     _I(
       _Sec.notes,
       ListTile(

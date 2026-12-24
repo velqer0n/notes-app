@@ -1127,6 +1127,39 @@ class Vault extends ChangeNotifier {
     return raw.reversed.map(NoteVersion.fromJson).toList();
   }
 
+  /// [n] as it was before it was last worked on, when that was a day ago or
+  /// more and was not shown yet. Null — nothing to tell.
+  Future<NoteVersion?> unseenChange(Node n) async {
+    if (!settings.showChanges || !settings.history) return null;
+    if (clock().difference(n.updatedAt) < const Duration(days: 1)) return null;
+    final (raw, seen) = await _enqueue(
+      () async => (
+        await store.readHistory(cipher, n.id),
+        await store.readSeen(cipher, n.id),
+      ),
+    );
+    if (raw.isEmpty || seen == n.updatedAt.millisecondsSinceEpoch) return null;
+    // Versions a few hours apart are one sitting.
+    final list = raw.map(NoteVersion.fromJson).toList();
+    var i = list.length - 1;
+    while (i > 0 &&
+        list[i].at.difference(list[i - 1].at) < const Duration(hours: 6)) {
+      i--;
+    }
+    return list[i];
+  }
+
+  Future<void> changeSeen(Node n) => _enqueue(() async {
+    final raw = await store.readHistory(cipher, n.id);
+    if (raw.isEmpty) return;
+    await store.writeHistory(
+      cipher,
+      n.id,
+      raw,
+      seen: n.updatedAt.millisecondsSinceEpoch,
+    );
+  });
+
   /// Stores [before] (the note as it was) as a version, unless the newest
   /// version is the same or younger than [minGap].
   Future<void> snapshot(
