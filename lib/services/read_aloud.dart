@@ -1091,6 +1091,8 @@ class ReadAloud extends ChangeNotifier {
       await s.cancel();
     }
     _subs.clear();
+    // A voice only tried out holds the network too.
+    await _closeEngine();
     await _p?.dispose();
     await _tryPlayer?.dispose();
     _p = _tryPlayer = null;

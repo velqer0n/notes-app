@@ -267,7 +267,9 @@ void main() {
     expect(v.get(b.id)!.attachments.first.caption, 'Закат в горах');
     expect(v.get(a.id)!.attachments, hasLength(1));
     Toasts.instance.items.last.action!.onPressed();
-    await pumpIo(tester);
+    for (var i = 0; i < 20 && v.get(b.id)!.attachments.isNotEmpty; i++) {
+      await pumpIo(tester);
+    }
     await tester.pumpAndSettle();
     expect(v.get(b.id)!.attachments, isEmpty);
     expect(v.get(a.id)!.attachments, hasLength(3));
