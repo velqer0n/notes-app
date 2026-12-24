@@ -1074,10 +1074,17 @@ class _VideoPageState extends State<VideoPage> {
     final c = _c;
     final ready = c != null && c.value.isInitialized;
     final video = _failed
-        ? const Center(
-            child: Text(
-              'Не удалось открыть видео',
-              style: TextStyle(color: Colors.white70),
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                _vault.store.attachmentFile(_id).existsSync()
+                    ? 'Не удалось открыть видео'
+                    : 'Файла этого видео нет на телефоне: копия, из которой '
+                          'восстановлены заметки, была без видео',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70),
+              ),
             ),
           )
         : !ready

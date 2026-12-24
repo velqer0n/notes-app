@@ -350,6 +350,86 @@ Future<void> deleteParts(
   );
 }
 
+/// Whether [keepWatched] has anything to do: some parts were watched and
+/// some never touched.
+bool canKeepWatched(Node title) {
+  final none = untouchedParts(title).length;
+  return none > 0 && none < title.titleParts.where((p) => !p.soon).length;
+}
+
+/// «Оставить только просмотренное»: the parts never touched, all ticked,
+/// and those announced, not ticked; the ticked ones go, with a way back.
+Future<void> keepWatched(BuildContext context, Node title) async {
+  final none = untouchedParts(title);
+  final list = [...none, ...title.titleParts.where((p) => p.soon)];
+  final picked = {for (final p in none) p.id};
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: StatefulBuilder(
+        builder: (c, set) => ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(c).height * 0.8,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text('Оставить только просмотренное'),
+                subtitle: Text(
+                  'Отмеченное удалится. Всё, что вы начали, оценили или '
+                  'подписали, остаётся и здесь не показано.',
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final p in list)
+                      CheckboxListTile(
+                        key: Key('unwatched_${p.id}'),
+                        dense: true,
+                        value: picked.contains(p.id),
+                        title: Text(partLabel(title, p)),
+                        subtitle: Text(
+                          [
+                            if (p.soon) 'анонс' else p.kind,
+                            if (p.year.isNotEmpty) p.year,
+                            if (p.count > 0) '${p.count} эп.',
+                          ].join(' · '),
+                        ),
+                        onChanged: (v) => set(
+                          () => v! ? picked.add(p.id) : picked.remove(p.id),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const Key('keepWatchedOk'),
+                    onPressed: picked.isEmpty
+                        ? null
+                        : () => Navigator.pop(c, true),
+                    child: Text('УДАЛИТЬ · ${picked.length}'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  if (ok == true && context.mounted) {
+    await deleteParts(context, title, picked);
+  }
+}
+
 /// What to take off the picked parts.
 enum PartWipe { posters, about, all, parts }
 

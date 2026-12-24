@@ -18,7 +18,9 @@ import 'ui/widgets/now_playing.dart';
 import 'data/vault_store.dart';
 import 'services/background_work.dart';
 import 'services/platform_services.dart';
+import 'data/backup_check.dart';
 import 'data/exported_packs.dart';
+import 'data/updates.dart' show formatSize;
 
 enum LockStatus { loading, needsSetup, locked, unlocked }
 
@@ -559,9 +561,26 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final name =
           '$autoPrefix${DateFormat('yyyy-MM-dd_HH-mm').format(clock())}.zip';
       final part = File('${dir.path}/$name.part');
+      final without = s.autoBackupVideo ? const <String>{} : v.videoFiles;
+      // Said before gigabytes are written, not after the phone is full.
+      final need = await store.backupSize(without: without);
+      final free = await services.freeSpace();
+      if (free != null && free < need + (20 << 20)) {
+        throw VaultException(
+          'мало места: нужно ${formatSize(need)}, '
+          'свободно ${formatSize(free)}',
+        );
+      }
       // The copy is read from the encrypted files on disk only, so the app
       // stays usable (and may even lock) while it is being written.
-      await store.exportBackup(part);
+      await store.exportBackup(part, without: without);
+      // The older copies go only when the new one can be read.
+      final check = await checkBackup(part, key: v.rawKey, deep: false);
+      // A note already spoiled on the phone is so in the copy too.
+      if (check.badNotes > v.broken.length) {
+        await part.delete();
+        throw const VaultException('копия записалась с ошибкой');
+      }
       final done = await part.rename('${dir.path}/$name');
       await _pruneBackups(dir, s.autoBackupKeep);
       lastBackupError = null;
@@ -573,7 +592,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       return done;
     } catch (e) {
-      lastBackupError = '$e';
+      // Half a copy left behind would eat the room it lacked.
+      await _dropUnfinishedCopies();
+      lastBackupError = e is VaultException ? e.message : '$e';
       return null;
     } finally {
       backupRunning = false;
@@ -608,14 +629,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         await f.delete();
       } catch (_) {}
     }
-    // Leftovers of an interrupted copy.
-    await for (final e in dir.list()) {
-      if (e is File && e.path.endsWith('.zip.part')) {
-        try {
-          await e.delete();
-        } catch (_) {}
+    await _dropUnfinishedCopies();
+  }
+
+  Future<void> _dropUnfinishedCopies() async {
+    try {
+      final dir = await services.backupDir();
+      await for (final e in dir.list()) {
+        if (e is File && e.path.endsWith('.zip.part')) await e.delete();
       }
-    }
+    } catch (_) {}
   }
 
   /// Keeps the key in the keystore only while auto-lock is "Никогда".
@@ -716,7 +739,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// backup's own master password must be used.
   Future<void> restoreBackup(File backup, String password) async {
     await vault.flush();
-    await store.importBackup(backup, password);
+    await store.importBackup(backup, password, mine: vault.rawKey);
     if (!_decoy) {
       // The stored key belongs to the real notebook only.
       await services.clearBiometricKey();

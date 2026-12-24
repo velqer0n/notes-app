@@ -582,7 +582,8 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
     physics: const NeverScrollableScrollPhysics(),
     crossAxisCount: 4,
     shrinkWrap: true,
-    childAspectRatio: 0.95,
+    // Large letters need higher cells.
+    childAspectRatio: 0.95 / MediaQuery.textScalerOf(c).scale(1).clamp(1, 2),
     children: [for (final o in list) tile(c, o)],
   );
   final opt = await showModalBottomSheet<Object>(

@@ -22,6 +22,7 @@ import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
 import '../dialogs/poster_sources.dart';
 import '../folder_pack_ui.dart';
+import 'backups_screen.dart';
 import 'exports_screen.dart';
 import '../library_refresh.dart';
 import '../theme.dart';
@@ -763,6 +764,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ),
+    if (s.autoBackupDays > 0 && _videoBytes(vault) > 0)
+      _I(
+        _Sec.backup,
+        SwitchListTile(
+          key: const Key('autoBackupVideo'),
+          title: const Text('Видео в автокопии'),
+          subtitle: Text(
+            s.autoBackupVideo
+                ? 'Каждая копия больше на ${formatSize(_videoBytes(vault))}'
+                : 'Выключено: ${formatSize(_videoBytes(vault))} видео есть '
+                      'только на телефоне',
+          ),
+          value: s.autoBackupVideo,
+          onChanged: (v) =>
+              app.updateSettings(vault.settings.copyWith(autoBackupVideo: v)),
+        ),
+      ),
+    _I(
+      _Sec.backup,
+      ListTile(
+        key: const Key('copies'),
+        title: const Text('Мои копии'),
+        subtitle: const Text(
+          'Проверить, открывается ли копия, отправить или восстановить',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const BackupsScreen()),
+        ),
+      ),
+      words: 'проверка резервная копия целая',
+    ),
     _I(
       _Sec.backup,
       _Tile(
@@ -832,6 +866,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String? _backupDir;
 
+  /// All videos in notes, one file kept in several once.
+  int _videoBytes(Vault vault) => {
+    for (final n in vault.all)
+      for (final a in n.attachments)
+        if (a.kind == AttachmentKind.video) a.id: a.size,
+  }.values.fold(0, (a, b) => a + b);
+
   String _autoBackupLabel(AppSettings s) {
     if (s.autoBackupDays <= 0) return 'Выключена';
     final every = switch (s.autoBackupDays) {
@@ -846,7 +887,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'd MMM, HH:mm',
             'ru',
           ).format(DateTime.fromMillisecondsSinceEpoch(s.lastAutoBackup));
-    return '$every, при открытии приложения. Последняя: $last';
+    final bad = context.app.lastBackupError;
+    return '$every, при открытии приложения. Последняя: $last'
+        '${bad == null ? '' : '\nСейчас не удалась: $bad'}';
   }
 
   Future<void> _pickAutoBackup() async {
@@ -1000,6 +1043,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _export() async {
     final app = context.app;
     final services = context.services;
+    var without = const <String>{};
+    if (_videoBytes(app.vault) > 0) {
+      final light = await showDialog<bool>(
+        context: context,
+        builder: (c) => SimpleDialog(
+          title: const Text('Что положить в копию?'),
+          children: [
+            SimpleDialogOption(
+              key: const Key('copyFull'),
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Всё'),
+            ),
+            SimpleDialogOption(
+              key: const Key('copyLight'),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(
+                'Без видео (меньше на ${formatSize(_videoBytes(app.vault))})',
+              ),
+            ),
+          ],
+        ),
+      );
+      if (light == null || !mounted) return;
+      if (light) without = app.vault.videoFiles;
+    }
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -1018,7 +1086,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final dir = await services.tempDir();
       final name =
           'notty-backup-${DateFormat('yyyy-MM-dd_HH-mm').format(DateTime.now())}.zip';
-      final f = await app.store.exportBackup(File('${dir.path}/$name'));
+      final f = await app.store.exportBackup(
+        File('${dir.path}/$name'),
+        without: without,
+      );
       if (mounted) Navigator.of(context, rootNavigator: true).pop();
       await services.shareFile(f, text: 'Резервная копия Notty');
     } catch (e) {
@@ -1030,36 +1101,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _import() async {
-    final app = context.app;
     final f = await context.services.pickBackup();
-    if (f == null || !mounted) return;
-    final ok = await confirm(
-      context,
-      'Заменить все данные?',
-      message:
-          'Все текущие заметки будут заменены содержимым копии. '
-          'Лучше сначала сделайте копию текущих данных.',
-      ok: 'ЗАМЕНИТЬ',
-      danger: true,
-    );
-    if (!ok || !mounted) return;
-    final pw = await promptText(
-      context,
-      'Пароль от этой копии',
-      obscure: true,
-      required: true,
-      ok: 'ВОССТАНОВИТЬ',
-    );
-    if (pw == null || !mounted) return;
-    try {
-      await app.restoreBackup(f, pw);
-    } on WrongPasswordException {
-      if (mounted) showSnack(context, 'Неверный пароль от копии');
-    } on CorruptDataException catch (e) {
-      if (mounted) showSnack(context, e.toString());
-    } catch (e) {
-      if (mounted) showSnack(context, 'Не удалось: $e');
-    }
+    if (f != null && mounted) await restoreCopy(context, f);
   }
 }
 

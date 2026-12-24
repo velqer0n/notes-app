@@ -172,22 +172,38 @@ class Cipher {
   Stream<Uint8List> decryptFileChunks(File source) async* {
     final input = await source.open();
     try {
-      final magic = await input.read(4);
+      yield* decryptChunks(input.read, await input.length());
+    } finally {
+      await input.close();
+    }
+  }
+
+  /// The same for a file inside another one: [read] gives the next bytes of
+  /// its [length].
+  Stream<Uint8List> decryptChunks(
+    Future<Uint8List> Function(int count) read,
+    int length,
+  ) async* {
+    {
+      final magic = await read(4);
       if (!_listEq(magic, _attachmentMagic)) {
         throw const CorruptDataException('неизвестный формат вложения');
       }
-      final length = await input.length();
+      var at = 4;
       var index = 0;
       while (true) {
-        final lenBytes = await input.read(4);
+        final lenBytes = await read(4);
         if (lenBytes.length != 4) {
           throw const CorruptDataException('файл обрезан');
         }
         final len = ByteData.sublistView(Uint8List.fromList(lenBytes))
             .getUint32(0);
-        final enc = await input.read(len);
+        // A spoiled length must not ask for gigabytes.
+        if (len > length - at) throw const CorruptDataException('файл обрезан');
+        final enc = await read(len);
         if (enc.length != len) throw const CorruptDataException('файл обрезан');
-        final last = await input.position() >= length;
+        at += 4 + len;
+        final last = at >= length;
         final Uint8List plain;
         try {
           plain = await decrypt(enc, aad: _chunkAad(index, last));
@@ -198,8 +214,6 @@ class Cipher {
         index++;
         if (last) break;
       }
-    } finally {
-      await input.close();
     }
   }
 

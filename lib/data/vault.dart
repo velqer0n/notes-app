@@ -161,6 +161,12 @@ class Vault extends ChangeNotifier {
   Iterable<Node> get all => _nodes.values;
   int get count => _nodes.length;
 
+  /// Files of all videos, those in the trash too: left out of light copies.
+  Set<String> get videoFiles => {
+    for (final MapEntry(:key, :value) in blobsOf(all, media.toJson()).entries)
+      if (value.kind == AttachmentKind.video) key,
+  };
+
   /// Ancestors from the root down to [id] (inclusive).
   List<Node> path(String? id) {
     final out = <Node>[];

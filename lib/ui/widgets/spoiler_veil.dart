@@ -46,7 +46,8 @@ class _SpoilerVeilState extends State<SpoilerVeil> {
               borderRadius: BorderRadius.circular(6),
               onTap: () =>
                   setState(() => SpoilerVeil.revealed.add(widget.node.id)),
-              child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

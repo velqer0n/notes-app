@@ -63,6 +63,9 @@ class AppSettings {
 
   /// How many automatic copies to keep.
   final int autoBackupKeep;
+
+  /// Videos go into the automatic copies too.
+  final bool autoBackupVideo;
   final int lastAutoBackup;
 
   /// Notification shows the note's title (otherwise a neutral text).
@@ -158,6 +161,7 @@ class AppSettings {
     this.accent = defaultAccent,
     this.autoBackupDays = 7,
     this.autoBackupKeep = 3,
+    this.autoBackupVideo = false,
     this.lastAutoBackup = 0,
     this.notificationTitles = true,
     this.birthdayReminders = true,
@@ -202,6 +206,7 @@ class AppSettings {
     int? accent,
     int? autoBackupDays,
     int? autoBackupKeep,
+    bool? autoBackupVideo,
     int? lastAutoBackup,
     bool? notificationTitles,
     bool? birthdayReminders,
@@ -244,6 +249,7 @@ class AppSettings {
     accent: accent ?? this.accent,
     autoBackupDays: autoBackupDays ?? this.autoBackupDays,
     autoBackupKeep: autoBackupKeep ?? this.autoBackupKeep,
+    autoBackupVideo: autoBackupVideo ?? this.autoBackupVideo,
     lastAutoBackup: lastAutoBackup ?? this.lastAutoBackup,
     notificationTitles: notificationTitles ?? this.notificationTitles,
     birthdayReminders: birthdayReminders ?? this.birthdayReminders,
@@ -286,6 +292,7 @@ class AppSettings {
     'accent': accent,
     'autoBackupDays': autoBackupDays,
     'autoBackupKeep': autoBackupKeep,
+    'autoBackupVideo': autoBackupVideo,
     'lastAutoBackup': lastAutoBackup,
     'notificationTitles': notificationTitles,
     'birthdayReminders': birthdayReminders,
@@ -336,6 +343,7 @@ class AppSettings {
       trashList: (j['trashList'] as bool?) ?? d.trashList,
       accent: (j['accent'] as int?) ?? d.accent,
       autoBackupDays: (j['autoBackupDays'] as int?) ?? d.autoBackupDays,
+      autoBackupVideo: j['autoBackupVideo'] as bool? ?? d.autoBackupVideo,
       autoBackupKeep: ((j['autoBackupKeep'] as int?) ?? d.autoBackupKeep).clamp(
         1,
         20,

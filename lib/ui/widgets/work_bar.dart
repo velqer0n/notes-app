@@ -52,7 +52,7 @@ class WorkBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 52,
+          height: MediaQuery.textScalerOf(context).scale(52).clamp(52, 90),
           child: Row(
             children: [
               const SizedBox(width: 14),

@@ -74,8 +74,14 @@ class VaultStore {
   }
 
   /// Returns the raw data key, or throws [WrongPasswordException].
-  Future<List<int>> unlock(String password) async {
-    final meta = await _readMeta();
+  Future<List<int>> unlock(String password) async =>
+      unwrap(await _readMeta(), password);
+
+  /// The data key out of [meta] (the contents of meta.json).
+  static Future<List<int>> unwrap(
+    Map<String, dynamic> meta,
+    String password,
+  ) async {
     final salt = base64Decode(meta['salt'] as String);
     final kek = await Cipher.fromBytes(
       await Cipher.deriveKey(password, salt, meta['iterations'] as int),
@@ -236,9 +242,34 @@ class VaultStore {
 
   // ---------------- backup ----------------
 
+  /// In a copy made without videos: says so, `{"noVideo": true}`.
+  static const copyInfo = 'copy.json';
+
+  /// How much a copy takes, but for attachments [without].
+  Future<int> backupSize({Set<String> without = const {}}) async {
+    var sum = 0;
+    for (final dir in [nodesDir, filesDir, historyDir]) {
+      if (!await dir.exists()) continue;
+      await for (final e in dir.list()) {
+        if (e is! File || !e.path.endsWith('.bin')) continue;
+        if (without.contains(p.basenameWithoutExtension(e.path))) continue;
+        try {
+          sum += await e.length();
+        } on FileSystemException {
+          // Deleted meanwhile.
+        }
+      }
+    }
+    return sum;
+  }
+
   /// Writes the whole (already encrypted) vault into a zip file.
   /// Opening a backup always needs the master password it was made with.
-  Future<File> exportBackup(File target) async {
+  /// Attachments [without] (their ids) stay out: videos, in a light copy.
+  Future<File> exportBackup(
+    File target, {
+    Set<String> without = const {},
+  }) async {
     final enc = ZipFileEncoder();
     // Contents are encrypted, compressing them only costs time.
     enc.create(target.path, level: ZipFileEncoder.store);
@@ -252,10 +283,19 @@ class VaultStore {
       final f = File(p.join(root.path, name));
       if (await f.exists()) await enc.addFile(f, name);
     }
+    if (without.isNotEmpty) {
+      enc.addArchiveFile(
+        ArchiveFile.string(copyInfo, jsonEncode({'noVideo': true})),
+      );
+    }
     for (final dir in [nodesDir, filesDir, historyDir]) {
       if (!await dir.exists()) continue;
       await for (final e in dir.list()) {
         if (e is File && e.path.endsWith('.bin')) {
+          if (dir.path == filesDir.path &&
+              without.contains(p.basenameWithoutExtension(e.path))) {
+            continue;
+          }
           try {
             await enc.addFile(
               e,
@@ -274,8 +314,14 @@ class VaultStore {
 
   /// Replaces this vault with the contents of [backup] after checking that
   /// [password] opens it. The current vault is kept until the very end, so a
-  /// broken backup never destroys existing data.
-  Future<void> importBackup(File backup, String password) async {
+  /// broken backup never destroys existing data. What its notes show but it
+  /// does not hold (videos of a light copy) is kept from here, when the
+  /// copy is of this very vault: [mine] is its data key.
+  Future<void> importBackup(
+    File backup,
+    String password, {
+    List<int>? mine,
+  }) async {
     final parent = root.parent;
     final staging = Directory(
       p.join(parent.path, '${p.basename(root.path)}_import'),
@@ -298,22 +344,55 @@ class VaultStore {
         throw const CorruptDataException('это не резервная копия Notty');
       }
       final key = await staged.unlock(password); // throws on wrong password
-      final check = await staged.readAll(await Cipher.fromBytes(key));
+      final cipher = await Cipher.fromBytes(key);
+      final check = await staged.readAll(cipher);
       if (check.nodes.isEmpty && check.broken.isNotEmpty) {
         throw const CorruptDataException('резервная копия повреждена');
       }
+      final same =
+          mine != null &&
+          mine.length == key.length &&
+          [for (var i = 0; i < key.length; i++) key[i] ^ mine[i]]
+              .every((x) => x == 0);
+      final wanted = same
+          ? blobsOf(check.nodes, await staged.readMedia(cipher))
+          : const <String, Attachment>{};
+      final info = File(p.join(staging.path, copyInfo));
+      if (await info.exists()) await info.delete();
       final old = Directory(
         p.join(parent.path, '${p.basename(root.path)}_old'),
       );
       if (await old.exists()) await old.delete(recursive: true);
       if (await root.exists()) await root.rename(old.path);
       await staging.rename(root.path);
+      final before = VaultStore(old);
+      for (final id in wanted.keys) {
+        final f = before.attachmentFile(id);
+        if (!await f.exists() || await attachmentFile(id).exists()) continue;
+        await filesDir.create(recursive: true);
+        await f.rename(attachmentFile(id).path);
+      }
       if (await old.exists()) await old.delete(recursive: true);
     } finally {
       if (await staging.exists()) await staging.delete(recursive: true);
     }
   }
 }
+
+/// Every file on disk that [nodes] and the media trash of [media]
+/// (media.bin) need, with what it belongs to; an edited file's original too.
+Map<String, Attachment> blobsOf(
+  Iterable<Node> nodes, [
+  Map<String, dynamic> media = const {},
+]) => {
+  for (final a in [
+    for (final n in nodes) ...n.attachments,
+    for (final t in (media['trash'] as List?) ?? const [])
+      if (t is Map && t['a'] is Map)
+        Attachment.fromJson((t['a'] as Map).cast<String, dynamic>()),
+  ])
+    if (a.hasBlob) ...{a.id: a, if (a.orig != null) a.orig!: a},
+};
 
 /// Write to a temporary file then rename: a crash mid-write never leaves a
 /// half-written note behind.

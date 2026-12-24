@@ -674,6 +674,26 @@ bool settleExtras(Node t) {
   return t.data['status'] != status;
 }
 
+/// Parts nothing was ever done with: not watched this time or before, no
+/// score, note or mark. Those announced are not among them.
+List<TitlePart> untouchedParts(Node t) {
+  if (t.data['tparts'] is! List) return const [];
+  final marks = t.episodeMarks.keys.toList();
+  final diary = t.diary;
+  bool within(int i, int from, int to) => i >= from && i <= to;
+  return [
+    for (final r in t.partRanges)
+      if (!r.part.soon &&
+          r.part.rating == 0 &&
+          r.part.note.trim().isEmpty &&
+          r.part.rewatches.isEmpty &&
+          watchedIn(t, r.from, r.to) == 0 &&
+          !marks.any((i) => within(i, r.from, r.to)) &&
+          !diary.any((e) => e.from <= r.to && e.to >= r.from))
+        r.part,
+  ];
+}
+
 /// Допы by parts, as the parts list counts them: (watched parts, parts,
 /// episodes still to watch).
 ({int done, int total, int left}) extraParts(Node t) {

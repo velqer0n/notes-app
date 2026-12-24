@@ -1029,6 +1029,11 @@ class _EditorScreenState extends State<EditorScreen> {
       key: const Key('editorMenu'),
       onSelected: (v) async {
         switch (v) {
+          case 'keepWatched':
+            await _saveNow();
+            if (!mounted) return;
+            await keepWatched(context, node);
+            if (mounted) setState(() {});
           case 'pin':
             await _vault.togglePin(node.id);
           case 'tags':
@@ -1163,6 +1168,11 @@ class _EditorScreenState extends State<EditorScreen> {
           PopupMenuItem(
             value: 'web',
             child: Text('Заполнить ${onlineSourceName(node)}'),
+          ),
+        if (node.template?.id == 'title' && canKeepWatched(node))
+          const PopupMenuItem(
+            value: 'keepWatched',
+            child: Text('Оставить только просмотренное'),
           ),
         PopupMenuItem(
           value: 'pin',
