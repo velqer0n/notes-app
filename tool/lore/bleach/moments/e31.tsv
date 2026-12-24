@@ -3,11 +3,11 @@
 04:02-04:54	aizen rukia kyoraku	Айзен на свободе: «Давно не виделись, Рукия Кучики», Кёраку объясняет (sub) frame 04:12.0=rukia
 04:54-05:21	kyoraku aizen rukia renji	Кёраку объясняет, зачем освободил Айзена; тот просит снять оковы frame 05:08.0=kyoraku
 05:21-06:05	aizen kyoraku	Кёраку убеждает Айзена помочь (sub)
-06:05-06:29	aizen	Чёрный столб кидо вокруг Айзена
+06:05-06:33.6	fight:aizen_free tech:kurohitsugi aizen	Айзен, не вставая со стула: «Хадо № 90, Курохицуги» — чёрный куб накрывает тварей epic clip cut 06:07.2-06:33.6 frame 06:23.7=tech:kurohitsugi 06:29.7=tech:kurohitsugi
 06:35-06:52	kyoraku	Кёраку: «Можешь винить меня сколько хочешь, но сначала защитим Сейрейтей» (sub)
 07:00-07:28	aizen renji rukia	последствия Курохицуги Айзена, «Прекрасный стульчик» (sub) frame 07:20.2=aizen
 07:29-07:41	aizen	Айзен: «Гравитация моего Курохицуги создала трещину в завесе» (sub)
-07:30.5-07:39	tech:kurohitsugi aizen	«Гравитация моего Курохицуги…» · Айзен · серия 31 voice
+06:16.0-06:21.3	tech:kurohitsugi aizen	«Хадо № 90, Курохицуги» · Айзен · серия 31 voice
 08:05-08:16	aizen urahara kyoraku	Айзен: «могу с лёгкостью спустить Дворец сюда» (sub) frame 08:11.9=aizen
 08:19-08:38	fight:aizen_free tech:kurohitsugi aizen	Курохицуги прорывает завесу (sub) epic clip frame 08:29.0=kyoraku+rukia 08:34.5=aizen
 08:40-09:14	aizen kyoraku	оковы Айзена: сдерживают радиус рейацу (sub) frame 08:53.1=aizen
@@ -31,3 +31,7 @@
 22:44-22:53	grimmjow ichigo	Гриммджоу возвращается (sub) epic frame 22:47.1=grimmjow
 24:26-24:45	haschwalth uryu askin gerard	Гвардия смотрит, как Яхве меняется frame 24:36.8=uryu+lille+pernida+gerard+askin
 08:19-08:36	tech:kurohitsugi aizen	Сила Курохицуги расходится волной frame 08:19=tech:kurohitsugi 08:34=aizen+tech:kurohitsugi
+01:06-01:36	tech:kazeshini tech:hozukimaru tech:fujikujaku tech:senbon hisagi ikkaku yumichika byakuya	Хисаги, Иккаку и Юмичика разом высвобождают шикай, затем Сенбонзакура сметает тварей epic clip cut 01:06.9-01:35.9 frame 01:12.4=hisagi+ikkaku+yumichika+tech:fujikujaku 01:10.4=hisagi+tech:kazeshini 01:13.2=ikkaku+tech:hozukimaru 01:17.0=hisagi+tech:kazeshini 01:18.3=tech:kazeshini 01:27.1=byakuya+rukia+renji 01:30.9=tech:senbon
+01:09.6-01:10.8	tech:kazeshini hisagi	«Казешини!» · Хисаги · серия 31 voice
+01:10.7-01:12.0	tech:hozukimaru ikkaku	«Ходзукимару!» · Иккаку · серия 31 voice
+01:11.8-01:13.1	tech:fujikujaku yumichika	«Фудзикудзяку!» · Юмичика · серия 31 voice
