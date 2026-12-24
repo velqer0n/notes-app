@@ -41,7 +41,7 @@ def hear(model, src, part=()):
 
 def main():
     from faster_whisper import WhisperModel
-    from cut_local import wait_for
+    from cut_local import sound, wait_for
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     want = [int(x) for x in sys.argv[2].split(',')] if len(sys.argv) > 2 \
@@ -52,7 +52,7 @@ def main():
     bad = 0
     for n in want:
         name = f'{out}/e{n:02d}.tsv'
-        if os.path.exists(name):
+        if sound(name):
             continue
         t = time.time()
         try:
@@ -67,6 +67,8 @@ def main():
             continue
         with open(name + '.part', 'w', encoding='utf-8') as f:
             f.writelines('\t'.join(r) + '\n' for r in rows)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(name + '.part', name)
         print(f'e{n:02d} {len(rows)} lines {time.time() - t:.0f}s', flush=True)
     sys.exit(1 if bad else 0)
