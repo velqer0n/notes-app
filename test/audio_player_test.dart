@@ -227,7 +227,7 @@ void main() {
     );
     await tester.pump();
     await tester.tap(find.byKey(const Key('lyricsSyncStart')));
-    await pumpIo(tester);
+    await pumpUntil(tester, find.byKey(const Key('lyricsSyncTap')));
     await tester.pumpAndSettle();
 
     // By ear: tap as each line starts.

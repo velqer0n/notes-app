@@ -161,6 +161,14 @@ class _WriterScreenState extends State<WriterScreen>
   bool _dirty = false;
   DateTime? _versionAt;
 
+  /// The writers open now, by note: «ВЕРНУТЬ» may come after this one was
+  /// left and opened again.
+  static final _now = <String, _WriterScreenState>{};
+  _WriterScreenState? get _shown {
+    final w = _now[node.id];
+    return w == null || !w.mounted || w._gone ? null : w;
+  }
+
   int get _index => _parts.indexWhere((s) => s.id == _id);
   Section get _part => _parts[_index];
 
@@ -169,6 +177,7 @@ class _WriterScreenState extends State<WriterScreen>
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
+    _now[node.id] = this;
     WidgetsBinding.instance.addObserver(this);
     _app.beforeLock.add(_beforeLock);
     _parts = storyParts(node);
@@ -226,11 +235,20 @@ class _WriterScreenState extends State<WriterScreen>
   }
 
   void _swap(String id, [Place? at]) {
+    // On its way out: a part begun and left empty is gone by now.
+    if (_gone) return;
     _flush();
     final old = [_text, _title, _undo];
     setState(() {
       _parts = storyParts(node);
-      _open(id, at);
+      if (_parts.isEmpty) {
+        _parts = [Section()];
+        _fresh.add(_parts.single.id);
+        node.sections = _parts;
+      }
+      // Brought back or taken away meanwhile by a message of before.
+      final known = _parts.any((s) => s.id == id);
+      _open(known ? id : _parts.first.id, known ? at : null);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final c in old) {
@@ -578,7 +596,7 @@ class _WriterScreenState extends State<WriterScreen>
     what,
     action: ToastAction('ВЕРНУТЬ', () {
       if (_vault.isDisposed || _vault.get(node.id) == null) return;
-      _dirty = false;
+      _shown?._dirty = false;
       final had = {for (final a in old.attachments) a.id};
       final more = [
         for (final a in node.attachments)
@@ -593,9 +611,10 @@ class _WriterScreenState extends State<WriterScreen>
         }
         await _vault.save(node);
       }());
-      if (!mounted || _gone) return;
-      _name.text = node.title;
-      _swap(part);
+      final w = _shown;
+      if (w == null) return;
+      w._name.text = node.title;
+      w._swap(part);
     }),
   );
 
@@ -645,6 +664,7 @@ class _WriterScreenState extends State<WriterScreen>
 
   @override
   void dispose() {
+    if (_now[node.id] == this) _now.remove(node.id);
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_beforeLock);
     _strip.dispose();
@@ -926,10 +946,12 @@ class _WriterScreenState extends State<WriterScreen>
     await _keep();
     if (!mounted) return;
     void undo() {
-      _flush();
+      if (_vault.isDisposed || _vault.get(node.id) == null) return;
+      final w = _shown;
+      w?._flush();
       restorePart(node, gone);
       unawaited(_vault.save(node));
-      if (mounted && !_gone) _swap(gone);
+      w?._swap(gone);
     }
 
     Toasts.instance.show(

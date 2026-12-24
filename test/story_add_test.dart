@@ -12,6 +12,7 @@ import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/story/reader_screen.dart';
 import 'package:notty/ui/story/story_add.dart';
+import 'package:notty/ui/story/writer_screen.dart';
 
 import 'fakes.dart';
 
@@ -500,6 +501,67 @@ void main() {
     await tester.tap(find.text('ВЕРНУТЬ'));
     await settle(tester);
     expect(storyParts(n).single.text, 'Раз\n\n\n\nдва\n\nтри');
+    await finish(tester);
+  });
+
+  testWidgets('«+» and at once back; a part brought back from outside', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await io(tester, () async {
+      final n = await app.vault.createNode(
+        NodeType.note,
+        null,
+        title: 'Дом',
+        template: 'story',
+      );
+      addParts(n, const [
+        FoundPart('Глава 1', 'раз'),
+        FoundPart('Глава 2', 'два'),
+      ], DateTime.now());
+      await app.vault.save(n);
+      return n;
+    });
+    await tester.pumpAndSettle();
+    Future<void> write() async {
+      unawaited(openWriter(top(tester), n, const Place('', -1)));
+      await settle(tester);
+    }
+
+    await write();
+    // Left before the new part was written to the disk.
+    await tester.tap(find.byKey(const Key('stripAdd')));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(storyParts(n).map((s) => s.text), ['раз', 'два']);
+
+    await write();
+    await tester.longPress(find.byKey(const Key('strip_0')));
+    await settle(tester);
+    // Quick: the message is there for a few seconds.
+    Future<void> soon() async {
+      await pumpIo(tester, rounds: 3);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await tester.tap(find.byKey(const Key('strip_delete')));
+    await soon();
+    await tester.binding.handlePopRoute();
+    await soon();
+    unawaited(openWriter(top(tester), n, const Place('', -1)));
+    await soon();
+    await tester.tap(find.text('ВЕРНУТЬ'));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('strip_1')), findsOneWidget);
+    // Written on: the part brought back stays.
+    await tester.enterText(find.byKey(const Key('partText')), 'раз и ещё');
+    await settle(tester);
+    await back(tester);
+    expect(storyParts(n).map((s) => s.text), ['раз и ещё', 'два']);
     await finish(tester);
   });
 }

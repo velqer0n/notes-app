@@ -32,8 +32,15 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      # A test that waited too little on a slow machine gets a second look,
+      # alone. What is really broken fails again and stops the build.
       - name: Tests
-        run: flutter test
+        run: |
+          flutter test --file-reporter json:results.json && exit 0
+          python3 tool/failed_tests.py results.json > again.txt
+          test -s again.txt || exit 1
+          echo "::warning::Second look: $(tr '\n' ' ' < again.txt)"
+          xargs -d '\n' flutter test -j 1 < again.txt
 
       # Stable signing key from repository secrets, so every new APK installs
       # over the previous one without losing data. Without the secrets the

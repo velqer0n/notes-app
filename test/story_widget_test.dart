@@ -335,7 +335,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Один').last);
     await settle(tester);
-    expect(storyParts(n).map((s) => s.title), ['Два', 'Один']);
+    expect(storyParts(n).map((s) => s.title), ['Один', 'Два']);
 
     unawaited(openReader(tester.element(find.byType(Scaffold).last), n));
     await settle(tester);

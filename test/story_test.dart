@@ -165,7 +165,7 @@ void main() {
     expect(storyParts(n).map((s) => s.id), ['b']);
     expect(removedParts(n).single.$1.text, 'а');
     restorePart(n, 'a');
-    expect(storyParts(n).map((s) => s.id), ['b', 'a']);
+    expect(storyParts(n).map((s) => s.id), ['a', 'b']);
     expect(n.data.containsKey('cutParts'), isFalse);
     removePart(n, 'a', now);
     removePart(n, 'b', now.add(const Duration(days: 40)));
@@ -384,5 +384,31 @@ void main() {
       }
       expect(seen.length, 41);
     }
+  });
+
+  test('a part taken out keeps its day and comes back to its place', () {
+    final n = Node(id: 'n', type: NodeType.note);
+    addParts(n, const [
+      FoundPart('1', 'а'),
+      FoundPart('2', 'б'),
+      FoundPart('3', 'в'),
+    ], DateTime(2026, 5, 1));
+    final ids = [for (final s in storyParts(n)) s.id];
+    String order() => storyParts(n).map((s) => s.title).join();
+    final day = DateTime(2026, 5, 2);
+    removePart(n, ids[1], day);
+    // Read twice: reading must not spend the day.
+    expect(removedParts(n).single.$2, day);
+    expect(removedParts(n).single.$2, day);
+    removePart(n, ids[2], DateTime(2026, 5, 3));
+    expect(removedParts(n), hasLength(2));
+    expect(order(), '1');
+    restorePart(n, ids[1]);
+    expect(order(), '12');
+    restorePart(n, ids[2]);
+    expect(order(), '123');
+    removePart(n, ids[0], day);
+    restorePart(n, ids[0]);
+    expect(order(), '123');
   });
 }

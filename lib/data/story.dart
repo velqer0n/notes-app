@@ -558,17 +558,40 @@ List<(Section, DateTime)> removedParts(Node n) => [
   for (final j in (n.data['cutParts'] as List?) ?? const [])
     if (j is Map)
       (
-        Section.fromJson(j.cast<String, dynamic>()..remove('cutAt')),
+        Section.fromJson({...j}.cast<String, dynamic>()..remove('cutAt')),
         DateTime.fromMillisecondsSinceEpoch((j['cutAt'] as int?) ?? 0),
       ),
 ];
 
-void _setRemoved(Node n, List<(Section, DateTime)> list) => list.isEmpty
-    ? n.data.remove('cutParts')
-    : n.data['cutParts'] = [
-        for (final (s, at) in list)
-          {...s.toJson(), 'cutAt': at.millisecondsSinceEpoch},
-      ];
+/// Between which parts each one taken out stood: (before it, after it).
+Map<String, (String, String)> _removedFrom(Node n) => {
+  for (final j in (n.data['cutParts'] as List?) ?? const [])
+    if (j is Map && j['cutPrev'] is String)
+      '${j['id']}': ('${j['cutPrev']}', '${j['cutNext']}'),
+};
+
+void _setRemoved(
+  Node n,
+  List<(Section, DateTime)> list, [
+  Map<String, (String, String)> more = const {},
+]) {
+  final from = {..._removedFrom(n), ...more};
+  if (list.isEmpty) {
+    n.data.remove('cutParts');
+    return;
+  }
+  n.data['cutParts'] = [
+    for (final (s, at) in list)
+      {
+        ...s.toJson(),
+        'cutAt': at.millisecondsSinceEpoch,
+        if (from[s.id] case (final prev, final next)) ...{
+          'cutPrev': prev,
+          'cutNext': next,
+        },
+      },
+  ];
+}
 
 void removePart(Node n, String id, DateTime now, {int keepDays = 30}) {
   final parts = storyParts(n);
@@ -576,11 +599,21 @@ void removePart(Node n, String id, DateTime now, {int keepDays = 30}) {
   if (s == null) return;
   // An empty one is not worth keeping.
   final keep = !s.isBlank || s.draft.isNotEmpty;
-  _setRemoved(n, [
-    if (keep) (s, now),
-    for (final r in removedParts(n))
-      if (keepDays <= 0 || now.difference(r.$2).inDays < keepDays) r,
-  ]);
+  final i = parts.indexOf(s);
+  _setRemoved(
+    n,
+    [
+      if (keep) (s, now),
+      for (final r in removedParts(n))
+        if (keepDays <= 0 || now.difference(r.$2).inDays < keepDays) r,
+    ],
+    {
+      s.id: (
+        i > 0 ? parts[i - 1].id : '',
+        i + 1 < parts.length ? parts[i + 1].id : '',
+      ),
+    },
+  );
   n.sections = parts..remove(s);
 }
 
@@ -589,8 +622,26 @@ void restorePart(Node n, String id) {
   final at = gone.indexWhere((r) => r.$1.id == id);
   if (at < 0) return;
   final s = gone.removeAt(at).$1;
-  _setRemoved(n, gone);
-  n.sections = [...storyParts(n), s];
+  final from = _removedFrom(n);
+  final (prev, next) = from[id] ?? ('', '');
+  // Its neighbours still taken out will stand by it again.
+  _setRemoved(n, gone, {
+    if (from[prev] case (final p, _)) prev: (p, id),
+    if (from[next] case (_, final x)) next: (id, x),
+  });
+  // Where it stood, if a neighbour is still there; else at the end.
+  final parts = storyParts(n);
+  final b = parts.indexWhere((p) => p.id == next);
+  final a = parts.indexWhere((p) => p.id == prev);
+  parts.insert(
+    b >= 0
+        ? b
+        : a >= 0
+        ? a + 1
+        : parts.length,
+    s,
+  );
+  n.sections = parts;
   n.sections = storyParts(n);
 }
 
