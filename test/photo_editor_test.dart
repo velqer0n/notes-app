@@ -209,7 +209,11 @@ void main() {
     await tester.tap(find.byKey(const Key('look_Ч/Б')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('saveReplace')));
-    await pumpIo(tester, rounds: 200);
+    // Three pictures one after another: a busy computer takes its time.
+    for (var i = 0; i < 10; i++) {
+      await pumpIo(tester, rounds: 100);
+      if (n.attachments.every((a) => a.orig != null)) break;
+    }
     expect(n.attachments.where((a) => a.orig != null), hasLength(3));
     final edit = await io(tester, () => v.readEdit(items.first.$2.id));
     expect(PhotoEdit.fromJson(edit!).look.filter, 'Ч/Б');

@@ -10,6 +10,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/sayable.dart';
 import 'package:notty/data/speech.dart';
 import 'package:notty/data/story.dart';
+import 'package:notty/services/directed.dart';
 import 'package:notty/services/read_aloud.dart';
 import 'package:notty/services/voice_engine.dart';
 import 'package:notty/services/voice_store.dart';
@@ -17,6 +18,7 @@ import 'package:notty/services/voiced_store.dart';
 import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/story/cast_screen.dart';
 import 'package:notty/ui/story/reader_screen.dart';
+import 'package:notty/ui/story/score_screen.dart';
 import 'package:notty/ui/widgets/now_playing.dart';
 
 import 'fakes.dart';
@@ -299,6 +301,145 @@ void main() {
       Directory('${(await io(tester, s.tempDir)).path}_say').existsSync(),
       isFalse,
     );
+  });
+
+  testWidgets('«Разметка»: thoughts change their voice phrase by phrase', (
+    tester,
+  ) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final n = await story(tester, app, 'Дорога', [
+      'Лена молчала.',
+      '— Иди сюда, — сказала Лена. — Живо! Я жду. Ну!\n'
+          '*Зачем я это делал? Не знаю.*\n'
+          '— Прости, — ответил Рен. — Я иду.\n'
+          '*Ведь всё сама делала.*\n'
+          '*Сам делал.*\n'
+          '— Рен, говори, — сказала Лена.',
+    ]);
+    n.data['score'] = '''
+#разметка 1
+#часть: Глава 2
+«Живо» | манера=приказ | пауза=2
+«Я жду» | манера=угроза
+«Зачем я это делал» | голос=Роман
+«Прости» | состояние=кляп начать
+«Ведь все сама» | голос=женский
+«Сам делал» | голос=Рен
+«Рен, говори» | состояние=кляп Рен стоп | звук=замок до
+«Нет такого» | пауза=1
+«Рен, говори» | кто=Маша
+''';
+    await io(tester, () => app.vault.save(n));
+    final cast = await io(tester, () => gatherCast(app.vault, n));
+    final (ps, _) = await io(tester, () => phrasesOfNode(app.vault, n));
+    Phrase of(String say) => ps.firstWhere((p) => p.say.startsWith(say));
+    String? voiceOfPhrase(String say) => voiceOf(of(say), cast).$2;
+
+    // Said in one breath, but the score tells them apart.
+    expect((of('Живо').mood, of('Живо').gap), (Mood.order, 2.0));
+    expect((of('Я жду').say, of('Я жду').mood), ('Я жду. Ну!', Mood.threat));
+    expect(of('Иди').mood, Mood.plain);
+    // One thought is one voice, the next has its own.
+    expect(voiceOfPhrase('Зачем'), 'M1');
+    expect(VoiceStore.info(voiceOfPhrase('Ведь')!)!.her, isTrue);
+    expect(voiceOfPhrase('Сам'), cast.men.voice);
+    expect(of('Сам').mood, Mood.thought);
+    // Gagged is the one who spoke there, all he says till the stop.
+    expect(
+      [
+        for (final p in ps)
+          if (p.gag) p.say,
+      ],
+      ['Прости,', 'Я иду.'],
+    );
+    // Voiced before the score came: what it does not touch is still good.
+    n.data.remove('score');
+    final (before, _) = await io(tester, () => phrasesOfNode(app.vault, n));
+    final keys = {for (final p in before) voicedKey(p, cast)};
+    expect(keys, contains(voicedKey(of('Иди'), cast)));
+    expect(keys, isNot(contains(voicedKey(of('Прости'), cast))));
+  });
+
+  testWidgets('«Разметка» on its screen: tried, told, kept with its voices', (
+    tester,
+  ) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    final n = await story(tester, app, 'Клинок', [_talk, 'Конец.']);
+    await io(tester, () => gatherCast(app.vault, n));
+    Future<void> open() async {
+      unawaited(
+        Navigator.push<void>(
+          tester.element(find.byType(Scaffold).last),
+          MaterialPageRoute(builder: (_) => ScoreScreen(nodeId: n.id)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await pumpIo(tester);
+    }
+
+    await open();
+    expect(find.byKey(const Key('scoreState')), findsNothing);
+    await tester.enterText(
+      find.byKey(const Key('scoreText')),
+      '@Лена: голос=Юна, темп=медленно\n@Кто-то: голос=Вера\n'
+      '#часть: Глава 1\n«Ты где был» | манера=угроза\n«Дома» | звук=дверь до',
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await pumpUntil(tester, find.byKey(const Key('scoreState')));
+    expect(find.textContaining('Нашлось в тексте: 2 строки'), findsOneWidget);
+    expect(find.text('Строка 2: Нет персонажа «Кто-то»'), findsOneWidget);
+    expect(find.textContaining('пока не слышны'), findsOneWidget);
+    // Only tried: nothing is changed yet.
+    expect(Cast.of(n).byId('лена')!.role.voice, isNot('F4'));
+    await tester.tap(find.text('Строка 2: Нет персонажа «Кто-то»'));
+    await tester.pump();
+    Navigator.pop(tester.element(find.byKey(const Key('scoreText'))));
+    await tester.pumpAndSettle();
+    await pumpIo(tester);
+    final lena = Cast.of(n).byId('лена')!.role;
+    expect((lena.voice, lena.speed), ('F4', 0.9));
+    expect(scoreOf(n), startsWith('@Лена'));
+
+    // A voice chosen by hand afterwards is not taken back.
+    await io(tester, () async {
+      final c = castOf(app.vault, n)..give('лена', VoiceRole('F2'));
+      await saveCast(app.vault, n, c);
+    });
+    await open();
+    await tester.enterText(
+      find.byKey(const Key('scoreText')),
+      '${scoreOf(n)} | пауза=1',
+    );
+    Navigator.pop(tester.element(find.byKey(const Key('scoreText'))));
+    await tester.pumpAndSettle();
+    await pumpIo(tester);
+    expect(scoreOf(n), endsWith('пауза=1'));
+    expect(Cast.of(n).byId('лена')!.role.voice, 'F2');
+    final ask = scoreAsk(n, partNamesOf(n), castOf(app.vault, n));
+    expect(ask, contains('Персонажи: Лена (жен.), Рен (муж.).'));
+    expect(ask, contains('#часть: Глава 2\n\nКонец.'));
+  });
+
+  test('a gag lets through only what is low', () {
+    double loud(double hz, bool gag) {
+      final x = Float32List.fromList([
+        for (var i = 0; i < 44100; i++)
+          math.sin(2 * math.pi * hz * i / 44100) * 0.4,
+      ]);
+      final b = ByteData.sublistView(wavOf(x, 44100, gag: gag), 44);
+      var sum = 0.0;
+      for (var i = 0; i < 44100; i++) {
+        sum += math.pow(b.getInt16(i * 2, Endian.little) / 32768, 2);
+      }
+      return math.sqrt(sum / 44100);
+    }
+
+    expect(loud(200, true), greaterThan(loud(200, false) * 0.8));
+    expect(loud(3000, true), lessThan(loud(3000, false) * 0.05));
   });
 
   testWidgets('pause, jump, one put right, a voice taken away', (tester) async {

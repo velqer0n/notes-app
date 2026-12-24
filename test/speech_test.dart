@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/speech.dart';
+import 'package:notty/data/story.dart';
 import 'package:notty/services/read_aloud.dart';
 
 /// «кто: слова / автор: слова» of every line.
@@ -12,7 +13,7 @@ List<String> read(
   final r = readStory(
     [
       for (final (i, l) in text.trim().split('\n').indexed)
-        (part: 0, item: i + 1, id: 'p', text: l, scene: l == '***'),
+        (part: 0, item: i + 1, id: 'p', text: l, marked: l, scene: l == '***'),
     ],
     people: people,
     fixes: fixes,
@@ -258,7 +259,7 @@ void main() {
           '— Нет, — сказал Рен.',
           '— Да, — сказала Мария.',
         ].indexed)
-          (part: 0, item: i + 1, id: 'p', text: l, scene: false),
+          (part: 0, item: i + 1, id: 'p', text: l, marked: l, scene: false),
       ],
       people: [
         Person(id: 'маша', name: 'Маша', also: ['Мария']),
@@ -320,21 +321,42 @@ void main() {
   });
 
   test('thoughts are read by their own voice, without the stars', () {
-    final p = phrasesOf(
+    // From a story as it is kept: there the stars are already leaned words.
+    final story = Node(id: 's', type: NodeType.note, title: 'т')
+      ..sections = [
+        Section()..write([
+          Block(
+            text:
+                '— М-м-м, — сказал Рен. *Не надо. Оставь.*\n'
+                '*Сам делал.*\n'
+                '— Это *очень* плохо, — сказал Рен.\n'
+                '*— Привет, — сказал Рен.*\n'
+                '— Нет. *тихо смеётся* Не дам.',
+          ),
+        ], DateTime(2026)),
+      ];
+    final lines = storyLines(story);
+    expect(lines.first.text, isNot(contains('*')));
+    final p = phrasesOf(lines, [(lines.first.id, '')]);
+    expect(
+      [for (final x in p) (x.who, x.raw)],
       [
-        (
-          part: 0,
-          item: 1,
-          id: 'p',
-          text: '— М-м-м, — сказал Рен. *Не надо. Оставь.*',
-          scene: false,
-        ),
+        ('рен', 'М-м-м,'),
+        (byAuthor, 'сказал Рен.'),
+        (byThoughts, 'Не надо. Оставь.'),
+        (byThoughts, 'Сам делал.'),
+        ('рен', 'Это очень плохо,'),
+        (byAuthor, 'сказал Рен.'),
+        ('рен', 'Привет,'),
+        (byAuthor, 'сказал Рен.'),
+        (byOthers, 'Нет.'),
+        (byOthers, 'Не дам.'),
       ],
-      [('p', '')],
     );
-    expect([for (final x in p) x.who], ['рен', byAuthor, byThoughts]);
-    expect(p.last.say, isNot(contains('*')));
-    expect(p.last.mood, Mood.thought);
+    expect(p[2].mood, Mood.thought);
+    expect(p.last.mood, Mood.laugh);
+    // Where they stand is counted in the text one sees.
+    expect(lines.first.text.substring(p[2].from, p[2].to), 'Не надо. Оставь.');
 
     final n = Node(id: 'n', type: NodeType.note, title: 'т');
     final c = Cast.of(n)

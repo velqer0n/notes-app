@@ -15,17 +15,14 @@ import '../data/vault.dart';
 import 'background_work.dart';
 import 'platform_services.dart';
 import 'read_aloud.dart';
-import 'voice_store.dart';
 
 /// How a phrase sounds: when anything of it changes, it is made again.
 String voicedKey(Phrase p, Cast cast) {
-  final role = cast.roleOf(p.who, her: p.her, part: p.partId);
-  final voice = VoiceStore.instance.orOther(
-    role.voice,
-    her: cast.byId(p.who)?.her ?? p.her,
-  );
+  final (role, voice) = voiceOf(p, cast);
   final what =
-      '${p.say}|$voice|${role.speed}|${role.pitch}|${p.mood.name}|${p.gap}';
+      '${p.say}|$voice|${role.speed}|${role.pitch}|${p.mood.name}|${p.gap}'
+      // Added to, so that what was voiced before stays good.
+      '${p.gag ? '|gag' : ''}';
   // FNV-1a in 64 bits, enough to tell the phrases of a story apart.
   var h = 0xcbf29ce484222325;
   for (final b in utf8.encode(what)) {

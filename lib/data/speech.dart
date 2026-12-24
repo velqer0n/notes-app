@@ -26,10 +26,60 @@ enum Mood {
   tired('устало'),
   scared('испуганно'),
   tender('нежно'),
-  thought('мысли');
+  thought('мысли'),
+  // Only by the score («Разметка»).
+  order('приказ'),
+  threat('угроза'),
+  mock('насмешка'),
+  praise('похвала'),
+  plead('мольба'),
+  ask('просьба'),
+  shame('стыд'),
+  obey('послушание'),
+  shiver('дрожь');
 
   final String label;
   const Mood(this.label);
+}
+
+/// «манера=…» of a score: by the beginning of the word.
+Mood? mannerOf(String word) {
+  final w = word.trim().toLowerCase().replaceAll('ё', 'е');
+  for (final (start, m) in const [
+    ('обычн', Mood.plain),
+    ('громк', Mood.loud),
+    ('крик', Mood.loud),
+    ('зло', Mood.angry),
+    ('зла', Mood.angry),
+    ('шепот', Mood.whisper),
+    ('груст', Mood.sad),
+    ('плач', Mood.sad),
+    ('смех', Mood.laugh),
+    ('со смех', Mood.laugh),
+    ('улыб', Mood.smile),
+    ('с улыб', Mood.smile),
+    ('устал', Mood.tired),
+    ('испуг', Mood.scared),
+    ('страх', Mood.scared),
+    ('нежн', Mood.tender),
+    ('мысл', Mood.thought),
+    ('приказ', Mood.order),
+    ('властн', Mood.order),
+    ('угроз', Mood.threat),
+    ('насмеш', Mood.mock),
+    ('похвал', Mood.praise),
+    ('мольб', Mood.plead),
+    ('умоля', Mood.plead),
+    ('просьб', Mood.ask),
+    ('прос', Mood.ask),
+    ('стыд', Mood.shame),
+    ('послуш', Mood.obey),
+    ('покорн', Mood.obey),
+    ('дрож', Mood.shiver),
+  ]) {
+    if (w.startsWith(start)) return m;
+  }
+  return null;
 }
 
 final _moods = <(Mood, RegExp)>[
@@ -931,6 +981,16 @@ class Cut {
   final bool? her;
   const Cut(this.bits, {this.who, this.her});
   bool get talks => bits.any((b) => b.speech);
+
+  /// Without the stars left around leaned words.
+  Cut get bare => Cut(
+    [
+      for (final b in bits)
+        Bit(b.text.replaceAll('*', ''), speech: b.speech, mood: b.mood),
+    ],
+    who: who,
+    her: her,
+  );
 }
 
 /// «(смеётся)» inside the words: from there on they are said so.
@@ -973,6 +1033,7 @@ final _starred = RegExp(r'(?<!\*)\*([^\s*](?:[^*\n]*[^\s*])?)\*(?!\*)');
 bool _isThought(String text, RegExpMatch m) {
   final s = m[1]!;
   if (!RegExp(r'\p{L}', unicode: true).hasMatch(s)) return false;
+  if (_dash.hasMatch(s)) return false;
   // Alone in the line (its own marks beside it do not count).
   final alone = !RegExp(
     r'[\p{L}\p{N}]',
@@ -1260,7 +1321,28 @@ class Spoken {
 }
 
 /// What [readStory] works on; plain, to go to another isolate.
-typedef StoryLine = ({int part, int item, String id, String text, bool scene});
+/// [marked] — the same words with the stars around what is leaned.
+typedef StoryLine = ({
+  int part,
+  int item,
+  String id,
+  String text,
+  String marked,
+  bool scene,
+});
+
+String _marked(StoryItem i) {
+  final b = StringBuffer();
+  var on = false;
+  for (final r in i.runs) {
+    final lean = r.italic && !r.bold;
+    if (lean != on) b.write('*');
+    on = lean;
+    b.write(r.text);
+  }
+  if (on) b.write('*');
+  return '$b';
+}
 
 List<StoryLine> storyLines(Node n) => [
   for (final (p, s) in storyParts(n).indexed)
@@ -1271,6 +1353,7 @@ List<StoryLine> storyLines(Node n) => [
           item: i.index,
           id: s.id,
           text: i.text,
+          marked: i.kind == ItemKind.text ? _marked(i) : i.text,
           scene: i.kind == ItemKind.scene,
         ),
 ];
@@ -1330,7 +1413,13 @@ List<StoryLine> storyLines(Node n) => [
       );
       continue;
     }
-    var c = cutLine(l.text, caps, known, scripts: scripts);
+    var c = cutLine(l.marked, caps, known, scripts: scripts);
+    if (l.marked != l.text) {
+      final plain = cutLine(l.text, caps, known, scripts: scripts);
+      // «*— Привет*» leaned as a whole is still said aloud.
+      final same = c.talks == plain.talks;
+      c = same || c.bits.any((b) => b.thought) ? c.bare : plain;
+    }
     // Called someone's words by the user: the whole of it is.
     if (fix != null && !c.talks) c = Cut([Bit(l.text, speech: true)]);
     final s = Spoken(l.part, l.item, key, l.text, c.bits);

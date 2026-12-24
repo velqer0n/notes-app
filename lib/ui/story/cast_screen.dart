@@ -6,11 +6,13 @@ import '../../data/models.dart';
 import '../../data/speech.dart';
 import '../../data/story.dart';
 import '../../data/vault.dart';
+import '../../services/directed.dart';
 import '../../services/read_aloud.dart';
 import '../../services/voice_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
+import 'score_screen.dart';
 import 'voiced_tile.dart';
 import 'voices_screen.dart';
 
@@ -450,6 +452,27 @@ class _CastScreenState extends State<CastScreen> {
                           context,
                           MaterialPageRoute(
                             builder: (_) => LinesScreen(nodeId: node.id),
+                          ),
+                        );
+                        if (mounted) await _gather();
+                      },
+                    ),
+                  if (!node.isFolder)
+                    ListTile(
+                      key: const Key('castScore'),
+                      leading: const Icon(Icons.theater_comedy_outlined),
+                      title: const Text('Разметка'),
+                      subtitle: Text(
+                        scoreOf(node).isEmpty
+                            ? 'Каким голосом, как и с какой паузой сказать '
+                                  'отдельные фразы'
+                            : 'Есть: ${scoreCount(node)}',
+                      ),
+                      onTap: () async {
+                        await Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ScoreScreen(nodeId: node.id),
                           ),
                         );
                         if (mounted) await _gather();

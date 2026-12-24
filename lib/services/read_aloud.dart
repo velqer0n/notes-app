@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/sayable.dart';
+import '../data/score.dart';
 import '../data/speech.dart';
 import '../data/story.dart';
 import '../data/vault.dart';
 import '../ui/widgets/now_playing.dart';
+import 'directed.dart';
 import 'platform_services.dart';
 import 'voice_engine.dart';
 import 'voice_store.dart';
@@ -39,6 +41,16 @@ class Phrase {
 
   /// Silence after it, seconds.
   final double gap;
+
+  /// The words as they are written.
+  final String raw;
+
+  /// Which piece of the paragraph: a reply, a thought, the author's words.
+  final int bit;
+
+  /// By the score: another voice just here, and a gag in the mouth.
+  final VoiceRole? role;
+  final bool gag;
   const Phrase({
     required this.part,
     required this.partId,
@@ -52,7 +64,35 @@ class Phrase {
     required this.her,
     required this.mood,
     required this.gap,
+    this.raw = '',
+    this.bit = 0,
+    this.role,
+    this.gag = false,
   });
+  Phrase but({
+    String? who,
+    Mood? mood,
+    double? gap,
+    VoiceRole? role,
+    bool? gag,
+  }) => Phrase(
+    part: part,
+    partId: partId,
+    item: item,
+    from: from,
+    to: to,
+    size: size,
+    quote: quote,
+    say: say,
+    who: who ?? this.who,
+    her: who == null ? her : null,
+    mood: mood ?? this.mood,
+    gap: gap ?? this.gap,
+    raw: raw,
+    bit: bit,
+    role: role ?? this.role,
+    gag: gag ?? this.gag,
+  );
   Place get place =>
       Place(partId, item, into: size == 0 ? 0 : from / size, quote: quote);
 }
@@ -117,6 +157,7 @@ List<Phrase> phrasesOf(
   Map<String, String> words = const {},
   Map<String, String> yo = const {},
   Set<String> not = const {},
+  List<List<String>> quotes = const [],
 }) {
   final out = <Phrase>[];
   final lines = readStory(story, people: people, fixes: fixes, not: not).lines;
@@ -149,16 +190,16 @@ List<Phrase> phrasesOf(
       heading(part);
     }
     if (l.scene) {
-      if (out.isNotEmpty) out.add(_longer(out.removeLast(), 1.3));
+      if (out.isNotEmpty) out.add(out.removeLast().but(gap: 1.3));
       continue;
     }
     final quote = l.text.length <= 40 ? l.text : l.text.substring(0, 40);
     var at = 0;
-    for (final b in l.bits) {
+    for (final (n, b) in l.bits.indexed) {
       final i = l.text.indexOf(b.text, at);
       final start = i < 0 ? at : i;
       at = start + (i < 0 ? 0 : b.text.length);
-      for (final (from, to) in sayPieces(b.text)) {
+      for (final (from, to) in cutAtQuotes(b.text, sayPieces(b.text), quotes)) {
         final say = sayable(b.text.substring(from, to), words);
         if (say.isEmpty) continue;
         out.add(
@@ -179,31 +220,18 @@ List<Phrase> phrasesOf(
             her: l.her,
             mood: b.mood,
             gap: 0.12,
+            raw: b.text.substring(from, to),
+            bit: n,
           ),
         );
       }
     }
     if (out.isNotEmpty && out.last.item == l.item) {
-      out.add(_longer(out.removeLast(), 0.35));
+      out.add(out.removeLast().but(gap: 0.35));
     }
   }
   return out;
 }
-
-Phrase _longer(Phrase p, double gap) => Phrase(
-  part: p.part,
-  partId: p.partId,
-  item: p.item,
-  from: p.from,
-  to: p.to,
-  size: p.size,
-  quote: p.quote,
-  say: p.say,
-  who: p.who,
-  her: p.her,
-  mood: p.mood,
-  gap: gap,
-);
 
 /// How a mood is said by a voice that cannot act: (loudness, speed, pitch).
 (double, double, double) moodSound(Mood m) => switch (m) {
@@ -218,7 +246,28 @@ Phrase _longer(Phrase p, double gap) => Phrase(
   Mood.scared => (0.95, 1.13, 1.04),
   Mood.tender => (0.8, 0.92, 1.01),
   Mood.thought => (0.55, 0.95, 1),
+  Mood.order => (1.25, 0.92, 0.98),
+  Mood.threat => (0.9, 0.86, 0.96),
+  Mood.mock => (1.05, 0.93, 1.03),
+  Mood.praise => (0.95, 0.92, 1.01),
+  Mood.plead => (0.9, 0.98, 1.04),
+  Mood.ask => (0.85, 0.96, 1.02),
+  Mood.shame => (0.7, 0.9, 1),
+  Mood.obey => (0.75, 0.93, 1),
+  Mood.shiver => (0.8, 1.06, 1.04),
 };
+
+/// The voice [p] is said in: by the score, else by who speaks.
+(VoiceRole, String?) voiceOf(Phrase p, Cast cast) {
+  final role = p.role ?? cast.roleOf(p.who, her: p.her, part: p.partId);
+  return (
+    role,
+    VoiceStore.instance.orOther(
+      role.voice,
+      her: p.role == null ? cast.byId(p.who)?.her ?? p.her : null,
+    ),
+  );
+}
 
 /// Words the user taught it: «слово» or «сло*» (any ending) → how to say.
 Map<String, String> wordsOf(Map<String, dynamic> speech) => {
@@ -234,6 +283,9 @@ class _Book {
   Cast cast = Cast();
   List<Phrase> phrases = const [];
   List<String> names = const [];
+
+  /// How the score fell on it.
+  Directed? directed;
 
   /// What was voiced beforehand.
   VoicedPack? pack;
@@ -382,15 +434,17 @@ class ReadAloud extends ChangeNotifier {
     return _cut(v, node, cast);
   }
 
-  static Future<_Book> _cut(Vault v, Node node, Cast cast) async {
+  static Future<_Book> _cut(
+    Vault v,
+    Node node,
+    Cast cast, {
+    String? score,
+  }) async {
+    score ??= scoreOf(node);
+    final quotes = scoreQuotes(score);
     final lines = storyLines(node);
     final parts = storyParts(node);
-    final names = [
-      for (final (i, s) in parts.indexed)
-        parts.length == 1 && s.title.trim().isEmpty
-            ? node.displayTitle
-            : partName(i, s),
-    ];
+    final names = partNamesOf(node);
     final ids = [for (final (i, s) in parts.indexed) (s.id, names[i])];
     final people = cast.people;
     final fixes = cast.fixes;
@@ -408,13 +462,19 @@ class ReadAloud extends ChangeNotifier {
         words: words,
         yo: openYo(packed),
         not: not,
+        quotes: quotes,
       ),
     );
-    return _Book(node.id, node.displayTitle)
+    final book = _Book(node.id, node.displayTitle)
       ..pack = await VoicedPack.open(v, node.id)
       ..cast = cast
       ..names = names
       ..phrases = phrases;
+    if (score.isNotEmpty) {
+      final d = book.directed = direct(phrases, score, names, cast);
+      book.phrases = d.phrases;
+    }
+    return book;
   }
 
   /// The app is about to lock itself while it reads with the screen off:
@@ -680,11 +740,7 @@ class ReadAloud extends ChangeNotifier {
 
   Future<String?> _phrase(int i, int turn) async {
     final p = phrases[i];
-    final role = cast.roleOf(p.who, her: p.her, part: p.partId);
-    final voice = VoiceStore.instance.orOther(
-      role.voice,
-      her: cast.byId(p.who)?.her ?? p.her,
-    );
+    final (role, voice) = voiceOf(p, cast);
     if (voice == null) throw StateError('no voices');
     final t = Stopwatch()..start();
     // Voiced beforehand: nothing to compute.
@@ -704,6 +760,7 @@ class ReadAloud extends ChangeNotifier {
       role,
       mood: p.mood,
       silence: p.gap,
+      gag: p.gag,
       steps: _fine && !(_hungry > 1 && (pace ?? 2) < 1.4 * rate) ? 8 : 5,
     );
     final seconds = (wav.length - 44) / 2 / _engine!.rate;
@@ -724,6 +781,7 @@ class ReadAloud extends ChangeNotifier {
     Mood mood = Mood.plain,
     double silence = 0,
     int steps = 8,
+    bool gag = false,
   }) async {
     final e = _engine ??= makeEngine(VoiceStore.instance.dir!);
     final (gain, speed, pitch) = moodSound(mood);
@@ -738,7 +796,14 @@ class ReadAloud extends ChangeNotifier {
       speed: 1.05 * role.speed * speed / high,
       steps: steps,
     );
-    return wavOf(x, e.rate, pitch: high, gain: gain, silence: silence);
+    return wavOf(
+      x,
+      e.rate,
+      pitch: high,
+      gain: gain,
+      silence: silence,
+      gag: gag,
+    );
   }
 
   /// How a word or a voice sounds: made and played at once.
@@ -823,13 +888,16 @@ class ReadAloud extends ChangeNotifier {
 
   /// [p] made in the best quality.
   Future<Uint8List> phraseWav(Phrase p, Cast cast) {
-    final role = cast.roleOf(p.who, her: p.her, part: p.partId);
-    final voice = VoiceStore.instance.orOther(
-      role.voice,
-      her: cast.byId(p.who)?.her ?? p.her,
-    );
+    final (role, voice) = voiceOf(p, cast);
     if (voice == null) throw StateError('no voices');
-    return makeWav(p.say, voice, role, mood: p.mood, silence: p.gap);
+    return makeWav(
+      p.say,
+      voice,
+      role,
+      mood: p.mood,
+      silence: p.gap,
+      gag: p.gag,
+    );
   }
 
   Future<void> _closeEngine() async {
@@ -1138,6 +1206,23 @@ Future<void> saveCast(Vault vault, Node node, Cast cast) async {
 Future<(List<Phrase>, Cast)> phrasesOfNode(Vault v, Node node) async {
   final b = await ReadAloud._cut(v, node, castOf(v, node));
   return (b.phrases, b.cast);
+}
+
+/// The names of the parts as they are read.
+List<String> partNamesOf(Node node) {
+  final parts = storyParts(node);
+  return [
+    for (final (i, s) in parts.indexed)
+      parts.length == 1 && s.title.trim().isEmpty
+          ? node.displayTitle
+          : partName(i, s),
+  ];
+}
+
+/// The «Разметка» [text] tried on [node]: what of it found its place.
+Future<Directed> tryScore(Vault v, Node node, String text) async {
+  final b = await ReadAloud._cut(v, node, castOf(v, node), score: text);
+  return b.directed!;
 }
 
 /// Every line of [node] with who says it.

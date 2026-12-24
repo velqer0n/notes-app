@@ -12,10 +12,12 @@ library;
 
 /// How one takes part in the whole story.
 class ScoreRole {
+  /// Its number in the text, from 1.
+  final int at;
   final String name;
   final String? voice;
   final double? pitch, speed;
-  const ScoreRole(this.name, {this.voice, this.pitch, this.speed});
+  const ScoreRole(this.name, {this.at = 0, this.voice, this.pitch, this.speed});
 }
 
 /// Something that lasts from one phrase to another, or sounds once.
@@ -32,12 +34,16 @@ class ScoreCue {
 
   /// Once: before the phrase, not after it.
   final bool before;
+
+  /// Whose state it is: «кляп Жасуля начать»; '' — of who speaks there.
+  final String whose;
   const ScoreCue(
     this.kind,
     this.name, {
     this.level = 2,
     this.on,
     this.before = false,
+    this.whose = '',
   });
 }
 
@@ -167,7 +173,9 @@ Score readScore(String text) {
             bad.add((at, 'Не знаю «${f.trim()}»'));
         }
       }
-      roles.add(ScoreRole(name, voice: voice, pitch: pitch, speed: speed));
+      roles.add(
+        ScoreRole(name, at: at, voice: voice, pitch: pitch, speed: speed),
+      );
       continue;
     }
     final fields = l.split('|');
@@ -196,21 +204,33 @@ Score readScore(String text) {
           pause = _number(v)?.clamp(0, 10).toDouble();
           if (pause == null) bad.add((at, 'Не понял паузу «$v»'));
         case 'фон' || 'состояние':
-          final w = v.toLowerCase().split(RegExp(r'\s+'));
-          final on = switch (w.last) {
+          final w = v.split(RegExp(r'\s+'));
+          final on = switch (w.last.toLowerCase()) {
             'начать' || 'старт' => true,
             'стоп' || 'конец' => false,
             _ => null,
           };
-          final (name, level) = _level(
-            (on == null ? w : w.sublist(0, w.length - 1)).join(' '),
-          );
+          final rest = [...on == null ? w : w.sublist(0, w.length - 1)];
+          var whose = '';
+          if (k == 'состояние' && rest.length > 1) {
+            final i = rest.indexWhere(
+              (x) => scoreStates.contains(x.toLowerCase()),
+            );
+            if (i >= 0) {
+              final state = rest.removeAt(i);
+              whose = rest.join(' ');
+              rest
+                ..clear()
+                ..add(state);
+            }
+          }
+          final (name, level) = _level(rest.join(' ').toLowerCase());
           if (on == null || name.isEmpty) {
             bad.add((at, 'У «$k» нужно «начать» или «стоп»'));
           } else if (k == 'состояние' && !scoreStates.contains(name)) {
             bad.add((at, 'Не знаю состояние «$name»'));
           } else {
-            cues.add(ScoreCue(k, name, level: level, on: on));
+            cues.add(ScoreCue(k, name, level: level, on: on, whose: whose));
           }
         case 'звук':
           final (rest, before) = _side(v.toLowerCase());
@@ -277,6 +297,42 @@ final _word = RegExp(r'[\p{L}\p{N}]+', unicode: true);
 String _plain(String s) => s.toLowerCase().replaceAll('ё', 'е');
 List<String> _words(String s) => [
   for (final m in _word.allMatches(_plain(s))) m[0]!,
+];
+
+final _next = RegExp(r'[.!?…]["»”)]*\s+');
+
+/// Short sentences are said in one breath; where a line of the score speaks
+/// of one of them, it is said by itself. [quotes] — of the score's lines.
+List<(int from, int to)> cutAtQuotes(
+  String text,
+  List<(int from, int to)> pieces,
+  List<List<String>> quotes,
+) {
+  if (quotes.isEmpty) return pieces;
+  final out = <(int, int)>[];
+  for (final (from, to) in pieces) {
+    var at = from;
+    for (final m in _next.allMatches(text.substring(from, to))) {
+      final start = from + m.end;
+      if (start >= to) break;
+      final w = _words(text.substring(start));
+      if (quotes.any(
+        (q) =>
+            q.length <= w.length &&
+            [for (var i = 0; i < q.length; i++) q[i] == w[i]].every((x) => x),
+      )) {
+        out.add((at, start));
+        at = start;
+      }
+    }
+    out.add((at, to));
+  }
+  return out;
+}
+
+/// The words of what the lines of [text] speak of.
+List<List<String>> scoreQuotes(String text) => [
+  for (final l in readScore(text).lines) _words(l.quote),
 ];
 
 /// Where each line of the score falls: index of a phrase → its lines, in

@@ -224,6 +224,7 @@ Uint8List wavOf(
   double pitch = 1,
   double gain = 1,
   double silence = 0,
+  bool gag = false,
 }) {
   final n = pitch == 1 ? x.length : (x.length / pitch).floor();
   final all = n + (silence * rate).round();
@@ -250,6 +251,9 @@ Uint8List wavOf(
   out.setUint32(40, all * 2, Endian.little);
   // Ends without a click.
   final fade = math.min(rate ~/ 100, n ~/ 2);
+  // A gag: the mouth is closed, only what is low goes through.
+  final soft = 1 - math.exp(-2 * math.pi * 480 / rate);
+  var l1 = 0.0, l2 = 0.0, l3 = 0.0;
   for (var i = 0; i < n; i++) {
     double v;
     if (pitch == 1) {
@@ -259,6 +263,12 @@ Uint8List wavOf(
       final k = at.floor();
       final f = at - k;
       v = x[k] * (1 - f) + (k + 1 < x.length ? x[k + 1] : 0) * f;
+    }
+    if (gag) {
+      l1 += soft * (v - l1);
+      l2 += soft * (l1 - l2);
+      l3 += soft * (l2 - l3);
+      v = l3 * 1.8;
     }
     v *= gain;
     // Too loud is bent, not cut off.
