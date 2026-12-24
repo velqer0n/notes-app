@@ -232,12 +232,15 @@ def clip(src, j, part):
     gain = louder(src, cut)
     args, f = [], ''
     for i, (a, b) in enumerate(cut):
-        args += ['-ss', f'{a:.4f}', '-t', f'{b - a:.4f}', '-i', src]
+        # Half a picture less: times in a file are whole milliseconds, and the
+        # first picture of the next scene would slip in at every eighth cut.
+        long = b - a - .5 / FPS
+        args += ['-ss', f'{a:.4f}', '-t', f'{long:.4f}', '-i', src]
         sc = '' if j['h'] == 1080 else f'scale=-2:{j["h"]}:flags=lanczos,'
         f += f'[{i}:v:0]{sc}fps=24000/1001,setsar=1[v{i}];'
         # A hair of a fade, so a cut never clicks.
         f += (f'[{i}:a:0]aresample=48000,afade=t=in:d=0.04,'
-              f'afade=t=out:st={b - a - .08:.3f}:d=0.08[a{i}];')
+              f'afade=t=out:st={long - .08:.3f}:d=0.08[a{i}];')
     n = len(cut)
     f += ''.join(f'[v{i}][a{i}]' for i in range(n))
     f += f'concat=n={n}:v=1:a=1[v][c];'

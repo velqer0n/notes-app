@@ -98,6 +98,12 @@ say('begin')
 rest = [n for n in range(1, 51) if n not in (26, 49)]
 groups = [('00', [26, 49])] + [(f'{rest[i]:02d}', rest[i:i + 8])
                                for i in range(0, len(rest), 8)]
+# Clips cut before that was put right, with a picture of the next scene at the
+# end: set aside, and so cut anew below.
+if not os.path.exists(f'{d}/leaks.done'):
+    py('leaks.txt', 'leaks.py', d)
+    if sound(f'{d}/leaks.txt'):
+        open(f'{d}/leaks.done', 'w').close()
 for go in range(6):
     # The words first: voices are checked by them while clips are cut.
     ok = [part('photos', range(1, 51), 'frame', 'voice')]
