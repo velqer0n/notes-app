@@ -425,6 +425,18 @@ class _CastScreenState extends State<CastScreen> {
                     subtitle: Text(roleLabel(c.author) + _elsewhere(byAuthor)),
                     onTap: () => _voice([byAuthor], 'Автор'),
                   ),
+                  ListTile(
+                    key: const Key('castThoughts'),
+                    leading: const Icon(Icons.psychology_outlined),
+                    title: const Text('Мысли'),
+                    subtitle: Text(
+                      (c.thoughts.voice.isEmpty
+                              ? 'как автор, только тише'
+                              : roleLabel(c.thoughts)) +
+                          _elsewhere(byThoughts),
+                    ),
+                    onTap: () => _voice([byThoughts], 'Мысли'),
+                  ),
                   if (!node.isFolder)
                     ListTile(
                       key: const Key('castLines'),
@@ -626,6 +638,7 @@ class _RoleSheetState extends State<_RoleSheet> {
         _cast.places[place]?[_first] ??
         switch (_first) {
           byAuthor => _cast.author,
+          byThoughts => _cast.thoughts,
           byWomen => _cast.women,
           byMen => _cast.men,
           _ => _cast.byId(_first)?.role ?? VoiceRole(),
@@ -916,6 +929,7 @@ Future<String?> pickSpeaker(
                 'Никто: это слова автора',
                 Icons.auto_stories_outlined,
               ),
+              (byThoughts, 'Никто: это мысли', Icons.psychology_outlined),
               (byOthers, 'Кто-то другой', Icons.groups_outlined),
               ('+', 'Новый персонаж…', Icons.person_add_outlined),
               if (fixed) ('', 'Пусть решает приложение', Icons.undo),

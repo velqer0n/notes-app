@@ -25,7 +25,8 @@ enum Mood {
   smile('с улыбкой'),
   tired('устало'),
   scared('испуганно'),
-  tender('нежно');
+  tender('нежно'),
+  thought('мысли');
 
   final String label;
   const Mood(this.label);
@@ -133,6 +134,9 @@ class VoiceRole {
 /// Marks of who speaks that are not a person's id.
 const byAuthor = '*author', byOthers = '*others';
 
+/// «*Не надо*»: what is thought, in a voice of its own.
+const byThoughts = '*thoughts';
+
 /// The voices of all those without their own.
 const byWomen = '*women';
 const byMen = '*men';
@@ -140,6 +144,9 @@ const byMen = '*men';
 /// The voices of a story and what the user put right in it.
 class Cast {
   VoiceRole author;
+
+  /// Of the thoughts; without a voice — the author's, only quieter.
+  VoiceRole thoughts = VoiceRole();
 
   /// Everyone without a voice of their own: women (and those of whom it is
   /// not clear) and men.
@@ -212,11 +219,12 @@ class Cast {
       ],
       fixes: fixes,
       not: {...?(j['not'] as List?)?.whereType<String>()},
-    );
+    )..thoughts = VoiceRole.fromJson(j['thoughts']);
   }
 
   Map<String, dynamic> toJson() => {
     'author': author.toJson(),
+    if (thoughts.voice.isNotEmpty) 'thoughts': thoughts.toJson(),
     'women': women.toJson(),
     'men': men.toJson(),
     'people': [for (final p in people) p.toJson()],
@@ -256,6 +264,8 @@ class Cast {
     switch (who) {
       case byAuthor:
         author = c;
+      case byThoughts:
+        thoughts = c;
       case byWomen:
         women = c;
       case byMen:
@@ -270,6 +280,11 @@ class Cast {
   /// What [who] sounds like; [her] tells of one without a name.
   VoiceRole roleOf(String who, {bool? her, String part = ''}) {
     VoiceRole? at(String who) => places[placeFor(who, part)]?[who];
+    if (who == byThoughts) {
+      final r = at(who) ?? thoughts;
+      if (r.voice.isNotEmpty) return r;
+      who = byAuthor;
+    }
     if (who == byAuthor) return at(who) ?? author;
     final p = byId(who);
     final own = at(who) ?? p?.role;
@@ -790,6 +805,7 @@ class Bit {
   final bool speech;
   final Mood mood;
   const Bit(this.text, {this.speech = false, this.mood = Mood.plain});
+  bool get thought => mood == Mood.thought;
   @override
   String toString() =>
       '${speech ? 'S' : 'A'}${mood == Mood.plain ? '' : '(${mood.name})'}:$text';
@@ -928,10 +944,17 @@ List<Bit> _said(String text, Mood mood) {
   }
 
   for (final m in RegExp(
-    r'[(\[]([^)\]]{1,60})[)\]]|\*([^*]{1,60})\*',
+    r'[(\[]([^)\]]{1,60})[)\]]|(?<!\*)\*([^*]{1,60})\*(?!\*)',
   ).allMatches(text)) {
     final inside = m[1] ?? m[2]!;
     final next = moodOf(inside);
+    // «Я *очень* рад»: the word is only leaned on.
+    if (m[2] != null &&
+        next == Mood.plain &&
+        RegExp(r'[^.!?…]\s*$').hasMatch(text.substring(0, m.start)) &&
+        text.substring(m.end).trim().isNotEmpty) {
+      continue;
+    }
     add(m.start);
     if (next == Mood.plain) {
       out.add(Bit(inside.trim()));
@@ -944,6 +967,30 @@ List<Bit> _said(String text, Mood mood) {
   return out;
 }
 
+final _starred = RegExp(r'(?<!\*)\*([^\s*](?:[^*\n]*[^\s*])?)\*(?!\*)');
+
+/// Is «*…*» a thought, not a word leaned on nor «*тихо смеётся*».
+bool _isThought(String text, RegExpMatch m) {
+  final s = m[1]!;
+  if (!RegExp(r'\p{L}', unicode: true).hasMatch(s)) return false;
+  // Alone in the line (its own marks beside it do not count).
+  final alone = !RegExp(
+    r'[\p{L}\p{N}]',
+    unicode: true,
+  ).hasMatch(text.replaceRange(m.start, m.end, ''));
+  final ends = RegExp(r'[.!?…]["»”)]*$').hasMatch(s);
+  if (alone || ends) return alone || moodOf(s) == Mood.plain || _capital(s);
+  if (_words(s).length < 2) return false;
+  // A sentence may end outside: «*Не надо*.»
+  return _capital(s) ||
+      RegExp(r'[.!?…]\s*$').hasMatch(text.substring(0, m.start)) &&
+          moodOf(s) == Mood.plain;
+}
+
+/// A mark in place of a thought while the line around it is looked at; the
+/// full stop keeps the sentences apart.
+const _hole = '\uE000.';
+
 Cut cutLine(
   String line,
   Set<String> caps,
@@ -951,6 +998,42 @@ Cut cutLine(
   Set<String> scripts = const {},
 }) {
   final text = line.trim();
+  final thoughts = [
+    for (final m in _starred.allMatches(text))
+      if (_isThought(text, m)) m,
+  ];
+  if (thoughts.isEmpty) return _cutLine(text, caps, known, scripts);
+  final around = StringBuffer();
+  var at = 0;
+  for (final m in thoughts) {
+    around
+      ..write(text.substring(at, m.start))
+      ..write(_hole);
+    at = m.end;
+  }
+  around.write(text.substring(at));
+  final c = _cutLine('$around', caps, known, scripts);
+  final left = [for (final m in thoughts) m[1]!];
+  final heard = RegExp(r'[\p{L}\p{N}]', unicode: true);
+  return Cut(
+    [
+      for (final b in c.bits)
+        for (final (i, s) in b.text.split(_hole).indexed) ...[
+          if (i > 0) Bit(left.removeAt(0), mood: Mood.thought),
+          if (heard.hasMatch(s)) Bit(s.trim(), speech: b.speech, mood: b.mood),
+        ],
+    ],
+    who: c.who,
+    her: c.her,
+  );
+}
+
+Cut _cutLine(
+  String text,
+  Set<String> caps,
+  bool Function(String low) known,
+  Set<String> scripts,
+) {
   for (final m in [_script.firstMatch(text), _noted(text)]) {
     if (m == null) continue;
     final who = _low(m.namedGroup('who')!.trim());
@@ -1237,6 +1320,14 @@ List<StoryLine> storyLines(Node n) => [
     final fix = fixes[key];
     if (fix == byAuthor) {
       out.add(Spoken(l.part, l.item, key, l.text, [Bit(l.text)], sure: true));
+      continue;
+    }
+    if (fix == byThoughts) {
+      out.add(
+        Spoken(l.part, l.item, key, l.text, [
+          Bit(l.text, mood: Mood.thought),
+        ], sure: true),
+      );
       continue;
     }
     var c = cutLine(l.text, caps, known, scripts: scripts);

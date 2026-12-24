@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/data/models.dart';
 import 'package:notty/data/speech.dart';
+import 'package:notty/services/read_aloud.dart';
 
 /// «кто: слова / автор: слова» of every line.
 List<String> read(
@@ -30,6 +32,29 @@ List<String> read(
 void main() {
   void check(String name, String text, List<String> want) =>
       test(name, () => expect(read(text), want));
+
+  check(
+    'in stars: thoughts, a word leaned on, an act',
+    '''
+— М-м-м, — сказал Рен. *Не надо. Оставь.*
+Ты замёрз. *Ничего, пойду быстрее*
+*Ты этого хочешь.*
+— Я *очень* рад, — сказал Рен.
+— Стой! *Не плачь — нельзя.* — сказал Рен.
+Он *сам* пришёл.
+— Ну *тихо смеётся* ладно, — сказал Рен.
+Это **важно, очень важно.**''',
+    [
+      'Рен: М-м-м, / _: сказал Рен. / _(thought): Не надо. Оставь.',
+      '_: Ты замёрз. / _(thought): Ничего, пойду быстрее',
+      '_(thought): Ты этого хочешь.',
+      'Рен: Я *очень* рад, / _: сказал Рен.',
+      'Рен: Стой! / _(thought): Не плачь — нельзя. / _: сказал Рен.',
+      '_: Он *сам* пришёл.',
+      'Рен: Ну / Рен(laugh): ладно, / _: сказал Рен.',
+      '_: Это **важно, очень важно.**',
+    ],
+  );
 
   check(
     'dashes without rules, names once',
@@ -292,5 +317,37 @@ void main() {
       {for (final x in p) x.name: x.her},
       {'Лена': true, 'Рен': false, 'Старик': false},
     );
+  });
+
+  test('thoughts are read by their own voice, without the stars', () {
+    final p = phrasesOf(
+      [
+        (
+          part: 0,
+          item: 1,
+          id: 'p',
+          text: '— М-м-м, — сказал Рен. *Не надо. Оставь.*',
+          scene: false,
+        ),
+      ],
+      [('p', '')],
+    );
+    expect([for (final x in p) x.who], ['рен', byAuthor, byThoughts]);
+    expect(p.last.say, isNot(contains('*')));
+    expect(p.last.mood, Mood.thought);
+
+    final n = Node(id: 'n', type: NodeType.note, title: 'т');
+    final c = Cast.of(n)
+      ..author = VoiceRole('F1')
+      ..parts = ['a', 'b'];
+    expect(c.roleOf(byThoughts, part: 'a').voice, 'F1');
+    c
+      ..give(byThoughts, VoiceRole('M2'))
+      ..give(byThoughts, VoiceRole('F4'), '>b')
+      ..keep(n);
+    final again = Cast.of(n)..parts = ['a', 'b'];
+    expect(again.roleOf(byThoughts, part: 'a').voice, 'M2');
+    expect(again.roleOf(byThoughts, part: 'b').voice, 'F4');
+    expect(again.roleOf(byAuthor, part: 'b').voice, 'F1');
   });
 }

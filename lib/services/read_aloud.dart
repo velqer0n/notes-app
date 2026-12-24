@@ -171,7 +171,11 @@ List<Phrase> phrasesOf(
             size: l.text.length,
             quote: quote,
             say: withYo(say, yo),
-            who: b.speech ? l.who ?? byOthers : byAuthor,
+            who: b.thought
+                ? byThoughts
+                : b.speech
+                ? l.who ?? byOthers
+                : byAuthor,
             her: l.her,
             mood: b.mood,
             gap: 0.12,
@@ -213,6 +217,7 @@ Phrase _longer(Phrase p, double gap) => Phrase(
   Mood.tired => (0.8, 0.88, 0.98),
   Mood.scared => (0.95, 1.13, 1.04),
   Mood.tender => (0.8, 0.92, 1.01),
+  Mood.thought => (0.55, 0.95, 1),
 };
 
 /// Words the user taught it: «слово» or «сло*» (any ending) → how to say.
@@ -291,6 +296,7 @@ class ReadAloud extends ChangeNotifier {
   String get speaker {
     final w = now?.who;
     if (w == null || w == byAuthor) return 'Автор';
+    if (w == byThoughts) return 'Мысли';
     return cast.byId(w)?.name ?? 'Кто-то';
   }
 
