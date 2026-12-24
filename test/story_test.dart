@@ -214,6 +214,33 @@ void main() {
       expect(f[3].volume, 'ТОМ 2');
     });
 
+    test('the name over the chapters is not a part', () {
+      const t =
+          '# Ливень. Пятница\n\n## Глава 1. А\n\nраз\n\n## Глава 2\n\nдва';
+      final (name, rest) = liftName(t)!;
+      expect(name, 'Ливень. Пятница');
+      expect(findParts(rest).map((p) => p.title), ['Глава 1. А', 'Глава 2']);
+      expect(liftName('# Имя\n\nГлава 1\nраз\nГлава 2\nдва')!.$1, 'Имя');
+      expect(liftName('# Имя\n\n# Глава 1\nраз\n# Глава 2\nдва')!.$1, 'Имя');
+      // Parts themselves.
+      expect(liftName('# Глава 1\nраз'), isNull);
+      expect(liftName('# Один\nраз\n# Два\nдва'), isNull);
+      expect(liftName('Просто текст'), isNull);
+    });
+
+    test('a heading with only lesser ones under it is a volume', () {
+      final f = findParts(
+        '# День 1\n\n## Глава 1\nа\n## Глава 2\nб\n# День 2\n\n## Глава 1\nв',
+      );
+      expect(f.map((p) => p.title), ['Глава 1', 'Глава 2', 'Глава 1']);
+      expect(f.map((p) => p.volume), ['День 1', '', 'День 2']);
+      // An empty part beside others stays a part.
+      expect(findParts('# Один\n# Два\nдва').map((p) => p.title), [
+        'Один',
+        'Два',
+      ]);
+    });
+
     test('nothing is lost whatever is unticked', () {
       final f = findParts('Начало\nГлава 1\nраз\nГлава 2\nдва');
       final j = joinUnticked(f, {0, 2});

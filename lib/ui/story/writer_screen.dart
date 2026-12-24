@@ -388,6 +388,9 @@ class _WriterScreenState extends State<WriterScreen>
     if (book.title.isNotEmpty && !(first && _name.text.trim().isNotEmpty)) {
       if (first) {
         _name.text = book.title;
+      } else if (book.named && (!alone || findParts(text).length > 1)) {
+        // A volume over its chapters.
+        text = '# ${book.title}\n\n$text';
       } else if (alone && _title.text.trim().isEmpty) {
         _title.text = book.title;
       } else {
@@ -541,6 +544,7 @@ class _WriterScreenState extends State<WriterScreen>
           : book.title;
       found = [FoundPart(name, found.single.text, volume: found.single.volume)];
     }
+    if (!first) found = partsAfter(node, book, found);
     _brought();
     final had = {for (final s in _parts) s.id};
     await fillStory(_vault, services, node, book, found, cover: first);

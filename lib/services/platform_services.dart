@@ -15,6 +15,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -749,6 +751,10 @@ class RealPlatformServices extends PlatformServices {
   Future<void> videoSmallStop() => _call<bool>('videoSmallStop');
 
   RealPlatformServices() {
+    // The gallery itself. Left alone, the plugin asks for a file by its type and
+    // the phone answers with its Files app.
+    final pick = ImagePickerPlatform.instance;
+    if (pick is ImagePickerAndroid) pick.useAndroidPhotoPicker = true;
     _window.setMethodCallHandler((call) async {
       if (call.method == 'sharedArrived') onSharedArrived?.call();
       return null;

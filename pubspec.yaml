@@ -26,6 +26,9 @@ dependencies:
   # Stories out of web pages, epub, fb2 and Word files.
   html: ^0.15.8
   image_picker: ^1.2.4
+  # Opens the gallery and not the Files app.
+  image_picker_android: ^0.8.13
+  image_picker_platform_interface: ^2.11.0
   intl: ^0.20.3
   local_auth: ^3.0.2
   material_ui: ^1.1.0

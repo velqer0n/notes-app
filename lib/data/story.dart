@@ -625,7 +625,7 @@ final _volRe = RegExp(
   r'(?=$|[\s.,:;—–-])[^!?…]*$',
   caseSensitive: false,
 );
-final _hashRe = RegExp(r'^#{1,4}\s+(\S.*)$');
+final _hashRe = RegExp(r'^(#{1,6})\s+(\S.*)$');
 
 /// Whether a line reads as the name of a part or a volume.
 bool isPartHeading(String line) {
@@ -633,14 +633,39 @@ bool isPartHeading(String line) {
   return l.length <= 90 && (_headRe.hasMatch(l) || _volRe.hasMatch(l));
 }
 
+/// The name of the whole story standing over its text as «# Название», and the
+/// text without it; null when the first heading is but one of the parts.
+(String, String)? liftName(String text) {
+  final lines = text.replaceAll('\r\n', '\n').split(RegExp('[\r\n]'));
+  final at = lines.indexWhere((l) => l.trim().isNotEmpty);
+  if (at < 0) return null;
+  final m = _hashRe.firstMatch(lines[at].trim());
+  final name = (m?[2] ?? '').replaceAll('*', '').trim();
+  if (name.isEmpty || name.length > 90 || isPartHeading(name)) return null;
+  final level = m![1]!.length;
+  final rest = lines.skip(at + 1).toList();
+  int levelOf(String l) => _hashRe.firstMatch(l.trim())?[1]!.length ?? 0;
+  final next = rest.where((l) => l.trim().isNotEmpty).firstOrNull;
+  if (next == null) return null;
+  // Another of the same rank: they are parts, unless this one is only a line
+  // over the next («# Название», «# Глава 1»).
+  if (rest.any((l) => levelOf(l) > 0 && levelOf(l) <= level) &&
+      levelOf(next) != level) {
+    return null;
+  }
+  return (name, rest.join('\n').trim());
+}
+
 /// Cuts a long text at its headings («Глава 1», «Часть 2», «Пролог»,
-/// «# Название»). Text before the first heading is a part of its own.
+/// «# Название»). Text before the first heading is a part of its own; a heading
+/// with nothing under it but lesser ones is a volume.
 List<FoundPart> findParts(String text) {
   final out = <FoundPart>[];
   var title = '';
   var line = '';
   var volume = '';
   var pendingVolume = '';
+  var level = 0;
   final body = <String>[];
   void close() {
     final t = body.join('\n').trim();
@@ -650,22 +675,39 @@ List<FoundPart> findParts(String text) {
     body.clear();
   }
 
+  // The heading just read turns out to be the name of a volume.
+  void toVolume() {
+    pendingVolume = [volume, title].where((t) => t.isNotEmpty).join('. ');
+    title = line = volume = '';
+    body.clear();
+  }
+
+  bool bareHash() =>
+      level > 0 &&
+      line.isNotEmpty &&
+      !isPartHeading(title) &&
+      body.every((l) => l.trim().isEmpty);
+
   for (final raw in text.replaceAll('\r\n', '\n').split(RegExp('[\r\n]'))) {
     final l = raw.trim();
     final hash = _hashRe.firstMatch(l);
-    final bare = (hash?.group(1) ?? l).replaceAll('*', '').trim();
+    final bare = (hash?.group(2) ?? l).replaceAll('*', '').trim();
     if (bare.isEmpty || bare.length > 90) {
       body.add(raw.trimRight());
       continue;
     }
     if (_volRe.hasMatch(bare)) {
+      if (bareHash()) toVolume();
       close();
       title = line = volume = '';
-      pendingVolume = bare;
+      pendingVolume = pendingVolume.isEmpty ? bare : '$pendingVolume. $bare';
       continue;
     }
     if (hash != null || _headRe.hasMatch(bare)) {
+      final now = hash?[1]!.length ?? 0;
+      if (bareHash() && (now > level || _headRe.hasMatch(bare))) toVolume();
       close();
+      level = now;
       title = bare;
       line = raw.trim();
       volume = pendingVolume;

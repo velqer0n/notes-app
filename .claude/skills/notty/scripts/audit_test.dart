@@ -16,7 +16,8 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/ui/app_scope.dart';
 import 'package:notty/ui/navigation.dart';
-import 'package:notty/ui/screens/settings_screen.dart' show SettingsScreen, SettingsSection;
+import 'package:notty/ui/screens/settings_screen.dart'
+    show SettingsScreen, SettingsSection;
 
 import 'fakes.dart';
 
@@ -109,28 +110,18 @@ void main() {
     final states = <(String, Node)>[
       (
         'extras_left',
-        await title(
-          tester,
-          'Безумный азарт',
-          'Аниме',
-          [
-            TitlePart(count: 12, year: '2017'),
-            TitlePart(count: 12, year: '2019'),
-            TitlePart(kind: 'OVA / спешл', count: 3, year: '2017'),
-            TitlePart(kind: 'OVA / спешл', count: 6, year: '2022'),
-          ],
-          watched: 24,
-        ),
+        await title(tester, 'Безумный азарт', 'Аниме', [
+          TitlePart(count: 12, year: '2017'),
+          TitlePart(count: 12, year: '2019'),
+          TitlePart(kind: 'OVA / спешл', count: 3, year: '2017'),
+          TitlePart(kind: 'OVA / спешл', count: 6, year: '2022'),
+        ], watched: 24),
       ),
       (
         'ongoing_one_part',
-        await title(
-          tester,
-          'Онгоинг',
-          'Аниме',
-          [TitlePart(count: 12, year: '2026')],
-          watched: 5,
-        ),
+        await title(tester, 'Онгоинг', 'Аниме', [
+          TitlePart(count: 12, year: '2026'),
+        ], watched: 5),
       ),
       (
         'dropped',
@@ -145,18 +136,12 @@ void main() {
       ),
       (
         'mid_season_with_ova',
-        await title(
-          tester,
-          'SAO',
-          'Аниме',
-          [
-            TitlePart(count: 25, year: '2012'),
-            TitlePart(count: 24, year: '2014'),
-            TitlePart(kind: 'OVA / спешл', count: 1, year: '2013'),
-            TitlePart(count: 24, year: '2018'),
-          ],
-          watched: 39,
-        ),
+        await title(tester, 'SAO', 'Аниме', [
+          TitlePart(count: 25, year: '2012'),
+          TitlePart(count: 24, year: '2014'),
+          TitlePart(kind: 'OVA / спешл', count: 1, year: '2013'),
+          TitlePart(count: 24, year: '2018'),
+        ], watched: 39),
       ),
       (
         'finished_here',
@@ -200,23 +185,15 @@ void main() {
       ),
       (
         'novel',
-        await title(
-          tester,
-          'Реинкарнация безработного',
-          'Ранобэ',
-          [TitlePart(kind: 'Том', count: 10, year: '2014')],
-          watched: 4,
-        ),
+        await title(tester, 'Реинкарнация безработного', 'Ранобэ', [
+          TitlePart(kind: 'Том', count: 10, year: '2014'),
+        ], watched: 4),
       ),
       (
         'not_started',
-        await title(
-          tester,
-          'Хочу посмотреть',
-          'Аниме',
-          [TitlePart(count: 24, year: '2024')],
-          status: 'Хочу посмотреть',
-        ),
+        await title(tester, 'Хочу посмотреть', 'Аниме', [
+          TitlePart(count: 24, year: '2024'),
+        ], status: 'Хочу посмотреть'),
       ),
     ];
     await tester.pumpAndSettle();

@@ -829,7 +829,7 @@ Future<void> showAddSheet(
                   Icons.photo_library,
                   'Фото и видео',
                   () => addFromPhone(context, node, gallery: gallery),
-                  'Из галереи телефона, сколько угодно',
+                  'Из галереи телефона, сразу до 100',
                 ),
                 row(
                   'addCamera',

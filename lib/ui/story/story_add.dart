@@ -229,6 +229,14 @@ Book? bookOfText(
   );
   if (clean.isEmpty) return null;
   final b = Book(title: title.trim(), text: clean, source: source)..cleaned = n;
+  if (liftName(clean) case (final name, final rest)?
+      when rest.isNotEmpty &&
+          (b.title.isEmpty || plainName(b.title) == plainName(name))) {
+    return b
+      ..title = name
+      ..named = true
+      ..text = rest;
+  }
   // A short first line with no full stop, set apart: the name, and it need
   // not stand in the text again.
   final first = RegExp(r'^([^\n]{2,70})\n\n').firstMatch(clean);
@@ -320,8 +328,22 @@ Future<bool?> askTogether(BuildContext context, int count) =>
       ),
     );
 
-/// Several books as one: each begins with its name, when it has no
-/// chapters of its own.
+/// The parts of [b] put after others: its name stays over them as a volume,
+/// when it is not the name of the story [n] itself.
+List<FoundPart> partsAfter(Node n, Book b, List<FoundPart> found) {
+  if (!b.named || found.length < 2 || found.first.volume.isNotEmpty) {
+    return found;
+  }
+  if (plainName(b.title) == plainName(n.title)) return found;
+  final f = found.first;
+  return [
+    FoundPart(f.title, f.text, line: f.line, volume: b.title),
+    ...found.skip(1),
+  ];
+}
+
+/// Several books as one: each begins with its name; over chapters of its own
+/// that is a volume.
 Book joinBooks(List<Book> books) {
   if (books.length == 1) return books.single;
   final out = StringBuffer();
@@ -343,8 +365,16 @@ Book joinBooks(List<Book> books) {
       RegExp('\u{F0000}(\\d+)\u{F0001}', unicode: true),
       (m) => String.fromCharCode(0xE000 + int.parse(m[1]!)),
     );
-    if (findParts(text).firstOrNull?.title.isEmpty ?? true) {
+    final parts = findParts(text);
+    if (parts.firstOrNull?.title.isEmpty ?? true) {
       out.writeln('# ${b.title}');
+    } else if (b.named && parts.length > 1) {
+      out.writeln('# ${b.title}');
+      // Its headings go below that name.
+      text = text.replaceAllMapped(
+        RegExp(r'^[^\S\n]*(#{1,5}[^\S\n])', multiLine: true),
+        (m) => '#${m[1]}',
+      );
     }
     out.writeln(text);
     all.cleaned += b.cleaned;
@@ -609,6 +639,7 @@ class _KeepScreenState extends State<_KeepScreen> {
         ];
       }
       n = into;
+      found = partsAfter(n, book, found);
       await fillStory(
         context.vault,
         context.services,

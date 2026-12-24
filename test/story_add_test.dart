@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/app_state.dart';
+import 'package:notty/data/book_reader.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/story.dart';
 import 'package:notty/services/platform_services.dart';
@@ -424,6 +425,54 @@ void main() {
     final all = stories(app).firstWhere((n) => n.title == 'Сборник');
     expect(storyParts(all).map((s) => s.title), ['Первый', 'Второй', 'Третий']);
     await finish(tester);
+  });
+
+  testWidgets('the name over the chapters names the story, not a part', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final files = await io(tester, () async {
+      final out = <File>[];
+      for (final (i, day) in ['Пятница', 'Суббота'].indexed) {
+        final f = File('${services.root.path}/Ливень День $i.md');
+        await f.writeAsString(
+          '# Ливень. $day\n\n## Глава 1. Утро\n\nШёл дождь, $day.\n\n'
+          '## Глава 2. Вечер\n\nДождь кончился, $day.\n',
+        );
+        out.add(f);
+      }
+      return out;
+    });
+    services.pickedFiles = files.take(1).toList();
+    unawaited(addStory(top(tester), null));
+    await settle(tester);
+    await tapKey(tester, 'putFile');
+    final n = stories(app).single;
+    expect(n.title, 'Ливень. Пятница');
+    expect(storyParts(n).map((s) => s.title), [
+      'Глава 1. Утро',
+      'Глава 2. Вечер',
+    ]);
+    expect(volumesOf(n), isEmpty);
+    await tapKey(tester, 'writerRead');
+    await finish(tester);
+
+    // Together the days are volumes.
+    final books = [
+      for (final f in files) readBook(f.readAsBytesSync(), name: f.path),
+    ];
+    final found = findParts(joinBooks(books).text);
+    expect(found.map((p) => p.volume), [
+      'Ливень. Пятница',
+      '',
+      'Ливень. Суббота',
+      '',
+    ]);
+    expect(found.every((p) => p.text.isNotEmpty), isTrue);
+    // Put after another story too.
+    final after = partsAfter(n, books.last, findParts(books.last.text));
+    expect(after.first.volume, 'Ливень. Суббота');
   });
 
   testWidgets('extra blank lines of an old story go, and come back', (

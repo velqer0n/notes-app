@@ -33,6 +33,15 @@ class Book {
   /// Blank lines and torn lines put right.
   int cleaned = 0;
 
+  /// Its name stood in the text over it, so it is not a guess.
+  bool named = false;
+
+  /// A plain text: «#» stands there as the writer put it.
+  bool plain = false;
+
+  /// The file it lay in, when that was a zip.
+  String file = '';
+
   Book({
     this.title = '',
     this.author = '',
@@ -67,7 +76,6 @@ bool looksLikeBook(String name) {
 /// Content-Type of a page.
 Book readBook(Uint8List bytes, {String name = '', String type = ''}) {
   final b = _read(bytes, name, type);
-  if (b.title.isEmpty) b.title = _fileTitle(name);
   // The cover stands in the text too: it is shown over it already.
   final cover = b.cover;
   if (cover != null) {
@@ -78,7 +86,22 @@ Book readBook(Uint8List bytes, {String name = '', String type = ''}) {
       b.pics.remove(key);
     }
   }
-  final (text, n) = tidyText(b.text);
+  var (text, n) = tidyText(b.text);
+  // «# Название» over the chapters is the story's name, not a part of it.
+  // Books with a name of their own only drop its repeat; Word and pages have
+  // headings of one rank, so there it must stand right over a chapter.
+  if (liftName(text) case (final title, final rest)?
+      when _same(b.title, title) ||
+          b.title.isEmpty &&
+              (b.plain ||
+                  rest.startsWith('#') ||
+                  isPartHeading(rest.split('\n').first))) {
+    b
+      ..title = title
+      ..named = true;
+    text = rest;
+  }
+  if (b.title.isEmpty) b.title = _fileTitle(b.file.isEmpty ? name : b.file);
   b
     ..title = _line(b.title)
     ..author = _line(b.author)
@@ -127,7 +150,13 @@ Book _read(Uint8List bytes, String name, String type) {
       head.contains('<html')) {
     return readPage(text);
   }
-  return Book(text: text.replaceAll(_private, ''));
+  return Book(text: text.replaceAll(_private, ''))..plain = true;
+}
+
+bool _same(String a, String b) {
+  String bare(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ');
+  return bare(a).trim() == bare(b).trim();
 }
 
 String _fileTitle(String name) {
@@ -514,8 +543,7 @@ Book _zip(Uint8List bytes) {
   ];
   if (inside.length == 1) {
     final b = _read(_bytes(inside.first), inside.first.name, '');
-    if (b.title.isEmpty) b.title = _fileTitle(inside.first.name);
-    return b;
+    return b..file = inside.first.name;
   }
   throw BookError(
     inside.isEmpty
