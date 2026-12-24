@@ -8,13 +8,13 @@
 07:05.5-07:08.5	tech:gift_ring askin	«Гифт Ринг!» · Аскин · серия 42 voice
 08:00.5-08:20.6	tech:urahara_bankai urahara	«Банкай. Каннонбираки Бенихиме Аратаме» · Урахара · серия 42 voice
 08:01-08:34	fight:urahara_askin tech:urahara_bankai urahara bankai	банкай Урахары: Каннонбираки Бенихимэ Аратамэ (sub) bankai epic beauty clip frame 08:14.5=tech:urahara_bankai 08:16.5=tech:urahara_bankai
-08:37-09:57	fight:urahara_askin tech:urahara_bankai urahara askin	банкай перестраивает всё, к чему прикасается — «перестроил глаза» (sub) clip cut 08:44.8-09:14.5
+08:37-09:57	fight:urahara_askin tech:urahara_bankai urahara askin	банкай перестраивает всё, к чему прикасается — «перестроил глаза» (sub) clip cut 09:36.2-10:00.5 called {Урахара перестроил себе глаза банкаем}
 09:57-10:27	fight:urahara_askin urahara askin	Урахара переделывает поле боя банкаем frame 10:13.5=urahara
 10:27-11:05	askin urahara	«Ненавижу… Ты настоящий злодей, Киске Урахара» (sub) frame 10:50.4=urahara+askin
 11:05-11:39	fight:urahara_askin urahara askin	Урахара уходит от шаров яда frame 11:22.0=urahara 11:35.4=askin
 11:39-12:36	fight:urahara_askin urahara grimmjow askin	«Спасибо за помощь, Гриммджоу» — путь внутрь Гифт Балля (sub) epic clip cut 12:10.2-12:36.0
 12:49-13:56	grimmjow askin urahara	Гриммджоу излечён Ресуррексьоном, «Отчаянно готовиться ради выживания» (sub) frame 13:22.5=askin
-14:12-14:22	fight:urahara_askin grimmjow askin	Гриммджоу добивает Аскина: «Наш договор завершён» (sub) epic clip
+14:12-14:22	fight:urahara_askin grimmjow askin	Гриммджоу добивает Аскина: «Наш договор завершён» (sub) epic clip cut 14:12.0-14:24.7
 14:27-15:21	askin urahara	смерть Аскина — Гифт Балль Делюкс остаётся (sub) frame 14:52.8=askin
 15:35-16:21	urahara	Урахара прорывается — «остальное оставляю вам» (sub)
 16:41-17:14	orihime ichigo	Орихиме: «Наконец-то я могу сражаться, чтобы защитить Куросаки» (sub) frame 16:42.5=ichigo 16:48.2=orihime 17:02.3=orihime 17:08.5=orihime 17:09.5=orihime 17:15.0=orihime+ichigo

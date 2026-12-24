@@ -1,14 +1,14 @@
 # time	tags	what
 00:22-01:16	fight:mayuri_hitsugaya hitsugaya ikkaku yumichika	Зомби-Хицугая побеждает Иккаку и Юмичику clip cut 00:53.6-01:13.1 frame 00:22.9=hitsugaya 00:31.0=yumichika 00:53.0=yumichika 01:03.7=yumichika 01:16.0=hitsugaya
 01:17-02:21	fight:mayuri_giselle mayuri giselle hitsugaya charlotte	Маюри и Жизель спорят о зомби, арранкары рядом clip cut 01:17.0-01:29.6 frame 01:19.9=mayuri 01:46.9=giselle 02:05.0=charlotte
-02:23-03:13	fight:mayuri_hitsugaya mayuri hitsugaya	Маюри против зомби-Хицугаи: «хочу протестировать на вас лекарства… всё во благо Сейрейтея» (sub) clip cut 02:49.8-03:13.0
+02:23-03:13	fight:mayuri_hitsugaya mayuri hitsugaya	Маюри против зомби-Хицугаи: «хочу протестировать на вас лекарства… всё во благо Сейрейтея» (sub) clip cut 02:49.8-03:20.9
 05:04-06:12	fight:mayuri_hitsugaya mayuri hitsugaya	сенсор Маюри блокирует клинок; «Банкай. Даигурэн Хьёринмару» — зомби-Хицугая бьёт 05:59-06:12 bankai clip cut 05:55.9-06:12.0 frame 05:17.1=
 06:17-08:57	fight:mayuri_hitsugaya mayuri hitsugaya	петля времени: лекарство заставляет переживать прошлое, побочный паралич (sub) epic clip cut 06:42.7-07:13.6
 09:05-09:52	fight:mayuri_hitsugaya tech:ashisogi_jizo mayuri hitsugaya	«Ашисоги Дзизо» — Хицугая теряет контроль над телом (sub) clip cut 09:13.0-09:40.9 frame 09:18.7=
 09:21.5-09:24.4	tech:ashisogi_jizo mayuri	«Ашисоги Дзизо» · Маюри · серия 23 voice
 10:03-10:15	mayuri kensei rose rangiku	зомби: два капитана и лейтенант (Кенсей, Роуз, Рангику) (sub) frame 10:09.0=mayuri
 10:14-10:29	fight:mayuri_hitsugaya hitsugaya mayuri	Хицугая падает: лекарство подействовало clip frame 10:27.4=hitsugaya
-10:45-11:54	fight:byakuya_three byakuya nianzol candice robert	Бьякуя против трёх штернриттеров: «Морфийный узор» Нианзола, Кэндис без энергии, Робер Аккутрон; «Вперёд, Сенбонзакура» 11:09, «Банкай» 11:41-11:54 bankai epic clip cut 10:51.7-11:27.1 frame 11:51.7=byakuya 10:55.7=candice+byakuya 10:55.5=candice 11:16.6=candice 11:17.0=candice 11:18.5=candice 11:23.0=candice
+10:45-11:54	fight:byakuya_three byakuya nianzol candice robert	Бьякуя против трёх штернриттеров: «Морфийный узор» Нианзола, Кэндис без энергии, Робер Аккутрон; «Вперёд, Сенбонзакура» 11:09, «Банкай» 11:41-11:54 bankai epic clip cut 10:51.7-11:27.1 called {«Вперёд, Сенбонзакура»: Бьякуя один против троих} frame 11:51.7=byakuya 10:55.7=candice+byakuya 10:55.5=candice 11:16.6=candice 11:17.0=candice 11:18.5=candice 11:23.0=candice
 11:09.5-11:12.5	tech:senbon byakuya	«Вперёд, Сенбонзакура!» · Бьякуя · серия 23 voice
 11:54-12:20	tech:kageyoshi fight:byakuya_three byakuya robert	Банкай Бьякуи накрывает троих clip cut 11:35.0-12:20.0
 12:20-12:52	candice liltotto meninas	Кэндис и Лилтотто: «остались только мы… где ПеПе?» (sub) beauty frame 12:23.5=meninas+liltotto 12:38.5=meninas+liltotto
@@ -17,7 +17,7 @@
 14:04-14:18	tech:love pepe byakuya	Пепе представляется: «Любовь» clip cut 14:04.3-14:18.5
 14:06.2-14:11.5	tech:love pepe	«Штернриттер „L“, Пепе, „Любовь“!» · Пепе · серия 23 voice
 15:04-15:37	fight:byakuya_pepe byakuya pepe	Бьякуя: «убить кукловода — куклы лишатся нитей» (sub) clip
-15:43-16:43	tech:love fight:byakuya_pepe pepe byakuya	ПеПе крадёт Сенбонзакуру (дзанпакуто с душой); «Поцелуй любви!» (sub) clip cut 16:29.2-16:43.0
+15:43-16:43	tech:love fight:byakuya_pepe pepe byakuya	ПеПе крадёт Сенбонзакуру (дзанпакуто с душой); «Поцелуй любви!» (sub) clip cut 16:29.2-16:46.7
 16:49-17:30	tech:love pepe	«Любовный канат!» — ПеПе подчиняет (sub)
 17:42-18:26	mayuri pepe kensei rose	Маюри с зомби-капитанами: «на самом деле я их спас» (sub)
 18:31-20:04	mayuri	Маюри: кровь арранкаров с лекарством — зомби Жизели стали его (sub)

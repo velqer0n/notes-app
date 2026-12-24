@@ -4,16 +4,16 @@
 03:56-04:26	orihime ichigo	Орихиме у лестницы: «Не знаю почему, но мне стало спокойнее» (sub) frame 03:58.0=chad 04:08.0=orihime 04:14.0=orihime 04:18.0=orihime 04:22.5=orihime 04:24.0=orihime
 04:26-04:47	orihime chad	Орихиме: «Кажется, Исида всё-таки не изменился» (sub) frame 04:28.2=chad
 04:56-06:12	ganju chad orihime	статуи-солдаты Вахвельта; Ганджу нашёлся; «проложить Ичиго путь домой» (sub)
-06:30-08:14	fight:uryu_jugram uryu jugram	Исида против Хашвальта: «Хашвальт не до конца видит будущее» (sub) clip cut 07:34.7-07:56.9 frame 06:35.1=haschwalth 07:29.2= 07:39.5=haschwalth
+06:30-08:14	fight:uryu_jugram uryu jugram	Исида против Хашвальта: «Хашвальт не до конца видит будущее» (sub) clip cut 07:34.7-07:56.9 called {Исида проверяет, насколько далеко видит Хашвальт} frame 06:35.1=haschwalth 07:29.2= 07:39.5=haschwalth
 08:29-09:16	jugram uryu	«Я — вторая половина Его Величества» (sub) epic
 09:29-10:05	jinta ururu tessai	Каракура: «Хоум-ран Джинты!», трещина в мире; Тессай с Уруру (sub) frame 10:03.5=tessai 09:54.5=
 10:05-11:14	jugram uryu	план Яхве: уничтожить три мира и создать Вельт (sub)
 11:20-11:57	jugram uryu	«Казнить предателей — тоже мой долг» — список дел Исиды (sub)
-12:19-13:42	fight:yoruichi_askin tech:gift_ball askin yoruichi yushiro	Аскин и Ёруичи: Гифт Балль, «смертельная доза» (sub) clip cut 12:19.0-12:32.9 frame 12:52.0=yoruichi+tech:- 12:56.0=yoruichi+tech:-
+12:19-13:42	fight:yoruichi_askin tech:gift_ball askin yoruichi yushiro	Аскин и Ёруичи: Гифт Балль, «смертельная доза» (sub) clip cut 12:51.4-13:27.0 called {Ёруичи ввела в Аскина шары Гифт Балль, но сама еле жива} frame 12:52.0=yoruichi+tech:- 12:56.0=yoruichi+tech:-
 12:51-12:57.5	yoruichi	Ёруичи в обтягивающем костюме поднимается: «Прости» (sub) beauty frame 12:52.0=yoruichi+tech:- 12:56.0=yoruichi+tech:-
 13:16-13:45	yoruichi	Ёруичи, вся в поту, склонилась перед Аскином: «Ты точно контролируешь Смертельную дозу?» (sub) beauty frame 13:18.0=yoruichi 13:34.5=yoruichi 13:44.6=yoruichi
 13:52-14:21	yoruichi askin	«Ты умираешь прямо сейчас» (sub) beauty frame 13:51.5=yushiro 13:50.3=yoruichi 14:00.5=yoruichi 14:03.4=yoruichi+askin 14:12.3=yoruichi
-14:23-14:46	yoruichi urahara	Ёруичи склонилась, Урахара сидит позади: «Тесновато у вас там, госпожа Ёруичи», «Хватит пялиться мне на зад!» (sub) beauty clip cut 14:37.6-14:46.0 frame 14:25.3=yoruichi+urahara 14:42.5=yoruichi 14:32.5=urahara 14:35.0=urahara
+14:23-14:46	yoruichi urahara	Ёруичи склонилась, Урахара сидит позади: «Тесновато у вас там, госпожа Ёруичи», «Хватит пялиться мне на зад!» (sub) beauty clip cut 14:24.9-14:46.0 frame 14:25.3=yoruichi+urahara 14:42.5=yoruichi 14:32.5=urahara 14:35.0=urahara
 14:24-15:12	urahara yoruichi askin	Урахара прибывает — «Особый военный потенциал» (sub) epic frame 14:51.5=urahara 14:46.5=askin
 15:20-16:02	askin	пять Особых военных потенциалов: Ичиго, Кенпачи, Ичибей, Айзен, Урахара (sub)
 16:15-16:38	urahara yoruichi	укол иммунитета, «Около пяти минут» — «Сюнко» (sub) frame 16:17.5=urahara

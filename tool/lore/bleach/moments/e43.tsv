@@ -1,7 +1,7 @@
 # time	tags	what
 01:58-03:16	fight:ichigo_yhwach_final yhwach orihime ichigo	Яхве ломает щит Орихиме, Ичиго падает clip cut 02:02.7-02:25.7 frame 02:25.0=yhwach 02:57.0=orihime 03:03.0=ichigo 03:09.0=orihime
 02:16.5-02:19	tech:santen orihime	«Сантен Кешшун!» · Орихиме · серия 43 voice
-03:18-03:47	fight:ichigo_yhwach_final tech:santen orihime yhwach ichigo	Орихиме: «Я защищу его! … я отвергаю!» — Сюнсюн Рикка против Яхве (sub) epic clip frame 03:38.9=ichigo 02:22.5=orihime 02:27.0=orihime+tech:santen 02:34.5=orihime 02:47.5=orihime 02:50.5=orihime 03:09.0=orihime
+03:18-03:47	fight:ichigo_yhwach_final tech:santen orihime yhwach ichigo	Орихиме: «Я защищу его! … я отвергаю!» — Сюнсюн Рикка против Яхве (sub) epic clip cut 03:18.0-03:50.8 frame 03:38.9=ichigo 02:22.5=orihime 02:27.0=orihime+tech:santen 02:34.5=orihime 02:47.5=orihime 02:50.5=orihime 03:09.0=orihime
 04:03-04:17	fight:ichigo_yhwach_final tech:getsuga ichigo yhwach	Гецуга Теншо (sub) clip
 04:27-05:18	fight:uryu_jugram jugram uryu	Хашвальт: «убийство Его Величества обречёт мир» (sub) clip cut 04:53.7-05:18.0
 05:18-05:47	fight:uryu_jugram uryu haschwalth	Стрелы Исиды ломаются, он раненый встаёт clip cut 05:24.8-05:47.0 frame 05:37.0=uryu 05:43.0=uryu
@@ -11,7 +11,7 @@
 06:55-08:11	yhwach ichigo ichibe	Яхве о плане Ичибей: «Чёрный — цвет хаоса, сила Короля Душ» (sub)
 08:30-09:16	yhwach ichigo ichibe	«Ичибей хотел сделать тебя новым Королём Душ — марионеткой» (sub) epic
 09:32-09:46	ichigo	«Какая разница, стану я Королём Душ… Если я не одолею тебя» (sub)
-10:12-11:10	fight:gotei_gerard gerard hiyori hachi	вайзарды против Жерара, «Я не лысый!» (sub) clip cut 10:12.0-10:35.9 frame 11:03.5=hiyori
+10:12-11:10	fight:gotei_gerard gerard hiyori hachi	вайзарды против Жерара, «Я не лысый!» (sub) clip cut 10:12.0-10:35.9 called {Вайзарды против Жерара} frame 11:03.5=hiyori
 11:10-11:35	fight:gotei_gerard gerard hirako	Хирако путает Жерару верх и низ clip frame 11:26.6=hirako
 11:35-11:59	fight:gotei_gerard tech:tekken_tachikaze love lisa hachi mashiro rose kensei hiyori	«Давайте, все вместе!» — Теккен Тачиказе, супер-удар Масиро, Хифуки-но Кодзути (sub) epic clip frame 11:34.5=hiyori 11:38.5=rose 11:41.9=kensei+tech:tekken_tachikaze 11:44.0=mashiro
 11:41.5-11:44	tech:tekken_tachikaze kensei	«Теккен Тачиказе!» · Кенсей · серия 43 voice

@@ -1,7 +1,7 @@
 # time	tags	what
 00:05-01:10	shunzan isuzu kyoraku	Прошлое: Сюндзан Кёраку дарит жене Исудзу Исе шпильки, юный Сюнсуй дразнит брата (sub) frame 00:17.5=isuzu 00:46.5=shunzan
 03:00-03:28	nanao kyoraku	Маленькая Нанао; её мать: «Доброе утро, сестра» (sub) frame 03:02.0=nanao 03:26.0=isuzu
-03:52-04:30	fight:kyoraku_lille lille kyoraku	Лилье выжил: «Я бессмертен, я — избранный посланник Бога» (sub) clip cut 04:04.4-04:25.7
+03:52-04:30	fight:kyoraku_lille lille kyoraku	Лилье выжил: «Я бессмертен, я — избранный посланник Бога» (sub) clip cut 04:04.4-04:33.3
 04:30-04:57	fight:kyoraku_lille lille	Чудовище со множеством крыльев стреляет по городу frame 04:33.7=lille
 04:57-05:13	lille kyoraku	«От тебя разит грехами» (sub)
 05:20-05:47	ohana kyoraku	Охана: «Давай сбежим… Поспи немного» (sub)
@@ -13,13 +13,13 @@
 08:56-10:31	kyoraku nanao	история: проклятие семьи Исе, мать Нанао и брат Кёраку (sub) frame 10:26.5=isuzu 09:37.0=kyoraku
 10:31-10:56	nanao	Мать Нанао с мечом Кёкоцу; прятки Окио (sub) frame 10:31.0=isuzu 10:47.0=nanao 10:51.0=okyo 10:55.5=nanao
 11:12-11:57	nanao kyoraku	Нанао берёт меч: «проклятия — это простые суеверия» (sub) epic frame 11:45.7=nanao 11:27.5=nanao
-12:03-13:11	tech:shinken_hakkyoken nanao	Синкэн Хаккёкэн — меч семьи Исе, «противостоит божественной силе» (sub) epic clip cut 12:57.2-13:11.0 frame 12:22.4=nanao+tech:- 12:50.3= 13:11.5=nanao 12:25.5=nanao 12:53.0=nanao
+12:03-13:11	tech:shinken_hakkyoken nanao	Синкэн Хаккёкэн — меч семьи Исе, «противостоит божественной силе» (sub) epic clip cut 12:38.0-13:11.0 frame 12:22.4=nanao+tech:- 12:50.3= 13:11.5=nanao 12:25.5=nanao 12:53.0=nanao
 13:14-13:36	nanao lille	Нанао против Лилье: «Если он так ярок для тебя, значит, он поглощает испускаемый тобой свет» (sub) epic frame 13:21.0=nanao 13:39.5=nanao
 13:15-14:21	ohana kyoraku	флэшбек: Охана доверяет меч Кёраку; заколки, розовое кимоно (sub) frame 13:39.9=nanao
 14:42-15:44	nanao kyoraku	юная Нанао в 8-м отряде: «Я добр к дамам» (sub) frame 14:27.0=nanao 14:46.5=nanao 15:19.4=nanao 15:39.6=nanao 15:53.5=nanao
 15:54-16:12	nanao kyoraku	«Тот, кому мама доверила нечто важное — это был он» (sub) epic
-16:16-17:01	fight:kyoraku_lille nanao lille	Нанао ранит Лилье «мечом без лезвия» (sub) epic clip cut 16:16.0-16:39.0 frame 16:18.5=nanao 16:21.0=nanao 16:22.5= 16:31.0=nanao 16:35.0=nanao
-17:08-18:19	kyoraku nanao	флэшбек: казнь матери Нанао; «Позволь мне защитить тебя» (sub) epic clip cut 18:01.6-18:15.4 frame 18:16.0=nanao 18:24.0=nanao+kyoraku
+16:16-17:01	fight:kyoraku_lille nanao lille	Нанао ранит Лилье «мечом без лезвия» (sub) epic clip cut 16:16.0-16:41.6 frame 16:18.5=nanao 16:21.0=nanao 16:22.5= 16:31.0=nanao 16:35.0=nanao
+17:08-18:19	kyoraku nanao	флэшбек: казнь матери Нанао; «Позволь мне защитить тебя» (sub) epic clip cut 18:01.6-18:22.6 frame 18:16.0=nanao 18:24.0=nanao+kyoraku
 18:42-19:08	nanao lille	Нанао против Лилье: «Я и не знала, что сражаться с мечом настолько страшно» (sub) epic frame 19:03.0=nanao 19:06.4=nanao 19:18.0=nanao
 19:10-20:00	nanao lille kyoraku	Нанао ранена, Кёраку появляется: «Ничтожный ты капитан» (sub) frame 19:35.0=nanao 19:39.6=nanao
 20:18-20:41	kyoraku nanao	«Не волнуйся, я прикрою тебя» (sub) frame 20:23.2=nanao 20:14.5=nanao 20:36.0=nanao+kyoraku

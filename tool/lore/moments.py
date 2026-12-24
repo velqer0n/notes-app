@@ -171,6 +171,11 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
                 if eq:
                     seen[f'e{ep:02d}@{mmss(at)}'] = [
                         i for i in ids.split('+') if i]
+        # A clip is often one piece of a longer scene: "called {...}" is its own
+        # title, so that it never promises a line that is not in it.
+        named = re.search(r' called \{([^{}]+)\}', what)
+        if named:
+            what = what.replace(named.group(0), '')
         text = ' '.join(w for w in re.sub(rf'\b(cut|also) {TIME}-{TIME}', '', what).split()
                         if w not in MARKS
                         and not re.fullmatch(TIME + r'(=\S*)?', w)).replace('(sub)', '').strip()
@@ -213,8 +218,8 @@ for path in sorted(glob.glob(f'{d}/moments/e*.tsv')):
             own = re.search(rf'\bcut ({TIME})-({TIME})', what)
             x, y = (sec(own.group(1)), sec(own.group(2))) if own else (a, b)
             x, y = whole_lines(ep, x, y)
-            spec = {'name': name, 'title': short(text), 'ep': ep,
-                    'cut': [[mmss(x), mmss(y)]]}
+            spec = {'name': name, 'title': named.group(1) if named else short(text),
+                    'ep': ep, 'cut': [[mmss(x), mmss(y)]]}
             if FULL & set(item['fight']):
                 spec['height'] = 1080
             clips.append(spec)

@@ -6,7 +6,7 @@
 06:37-07:37	ganju ichigo	Ганджу «самопровозглашённый» с картой дворца, присоединяется (sub)
 08:00-08:21	ichigo urahara	взлёт к Королевскому дворцу (sub)
 08:29-08:54	yhwach schutzstaffel	квинси вторгаются во дворец: «Солдаты!» (sub) frame 08:51.6=yhwach
-09:03-10:47	fight:senjumaru_nianzol tech:wind senjumaru nianzol	Нианзол Вайзоль «W — Ветер» против Сендзюмару: она сшила его одеяние — «не смей снимать» (sub) beauty clip cut 09:03.0-09:57.8 frame 09:19.2=nianzol 09:01.2= 09:02.5=senjumaru 09:48.3=senjumaru 10:00.7=senjumaru 10:03.0=senjumaru 10:10.2=senjumaru 10:30.1=senjumaru 10:47.5=senjumaru 10:51.5=senjumaru
+09:03-10:47	fight:senjumaru_nianzol tech:wind senjumaru nianzol	Нианзол Вайзоль «W — Ветер» против Сендзюмару: она сшила его одеяние — «не смей снимать» (sub) beauty clip cut 09:03.0-09:57.8 called {Нианзол Вайзоль, «W — Ветер», против Сендзюмару} frame 09:19.2=nianzol 09:01.2= 09:02.5=senjumaru 09:48.3=senjumaru 10:00.7=senjumaru 10:03.0=senjumaru 10:10.2=senjumaru 10:30.1=senjumaru 10:47.5=senjumaru 10:51.5=senjumaru
 09:05.5-09:12.5	tech:wind nianzol	«Мой шрифт — „W“, „Ветер“» · Нианзол · серия 24 voice
 10:56-12:24	ichigo orihime chad yoruichi ganju	в полёте: «Король душ — богоподобное существо… что нужно Яхве?» (sub) frame 11:24.4=ganju+orihime 11:49.3=yoruichi 11:36.0=ichigo+yoruichi 11:00.6=orihime+ganju 11:21.5=chad+orihime+ganju 11:52.0=yoruichi 11:59.5=chad+orihime
 12:30-13:18	orihime ichigo yoruichi chad ganju uryu renji rukia	воспоминания о спасении Рукии, «вернём Исиду» (sub) epic frame 12:54.0=ganju 13:16.5=orihime+chad 12:52.0=chad 12:59.2=uryu 12:44.0=orihime 12:45.0=orihime+ichigo 12:54.5=orihime 13:03.5=orihime
@@ -15,7 +15,7 @@
 14:21-15:03	fight:zero_guard ichibe askin lille pernida senjumaru	щит Короля: Лилье стреляет — «Слишком поздно» (sub) epic clip cut 14:24.0-15:03.0 frame 14:28.6= 14:21.5=senjumaru 14:52.2=senjumaru 14:55.5=senjumaru 15:10.5=senjumaru
 15:28-15:57	fight:zero_guard senjumaru lille gerard	Сендзюмару ранена (sub) beauty frame 15:31.5=senjumaru 15:37.0=senjumaru 15:41.5=senjumaru
 16:14-17:48	fight:kirio_lille kirio lille senjumaru	Кирио: клетка-еда, пули Лилье прорастают ветками (sub) beauty clip cut 16:21.9-17:11.0 frame 16:30.0=senjumaru 16:31.5=senjumaru 16:55.5=kirio
-18:01-18:56	fight:zero_guard tenjiro kirio oetsu senjumaru ichibe	представление Нулевого отряда: «Тенджиро Киринджи! Кирио Хикифуне «Королева злаков»! Оэцу Нимайя — 10, 9, 8…» (sub) epic clip cut 18:24.8-18:36.5 frame 18:22.5=senjumaru 18:30.0=kirio
+18:01-18:56	fight:zero_guard tenjiro kirio oetsu senjumaru ichibe	представление Нулевого отряда: «Тенджиро Киринджи! Кирио Хикифуне «Королева злаков»! Оэцу Нимайя — 10, 9, 8…» (sub) epic clip cut 18:05.2-18:53.8 frame 18:22.5=senjumaru 18:30.0=kirio
 19:05-19:38	fight:oetsu_gerard oetsu gerard	Жерар режет Оэцу — «Кем вы меня считаете, йоу? …это я!» (sub) epic clip cut 19:17.7-19:38.0
 19:49-21:24	fight:oetsu_gerard tech:shirafushi oetsu	Оэцу с «Сирафуси»: держит клинок — выстрел разрезан надвое (sub) clip cut 20:24.1-20:56.0 frame 20:24.5=
 21:48-22:29	ichibe yhwach	Ичибей: «Ты пропустишь меня, Ичибей Хьёсубе» — «Не вини меня, если потеряешь голос» (sub) epic

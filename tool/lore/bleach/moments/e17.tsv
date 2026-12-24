@@ -10,7 +10,7 @@
 07:11-07:38	fight:komamura_bambietta komamura bambietta	Великан сбрасывает броню перед Бамбиеттой frame 07:25.7= 07:28.0= 07:31.0=bambietta
 07:38-09:12	fight:komamura_bambietta komamura bambietta	Бамбиетта взрывает Дангай Джоу — дыра в груди Комамуры (sub) beauty clip cut 07:38.0-09:07.5 frame 07:43.5=bambietta 07:46.5=bambietta
 09:07.5-09:49	bambietta	Бамбиетта: «Твой Банкай может и не боится уничтожения, но этого нельзя сказать о его хозяине!» — испуг, когда Комамура не падает (sub) beauty clip cut 09:38.7-09:49.0 frame 09:09.0=bambietta 09:15.5=bambietta 09:38.0=bambietta 09:47.0=bambietta
-09:16-10:14	tech:jinka komamura	«Покуда я в человеческой форме, я не могу умереть… Я ставлю жизнь на кон» (sub) epic clip cut 09:59.8-10:14.0 frame 09:51.2=komamura
+09:16-10:14	tech:jinka komamura	«Покуда я в человеческой форме, я не могу умереть… Я ставлю жизнь на кон» (sub) epic clip cut 09:55.1-10:14.0 called {«Я ставлю жизнь на кон» — Комамура о своей жертве} frame 09:51.2=komamura
 10:26-10:42	komamura elder	«Поздравляю, Саджин… я горжусь тобой» (sub)
 10:44-11:31	tech:explode fight:komamura_bambietta komamura bambietta	Комамура вгоняет бомбы быстрее, чем они взрываются; победа над Бамбиеттой epic clip cut 11:00.4-11:31.0
 11:46-14:22	komamura elder	цена Джинки: Комамура становится зверем; «Спасибо, Саджин» — Старейшина забирает сердце (sub) epic
@@ -23,7 +23,7 @@
 18:01-18:11	hisagi	исчезли две реяцу — Комамуры и врага (sub)
 18:12-19:07	fight:mask_lieutenants tech:superstar mask james ikkaku yumichika iba	Маск Де Маскулин: второй раунд, «И, раз, два, три!» — лейтенанты побеждены (sub)
 19:10-19:41	mask james	Маск видит столбы света, уходит к ним (sub)
-19:48-20:50	fight:mask_kensei_rose mask kensei rose	Кенсей и Роуз: «перед тобой два капитана» (sub) clip cut 19:48.0-20:06.0 frame 20:44.8=mask
-22:36-23:56	ichigo ichibe	Ичиго в святилище Ичибей: «Вес, что ты ощутишь, равен тому, что хочешь защитить… сила Короля» (sub) epic clip cut 23:39.1-23:56.0
+19:48-20:50	fight:mask_kensei_rose mask kensei rose	Кенсей и Роуз: «перед тобой два капитана» (sub) clip cut 20:11.8-20:42.5 frame 20:44.8=mask
+22:36-23:56	ichigo ichibe	Ичиго в святилище Ичибей: «Вес, что ты ощутишь, равен тому, что хочешь защитить… сила Короля» (sub) epic clip cut 22:39.0-23:36.1
 07:07-07:20	tech:tenken komamura	Тенген Мёо против Бамбиетты frame 07:07=tech:tenken 07:12=tech:tenken 07:18=tech:tenken
 09:18-10:18	tech:jinka komamura	Комамура отдал сердце и бьётся человеком frame 09:18=tech:jinka 09:24=tech:jinka 09:32=komamura+tech:jinka 09:51=komamura+tech:jinka 10:16=komamura+tech:jinka

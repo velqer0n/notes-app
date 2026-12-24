@@ -3,7 +3,7 @@
 02:26.5-02:32	tech:brazo_izquierda chad	«Брасо Искьердо дель Дьябло — Ла Муэрте!» · Чад · серия 45 voice
 02:27-02:38.8	tech:brazo_izquierda chad	Чад: «Брасо Искьердо дель Дьябло» (sub) clip
 02:50-03:17	rukia renji	Ренджи: «Иди вперёд, Рукия. Здесь я со всем разберусь» (sub)
-03:29-04:07	fight:uryu_jugram uryu jugram	«Натяни лук, последний из квинси» (sub) clip cut 03:29.0-03:48.5 frame 04:06.5=uryu
+03:29-04:07	fight:uryu_jugram uryu jugram	«Натяни лук, последний из квинси» (sub) clip cut 03:29.0-03:56.4 frame 04:06.5=uryu
 04:23-04:39	fight:ichigo_yhwach_final tech:shitenkoshun yhwach ichigo orihime	«Вихрь хаоса — сама сила Короля Душ», Орихиме: «Шитэн Кешшун!» (sub) epic clip frame 04:17.5=orihime 04:37.0=orihime 04:38.0=orihime 04:39.5=orihime+tech:shitenkoshun 04:43.5=orihime 04:50.5=orihime
 04:54-05:35	yhwach ichigo	«Что такое сила? „Защищать“ — лишь самообман» (sub)
 05:36-07:47	fight:ichigo_yhwach_final orihime yhwach ichigo	«Я отвергаю!» — Орихиме защищает Ичиго до предела (sub) epic clip cut 07:03.1-07:21.1 frame 06:10.1=orihime 06:30.0=orihime 06:06.0=orihime 06:18.5=orihime 06:29.5=orihime 06:30.5=orihime 07:12.0=yhwach 07:37.5=orihime 05:36.3=orihime
@@ -22,7 +22,7 @@
 15:23-16:31	yhwach ichigo	«мерзкое духовное давление», «ты слаб» — Гецуга (sub)
 16:31-17:06	fight:ichigo_yhwach_final ichigo orihime	Рогатый Ичиго и рана Орихиме frame 16:41.0=ichigo+tech:ichigo_true_bankai 17:05.0=tech:ichigo_true_bankai
 17:06-18:14	yhwach ichigo orihime rukia	«Я заставлю её смотреть, как ты исчезнешь» (sub) frame 17:41.5=rukia 17:06.2=orihime 17:08.3=orihime+rukia
-18:18-19:08	fight:ichigo_yhwach_final orihime yhwach	«Я… защищу… Куросаки!» — «твоё желание защищать» (sub) epic clip cut 18:47.1-19:08.0 frame 17:58.5=orihime 18:01.0=orihime 18:17.5=orihime
+18:18-19:08	fight:ichigo_yhwach_final orihime yhwach	«Я… защищу… Куросаки!» — «твоё желание защищать» (sub) epic clip cut 18:18.0-18:41.0 called {«Я… защищу… Куросаки!»} frame 17:58.5=orihime 18:01.0=orihime 18:17.5=orihime
 19:08-19:35	fight:ichigo_yhwach_final ichigo rukia yhwach	Гецуга разрывает тьму frame 19:14.7=ichigo
 19:34.5-19:43	tech:hakka_no_togame rukia	«Банкай. Хакка но Тогамэ!» · Рукия · серия 45 voice
 19:35-20:19.5	fight:ichigo_yhwach_final tech:hakka_no_togame rukia bankai	банкай Рукии: Хакка-но Тогамэ (sub) bankai clip frame 19:46.7=tech:hakka_no_togame 19:08.5=rukia 19:10.5=rukia 19:17.5=rukia

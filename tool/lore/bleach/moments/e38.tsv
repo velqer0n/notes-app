@@ -1,7 +1,7 @@
 # time	tags	what
 00:05-00:34	bazzb haschwalth	Первая встреча Базза и Юго в лесу frame 00:27.5=haschwalth
 02:08-03:51	tech:heat fight:bazzb_jugram bazzb haschwalth	Базз-Би бьёт первым, Хашвальт гасит удар и спрашивает, зачем он пришёл clip cut 02:30.4-02:48.4 frame 02:09.0=tech:- 02:44.0=haschwalth+tech:- 02:54.8=haschwalth+tech:- 03:30.5=bazzb+tech:-
-03:52-03:59	fight:bazzb_jugram bazzb jugram	Базз-Би против Хашвальта: «И тебя… предатель. Разве я не прав, Юго?» (sub) full clip
+03:52-03:59	fight:bazzb_jugram bazzb jugram	Базз-Би против Хашвальта: «И тебя… предатель. Разве я не прав, Юго?» (sub) full clip cut 03:52.0-04:04.1
 04:16-06:31	bazzb jugram	флэшбек: детство — Базз учит Юго, «Давай станем сильнейшими квинси» (sub)
 06:31-07:24	fight:bazzb_jugram bazzb haschwalth	Базз-Би бьёт огнём, Хашвальт отвечает мечом; дальше прошлое clip cut 06:56.2-07:14.1 frame 06:43.8=haschwalth 06:57.0=bazzb+tech:heat 07:04.0=
 07:24-08:25	bazzb kleich lallau seydlitz nikita	Гвардия Яхве — Хуберт, Альгора, Зайдлиц и Никита — вырезает замок семьи Базза Би и уезжает верхом из пожара (sub) frame 07:28.5= 07:58.0=
@@ -18,7 +18,7 @@
 15:46-16:24	bazzb jugram	«Почему он выбрал тебя, Юго?» (sub)
 16:24-17:13	haschwalth bazzb yhwach	Юго говорит, что Базз достойнее; Яхве не слушает frame 16:34.6=haschwalth 17:01.0=bazzb 17:04.0=haschwalth 17:12.0=haschwalth
 17:13-18:31	yhwach jugram	«Ты такой же, как я — квинси, способный даровать силы» (sub) epic
-18:40-19:24	bazzb yhwach jugram	«Сдохни, Яхве!» — Юго останавливает Базза (sub) epic clip cut 19:06.7-19:24.0 frame 18:52.9=bazzb 19:08.8=haschwalth
-19:29-20:25	fight:bazzb_jugram bazzb jugram	настоящее: «Баззард Блэк!», «Сражения между штернриттерами запрещены» (sub) clip cut 19:55.8-20:16.8 frame 19:50.7=bazzb 20:00.1=haschwalth
+18:40-19:24	bazzb yhwach jugram	«Сдохни, Яхве!» — Юго останавливает Базза (sub) epic clip cut 18:55.8-19:24.0 frame 18:52.9=bazzb 19:08.8=haschwalth
+19:29-20:25	fight:bazzb_jugram bazzb jugram	настоящее: «Баззард Блэк!», «Сражения между штернриттерами запрещены» (sub) clip cut 19:55.8-20:26.6 frame 19:50.7=bazzb 20:00.1=haschwalth
 20:43-21:49	bazzb jugram	«Три года… ты ни разу не согласился сразиться со мной. Дерись!» (sub)
 21:50-23:36	tech:heat fight:bazzb_jugram bazzb haschwalth	Последний удар Базз-Би и его смерть: Юго так и не ответил epic clip cut 21:59.9-22:53.7 frame 21:53.8= 22:08.0= 22:10.8=bazzb 22:32.9=tech:- 22:47.0=haschwalth+bazzb+tech:- 23:20.6=bazzb+tech:- 23:30.6=haschwalth+tech:-
