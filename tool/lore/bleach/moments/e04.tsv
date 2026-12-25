@@ -18,7 +18,7 @@
 10:08-10:12	fight:e10 bambietta	Бамбьетта: «Что ты творишь?» (sub)
 10:13-10:17	mask	Маск де Маскулин (кадр) frame 10:13.4=mask
 10:23.5-10:26	tech:senbon byakuya	«Рассыпься, Сенбонзакура» · Бьякуя · серия 4 voice
-10:29-11:06	fight:e7 byakuya asnodt renji	Ас Нодт не берёт Сенбонзакуру (без суба 10:29-10:52) frame 10:40.2=asnodt+tech:zabimaru
+10:29-11:06	fight:e7 byakuya asnodt renji	Ас Нодт не берёт Сенбонзакуру (без суба 10:29-10:52) frame 10:40=asnodt+tech:zabimaru
 11:13-11:18	fight:e10 komamura	Комамура бьёт (без суба) frame 11:17.1=komamura+bambietta
 11:20-11:52	fight:e8 hitsugaya cangdu	Хицугая против Цан Ду, Мацумото: «рукой ты больше…» (sub 11:31) frame 11:27.2=hitsugaya+cangdu
 11:56-12:11	fight:e9 tech:suzumebachi soifon bg9	Сузумебачи не пробил (sub 11:57) clip
@@ -53,3 +53,4 @@
 07:46-07:54	tech:fear asnodt	Страх Аса Нодта убивает офицеров frame 07:46=tech:fear 07:49=tech:fear 07:52=tech:fear
 21:53-22:30	tech:jail quilge	Квилге запирает Ичиго в Гарганте frame 21:53=quilge+tech:jail 21:59=tech:jail 22:09=ichigo+tech:jail 22:23=tech:jail 22:28=tech:jail
 15:03-15:09	tech:tenteikura rangiku	Рангику складывает знаки frame 15:08=rangiku+tech:tenteikura
+20:49-21:05	tech:blutarterie tech:blutvene urahara quilge	Урахара разбирает «Блют» Квилге: рейши прямо по венам frame 20:51.2=quilge+tech:blutarterie 20:55=tech:blutarterie+tech:blutvene 20:59.7=tech:blutarterie+tech:blutvene
