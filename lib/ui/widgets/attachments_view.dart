@@ -13,7 +13,7 @@ import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
 import '../../data/manga.dart' show chapterFiles;
 import '../../data/models.dart';
-import '../../data/story.dart' show removedParts;
+import '../../data/story.dart' show manyWord, removedParts;
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart';
@@ -378,10 +378,12 @@ class AttachmentsView extends StatelessWidget {
                           strip
                               ? [
                                   if (images.isNotEmpty)
-                                    'Фото ${images.length}',
+                                    '${images.length} фото',
                                   if (videos.isNotEmpty)
-                                    'Видео ${videos.length}',
-                                  if (others.isNotEmpty) 'Ещё ${others.length}',
+                                    '${videos.length} видео',
+                                  if (others.isNotEmpty)
+                                    '${others.length} '
+                                        '${manyWord(others.length, 'файл', 'файла', 'файлов')}',
                                 ].join(' · ')
                               : 'Вложения · ${all.length}',
                           maxLines: 1,
