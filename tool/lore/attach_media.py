@@ -221,6 +221,14 @@ for x in json.loads((d / 'voices.json').read_text()):
         out[key].setdefault('audio', []).append(
             {'name': x['name'], 'title': x['title']})
 
+# not_theirs.json {"te:iron": ["e15@20:57", ...]}: pictures that came with the
+# scene but show another person or nothing of the technique; seen by eye.
+wrong = d / 'not_theirs.json'
+if wrong.exists():
+    for key, xs in json.loads(wrong.read_text()).items():
+        if key in out:
+            out[key]['imgs'] = [i for i in out[key]['imgs'] if i not in xs]
+
 # covers.json {"ch:yhwach": "e27@19:37", ...}: the picture checked by eye to
 # stand first, as the card's face; without it the first in time does.
 covers = d / 'covers.json'
