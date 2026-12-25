@@ -20,6 +20,10 @@ import urllib.request
 import zipfile
 
 top, commit = os.path.abspath(sys.argv[1]), sys.argv[2]
+# Newer lists that came while finish.py was still cutting: their commit.
+if os.path.exists(f'{top}/build_commit.txt'):
+    with open(f'{top}/build_commit.txt', encoding='utf-8-sig') as f:
+        commit = f.read().strip() or commit
 env_dir, cut = f'{top}/build_env', f'{top}/cut2'
 src = f'{env_dir}/src/notes-app-{commit}'
 media = f'{top}/pack_media'
