@@ -213,6 +213,14 @@ class _TrashScreenState extends State<TrashScreen> {
               title: Text(n.displayTitle),
               subtitle: Text(_when(context, n)),
             ),
+            if (n.isFolder)
+              ListTile(
+                key: const Key('trashPeek'),
+                leading: const Icon(Icons.folder_open),
+                title: const Text('Заглянуть внутрь'),
+                subtitle: const Text('посмотреть, прежде чем удалять'),
+                onTap: () => Navigator.pop(c, 'peek'),
+              ),
             ListTile(
               key: const Key('trashRestore'),
               leading: const Icon(Icons.restore, color: NColors.ok),
@@ -233,6 +241,12 @@ class _TrashScreenState extends State<TrashScreen> {
       ),
     );
     if (r == null || !context.mounted) return;
+    if (r == 'peek') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => TrashPeekScreen(folder: n)),
+      );
+      return;
+    }
     if (r == 'restore') {
       await vault.restore(n.id);
       if (context.mounted) showSnack(context, 'Восстановлено');
@@ -245,5 +259,64 @@ class _TrashScreenState extends State<TrashScreen> {
     )) {
       await vault.purge(n.id);
     }
+  }
+}
+
+/// A read-only look inside a folder that sits in the trash, so one can see
+/// what is in it before deciding to delete it for good. Its own children are
+/// not trashed (only the folder is), so [children] reaches them; sub-folders
+/// open the same way, one level deeper.
+class TrashPeekScreen extends StatelessWidget {
+  final Node folder;
+  const TrashPeekScreen({super.key, required this.folder});
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    final kids = vault.children(folder.id).toList()
+      ..sort((a, b) {
+        final f = (a.isFolder ? 0 : 1).compareTo(b.isFolder ? 0 : 1);
+        return f != 0 ? f : a.displayTitle.compareTo(b.displayTitle);
+      });
+    return Scaffold(
+      appBar: AppBar(title: Text(folder.displayTitle)),
+      body: kids.isEmpty
+          ? Center(
+              child: Text('Пусто', style: TextStyle(color: NColors.textDim)),
+            )
+          : ListView.builder(
+              itemCount: kids.length,
+              itemBuilder: (c, i) {
+                final n = kids[i];
+                final inside = n.isFolder ? vault.children(n.id).length : 0;
+                return ListTile(
+                  leading: SizedBox(
+                    width: 40,
+                    child: ItemIcon(node: n, size: 32),
+                  ),
+                  title: Text(
+                    n.displayTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: n.isFolder
+                      ? Text('Папка · внутри $inside')
+                      : (n.attachments.isNotEmpty
+                            ? Text('Вложений: ${n.attachments.length}')
+                            : null),
+                  trailing: n.isFolder
+                      ? Icon(Icons.chevron_right, color: NColors.textDim)
+                      : null,
+                  onTap: n.isFolder
+                      ? () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => TrashPeekScreen(folder: n),
+                          ),
+                        )
+                      : null,
+                );
+              },
+            ),
+    );
   }
 }
