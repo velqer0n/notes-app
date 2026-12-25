@@ -606,17 +606,17 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       FoundKind.pictures => (
         Icons.photo_library_outlined,
         'Фото',
-        '$all фото · в заметку «${g.title}»',
+        '$all фото, в заметку «${g.title}»',
       ),
       FoundKind.files => (
         Icons.description_outlined,
         'Видео, музыка, документы',
-        '${_files(all)} · в заметку «${g.title}»',
+        '${_files(all)}, в заметку «${g.title}»',
       ),
       FoundKind.other => (
         Icons.help_outline,
         'Прочее',
-        '${_files(all)} · в заметку «${g.title}»',
+        '${_files(all)}, в заметку «${g.title}»',
       ),
     };
     final title = g.kind == FoundKind.chapters
