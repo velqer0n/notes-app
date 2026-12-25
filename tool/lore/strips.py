@@ -1,6 +1,7 @@
 """How each clip begins, goes and ends, many clips on one sheet.
 
   python3 -I strips.py CUT        CUT/strips/NN.jpg, out of the sheets there
+  python3 -I strips.py CUT e01_0613,...   only these
 
 Four pictures of a clip in a row: the first, two between, the last. Names
 are already written on them by check_cut.py.
@@ -16,6 +17,9 @@ PICK = ((0, 0), (1, 1), (2, 2), (2, 3))  # places in the 3x4 of one sheet
 
 sheets = sorted(glob.glob(os.path.join(cut, 'sheets_clips_*', 'clip_*.jpg')),
                 key=os.path.basename)
+if len(sys.argv) > 2:  # only these clips
+    sheets = [s for s in sheets
+              if os.path.basename(s)[5:-4] in sys.argv[2].split(',')]
 out = os.path.join(cut, 'strips')
 os.makedirs(out, exist_ok=True)
 per = ROWS * 2
