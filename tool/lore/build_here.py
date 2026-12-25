@@ -107,6 +107,18 @@ for sub in ('files', 'anim', 'audio'):
         if os.path.isfile(f'{old}/{sub}/{n}') and not os.path.exists(b):
             put(f'{old}/{sub}/{n}', b)
 
+# Wiki pictures a note still shows: the same frames of the user's episodes,
+# found by the match, stand in for the ones never downloaded.
+for n in ('characters', 'techniques', 'events', 'orgs'):
+    for x in load(n):
+        for i in x.get('imgs') or []:
+            if i == 'wiki' or i.startswith('anim:') or '@' in i:
+                continue
+            i = i.rsplit('.', 1)[0] + '.jpg'
+            a, b = f'{top}/match/frames/{i}', f'{media}/files/{i}'
+            if not os.path.exists(b) and os.path.exists(a):
+                put(a, b)
+
 size = sum(os.path.getsize(f'{media}/video/{c["name"]}.mp4')
            for c in load('clips') if c['name'] + '.mp4' in where)
 say(f'gathered, clips {size / 1e9:.2f} GB, missing {len(missing)}: '
@@ -125,6 +137,23 @@ env['PACK_OUT'] = f'{top}/out/Блич_ТКВ.notty'
 os.makedirs(f'{top}/out', exist_ok=True)
 run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/attach_media.py', data,
      media], 'build_attach.txt')
+# Known before the long packing, not in the middle of it.
+new, gone = load('media'), []
+for n, key in (('characters', 'ch'), ('techniques', 'te'), ('events', 'ev'),
+               ('orgs', '')):
+    for x in load(n):
+        if key and any((new.get(f'{key}:{x["id"]}') or {}).get(k)
+                       for k in ('imgs', 'clips')):
+            continue
+        for i in x.get('imgs') or []:
+            if i != 'wiki':
+                p = (f'anim/{i[5:]}.webp' if i.startswith('anim:')
+                     else f'files/{i.rsplit(".", 1)[0]}.jpg')
+                if '@' not in i and not os.path.exists(f'{media}/{p}'):
+                    gone.append(p)
+if gone:
+    say('no picture: ' + ' '.join(sorted(set(gone))))
+    sys.exit(1)
 run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/check_data.py', data],
     'build_check.txt', cwd=f'{src}/tool/lore')
 old_pack = f'{top}/Блич_ТКВ.notty'
