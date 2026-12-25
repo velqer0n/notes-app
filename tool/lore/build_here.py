@@ -12,6 +12,7 @@ Progress: BLEACH/build.txt.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -31,7 +32,7 @@ def say(t):
 
 
 def run(cmd, log, **kw):
-    say('start ' + log)
+    say(f'start {log}, free {shutil.disk_usage(top).free / 1e9:.1f} GB')
     with open(f'{top}/{log}', 'w', encoding='utf-8') as f:
         r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT,
                            stdin=subprocess.DEVNULL, creationflags=QUIET, **kw)

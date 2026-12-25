@@ -198,8 +198,13 @@ Future<File> exportFolder(
     enc.create(target.path, level: ZipFileEncoder.store);
     await enc.addFile(File(p.join(work.path, 'pack.json')), 'pack.json');
     await enc.addFile(File(p.join(work.path, 'nodes.bin')), 'nodes.bin');
-    await for (final f in Directory(p.join(work.path, 'files')).list()) {
-      if (f is File) await enc.addFile(f, 'files/${p.basename(f.path)}');
+    // Each goes once it is in the zip: gigabytes are not kept twice.
+    for (final f in await Directory(
+      p.join(work.path, 'files'),
+    ).list().toList()) {
+      if (f is! File) continue;
+      await enc.addFile(f, 'files/${p.basename(f.path)}');
+      await f.delete();
     }
     await enc.close();
     return target;
