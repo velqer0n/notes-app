@@ -1,7 +1,12 @@
-"""How the women of the episodes speak: height, spread, speed, pauses, press.
+"""How the women of the episodes speak, phrase by phrase.
 
-    python manner.py            the episodes, to manner.tsv and manner/*.wav
-    python manner.py FILE ...   any other sound, the same measures
+    python manner.py            the scenes, to manner.tsv and manner/*.wav
+    python manner.py FILE ...   any other clean speech, the same measures
+
+The voices are first taken out of the music and the noise (UVR MDX-Net), then
+every phrase is measured alone: height, spread, speed, ends, press, and how
+much louder than the rest of the sound it was. What was said is heard too, so
+that the lines of others can be thrown out.
 """
 import os
 import subprocess
@@ -12,80 +17,89 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(here, 'pylib'), here]
 import numpy as np
 
-SR = 16000
-# who, how, episode, from, to: only lines the subtitles and pictures give to her
-LINES = '''unohana calm 6 5:38 6:06
-unohana calm 8 0:42 1:00
-unohana calm 8 1:06 1:22
-unohana calm 8 13:52 14:10
-unohana fight 9 19:11 19:22.5
-unohana fight 9 19:40.5 19:47
-unohana fight 9 20:07 20:10.5
-unohana fight 9 20:24 20:32
-unohana fight 10 3:31.5 4:12
-unohana fight 10 4:23 5:24
-unohana fight 10 5:39 6:53
-senjumaru before 24 9:20 9:30.5
-senjumaru before 24 9:54 10:18
-senjumaru before 24 10:21 10:51
-senjumaru before 25 13:24 13:31
-senjumaru before 26 5:15 5:30
-senjumaru bankai 26 12:42 13:10
-senjumaru bankai 26 13:39 14:19.5
-senjumaru bankai 26 14:23 14:58.5
-senjumaru bankai 26 15:05 16:20
-senjumaru uryu 27 10:57 11:12
-senjumaru uryu 27 11:39 11:59
-senjumaru uryu 27 12:25 12:33
-bambietta mock 4 8:40 8:50
-bambietta mock 16 17:53 18:00
-bambietta mock 17 7:38 7:48
-bambietta angry 16 16:54 17:26
-bambietta angry 16 17:29 17:48
-bambietta angry 17 2:57 3:09.5
-bambietta proud 16 21:01 21:35
-bambietta pleads 17 15:38 15:55
-bambietta pleads 17 16:04.5 16:09
-candice angry 21 5:38 5:55.5
-candice angry 21 9:42 9:57.5
-candice angry 21 10:08 10:21
-yoruichi talk 22 10:13 10:28
-rangiku tease 15 10:30 10:47
-rangiku tease 15 11:09 11:36
-'''
+LOW = 16000
+SCENES = [(int(a), b, c) for a, b, c in (l.split() for l in """
+6 5:36 6:07
+8 0:40 1:23
+9 19:10 20:33
+10 3:30 6:54
+24 9:18 10:52
+26 5:13 5:31
+26 12:40 14:20
+26 14:20 16:21
+27 10:55 12:02
+27 12:23 13:02
+4 8:38 8:51
+14 6:50 8:10
+16 16:53 18:01
+16 21:00 21:35
+17 2:56 3:10
+17 7:36 9:15
+17 15:36 16:10
+21 5:20 5:56
+21 9:40 10:22
+15 10:28 11:38
+""".strip().split('\n'))]
+
+SR, N, HOP, F, T = 44100, 7680, 1024, 3072, 256
+_s = None
 
 
-def sec(s):
-    m, x = s.split(':')
-    return int(m) * 60 + float(x)
+def net(path):
+    global _s
+    if _s is None:
+        import onnxruntime as o
+        k = o.SessionOptions()
+        k.intra_op_num_threads = 3
+        _s = o.InferenceSession(path, k, providers=['CPUExecutionProvider'])
+    return _s
 
 
-def sound(src, a=None, d=None):
-    """The middle of the stereo picture: speech stands there, music is wide."""
+def load(src, a=None, d=None):
     cut = [] if a is None else ['-ss', f'{a}', '-t', f'{d}']
     raw = subprocess.run(['ffmpeg', '-v', 'error', *cut, '-i', src, '-ac', '2',
-                          '-ar', str(SR), '-f', 'f32le', '-'],
-                         stdout=subprocess.PIPE).stdout
-    x = np.frombuffer(raw, np.float32).reshape(-1, 2)
-    if len(x) < SR // 2:
-        return np.zeros(0)
-    n, hop = 1024, 256
-    w = np.hanning(n + 1)[:n]
-    pad = np.concatenate([np.zeros((n, 2)), x, np.zeros((n, 2))])
-    out, norm = np.zeros(len(pad)), np.zeros(len(pad))
-    for i in range(0, len(pad) - n, hop):
-        l, r = np.fft.rfft(pad[i:i+n].T * w)
-        m, s = (l + r) / 2, (l - r) / 2
-        g = np.clip(1 - 1.6 * abs(s) / (abs(m) + 1e-9), .05, 1)
-        out[i:i+n] += np.fft.irfft(m * g) * w
-        norm[i:i+n] += w * w
-    return (out / np.maximum(norm, 1e-3))[n:-n]
+                          '-ar', str(SR), '-f', 'f32le', '-'], stdout=subprocess.PIPE).stdout
+    return np.frombuffer(raw, np.float32).reshape(-1, 2).T.copy()
+
+
+def voices(x, model):
+    s = net(model)
+    name = s.get_inputs()[0].name
+    w = np.hanning(N + 1)[:N].astype(np.float32)
+    size = HOP * (T - 1)
+    trim = N // 2
+    step = size - 2 * trim
+    n = x.shape[1]
+    pad = step - n % step
+    y = np.concatenate([np.zeros((2, trim)), x, np.zeros((2, pad + trim))], 1).astype(np.float32)
+    out = []
+    for i in range(0, n + pad, step):
+        c = y[:, i:i + size]
+        if c.shape[1] < size:
+            c = np.pad(c, ((0, 0), (0, size - c.shape[1])))
+        c = np.pad(c, ((0, 0), (N // 2, N // 2)), 'reflect')
+        fr = np.stack([c[:, k * HOP:k * HOP + N] * w for k in range(T)], 1)
+        S = np.fft.rfft(fr, axis=-1)[:, :, :F]
+        a = np.stack([S[0].real, S[0].imag, S[1].real, S[1].imag]).transpose(0, 2, 1)[None].astype(np.float32)
+        a[:, :, :3] = 0
+        r = s.run(None, {name: a})[0][0]
+        Z = np.zeros((2, T, N // 2 + 1), np.complex64)
+        Z[0, :, :F] = (r[0] + 1j * r[1]).T
+        Z[1, :, :F] = (r[2] + 1j * r[3]).T
+        g = np.fft.irfft(Z, axis=-1) * w
+        o, m = np.zeros((2, size + N)), np.zeros(size + N)
+        for k in range(T):
+            o[:, k * HOP:k * HOP + N] += g[:, k]
+            m[k * HOP:k * HOP + N] += w * w
+        o = (o / np.maximum(m, 1e-6))[:, N // 2:-(N // 2)]
+        out.append(o[:, trim:trim + step])
+    return (np.concatenate(out, 1)[:, :n] * 1.021).astype(np.float32)
 
 
 def frames(x):
     n, hop, out = 640, 160, []
     win = np.hanning(n)
-    fr = np.fft.rfftfreq(2048, 1 / SR)
+    fr = np.fft.rfftfreq(2048, 1 / LOW)
     for i in range(0, len(x) - n, hop):
         f = (x[i:i+n] - x[i:i+n].mean()) * win
         P = abs(np.fft.rfft(f, 2048)) ** 2
@@ -94,14 +108,14 @@ def frames(x):
         tilt = 10 * np.log10((P[(fr > 1000) & (fr < 4000)].sum() + 1e-12) /
                              (P[(fr > 100) & (fr < 1000)].sum() + 1e-12))
         a = a / (a[0] + 1e-12) / (1 - np.arange(n) / n * .9)
-        lo, hi = SR // 550, SR // 140
+        lo, hi = LOW // 550, LOW // 140
         k = lo + int(np.argmax(a[lo:hi]))
         # The first strong peak, or an octave below is taken.
         for q in (k // 3, k // 2):
             if q >= lo and a[max(lo, q-2):q+3].max() > .85 * a[k]:
                 k = max(lo, q-2) + int(np.argmax(a[max(lo, q-2):q+3]))
                 break
-        out.append((SR / k, a[k], e, tilt))
+        out.append((LOW / k, a[k], e, tilt))
     return np.array(out)
 
 
@@ -110,7 +124,7 @@ def measure(x):
     db = 20 * np.log10(p[:, 2])
     top = np.percentile(db, 95)
     v = (p[:, 1] > .6) & (db > top - 24)
-    if v.sum() < 25:
+    if v.sum() < 15:
         return None
     f0 = p[v, 0]
     st = 12 * np.log2(f0 / np.median(f0))
@@ -148,7 +162,7 @@ def measure(x):
     m = lambda z: float(np.median(z)) if len(z) else float('nan')
     return dict(f0=m(f0), span=np.percentile(st[ok], 95) - np.percentile(st[ok], 5),
                 move=float(d.mean() * 100), rate=tops / max(talk, .1),
-                gap=m(gaps), gaps=len(gaps) / (len(x) / SR) * 60,
+                gap=m(gaps), gaps=len(gaps) / (len(x) / LOW) * 60,
                 start=m(starts), end=m(ends),
                 swing=np.percentile(db[v], 90) - np.percentile(db[v], 20),
                 clean=m(p[v, 1]), press=m(p[v, 3]), voice=v.sum() / 100)
@@ -161,34 +175,100 @@ def line(name, r):
                                    f'{k} {v:.1f}' for k, v in r.items())
 
 
+def low(x):
+    """To one channel of 16 kHz."""
+    m = x.mean(0) if x.ndim == 2 else x
+    n = 441 * 8
+    m = np.pad(m, (0, -len(m) % n))
+    F = np.fft.rfft(np.pad(m, (0, 0)))
+    k = len(m) * 160 // 441
+    return np.fft.irfft(F[:k // 2 + 1], k) * k / len(m)
+
+
+def phrases(x):
+    """Pieces of speech with no hole of a quarter of a second in them."""
+    n = 320
+    e = np.array([np.sqrt((x[i:i+n] ** 2).mean()) for i in range(0, len(x)-n, 160)])
+    db = 20 * np.log10(e + 1e-7)
+    on = np.where(db > max(np.percentile(db, 97) - 28, -58))[0]
+    out = []
+    for i in on:
+        if out and i - out[-1][1] <= 25:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return [(a / 100, b / 100 + .02) for a, b in out if b - a >= 40]
+
+
+def save(path, x):
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(LOW)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes())
+
+
+def sec(s):
+    m, x = s.split(':')
+    return int(m) * 60 + float(x)
+
+
+def scene(src, a, b, model, hear=None):
+    x = load(src, a, b - a)
+    if x.shape[1] < SR:
+        return None
+    v = voices(x, model)
+    y, rest = low(v), low(x - v)
+    words = []
+    if hear:
+        segs, _ = hear.transcribe(y.astype(np.float32), language='ja', beam_size=5,
+                                  word_timestamps=True, vad_filter=False,
+                                  condition_on_previous_text=False)
+        words = [w for s in segs for w in s.words or []]
+    rows = []
+    for p, q in phrases(y):
+        c = y[int(p * LOW):int(q * LOW)]
+        r = rest[int(p * LOW):int(q * LOW)]
+        m = measure(c)
+        said = ''.join(w.word for w in words
+                       if p - .15 <= (w.start + w.end) / 2 <= q + .15)
+        over = 20 * np.log10((c.std() + 1e-7) / (r.std() + 1e-7))
+        rows.append((p + a, q + a, over, m, said))
+    return y, rows
+
+
 def main():
+    model = os.path.join(here, 'voc.onnx')
     if len(sys.argv) > 1:
         for f in sys.argv[1:]:
-            print(line(os.path.basename(f), measure(sound(f))), flush=True)
+            x = low(load(f))
+            for p, q in phrases(x):
+                print(line(f'{os.path.basename(f)} {p:.1f}-{q:.1f}',
+                           measure(x[int(p * LOW):int(q * LOW)])), flush=True)
+            print(line(f'ALL {os.path.basename(f)}', measure(x)), flush=True)
         return
+    from faster_whisper import WhisperModel
+    hear = WhisperModel('small', device='cpu', compute_type='int8', cpu_threads=3,
+                        download_root=os.path.join(here, 'speech_model'))
     d = os.path.join(here, 'manner')
     os.makedirs(d, exist_ok=True)
-    whole = {}
     with open(os.path.join(here, 'manner.tsv'), 'w', encoding='utf-8',
               buffering=1) as out:
-        for l in LINES.split('\n'):
-            if not l:
+        for ep, a, b in SCENES:
+            src = os.path.join(here, '..', 'pack_img', 'audio', f'e{ep:02d}.m4a')
+            try:
+                got = scene(src, sec(a), sec(b), model, hear)
+            except Exception as e:
+                out.write(f'e{ep:02d} {a}\tFAIL {e!r}\n')
                 continue
-            who, how, ep, a, b = l.split()
-            src = os.path.join(here, '..', 'pack_img', 'audio', f'e{int(ep):02d}.m4a')
-            x = sound(src, sec(a), sec(b) - sec(a))
-            name = f'{who} {how} e{int(ep):02d} {a}'
-            out.write((line(name, measure(x)) if len(x) else name + '\tno sound') + '\n')
-            if len(x):
-                whole.setdefault((who, how), []).append(x)
-        for (who, how), xs in whole.items():
-            x = np.concatenate(xs)
-            out.write(line(f'ALL {who} {how}', measure(x)) + '\n')
-            with wave.open(os.path.join(d, f'{who}_{how}.wav'), 'wb') as w:
-                w.setnchannels(1), w.setsampwidth(2), w.setframerate(SR)
-                w.writeframes((np.clip(x / max(.01, abs(x).max()) * .9, -1, 1)
-                               * 32767).astype('<i2').tobytes())
+            if not got:
+                out.write(f'e{ep:02d} {a}\tno sound\n')
+                continue
+            y, rows = got
+            save(os.path.join(d, f"scene_e{ep:02d}_{a.replace(':', '-')}.wav"), y)
+            for p, q, over, m, said in rows:
+                name = f'e{ep:02d} {int(p // 60):02d}:{p % 60:04.1f} {q-p:.1f}s over {over:.0f}'
+                out.write(line(name, m) + '\t' + said + '\n')
         out.write('whole\n')
 
 
-main()
+if __name__ == '__main__':
+    main()
