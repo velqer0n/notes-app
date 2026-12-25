@@ -611,10 +611,16 @@ Future<Node> importFolder(
     done.added = added.length;
     final dropped = <String>{};
     final left = <String>{};
+    // Old file → the note it left and the same moment there, cut anew.
+    final anew = <String, (String, String)>{};
     for (final n in merged) {
       final into = v.get(n.id);
       if (into == null) continue;
       final had = {for (final a in into.attachments) a.id};
+      final loved = [
+        for (final a in into.attachments)
+          if (liked.contains(a.id)) (a.id, a.kind, a.name),
+      ];
       final from = into.parentId;
       if (ofPack(into, n) && !packUntouched(into)) {
         await v.snapshot(into.clone(), minGap: Duration.zero);
@@ -625,6 +631,15 @@ Future<Node> importFolder(
         dropped.addAll(
           had.difference({for (final a in into.attachments) a.id}),
         );
+        for (final (id, kind, name) in loved) {
+          if (!dropped.contains(id)) continue;
+          for (final a in into.attachments) {
+            if (a.kind == kind && a.name == name) {
+              anew[id] ??= (into.id, a.id);
+              break;
+            }
+          }
+        }
         if (from != null && into.parentId != from) left.add(from);
       }
     }
@@ -670,7 +685,15 @@ Future<Node> importFolder(
         await v.trash(id);
       }
     }
-    for (final id in dropped.difference(v.usedFiles())) {
+    final gone = dropped.difference(v.usedFiles());
+    // Hearts and albums follow inside the note: its title may have changed,
+    // and one file may have been shown by several notes.
+    anew.removeWhere((id, _) => !gone.contains(id));
+    if (anew.isNotEmpty) {
+      v.media.moveTo(anew);
+      await v.saveMedia();
+    }
+    for (final id in gone) {
       await v.store.deleteAttachment(id);
     }
     // A pack put in again: albums and hearts move to its new files.

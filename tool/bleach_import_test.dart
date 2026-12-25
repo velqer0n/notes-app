@@ -93,6 +93,7 @@ void main() {
     await v.saveMedia();
     final ids = {for (final n in people) '${n.data['lid']}': n.id};
     final loved = v.media.favorites.length;
+    final inAlbum = album.items.length;
     say('mine: ${people.length} people, ${thrown.length} out, $loved hearts');
 
     await take('NEW_PACK');
@@ -147,7 +148,9 @@ void main() {
     for (final id in v.media.favorites) {
       if (!alive.contains(id)) bad.add('heart lost: ${hearts[id] ?? id}');
     }
-    if (album.items.length != loved) bad.add('album ${album.items.length}');
+    if (v.media.album(album.id)!.items.length != inAlbum) {
+      bad.add('album ${album.items.length}');
+    }
     for (final r in v.media.album(album.id)!.items) {
       if (!alive.contains(r.att)) bad.add('album lost: ${hearts[r.att]}');
     }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/folder_pack.dart';
+import 'package:notty/data/media_library.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/pack_update.dart';
 import 'package:notty/data/relations.dart';
@@ -448,6 +449,46 @@ void main() {
       expect((r.removed, r.kept), (1, 1));
       // What the note was can be brought back.
       expect(await v.versions(renji.id), isNotEmpty);
+    });
+
+    test('a heart follows to the photo cut anew, though the note is renamed '
+        'and another one shows the same photo', () async {
+      final (_, v) = await newVault();
+      await importFolder(v, await build('1', more: ['Рукия']), '1', null, tmp);
+      final renji = _named(v, 'Ренджи').single;
+      final old = renji.attachments.first.id;
+      v.media.favorites.add(old);
+      v.media.albums.add(
+        MediaAlbum(id: 'mine', name: 'Моё')..items = [MediaRef(renji.id, old)],
+      );
+      await v.saveMedia();
+      await importFolder(
+        v,
+        await build(
+          '2',
+          more: ['Рукия'],
+          photos: const {
+            'a.jpg': [1, 5],
+            'b.jpg': [2, 2],
+          },
+          look: (p) {
+            for (final n in p.all) {
+              if (n.title == 'Ренджи' || n.title == 'Рукия') {
+                n.title = '${n.title} (капитан)';
+              }
+            }
+          },
+        ),
+        '1',
+        null,
+        tmp,
+      );
+      final now = v.get(renji.id)!;
+      expect(now.title, 'Ренджи (капитан)');
+      final fresh = now.attachments.firstWhere((a) => a.name == 'a.jpg').id;
+      expect(fresh, isNot(old));
+      expect(v.media.favorites, {fresh});
+      expect(v.media.album('mine')!.items.single.att, fresh);
     });
 
     test('my text and name stay when I changed them', () async {
