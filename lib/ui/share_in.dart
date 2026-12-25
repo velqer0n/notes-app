@@ -25,7 +25,10 @@ final _url = RegExp(r'^https?://\S+$');
 Future<void> receiveShared(BuildContext context, SharedData d) async {
   final vault = context.vault;
   // Chapters sent to the archive before: they know their places.
+  // Pictures, videos and texts are never such files: not looked into.
+  final media = RegExp('^(image|video|audio|text)/');
   if (d.files.isNotEmpty &&
+      !d.files.any((f) => media.hasMatch(f.mime)) &&
       await takeBackFiles(context, [for (final f in d.files) File(f.path)], (
         f,
       ) async {
