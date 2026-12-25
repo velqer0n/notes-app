@@ -490,10 +490,8 @@ class Vault extends ChangeNotifier {
         ),
       );
     }
-    for (final o in _nodes.values) {
+    for (final o in _inboundIndex()[n.id] ?? const <Node>[]) {
       if (o.id == n.id || !_visible(o)) continue;
-      final raw = o.data['relations'];
-      if (raw is! List || raw.isEmpty) continue;
       for (final r in o.relations) {
         if (r.targetId != n.id) continue;
         out.add(
@@ -511,6 +509,34 @@ class Vault extends ChangeNotifier {
       }
     }
     return out;
+  }
+
+  // Reverse relation index: targetId -> owners that point at it. Scanning all
+  // notes for every relationsOf call made "Хронология" and "Топ бойцов" O(n²);
+  // this is built once per data change and reused.
+  final Map<String, List<Node>> _inbound = {};
+  int _inboundVersion = -1;
+
+  Map<String, List<Node>> _inboundIndex() {
+    if (_inboundVersion == _version) return _inbound;
+    _inbound.clear();
+    for (final o in _nodes.values) {
+      final raw = o.data['relations'];
+      if (raw is! List || raw.isEmpty) continue;
+      for (final r in o.relations) {
+        (_inbound[r.targetId] ??= []).add(o);
+      }
+    }
+    // One owner can point at the same target twice; keep it once here and let
+    // the per-relation loop above emit each relation.
+    for (final e in _inbound.entries) {
+      if (e.value.length > 1) {
+        final seen = <String>{};
+        e.value.retainWhere((o) => seen.add(o.id));
+      }
+    }
+    _inboundVersion = _version;
+    return _inbound;
   }
 
   /// Is there already this relation between [a] and [b], in either

@@ -690,6 +690,14 @@ class _VideoPageState extends State<VideoPage> {
   String? _swipeSide;
   String? _swipeLabel;
 
+  /// The screen must not sleep while a video is actually playing.
+  bool _screenOn = false;
+  void _keepScreenOn(bool on) {
+    if (on == _screenOn) return;
+    _screenOn = on;
+    unawaited(_services.keepScreenOn(on));
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -747,6 +755,7 @@ class _VideoPageState extends State<VideoPage> {
       widget.onEnded?.call();
     }
     _endSeen = end;
+    _keepScreenOn(v.isPlaying);
     setState(() {});
   }
 
@@ -1025,6 +1034,7 @@ class _VideoPageState extends State<VideoPage> {
   @override
   void dispose() {
     _remember();
+    _keepScreenOn(false);
     if (_bright != null) unawaited(_services.setBrightness(null));
     _skipTimer?.cancel();
     _lockTimer?.cancel();

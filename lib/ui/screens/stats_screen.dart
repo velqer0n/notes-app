@@ -395,7 +395,8 @@ class _Tile extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         onTap: tap,
         child: Container(
-          width: 108,
+          // Grows with the font so a long word is never broken mid-word.
+          width: MediaQuery.textScalerOf(context).scale(108),
           padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -439,8 +440,13 @@ class _Record extends StatelessWidget {
     child: Row(
       children: [
         SizedBox(
-          width: 110,
-          child: Text(label, style: TextStyle(color: NColors.textDim)),
+          width: MediaQuery.textScalerOf(context).scale(110),
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: NColors.textDim),
+          ),
         ),
         Text(
           value,
@@ -587,7 +593,7 @@ class _Bars extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 110,
+                  width: MediaQuery.textScalerOf(context).scale(110),
                   child: Text(
                     label,
                     maxLines: 1,
@@ -619,10 +625,12 @@ class _Bars extends StatelessWidget {
                   ),
                 ),
                 SizedBox(
-                  width: 40,
+                  width: MediaQuery.textScalerOf(context).scale(40),
                   child: Text(
                     text,
                     textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: NColors.text),
                   ),
                 ),

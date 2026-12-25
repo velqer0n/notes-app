@@ -296,25 +296,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         key: const Key('place'),
         leading: const Icon(Icons.pie_chart_outline),
         title: const Text('Что сколько занимает'),
-        subtitle: const Text(
-          'Видео, корзина, история, голоса, копии — и очистить',
+        subtitle: Text(
+          '${_storageLabel(vault)} · видео, корзина, история, голоса, копии — и очистить',
         ),
         onTap: () => Navigator.push<void>(
           context,
           MaterialPageRoute(builder: (_) => const PlaceScreen()),
         ),
       ),
-      words: 'Место память занимает очистить освободить',
-    ),
-    _I(
-      _Sec.storage,
-      ListTile(
-        key: const Key('storageUse'),
-        leading: const Icon(Icons.pie_chart_outline),
-        title: const Text('Сколько занимает'),
-        subtitle: Text(_storageLabel(vault)),
-      ),
-      words: 'место память размер фото видео звук',
+      words: 'Место память занимает очистить освободить размер фото видео звук',
     ),
     _I(
       _Sec.look,
