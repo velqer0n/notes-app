@@ -223,8 +223,6 @@ class VoiceStore extends ChangeNotifier {
   Future<bool> install(PlatformServices s, List<String> ids) async {
     if (loading) return false;
     await look(s);
-    final d = dir!;
-    await d.create(recursive: true);
     final want = [
       if (!_base) ...base,
       for (final f in own)
@@ -232,32 +230,54 @@ class VoiceStore extends ChangeNotifier {
             !have.contains(f.name.replaceFirst('.json', '')))
           f,
     ];
+    return getFiles(
+      s,
+      dir!,
+      want,
+      'Голоса для чтения',
+      done: 'Голоса на месте',
+      begun: (t) {
+        task = t;
+        notifyListeners();
+      },
+      look: () => look(s),
+    );
+  }
+
+  /// Downloads [want] into [d] as a work of its own, called [title]; each
+  /// file is checked, a cut off one goes on where it was.
+  static Future<bool> getFiles(
+    PlatformServices s,
+    Directory d,
+    List<VoiceFile> want,
+    String title, {
+    required String done,
+    required void Function(WorkTask) begun,
+    required Future<void> Function() look,
+  }) async {
     if (want.isEmpty) return true;
+    await d.create(recursive: true);
     final all = want.fold(0, (a, f) => a + f.size);
     final work = BackgroundWork.instance;
     var stop = false;
-    final t = task = work.start(
-      s,
-      'Голоса для чтения',
-      onStop: () => stop = true,
-    );
-    notifyListeners();
+    final t = work.start(s, title, onStop: () => stop = true);
+    begun(t);
     String mb(int n) => (n / 1048576).toStringAsFixed(n < 10485760 ? 1 : 0);
-    void end(String result, {bool failed = false}) {
+    Future<void> end(String result, {bool failed = false}) async {
       work.finish(t, result: result, failed: failed);
-      notifyListeners();
+      await look();
     }
 
     try {
       final free = await s.freeSpace();
       if (free != null && free < all + 100 * 1048576) {
-        end(
+        await end(
           'Мало места: нужно ${mb(all)} МБ, свободно ${mb(free)} МБ',
           failed: true,
         );
         return false;
       }
-      var done = 0;
+      var got = 0;
       for (final f in want) {
         final target = File('${d.path}/${f.name}');
         if (!await _whole(target, f)) {
@@ -266,30 +286,30 @@ class VoiceStore extends ChangeNotifier {
             target,
             onProgress: (n, _) => work.update(
               t,
-              line: '${mb(done + n)} из ${mb(all)} МБ',
-              progress: (done + n) / all,
+              line: '${mb(got + n)} из ${mb(all)} МБ',
+              progress: (got + n) / all,
             ),
             cancelled: () => stop,
           );
           if (stop) break;
           if (!await _whole(target, f)) {
             await target.delete();
-            end('Файл дошёл испорченным — попробуйте ещё раз', failed: true);
-            await look(s);
+            await end(
+              'Файл дошёл испорченным — попробуйте ещё раз',
+              failed: true,
+            );
             return false;
           }
         }
-        done += f.size;
+        got += f.size;
       }
-      await look(s);
-      end(stop ? 'Остановлено. Продолжится с этого места' : 'Голоса на месте');
+      await end(stop ? 'Остановлено. Продолжится с этого места' : done);
       return !stop;
     } catch (_) {
-      await look(s);
       if (stop) {
-        end('Остановлено. Продолжится с этого места');
+        await end('Остановлено. Продолжится с этого места');
       } else {
-        end('Не вышло — проверьте интернет', failed: true);
+        await end('Не вышло — проверьте интернет', failed: true);
       }
       return false;
     }

@@ -23,6 +23,7 @@ import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../ocr.dart';
+import '../speech.dart';
 import '../poster_offers.dart' show posterOffers;
 import 'photo_gallery.dart' show allPhotoIds, hasGallery;
 import 'item_icon.dart';
@@ -527,6 +528,14 @@ class AttachmentsView extends StatelessWidget {
                         : 'Изменить: обрезка, склейка, текст, музыка',
                   ),
                   onTap: () => Navigator.pop(c, 'edit'),
+                ),
+              if (a.kind == AttachmentKind.audio ||
+                  a.kind == AttachmentKind.video)
+                ListTile(
+                  key: const Key('attWords'),
+                  leading: const Icon(Icons.hearing),
+                  title: const Text('Голос в текст'),
+                  onTap: () => Navigator.pop(c, 'words'),
                 ),
               if ((a.kind == AttachmentKind.audio ||
                       a.kind == AttachmentKind.video) &&
@@ -1895,13 +1904,13 @@ class AttachmentBar extends StatelessWidget {
       return;
     }
     if (!context.mounted) return;
-    final save = await showModalBottomSheet<bool>(
+    final save = await showModalBottomSheet<String>(
       context: context,
       isDismissible: false,
       enableDrag: false,
       builder: (_) => const _RecordingSheet(),
     );
-    if (save != true) {
+    if (save == null) {
       await services.cancelRecording();
       return;
     }
@@ -1916,7 +1925,15 @@ class AttachmentBar extends StatelessWidget {
       kind: AttachmentKind.audio,
       name: name,
     );
-    if (await f.exists()) await f.delete();
+    try {
+      // The record is kept first: whatever goes wrong with the words, what
+      // was said is not lost.
+      if (save == 'text' && context.mounted && await speechReady(context)) {
+        if (context.mounted) await recordToNote(context, node, f);
+      }
+    } finally {
+      if (await f.exists()) await f.delete();
+    }
   }
 
   Future<void> _link(BuildContext context) async {
@@ -2022,15 +2039,24 @@ class _RecordingSheetState extends State<_RecordingSheet> {
               style: const TextStyle(fontSize: 32),
             ),
             const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context, false),
+                  onPressed: () => Navigator.pop(context),
                   child: const Text('ОТМЕНА'),
                 ),
+                OutlinedButton.icon(
+                  key: const Key('recordText'),
+                  onPressed: () => Navigator.pop(context, 'text'),
+                  icon: const Icon(Icons.hearing),
+                  label: const Text('В ТЕКСТ'),
+                ),
                 FilledButton.icon(
-                  onPressed: () => Navigator.pop(context, true),
+                  key: const Key('recordSave'),
+                  onPressed: () => Navigator.pop(context, 'save'),
                   icon: const Icon(Icons.stop),
                   label: const Text('СОХРАНИТЬ'),
                 ),

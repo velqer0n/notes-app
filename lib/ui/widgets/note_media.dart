@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../speech.dart';
 import '../../data/lyrics.dart';
 import '../../data/models.dart';
 import '../../editor/sound_editor_screen.dart' show revertFile;
@@ -54,6 +55,8 @@ Future<void> attachmentAction(
       await downloadAttachments(context, [a]);
     case 'edit':
       await editMedia(context, node, a);
+    case 'words':
+      await attachmentToText(context, node, a);
     case 'revert':
       await revertFile(vault, a);
     case 'share':
@@ -489,6 +492,9 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 ),
               if (isPicture(one) || one.kind == AttachmentKind.audio)
                 item('edit', 'Изменить'),
+              if (one.kind == AttachmentKind.audio ||
+                  one.kind == AttachmentKind.video)
+                item('words', 'Голос в текст'),
               if (one.orig != null) item('revert', 'Вернуть оригинал'),
             ],
             if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),

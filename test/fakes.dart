@@ -353,9 +353,18 @@ class FakeServices extends PlatformServices {
   /// Files handed to "share", in order.
   final shared = <File>[];
   @override
-  Future<bool> startRecording(String path) async => false;
+  Future<bool> startRecording(String path) async {
+    if (recorded == null) return false;
+    await File(path).writeAsBytes(recorded!);
+    _recordedAt = path;
+    return true;
+  }
+
+  /// What the microphone hears; null: it is not allowed.
+  Uint8List? recorded;
+  String? _recordedAt;
   @override
-  Future<String?> stopRecording() async => null;
+  Future<String?> stopRecording() async => _recordedAt;
   @override
   Future<void> cancelRecording() async {}
   @override

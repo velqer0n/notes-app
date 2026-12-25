@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/speech_text.dart' show spokenLrc;
+import '../speech.dart' show hearWords;
 import '../../data/lyrics.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
@@ -193,6 +195,22 @@ class _LyricsEditScreenState extends State<LyricsEditScreen> {
     setState(() => _text.text = t);
   }
 
+  /// The words are heard behind; what is typed here stays as it is.
+  Future<void> _hear() async {
+    if (_text.text.trim().isNotEmpty &&
+        !await confirm(
+          context,
+          'Расслышать заново?',
+          message: 'Текст, который есть сейчас, заменится услышанным.',
+          ok: 'ЗАМЕНИТЬ',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    final r = await hearWords(context, widget.audio);
+    if (r != null && mounted) setState(() => _text.text = spokenLrc(r));
+  }
+
   Future<void> _save({bool sync = false}) async {
     final v = context.vault;
     final lines = parseLyrics(_text.text);
@@ -286,6 +304,13 @@ class _LyricsEditScreenState extends State<LyricsEditScreen> {
                   ),
                   onPressed: lines.isEmpty ? null : () => _save(sync: true),
                 ),
+              ),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                key: const Key('lyricsHear'),
+                icon: const Icon(Icons.hearing),
+                label: const Text('Расслышать слова (русская речь)'),
+                onPressed: _hear,
               ),
               const SizedBox(height: 6),
               OutlinedButton.icon(

@@ -122,6 +122,13 @@ Future<void> ocrAttachment(
   }
 }
 
+/// The same for words that came some other way; null: not wanted.
+Future<String?> showFoundText(
+  BuildContext context,
+  String text, {
+  required String none,
+}) async => (await showOcrResult(context, text, none: none))?.text;
+
 class OcrResult {
   final String text;
   final bool keepPhoto;
@@ -133,6 +140,7 @@ Future<OcrResult?> showOcrResult(
   BuildContext context,
   String text, {
   bool canKeepPhoto = false,
+  String none = 'Текст не найден. Попробуйте снять ровнее и светлее.',
 }) {
   final c = TextEditingController(text: text);
   var keep = true;
@@ -150,9 +158,7 @@ Future<OcrResult?> showOcrResult(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  text.isEmpty
-                      ? 'Текст не найден. Попробуйте снять ровнее и светлее.'
-                      : 'Найденный текст — можно поправить',
+                  text.isEmpty ? none : 'Найденный текст — можно поправить',
                   style: TextStyle(color: NColors.textDim),
                 ),
                 const SizedBox(height: 8),

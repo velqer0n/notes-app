@@ -7,6 +7,7 @@ import '../../data/exported_packs.dart';
 import '../../data/models.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/trash_rules.dart';
+import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../../services/voiced_store.dart';
 import '../app_scope.dart';
@@ -32,7 +33,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
   bool _asked = false;
   int? _free;
   int _history = 0, _histories = 0;
-  int _voices = 0, _copies = 0, _exports = 0;
+  int _voices = 0, _speech = 0, _copies = 0, _exports = 0;
   List<(String, int)> _voiced = const [];
   bool _ready = false;
 
@@ -56,6 +57,8 @@ class _PlaceScreenState extends State<PlaceScreen> {
     final store = VoiceStore.instance;
     if (store.dir == null) await store.look(services);
     final voices = await store.size();
+    await SpeechStore.instance.look(services);
+    final speech = await SpeechStore.instance.size();
     final voiced = await VoicedPack.all(vault);
     var copies = 0;
     for (final File f in await app.autoBackups()) {
@@ -71,6 +74,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
       _history = history;
       _histories = histories;
       _voices = voices;
+      _speech = speech;
       _voiced = voiced;
       _copies = copies;
       _exports = exports;
@@ -130,6 +134,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
             trashed +
             _history +
             _voices +
+            _speech +
             voiced +
             _copies +
             _exports;
@@ -252,6 +257,21 @@ class _PlaceScreenState extends State<PlaceScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _go(const VoicesScreen()),
                       ),
+                    if (_speech > 0)
+                      ListTile(
+                        key: const Key('place_speech'),
+                        leading: const Icon(Icons.hearing),
+                        title: Text('Голос в текст · ${formatSize(_speech)}'),
+                        subtitle: const Text('Потом можно скачать снова'),
+                        trailing: _button(
+                          'speech',
+                          () => _clear(
+                            'Удалить распознавание речи?',
+                            'Записи и тексты останутся.',
+                            () => SpeechStore.instance.remove(context.services),
+                          ),
+                        ),
+                      ),
                     if (_copies > 0)
                       ListTile(
                         key: const Key('place_copies'),
@@ -272,7 +292,13 @@ class _PlaceScreenState extends State<PlaceScreen> {
                         onTap: () => _go(const ExportsScreen()),
                       ),
                     if (trash.isEmpty &&
-                        _history + voiced + _voices + _copies + _exports == 0)
+                        _history +
+                                voiced +
+                                _voices +
+                                _speech +
+                                _copies +
+                                _exports ==
+                            0)
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: Text(
