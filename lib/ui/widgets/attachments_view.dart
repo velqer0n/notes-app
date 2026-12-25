@@ -1368,120 +1368,120 @@ class _ImageViewerState extends State<ImageViewer> {
     final a = _images[_index];
     final many = _images.length > 1;
     final fade = (1 - _drag.abs() / 400).clamp(0.3, 1.0);
-    return Scaffold(
-      backgroundColor: Colors.black.withValues(alpha: fade),
-      appBar: !_ui
-          ? null
-          : AppBar(
-              backgroundColor: Colors.black,
-              titleSpacing: 0,
-              // Whole however many buttons there are, not «1 / …».
-              title: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('${_index + 1} / ${_images.length}'),
+    final bar = !_ui
+        ? null
+        : AppBar(
+            backgroundColor: Colors.black,
+            titleSpacing: 0,
+            // Whole however many buttons there are, not «1 / …».
+            title: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('${_index + 1} / ${_images.length}'),
+            ),
+            actions: [
+              ListenableBuilder(
+                listenable: context.vault,
+                builder: (c, _) {
+                  final fav = c.vault.media.favorites.contains(a.id);
+                  return IconButton(
+                    key: const Key('viewerFavorite'),
+                    tooltip: fav ? 'Убрать из избранного' : 'В избранное',
+                    icon: Icon(
+                      fav ? Icons.favorite : Icons.favorite_border,
+                      color: fav ? NColors.danger : null,
+                    ),
+                    onPressed: () => c.vault.toggleFavorite(a.id),
+                  );
+                },
               ),
-              actions: [
-                ListenableBuilder(
-                  listenable: context.vault,
-                  builder: (c, _) {
-                    final fav = c.vault.media.favorites.contains(a.id);
-                    return IconButton(
-                      key: const Key('viewerFavorite'),
-                      tooltip: fav ? 'Убрать из избранного' : 'В избранное',
-                      icon: Icon(
-                        fav ? Icons.favorite : Icons.favorite_border,
-                        color: fav ? NColors.danger : null,
-                      ),
-                      onPressed: () => c.vault.toggleFavorite(a.id),
-                    );
-                  },
-                ),
-                MediaNotesButton(attachment: a, onDone: _dropGone),
-                if (_mine)
-                  IconButton(
-                    key: const Key('viewerEdit'),
-                    tooltip: 'Изменить',
-                    icon: const Icon(Icons.edit),
-                    onPressed: _edit,
-                  ),
+              MediaNotesButton(attachment: a, onDone: _dropGone),
+              if (_mine)
                 IconButton(
-                  key: const Key('viewerDownload'),
-                  tooltip: 'Скачать на телефон',
-                  icon: const Icon(Icons.download),
-                  onPressed: () => downloadAttachments(context, [a]),
+                  key: const Key('viewerEdit'),
+                  tooltip: 'Изменить',
+                  icon: const Icon(Icons.edit),
+                  onPressed: _edit,
                 ),
-                PopupMenuButton<String>(
-                  key: const Key('viewerMore'),
-                  onSelected: (v) => switch (v) {
-                    'info' => _info(),
-                    'caption' => _caption(),
-                    'revert' => _revert(),
-                    'share' => shareAttachment(context, a),
-                    'show' => _slideshow(),
-                    'album' => pickAlbumFor(context, [(_owner(_index), a)]),
-                    'wall' => _wallpaper(),
-                    'ocr' => ocrAttachment(context, _owner(_index), a),
-                    'sign' => signPaper(context, _owner(_index), a),
-                    'mark' => markPaper(context, _owner(_index), a),
-                    _ => null,
-                  },
-                  itemBuilder: (c) => [
-                    const PopupMenuItem(
-                      value: 'share',
-                      child: Text('Поделиться'),
+              IconButton(
+                key: const Key('viewerDownload'),
+                tooltip: 'Скачать на телефон',
+                icon: const Icon(Icons.download),
+                onPressed: () => downloadAttachments(context, [a]),
+              ),
+              PopupMenuButton<String>(
+                key: const Key('viewerMore'),
+                onSelected: (v) => switch (v) {
+                  'info' => _info(),
+                  'caption' => _caption(),
+                  'revert' => _revert(),
+                  'share' => shareAttachment(context, a),
+                  'show' => _slideshow(),
+                  'album' => pickAlbumFor(context, [(_owner(_index), a)]),
+                  'wall' => _wallpaper(),
+                  'ocr' => ocrAttachment(context, _owner(_index), a),
+                  'sign' => signPaper(context, _owner(_index), a),
+                  'mark' => markPaper(context, _owner(_index), a),
+                  _ => null,
+                },
+                itemBuilder: (c) => [
+                  const PopupMenuItem(
+                    value: 'share',
+                    child: Text('Поделиться'),
+                  ),
+                  PopupMenuItem(
+                    key: const Key('viewerCaptionEdit'),
+                    value: 'caption',
+                    child: Text(
+                      a.caption.isEmpty
+                          ? 'Добавить описание'
+                          : 'Изменить описание',
                     ),
-                    PopupMenuItem(
-                      key: const Key('viewerCaptionEdit'),
-                      value: 'caption',
-                      child: Text(
-                        a.caption.isEmpty
-                            ? 'Добавить описание'
-                            : 'Изменить описание',
-                      ),
-                    ),
-                    if (a.orig != null)
-                      const PopupMenuItem(
-                        key: Key('viewerRevert'),
-                        value: 'revert',
-                        child: Text('Вернуть оригинал'),
-                      ),
-                    const PopupMenuItem(value: 'info', child: Text('Сведения')),
-                    if (many)
-                      const PopupMenuItem(
-                        value: 'show',
-                        child: Text('Слайд-шоу'),
-                      ),
+                  ),
+                  if (a.orig != null)
                     const PopupMenuItem(
-                      value: 'album',
-                      child: Text('Добавить в альбом'),
+                      key: Key('viewerRevert'),
+                      value: 'revert',
+                      child: Text('Вернуть оригинал'),
+                    ),
+                  const PopupMenuItem(value: 'info', child: Text('Сведения')),
+                  if (many)
+                    const PopupMenuItem(
+                      value: 'show',
+                      child: Text('Слайд-шоу'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'album',
+                    child: Text('Добавить в альбом'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'wall',
+                    child: Text('Поставить на обои'),
+                  ),
+                  if (isPaper(a)) ...[
+                    const PopupMenuItem(
+                      key: Key('viewerSign'),
+                      value: 'sign',
+                      child: Text('Поставить подпись'),
                     ),
                     const PopupMenuItem(
-                      value: 'wall',
-                      child: Text('Поставить на обои'),
-                    ),
-                    if (isPaper(a)) ...[
-                      const PopupMenuItem(
-                        key: Key('viewerSign'),
-                        value: 'sign',
-                        child: Text('Поставить подпись'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'mark',
-                        child: Text('Водяной знак на копию'),
-                      ),
-                    ],
-                    const PopupMenuItem(
-                      key: Key('viewerOcr'),
-                      value: 'ocr',
-                      child: Text('Текст с фото'),
+                      value: 'mark',
+                      child: Text('Водяной знак на копию'),
                     ),
                   ],
-                ),
-              ],
-            ),
-      body: Column(
+                  const PopupMenuItem(
+                    key: Key('viewerOcr'),
+                    value: 'ocr',
+                    child: Text('Текст с фото'),
+                  ),
+                ],
+              ),
+            ],
+          );
+    return Scaffold(
+      backgroundColor: Colors.black.withValues(alpha: fade),
+      body: Stack(
         children: [
-          Expanded(
+          Positioned.fill(
             child: GestureDetector(
               key: const Key('viewerPull'),
               onVerticalDragUpdate: _zoomed
@@ -1520,65 +1520,84 @@ class _ImageViewerState extends State<ImageViewer> {
               ),
             ),
           ),
-          // Under the photo, never over it; gone with the buttons.
-          if (_ui && a.caption.isNotEmpty && _drag == 0)
-            SafeArea(
-              top: false,
-              bottom: !many,
-              child: GestureDetector(
-                key: const Key('viewerCaption'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _info,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                  child: Text(
-                    a.caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-              ),
-            ),
-          if (_ui && many && _drag == 0)
-            SafeArea(
-              top: false,
-              child: SizedBox(
-                height: _thumb + 16,
-                child: ListView.separated(
-                  key: const Key('viewerThumbs'),
-                  controller: _thumbs,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
-                  ),
-                  itemCount: _images.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (c, i) => GestureDetector(
-                    key: Key('viewerThumb_$i'),
-                    onTap: () => _page.jumpToPage(i),
-                    child: Container(
-                      width: _thumb,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: i == _index
-                              ? context.accent
-                              : Colors.transparent,
-                          width: 2,
+          if (bar != null) Positioned(top: 0, left: 0, right: 0, child: bar),
+          // The bars float over the photo, so showing or hiding them never
+          // resizes or shifts it; a black backing keeps them readable.
+          if (_ui && _drag == 0 && (a.caption.isNotEmpty || many))
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ColoredBox(
+                color: Colors.black,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (a.caption.isNotEmpty)
+                      SafeArea(
+                        top: false,
+                        bottom: !many,
+                        child: GestureDetector(
+                          key: const Key('viewerCaption'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _info,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                            child: Text(
+                              a.caption,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
                         ),
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: Opacity(
-                          opacity: i == _index ? 1 : 0.6,
-                          child: EncryptedImage(attachmentId: _images[i].id),
+                    if (many)
+                      SafeArea(
+                        top: false,
+                        child: SizedBox(
+                          height: _thumb + 16,
+                          child: ListView.separated(
+                            key: const Key('viewerThumbs'),
+                            controller: _thumbs,
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 8,
+                            ),
+                            itemCount: _images.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 6),
+                            itemBuilder: (c, i) => GestureDetector(
+                              key: Key('viewerThumb_$i'),
+                              onTap: () => _page.jumpToPage(i),
+                              child: Container(
+                                width: _thumb,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: i == _index
+                                        ? context.accent
+                                        : Colors.transparent,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(3),
+                                  child: Opacity(
+                                    opacity: i == _index ? 1 : 0.6,
+                                    child: EncryptedImage(
+                                      attachmentId: _images[i].id,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ),

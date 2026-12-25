@@ -64,7 +64,7 @@ void main() {
     await tester.pumpAndSettle();
     // Five do not fit a short grid: one strip with the count.
     expect(find.byKey(const Key('mediaStrip')), findsOneWidget);
-    expect(find.text('Фото 5'), findsOneWidget);
+    expect(find.text('5 фото'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('mediaAll')));
     await pumpIo(tester);
