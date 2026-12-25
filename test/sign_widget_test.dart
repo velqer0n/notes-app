@@ -123,6 +123,15 @@ void main() {
     await t.pump();
     await onStep(t, 'pad');
     await tap(t, 'padDone');
+    await until(
+      t,
+      () =>
+          t
+              .widgetList<TextButton>(find.byKey(const Key('signSave')))
+              .firstOrNull
+              ?.onPressed !=
+          null,
+    );
     await onStep(t, 'placed');
 
     // Dragged up a bit; the page itself stays.
@@ -259,6 +268,15 @@ void main() {
     await onStep(t, 'rub');
     await tap(t, 'signDone');
     await settle(t);
+    await until(
+      t,
+      () =>
+          t
+              .widgetList<TextButton>(find.byKey(const Key('signSave')))
+              .firstOrNull
+              ?.onPressed !=
+          null,
+    );
     await onStep(t, 'onPhoto');
     late Ink kept;
     await io(t, () async => kept = (await loadSigns(v)).single.ink);
