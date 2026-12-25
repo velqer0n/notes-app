@@ -160,4 +160,49 @@ void main() {
     // Brothers are not part of the teachers' tree.
     expect(mt.slotOf(itachi.id), isNull);
   });
+
+  test('bilateral: grandparents on both sides, siblings behind kin', () async {
+    (_, v) = await newVault();
+    final ori = await ch('Орихиме', 'Женский');
+    final ichi = await ch('Ичиго', 'Мужской');
+    final sora = await ch('Сора', 'Мужской');
+    final karin = await ch('Карин', 'Женский');
+    final yuzu = await ch('Юзу', 'Женский');
+    final kazui = await ch('Казуи', 'Мужской');
+    await rel(ori, 'spouse', ichi);
+    await rel(sora, 'sibling', ori);
+    await rel(karin, 'sibling', ichi);
+    await rel(yuzu, 'sibling', ichi);
+    await rel(kazui, 'parent', ori);
+    await rel(kazui, 'parent', ichi);
+    final g = KinGraph.of(v);
+
+    // Compact (no kin): the couple, the child, and a "?" over each side —
+    // the grandparents show on both, no uncles or aunts.
+    final c = layoutTree(g, ori.id, bilateral: true, kin: false);
+    expect(c.slots.where((s) => s.unknown), hasLength(2));
+    expect(c.slotOf(ori.id)!.y, c.slotOf(ichi.id)!.y);
+    expect(c.slotOf(kazui.id)!.y, greaterThan(c.slotOf(ori.id)!.y));
+    final grandY = c.slots.firstWhere((s) => s.unknown).y;
+    expect(grandY, lessThan(c.slotOf(ori.id)!.y));
+    expect(c.slotOf(sora.id), isNull);
+    expect(c.slotOf(karin.id), isNull);
+    expect(c.slotOf(yuzu.id), isNull);
+
+    // With kin: uncles and aunts on both sides, beside the parents.
+    final k = layoutTree(g, ori.id, bilateral: true, kin: true);
+    expect(k.slotOf(sora.id)!.y, k.slotOf(ori.id)!.y);
+    expect(k.slotOf(karin.id)!.y, k.slotOf(ori.id)!.y);
+    expect(k.slotOf(yuzu.id)!.y, k.slotOf(ori.id)!.y);
+    // Sora on Орихиме's side, Карин/Юзу on Ичиго's side.
+    expect(k.slotOf(sora.id)!.x < k.slotOf(ori.id)!.x, isTrue);
+    expect(k.slotOf(karin.id)!.x > k.slotOf(ichi.id)!.x, isTrue);
+    // No two cards in a row overlap.
+    for (final a in k.slots) {
+      for (final b in k.slots) {
+        if (identical(a, b) || a.y != b.y) continue;
+        expect((a.x - b.x).abs(), greaterThanOrEqualTo(TreeMetrics.nodeW));
+      }
+    }
+  });
 }

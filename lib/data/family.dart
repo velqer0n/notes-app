@@ -276,6 +276,12 @@ TreeLayout layoutTree(
   KinGraph g,
   String rootId, {
   Set<String> folded = const {},
+  // Show brothers and sisters (and so uncles and aunts). Off = the direct
+  // line only.
+  bool kin = true,
+  // A couple at the very top gets a "?" ancestor over each side, so the
+  // grandparents show on both sides. Used for the view from one person.
+  bool bilateral = false,
 }) {
   final slots = <TreeSlot>[];
   final lines = <TreeLine>[];
@@ -448,36 +454,114 @@ TreeLayout layoutTree(
   }
 
   final left0 = TreeMetrics.margin + TreeMetrics.genLabelW;
-  // Brothers with no parents entered hang from an unknown "?".
-  final top = g.parentsOf(rootId).isEmpty
-      ? [rootId, ...g.siblingsOf(rootId).where((s) => s != rootId)]
-      : [rootId];
-  if (top.length > 1) {
-    var total = 0.0;
-    for (final (i, s) in top.indexed) {
-      total += measure(s) + (i > 0 ? TreeMetrics.gapX : 0);
-    }
-    final ux = left0 + (total - w) / 2;
-    slots.add(TreeSlot('$unknownPrefix$rootId', ux, yOf(0), 0, unknown: true));
-    var cx = left0;
-    for (final s in top) {
-      final cw = measure(s);
+
+  // A "?" ancestor over a group of gen-1 cards, with a dashed line to each.
+  void crown(String key, double spanL, double spanR, List<double> cards) {
+    final ux = (spanL + spanR) / 2 - w / 2;
+    slots.add(TreeSlot('$unknownPrefix$key', ux, yOf(0), 0, unknown: true));
+    for (final cardCx in cards) {
       lines.add(
         TreeLine(
           TreeLineKind.child,
           ux + w / 2,
           yOf(0) + h,
-          cardX(s, cx, repeat: placed.contains(s)) + w / 2,
+          cardCx + w / 2,
           yOf(1),
           barY: yOf(1) - TreeMetrics.genGap / 2,
           dashed: true,
         ),
       );
+    }
+  }
+
+  if (bilateral && g.parentsOf(rootId).isEmpty) {
+    // A couple at the very top: each side with no parents entered gets an
+    // unknown "?" above it, and — with [kin] — its own brothers and sisters
+    // beside it. So the grandparents, uncles and aunts appear on both sides
+    // of the child or on neither, never lopsided.
+    String? mate;
+    for (final s in spousesOf(rootId)) {
+      if (g.parentsOf(s).isEmpty) {
+        mate = s;
+        break;
+      }
+    }
+    final matSibs = kin
+        ? g.siblingsOf(rootId).where((s) => s != rootId && s != mate).toList()
+        : const <String>[];
+    final patSibs = kin && mate != null
+        ? g
+              .siblingsOf(mate)
+              .where((s) => s != mate && s != rootId && !matSibs.contains(s))
+              .toList()
+        : const <String>[];
+    var cx = left0;
+    final matX = <String, double>{};
+    for (final s in matSibs) {
+      matX[s] = cardX(s, cx, repeat: placed.contains(s));
       place(s, cx, 1);
-      cx += cw + TreeMetrics.gapX;
+      cx += measure(s) + TreeMetrics.gapX;
+    }
+    final coupleLeft = cx;
+    place(rootId, coupleLeft, 1);
+    cx =
+        coupleLeft + measure(rootId) + (patSibs.isEmpty ? 0 : TreeMetrics.gapX);
+    final patX = <String, double>{};
+    for (final s in patSibs) {
+      patX[s] = cardX(s, cx, repeat: placed.contains(s));
+      place(s, cx, 1);
+      cx += measure(s) + TreeMetrics.gapX;
+    }
+    double gen1X(String id) =>
+        slots.firstWhere((e) => e.id == id && e.gen == 1).x;
+    final rootX = gen1X(rootId);
+    crown(rootId, matSibs.isEmpty ? rootX : matX[matSibs.first]!, rootX + w, [
+      for (final s in matSibs) matX[s]!,
+      rootX,
+    ]);
+    if (mate != null) {
+      final mateX = gen1X(mate);
+      crown(
+        mate,
+        mateX,
+        patSibs.isEmpty ? mateX + w : patX[patSibs.last]! + w,
+        [mateX, for (final s in patSibs) patX[s]!],
+      );
     }
   } else {
-    place(rootId, left0, 0);
+    // Brothers with no parents entered hang from an unknown "?".
+    final top = g.parentsOf(rootId).isEmpty
+        ? [rootId, ...g.siblingsOf(rootId).where((s) => s != rootId)]
+        : [rootId];
+    if (top.length > 1) {
+      var total = 0.0;
+      for (final (i, s) in top.indexed) {
+        total += measure(s) + (i > 0 ? TreeMetrics.gapX : 0);
+      }
+      final ux = left0 + (total - w) / 2;
+      slots.add(
+        TreeSlot('$unknownPrefix$rootId', ux, yOf(0), 0, unknown: true),
+      );
+      var cx = left0;
+      for (final s in top) {
+        final cw = measure(s);
+        lines.add(
+          TreeLine(
+            TreeLineKind.child,
+            ux + w / 2,
+            yOf(0) + h,
+            cardX(s, cx, repeat: placed.contains(s)) + w / 2,
+            yOf(1),
+            barY: yOf(1) - TreeMetrics.genGap / 2,
+            dashed: true,
+          ),
+        );
+        place(s, cx, 1);
+        cx += cw + TreeMetrics.gapX;
+      }
+    } else {
+      place(rootId, left0, 0);
+    }
   }
   var minX = double.infinity, right = 0.0;
   for (final s in slots) {

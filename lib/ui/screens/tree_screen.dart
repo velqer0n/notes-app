@@ -54,6 +54,9 @@ class _TreeScreenState extends State<TreeScreen> {
   late TreeKind _kind = widget.kind;
   late String? _focus = widget.focusId;
   String? _root;
+  // Show brothers, sisters, uncles and aunts. Off by default: the direct
+  // line, with the grandparents on both sides.
+  bool _kin = false;
   final _folded = <String>{};
   final _ctrl = TransformationController();
   final _boundary = GlobalKey();
@@ -168,7 +171,13 @@ class _TreeScreenState extends State<TreeScreen> {
             ),
           );
         }
-        final t = layoutTree(g, root, folded: _folded);
+        final t = layoutTree(
+          g,
+          root,
+          folded: _folded,
+          kin: _kin,
+          bilateral: family,
+        );
         final clans = _clans(vault, g);
         if (!_fitted && _view != Size.zero) {
           _fitted = true;
@@ -215,6 +224,7 @@ class _TreeScreenState extends State<TreeScreen> {
                   'roots' => _pickRoot(g, roots),
                   'fit' => _fit(t, null),
                   'image' => _export(),
+                  'kin' => setState(() => _kin = !_kin),
                   'expand' => setState(_folded.clear),
                   _ => null,
                 },
@@ -233,6 +243,12 @@ class _TreeScreenState extends State<TreeScreen> {
                     value: 'fit',
                     child: Text('Показать всё'),
                   ),
+                  if (family)
+                    PopupMenuItem(
+                      key: const Key('treeKin'),
+                      value: 'kin',
+                      child: Text(_kin ? 'Скрыть родню' : 'Показать родню'),
+                    ),
                   if (_folded.isNotEmpty)
                     const PopupMenuItem(
                       value: 'expand',
