@@ -642,6 +642,17 @@ void main() {
     await out.parent.create(recursive: true);
     // PACK_ITER lowers the key rounds for local previews only.
     final rounds = int.tryParse(Platform.environment['PACK_ITER'] ?? '');
+    // What the pack before it brought: the traces of its texts, and the
+    // names of its files (tool/bleach_names_test.dart).
+    Map<String, dynamic> data(String name) => (jsonDecode(
+      File('tool/lore/bleach/$name.json').readAsStringSync(),
+    ) as Map).cast<String, dynamic>();
+    final base = data('base');
+    if (File('tool/lore/bleach/base_files.json').existsSync()) {
+      for (final e in data('base_files').entries) {
+        base[e.key] = {...?(base[e.key] as Map?), 'f': e.value};
+      }
+    }
     await exportFolder(
       v,
       dir,
@@ -653,10 +664,9 @@ void main() {
       // what the pack before it brought, so the user's changes are told
       // from its own old texts.
       complete: true,
-      base: (jsonDecode(
-        File('tool/lore/bleach/base.json').readAsStringSync(),
-      ) as Map).cast<String, dynamic>(),
+      base: base,
     );
+    await tmp.delete(recursive: true);
     final notes = v.all.where((n) => !n.isFolder).length;
     // ignore: avoid_print
     print('${out.path}: $notes notes, ${out.lengthSync() ~/ 1024} KB');

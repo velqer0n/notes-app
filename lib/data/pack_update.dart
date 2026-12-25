@@ -115,6 +115,7 @@ Map<String, dynamic> packTrace(
   if (!loose) ...{
     'a': [for (final a in n.attachments) a.id],
     'h': [for (final a in n.attachments) ?a.sha],
+    'f': [for (final a in n.attachments) a.name],
     'c': ?n.gallery.firstOrNull,
   },
 };
@@ -186,6 +187,25 @@ void _standIns(Node into, Node incoming) {
   incoming.attachments = [for (final a in incoming.attachments) to[a.id] ?? a];
 }
 
+/// Names of the files the user threw out of [into] since the pack brought
+/// them: the same moment of an episode, cut anew, is another file under the
+/// same name. A trace without names is helped by the new pack's list of what
+/// its predecessor had (`f` of [before]).
+Set<String> _lostNames(Node into, Map? exact, Map? before) {
+  final brought = (exact?['a'] as List?) ?? const [];
+  final here = {for (final a in into.attachments) a.id};
+  if (brought.every(here.contains)) return const {};
+  final own = exact?['f'] as List?;
+  final names = {for (final a in into.attachments) a.name};
+  final gone = own != null && own.length == brought.length
+      ? {
+          for (final (i, id) in brought.indexed)
+            if (!here.contains(id)) '${own[i]}',
+        }
+      : {for (final f in (before?['f'] as List?) ?? const []) '$f'};
+  return gone.difference(names);
+}
+
 /// Brings [into] to what [incoming] (the same note of a newer pack) says,
 /// keeping what the user changed. [before]: the trace of the previous pack
 /// when [into] has none. [liked]: files the user put in albums or hearts;
@@ -202,7 +222,8 @@ bool updateFromPack(
   _standIns(into, incoming);
   final touched = !packUntouched(into);
   final exact = into.data[packBaseKey] as Map?;
-  final base = exact ?? before;
+  // One with the names of files alone says nothing of the texts.
+  final base = exact ?? (before?['n'] == null ? null : before);
   final loose = exact == null;
   final packAt = into.data['packAt'];
   Map? part(String k) => base?[k] as Map?;
@@ -264,13 +285,16 @@ bool updateFromPack(
       : !touched;
   final myIds = {for (final a in into.attachments) a.id};
   final mySha = {for (final a in into.attachments) ?a.sha};
+  final lost = _lostNames(into, exact, before);
   final bring = [
     for (final a in incoming.attachments)
-      // One the user threw out of the note does not come back.
+      // One the user threw out of the note does not come back, cut anew
+      // or not.
       if (myIds.contains(a.id) ||
-          a.sha == null ||
-          !baseSha.contains(a.sha) ||
-          mySha.contains(a.sha))
+          !lost.contains(a.name) &&
+              (a.sha == null ||
+                  !baseSha.contains(a.sha) ||
+                  mySha.contains(a.sha)))
         edited[a.id] ?? a,
   ];
   final brought = {for (final a in bring) a.id};

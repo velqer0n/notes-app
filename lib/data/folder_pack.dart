@@ -484,7 +484,7 @@ Future<Node> importFolder(
       if (!ofPack(into, n) ||
           // Changed, and nothing says what the pack had written.
           (into.data[packBaseKey] == null &&
-              base == null &&
+              base?['n'] == null &&
               !packUntouched(into))) {
         return mergeInto(into, n);
       }

@@ -516,6 +516,50 @@ void main() {
       expect(_named(v, '6-й отряд'), isEmpty);
     });
 
+    for (final old in [false, true]) {
+      test(
+        'a photo I threw out does not come back cut anew '
+        '(${old ? 'a trace without names' : 'names in the trace'})',
+        () async {
+          final (_, v) = await newVault();
+          await importFolder(v, await build('1'), '1', null, tmp);
+          final renji = _named(v, 'Ренджи').single;
+          await v.removeAttachment(
+            renji,
+            renji.attachments.firstWhere((a) => a.name == 'b.jpg').id,
+          );
+          if (old) {
+            (renji.data[packBaseKey] as Map).remove('f');
+            await v.save(renji);
+          }
+          await importFolder(
+            v,
+            await build(
+              '2',
+              photos: const {
+                'a.jpg': [1, 5],
+                'b.jpg': [2, 5],
+                'c.jpg': [3, 5],
+              },
+              base: {
+                'bl:renji': {
+                  'f': ['a.jpg', 'b.jpg'],
+                },
+              },
+            ),
+            '1',
+            null,
+            tmp,
+          );
+          expect(
+            [for (final a in renji.attachments) a.name],
+            ['a.jpg', 'c.jpg'],
+          );
+          expect(renji.gallery, hasLength(2));
+        },
+      );
+    }
+
     test('a correction carries only new files, and needs the pack', () async {
       final (_, v) = await newVault();
       await importFolder(v, await build('1'), '1', null, tmp);

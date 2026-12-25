@@ -5,7 +5,9 @@
 BLEACH is the folder with cut2/ (what was cut), pack_img/ (pictures of the
 wiki) and build_env/ (Flutter and git). Takes the project as COMMIT has it,
 gathers what the lists name into one folder by links (nothing is copied, no
-space is taken), stops if a file is missing, and writes out/Блич_ТКВ.notty.
+space is taken), stops if a file is missing, and writes out/Блич_ТКВ.notty. Then puts it over
+the pack before it (BLEACH/Блич_ТКВ.notty) on a copy: nothing of the user's
+may be lost.
 Progress: BLEACH/build.txt.
 """
 import json
@@ -120,8 +122,12 @@ run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/attach_media.py', data,
      media], 'build_attach.txt')
 run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/check_data.py', data],
     'build_check.txt', cwd=f'{src}/tool/lore')
+old_pack = f'{top}/Блич_ТКВ.notty'
+env['OLD_PACK'], env['NEW_PACK'] = old_pack, env['PACK_OUT']
 flutter = os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat')
-run([flutter, 'test', 'tool/bleach_pack_test.dart'], 'build_pack.txt',
-    cwd=src, env=env)
-p = env['PACK_OUT']
-say(f'all done, {os.path.getsize(p) / 1e9:.2f} GB')
+for t in ('names', 'pack', 'import'):
+    run([flutter, 'test', f'tool/bleach_{t}_test.dart'], f'build_{t}.txt',
+        cwd=src, env=env)
+    if t == 'pack':
+        say(f'pack {os.path.getsize(env["PACK_OUT"]) / 1e9:.2f} GB')
+say('all done')
