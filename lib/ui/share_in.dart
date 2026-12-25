@@ -151,7 +151,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     ),
   );
   if (!context.mounted || r == null) {
-    await d.discard();
+    await d.giveUp();
     return;
   }
   if (r == 'manga') {
@@ -168,10 +168,11 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     return;
   }
   if (r == 'story' || r == 'part') {
+    var kept = false;
     try {
-      await _shareStory(context, d, books, part: r == 'part');
+      kept = await _shareStory(context, d, books, part: r == 'part');
     } finally {
-      await d.discard();
+      await (kept ? d.discard() : d.giveUp());
     }
     return;
   }
@@ -189,7 +190,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
       ok: 'ГОТОВО',
     );
     if (name == null) {
-      await d.discard();
+      await d.giveUp();
       return;
     }
     target = await vault.createNode(
@@ -209,7 +210,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     if (r == 'folder') {
       final p = await pickFolder(context, vault, title: 'В какую папку?');
       if (p == null || !p.$1) {
-        await d.discard();
+        await d.giveUp();
         return;
       }
       parent = p.$2;
@@ -218,7 +219,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     isNew = true;
   }
   if (target == null || !context.mounted) {
-    await d.discard();
+    await d.giveUp();
     return;
   }
   final n = target;
@@ -253,7 +254,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
           gallery: hasGallery(n),
         );
   if (batch == null) {
-    await d.discard();
+    await d.giveUp();
   } else {
     // Saved while the note is open already.
     unawaited(batch.gone.then((_) => d.discard()));
@@ -276,14 +277,14 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   if (context.mounted) await openNode(context, n);
 }
 
-Future<void> _shareStory(
+Future<bool> _shareStory(
   BuildContext context,
   SharedData d,
   List<(File, String)> files, {
   required bool part,
 }) async {
   final into = part ? await pickStory(context) : null;
-  if (part && into == null || !context.mounted) return;
+  if (part && into == null || !context.mounted) return false;
   final text = d.text.trim();
   final List<Book>? books;
   if (files.isNotEmpty) {
@@ -294,9 +295,10 @@ Future<void> _shareStory(
         : await bookFromText(context, text, title: d.subject);
     books = b == null ? null : [b];
   }
-  if (books == null || !context.mounted) return;
+  if (books == null || !context.mounted) return false;
   final n = await keepBooks(context, books, into: into);
-  if (n != null && context.mounted) await openNode(context, n);
+  if (n != null && context.mounted) unawaited(openNode(context, n));
+  return n != null;
 }
 
 /// Subject, the first line of the text, a link's site or "Фото".

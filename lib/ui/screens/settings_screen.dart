@@ -28,6 +28,7 @@ import '../library_refresh.dart';
 import '../story/voices_screen.dart';
 import '../trash_filter_ui.dart';
 import '../../data/trash_rules.dart';
+import '../pc_link_screen.dart';
 import 'place_screen.dart';
 import '../../data/story.dart' show manyWord;
 import '../../services/voice_store.dart';
@@ -848,6 +849,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         onTap: _pickClipboard,
       ),
+    ),
+    _I(
+      _Sec.backup,
+      ListTile(
+        key: const Key('pcLink'),
+        leading: const Icon(Icons.computer),
+        title: const Text('Связь с компьютером'),
+        subtitle: const Text(
+          'Файлы туда и обратно по Wi-Fi, без кабеля и интернета',
+        ),
+        onTap: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const PcLinkScreen()),
+        ),
+      ),
+      words: 'ноутбук передать принять файлы wi-fi вайфай кабель',
     ),
     _I(
       _Sec.backup,

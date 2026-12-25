@@ -100,3 +100,6 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - `lib/ui/manga/` — читалка, список глав, вид, архив, экран папки. Файлы глав лежат во вложениях заметки, но из списков вложений скрыты (`chapterFiles`).
 - `lib/data/pdf_pages.dart` — PDF из зашифрованного файла, сборка из фото и страниц, место чтения (`data['pdf'][id вложения]`); `lib/ui/pdf/` — читалка, страницы, сканер.
 - `lib/data/speech_text.dart`, `lib/services/speech_store.dart`, `lib/ui/speech.dart` — голос в текст (модель скачивается).
+
+- Связь с компьютером: `lib/services/pc_link.dart` (сервер, код, куски), `pc_page.dart` (страница браузера), `lib/ui/pc_link_screen.dart`; тесты `pc_link_test.dart`, `pc_link_widget_test.dart`.
+- Продолжение загрузки набора: `lib/data/pack_resume.dart` (журнал в `<vault>/pack_resume`), им пользуется `importFolder`.

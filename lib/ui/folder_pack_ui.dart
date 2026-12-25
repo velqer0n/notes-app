@@ -8,7 +8,9 @@ import '../core/crypto.dart';
 import '../data/exported_packs.dart';
 import '../data/folder_pack.dart';
 import '../data/models.dart';
+import '../data/pack_resume.dart';
 import '../services/background_work.dart';
+import '../services/platform_services.dart';
 import 'navigation.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
@@ -97,10 +99,18 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
 /// "Загрузить папку из файла" into [parentId] (null = home). The pack is
 /// read where it lies; its notes and files go in as background work (a
 /// pack with videos takes minutes), with a bar, «Стоп» and an outcome.
-Future<void> importFolderFlow(BuildContext context, String? parentId) async {
+/// Cut off, it goes on from the same place when the file is given again.
+/// [given] is a file that is here already; [whenIn] runs once all of it
+/// has come in.
+Future<void> importFolderFlow(
+  BuildContext context,
+  String? parentId, {
+  PickedFile? given,
+  Future<void> Function()? whenIn,
+}) async {
   final vault = context.vault;
   final services = context.services;
-  final picked = await services.pickPack();
+  final picked = given ?? await services.pickPack();
   if (picked == null) return;
   var handed = false;
   try {
@@ -113,7 +123,10 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
     } catch (e) {
       // Chapters sent to the archive have files with the same ending.
       if (context.mounted &&
-          await takeBackFiles(context, [f], (_) => picked.release())) {
+          await takeBackFiles(context, [f], (_) async {
+            await picked.release();
+            await whenIn?.call();
+          })) {
         handed = true;
         return;
       }
@@ -121,8 +134,11 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
       return;
     }
     if (!context.mounted) return;
+    final before = await PackResume.of(vault, info.meta);
+    final had = before.done.length;
     final free = await services.freeSpace();
-    if (free != null && free < info.spaceNeeded) {
+    final need = info.spaceNeeded - before.bytes;
+    if (free != null && free < need) {
       if (context.mounted) {
         await showDialog<void>(
           context: context,
@@ -131,7 +147,7 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
             title: const Text('Не хватает места'),
             content: Text(
               '«${info.title}» займёт ${packSize(info.bytes)}, на время '
-              'загрузки нужно около ${packSize(info.spaceNeeded)}. Свободно '
+              'загрузки нужно около ${packSize(need)}. Свободно '
               '${packSize(free)}. Освободите место и загрузите снова.',
             ),
             actions: [
@@ -150,7 +166,8 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
       context,
       '${info.fix ? 'Исправление. ' : ''}'
       '«${info.title}»: записей ${info.notes}, файлов ${info.files}'
-      '${info.bytes > 0 ? ', ${packSize(info.bytes)}' : ''}',
+      '${info.bytes > 0 ? ', ${packSize(info.bytes)}' : ''}'
+      '${had > 0 ? '.\nПродолжится с места обрыва: уже загружено $had' : ''}',
       hint: 'Пароль от файла',
       obscure: true,
       required: true,
@@ -182,6 +199,7 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
           ),
           stopped: () => stop,
         );
+        await whenIn?.call();
         task.actionLabel = 'ОТКРЫТЬ';
         task.action = (c) {
           final n = vault.get(root.id);
@@ -207,13 +225,15 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
           failed: true,
         );
       } on PackStoppedException {
-        work.finish(task, result: 'Остановлено — ничего не добавлено');
+        work.finish(task, result: _cutOff('Остановлено.'));
       } on WrongPasswordException {
         work.finish(task, result: 'Неверный пароль от файла', failed: true);
+      } on PackBusyException catch (e) {
+        work.finish(task, result: '$e', failed: true);
       } on NotAPackException {
         work.finish(task, result: 'Это не файл папки Notty', failed: true);
       } catch (e) {
-        work.finish(task, result: 'Не удалось: $e', failed: true);
+        work.finish(task, result: _cutOff('Прервалось: $e.'), failed: true);
       } finally {
         await picked.release();
       }
@@ -222,6 +242,10 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
     if (!handed) await picked.release();
   }
 }
+
+String _cutOff(String why) =>
+    '$why Загрузите тот же файл снова — продолжится с этого места. '
+    'Убрать начатое: Настройки → Место';
 
 /// «1,2 ГБ», «340 МБ».
 String packSize(int bytes) {

@@ -81,6 +81,9 @@ class SharedData {
 
   bool get isEmpty => text.trim().isEmpty && files.isEmpty;
 
+  /// Nothing was taken after all.
+  Future<void> giveUp() => discard();
+
   /// Removes the unencrypted copies made for the import.
   Future<void> discard() async {
     for (final f in files) {

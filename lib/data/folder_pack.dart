@@ -8,6 +8,7 @@ import '../core/crypto.dart';
 import 'custom_templates.dart';
 import 'models.dart';
 import 'pack_merge.dart';
+import 'pack_resume.dart';
 import 'pack_update.dart';
 import 'templates.dart';
 import 'vault.dart';
@@ -36,6 +37,9 @@ class PackInfo {
   final int bytes;
   final int largest;
 
+  /// The pack's own description, by which a loading cut off is found.
+  final Map<String, dynamic> meta;
+
   /// A small correction: only what differs from the pack it corrects.
   final bool fix;
   const PackInfo(
@@ -45,6 +49,7 @@ class PackInfo {
     this.bytes = 0,
     this.largest = 0,
     this.fix = false,
+    this.meta = const {},
   });
 
   /// Free space needed: the files as stored, one of them unpacked and
@@ -219,6 +224,13 @@ class NotAPackException implements Exception {
   String toString() => 'Это не файл папки Notty';
 }
 
+/// The same pack is being loaded already.
+class PackBusyException implements Exception {
+  const PackBusyException();
+  @override
+  String toString() => 'Этот файл уже загружается';
+}
+
 /// Unpacks [pack] into a new folder under [temp], file by file from disk:
 /// a pack with videos can be larger than the phone's memory. With [only],
 /// just that entry (the pack's description).
@@ -333,6 +345,7 @@ Future<PackInfo> readPackInfo(File pack, Directory temp) async {
       bytes: bytes,
       largest: largest,
       fix: m['fix'] == true,
+      meta: m,
     );
   } finally {
     await dir.delete(recursive: true);
@@ -358,8 +371,7 @@ Future<Node> importFolder(
   // when its turn comes, so a pack of gigabytes needs no second copy.
   final dir = await _unpack(pack, temp, only: 'pack.json');
   await _unpack(pack, temp, only: 'nodes.bin', into: dir);
-  final stored = <String>[];
-  var finished = false;
+  PackResume? resume;
   InputFileStream? input;
   try {
     final m = await _meta(dir);
@@ -382,6 +394,12 @@ Future<Node> importFolder(
     // A pack that adds to a title the user has: its notes that are
     // already here keep their ids and are merged, not copied.
     final match = matchPack(v, raw, rootOld);
+    // What came in before the loading was cut off (the password is right).
+    final log = resume = await PackResume.of(v, m);
+    if (!PackResume.running.add(log.file.path)) {
+      resume = null;
+      throw const PackBusyException();
+    }
     // New ids for every node and attachment.
     final ids = <String, String>{};
     final same = ((body['same'] as Map?) ?? const {}).cast<String, Object?>();
@@ -390,6 +408,7 @@ Future<Node> importFolder(
     // phone is used as it is.
     final byContent = <String, String>{};
     final here = <String>{};
+    final takenBefore = <String>{};
     if (sha.isNotEmpty) {
       for (final (s, a) in [
         for (final n in v.all)
@@ -422,7 +441,13 @@ Future<Node> importFolder(
         if (known != null && inNote.add(known)) {
           ids[old] = known;
         } else {
-          inNote.add(ids[old] = newId());
+          // One taken in before keeps the name it has here.
+          final was = log.done[same[old] ?? old];
+          inNote.add(
+            ids[old] = was != null && inNote.add(was) && takenBefore.add(was)
+                ? was
+                : newId(),
+          );
           byContent.putIfAbsent(content, () => ids[old]!);
         }
       }
@@ -574,6 +599,9 @@ Future<Node> importFolder(
       for (final (i, (id, f)) in jobs.indexed) {
         if (stopped?.call() ?? false) throw const PackStoppedException();
         progress?.call(i, jobs.length);
+        if (takenBefore.contains(id)) continue;
+        final old = p.basenameWithoutExtension(f.name);
+        await log.begin(old, id);
         try {
           final h = headers[p.basenameWithoutExtension(f.name)];
           if (h == null || !await _copyStored(raf, h, enc)) {
@@ -585,7 +613,7 @@ Future<Node> importFolder(
           }
           await cipher.decryptFile(enc, plain);
           await v.storePlainAttachment(plain, id);
-          stored.add(id);
+          await log.took(old, id);
         } finally {
           if (await enc.exists()) await enc.delete();
           if (await plain.exists()) await plain.delete();
@@ -597,7 +625,6 @@ Future<Node> importFolder(
     progress?.call(jobs.length, jobs.length);
     if (stopped?.call() ?? false) throw const PackStoppedException();
     final done = PackReport();
-    finished = true;
     // New notes first: what is updated may move into a new folder.
     final merged = [
       for (final n in nodes)
@@ -698,17 +725,18 @@ Future<Node> importFolder(
     }
     // A pack put in again: albums and hearts move to its new files.
     await v.relinkMedia();
+    await log.close();
+    // Taken before, and not wanted any more (the user's notes changed).
+    for (final id in log.begun.difference(v.usedFiles())) {
+      await v.store.deleteAttachment(id);
+    }
     report?.call(done);
     return v.get(rootNew)!;
   } finally {
     await input?.close();
-    // Stopped or failed before the notes went in: nothing points at the
-    // files taken in so far.
-    if (!finished) {
-      for (final id in stored) {
-        await v.store.deleteAttachment(id);
-      }
-    }
+    // Stopped or failed: the files taken in stay for the next try, or go
+    // after a while ([PackResume.all]).
+    if (resume != null) PackResume.running.remove(resume.file.path);
     await dir.delete(recursive: true);
   }
 }

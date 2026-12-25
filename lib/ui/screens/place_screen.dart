@@ -5,14 +5,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/exported_packs.dart';
 import '../../data/models.dart';
+import '../../data/pack_resume.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/trash_rules.dart';
+import '../../services/pc_link.dart';
 import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../../services/voiced_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
+import '../pc_link_screen.dart';
 import '../story/voices_screen.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
@@ -33,7 +36,8 @@ class _PlaceScreenState extends State<PlaceScreen> {
   bool _asked = false;
   int? _free;
   int _history = 0, _histories = 0;
-  int _voices = 0, _speech = 0, _copies = 0, _exports = 0;
+  int _voices = 0, _speech = 0, _copies = 0, _exports = 0, _fromPc = 0;
+  List<PackResume> _halves = const [];
   List<(String, int)> _voiced = const [];
   bool _ready = false;
 
@@ -68,8 +72,13 @@ class _PlaceScreenState extends State<PlaceScreen> {
     for (final e in await listExports(await services.appDir())) {
       exports += await e.file.length();
     }
+    await PcLink.instance.look(services);
+    final fromPc = PcLink.instance.incoming.fold(0, (a, f) => a + f.have);
+    final halves = await PackResume.all(vault);
     if (!mounted) return;
     setState(() {
+      _fromPc = fromPc;
+      _halves = halves;
       _free = free;
       _history = history;
       _histories = histories;
@@ -81,6 +90,8 @@ class _PlaceScreenState extends State<PlaceScreen> {
       _ready = true;
     });
   }
+
+  int get _half => _halves.fold(0, (a, h) => a + h.bytes);
 
   Future<void> _go(Widget to) async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => to));
@@ -137,6 +148,8 @@ class _PlaceScreenState extends State<PlaceScreen> {
             _speech +
             voiced +
             _copies +
+            _fromPc +
+            _half +
             _exports;
         return Scaffold(
           appBar: AppBar(title: const Text('Место')),
@@ -291,12 +304,49 @@ class _PlaceScreenState extends State<PlaceScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _go(const ExportsScreen()),
                       ),
+                    if (_fromPc > 0)
+                      ListTile(
+                        key: const Key('place_pc'),
+                        leading: const Icon(Icons.computer),
+                        title: Text('С компьютера · ${formatSize(_fromPc)}'),
+                        subtitle: const Text(
+                          'Не разобранное удалится само через 3 дня',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _go(const PcLinkScreen()),
+                      ),
+                    if (_halves.isNotEmpty)
+                      ListTile(
+                        key: const Key('place_halves'),
+                        leading: const Icon(Icons.downloading),
+                        title: Text(
+                          'Недогруженные папки · ${formatSize(_half)}',
+                        ),
+                        subtitle: const Text(
+                          'Загрузите тот же файл — продолжится с места '
+                          'обрыва. Удалится само через неделю',
+                        ),
+                        trailing: _button(
+                          'halves',
+                          () => _clear(
+                            'Удалить начатое?',
+                            'Загрузка этих папок начнётся заново.',
+                            () async {
+                              for (final h in _halves) {
+                                await h.drop(vault);
+                              }
+                            },
+                          ),
+                        ),
+                      ),
                     if (trash.isEmpty &&
                         _history +
                                 voiced +
                                 _voices +
                                 _speech +
                                 _copies +
+                                _fromPc +
+                                _halves.length +
                                 _exports ==
                             0)
                       Padding(

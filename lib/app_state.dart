@@ -669,7 +669,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final v = _vault;
     if (v == null) return;
     await services.clearSessionKey();
-    for (final f in v.beforeClose) {
+    for (final f in v.beforeClose.toList()) {
       await f();
     }
     _flushEditors();

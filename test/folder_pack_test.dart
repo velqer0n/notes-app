@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/pack_resume.dart';
 import 'package:notty/data/relations.dart';
 
 import 'helpers.dart';
@@ -154,58 +155,98 @@ void main() {
     expect(w.store.filesDir.listSync(), isEmpty);
   });
 
-  test(
-    'a big pack: one file at a time, «Стоп» leaves nothing behind',
-    () async {
-      final (_, v) = await newVault();
-      final tmp = await tempDir();
-      final world = await v.createNode(NodeType.folder, null, title: 'Мир');
-      for (var i = 0; i < 3; i++) {
-        final n = await v.createNode(NodeType.note, world.id, title: 'Бой $i');
-        final clip = File('${tmp.path}/c$i.mp4')
-          ..writeAsBytesSync(List.filled(1000 + i, i));
-        await v.addFileAttachment(n, clip, kind: AttachmentKind.video);
-      }
-      final pack = File('${tmp.path}/w.$packExtension');
-      await exportFolder(v, world, '1', pack, tmp, iterations: 1000);
-      final info = await readPackInfo(pack, tmp);
-      expect(info.files, 3);
-      expect(info.bytes, greaterThan(3000));
-      expect(info.largest, lessThan(info.bytes));
+  test('a big pack: one file at a time, «Стоп», then on from there', () async {
+    final (_, v) = await newVault();
+    final tmp = await tempDir();
+    final world = await v.createNode(NodeType.folder, null, title: 'Мир');
+    for (var i = 0; i < 3; i++) {
+      final n = await v.createNode(NodeType.note, world.id, title: 'Бой $i');
+      final clip = File('${tmp.path}/c$i.mp4')
+        ..writeAsBytesSync(List.filled(1000 + i, i));
+      await v.addFileAttachment(n, clip, kind: AttachmentKind.video);
+    }
+    final pack = File('${tmp.path}/w.$packExtension');
+    await exportFolder(v, world, '1', pack, tmp, iterations: 1000);
+    final info = await readPackInfo(pack, tmp);
+    expect(info.files, 3);
+    expect(info.bytes, greaterThan(3000));
+    expect(info.largest, lessThan(info.bytes));
 
-      final (_, w) = await newVault();
-      List<String> blobs() => w.store.filesDir.existsSync()
-          ? w.store.filesDir.listSync().map((e) => e.path).toList()
-          : [];
-      final before = blobs().length;
-      final steps = <int>[];
-      await expectLater(
-        importFolder(
-          w,
-          pack,
-          '1',
-          null,
-          tmp,
-          progress: (n, all) => steps.add(n),
-          stopped: () => steps.length > 2,
-        ),
-        throwsA(isA<PackStoppedException>()),
-      );
-      expect(w.all.where((n) => n.title.startsWith('Бой')), isEmpty);
-      expect(blobs(), hasLength(before));
-      expect(tmp.listSync().where((e) => e.path.contains('unpack_')), isEmpty);
-
-      final all = <(int, int)>[];
-      await importFolder(
+    final (_, w) = await newVault();
+    List<String> blobs() => w.store.filesDir.existsSync()
+        ? w.store.filesDir.listSync().map((e) => e.path).toList()
+        : [];
+    final before = blobs().length;
+    final steps = <int>[];
+    await expectLater(
+      importFolder(
         w,
         pack,
         '1',
         null,
         tmp,
-        progress: (n, a) => all.add((n, a)),
+        progress: (n, all) => steps.add(n),
+        stopped: () => steps.length > 1,
+      ),
+      throwsA(isA<PackStoppedException>()),
+    );
+    expect(w.all.where((n) => n.title.startsWith('Бой')), isEmpty);
+    // Two files are in, and wait for the next try.
+    expect(blobs(), hasLength(before + 2));
+    final half = (await PackResume.all(w)).single;
+    expect(half.done, hasLength(2));
+    expect(half.bytes, greaterThan(2000));
+    final kept = blobs().toSet();
+    expect(tmp.listSync().where((e) => e.path.contains('unpack_')), isEmpty);
+
+    final all = <(int, int)>[];
+    await importFolder(
+      w,
+      pack,
+      '1',
+      null,
+      tmp,
+      progress: (n, a) => all.add((n, a)),
+    );
+    expect(all.last, (3, 3));
+    final fights = w.all.where((n) => n.title.startsWith('Бой')).toList();
+    expect(fights, hasLength(3));
+    // The same files, not taken again; nothing left over.
+    expect(blobs().toSet().containsAll(kept), isTrue);
+    expect(blobs(), hasLength(before + 3));
+    expect(await PackResume.all(w), isEmpty);
+    for (final n in fights) {
+      final i = int.parse(n.title.split(' ').last);
+      expect(
+        await w.readAttachment(n.attachments.single.id),
+        List.filled(1000 + i, i),
       );
-      expect(all.last, (3, 3));
-      expect(w.all.where((n) => n.title.startsWith('Бой')), hasLength(3));
-    },
-  );
+    }
+  });
+
+  test('a loading cut off mid-file; given up, it leaves nothing', () async {
+    final (_, w) = await newVault();
+    final meta = {'salt': 'a+b/c='};
+    final log = await PackResume.of(w, meta);
+    await w.store.filesDir.create(recursive: true);
+    for (final id in ['n1', 'n2']) {
+      await log.begin('o$id', id);
+      w.store.attachmentFile(id).writeAsBytesSync([1, 2, 3]);
+    }
+    await log.took('on1', 'n1');
+    // The app was killed while a line was being written.
+    log.file.writeAsStringSync('=on2 n', mode: FileMode.append);
+    final again = await PackResume.of(w, meta);
+    expect(again.done, {'on1': 'n1'});
+    await again.begin('on3', 'n3');
+    expect(
+      (await PackResume.of(w, meta)).begun,
+      containsAll(['n1', 'n2', 'n3']),
+    );
+    // Forgotten for more than a week: gone by itself.
+    final later = DateTime.now().add(const Duration(days: 8));
+    expect(await PackResume.all(w, now: later), isEmpty);
+    expect(w.store.attachmentFile('n1').existsSync(), isFalse);
+    expect(w.store.attachmentFile('n2').existsSync(), isFalse);
+  });
 }
