@@ -222,6 +222,14 @@ if media:
         if not M.get('ch:' + c['id'], {}).get('imgs') and not c.get('noimg'):
             bad['person without a picture'].append(c['id'])
 
+# A sound that is not among the voices of the episodes is on no disk.
+VOICES = {v['name'] for v in load('voices', [])}
+for l in (C, T, load('events', [])):
+    for x in l:
+        for a in x.get('audio') or []:
+            if VOICES and a['name'] not in VOICES:
+                bad['no such sound'].append(f'{x["id"]} {a["name"]}')
+
 n = 0
 for k, l in bad.items():
     if l:

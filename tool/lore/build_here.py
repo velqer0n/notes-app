@@ -155,8 +155,12 @@ for n, key in (('characters', 'ch'), ('techniques', 'te'), ('events', 'ev'),
                      else f'files/{i.rsplit(".", 1)[0]}.jpg')
                 if '@' not in i and not os.path.exists(f'{media}/{p}'):
                     gone.append(p)
+    for x in load(n):
+        for a in x.get('audio') or []:
+            if not os.path.exists(f'{media}/audio/{a["name"]}'):
+                gone.append(f'audio/{a["name"]}')
 if gone:
-    say('no picture: ' + ' '.join(sorted(set(gone))))
+    say('no file: ' + ' '.join(sorted(set(gone))))
     sys.exit(1)
 run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/check_data.py', data],
     'build_check.txt', cwd=f'{src}/tool/lore')
