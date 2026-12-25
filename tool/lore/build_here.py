@@ -1,6 +1,6 @@
 """Builds the pack on the computer that cut the episodes.
 
-    python -X utf8 build_here.py BLEACH COMMIT [only-gather]
+    python -X utf8 build_here.py BLEACH COMMIT [only-gather | only-import]
 
 BLEACH is the folder with cut2/ (what was cut), pack_img/ (pictures of the
 wiki) and build_env/ (Flutter and git). Takes the project as COMMIT has it,
@@ -8,6 +8,8 @@ gathers what the lists name into one folder by links (nothing is copied, no
 space is taken), stops if a file is missing, and writes out/Блич_ТКВ.notty. Then puts it over
 the pack before it (BLEACH/Блич_ТКВ.notty) on a copy: nothing of the user's
 may be lost.
+only-import: the pack is ready, only the trial of putting it over is run,
+with the app of COMMIT.
 Progress: BLEACH/build.txt.
 """
 import json
@@ -21,7 +23,8 @@ import zipfile
 
 top, commit = os.path.abspath(sys.argv[1]), sys.argv[2]
 # Newer lists that came while finish.py was still cutting: their commit.
-if os.path.exists(f'{top}/build_commit.txt'):
+only_import = sys.argv[3:] == ['only-import']
+if os.path.exists(f'{top}/build_commit.txt') and not only_import:
     with open(f'{top}/build_commit.txt', encoding='utf-8-sig') as f:
         commit = f.read().strip() or commit
 env_dir, cut = f'{top}/build_env', f'{top}/cut2'
@@ -63,6 +66,18 @@ if not os.path.isdir(src):
         f.extractall(f'{env_dir}/src')
     os.remove(z)
     say('project ' + commit)
+
+if only_import:
+    env = dict(os.environ)
+    env['PATH'] = os.pathsep.join(
+        [os.path.normpath(f'{env_dir}/git/cmd'),
+         os.path.normpath(f'{env_dir}/flutter/bin'), env['PATH']])
+    env['OLD_PACK'] = f'{top}/Блич_ТКВ.notty'
+    env['NEW_PACK'] = f'{top}/out/Блич_ТКВ.notty'
+    run([os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat'), 'test',
+         'tool/bleach_import_test.dart'], 'build_import.txt', cwd=src, env=env)
+    say('import: all is kept')
+    sys.exit(0)
 
 data = f'{src}/tool/lore/bleach'
 
