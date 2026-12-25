@@ -26,6 +26,7 @@ const _ruleTemplates = [
   'tier',
   'place',
   'doc',
+  'ecp',
   'card',
   'med',
 ];

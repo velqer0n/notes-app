@@ -466,6 +466,8 @@ IconData templateIcon(Node n) {
       return Icons.credit_card;
     case 'wifi':
       return Icons.wifi;
+    case 'ecp':
+      return Icons.key;
     case 'doc':
       return Icons.badge;
     case 'med':
@@ -518,6 +520,7 @@ Color templateColor(Node n) => n.template?.color != null
         'card' => const Color(0xFF2E7D32),
         'wifi' => const Color(0xFF0288D1),
         'doc' => const Color(0xFF5D4037),
+        'ecp' => const Color(0xFF00897B),
         'med' => const Color(0xFFD32F2F),
         'workout' => const Color(0xFF455A64),
         'place' => const Color(0xFF00897B),

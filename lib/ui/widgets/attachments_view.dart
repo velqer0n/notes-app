@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/pdf_pages.dart' show PdfPlace, isPdf;
 import '../pdf/pdf_reader.dart';
+import '../pdf/sign_screen.dart';
 import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
 import '../../data/manga.dart' show chapterFiles;
@@ -540,6 +541,20 @@ class AttachmentsView extends StatelessWidget {
                   title: const Text('Голос в текст'),
                   onTap: () => Navigator.pop(c, 'words'),
                 ),
+              if (isPaper(a) && a.hasBlob) ...[
+                ListTile(
+                  key: const Key('attSign'),
+                  leading: const Icon(Icons.draw_outlined),
+                  title: const Text('Поставить подпись'),
+                  onTap: () => Navigator.pop(c, 'sign'),
+                ),
+                ListTile(
+                  key: const Key('attMark'),
+                  leading: const Icon(Icons.branding_watermark_outlined),
+                  title: const Text('Водяной знак на копию'),
+                  onTap: () => Navigator.pop(c, 'mark'),
+                ),
+              ],
               if (isPdf(a))
                 ListTile(
                   key: const Key('attPages'),
@@ -1404,6 +1419,8 @@ class _ImageViewerState extends State<ImageViewer> {
                     'album' => pickAlbumFor(context, [(_owner(_index), a)]),
                     'wall' => _wallpaper(),
                     'ocr' => ocrAttachment(context, _owner(_index), a),
+                    'sign' => signPaper(context, _owner(_index), a),
+                    'mark' => markPaper(context, _owner(_index), a),
                     _ => null,
                   },
                   itemBuilder: (c) => [
@@ -1415,7 +1432,9 @@ class _ImageViewerState extends State<ImageViewer> {
                       key: const Key('viewerCaptionEdit'),
                       value: 'caption',
                       child: Text(
-                        a.caption.isEmpty ? 'Подписать' : 'Изменить подпись',
+                        a.caption.isEmpty
+                            ? 'Добавить описание'
+                            : 'Изменить описание',
                       ),
                     ),
                     if (a.orig != null)
@@ -1438,6 +1457,17 @@ class _ImageViewerState extends State<ImageViewer> {
                       value: 'wall',
                       child: Text('Поставить на обои'),
                     ),
+                    if (isPaper(a)) ...[
+                      const PopupMenuItem(
+                        key: Key('viewerSign'),
+                        value: 'sign',
+                        child: Text('Поставить подпись'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'mark',
+                        child: Text('Водяной знак на копию'),
+                      ),
+                    ],
                     const PopupMenuItem(
                       key: Key('viewerOcr'),
                       value: 'ocr',

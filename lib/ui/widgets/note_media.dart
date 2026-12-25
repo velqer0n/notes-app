@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/pdf_pages.dart' show isPdf;
+import '../pdf/sign_screen.dart';
 import '../pdf/pdf_pages_screen.dart';
 import '../pdf/pdf_reader.dart';
 import '../pdf/scan.dart';
@@ -61,6 +62,10 @@ Future<void> attachmentAction(
       await editMedia(context, node, a);
     case 'pages':
       await editPdfPages(context, node, a);
+    case 'sign':
+      await signPaper(context, node, a);
+    case 'mark':
+      await markPaper(context, node, a);
     case 'words':
       await attachmentToText(context, node, a);
     case 'revert':
@@ -490,7 +495,9 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               if (isPicture(one))
                 item(
                   'caption',
-                  one.caption.isEmpty ? 'Подписать' : 'Изменить подпись',
+                  one.caption.isEmpty
+                      ? 'Добавить описание'
+                      : 'Изменить описание',
                 ),
               item('rename', 'Переименовать'),
               if (one.kind == AttachmentKind.image && !hasGallery(node))

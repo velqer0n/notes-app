@@ -708,6 +708,19 @@ const templates = <NoteTemplate>[
     ],
   ),
   NoteTemplate(
+    id: 'ecp',
+    name: 'ЭЦП',
+    titleHint: 'Например: ЭЦП физлица, ключ для ИП',
+    contentHint: 'Заметки: где получал, для каких сайтов…',
+    fields: [
+      TemplateField('password', 'Пароль ключа', FieldKind.text, secret: true),
+      TemplateField('expiry', 'Действует до', FieldKind.date, remindDays: 30),
+      TemplateField('issued', 'Действует с', FieldKind.date),
+      TemplateField('owner', 'Чей', FieldKind.text),
+      TemplateField('issuer', 'Кем выдан', FieldKind.text),
+    ],
+  ),
+  NoteTemplate(
     id: 'med',
     name: 'Лекарство',
     titleHint: 'Название лекарства',

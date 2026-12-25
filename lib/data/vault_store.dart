@@ -224,6 +224,20 @@ class VaultStore {
   Future<void> writeTemplates(Cipher c, List<Map<String, dynamic>> t) async =>
       writeAtomic(templatesFile, await c.encryptString(jsonEncode(t)));
 
+  // ---------------- signatures ----------------
+
+  File get signsFile => File(p.join(root.path, 'signs.bin'));
+
+  /// Not read is not the same as none: a write after that would lose them.
+  Future<List<dynamic>> readSigns(Cipher c) async {
+    if (!await signsFile.exists()) return const [];
+    return jsonDecode(await c.decryptString(await signsFile.readAsBytes()))
+        as List;
+  }
+
+  Future<void> writeSigns(Cipher c, List<Map<String, dynamic>> l) async =>
+      writeAtomic(signsFile, await c.encryptString(jsonEncode(l)));
+
   // ---------------- albums, favourites, media trash ----------------
 
   File get mediaFile => File(p.join(root.path, 'media.bin'));
@@ -295,6 +309,7 @@ class VaultStore {
       'settings.json',
       'templates.bin',
       'media.bin',
+      'signs.bin',
     ]) {
       final f = File(p.join(root.path, name));
       if (await f.exists()) await enc.addFile(f, name);

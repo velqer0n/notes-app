@@ -119,11 +119,11 @@ Future<({Uint8List bytes, int width, int height})> pageJpeg(
   final w = im.width, h = im.height;
   final raw = (await im.toByteData())!.buffer;
   im.dispose();
-  return (bytes: await _jpeg(raw, w, h), width: w, height: h);
+  return (bytes: await jpegOf(raw, w, h), width: w, height: h);
 }
 
 /// Apart, so that only the pixels go to the other isolate.
-Future<Uint8List> _jpeg(ByteBuffer raw, int w, int h) => Isolate.run(() {
+Future<Uint8List> jpegOf(ByteBuffer raw, int w, int h) => Isolate.run(() {
   final m = img.Image.fromBytes(
     width: w,
     height: h,

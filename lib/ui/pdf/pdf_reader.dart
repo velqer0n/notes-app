@@ -17,6 +17,7 @@ import '../ocr.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import 'pdf_pages_screen.dart';
+import 'sign_screen.dart';
 
 Future<void> openPdf(BuildContext context, Node node, Attachment a) =>
     Navigator.push<void>(
@@ -391,6 +392,10 @@ class PdfReaderState extends State<PdfReader> {
               await _contents();
             case 'text':
               await _text();
+            case 'sign':
+              await signPaper(context, _node!, a);
+            case 'mark':
+              await markPaper(context, _node!, a);
             case 'pages':
               await _pages();
             case 'dark':
@@ -409,6 +414,14 @@ class PdfReaderState extends State<PdfReader> {
             const PopupMenuItem(
               value: 'contents',
               child: Text('Закладки и содержание'),
+            ),
+            const PopupMenuItem(
+              value: 'sign',
+              child: Text('Поставить подпись'),
+            ),
+            const PopupMenuItem(
+              value: 'mark',
+              child: Text('Водяной знак на копию'),
             ),
             const PopupMenuItem(value: 'text', child: Text('Текст страницы')),
             const PopupMenuItem(

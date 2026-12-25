@@ -303,6 +303,13 @@ final drawerItems = <DrawerItem>[
     (c) => _list(c, 'wifi'),
   ),
   DrawerItem(
+    'keys',
+    Icons.key,
+    const Color(0xFF4DB6AC),
+    'ЭЦП',
+    (c) => _list(c, 'ecp'),
+  ),
+  DrawerItem(
     'cars',
     Icons.directions_car,
     const Color(0xFF90A4AE),
@@ -344,6 +351,7 @@ String drawerSectionOf(String id) => switch (id) {
   'recipes' ||
   'places' ||
   'wifi' ||
+  'keys' ||
   'cars' ||
   'workouts' => 'Личное',
   'titles' ||

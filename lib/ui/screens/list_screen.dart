@@ -66,6 +66,7 @@ class ListScreen extends StatelessWidget {
       'place' => 'Места',
       'top' => 'Топы',
       'wifi' => 'Wi‑Fi',
+      'ecp' => 'ЭЦП',
       'car' => 'Авто',
       'workout' => 'Тренировки',
       'group' => 'Организации',
@@ -114,6 +115,7 @@ class ListScreen extends StatelessWidget {
               type == NodeType.account ||
               template == 'card' ||
               template == 'doc' ||
+              template == 'ecp' ||
               template == 'wifi';
           return SecureZone(
             active: secret,

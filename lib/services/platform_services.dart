@@ -1802,6 +1802,7 @@ String _mimeOf(String name) {
     'pdf' => 'application/pdf',
     'txt' => 'text/plain',
     'zip' => 'application/zip',
+    'p12' || 'pfx' => 'application/x-pkcs12',
     'doc' => 'application/msword',
     'docx' =>
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

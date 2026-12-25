@@ -46,8 +46,12 @@ dependencies:
   video_player: ^2.14.1
   xml: ^7.2.0
   pdfrx: ^3.9.0
+  # The engine under it: a signature is put onto a page as it is.
+  pdfium_dart: ^0.4.5
+  ffi: ^2.1.0
   google_mlkit_document_scanner: ^0.7.2
   image: ^4.14.0
+  pointycastle: ^4.0.0
 
 dev_dependencies:
   flutter_test:

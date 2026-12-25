@@ -1295,8 +1295,8 @@ class _VideoPageState extends State<VideoPage> {
               value: 'caption',
               child: Text(
                 widget.attachment.caption.isEmpty
-                    ? 'Подписать'
-                    : 'Изменить подпись',
+                    ? 'Добавить описание'
+                    : 'Изменить описание',
               ),
             ),
             if (widget.onCover != null)

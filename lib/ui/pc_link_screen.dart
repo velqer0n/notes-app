@@ -21,7 +21,9 @@ import 'widgets/attachments_view.dart' show formatSize;
 /// «Связь с компьютером»: the address and the code for the computer's
 /// browser, what came from it and what is given to it.
 class PcLinkScreen extends StatefulWidget {
-  const PcLinkScreen({super.key});
+  /// Offered to the computer as soon as the link is on.
+  final List<Attachment> give;
+  const PcLinkScreen({super.key, this.give = const []});
 
   @override
   State<PcLinkScreen> createState() => _PcLinkScreenState();
@@ -42,6 +44,7 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
     unawaited(_link.look(_services));
     // The Wi-Fi sleeps with the screen on many phones.
     unawaited(_services.keepScreenOn(true));
+    if (_link.on) unawaited(_giveOwn(widget.give));
   }
 
   @override
@@ -64,6 +67,20 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
       _starting = false;
       _why = why;
     });
+    if (_link.on) await _giveOwn(widget.give);
+  }
+
+  /// Files of the notes, unlocked on the way out only.
+  Future<void> _giveOwn(List<Attachment> files) async {
+    if (files.isEmpty) return;
+    final vault = context.vault;
+    final out = <Outgoing>[];
+    for (final a in files) {
+      if (_link.outgoing.any((o) => o.name == a.name)) continue;
+      final s = SealedSource(vault.cipher, vault.store.attachmentFile(a.id));
+      out.add(Outgoing(a.name, await s.length(), s));
+    }
+    if (_link.on) _link.offer(out);
   }
 
   // ---------------------------------------------------------- from the PC
@@ -160,17 +177,13 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
       ),
     );
     if (r == null || !mounted) return;
-    final vault = context.vault;
     final out = <Outgoing>[];
     if (r == 'media') {
       final got = await pickOwnMedia(
         context,
         Node(id: '', type: NodeType.note),
       );
-      for (final a in got ?? const <Attachment>[]) {
-        final s = SealedSource(vault.cipher, vault.store.attachmentFile(a.id));
-        out.add(Outgoing(a.name, await s.length(), s));
-      }
+      return _giveOwn(got ?? const []);
     } else if (r == 'packs') {
       final all = await listExports(await _services.appDir());
       for (final e in all) {

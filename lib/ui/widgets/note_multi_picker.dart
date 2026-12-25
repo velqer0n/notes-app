@@ -8,7 +8,7 @@ import '../theme.dart';
 import 'item_icon.dart';
 
 /// Secret or personal notes never offered for a top.
-const _private = {'card', 'doc', 'wifi', 'med', 'car'};
+const _private = {'card', 'doc', 'ecp', 'wifi', 'med', 'car'};
 
 /// What the picker shows: everything, or one kind of note.
 enum PickKind { all, titles, characters, other }

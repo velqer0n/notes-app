@@ -469,6 +469,7 @@ const createOptions = <CreateOption>[
     Color(0xFFBCAAA4),
     'Документ',
   ),
+  CreateOption(NodeType.note, 'ecp', Icons.key, Color(0xFF4DB6AC), 'ЭЦП'),
   CreateOption(
     NodeType.note,
     'med',

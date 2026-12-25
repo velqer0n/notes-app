@@ -331,6 +331,12 @@ String nodeSummary(Vault v, Node n) {
           return n.str('category');
         case 'wifi':
           return join([n.str('ssid'), n.str('security')]);
+        case 'ecp':
+          final until = parseDay(n.data['expiry']);
+          return join([
+            n.str('owner'),
+            if (until != null) 'до ${showDay(until)}',
+          ]);
         case 'doc':
           final exp = parseDay(n.data['expiry']);
           return join([

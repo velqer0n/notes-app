@@ -5,6 +5,7 @@ import '../../data/story.dart' show findParts, isStory;
 import '../story/story_import.dart';
 import '../story/story_view.dart';
 import '../widgets/spoiler_veil.dart';
+import '../widgets/key_view.dart';
 import '../widgets/lifestyle_view.dart';
 
 import 'dart:convert';
@@ -911,6 +912,7 @@ class _EditorScreenState extends State<EditorScreen> {
             OnMapsChips(node: node),
             if (t.id == 'car') CarSummary(node: node),
             TemplateBody(
+              key: ValueKey(('fields', _filled)),
               node: node,
               template: t,
               viewMode: _viewMode,
@@ -931,6 +933,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 onChanged: () => setState(() {}),
               ),
             if (t.id == 'wifi') WifiActions(node: node),
+            if (t.id == 'ecp')
+              KeyActions(
+                node: node,
+                onChanged: () => setState(() => _filled++),
+              ),
             if (t.id == 'place') PlaceActions(node: node),
             if (t.id != 'story' &&
                 !(t.id == 'recipe' && _viewMode && node.text.trim().isEmpty))
@@ -951,6 +958,9 @@ class _EditorScreenState extends State<EditorScreen> {
         return const SizedBox.shrink();
     }
   }
+
+  /// Fields filled from a file: they are made anew to show it.
+  int _filled = 0;
 
   /// The text of a template note (описание, впечатления) folds away and
   /// stays folded for this note. A long one from Shikimori starts folded.
@@ -2018,4 +2028,4 @@ const _richCards = {
   'story',
 };
 
-const _noRelations = {'card', 'wifi', 'doc', 'med', 'car', 'workout'};
+const _noRelations = {'card', 'wifi', 'doc', 'ecp', 'med', 'car', 'workout'};
