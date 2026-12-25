@@ -365,6 +365,24 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread { result.success(ok) }
                     }.start()
+                } else if (call.method == "canReadPhone") {
+                    result.success(canReadPhone())
+                } else if (call.method == "askReadPhone") {
+                    askReadPhone(result)
+                } else if (call.method == "imagePart") {
+                    // A strip of a manhwa is taller than the screen's chip can
+                    // draw: Flutter would shrink it, so it comes in pieces.
+                    val data = call.argument<ByteArray>("data")!!
+                    val top = call.argument<Int>("top")!!
+                    val rows = call.argument<Int>("height")!!
+                    pictures.execute {
+                        val r = try {
+                            imagePart(data, top, rows)
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        runOnUiThread { result.success(r) }
+                    }
                 } else if (call.method == "freeSpace") {
                     result.success(filesDir.usableSpace)
                 } else if (call.method == "clearPickerCache") {
@@ -423,6 +441,67 @@ class MainActivity : AudioServiceFragmentActivity() {
                     result.notImplemented()
                 }
             }
+    }
+
+    private val pictures = java.util.concurrent.Executors.newFixedThreadPool(2)
+
+    private fun imagePart(data: ByteArray, top: Int, rows: Int): Map<String, Any>? {
+        @Suppress("DEPRECATION")
+        val d = android.graphics.BitmapRegionDecoder.newInstance(data, 0, data.size, false) ?: return null
+        try {
+            val area = android.graphics.Rect(0, top, d.width, minOf(d.height, top + rows))
+            if (area.height() <= 0) return null
+            val o = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            val b = d.decodeRegion(area, o) ?: return null
+            val out = java.nio.ByteBuffer.allocate(b.width * b.height * 4)
+            // Rows without padding, whatever the bitmap has.
+            if (b.rowBytes == b.width * 4) {
+                b.copyPixelsToBuffer(out)
+            } else {
+                val whole = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888)
+                android.graphics.Canvas(whole).drawBitmap(b, 0f, 0f, null)
+                whole.copyPixelsToBuffer(out)
+                whole.recycle()
+            }
+            val r = mapOf("rgba" to out.array(), "width" to b.width, "height" to b.height)
+            b.recycle()
+            return r
+        } finally {
+            d.recycle()
+        }
+    }
+
+    /** Folders of the phone: all files (Android 11+), the storage permission before it. */
+    private fun canReadPhone(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun askReadPhone(result: MethodChannel.Result) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val own = Intent(
+                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                )
+                try {
+                    startActivity(own)
+                } catch (e: Exception) {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            } else {
+                requestPermissions(
+                    arrayOf(
+                        android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    ),
+                    7431,
+                )
+            }
+            result.success(true)
+        } catch (e: Exception) {
+            result.success(false)
+        }
     }
 
     /** What the file really is, by its first bytes (names may lack an extension). */

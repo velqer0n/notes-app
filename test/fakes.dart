@@ -128,6 +128,15 @@ class FakeServices extends PlatformServices {
   @override
   Future<void> shareFiles(List<File> files) async => sharedFiles.addAll(files);
 
+  /// The phone's own folders, and whether they may be read.
+  bool phoneOpen = false;
+  @override
+  Future<bool> canReadPhone() async => phoneOpen;
+  @override
+  Future<void> askReadPhone() async => phoneOpen = true;
+  @override
+  Directory get phoneRoot => Directory('${root.path}/phone');
+
   /// What [videoSmall] makes; null: it cannot.
   List<int>? smallVideo;
   final smallSides = <int>[];

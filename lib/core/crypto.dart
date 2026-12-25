@@ -217,6 +217,47 @@ class Cipher {
     }
   }
 
+  /// Bytes of a chunk on disk beside its content: length, nonce, mac.
+  static const _chunkExtra = 4 + nonceLength + macLength;
+
+  /// How long the content of [source] is, without decrypting it.
+  static Future<int> plainLength(File source) async {
+    final body = await source.length() - 4;
+    final full = chunkSize + _chunkExtra;
+    final chunks = (body / full).ceil();
+    return body - chunks * _chunkExtra;
+  }
+
+  /// One chunk of a file made by [encryptFile], alone: [index] of 1 MiB
+  /// pieces of the content. For files looked into here and there.
+  Future<Uint8List> decryptChunkAt(File source, int index) async {
+    final f = await source.open();
+    try {
+      final length = await f.length();
+      final at = 4 + index * (chunkSize + _chunkExtra);
+      if (at + _chunkExtra > length) {
+        throw const CorruptDataException('файл обрезан');
+      }
+      if (index == 0 && !_listEq(await f.read(4), _attachmentMagic)) {
+        throw const CorruptDataException('неизвестный формат вложения');
+      }
+      await f.setPosition(at);
+      final head = await f.read(4);
+      final len = ByteData.sublistView(head).getUint32(0);
+      if (at + 4 + len > length) {
+        throw const CorruptDataException('файл обрезан');
+      }
+      final last = at + 4 + len == length;
+      try {
+        return await decrypt(await f.read(len), aad: _chunkAad(index, last));
+      } on WrongPasswordException {
+        throw const CorruptDataException('вложение повреждено');
+      }
+    } finally {
+      await f.close();
+    }
+  }
+
   static List<int> _chunkAad(int index, bool last) => [
     ..._u32(index),
     last ? 1 : 0,

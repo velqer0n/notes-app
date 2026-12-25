@@ -154,6 +154,9 @@ class AppSettings {
   /// a word), 'author' (the voice new stories begin with).
   final Map<String, dynamic> speech;
 
+  /// How manga is shown, and how its archives are made (see MangaLook).
+  final Map<String, dynamic> manga;
+
   static const textScales = [0.85, 1.0, 1.15, 1.3, 1.5];
 
   const AppSettings({
@@ -201,6 +204,7 @@ class AppSettings {
     this.tmdbKey = '',
     this.reader = const {},
     this.speech = const {},
+    this.manga = const {},
   });
 
   static const defaultAccent = 0xFFF6D23E;
@@ -252,6 +256,7 @@ class AppSettings {
     int? galleryColumns,
     Map<String, dynamic>? reader,
     Map<String, dynamic>? speech,
+    Map<String, dynamic>? manga,
   }) => AppSettings(
     autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
     biometrics: biometrics ?? this.biometrics,
@@ -297,6 +302,7 @@ class AppSettings {
     tmdbKey: tmdbKey ?? this.tmdbKey,
     reader: reader ?? this.reader,
     speech: speech ?? this.speech,
+    manga: manga ?? this.manga,
   );
 
   Map<String, dynamic> toJson() => {
@@ -344,6 +350,7 @@ class AppSettings {
     if (tmdbKey.isNotEmpty) 'tmdbKey': tmdbKey,
     if (reader.isNotEmpty) 'reader': reader,
     if (speech.isNotEmpty) 'speech': speech,
+    if (manga.isNotEmpty) 'manga': manga,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) {
@@ -411,6 +418,7 @@ class AppSettings {
       tmdbKey: (j['tmdbKey'] as String?) ?? '',
       reader: ((j['reader'] as Map?) ?? const {}).cast<String, dynamic>(),
       speech: ((j['speech'] as Map?) ?? const {}).cast<String, dynamic>(),
+      manga: ((j['manga'] as Map?) ?? const {}).cast<String, dynamic>(),
       posterOff: {
         for (final n in (j['posterOff'] as List?) ?? const [])
           ...PosterSource.values.where((p) => p.name == n),

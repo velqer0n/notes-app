@@ -12,6 +12,7 @@ import '../core/natural_sort.dart';
 import 'criteria.dart';
 import 'custom_templates.dart';
 import 'media_library.dart';
+import 'manga.dart';
 import 'models.dart';
 import 'orgs.dart';
 import 'search_query.dart';
@@ -162,8 +163,12 @@ class Vault extends ChangeNotifier {
   Iterable<Node> get all => _nodes.values;
   int get count => _nodes.length;
 
-  /// Files of all videos, those in the trash too: left out of light copies.
+  /// Files of all videos, those in the trash too, and of manga chapters:
+  /// left out of light copies.
   Set<String> get videoFiles => {
+    for (final n in all)
+      for (final c in chaptersOf(n))
+        if (c.att.isNotEmpty) c.att,
     for (final MapEntry(:key, :value) in blobsOf(all, media.toJson()).entries)
       if (value.kind == AttachmentKind.video) key,
   };
@@ -1189,9 +1194,21 @@ class Vault extends ChangeNotifier {
     n.title = v.title;
     n.tags = List.of(v.tags);
     final pack = {
-      for (final k in const ['packAt', 'packBase']) k: ?n.data[k],
+      // What lies on the phone and what was read is as it is now, whatever
+      // the words were.
+      for (final k in const [
+        'packAt',
+        'packBase',
+        'chapters',
+        'mangaAt',
+        'phone',
+      ])
+        k: ?n.data[k],
     };
-    n.data = jsonClone(v.data)..addAll(pack);
+    n.data = jsonClone(v.data)
+      ..remove('chapters')
+      ..remove('mangaAt')
+      ..addAll(pack);
     // Files deleted since then are gone for good: drop references to them.
     final ids = n.attachments.map((a) => a.id).toSet();
     if (n.data['photoId'] is String && !ids.contains(n.data['photoId'])) {
@@ -1283,13 +1300,13 @@ class Vault extends ChangeNotifier {
       }
       for (final a in n.attachments) {
         if (a.size != size || !a.hasBlob || !seen.add(a.id)) continue;
-        if (await _sameContent(f, a.id)) return (n, a);
+        if (await sameContent(f, a.id)) return (n, a);
       }
     }
     return null;
   }
 
-  Future<bool> _sameContent(File f, String id) async {
+  Future<bool> sameContent(File f, String id) async {
     final enc = store.attachmentFile(id);
     if (!await enc.exists()) return false;
     final raf = await f.open();

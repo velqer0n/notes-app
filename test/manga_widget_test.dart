@@ -1,0 +1,358 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/app_state.dart';
+import 'package:notty/data/folder_pack.dart' show packIterations;
+import 'package:notty/data/manga.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/phone_folder.dart';
+import 'package:notty/services/background_work.dart';
+import 'package:notty/services/platform_services.dart';
+import 'package:notty/ui/manga/chapters_screen.dart';
+import 'package:notty/ui/manga/manga_reader.dart';
+import 'package:notty/ui/share_in.dart';
+import 'package:notty/ui/navigation.dart';
+
+import 'fakes.dart';
+import 'helpers.dart';
+
+Future<List<int>> _zip(int pages, int w, int h, int seed) async {
+  final dir = await tempDir();
+  final a = Archive();
+  for (var i = 1; i <= pages; i++) {
+    final f = await writeImage(
+      '${dir.path}/p.bmp',
+      0x102030 * (seed + i) & 0xffffff,
+      width: w,
+      height: h,
+    );
+    final b = await f.readAsBytes();
+    a.addFile(ArchiveFile('$i.bmp', b.length, b));
+  }
+  return ZipEncoder().encode(a);
+}
+
+/// A title with [count] chapters taken from a folder of the phone.
+Future<Node> _title(
+  WidgetTester tester,
+  AppState app, {
+  int count = 3,
+  int pages = 4,
+  int w = 30,
+  int h = 45,
+}) => io(tester, () async {
+  final root = await tempDir();
+  for (var i = 1; i <= count; i++) {
+    File('${root.path}/Кит $i.zip')
+        .writeAsBytesSync(await _zip(pages, w, h, i * 10));
+  }
+  await takeIn(app.vault, (await scanFolder(root))!, null, await tempDir());
+  return app.vault.allNotes().single;
+});
+
+Future<void> _settle(WidgetTester tester) async {
+  await pumpIo(tester, rounds: 25);
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+/// Until [ok]; files are written by the real clock.
+Future<void> _until(WidgetTester tester, bool Function() ok) async {
+  for (var i = 0; i < 60 && !ok(); i++) {
+    await _settle(tester);
+  }
+  expect(ok(), isTrue);
+}
+
+Future<void> _close(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await pumpIo(tester, rounds: 10);
+    await tester.pump(const Duration(seconds: 3));
+  }
+}
+
+void main() {
+  testWidgets('a folder of the phone is allowed, chosen, taken, read', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () async {
+      final d = Directory('${services.phoneRoot.path}/Download');
+      await d.create(recursive: true);
+      for (final i in [7, 8]) {
+        File('${d.path}/Синий кит $i.zip')
+            .writeAsBytesSync(await _zip(3, 30, 45, i));
+      }
+      File('${d.path}/a.rar').writeAsBytesSync([1, 2, 3]);
+    });
+    unawaited(
+      showCreateSheet(tester.element(find.byType(Scaffold).last), null),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('createPhone')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('phoneAllow')));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('dir_Download')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('phoneTake')));
+    await _until(
+      tester,
+      () => find.byKey(const Key('phoneGo')).evaluate().isNotEmpty,
+    );
+    expect(find.text('Синий кит'), findsOneWidget);
+    expect(find.textContaining('2 главы · 7–8'), findsOneWidget);
+    expect(find.textContaining('rar/7z'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('phoneGo')));
+    await _until(
+      tester,
+      () => BackgroundWork.instance.tasks.any((t) => !t.running),
+    );
+    final task = BackgroundWork.instance.tasks.single;
+    expect(task.result, 'добавлено: 2 главы');
+    final folder = app.vault.all.firstWhere((n) => n.isFolder);
+    expect(folder.title, 'Загрузки');
+    final n = app.vault.allNotes().single;
+    expect(n.parentId, folder.id);
+
+    // «Удалить с телефона» takes only what was copied.
+    task.action!(tester.element(find.byType(Scaffold).last));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('УДАЛИТЬ'));
+    await _settle(tester);
+    expect(
+      Directory('${services.phoneRoot.path}/Download')
+          .listSync()
+          .map((e) => e.path.split('/').last),
+      ['a.rar'],
+    );
+
+    unawaited(openNode(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    expect(find.text('2 главы · 7–8'), findsOneWidget);
+    // What came before the first chapter here: asked once.
+    expect(find.text('Главы 1–6 уже прочитаны?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('beforeYes')));
+    await _settle(tester);
+    expect(find.byKey(const Key('beforeYes')), findsNothing);
+    expect(app.vault.get(n.id)!.data['progress'], 6);
+    await tester.ensureVisible(find.byKey(const Key('chaptersRead')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chaptersRead')));
+    await _settle(tester);
+    expect(find.byType(MangaReader), findsOneWidget);
+    expect(find.text('1 из 3'), findsOneWidget);
+    expect(services.screenKeptOn, isTrue);
+    expect(find.byKey(const Key('workBar')), findsNothing);
+    await tester.tap(find.byType(BackButton).last);
+    await _settle(tester);
+    expect(services.screenKeptOn, isFalse);
+    await _close(tester);
+  });
+
+  testWidgets('pages turn by the edges, right to left, into the next chapter', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    final size = tester.getSize(find.byType(MangaReader));
+    final left = Offset(size.width * 0.1, size.height / 2);
+    final right = Offset(size.width * 0.9, size.height / 2);
+    String count() =>
+        (tester.widget(find.byKey(const Key('mangaCount'))) as Text).data!;
+    Future<void> tap(Offset at) async {
+      await tester.tapAt(at);
+      await _settle(tester);
+    }
+
+    expect(count(), '1 из 4');
+    await tap(left);
+    expect(count(), '2 из 4');
+    await tap(right);
+    expect(count(), '1 из 4');
+    for (var i = 0; i < 3; i++) {
+      await tap(left);
+    }
+    expect(count(), '4 из 4');
+    // On into the second chapter without a stop.
+    await tap(left);
+    expect(count(), '1 из 4');
+    expect(find.text('Глава 2'), findsOneWidget);
+    // And back over the edge of what is open.
+    await tester.pump(const Duration(seconds: 4));
+    await _settle(tester);
+    var now = chaptersOf(app.vault.get(n.id)!);
+    expect(now.map((c) => c.read), [true, false, false]);
+    expect(app.vault.get(n.id)!.data['progress'], 1);
+    expect(mangaPlace(app.vault.get(n.id)!)!.chapter, now[1].id);
+
+    // The bars go by a tap in the middle and come back.
+    await tester.tapAt(size.center(Offset.zero));
+    await _settle(tester);
+    expect(find.byKey(const Key('mangaCount')), findsNothing);
+    await tester.tapAt(size.center(Offset.zero));
+    await _settle(tester);
+    // Left to right, when the title is such.
+    await tester.tap(find.byKey(const Key('mangaLook')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Слева направо'));
+    await _settle(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await _settle(tester);
+    expect(count(), '1 из 4');
+    await tap(right);
+    expect(count(), '2 из 4');
+    await _close(tester);
+  });
+
+  testWidgets('a lying phone shows two pages, the first one alone', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    // startApp sets a size of its own.
+    tester.view.physicalSize = const Size(2400, 1080);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final n = await _title(tester, app, pages: 5);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    final size = tester.getSize(find.byType(MangaReader));
+    await tester.tapAt(Offset(size.width * 0.1, size.height / 2));
+    await _settle(tester);
+    expect(find.text('2 из 5'), findsOneWidget);
+    await tester.tapAt(Offset(size.width * 0.1, size.height / 2));
+    await _settle(tester);
+    expect(find.text('4 из 5'), findsOneWidget);
+    // Turned upright: the same page.
+    tester.view.physicalSize = const Size(1080, 2400);
+    await _settle(tester);
+    expect(find.text('4 из 5'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('a strip scrolls on and on, and is left where it was', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    // One page is taller than one piece of it.
+    final n = await _title(tester, app, pages: 2, w: 10, h: 5000);
+    expect(chaptersOf(n).first.strip, isTrue);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    final list = find.byType(CustomScrollView).last;
+    ScrollPosition pos() => tester
+        .state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    final page = tester.getSize(list).width * 500;
+    // The second chapter is there already.
+    expect(pos().maxScrollExtent, greaterThan(page * 3));
+    pos().jumpTo(page + 30);
+    await _settle(tester);
+    expect(find.text('2 из 2'), findsOneWidget);
+    pos().jumpTo(page * 2 + 400);
+    await _settle(tester);
+    expect(find.text('Глава 2'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await _settle(tester);
+    expect(chaptersOf(app.vault.get(n.id)!).first.read, isTrue);
+    // Closer by a double tap, the same spot under the finger.
+    final before = pos().pixels;
+    final mid = tester.getCenter(find.byType(MangaReader));
+    await tester.tapAt(mid);
+    await tester.pump(kDoubleTapMinTime);
+    await tester.tapAt(mid);
+    await _settle(tester);
+    expect(
+      pos().pixels + mid.dy,
+      moreOrLessEquals((before + mid.dy) * 2, epsilon: 300),
+    );
+    final into = mangaPlace(app.vault.get(n.id)!)!;
+    await tester.tap(find.byType(BackButton).last);
+    await _settle(tester);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    expect(find.text('Глава 2'), findsOneWidget);
+    expect(pos().pixels, moreOrLessEquals(into.into * page, epsilon: 500));
+    await _close(tester);
+  });
+
+  testWidgets('to the archive, off the phone, and back by sharing', (
+    tester,
+  ) async {
+    packIterations = 1000;
+    addTearDown(() => packIterations = 150000);
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app);
+    final ctx = tester.element(find.byType(Scaffold).last);
+    unawaited(openChapters(ctx, n));
+    await _settle(tester);
+    final ids = [for (final c in chaptersOf(n)) c.id];
+    await tester.longPress(find.byKey(Key('chapter_${ids[0]}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('chapter_${ids[1]}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chSend')));
+    await _settle(tester);
+    await tester.enterText(find.byKey(const Key('archivePassword')), 'тайна');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('archiveGo')));
+    await _until(tester, () => services.sharedFiles.isNotEmpty);
+    await _settle(tester);
+    expect(services.sharedFiles.single.path, endsWith('Кит 1–2.notty'));
+    expect(app.vault.settings.manga['pw'], 'тайна');
+    // Nothing went by itself.
+    expect(chaptersOf(app.vault.get(n.id)!).any((c) => c.away), isFalse);
+
+    await tester.tap(find.byKey(const Key('chaptersMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chaptersFree')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('freeGo')));
+    await _settle(tester);
+    expect(chaptersOf(app.vault.get(n.id)!).map((c) => c.away), [
+      true,
+      true,
+      false,
+    ]);
+    await tester.tap(find.byKey(Key('chapter_${ids[0]}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chapterAway')), findsOneWidget);
+    await tester.tap(find.text('ПОНЯТНО'));
+    await tester.pumpAndSettle();
+
+    final f = services.sharedFiles.single;
+    unawaited(
+      receiveShared(
+        ctx,
+        SharedData(
+          files: [
+            SharedFile(f.path, 'Кит 1–2.notty', 'application/octet-stream'),
+          ],
+        ),
+      ),
+    );
+    await _until(
+      tester,
+      () => !chaptersOf(app.vault.get(n.id)!).any((c) => c.away),
+    );
+    expect(chaptersOf(app.vault.get(n.id)!).map((c) => c.id), ids);
+    expect(chaptersOf(app.vault.get(n.id)!).any((c) => c.away), isFalse);
+    expect(app.vault.allNotes(), hasLength(1));
+    await _close(tester);
+  });
+}

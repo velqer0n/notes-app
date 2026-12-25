@@ -895,11 +895,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _Sec.backup,
         SwitchListTile(
           key: const Key('autoBackupVideo'),
-          title: const Text('Видео в автокопии'),
+          title: const Text('Видео и главы манги в автокопии'),
           subtitle: Text(
             s.autoBackupVideo
                 ? 'Каждая копия больше на ${formatSize(_videoBytes(vault))}'
-                : 'Выключено: ${formatSize(_videoBytes(vault))} видео есть '
+                : 'Выключено: ${formatSize(_videoBytes(vault))} есть '
                       'только на телефоне',
           ),
           value: s.autoBackupVideo,

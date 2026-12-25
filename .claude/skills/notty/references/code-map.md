@@ -91,3 +91,10 @@ Shikimori), `photoId` (постер), `textFolded`, `tradition`.
 Части `TitlePart`: id, name, kind ('Сезон', 'Фильм', 'OVA / спешл',
 'Другое', 'Том'…), count, year, rating, soon (анонс), skip («не смотрю»),
 extraSet (доп или нет; по умолчанию доп = OVA/спешл/Другое), rewatches.
+
+## Манга и папка с телефона
+
+- `lib/data/page_zip.dart` — zip/cbz без распаковки, читается прямо из зашифрованного вложения; `lib/data/manga.dart` — главы тайтла (`data['chapters']`, место `mangaAt`), счёт прочитанного идёт в общий прогресс через `markChapters`.
+- `lib/data/phone_folder.dart` — просмотр папки телефона и копирование (`scanFolder` → `takeIn`); что уже взято — `data['phone']` у папки.
+- `lib/data/manga_archive.dart` — главы в файл и обратно.
+- `lib/ui/manga/` — читалка, список глав, вид, архив, экран папки. Файлы глав лежат во вложениях заметки, но из списков вложений скрыты (`chapterFiles`).

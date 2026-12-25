@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/manga.dart' show nextChapter;
 import '../../data/story.dart' show manyWord;
 import '../../data/releases.dart';
 import 'release_banner.dart' show addReleaseToCalendar;
@@ -940,6 +941,10 @@ class ContinueCard extends StatelessWidget {
       );
     }
     if (viewMode && seen == 0) return const SizedBox.shrink();
+    // The chapters are here: their own card says what is next.
+    if (node.viewNo <= 1 && nextChapter(node) != null) {
+      return const SizedBox.shrink();
+    }
     final at = partOf(node, next);
     final partLen = at == null ? 0 : at.$1.to - at.$1.from + 1;
     // One part covering everything: «из 12 · всего 5 из 12» says it twice.

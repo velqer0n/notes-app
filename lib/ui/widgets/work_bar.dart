@@ -33,7 +33,7 @@ class WorkBar extends StatelessWidget {
         return Column(
           children: [
             Expanded(child: child),
-            if (t != null) _bar(context, w, t),
+            if (t != null && w.covered == 0) _bar(context, w, t),
           ],
         );
       },

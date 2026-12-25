@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'manga/manga_archive_ui.dart' show takeBackFiles;
+import 'manga/phone_folder_screen.dart';
 import '../data/book_reader.dart';
 import '../data/models.dart';
 import '../data/story.dart';
@@ -22,6 +24,21 @@ final _url = RegExp(r'^https?://\S+$');
 /// imports it (encrypted) and removes the temporary copies.
 Future<void> receiveShared(BuildContext context, SharedData d) async {
   final vault = context.vault;
+  // Chapters sent to the archive before: they know their places.
+  if (d.files.isNotEmpty &&
+      await takeBackFiles(context, [for (final f in d.files) File(f.path)], (
+        f,
+      ) async {
+        if (await f.exists()) await f.delete();
+      })) {
+    return;
+  }
+  if (!context.mounted) return;
+  final zips =
+      d.files.isNotEmpty &&
+      d.files.every(
+        (f) => RegExp(r'\.(zip|cbz)$').hasMatch(f.name.toLowerCase()),
+      );
   final text = d.text.trim();
   final images = d.files.where((f) => f.isImage).length;
   final others = d.files.length - images;
@@ -86,6 +103,14 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
                   style: TextStyle(color: NColors.textDim),
                 ),
               ),
+            if (zips)
+              ListTile(
+                key: const Key('shareManga'),
+                leading: const Icon(Icons.auto_stories),
+                title: const Text('Главы манги или манхвы'),
+                subtitle: const Text('соберутся в тайтл, для чтения'),
+                onTap: () => Navigator.pop(c, 'manga'),
+              ),
             if (sure) ...storyTiles,
             ListTile(
               key: const Key('shareNew'),
@@ -124,6 +149,19 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   );
   if (!context.mounted || r == null) {
     await d.discard();
+    return;
+  }
+  if (r == 'manga') {
+    // The screen takes the files over and removes them.
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PhoneFolderScreen(
+          parentId: null,
+          files: [for (final f in d.files) (File(f.path), f.name)],
+        ),
+      ),
+    );
     return;
   }
   if (r == 'story' || r == 'part') {

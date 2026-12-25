@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../manga/chapters_screen.dart';
 import '../../../data/models.dart';
 import '../../../data/recipe.dart';
 import '../../../data/episodes.dart';
@@ -295,6 +296,7 @@ class _TemplateBodyState extends State<TemplateBody> {
       children: [
         TitleHeader(node: node, viewMode: widget.viewMode, onChanged: changed),
         StatusCard(node: node, viewMode: widget.viewMode, onChanged: changed),
+        if (node.data['chapters'] != null) ChaptersCard(node: node),
         // Dropped or paused: its own card says where and how to go back;
         // «Смотрю дальше · +1» next to it would say the opposite.
         if ((node.hasEpisodes || isMovie(node)) &&

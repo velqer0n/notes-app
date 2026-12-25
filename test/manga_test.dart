@@ -1,0 +1,383 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/core/crypto.dart';
+import 'package:notty/data/folder_pack.dart' show packIterations;
+import 'package:notty/data/episodes.dart';
+import 'package:notty/data/manga.dart';
+import 'package:notty/data/manga_archive.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/page_zip.dart';
+import 'package:notty/data/phone_folder.dart';
+
+import 'helpers.dart';
+
+/// A PNG header of this size (enough to be measured), [fill] bytes long.
+Uint8List page(int w, int h, {int fill = 200, int seed = 1}) {
+  final b = Uint8List(fill);
+  for (var i = 26; i < fill; i++) {
+    b[i] = (i * 31 * seed + i ~/ 7) & 255;
+  }
+  b.setAll(0, [0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13]);
+  b.setAll(12, ascii.encode('IHDR'));
+  ByteData.sublistView(b)
+    ..setUint32(16, w)
+    ..setUint32(20, h);
+  return b;
+}
+
+/// An archive as other programs make them (deflated).
+List<int> zipOf(Map<String, Uint8List> files) {
+  final a = Archive();
+  files.forEach((k, v) => a.addFile(ArchiveFile(k, v.length, v)));
+  return ZipEncoder().encode(a);
+}
+
+Map<String, Uint8List> pages(
+  int n, {
+  int w = 800,
+  int h = 1200,
+  int seed = 1,
+}) => {for (var i = 1; i <= n; i++) '$i.png': page(w, h, seed: seed * 10 + i)};
+
+void main() {
+  test('chapter names', () {
+    (String, String, String, String)? of(String s) {
+      final n = parseChapterName(s);
+      return n == null ? null : (n.title, n.volume, n.number, n.name);
+    }
+
+    expect(of('Синий кит 79'), ('Синий кит', '', '79', ''));
+    expect(of('Синий кит 79 (1)'), ('Синий кит', '', '79', ''));
+    expect(of('79'), ('', '', '79', ''));
+    expect(of('Глава 007'), ('', '', '7', ''));
+    expect(of('Синий_кит_-_Том_3_Глава_12.5_-_Берег'), (
+      'Синий кит',
+      '3',
+      '12.5',
+      'Берег',
+    ));
+    expect(of('[Team] Blue Whale Vol.2 Ch.14'), ('Blue Whale', '2', '14', ''));
+    expect(of('Blue Whale v02c014'), ('Blue Whale', '2', '14', ''));
+    expect(of('Том 1 Глава 1'), ('', '1', '1', ''));
+    expect(of('Синий кит том 4'), ('Синий кит', '', '4', ''));
+    expect(of('12 глава'), ('', '', '12', ''));
+    expect(of('Blue Whale - 7 - The Shore'), (
+      'Blue Whale',
+      '',
+      '7',
+      'The Shore',
+    ));
+    // A number inside the name is not one of a chapter.
+    expect(of('Отель 5 звёзд 12'), ('Отель 5 звёзд', '', '12', ''));
+    expect(of('Просто слова'), null);
+  });
+
+  test('pages come out of an encrypted archive, across its pieces', () async {
+    final (store, v) = await newVault();
+    final dir = await tempDir();
+    final big = {
+      '10.png': page(800, 1200, fill: 900000, seed: 3),
+      '2.png': page(700, 9000, fill: 700000, seed: 5),
+      'a/x.txt': Uint8List.fromList([1, 2, 3]),
+      '__MACOSX/2.png': page(1, 1),
+      '1.png': page(800, 1100, fill: 800000, seed: 7),
+    };
+    final z = File('${dir.path}/a.zip');
+    final out = await ZipOut.create(z);
+    for (final e in big.entries) {
+      await out.addBytes(e.key, e.value);
+    }
+    await out.close();
+    // Other programs read it too.
+    expect(
+      ZipDecoder().decodeBytes(z.readAsBytesSync()).files.map((f) => f.name),
+      big.keys,
+    );
+    final id = (await v.importFile(z)).id;
+    final s = SealedSource(v.cipher, store.attachmentFile(id));
+    expect(await s.length(), z.lengthSync());
+    final r = await PageZip.open(s);
+    expect(r.pages().map((e) => e.name), ['1.png', '2.png', '10.png']);
+    for (final e in r.pages()) {
+      expect(await r.read(e), big[e.name]);
+    }
+    expect(await r.sizeOf(r.pages()[1]), (700, 9000));
+    await expectLater(
+      PageZip.open(FileSource(File('${dir.path}/b')..writeAsBytesSync([1]))),
+      throwsA(isA<NotAZipException>()),
+    );
+  });
+
+  test('a folder of the phone: sorted, copied, looked at again', () async {
+    final (_, v) = await newVault();
+    final root = Directory('${(await tempDir()).path}/Download')..createSync();
+    final temp = await tempDir();
+    void put(String path, List<int> b) => File('${root.path}/$path')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(b);
+    for (final i in [79, 80, 81]) {
+      put('Синий кит $i.zip', zipOf(pages(6, h: 9000, seed: i)));
+    }
+    put('Синий кит 80 (1).zip', zipOf(pages(6, h: 9000, seed: 80)));
+    put('Синий кит обложка.webp', page(600, 900, seed: 77));
+    put('кот.png', page(10, 10, seed: 78));
+    put('правила.pdf', [1, 2, 3, 4]);
+    put('документы.zip', zipOf({'a.txt': Uint8List(9), 'b.txt': Uint8List(9)}));
+    put('старое.rar', [1, 2, 3]);
+    // Pages in folders; and a whole title in one archive.
+    for (final i in [1, 2]) {
+      pages(
+        3,
+        seed: 200 + i,
+      ).forEach((k, b) => put('Манга/Рыжий лис/$i/$k', b));
+    }
+    put(
+      'Манга/Белая ночь.cbz',
+      zipOf({
+        for (final c in [1, 2])
+          for (final MapEntry(:key, :value) in pages(2, seed: 300 + c).entries)
+            'Глава $c/$key': value,
+      }),
+    );
+    // Years are not chapters.
+    pages(2, seed: 401).forEach((k, b) => put('Фото/2023/$k', b));
+    pages(2, seed: 402).forEach((k, b) => put('Фото/2024/$k', b));
+
+    final f = (await scanFolder(root))!;
+    String say(FoundGroup g) =>
+        '${g.folder}|${g.kind.name}|${g.title}|${g.items.length}'
+        '${g.strip ? '|strip' : ''}${g.on ? '' : '|off'}';
+    expect(f.groups.map(say), [
+      '|chapters|Синий кит|4|strip',
+      '|pictures|Загрузки|1',
+      '|files|Загрузки|1',
+      '|other|Загрузки|2|off',
+      'Манга|chapters|Белая ночь|2',
+      'Манга/Рыжий лис|chapters|Рыжий лис|2',
+      'Фото/2023|pictures|2023|2',
+      'Фото/2024|pictures|2024|2',
+    ]);
+    expect(f.foreign, 1);
+    expect(f.groups.first.covers.single.name, 'Синий кит обложка.webp');
+
+    final into = await v.createNode(NodeType.folder, null, title: 'Загрузки');
+    final r = await takeIn(v, f, into.id, temp);
+    expect(r.failed, isEmpty);
+    expect((r.chapters, r.files, r.repeats), (7, 7, 1));
+    Node at(String path) {
+      Node? n = into;
+      for (final s in path.split('/')) {
+        n = v.all.firstWhere((x) => x.parentId == n!.id && x.title == s);
+      }
+      return n!;
+    }
+
+    final kit = at('Синий кит');
+    expect(kit.data['kind'], 'Манхва');
+    expect(chaptersOf(kit).map((c) => (c.number, c.pages, c.strip)), [
+      ('79', 6, true),
+      ('80', 6, true),
+      ('81', 6, true),
+    ]);
+    expect(
+      kit.attachments.where((a) => a.name.endsWith('.webp')),
+      hasLength(1),
+    );
+    expect(kit.gallery, hasLength(1));
+    // The title's own folder is the title, not a folder around it.
+    expect(chaptersOf(at('Манга/Рыжий лис')), hasLength(2));
+    expect(chaptersOf(at('Манга/Белая ночь')).map((c) => c.pages), [2, 2]);
+    expect(at('Манга/Белая ночь').gallery, hasLength(1));
+    expect(at('Фото/2023').gallery, hasLength(2));
+    expect(at('Загрузки').attachments.map((a) => a.kind), [
+      AttachmentKind.image,
+      AttachmentKind.file,
+    ]);
+    // Everything taken may go from the phone; what was left may not.
+    expect(r.sources.map((s) => s.name), isNot(contains('старое.rar')));
+    expect(r.sources, hasLength(4 + 1 + 1 + 1 + 6 + 1 + 4));
+
+    rememberPhoneFolder(into, root.path, r.sources);
+    put('Синий кит 82.zip', zipOf(pages(6, h: 9000, seed: 82)));
+    final again = (await scanFolder(
+      root,
+      seen: phoneFoldersOf(into)[root.path]!,
+    ))!;
+    final g = again.groups.where((g) => g.on).single;
+    expect(say(g), '|chapters|Синий кит|1|strip');
+    final r2 = await takeIn(v, again, into.id, temp);
+    expect(r2.chapters, 1);
+    expect(chaptersOf(at('Синий кит')).map((c) => c.number), [
+      '79',
+      '80',
+      '81',
+      '82',
+    ]);
+    expect(temp.listSync(), isEmpty);
+    // The originals go only as they were copied.
+    put('Синий кит 82.zip', [1, 2, 3]);
+    expect(await deleteOriginals(r2.sources), (0, 1));
+    expect(await deleteOriginals(r.sources.take(3)), (3, 0));
+    // Left out of light copies, like videos.
+    expect(
+      v.videoFiles,
+      containsAll([for (final c in chaptersOf(at('Синий кит'))) c.att]),
+    );
+  });
+
+  test('stopped half-way: what came stays, nothing is lost', () async {
+    final (_, v) = await newVault();
+    final root = await tempDir();
+    for (var i = 1; i < 5; i++) {
+      File('${root.path}/Кит $i.zip')
+          .writeAsBytesSync(zipOf(pages(3, seed: i)));
+    }
+    final f = (await scanFolder(root))!;
+    var asked = 0;
+    final r = await takeIn(
+      v,
+      f,
+      null,
+      await tempDir(),
+      stopped: () => ++asked > 5,
+    );
+    expect(r.stopped, isTrue);
+    expect(r.chapters, inInclusiveRange(1, 3));
+    expect(r.sources, hasLength(r.chapters));
+    expect(chaptersOf(v.allNotes().single), hasLength(r.chapters));
+  });
+
+  test('to the archive and back', () async {
+    final (_, v) = await newVault();
+    packIterations = 1000;
+    addTearDown(() => packIterations = 150000);
+    final root = await tempDir();
+    for (var i = 1; i < 6; i++) {
+      File('${root.path}/Кит $i.cbz')
+          .writeAsBytesSync(zipOf(pages(3, seed: i)));
+    }
+    await takeIn(v, (await scanFolder(root))!, null, await tempDir());
+    final n = v.allNotes().single;
+    markChapters(n, {chaptersOf(n).first.id}, true);
+    n.data['notes'] = 'моё';
+    final before = [
+      for (final c in chaptersOf(n))
+        await (await PageZip.open(sealed(v, c.att)))
+            .read((await PageZip.open(sealed(v, c.att))).pages().first),
+    ];
+    final all = {for (final c in chaptersOf(n)) c.id};
+    final size = chaptersOf(n).first.size;
+    for (final pw in ['тайна', '']) {
+      // Two chapters a file.
+      archiveFileLimit = (size + 4096) * 2 + 100;
+      addTearDown(() => archiveFileLimit = 1900 << 20);
+      final out = await tempDir();
+      final temp = await tempDir();
+      final files = await archiveChapters(v, n, all, out, temp, password: pw);
+      expect(files.map((f) => f.$2.length), [2, 2, 1]);
+      expect(files.map((f) => f.$1.uri.pathSegments.last), [
+        'Кит 1–2${pw.isEmpty ? '.zip' : '.notty'}',
+        'Кит 3–4${pw.isEmpty ? '.zip' : '.notty'}',
+        'Кит 5${pw.isEmpty ? '.zip' : '.notty'}',
+      ]);
+      final inside = ZipDecoder().decodeBytes(files.first.$1.readAsBytesSync());
+      if (pw.isEmpty) {
+        // Any reader opens it.
+        expect(inside.files.map((f) => f.name), contains('Глава 1.cbz'));
+      } else {
+        expect(
+          utf8.decode(inside.files.first.content as List<int>),
+          isNot(contains('Кит')),
+        );
+      }
+      // Nothing goes before it was sent.
+      expect(await freeChapters(v, n, all), pw.isEmpty ? greaterThan(0) : 0);
+      await markSent(v, n, all, DateTime(2026));
+      await freeChapters(v, n, all);
+      expect(chaptersOf(n).every((c) => c.away), isTrue);
+      expect(chaptersOf(n).first.read, isTrue);
+      expect(n.attachments.where((a) => a.name.endsWith('.cbz')), isEmpty);
+      for (final (f, _) in files.reversed) {
+        final a = (await readArchive(f))!;
+        expect(a.locked, pw.isNotEmpty);
+        if (pw.isNotEmpty) {
+          await expectLater(
+            takeBack(v, a, temp, password: 'не то'),
+            throwsA(isA<WrongPasswordException>()),
+          );
+        }
+        final r = await takeBack(v, a, temp, password: pw);
+        expect((r.title.id, r.fresh), (n.id, 0));
+      }
+      final now = chaptersOf(n);
+      expect(now.map((c) => c.number), ['1', '2', '3', '4', '5']);
+      expect(now.map((c) => c.away), everyElement(isFalse));
+      expect(now.first.read, isTrue);
+      for (final (i, c) in now.indexed) {
+        final z = await PageZip.open(sealed(v, c.att));
+        expect(await z.read(z.pages().first), before[i]);
+      }
+      expect(temp.listSync(), isEmpty);
+      // Twice the same: nothing doubles.
+      final again = await takeBack(
+        v,
+        (await readArchive(files.first.$1))!,
+        temp,
+        password: pw,
+      );
+      expect((again.back, again.had), (0, 2));
+    }
+    expect(await readArchive(File('${root.path}/Кит 1.cbz')), isNull);
+  });
+
+  test('a chapter ticked in the title before its file came is read', () async {
+    final (_, v) = await newVault();
+    final n = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Кит',
+      template: 'title',
+    );
+    n.data['kind'] = 'Манга';
+    markWatched(n, 1, 2);
+    final root = await tempDir();
+    for (final i in [2, 3]) {
+      final z = await ZipOut.create(File('${root.path}/Кит $i.zip'));
+      await z.addBytes('1.jpg', Uint8List(3));
+      await z.close(whole: true);
+    }
+    await takeIn(v, (await scanFolder(root))!, null, await tempDir());
+    expect(chaptersOf(v.get(n.id)!).map((c) => c.read), [true, false]);
+    expect(chaptersBefore(v.get(n.id)!), 0);
+  });
+
+  test('reading moves the count of the title and the next chapter', () async {
+    final (_, v) = await newVault();
+    final n = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Кит',
+      template: 'title',
+    );
+    n.data['kind'] = 'Манга';
+    setChapters(n, [
+      for (final no in ['10', '2', '1', '2.5'])
+        Chapter(id: 'c$no', att: 'a$no', number: no),
+    ]);
+    expect(chaptersOf(n).map((c) => c.number), ['1', '2', '2.5', '10']);
+    expect(nextChapter(n)!.number, '1');
+    markChapters(n, {'c1', 'c2', 'c2.5'}, true);
+    expect(n.data['progress'], 2);
+    expect(nextChapter(n)!.number, '10');
+    setMangaPlace(n, (chapter: 'c10', page: 3, into: 0.5));
+    expect(nextChapter(n)!.id, 'c10');
+    expect(mangaPlace(n), (chapter: 'c10', page: 3, into: 0.5));
+    markChapters(n, {'c2'}, false);
+    expect(nextChapter(n)!.id, 'c10');
+    expect(chaptersOf(n)[1].read, isFalse);
+  });
+}

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/phone_folder.dart' show phoneFoldersOf;
+import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
 import '../data/models.dart';
 import '../data/story.dart';
@@ -597,6 +599,14 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               grid(c, shown),
+              ListTile(
+                key: const Key('createPhone'),
+                leading: const Icon(Icons.phone_android),
+                title: const Text('Папка с телефона'),
+                subtitle: const Text('манга, манхва, фото, файлы'),
+                dense: true,
+                onTap: () => Navigator.pop(c, 'phone'),
+              ),
               if (more.isNotEmpty)
                 InkWell(
                   key: const Key('createMore'),
@@ -636,6 +646,10 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
       ),
     ),
   );
+  if (opt == 'phone' && context.mounted) {
+    await addPhoneFolder(context, parentId);
+    return;
+  }
   if (opt == 'settings' && context.mounted) {
     await Navigator.push(
       context,
@@ -757,6 +771,20 @@ Future<void> showItemActions(
                 Icons.download,
                 'Загрузить папку из файла сюда',
               ),
+            if (node.isFolder)
+              _action(
+                c,
+                'phoneIn',
+                Icons.phone_android,
+                'Добавить папку с телефона',
+              ),
+            if (node.isFolder && phoneFoldersOf(node).isNotEmpty)
+              _action(
+                c,
+                'phoneNew',
+                Icons.sync,
+                'Проверить новое в папке телефона',
+              ),
             if (!node.isFolder && !node.isSmart && node.template != null)
               _action(c, 'compare', Icons.compare_arrows, 'Сравнить с…'),
             _action(c, 'move', Icons.drive_file_move, 'Переместить'),
@@ -777,6 +805,10 @@ Future<void> showItemActions(
   );
   if (action == null || !context.mounted) return;
   switch (action) {
+    case 'phoneIn':
+      await addPhoneFolder(context, node.id);
+    case 'phoneNew':
+      await checkPhoneFolder(context, node);
     case 'plusOne':
       final i = nextEpisode(node);
       final saved = jsonClone(node.data);

@@ -1,0 +1,1153 @@
+/// Reading a manga (pages turned) or a manhwa (one long strip). Chapters go
+/// one into another: the next one is prepared while this one is read.
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/background_work.dart';
+import '../../data/manga.dart';
+import '../../data/models.dart';
+import '../../data/page_zip.dart';
+import '../../data/vault.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../theme.dart';
+import '../widgets/attachments_view.dart';
+import '../widgets/media_gallery.dart' show pickAlbumFor;
+import '../widgets/note_multi_picker.dart';
+import '../widgets/toasts.dart';
+import 'chapters_screen.dart';
+import 'manga_look.dart';
+import 'manga_page.dart';
+
+/// Opens [chapter] of [n] (null: where it was left).
+Future<void> readManga(BuildContext context, Node n, [Chapter? chapter]) async {
+  final list = chaptersOf(n);
+  final c = chapter ?? nextChapter(n) ?? list.firstOrNull;
+  if (c == null) return;
+  if (c.away) {
+    await explainAway(context, n, c);
+    return;
+  }
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => MangaReader(nodeId: n.id, chapterId: c.id),
+    ),
+  );
+}
+
+class MangaReader extends StatefulWidget {
+  final String nodeId;
+  final String chapterId;
+  const MangaReader({super.key, required this.nodeId, required this.chapterId});
+
+  @override
+  State<MangaReader> createState() => MangaReaderState();
+}
+
+/// A place on the way: a page or a piece of one, two pages side by side, or
+/// a line between chapters.
+class _Cell {
+  final int chapter;
+
+  /// Left to right as in the archive; empty = the end line after [chapter].
+  final List<int> pages;
+  final int piece;
+  final double height;
+  const _Cell(this.chapter, this.pages, {this.piece = 0, this.height = 0});
+}
+
+class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
+  late final Vault _vault = context.vault;
+  late final _app = context.app;
+  late final _services = context.services;
+  late final Node node = _vault.get(widget.nodeId)!;
+  bool _ready = false;
+  late MangaLook _look;
+
+  /// Chapters opened, one after another.
+  final _run = <OpenChapter>[];
+  bool _loading = false;
+  String? _error;
+
+  /// Where the reader is.
+  int _chapter = 0;
+  int _page = 0;
+  double _into = 0;
+
+  bool _bars = true;
+  PageController? _pages;
+  ScrollController? _scroll;
+  final _shot = GlobalKey();
+
+  /// Grows with every jump, so that the list is built anew there.
+  int _rev = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ready) return;
+    _ready = true;
+    _look = MangaLook.fromJson(_vault.settings.manga);
+    WidgetsBinding.instance.addObserver(this);
+    _app.beforeLock.add(_flush);
+    unawaited(_services.keepScreenOn(true));
+    BackgroundWork.instance.cover(true);
+    if (_look.light != null) unawaited(_services.setBrightness(_look.light));
+    final cache = PaintingBinding.instance.imageCache;
+    _cacheWas = cache.maximumSizeBytes;
+    cache.maximumSizeBytes = 260 << 20;
+    final at = mangaPlace(node);
+    final here = at?.chapter == widget.chapterId ? at : null;
+    unawaited(
+      _openAt(widget.chapterId, here?.page ?? 0, into: here?.into ?? 0),
+    );
+  }
+
+  int? _cacheWas;
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _app.beforeLock.remove(_flush);
+    _saveTimer?.cancel();
+    unawaited(_services.keepScreenOn(false));
+    BackgroundWork.instance.cover(false);
+    if (_look.light != null) unawaited(_services.setBrightness(null));
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    final cache = PaintingBinding.instance.imageCache;
+    for (final c in _run) {
+      for (var p = 0; p < c.pages.length; p++) {
+        for (var i = 0; i < c.piecesOf(p); i++) {
+          cache.evict(PageImage(c, p, i));
+        }
+      }
+    }
+    if (_cacheWas case final was?) cache.maximumSizeBytes = was;
+    SealedSource.forget();
+    // Listeners may not be told while the tree is being torn down.
+    Future.microtask(_flush);
+    _pages?.dispose();
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _flush();
+  }
+
+  // --------------------------------------------------------------- chapters
+
+  bool get _strip => stripOf(node) ?? _run.firstOrNull?.chapter.strip ?? false;
+  bool get _rtl => rightToLeft(node);
+
+  List<Chapter> get _all => chaptersOf(node);
+
+  Chapter? _beside(String id, int step) {
+    final l = _all;
+    final i = l.indexWhere((c) => c.id == id);
+    final to = i + step;
+    return i < 0 || to < 0 || to >= l.length ? null : l[to];
+  }
+
+  /// Starts anew at [page] of a chapter (−1: its end).
+  Future<void> _openAt(String id, int page, {double into = 0}) async {
+    final c = _all.where((c) => c.id == id).firstOrNull;
+    if (c == null) return;
+    if (c.away) {
+      await explainAway(context, node, c);
+      return;
+    }
+    final turn = ++_opening;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final o = await OpenChapter.open(_vault, _services, c);
+      if (!mounted || turn != _opening) return;
+      if (o.pages.isEmpty) throw const NotAZipException();
+      setState(() {
+        _loading = false;
+        _run
+          ..clear()
+          ..add(o);
+        _more = false;
+        _chapter = 0;
+        _page = page < 0 ? o.pages.length - 1 : math.min(page, _last(o));
+        _into = page < 0 ? 0 : into;
+        _restart();
+      });
+      _remember();
+      unawaited(_prepareNext());
+    } catch (e) {
+      if (!mounted || turn != _opening) return;
+      setState(() {
+        _loading = false;
+        _error = 'Глава не открылась: $e';
+      });
+    }
+  }
+
+  int _opening = 0;
+  int _last(OpenChapter c) => c.pages.length - 1;
+
+  void _restart() {
+    _rev++;
+    _zoom = 1;
+    _zoomed = false;
+    final (p, s) = (_pages, _scroll);
+    _pages = null;
+    _scroll = null;
+    _forCells = null;
+    if (p != null || s != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        p?.dispose();
+        s?.dispose();
+      });
+    }
+  }
+
+  bool _more = false;
+
+  /// The chapter after the last one opened joins it.
+  Future<void> _prepareNext() async {
+    if (_more || _run.isEmpty) return;
+    final next = _beside(_run.last.chapter.id, 1);
+    if (next == null || next.away) return;
+    _more = true;
+    final turn = _opening;
+    try {
+      final o = await OpenChapter.open(_vault, _services, next);
+      if (!mounted || turn != _opening || o.pages.isEmpty) return;
+      setState(() {
+        _run.add(o);
+        _forCells = null;
+      });
+    } catch (_) {
+      // Spoiled: the line at the end says so when it is come to.
+    } finally {
+      if (turn == _opening) _more = false;
+    }
+  }
+
+  void _moved(int chapter, int page, double into) {
+    final show = chapter != _chapter || page != _page;
+    final to = chapter != _chapter;
+    // Flung past the end line of a chapter: it was gone through all the same.
+    for (var k = _chapter; k < chapter; k++) {
+      _finished(k);
+    }
+    _chapter = chapter;
+    _page = page;
+    _into = into;
+    _remember();
+    if (chapter == _run.length - 1) unawaited(_prepareNext());
+    if (show) {
+      _soon();
+      if (to && !_bars) {
+        Toasts.instance.show(_run[chapter].chapter.label);
+      }
+    }
+  }
+
+  bool _asked = false;
+  void _soon() {
+    if (_asked) return;
+    _asked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _asked = false;
+      if (mounted) setState(() {});
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  // ------------------------------------------------------------------ place
+
+  Timer? _saveTimer;
+  bool _dirty = false;
+  final _done = <String>{};
+
+  void _remember() {
+    _dirty = true;
+    _saveTimer ??= Timer(const Duration(seconds: 3), _flush);
+  }
+
+  /// The last page of an opened chapter was seen.
+  void _finished(int chapter) {
+    final c = _run[chapter].chapter;
+    if (c.read || !_done.add(c.id)) return;
+    c.read = true;
+    _remember();
+  }
+
+  void _flush() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (!_dirty || _run.isEmpty) return;
+    if (_vault.isDisposed || _vault.get(node.id) == null) return;
+    _dirty = false;
+    final c = _run[_chapter];
+    if (_done.isNotEmpty) {
+      markChapters(node, {..._done}, true);
+      _done.clear();
+    }
+    setMangaPlace(node, (chapter: c.chapter.id, page: _page, into: _into));
+    // Not an edit: no new date.
+    unawaited(_vault.save(node, touch: false));
+  }
+
+  // ------------------------------------------------------------------ cells
+
+  List<_Cell>? _cells;
+  List<double> _tops = const [];
+  Object? _forCells;
+
+  static const _line = 116.0;
+
+  List<_Cell> _cellsFor(Size size, double dpr) {
+    final strip = _strip;
+    final two = !strip && _look.spread && size.width > size.height;
+    final width = _stripWidth(size);
+    final key = (strip, two, strip ? width : 0, _run.length, _rev);
+    if (_cells != null && key == _forCells) return _cells!;
+    _forCells = key;
+    final out = <_Cell>[];
+    for (final (i, c) in _run.indexed) {
+      if (strip) {
+        for (var p = 0; p < c.pages.length; p++) {
+          final (w, h) = c.sizes[p];
+          final n = c.piecesOf(p);
+          for (var k = 0; k < n; k++) {
+            final rows = n == 1 ? h : math.min(pieceRows, h - k * pieceRows);
+            // Whole dots of the screen, or a hair of light shows between.
+            final tall = (rows * width / w * dpr).round() / dpr;
+            out.add(_Cell(i, [p], piece: k, height: math.max(tall, 1 / dpr)));
+          }
+        }
+        out.add(_Cell(i, const [], height: _line));
+      } else {
+        bool wide(int p) => c.sizes[p].$1 > c.sizes[p].$2;
+        for (var p = 0; p < c.pages.length; p++) {
+          final pair =
+              two &&
+              p > 0 &&
+              !wide(p) &&
+              p + 1 < c.pages.length &&
+              !wide(p + 1);
+          out.add(_Cell(i, [p, if (pair) p + 1]));
+          if (pair) p++;
+        }
+        // Between chapters nothing stands; the last one says what is next.
+        if (i == _run.length - 1) out.add(_Cell(i, const []));
+      }
+    }
+    _tops = [];
+    var at = 0.0;
+    for (final c in out) {
+      _tops.add(at);
+      at += c.height;
+    }
+    return _cells = out;
+  }
+
+  /// The cell of the present place.
+  int _cellHere() {
+    final l = _cells!;
+    final i = l.indexWhere(
+      (c) => c.chapter == _chapter && c.pages.contains(_page),
+    );
+    return i < 0 ? 0 : i;
+  }
+
+  // ------------------------------------------------------------------ pages
+
+  bool _zoomed = false;
+
+  void _turned(int i) {
+    final c = _cells![i];
+    _zoomed = false;
+    if (c.pages.isEmpty) {
+      _finished(c.chapter);
+      _moved(c.chapter, _last(_run[c.chapter]), 0);
+      return;
+    }
+    _moved(c.chapter, c.pages.first, 0);
+    if (c.pages.contains(_last(_run[c.chapter]))) _finished(c.chapter);
+  }
+
+  /// One step on ([on]) or back.
+  void _turn(bool on) {
+    if (_strip) {
+      final s = _scroll;
+      if (s == null || !s.hasClients) return;
+      final by = s.position.viewportDimension * 0.85;
+      if (!on && s.offset <= 0) return _toPrevious();
+      s.animateTo(
+        (s.offset + (on ? by : -by)).clamp(0, s.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+      return;
+    }
+    final p = _pages;
+    if (p == null || !p.hasClients) return;
+    final now = p.page!.round();
+    if (!on && now == 0) return _toPrevious();
+    if (on && now >= _cells!.length - 1) return _toNext();
+    p.animateToPage(
+      now + (on ? 1 : -1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _toPrevious() {
+    final was = _run.isEmpty ? null : _beside(_run.first.chapter.id, -1);
+    if (was != null && !_loading) unawaited(_openAt(was.id, -1));
+  }
+
+  void _toNext() {
+    final next = _run.isEmpty ? null : _beside(_run.last.chapter.id, 1);
+    if (next != null && !_loading) unawaited(_openAt(next.id, 0));
+  }
+
+  void _skip(int step) {
+    if (_run.isEmpty) return;
+    final to = _beside(_run[_chapter].chapter.id, step);
+    if (to != null) unawaited(_openAt(to.id, 0));
+  }
+
+  void _goPage(int page) {
+    setState(() {
+      _page = page;
+      _into = 0;
+      _restart();
+    });
+    _remember();
+  }
+
+  void _setBars(bool on) {
+    setState(() => _bars = on);
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        on ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+      ),
+    );
+  }
+
+  // A tap at an edge turns at once: told apart from a double tap (zoom) by
+  // its place, not by waiting.
+  Offset? _down;
+  DateTime _downAt = DateTime(0);
+  int _fingers = 0;
+
+  static const _edge = 0.28;
+
+  void _pointerDown(PointerDownEvent e) {
+    _fingers++;
+    _down = _fingers == 1 ? e.localPosition : null;
+    _downAt = DateTime.now();
+  }
+
+  void _pointerUp(PointerUpEvent e, Size size) {
+    _fingers = math.max(0, _fingers - 1);
+    final from = _down;
+    _down = null;
+    if (from == null || (e.localPosition - from).distance > 12) return;
+    if (DateTime.now().difference(_downAt).inMilliseconds > 350) return;
+    if (_zoomed || _loading || _strip) return;
+    final x = e.localPosition.dx / size.width;
+    if (x > _edge && x < 1 - _edge) return;
+    _turn(_rtl ? x <= _edge : x >= 1 - _edge);
+  }
+
+  Widget _paged(Size size, double dpr) {
+    final cells = _cellsFor(size, dpr);
+    final ctrl = _pages ??= PageController(initialPage: _cellHere());
+    return NotificationListener<OverscrollNotification>(
+      onNotification: (n) {
+        // Pulled back past the first page.
+        if (n.overscroll < -12 && n.dragDetails != null) _toPrevious();
+        return false;
+      },
+      child: PinchArea(
+        child: PageView.builder(
+          key: ValueKey('pages$_rev'),
+          controller: ctrl,
+          reverse: _rtl,
+          allowImplicitScrolling: true,
+          physics: _zoomed
+              ? const NeverScrollableScrollPhysics()
+              : const ClampingScrollPhysics(),
+          itemCount: cells.length,
+          onPageChanged: _turned,
+          itemBuilder: (context, i) {
+            final c = cells[i];
+            if (c.pages.isEmpty) return _end(c.chapter);
+            final o = _run[c.chapter];
+            final list = _rtl ? c.pages.reversed.toList() : c.pages;
+            return ZoomablePhoto(
+              key: Key('mangaPage_${o.chapter.id}_${c.pages.first}'),
+              attachmentId: '${o.chapter.id}_${c.pages.first}',
+              onClose: () {},
+              onZoom: (z) {
+                if (z == _zoomed || i != _cellHere()) return;
+                setState(() => _zoomed = z);
+                if (z) keepPage(ctrl, i);
+              },
+              // At the edges the pages were turned already.
+              onDoubleTapAt: (x) => x <= _edge || x >= 1 - _edge,
+              onTap: () => _middleTap(size),
+              onHoldStart: () => unawaited(_pageMenu(c)),
+              child: Row(
+                children: [
+                  for (final (k, p) in list.indexed)
+                    Expanded(
+                      child: PagePicture(
+                        PageImage(o, p),
+                        crop: _look.crop,
+                        // Two of them meet in the middle.
+                        alignment: list.length == 1
+                            ? Alignment.center
+                            : k == 0
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Offset _lastTap = Offset.zero;
+  void _middleTap(Size size) {
+    final x = _lastTap.dx / size.width;
+    if (!_zoomed && (x <= _edge || x >= 1 - _edge)) return;
+    _setBars(!_bars);
+  }
+
+  // ------------------------------------------------------------------ strip
+
+  /// The strip is drawn wider than the screen when looked at closely.
+  double _zoom = 1;
+  double _live = 1;
+  Offset _focus = Offset.zero;
+  final _sideways = ScrollController();
+  final _touch = <int, Offset>{};
+  double _spread0 = 0;
+
+  double _stripWidth(Size size) {
+    final base = size.width > size.height
+        ? math.min(size.width, 760.0)
+        : size.width;
+    return base * _zoom;
+  }
+
+  void _zoomTo(double z, Offset spot, Size size) {
+    z = z.clamp(1.0, 3.0);
+    if (z < 1.08) z = 1;
+    if (z == _zoom) {
+      setState(() => _live = 1);
+      return;
+    }
+    final k = z / _zoom;
+    final s = _scroll!;
+    final from = _lineTops(s.offset + spot.dy);
+    final side = _sideways.hasClients ? _sideways.offset : 0.0;
+    setState(() {
+      _zoom = z;
+      _live = 1;
+      _zoomed = z > 1;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !s.hasClients) return;
+      s.jumpTo((_topOf(from) - spot.dy).clamp(0, s.position.maxScrollExtent));
+      if (_sideways.hasClients) {
+        _sideways.jumpTo(
+          ((side + spot.dx) * k - spot.dx).clamp(
+            0,
+            _sideways.position.maxScrollExtent,
+          ),
+        );
+      }
+    });
+  }
+
+  /// The cell at [y] and the share of it above.
+  (int, double) _lineTops(double y) {
+    final i = _cellAt(y);
+    return (i, (y - _tops[i]) / _cells![i].height);
+  }
+
+  double _topOf((int, double) at) =>
+      _tops[at.$1] + _cells![at.$1].height * at.$2;
+
+  int _cellAt(double y) {
+    var a = 0, b = _tops.length - 1;
+    while (a < b) {
+      final m = (a + b + 1) ~/ 2;
+      _tops[m] <= y ? a = m : b = m - 1;
+    }
+    return a;
+  }
+
+  double _placeTop() {
+    final i = _cellHere();
+    final c = _cells![i];
+    var h = 0.0;
+    for (var k = i; k < _cells!.length; k++) {
+      final o = _cells![k];
+      if (o.chapter != c.chapter || !o.pages.contains(_page)) break;
+      h += o.height;
+    }
+    return _tops[i] + h * _into;
+  }
+
+  void _scrolled() {
+    final s = _scroll;
+    if (s == null || !s.hasClients || _cells == null) return;
+    final y = s.offset;
+    final i = _cellAt(y + 1);
+    final c = _cells![i];
+    final bottom = y + s.position.viewportDimension;
+    // The end line of a chapter came up: all of it was seen.
+    for (var k = i; k < _cells!.length && _tops[k] < bottom; k++) {
+      if (_cells![k].pages.isEmpty) _finished(_cells![k].chapter);
+    }
+    if (c.pages.isEmpty) {
+      _moved(c.chapter, _last(_run[c.chapter]), 1);
+      return;
+    }
+    var first = i;
+    while (first > 0 &&
+        _cells![first - 1].chapter == c.chapter &&
+        _cells![first - 1].pages.contains(c.pages.first)) {
+      first--;
+    }
+    var h = 0.0;
+    for (
+      var k = first;
+      k < _cells!.length &&
+          _cells![k].chapter == c.chapter &&
+          _cells![k].pages.contains(c.pages.first);
+      k++
+    ) {
+      h += _cells![k].height;
+    }
+    _moved(c.chapter, c.pages.first, ((y - _tops[first]) / h).clamp(0.0, 1.0));
+  }
+
+  Widget _long(Size size, double dpr) {
+    final cells = _cellsFor(size, dpr);
+    final width = _stripWidth(size);
+    final ctrl = _scroll ??= ScrollController(initialScrollOffset: _placeTop())
+      ..addListener(_scrolled);
+    final list = CustomScrollView(
+      key: ValueKey('strip$_rev'),
+      controller: ctrl,
+      physics: _touch.length > 1
+          ? const NeverScrollableScrollPhysics()
+          : const ClampingScrollPhysics(),
+      scrollCacheExtent: const ScrollCacheExtent.viewport(1.5),
+      slivers: [
+        SliverVariedExtentList.builder(
+          itemCount: cells.length,
+          itemExtentBuilder: (i, _) =>
+              i < cells.length ? cells[i].height : null,
+          itemBuilder: (context, i) {
+            final c = cells[i];
+            if (c.pages.isEmpty) return _end(c.chapter);
+            final o = _run[c.chapter];
+            return PagePicture(
+              PageImage(o, c.pages.first, c.piece),
+              key: Key('strip_${o.chapter.id}_${c.pages.first}_${c.piece}'),
+              fill: true,
+            );
+          },
+        ),
+      ],
+    );
+    return Listener(
+      onPointerDown: (e) {
+        _touch[e.pointer] = e.localPosition;
+        if (_touch.length == 2) {
+          final l = _touch.values.toList();
+          _spread0 = (l[0] - l[1]).distance;
+          setState(() => _focus = (l[0] + l[1]) / 2);
+        }
+      },
+      onPointerMove: (e) {
+        if (!_touch.containsKey(e.pointer)) return;
+        _touch[e.pointer] = e.localPosition;
+        if (_touch.length == 2 && _spread0 > 10) {
+          final l = _touch.values.toList();
+          setState(
+            () => _live = ((l[0] - l[1]).distance / _spread0).clamp(
+              1 / _zoom * 0.8,
+              3 / _zoom,
+            ),
+          );
+        }
+      },
+      onPointerUp: (e) => _lift(e.pointer, size),
+      onPointerCancel: (e) => _lift(e.pointer, size),
+      child: GestureDetector(
+        onDoubleTapDown: (d) => _focus = d.localPosition,
+        onDoubleTap: () => _zoomTo(_zoom > 1 ? 1 : 2, _focus, size),
+        onTapUp: (d) {
+          // Up and down by a tap near the edges, bars in the middle.
+          final y = d.localPosition.dy / size.height;
+          if (!_bars && y < 0.2) return _turn(false);
+          if (!_bars && y > 0.8) return _turn(true);
+          _setBars(!_bars);
+        },
+        onLongPress: () {
+          if (_touch.length > 1) return;
+          final (i, _) = _lineTops(ctrl.offset + size.height / 2);
+          if (cells[i].pages.isNotEmpty) unawaited(_pageMenu(cells[i]));
+        },
+        child: Transform.scale(
+          scale: _live,
+          origin: _focus - size.center(Offset.zero),
+          child: Center(
+            child: width <= size.width
+                ? SizedBox(width: width, child: list)
+                : SingleChildScrollView(
+                    controller: _sideways,
+                    scrollDirection: Axis.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                    child: SizedBox(width: width, child: list),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _lift(int pointer, Size size) {
+    final two = _touch.length == 2;
+    _touch.remove(pointer);
+    if (two && _live != 1) {
+      _zoomTo(_zoom * _live, _focus, size);
+    } else if (two) {
+      setState(() {});
+    }
+  }
+
+  // ------------------------------------------------------------- the end line
+
+  Widget _end(int chapter) {
+    final c = _run[chapter].chapter;
+    final next = _beside(c.id, 1);
+    final ready = chapter + 1 < _run.length;
+    final text = Text(
+      next == null
+          ? '${c.label} — последняя из тех, что есть'
+          : next.away
+          ? '${next.label} в архиве'
+          : ready || _strip
+          ? 'Дальше: ${next.label}'
+          : 'Конец: ${c.label}',
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: Colors.white70),
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _strip ? null : () => _setBars(!_bars),
+      child: Container(
+        key: Key('mangaEnd_${c.id}'),
+        color: const Color(0xFF14181B),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            text,
+            if (next != null && next.away)
+              TextButton(
+                onPressed: () => explainAway(context, node, next),
+                child: const Text('КАК ВЕРНУТЬ'),
+              )
+            else if (next != null && !ready)
+              TextButton(
+                key: const Key('mangaNext'),
+                onPressed: _toNext,
+                child: Text('ОТКРЫТЬ: ${next.label}'),
+              )
+            else if (next == null)
+              TextButton(
+                onPressed: () => Navigator.maybePop(context),
+                child: const Text('К ТАЙТЛУ'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------- one page
+
+  Future<void> _pageMenu(_Cell cell) async {
+    final o = _run[cell.chapter];
+    var page = cell.pages.first;
+    final strip = _strip;
+    final what = strip
+        ? 'То, что на экране'
+        : 'Страница ${page + 1}${cell.pages.length > 1 ? ' (из двух — первая)' : ''}';
+    unawaited(HapticFeedback.selectionClick());
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(o.chapter.label), subtitle: Text(what)),
+              for (final (k, icon, label) in const [
+                ('fav', Icons.favorite_border, 'В избранное'),
+                ('char', Icons.person_add_alt, 'Добавить к персонажу…'),
+                ('album', Icons.photo_album_outlined, 'В альбом'),
+                ('cover', Icons.image_outlined, 'Сделать обложкой тайтла'),
+                ('save', Icons.download, 'Скачать на телефон'),
+                ('share', Icons.share, 'Поделиться'),
+              ])
+                ListTile(
+                  key: Key('mangaPage_$k'),
+                  leading: Icon(icon),
+                  title: Text(label),
+                  onTap: () => Navigator.pop(c, k),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (v == null || !mounted) return;
+    final Attachment a;
+    Node owner = node;
+    try {
+      if (v == 'char') {
+        final to = await pickNotes(
+          context,
+          _vault,
+          exclude: node.id,
+          kind: PickKind.characters,
+          near: node,
+        );
+        if (to == null || to.isEmpty || !mounted) return;
+        a = await _keep(o, page, strip, to);
+        Toasts.instance.show(
+          'Добавлено: ${to.map((n) => n.displayTitle).join(', ')}',
+        );
+        return;
+      }
+      a = await _keep(o, page, strip, [node]);
+      owner = node;
+    } catch (_) {
+      Toasts.instance.show('Страница не сохранилась');
+      return;
+    }
+    if (!mounted) return;
+    switch (v) {
+      case 'fav':
+        if (!_vault.media.favorites.contains(a.id)) {
+          await _vault.toggleFavorite(a.id);
+        }
+        Toasts.instance.show('В избранном');
+      case 'album':
+        await pickAlbumFor(context, [(owner, a)]);
+      case 'cover':
+        node.gallery = [a.id, ...node.gallery.where((x) => x != a.id)];
+        await _vault.save(node);
+        Toasts.instance.show('Обложка поставлена');
+      case 'save':
+        await downloadAttachments(context, [a]);
+      case 'share':
+        await shareAttachment(context, a);
+    }
+  }
+
+  /// The page (of a strip — what the screen shows) as a picture of [to].
+  Future<Attachment> _keep(
+    OpenChapter o,
+    int page,
+    bool shot,
+    List<Node> to,
+  ) async {
+    final Uint8List bytes;
+    var ext = '.png';
+    var name = '${o.chapter.label}, стр. ${page + 1}';
+    if (shot) {
+      final b =
+          _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await b.toImage(
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      );
+      final d = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      bytes = d!.buffer.asUint8List();
+      name = '$name · ${(_into * 100).round()}%';
+    } else {
+      bytes = await o.zip.read(o.pages[page]);
+      final n = o.pages[page].name;
+      ext = n.substring(n.lastIndexOf('.')).toLowerCase();
+    }
+    // Asked for twice, it is the same picture.
+    final had = node.attachments
+        .where((a) => a.name == '$name$ext' && a.size == bytes.length)
+        .firstOrNull;
+    Attachment a;
+    if (had != null) {
+      a = had;
+    } else {
+      final dir = await _services.tempDir();
+      final f = File('${dir.path}/page_${newId()}$ext');
+      try {
+        await f.writeAsBytes(bytes);
+        final got = await _vault.importFile(f);
+        a = Attachment(
+          id: got.id,
+          kind: AttachmentKind.image,
+          name: '$name$ext',
+          size: got.size,
+          createdAt: _vault.clock(),
+        );
+      } finally {
+        if (await f.exists()) await f.delete();
+      }
+    }
+    for (final n in to) {
+      await _vault.attachAll(n, [a], gallery: n != node);
+    }
+    return a;
+  }
+
+  // ------------------------------------------------------------------- build
+
+  void _setLook(MangaLook l) {
+    if (l.light != _look.light) unawaited(_services.setBrightness(l.light));
+    setState(() => _look = l);
+    unawaited(
+      _app.updateSettings(
+        _vault.settings.copyWith(
+          manga: {
+            for (final k in const ['pw', 'plain']) k: ?_vault.settings.manga[k],
+            ...l.toJson(),
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _settings() => showMangaLook(
+    context,
+    node: node,
+    strip: _strip,
+    look: _look,
+    onLook: _setLook,
+    onTitle: () {
+      setState(_restart);
+      unawaited(_vault.save(node, touch: false));
+    },
+  );
+
+  Future<void> _list() async {
+    _flush();
+    final to = await Navigator.push<Chapter>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChaptersScreen(
+          nodeId: node.id,
+          now: _run.isEmpty ? null : _run[_chapter].chapter.id,
+          pick: true,
+        ),
+      ),
+    );
+    if (to != null && mounted) await _openAt(to.id, 0);
+  }
+
+  Widget _top(OpenChapter? c) => Material(
+    color: Colors.black.withValues(alpha: 0.82),
+    child: SafeArea(
+      bottom: false,
+      child: Row(
+        children: [
+          const BackButton(color: Colors.white),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  node.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
+                ),
+                if (c != null)
+                  Text(
+                    c.chapter.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const Key('mangaList'),
+            tooltip: 'Главы',
+            color: Colors.white,
+            icon: const Icon(Icons.format_list_bulleted),
+            onPressed: _list,
+          ),
+          IconButton(
+            key: const Key('mangaLook'),
+            tooltip: 'Как показывать',
+            color: Colors.white,
+            icon: const Icon(Icons.tune),
+            onPressed: _settings,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  double? _drag;
+  Widget _bottom(OpenChapter c) {
+    final last = _last(c);
+    final at = (_drag ?? _page.toDouble()).clamp(0.0, last.toDouble());
+    final back = _rtl && !_strip;
+    Widget skip(int step) => IconButton(
+      key: Key(step < 0 ? 'mangaBack' : 'mangaOn'),
+      tooltip: step < 0 ? 'Предыдущая глава' : 'Следующая глава',
+      color: Colors.white,
+      disabledColor: Colors.white24,
+      icon: Icon((step > 0) != back ? Icons.skip_next : Icons.skip_previous),
+      onPressed: _beside(c.chapter.id, step) == null ? null : () => _skip(step),
+    );
+    return Material(
+      color: Colors.black.withValues(alpha: 0.82),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 6),
+            Text(
+              key: const Key('mangaCount'),
+              '${at.round() + 1} из ${last + 1}',
+              style: const TextStyle(color: Colors.white),
+            ),
+            Row(
+              children: [
+                skip(back ? 1 : -1),
+                Expanded(
+                  // The line goes the way the pages do.
+                  child: Directionality(
+                    textDirection: back ? TextDirection.rtl : TextDirection.ltr,
+                    child: Slider(
+                      key: const Key('mangaSlider'),
+                      value: at,
+                      max: math.max(1, last).toDouble(),
+                      onChanged: last == 0
+                          ? null
+                          : (v) => setState(() => _drag = v),
+                      onChangeEnd: (v) {
+                        _drag = null;
+                        _goPage(v.round());
+                      },
+                    ),
+                  ),
+                ),
+                skip(back ? -1 : 1),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _run.isEmpty ? null : _run[_chapter];
+    final matrix = _look.night.matrix;
+    Widget body = LayoutBuilder(
+      builder: (context, box) {
+        final size = box.biggest;
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        if (_error != null) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: NColors.danger),
+              ),
+            ),
+          );
+        }
+        if (c == null || size.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        _keepAcross(size);
+        return Listener(
+          onPointerDown: (e) {
+            _lastTap = e.localPosition;
+            _pointerDown(e);
+          },
+          onPointerUp: (e) => _pointerUp(e, size),
+          onPointerCancel: (_) => _fingers = math.max(0, _fingers - 1),
+          child: _strip ? _long(size, dpr) : _paged(size, dpr),
+        );
+      },
+    );
+    body = RepaintBoundary(key: _shot, child: body);
+    if (matrix != null) {
+      body = ColorFiltered(
+        colorFilter: ColorFilter.matrix(matrix),
+        child: body,
+      );
+    }
+    return PopScope(
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          children: [
+            Positioned.fill(child: body),
+            if (_loading && c != null)
+              const Center(child: CircularProgressIndicator()),
+            if (_bars) Positioned(top: 0, left: 0, right: 0, child: _top(c)),
+            if (_bars && c != null)
+              Positioned(bottom: 0, left: 0, right: 0, child: _bottom(c)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Size? _size;
+
+  /// The phone was turned: the same place on the new screen.
+  void _keepAcross(Size size) {
+    final was = _size;
+    _size = size;
+    if (was == null || (was.width - size.width).abs() < 1) return;
+    _restart();
+  }
+}

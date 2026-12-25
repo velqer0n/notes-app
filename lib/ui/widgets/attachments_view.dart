@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
+import '../../data/manga.dart' show chapterFiles;
 import '../../data/models.dart';
 import '../../data/story.dart' show removedParts;
 import '../../data/templates.dart';
@@ -289,7 +290,7 @@ class AttachmentsView extends StatelessWidget {
     final inSections = picturesInParts(node);
     final apart = _postersApart(node);
     // A sound's text goes with the sound, not as a file of its own.
-    final texts = lyricsFiles(node);
+    final texts = {...lyricsFiles(node), ...chapterFiles(node)};
     final all = [
       for (final a in node.attachments)
         if ((!inGallery.contains(a.id) || posters.contains(a.id)) &&

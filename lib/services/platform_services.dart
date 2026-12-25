@@ -206,6 +206,22 @@ abstract class PlatformServices {
     return f == null ? null : PickedFile(f, () => discardPicked(f));
   }
 
+  /// Whether the folders of the phone may be read (Android: «Доступ ко всем
+  /// файлам»), and the phone's own screen where it is allowed.
+  Future<bool> canReadPhone() async => false;
+  Future<void> askReadPhone() async {}
+
+  /// Where the phone keeps its files (Загрузки, Изображения… are in it).
+  Directory get phoneRoot => Directory('/storage/emulated/0');
+
+  /// A piece of a very tall picture, not made smaller: rows from [top] on,
+  /// [height] of them, as RGBA; null when the phone cannot.
+  Future<({Uint8List rgba, int width, int height})?> imagePart(
+    Uint8List picture,
+    int top,
+    int height,
+  ) async => null;
+
   /// Free bytes where the vault is kept; null when not known.
   Future<int?> freeSpace() async => null;
 
@@ -222,6 +238,12 @@ abstract class PlatformServices {
     for (final f in files) {
       await shareFile(f);
     }
+  }
+
+  /// The same, telling whether an app was chosen to take them.
+  Future<bool> handOver(List<File> files) async {
+    await shareFiles(files);
+    return true;
   }
 
   /// Called when something is shared while the app is running.
@@ -642,6 +664,35 @@ class RealPlatformServices extends PlatformServices {
   });
 
   @override
+  Future<bool> canReadPhone() async =>
+      await _call<bool>('canReadPhone') ?? false;
+  @override
+  Future<void> askReadPhone() => whileBusy(() => _call<bool>('askReadPhone'));
+
+  @override
+  Future<({Uint8List rgba, int width, int height})?> imagePart(
+    Uint8List picture,
+    int top,
+    int height,
+  ) async {
+    try {
+      final m = await _window.invokeMapMethod<String, Object?>('imagePart', {
+        'data': picture,
+        'top': top,
+        'height': height,
+      });
+      if (m == null) return null;
+      return (
+        rgba: m['rgba'] as Uint8List,
+        width: m['width'] as int,
+        height: m['height'] as int,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<int?> freeSpace() async {
     try {
       return await _window.invokeMethod<int>('freeSpace');
@@ -700,6 +751,14 @@ class RealPlatformServices extends PlatformServices {
       ShareParams(files: [for (final f in files) XFile(f.path)]),
     ),
   );
+
+  @override
+  Future<bool> handOver(List<File> files) => whileBusy(() async {
+    final r = await SharePlus.instance.share(
+      ShareParams(files: [for (final f in files) XFile(f.path)]),
+    );
+    return r.status != ShareResultStatus.dismissed;
+  });
 
   @override
   Future<List<File>> pickMedia({void Function()? onCopy}) =>

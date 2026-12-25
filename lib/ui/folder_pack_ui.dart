@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'manga/manga_archive_ui.dart' show takeBackFiles;
 import '../core/crypto.dart';
 import '../data/exported_packs.dart';
 import '../data/folder_pack.dart';
@@ -110,6 +111,12 @@ Future<void> importFolderFlow(BuildContext context, String? parentId) async {
     try {
       info = await readPackInfo(f, dir);
     } catch (e) {
+      // Chapters sent to the archive have files with the same ending.
+      if (context.mounted &&
+          await takeBackFiles(context, [f], (_) => picked.release())) {
+        handed = true;
+        return;
+      }
       if (context.mounted) showSnack(context, '$e');
       return;
     }

@@ -1,0 +1,356 @@
+/// Pages of a chapter as pictures: read out of the encrypted archive when
+/// they are about to be seen, very tall ones in pieces.
+library;
+
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/manga.dart';
+import '../../data/page_zip.dart';
+import '../../data/phone_folder.dart' show sealed;
+import '../../data/vault.dart';
+import '../../services/platform_services.dart';
+
+/// Rows of a tall page in one piece: what every phone draws unshrunk.
+const pieceRows = 2400;
+
+/// A chapter opened for reading.
+class OpenChapter {
+  final Chapter chapter;
+  final PageZip zip;
+  final List<ZipEntry> pages;
+
+  /// Of each page; what could not be measured is taken for a usual one.
+  final List<(int, int)> sizes;
+  final PlatformServices services;
+  OpenChapter(this.chapter, this.zip, this.pages, this.sizes, this.services);
+
+  static Future<OpenChapter> open(
+    Vault v,
+    PlatformServices services,
+    Chapter c,
+  ) async {
+    final zip = await PageZip.open(sealed(v, c.att));
+    final pages = zip.pages();
+    final sizes = <(int, int)>[];
+    for (final e in pages) {
+      sizes.add(await zip.sizeOf(e) ?? (800, 1200));
+    }
+    return OpenChapter(c, zip, pages, sizes, services);
+  }
+
+  int piecesOf(int page) {
+    final h = sizes[page].$2;
+    return h <= pieceRows * 1.5 ? 1 : (h / pieceRows).ceil();
+  }
+
+  final _whole = <int, Future<ui.Image>>{};
+
+  /// The page undivided, for phones that cannot take pieces of it.
+  Future<ui.Image> _all(int page, Uint8List bytes) {
+    _whole.removeWhere((k, _) => (k - page).abs() > 1);
+    return _whole[page] ??= () async {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final codec = await ui.instantiateImageCodecFromBuffer(buffer);
+      final f = await codec.getNextFrame();
+      codec.dispose();
+      return f.image;
+    }();
+  }
+
+  Future<ui.Image> decode(int page, int piece) async {
+    final bytes = await zip.read(pages[page]);
+    final pieces = piecesOf(page);
+    if (pieces == 1) {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final codec = await ui.instantiateImageCodecFromBuffer(buffer);
+      final f = await codec.getNextFrame();
+      codec.dispose();
+      return f.image;
+    }
+    final top = piece * pieceRows;
+    final got = await services.imagePart(bytes, top, pieceRows);
+    if (got != null) {
+      final done = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        got.rgba,
+        got.width,
+        got.height,
+        ui.PixelFormat.rgba8888,
+        done.complete,
+      );
+      return done.future;
+    }
+    final all = await _all(page, bytes);
+    final (_, h) = sizes[page];
+    final k = all.height / h;
+    final rows = math.min(pieceRows, h - top);
+    final rec = ui.PictureRecorder();
+    final size = Size(all.width.toDouble(), math.max(1, rows * k));
+    Canvas(rec).drawImageRect(
+      all,
+      Rect.fromLTWH(0, top * k, size.width, size.height),
+      Offset.zero & size,
+      Paint(),
+    );
+    return rec.endRecording().toImage(size.width.ceil(), size.height.ceil());
+  }
+
+  /// The page without its empty margins, as shares of it; found once.
+  final _crops = <int, Rect>{};
+  Rect? cropOf(int page) => _crops[page];
+  Future<Rect> findCrop(int page, ui.Image image) async =>
+      _crops[page] ??= await contentOf(image);
+}
+
+/// Where the drawing is in [image]: margins of one colour are left out, with
+/// a little air. A page empty at the edges only by chance is kept whole.
+Future<Rect> contentOf(ui.Image image) async {
+  const whole = Rect.fromLTWH(0, 0, 1, 1);
+  const w = 160;
+  final h = (w * image.height / image.width).round().clamp(16, 800);
+  final rec = ui.PictureRecorder();
+  Canvas(rec).drawImageRect(
+    image,
+    Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+    Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+  final small = await rec.endRecording().toImage(w, h);
+  final data = await small.toByteData();
+  small.dispose();
+  if (data == null) return whole;
+  int at(int x, int y) {
+    final o = (y * w + x) * 4;
+    return (data.getUint8(o) * 3 +
+            data.getUint8(o + 1) * 6 +
+            data.getUint8(o + 2)) ~/
+        10;
+  }
+
+  final corner = at(1, 1);
+  // Only paper or black is a margin.
+  if (corner > 40 && corner < 215) return whole;
+  bool row(int y) {
+    var n = 0;
+    for (var x = 0; x < w; x++) {
+      if ((at(x, y) - corner).abs() > 36) n++;
+    }
+    return n <= 1;
+  }
+
+  bool col(int x) {
+    var n = 0;
+    for (var y = 0; y < h; y++) {
+      if ((at(x, y) - corner).abs() > 36) n++;
+    }
+    return n <= 1;
+  }
+
+  // At most a quarter from a side: the rest is meant to be empty.
+  var top = 0, bottom = h, left = 0, right = w;
+  while (top < h ~/ 4 && row(top)) {
+    top++;
+  }
+  while (bottom > h - h ~/ 4 && row(bottom - 1)) {
+    bottom--;
+  }
+  while (left < w ~/ 4 && col(left)) {
+    left++;
+  }
+  while (right > w - w ~/ 4 && col(right - 1)) {
+    right--;
+  }
+  return Rect.fromLTRB(
+    math.max(0, left - 2) / w,
+    math.max(0, top - 2) / h,
+    math.min(w, right + 2) / w,
+    math.min(h, bottom + 2) / h,
+  );
+}
+
+class PageImage extends ImageProvider<PageImage> {
+  final OpenChapter chapter;
+  final int page;
+  final int piece;
+  const PageImage(this.chapter, this.page, [this.piece = 0]);
+
+  @override
+  Future<PageImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(PageImage key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(
+        chapter
+            .decode(page, piece)
+            .then(
+              (i) => ImageInfo(image: i),
+              onError: (Object e, StackTrace s) {
+                // Asked for again it may work (memory was short).
+                scheduleMicrotask(
+                  () => PaintingBinding.instance.imageCache.evict(key),
+                );
+                Error.throwWithStackTrace(e, s);
+              },
+            ),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageImage &&
+      other.chapter.chapter.att == chapter.chapter.att &&
+      other.page == page &&
+      other.piece == piece;
+  @override
+  int get hashCode => Object.hash(chapter.chapter.att, page, piece);
+}
+
+/// One page or a piece of it on the screen.
+class PagePicture extends StatefulWidget {
+  final PageImage image;
+
+  /// Margins cut off; the page stands whole in its place.
+  final bool crop;
+  final Alignment alignment;
+
+  /// A piece of a strip fills its place exactly.
+  final bool fill;
+  const PagePicture(
+    this.image, {
+    super.key,
+    this.crop = false,
+    this.fill = false,
+    this.alignment = Alignment.center,
+  });
+
+  @override
+  State<PagePicture> createState() => _PagePictureState();
+}
+
+class _PagePictureState extends State<PagePicture> {
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_got, onError: _lost);
+  ImageInfo? _info;
+  bool _bad = false;
+  Rect _part = const Rect.fromLTWH(0, 0, 1, 1);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_stream == null) _ask();
+  }
+
+  @override
+  void didUpdateWidget(PagePicture old) {
+    super.didUpdateWidget(old);
+    if (old.image != widget.image || old.crop != widget.crop) _ask();
+  }
+
+  void _ask() {
+    _bad = false;
+    _stream?.removeListener(_listener);
+    _stream = widget.image.resolve(createLocalImageConfiguration(context))
+      ..addListener(_listener);
+  }
+
+  Future<void> _got(ImageInfo i, bool _) async {
+    var part = const Rect.fromLTWH(0, 0, 1, 1);
+    if (widget.crop) {
+      final c = widget.image.chapter;
+      part =
+          c.cropOf(widget.image.page) ??
+          await c.findCrop(widget.image.page, i.image);
+    }
+    if (!mounted) {
+      i.dispose();
+      return;
+    }
+    setState(() {
+      _info?.dispose();
+      _info = i;
+      _part = part;
+    });
+  }
+
+  void _lost(Object e, StackTrace? s) {
+    if (mounted) setState(() => _bad = true);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _info?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_bad) {
+      return Center(
+        child: TextButton.icon(
+          key: Key('pageBad_${widget.image.page}'),
+          icon: const Icon(Icons.broken_image_outlined),
+          label: Text('Страница ${widget.image.page + 1} не читается'),
+          onPressed: () => setState(_ask),
+        ),
+      );
+    }
+    final i = _info?.image;
+    if (i == null) {
+      return const Center(
+        child: SizedBox.square(
+          dimension: 28,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    return CustomPaint(
+      size: Size.infinite,
+      painter: _Paint(i, _part, widget.fill, widget.alignment),
+    );
+  }
+}
+
+class _Paint extends CustomPainter {
+  final ui.Image image;
+  final Rect part;
+  final bool fill;
+  final Alignment alignment;
+  const _Paint(this.image, this.part, this.fill, this.alignment);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final src = Rect.fromLTRB(
+      part.left * image.width,
+      part.top * image.height,
+      part.right * image.width,
+      part.bottom * image.height,
+    );
+    final to = fill
+        ? Offset.zero & size
+        : alignment.inscribe(
+            applyBoxFit(BoxFit.contain, src.size, size).destination,
+            Offset.zero & size,
+          );
+    canvas.drawImageRect(
+      image,
+      src,
+      to,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..isAntiAlias = !fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Paint o) =>
+      o.image != image ||
+      o.part != part ||
+      o.fill != fill ||
+      o.alignment != alignment;
+}

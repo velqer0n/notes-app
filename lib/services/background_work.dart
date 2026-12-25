@@ -69,6 +69,15 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
   /// Called when the last running work has ended.
   VoidCallback? whenIdle;
 
+  /// Screens that take the whole phone (a page being read): no bar there.
+  int get covered => _covered;
+  int _covered = 0;
+  void cover(bool on) {
+    _covered += on ? 1 : -1;
+    // Called while screens are being built or taken down.
+    scheduleMicrotask(notifyListeners);
+  }
+
   bool get idle => tasks.every((t) => !t.running);
   bool get running => tasks.any((t) => t.running);
 

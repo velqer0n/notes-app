@@ -1,0 +1,214 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../theme.dart';
+
+/// Colours the pages are shown in.
+enum MangaNight {
+  none('Как есть'),
+  warm('Тёплый'),
+  dim('Темнее'),
+  invert('Негатив');
+
+  const MangaNight(this.label);
+  final String label;
+
+  List<double>? get matrix => switch (this) {
+    none => null,
+    warm => const [
+      .92, 0, 0, 0, 0, //
+      0, .80, 0, 0, 0,
+      0, 0, .58, 0, 0,
+      0, 0, 0, 1, 0,
+    ],
+    dim => const [
+      .55, 0, 0, 0, 0, //
+      0, .53, 0, 0, 0,
+      0, 0, .50, 0, 0,
+      0, 0, 0, 1, 0,
+    ],
+    invert => const [
+      -.85, 0, 0, 0, 225, //
+      0, -.85, 0, 0, 225,
+      0, 0, -.85, 0, 225,
+      0, 0, 0, 1, 0,
+    ],
+  };
+}
+
+/// The same for all titles; how one title is turned is kept with it.
+class MangaLook {
+  final bool crop;
+  final MangaNight night;
+
+  /// Null = the phone's own brightness.
+  final double? light;
+
+  /// Two pages side by side when the phone lies.
+  final bool spread;
+  const MangaLook({
+    this.crop = false,
+    this.night = MangaNight.none,
+    this.light,
+    this.spread = true,
+  });
+
+  factory MangaLook.fromJson(Map<String, dynamic> j) => MangaLook(
+    crop: j['crop'] == true,
+    night:
+        MangaNight.values.where((n) => n.name == j['night']).firstOrNull ??
+        MangaNight.none,
+    light: (j['light'] as num?)?.toDouble().clamp(0.01, 1),
+    spread: j['spread'] != false,
+  );
+
+  Map<String, dynamic> toJson() => {
+    if (crop) 'crop': true,
+    if (night != MangaNight.none) 'night': night.name,
+    'light': ?light,
+    if (!spread) 'spread': false,
+  };
+
+  MangaLook copyWith({
+    bool? crop,
+    MangaNight? night,
+    double? light,
+    bool ownLight = false,
+    bool? spread,
+  }) => MangaLook(
+    crop: crop ?? this.crop,
+    night: night ?? this.night,
+    light: ownLight ? null : light ?? this.light,
+    spread: spread ?? this.spread,
+  );
+}
+
+/// How [n] is turned: null = as its pages suggest.
+bool? stripOf(Node n) => switch (n.data['mangaMode']) {
+  'strip' => true,
+  'pages' => false,
+  _ => null,
+};
+
+bool rightToLeft(Node n) => n.data['mangaLtr'] != true;
+
+/// The sheet of settings; [onLook] and [onTitle] act at once.
+Future<void> showMangaLook(
+  BuildContext context, {
+  required Node node,
+  required bool strip,
+  required MangaLook look,
+  required ValueChanged<MangaLook> onLook,
+  required VoidCallback onTitle,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  barrierColor: Colors.transparent,
+  builder: (c) {
+    var l = look;
+    var isStrip = strip;
+    return SafeArea(
+      child: StatefulBuilder(
+        builder: (c, set) {
+          void put(MangaLook v) {
+            set(() => l = v);
+            onLook(v);
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _label('Как листать «${node.displayTitle}»'),
+                SegmentedButton<int>(
+                  key: const Key('mangaMode'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('Лентой')),
+                    ButtonSegment(value: 1, label: Text('Справа налево')),
+                    ButtonSegment(value: 2, label: Text('Слева направо')),
+                  ],
+                  selected: {
+                    isStrip
+                        ? 0
+                        : rightToLeft(node)
+                        ? 1
+                        : 2,
+                  },
+                  onSelectionChanged: (s) {
+                    set(() => isStrip = s.first == 0);
+                    node.data['mangaMode'] = isStrip ? 'strip' : 'pages';
+                    if (!isStrip) {
+                      s.first == 2
+                          ? node.data['mangaLtr'] = true
+                          : node.data.remove('mangaLtr');
+                    }
+                    onTitle();
+                  },
+                ),
+                const SizedBox(height: 14),
+                _label('Цвет страниц'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final n in MangaNight.values)
+                      ChoiceChip(
+                        key: Key('mangaNight_${n.name}'),
+                        label: Text(n.label),
+                        selected: l.night == n,
+                        onSelected: (_) => put(l.copyWith(night: n)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(Icons.brightness_6, color: NColors.textDim),
+                    Expanded(
+                      child: Slider(
+                        key: const Key('mangaLight'),
+                        value: l.light ?? 0.5,
+                        min: 0.01,
+                        onChanged: (v) => put(l.copyWith(light: v)),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: l.light == null
+                          ? null
+                          : () => put(l.copyWith(ownLight: true)),
+                      child: const Text('Как у телефона'),
+                    ),
+                  ],
+                ),
+                if (!isStrip) ...[
+                  SwitchListTile(
+                    key: const Key('mangaCrop'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Обрезать пустые поля'),
+                    value: l.crop,
+                    onChanged: (v) => put(l.copyWith(crop: v)),
+                  ),
+                  SwitchListTile(
+                    key: const Key('mangaSpread'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Разворот из двух страниц'),
+                    subtitle: const Text('когда телефон лежит боком'),
+                    value: l.spread,
+                    onChanged: (v) => put(l.copyWith(spread: v)),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  },
+);
+
+Widget _label(String s) => Padding(
+  padding: const EdgeInsets.only(bottom: 8),
+  child: Text(s, style: TextStyle(color: NColors.textDim, fontSize: 13)),
+);
