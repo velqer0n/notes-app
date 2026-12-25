@@ -227,6 +227,8 @@ void main() {
       await pumpIo(tester);
       await tester.tap(find.byKey(const Key('recordText')));
       await pumpUntil(tester, find.byKey(const Key('ocrInsert')));
+      // The sheet is still sliding in.
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byKey(const Key('ocrInsert')));
       await pumpIo(tester);
       final now = app.vault.get(n.id)!;
