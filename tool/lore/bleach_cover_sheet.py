@@ -12,6 +12,10 @@ from PIL import Image, ImageDraw
 covers, files, out = sys.argv[1:4]
 W, H, S = 12, 10, 160
 items = sorted(json.load(open(covers)).items())
+if items and isinstance(items[0][1], list):
+    # {"ch:x": [pictures]}: a choice, each picture under its number.
+    items = [('%s %d' % (k[3:], n), x) for k, v in items
+             for n, x in enumerate(v)]
 missing = []
 for a in range(0, len(items), W * H):
     page = Image.new('RGB', (W * S, H * S))
