@@ -185,7 +185,7 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
         AttachmentKind.image,
         name: f == null
             ? null
-            : 'Серия ${int.parse(f[1]!)} · ${f[2]}:${f[3]!.split('.').first}',
+            : 'Серия ${int.parse(f[1]!)}${f[1] == '50' ? ' · 10 лет спустя' : ''} · ${f[2]}:${f[3]!.split('.').first}',
       );
       ids.add(a.id);
       if (imgs != null) media['${n.id}|${imgs[k]}'] = a.id;

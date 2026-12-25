@@ -17,6 +17,9 @@ if items and isinstance(items[0][1], list):
     items = [('%s %d' % (k[3:], n), x) for k, v in items
              for n, x in enumerate(v)]
     W, H, S = 8, 7, 240
+else:
+    items = [(k + (' 2' if n else ''), x) for k, v in items
+             for n, x in enumerate(v.split())]
 missing = []
 for a in range(0, len(items), W * H):
     page = Image.new('RGB', (W * S, H * S))

@@ -230,12 +230,15 @@ if wrong.exists():
             out[key]['imgs'] = [i for i in out[key]['imgs'] if i not in xs]
 
 # covers.json {"ch:yhwach": "e27@19:37", ...}: the picture checked by eye to
-# stand first, as the card's face; without it the first in time does.
+# stand first, as the card's face; without it the first in time does. Two of
+# them ("e29@14:01.5 e50@15:38.2") are the war and ten years later.
 covers = d / 'covers.json'
 if covers.exists():
     for key, x in json.loads(covers.read_text()).items():
-        if key in out and frame_ok(x):
-            out[key]['imgs'] = [x] + [i for i in out[key]['imgs'] if i != x]
+        xs = [i for i in x.split() if frame_ok(i)]
+        if key in out and xs:
+            out[key]['imgs'] = xs + [i for i in out[key]['imgs']
+                                     if i not in xs]
 
 # A phase without media and with nothing new to say is noise: one moment
 # makes no stages.

@@ -34,6 +34,10 @@ while busy():
 say('finish: cuts what is new')
 subprocess.run([sys.executable, f'{top}/cut2/night.py', f'{top}/cut2'],
                env=env, creationflags=QUIET)
+with open(f'{top}/build_crops.txt', 'w', encoding='utf-8') as f:
+    subprocess.run([sys.executable, f'{top}/cut2/crop_covers.py',
+                    f'{top}/cut2', f'{top}/cut2/crops.json'], env=env,
+                   stdout=f, stderr=subprocess.STDOUT, creationflags=QUIET)
 with open(f'{top}/cut2/night.txt', encoding='utf-8') as f:
     last = f.read().split('\n')[-2]
 say('finish: ' + last)

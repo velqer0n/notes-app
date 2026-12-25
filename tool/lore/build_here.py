@@ -80,6 +80,10 @@ for m in load('moments'):
         n = x.replace('@', '_').replace(':', '-') + '.jpg'
         a = f'{cut}/all/files/{n}'
         put(a, f'{media}/files/{n}') if os.path.exists(a) else missing.append(n)
+for x in load('crops'):
+    n = x.replace('@', '_').replace(':', '-') + '.jpg'
+    a = f'{cut}/all/files/{n}'
+    put(a, f'{media}/files/{n}') if os.path.exists(a) else missing.append(n)
 for v in load('voices'):
     a = f'{cut}/all/audio/{v["name"]}'
     if os.path.exists(a):
