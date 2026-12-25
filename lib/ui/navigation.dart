@@ -320,7 +320,7 @@ const createOptions = <CreateOption>[
     'card',
     Icons.credit_card,
     Color(0xFF81C784),
-    'Карта',
+    'Банк. карта',
   ),
   CreateOption(
     NodeType.person,
@@ -440,7 +440,13 @@ const createOptions = <CreateOption>[
     Color(0xFFFFD54F),
     'Умная папка',
   ),
-  CreateOption(NodeType.note, 'map', Icons.map, Color(0xFF4DB6AC), 'Карта'),
+  CreateOption(
+    NodeType.note,
+    'map',
+    Icons.map,
+    Color(0xFF4DB6AC),
+    'Карта мест',
+  ),
   CreateOption(
     NodeType.note,
     'story',
