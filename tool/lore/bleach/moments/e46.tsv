@@ -23,7 +23,7 @@
 17:13-17:35	fight:uryu_jugram uryu jugram	«Потому что мы друзья» (sub) epic
 17:44-17:55	fight:uryu_jugram jugram uryu	«Откажись хотя бы от жизни, Урю Исида!» (sub) frame 17:50.2=haschwalth
 18:00.5-18:08	tech:ichigo_true_bankai ichigo	«Банкай! Тенса Зангецу!» · Ичиго · серия 46 voice
-18:01-18:31	fight:ichigo_yhwach_final tech:tensa_zangetsu ichigo yhwach bankai	«Банкай! Тенса Зангецу!» — Яхве ломает его в будущем (sub) bankai epic clip frame 18:04.0=ichigo 18:14.3=ichigo
+18:01-18:31	fight:ichigo_yhwach_final tech:tensa_zangetsu ichigo yhwach bankai	«Банкай! Тенса Зангецу!» — Яхве ломает его в будущем (sub) bankai epic clip cut 18:01.0-18:33.5 frame 18:04.0=ichigo 18:14.3=ichigo
 18:31-18:58	fight:ichigo_yhwach_final ichigo yhwach	Тьма накрывает Ичиго frame 18:41.7=ichigo
 18:58-20:17	tech:tensa fight:ichigo_yhwach_final yhwach ichigo	«Банкай, значит? Мне нравится это слово… рассеку будущее, которое ты изменил» (sub) clip cut 18:55.2-19:18.5 called {«Банкай, значит? Мне нравится это слово…»} frame 20:11.7=ichigo
 20:17-21:50	orihime rukia nel	Эндинг: Орихиме (губы, шаги), Рукия, Нелл (взрослая) с Гриммджоу (sub) frame 20:53.1=renji+uryu+ichigo+rukia+orihime+chad 21:13.9=nel+grimmjow

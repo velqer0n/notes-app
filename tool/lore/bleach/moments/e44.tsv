@@ -15,8 +15,8 @@
 11:37-11:42	yachiru kenpachi	«Прости, Кэнни, я высвободила слишком много твоей силы» (sub) frame 11:42.4=yachiru
 11:47-12:34	fight:hitsugaya_gerard hitsugaya byakuya gerard	«Когда опадёт последний ледяной цветок — Дайгурен Хьёринмару достигнет зрелости» (sub) clip cut 11:58.6-12:20.3
 12:52-13:46	fight:hitsugaya_gerard tech:hitsugaya_bankai hitsugaya bankai	взрослый банкай Хицугаи (sub) bankai epic clip cut 12:52.0-13:31.3 frame 13:05.5=hitsugaya+tech:hitsugaya_bankai 13:09.9=hitsugaya+tech:hitsugaya_bankai 13:17.0=hitsugaya+tech:hitsugaya_bankai
-14:01-14:51	fight:hitsugaya_gerard tech:hyoketsu hitsugaya gerard	«Сикай Хёкэцу» — замораживание пространства (sub) clip cut 14:29.7-14:51.0
-14:58-15:28	fight:hitsugaya_gerard gerard kenpachi hitsugaya	«Я воин Бога!» (sub) clip cut 14:57.9-15:28.0
+14:01-14:51	fight:hitsugaya_gerard tech:hyoketsu hitsugaya gerard	«Сикай Хёкэцу» — замораживание пространства (sub) clip cut 14:29.7-14:53.4
+14:58-15:28	fight:hitsugaya_gerard gerard kenpachi hitsugaya	«Я воин Бога!» (sub) clip cut 14:57.9-15:31.4
 15:36.5-15:47.5	tech:senkei byakuya	«Сэнкэй: Сенбонзакура Кагэёси. Икка Сендзинка!» · Бьякуя · серия 44 voice
 15:37-15:59	fight:hitsugaya_gerard tech:senkei byakuya	Сэнкэй Сенбонзакура Кагэёси — «Секретная техника… Икка Сэндзинка» (sub) epic clip frame 15:43.8=tech:senkei
 16:10-16:51	byakuya hitsugaya rukia renji	Рукия и Ренджи не узнают взрослого Хицугаю — «Это ещё кто?!» (sub) frame 16:27.2=hitsugaya 16:37.7=renji+rukia
@@ -26,7 +26,7 @@
 20:29-21:51	ryuken isshin	Каракура: круговорот душ нестабилен; Рюукен и Иссин идут защищать мир живых (sub)
 20:53-21:49	yuki shino kurumadani	Каракура: Рюноске и Шино в Институте («Не бей меня так, Шино!»), Курумадани с другими шинигами отдают силу (sub) frame 21:14.5=shino+yuki 21:42.5=kurumadani
 22:12-22:37	ichigo orihime zangetsu	«Привет. Со мной всё хорошо, Иноуэ. Я всё ещё остаюсь собой» (sub) epic frame 22:29.5=ichigo
-22:38-24:06.8	fight:ichigo_yhwach_final orihime ichigo yhwach	Орихиме держит щит, Ичиго учится бить сквозь него epic clip cut 23:32.5-24:06.8 frame 22:50.6=orihime 22:56.6=ichigo+tech:santen 22:58.9=ichigo 23:07.0=orihime+tech:santen 23:32.9=yhwach 23:59.7=ichigo
+22:38-24:06.8	fight:ichigo_yhwach_final orihime ichigo yhwach	Орихиме держит щит, Ичиго учится бить сквозь него epic clip cut 23:32.5-24:03.6 frame 22:50.6=orihime 22:56.6=ichigo+tech:santen 22:58.9=ichigo 23:07.0=orihime+tech:santen 23:32.9=yhwach 23:59.7=ichigo
 23:51.5-24:01.5	tech:getsuga ichigo	«Гецуга Теншо, смешанная с Гран Рей Серо!» · Ичиго · серия 44 voice
 14:35.5-14:38.6	tech:hyoketsu hitsugaya	«Сикай Хёкэцу!» · Хицугая · серия 44 voice
 14:15-14:49	tech:hyoketsu hitsugaya	Жерар замерзает целиком frame 14:15.3=hitsugaya+tech:hyoketsu 14:32.1=hitsugaya+tech:hyoketsu 14:36.0=tech:hyoketsu 14:38.5=tech:hyoketsu 14:47.5=hitsugaya+tech:hyoketsu
