@@ -29937,7 +29937,10 @@
    "gotei_gerard"
   ],
   "tech": [
-   "tekken_tachikaze"
+   "tekken_tachikaze",
+   "kinshara_s",
+   "tengumaru",
+   "haguro_tonbo"
   ],
   "who": [
    "love",
@@ -29956,7 +29959,8 @@
   "sub": true,
   "seen": {
    "e43@11:34.5": [
-    "hiyori"
+    "hiyori",
+    "tech:-"
    ],
    "e43@11:36.3": [
     "rose",
@@ -29971,7 +29975,8 @@
     "tech:tekken_tachikaze"
    ],
    "e43@11:43.9": [
-    "mashiro"
+    "mashiro",
+    "tech:-"
    ]
   },
   "frames": [
