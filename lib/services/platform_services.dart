@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:tesseract_ocr/ocr_engine_config.dart';
 import 'package:tesseract_ocr/tesseract_ocr.dart';
 
@@ -165,6 +166,10 @@ abstract class PlatformServices {
     int quality = 80,
   }) async => f;
   Future<void> discardPicked(File f);
+
+  /// Sheets of paper shot one after another, cut out of the picture and
+  /// straightened. Empty: given up; throws where there is no such scanner.
+  Future<List<File>> scanSheets() async => throw UnsupportedError('scanner');
 
   /// Text in a picture (Russian and English), recognised on the phone.
   Future<String> recognizeText(File image);
@@ -583,6 +588,22 @@ class RealPlatformServices extends PlatformServices {
       return f;
     }
   }
+
+  @override
+  Future<List<File>> scanSheets() => whileBusy(() async {
+    final scanner = DocumentScanner(
+      options: DocumentScannerOptions(pageLimit: 50, isGalleryImport: true),
+    );
+    try {
+      final r = await scanner.scanDocument();
+      return [for (final p in r.images ?? const <String>[]) File(p)];
+    } on PlatformException catch (e) {
+      if (e.message == 'Operation cancelled') return [];
+      rethrow;
+    } finally {
+      await scanner.close();
+    }
+  });
 
   @override
   Future<String> recognizeText(File image) => TesseractOcr.extractText(

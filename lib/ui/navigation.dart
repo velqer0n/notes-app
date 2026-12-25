@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'pdf/scan.dart';
 import '../data/phone_folder.dart' show phoneFoldersOf;
 import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
@@ -607,6 +608,14 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
                 dense: true,
                 onTap: () => Navigator.pop(c, 'phone'),
               ),
+              ListTile(
+                key: const Key('createScan'),
+                leading: const Icon(Icons.document_scanner),
+                title: const Text('Снять документ'),
+                subtitle: const Text('бумагу в PDF, ровное фото или текст'),
+                dense: true,
+                onTap: () => Navigator.pop(c, 'scan'),
+              ),
               if (more.isNotEmpty)
                 InkWell(
                   key: const Key('createMore'),
@@ -648,6 +657,10 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   );
   if (opt == 'phone' && context.mounted) {
     await addPhoneFolder(context, parentId);
+    return;
+  }
+  if (opt == 'scan' && context.mounted) {
+    await scanInto(context, parentId: parentId);
     return;
   }
   if (opt == 'settings' && context.mounted) {

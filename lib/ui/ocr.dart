@@ -7,7 +7,8 @@ import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'theme.dart';
 
-Future<String?> _recognize(BuildContext context, File image) async {
+/// The text of [images] one after another; null: it did not work.
+Future<String?> recognizeAll(BuildContext context, List<File> images) async {
   final services = context.services;
   showDialog<void>(
     context: context,
@@ -26,7 +27,12 @@ Future<String?> _recognize(BuildContext context, File image) async {
     ),
   );
   try {
-    return (await services.recognizeText(image)).trim();
+    final parts = <String>[];
+    for (final f in images) {
+      final t = (await services.recognizeText(f)).trim();
+      if (t.isNotEmpty) parts.add(t);
+    }
+    return parts.join('\n\n');
   } catch (e) {
     if (context.mounted) showSnack(context, 'Не удалось распознать: $e');
     return null;
@@ -81,7 +87,7 @@ Future<void> ocrNewPhoto(BuildContext context, Node node) async {
       : (await services.pickImages(compress: false)).firstOrNull;
   if (f == null || !context.mounted) return;
   try {
-    final text = await _recognize(context, f);
+    final text = await recognizeAll(context, [f]);
     if (text == null || !context.mounted) return;
     final r = await showOcrResult(context, text, canKeepPhoto: true);
     if (r == null || !context.mounted) return;
@@ -111,15 +117,20 @@ Future<void> ocrAttachment(
   try {
     await vault.exportAttachment(a.id, plain);
     if (!context.mounted) return;
-    final text = await _recognize(context, plain);
-    if (text == null || !context.mounted) return;
-    final r = await showOcrResult(context, text);
-    if (r == null || r.text.isEmpty || !context.mounted) return;
-    await appendToNote(context, node, r.text);
-    if (context.mounted) showSnack(context, 'Текст добавлен в заметку');
+    await ocrFile(context, node, plain);
   } finally {
     if (await plain.exists()) await plain.delete();
   }
+}
+
+/// Reads the picture [f] and offers its text for the note.
+Future<void> ocrFile(BuildContext context, Node node, File f) async {
+  final text = await recognizeAll(context, [f]);
+  if (text == null || !context.mounted) return;
+  final r = await showOcrResult(context, text);
+  if (r == null || r.text.isEmpty || !context.mounted) return;
+  await appendToNote(context, node, r.text);
+  if (context.mounted) showSnack(context, 'Текст добавлен в заметку');
 }
 
 /// The same for words that came some other way; null: not wanted.

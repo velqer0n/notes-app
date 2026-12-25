@@ -17,6 +17,7 @@ import 'models.dart';
 import 'orgs.dart';
 import 'search_query.dart';
 import 'profile.dart';
+import 'page_zip.dart' show SealedSource;
 import 'relations.dart';
 import 'settings.dart';
 import 'trash_rules.dart';
@@ -1432,6 +1433,8 @@ class Vault extends ChangeNotifier {
   String? changedFile;
   void _touchFile(String id) {
     _imageCache.remove(id);
+    // Pieces of the old content must not mix with the new.
+    SealedSource.forget();
     media.hashes.remove(id);
     changedFile = id;
     fileChanged.value++;

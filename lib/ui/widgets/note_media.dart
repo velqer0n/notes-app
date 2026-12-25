@@ -1,6 +1,10 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/pdf_pages.dart' show isPdf;
+import '../pdf/pdf_pages_screen.dart';
+import '../pdf/pdf_reader.dart';
+import '../pdf/scan.dart';
 import '../speech.dart';
 import '../../data/lyrics.dart';
 import '../../data/models.dart';
@@ -55,6 +59,8 @@ Future<void> attachmentAction(
       await downloadAttachments(context, [a]);
     case 'edit':
       await editMedia(context, node, a);
+    case 'pages':
+      await editPdfPages(context, node, a);
     case 'words':
       await attachmentToText(context, node, a);
     case 'revert':
@@ -229,6 +235,8 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
         for (final x in items)
           if (x.$2.kind == AttachmentKind.audio) x.$2,
       ], node);
+    } else if (isPdf(a)) {
+      openPdf(context, node, a);
     } else {
       openOther(context, a);
     }
@@ -464,6 +472,8 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 if (!await moveToNote(context, node, picked)) return;
               case 'also':
                 if (!await addMediaToNotes(context, picked)) return;
+              case 'pdf':
+                if (!await photosOfNoteToPdf(context, node, picked)) return;
               case 'album':
                 if (!await pickAlbumFor(context, [
                   for (final a in picked) (node, a),
@@ -495,9 +505,12 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               if (one.kind == AttachmentKind.audio ||
                   one.kind == AttachmentKind.video)
                 item('words', 'Голос в текст'),
+              if (isPdf(one)) item('pages', 'Страницы'),
               if (one.orig != null) item('revert', 'Вернуть оригинал'),
             ],
             if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
+            if (picked.every((a) => a.kind == AttachmentKind.image))
+              item('pdf', 'Собрать в PDF'),
             item('move', 'Перенести в заметку'),
             if (blobs.length == picked.length)
               item('also', 'Добавить и в другую заметку'),

@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/pdf_pages.dart' show PdfPlace, isPdf;
+import '../pdf/pdf_reader.dart';
 import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
 import '../../data/manga.dart' show chapterFiles;
@@ -469,6 +471,7 @@ class AttachmentsView extends StatelessWidget {
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
               ),
               _ => _OtherTile(
+                node: node,
                 attachment: a,
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
               ),
@@ -537,9 +540,14 @@ class AttachmentsView extends StatelessWidget {
                   title: const Text('Голос в текст'),
                   onTap: () => Navigator.pop(c, 'words'),
                 ),
-              if ((a.kind == AttachmentKind.audio ||
-                      a.kind == AttachmentKind.video) &&
-                  a.orig != null)
+              if (isPdf(a))
+                ListTile(
+                  key: const Key('attPages'),
+                  leading: const Icon(Icons.auto_stories),
+                  title: const Text('Страницы: порядок, удалить, добавить'),
+                  onTap: () => Navigator.pop(c, 'pages'),
+                ),
+              if (a.kind != AttachmentKind.image && a.orig != null)
                 ListTile(
                   key: const Key('attRevert'),
                   leading: const Icon(Icons.restore),
@@ -702,9 +710,10 @@ Future<void> openOther(BuildContext context, Attachment a) async {
 }
 
 class _OtherTile extends StatelessWidget {
+  final Node node;
   final Attachment attachment;
   final VoidCallback? onMenu;
-  const _OtherTile({required this.attachment, this.onMenu});
+  const _OtherTile({required this.node, required this.attachment, this.onMenu});
 
   @override
   Widget build(BuildContext context) {
@@ -719,6 +728,15 @@ class _OtherTile extends StatelessWidget {
         Icons.description,
         NColors.yellow,
         'Ссылка на заметку',
+      ),
+      _ when isPdf(a) => (
+        Icons.picture_as_pdf,
+        const Color(0xFFE57373),
+        switch (PdfPlace.read(node, a.id)) {
+          PdfPlace(:final page, :final of) when of > 0 =>
+            '${formatSize(a.size)} · страница $page из $of',
+          _ => formatSize(a.size),
+        },
       ),
       _ => (
         Icons.insert_drive_file,
@@ -738,7 +756,8 @@ class _OtherTile extends StatelessWidget {
         trailing: onMenu == null
             ? null
             : IconButton(icon: const Icon(Icons.more_vert), onPressed: onMenu),
-        onTap: () => openOther(context, a),
+        onTap: () =>
+            isPdf(a) ? openPdf(context, node, a) : openOther(context, a),
         onLongPress: onMenu,
       ),
     );

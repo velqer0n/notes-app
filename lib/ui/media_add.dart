@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'pdf/scan.dart';
 import '../core/crypto.dart';
 import '../data/models.dart';
 import '../data/vault.dart';
@@ -836,6 +837,13 @@ Future<void> showAddSheet(
                   Icons.photo_camera,
                   'Камера',
                   () => addFromCamera(context, node, gallery: gallery),
+                ),
+                row(
+                  'addScan',
+                  Icons.document_scanner,
+                  'Снять документ',
+                  () => scanInto(context, node: node, gallery: gallery),
+                  'Бумагу в PDF, ровное фото или текст',
                 ),
                 row(
                   'addNotty',

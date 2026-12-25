@@ -98,3 +98,5 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - `lib/data/phone_folder.dart` — просмотр папки телефона и копирование (`scanFolder` → `takeIn`); что уже взято — `data['phone']` у папки.
 - `lib/data/manga_archive.dart` — главы в файл и обратно.
 - `lib/ui/manga/` — читалка, список глав, вид, архив, экран папки. Файлы глав лежат во вложениях заметки, но из списков вложений скрыты (`chapterFiles`).
+- `lib/data/pdf_pages.dart` — PDF из зашифрованного файла, сборка из фото и страниц, место чтения (`data['pdf'][id вложения]`); `lib/ui/pdf/` — читалка, страницы, сканер.
+- `lib/data/speech_text.dart`, `lib/services/speech_store.dart`, `lib/ui/speech.dart` — голос в текст (модель скачивается).

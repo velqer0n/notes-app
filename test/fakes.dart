@@ -165,6 +165,12 @@ class FakeServices extends PlatformServices {
   /// What "text from photo" finds; null = recognition fails.
   String? ocrText = 'Распознанный текст';
   final ocrFiles = <String>[];
+
+  /// The sheets the scanner gives; null: the phone has none.
+  List<File>? sheets;
+  @override
+  Future<List<File>> scanSheets() async =>
+      sheets ?? (throw UnsupportedError('scanner'));
   @override
   Future<String> recognizeText(File image) async {
     ocrFiles.add(image.path);
