@@ -3220,8 +3220,7 @@
   "what": "Урахара разбирает «Блют» Квилге: рейши прямо по венам",
   "fight": [],
   "tech": [
-   "blutarterie",
-   "blutvene"
+   "blutarterie"
   ],
   "who": [
    "urahara",
@@ -3237,12 +3236,10 @@
     "tech:blutarterie"
    ],
    "e04@20:55.0": [
-    "tech:blutarterie",
-    "tech:blutvene"
+    "tech:blutarterie"
    ],
    "e04@20:59.7": [
-    "tech:blutarterie",
-    "tech:blutvene"
+    "tech:blutarterie"
    ]
   },
   "frames": [
