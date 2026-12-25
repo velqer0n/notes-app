@@ -97,7 +97,7 @@ for n in os.listdir(old):
 for sub in ('files', 'anim', 'audio'):
     for n in os.listdir(f'{old}/{sub}') if os.path.isdir(f'{old}/{sub}') else ():
         b = f'{media}/{sub}/{n}'
-        if not os.path.exists(b):
+        if os.path.isfile(f'{old}/{sub}/{n}') and not os.path.exists(b):
             put(f'{old}/{sub}/{n}', b)
 
 size = sum(os.path.getsize(f'{media}/video/{c["name"]}.mp4')
