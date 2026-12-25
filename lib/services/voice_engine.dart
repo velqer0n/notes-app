@@ -75,8 +75,52 @@ const _apart = {
   'ū': 'u\u0304', 'ā': 'a\u0304', '…': '...', '\u00A0': ' ',
 };
 
+/// Russian spelling the letter model would say wrong: in these grammatical
+/// endings and set words the «г» sounds as «в» (того → тово). Only a fixed
+/// list, so ordinary «г» words (много, строго, дорого) are left untouched.
+/// The unstressed «о» the model softens on its own, so «тово» ≈ «таво».
+const _ruSound = {
+  'того': 'тово',
+  'этого': 'этово',
+  'итого': 'итово',
+  'всего': 'всево',
+  'его': 'ево',
+  'него': 'нево',
+  'кого': 'ково',
+  'чего': 'чево',
+  'ничего': 'ничево',
+  'никого': 'никово',
+  'одного': 'одново',
+  'самого': 'самово',
+  'другого': 'другово',
+  'каждого': 'каждово',
+  'которого': 'которово',
+  'любого': 'любово',
+  'всякого': 'всяково',
+  'какого': 'каково',
+  'такого': 'таково',
+  'своего': 'своево',
+  'моего': 'моево',
+  'твоего': 'твоево',
+  'нашего': 'нашево',
+  'вашего': 'вашево',
+  'многого': 'многово',
+  'сегодня': 'севодня',
+};
+final _ruWord = RegExp(r'[А-Яа-яЁё]+');
+
+/// Rewrites the words of [_ruSound] to how they sound, keeping a leading
+/// capital. Other words pass through unchanged.
+String ruSound(String text) => text.replaceAllMapped(_ruWord, (m) {
+  final w = m[0]!;
+  final s = _ruSound[w.toLowerCase()];
+  if (s == null) return w;
+  return w[0] == w[0].toUpperCase() ? s[0].toUpperCase() + s.substring(1) : s;
+});
+
 /// The text as numbers: [index] gives each letter its own.
 Int64List speechIds(String text, List<int> index, {String lang = 'ru'}) {
+  if (lang == 'ru') text = ruSound(text);
   final b = StringBuffer();
   for (final c in text.split('')) {
     b.write(_apart[c] ?? (const {'–', '—', '‑'}.contains(c) ? '-' : c));
