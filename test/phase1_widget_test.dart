@@ -214,7 +214,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(add);
     await tester.pumpAndSettle();
-    // Compression starts at the setting; switched off here.
+    // Originals by default now; the switch flips to WebP and back.
+    expect(find.text('Оригинал'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pickCompress')));
+    await tester.pumpAndSettle();
     expect(find.text('Сжать (WebP)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('pickCompress')));
     await tester.pumpAndSettle();

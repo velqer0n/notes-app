@@ -278,6 +278,10 @@ void main() {
     await _back(tester);
 
     // Two photos from the gallery → into Сильфи's photo gallery.
+    // Compression is off by default now; this test checks the compressed path.
+    // saveSettings sets the value in memory at once; the file write is enqueued.
+    unawaited(v.saveSettings(v.settings.copyWith(compressImages: true)));
+    await tester.pump();
     final shot1 = await image('1.bmp', 0xFF3366);
     final shot2 = await image('2.bmp', 0x3366FF);
     unawaited(

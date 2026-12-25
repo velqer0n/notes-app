@@ -176,7 +176,7 @@ class AppSettings {
     this.trashRules = const [],
     this.gridColumns = 4,
     this.rootSort = SortSpec.defaultSpec,
-    this.compressImages = true,
+    this.compressImages = false,
     this.videoSide = 0,
     this.rootList = false,
     this.trashList = false,
