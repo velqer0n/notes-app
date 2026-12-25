@@ -271,7 +271,7 @@
  "te:sakanade": "e16@19:14.4",
  "te:hozukimaru": "e22@11:34.6",
  "te:jinka": "e17@10:16.4",
- "te:tekken_tachikaze": "e43@11:41.9",
+ "te:tekken_tachikaze": "e18@05:51.4",
  "te:kinshara": "e18@09:14.8",
  "te:soo_zabimaru": "e34@15:30.4",
  "te:sode_no_shirayuki": "e19@12:17.5",
@@ -350,8 +350,11 @@
  "ch:milarose": "e03@18:04.6",
  "ch:nikita": "e24@02:02.0",
  "ch:lallau": "e38@15:34.6",
- "ch:kensei": "e23@21:13.2",
+ "ch:kensei": "e18@05:32.4",
  "ch:giselle": "e21@09:12.5",
  "ch:niko": "e13@06:13.0",
- "ch:nonomi": "e13@11:59.0"
+ "ch:nonomi": "e13@11:59.0",
+ "te:kinshara_s": "e43@11:36.3",
+ "te:tengumaru": "e43@11:53.2",
+ "te:haguro_tonbo": "e43@11:54.9"
 }
