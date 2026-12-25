@@ -599,6 +599,9 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   final opt = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    // Expanded, the sheet scrolls, so a swipe down scrolls instead of closing.
+    // A drag handle gives a reliable way to swipe the whole sheet away.
+    showDragHandle: true,
     builder: (c) => SafeArea(
       child: StatefulBuilder(
         builder: (c, set) => SingleChildScrollView(
