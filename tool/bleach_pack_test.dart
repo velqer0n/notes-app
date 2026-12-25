@@ -661,5 +661,5 @@ void main() {
     // ignore: avoid_print
     print('${out.path}: $notes notes, ${out.lengthSync() ~/ 1024} KB');
     // Hundreds of full-size frames, animations and sounds to encrypt.
-  }, timeout: const Timeout(Duration(minutes: 20)));
+  }, timeout: const Timeout(Duration(hours: 6)));
 }

@@ -1,0 +1,127 @@
+"""Builds the pack on the computer that cut the episodes.
+
+    python -X utf8 build_here.py BLEACH COMMIT [only-gather]
+
+BLEACH is the folder with cut2/ (what was cut), pack_img/ (pictures of the
+wiki) and build_env/ (Flutter and git). Takes the project as COMMIT has it,
+gathers what the lists name into one folder by links (nothing is copied, no
+space is taken), stops if a file is missing, and writes out/Блич_ТКВ.notty.
+Progress: BLEACH/build.txt.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+import zipfile
+
+top, commit = os.path.abspath(sys.argv[1]), sys.argv[2]
+env_dir, cut = f'{top}/build_env', f'{top}/cut2'
+src = f'{env_dir}/src/notes-app-{commit}'
+media = f'{top}/pack_media'
+QUIET = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+
+def say(t):
+    with open(f'{top}/build.txt', 'a', encoding='utf-8') as f:
+        f.write(time.strftime('%d.%m %H:%M ') + t + '\n')
+
+
+def run(cmd, log, **kw):
+    say('start ' + log)
+    with open(f'{top}/{log}', 'w', encoding='utf-8') as f:
+        r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT,
+                           stdin=subprocess.DEVNULL, creationflags=QUIET, **kw)
+    say(f'done {log} {r.returncode}')
+    if r.returncode:
+        sys.exit(1)
+
+
+def put(a, b):
+    """The file under another name; the newer cut takes the old one's place."""
+    if os.path.exists(b):
+        if os.path.samefile(a, b):
+            return
+        os.remove(b)
+    os.link(a, b)
+
+
+if not os.path.isdir(src):
+    os.makedirs(f'{env_dir}/src', exist_ok=True)
+    z = f'{env_dir}/src/{commit}.zip'
+    urllib.request.urlretrieve(
+        f'https://github.com/velqer0n/notes-app/archive/{commit}.zip', z)
+    with zipfile.ZipFile(z) as f:
+        f.extractall(f'{env_dir}/src')
+    os.remove(z)
+    say('project ' + commit)
+
+data = f'{src}/tool/lore/bleach'
+
+
+def load(n):
+    with open(f'{data}/{n}.json', encoding='utf-8') as f:
+        return json.load(f)
+
+
+for x in ('files', 'video', 'audio', 'anim'):
+    os.makedirs(f'{media}/{x}', exist_ok=True)
+missing = []
+for m in load('moments'):
+    for x in m.get('frames', []):
+        n = x.replace('@', '_').replace(':', '-') + '.jpg'
+        a = f'{cut}/all/files/{n}'
+        put(a, f'{media}/files/{n}') if os.path.exists(a) else missing.append(n)
+for v in load('voices'):
+    a = f'{cut}/all/audio/{v["name"]}'
+    if os.path.exists(a):
+        put(a, f'{media}/audio/{v["name"]}')
+    else:
+        missing.append(v['name'])
+where = {}
+for g in os.listdir(cut):
+    p = f'{cut}/{g}/video'
+    if g.startswith('clips_') and os.path.isdir(p):
+        for n in os.listdir(p):
+            where.setdefault(n, f'{p}/{n}')
+for c in load('clips'):
+    n = c['name'] + '.mp4'
+    put(where[n], f'{media}/video/{n}') if n in where else missing.append(n)
+
+# The rest comes from the wiki: a note with nothing cut shows it still.
+old = f'{top}/pack_img'
+for n in os.listdir(old):
+    if os.path.isfile(f'{old}/{n}'):
+        put(f'{old}/{n}', f'{media}/{n}')
+for sub in ('files', 'anim', 'audio'):
+    for n in os.listdir(f'{old}/{sub}') if os.path.isdir(f'{old}/{sub}') else ():
+        b = f'{media}/{sub}/{n}'
+        if not os.path.exists(b):
+            put(f'{old}/{sub}/{n}', b)
+
+size = sum(os.path.getsize(f'{media}/video/{c["name"]}.mp4')
+           for c in load('clips') if c['name'] + '.mp4' in where)
+say(f'gathered, clips {size / 1e9:.2f} GB, missing {len(missing)}: '
+    + ' '.join(missing[:40]))
+if len(sys.argv) > 3:
+    sys.exit(0)
+if missing:
+    sys.exit(1)
+
+env = dict(os.environ)
+env['PATH'] = os.pathsep.join(
+    [os.path.normpath(f'{env_dir}/git/cmd'),
+     os.path.normpath(f'{env_dir}/flutter/bin'), env['PATH']])
+env['BLEACH_IMG'] = media
+env['PACK_OUT'] = f'{top}/out/Блич_ТКВ.notty'
+os.makedirs(f'{top}/out', exist_ok=True)
+run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/attach_media.py', data,
+     media], 'build_attach.txt')
+run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/check_data.py', data],
+    'build_check.txt', cwd=f'{src}/tool/lore')
+flutter = os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat')
+run([flutter, 'test', 'tool/bleach_pack_test.dart'], 'build_pack.txt',
+    cwd=src, env=env)
+p = env['PACK_OUT']
+say(f'all done, {os.path.getsize(p) / 1e9:.2f} GB')
