@@ -812,27 +812,33 @@ class _NodeCard extends StatelessWidget {
                       name: name,
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      name,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        height: 1.15,
+                    // Flexible so a long name or a large font size clips with
+                    // an ellipsis instead of overflowing the fixed-height card.
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          height: 1.15,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      _subtitle(),
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: NColors.textDim,
-                        height: 1.1,
+                    Flexible(
+                      child: Text(
+                        _subtitle(),
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: NColors.textDim,
+                          height: 1.1,
+                        ),
                       ),
                     ),
                   ],

@@ -263,7 +263,8 @@ class _TemplateBodyState extends State<TemplateBody> {
     final open = _details ?? fresh;
     void changed() {
       widget.onChanged();
-      setState(() {});
+      // Undo from a toast can fire after this screen is gone.
+      if (mounted) setState(() {});
     }
 
     final rest = [
@@ -362,7 +363,8 @@ class _TemplateBodyState extends State<TemplateBody> {
     final open = _details ?? fresh;
     void changed() {
       widget.onChanged();
-      setState(() {});
+      // Undo from a toast can fire after this screen is gone.
+      if (mounted) setState(() {});
     }
 
     final rest = [
