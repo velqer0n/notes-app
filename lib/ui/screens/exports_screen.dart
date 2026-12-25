@@ -29,6 +29,8 @@ class _ExportsScreenState extends State<ExportsScreen> {
   }
 
   Future<List<ExportedPack>> _load() async {
+    // The decoy notebook must not reveal the real one's exported packs.
+    if (context.app.isDecoy) return [];
     final all = await listExports(await context.services.appDir());
     return [
       for (final p in all)

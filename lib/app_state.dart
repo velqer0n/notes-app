@@ -614,6 +614,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<List<File>> autoBackups() async {
+    // The decoy notebook must not reveal the real one's backups.
+    if (_decoy) return [];
     try {
       final dir = await services.backupDir();
       final l = await dir

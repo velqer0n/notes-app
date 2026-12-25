@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/password_generator.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../theme.dart';
@@ -209,9 +210,19 @@ class _FolderDialogState extends State<_FolderDialog> {
   late int _color = widget.existing?.color ?? NColors.yellow.toARGB32();
   late String? _emblem = widget.existing?.emblem;
   bool _removePassword = false;
+  bool _hidden = true;
   String? _error;
 
   bool get _hasLock => widget.existing?.isLocked ?? false;
+
+  void _generate() {
+    final g = PasswordGenerator().generate();
+    setState(() {
+      _pw.text = g;
+      _pw2.text = g;
+      _hidden = false;
+    });
+  }
 
   @override
   void dispose() {
@@ -316,18 +327,39 @@ class _FolderDialogState extends State<_FolderDialog> {
                 TextField(
                   key: const Key('folderPw'),
                   controller: _pw,
-                  obscureText: true,
+                  obscureText: _hidden,
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText: _hasLock
                         ? 'Новый пароль (необязательно)'
                         : 'Пароль (необязательно)',
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const Key('folderPwShow'),
+                          tooltip: _hidden ? 'Показать' : 'Скрыть',
+                          icon: Icon(
+                            _hidden ? Icons.visibility : Icons.visibility_off,
+                          ),
+                          onPressed: () => setState(() => _hidden = !_hidden),
+                        ),
+                        IconButton(
+                          key: const Key('folderPwGen'),
+                          tooltip: 'Придумать пароль',
+                          icon: const Icon(Icons.casino_outlined),
+                          onPressed: _generate,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                if (_pw.text.isNotEmpty) _PwStrength(_pw.text),
                 const SizedBox(height: 8),
                 TextField(
                   key: const Key('folderPw2'),
                   controller: _pw2,
-                  obscureText: true,
+                  obscureText: _hidden,
                   decoration: const InputDecoration(
                     hintText: 'Подтвердите пароль',
                   ),
@@ -670,6 +702,43 @@ class _FolderPickerState extends State<_FolderPicker> {
           child: Text(_alreadyThere(_current) ? 'УЖЕ ЗДЕСЬ' : widget.okLabel),
         ),
       ],
+    );
+  }
+}
+
+/// A thin strength hint shown under a password field: colour + word, nothing
+/// that blocks a short password — it is only a warning.
+class _PwStrength extends StatelessWidget {
+  const _PwStrength(this.password);
+  final String password;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = PasswordGenerator.strength(password);
+    const labels = ['очень слабый', 'слабый', 'средний', 'хороший', 'отличный'];
+    const colors = [
+      NColors.danger,
+      Color(0xFFFF7043),
+      Color(0xFFFFCA28),
+      Color(0xFF9CCC65),
+      NColors.ok,
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: LinearProgressIndicator(
+              value: (s + 1) / 5,
+              color: colors[s],
+              backgroundColor: NColors.panelLight,
+              minHeight: 4,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(labels[s], style: TextStyle(color: colors[s], fontSize: 12)),
+        ],
+      ),
     );
   }
 }

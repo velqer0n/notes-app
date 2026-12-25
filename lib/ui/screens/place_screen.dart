@@ -64,16 +64,22 @@ class _PlaceScreenState extends State<PlaceScreen> {
     await SpeechStore.instance.look(services);
     final speech = await SpeechStore.instance.size();
     final voiced = await VoicedPack.all(vault);
+    // The decoy notebook counts none of the real one's device files.
+    final decoy = app.isDecoy;
     var copies = 0;
     for (final File f in await app.autoBackups()) {
       copies += await f.length();
     }
     var exports = 0;
-    for (final e in await listExports(await services.appDir())) {
-      exports += await e.file.length();
+    if (!decoy) {
+      for (final e in await listExports(await services.appDir())) {
+        exports += await e.file.length();
+      }
+      await PcLink.instance.look(services);
     }
-    await PcLink.instance.look(services);
-    final fromPc = PcLink.instance.incoming.fold(0, (a, f) => a + f.have);
+    final fromPc = decoy
+        ? 0
+        : PcLink.instance.incoming.fold(0, (a, f) => a + f.have);
     final halves = await PackResume.all(vault);
     if (!mounted) return;
     setState(() {

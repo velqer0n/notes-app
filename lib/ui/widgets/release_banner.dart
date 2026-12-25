@@ -34,7 +34,7 @@ class _ReleaseBannerState extends State<ReleaseBanner> {
     final today = releaseDay(now);
     if (ReleaseBanner.closedOn == today) return const SizedBox.shrink();
     final list = upcomingReleases(
-      vault.all.where((n) => !vault.isHidden(n)),
+      vault.all.where((n) => !vault.isHidden(n) && !vault.isBehindLock(n)),
       now,
       days: 2,
     );

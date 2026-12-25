@@ -828,6 +828,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      SwitchListTile(
+        key: const Key('relockOnLeave'),
+        title: const Text('Закрывать папку при выходе'),
+        subtitle: const Text(
+          'Папка с паролем закроется, как только выйдешь из неё. '
+          'Выключи — останется открытой, пока открыто приложение',
+        ),
+        value: s.relockOnLeave,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(relockOnLeave: v)),
+      ),
+      words: 'папка пароль закрыть выход блокировка',
+    ),
+    _I(
+      _Sec.security,
       ListTile(
         key: const Key('secureMode'),
         title: const Text('Запрет скриншотов'),

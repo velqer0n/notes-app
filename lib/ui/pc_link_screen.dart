@@ -41,7 +41,8 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
     if (_asked) return;
     _asked = true;
     _services = context.services;
-    unawaited(_link.look(_services));
+    // The decoy notebook must not read or show the real one's incoming files.
+    if (!context.app.isDecoy) unawaited(_link.look(_services));
     // The Wi-Fi sleeps with the screen on many phones.
     unawaited(_services.keepScreenOn(true));
     if (_link.on) unawaited(_giveOwn(widget.give));
@@ -213,15 +214,17 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
     body: ListenableBuilder(
       listenable: _link,
       builder: (context, _) {
-        final loose = _link.incoming
-            .where((f) => f.whole && !_isPack(f))
-            .toList();
+        // In the decoy notebook the real session's incoming files stay hidden.
+        final incoming = context.app.isDecoy
+            ? const <Incoming>[]
+            : _link.incoming;
+        final loose = incoming.where((f) => f.whole && !_isPack(f)).toList();
         return ListView(
           padding: const EdgeInsets.only(bottom: 88),
           children: [
             _link.on ? _address() : _off(),
-            if (_link.incoming.isNotEmpty) _head('С компьютера'),
-            for (final f in _link.incoming) _incoming(f),
+            if (incoming.isNotEmpty) _head('С компьютера'),
+            for (final f in incoming) _incoming(f),
             if (loose.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -231,7 +234,7 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
                   child: Text('В ЗАМЕТКУ ВСЕ (${loose.length})'),
                 ),
               ),
-            if (_link.incoming.isNotEmpty)
+            if (incoming.isNotEmpty)
               _hint('Не разобранное удалится само через 3 дня.'),
             if (_link.on) ...[
               _head('На компьютер'),

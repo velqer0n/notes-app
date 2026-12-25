@@ -701,8 +701,11 @@ class Vault extends ChangeNotifier {
   }
 
   List<Node> trashed() {
-    final l = _nodes.values.where((n) => n.isTrashed).toList()
-      ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
+    // A note inside a locked folder stays hidden in the trash too, until
+    // that folder is unlocked this session.
+    final l =
+        _nodes.values.where((n) => n.isTrashed && !isBehindLock(n)).toList()
+          ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
     return l;
   }
 
@@ -1070,6 +1073,21 @@ class Vault extends ChangeNotifier {
   void unlockFolderTrusted(String id) {
     unlockedFolders.add(id);
     notifyListeners();
+  }
+
+  /// Re-locks one folder (and any locked folders inside it): used when
+  /// leaving its screen, if "закрывать при выходе" is on.
+  void relockFolder(String id) {
+    var any = unlockedFolders.remove(id);
+    for (final n in _nodes.values) {
+      if (n.isFolder &&
+          n.isLocked &&
+          unlockedFolders.contains(n.id) &&
+          path(n.parentId).any((a) => a.id == id)) {
+        if (unlockedFolders.remove(n.id)) any = true;
+      }
+    }
+    if (any) notifyListeners();
   }
 
   void relockFolders() {

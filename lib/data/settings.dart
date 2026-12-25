@@ -41,6 +41,10 @@ class AppSettings {
   /// Names of the title's characters in episode notes shown as links.
   final bool linkNames;
   final SecureMode secureMode;
+
+  /// Re-lock a password folder when you leave its screen (not just when the
+  /// whole app locks).
+  final bool relockOnLeave;
   final int trashDays;
 
   /// The user's own terms for some things in the trash (TrashRule).
@@ -167,6 +171,7 @@ class AppSettings {
     this.hideSpoilers = false,
     this.linkNames = true,
     this.secureMode = SecureMode.sensitive,
+    this.relockOnLeave = true,
     this.trashDays = 30,
     this.trashRules = const [],
     this.gridColumns = 4,
@@ -217,6 +222,7 @@ class AppSettings {
     bool? hideSpoilers,
     bool? linkNames,
     SecureMode? secureMode,
+    bool? relockOnLeave,
     int? trashDays,
     List<Object?>? trashRules,
     int? gridColumns,
@@ -265,6 +271,7 @@ class AppSettings {
     hideSpoilers: hideSpoilers ?? this.hideSpoilers,
     linkNames: linkNames ?? this.linkNames,
     secureMode: secureMode ?? this.secureMode,
+    relockOnLeave: relockOnLeave ?? this.relockOnLeave,
     trashDays: trashDays ?? this.trashDays,
     trashRules: trashRules ?? this.trashRules,
     gridColumns: gridColumns ?? this.gridColumns,
@@ -313,6 +320,7 @@ class AppSettings {
     'hideSpoilers': hideSpoilers,
     'linkNames': linkNames,
     'secureMode': secureMode.name,
+    'relockOnLeave': relockOnLeave,
     'trashDays': trashDays,
     if (trashRules.isNotEmpty) 'trashRules': trashRules,
     'gridColumns': gridColumns,
@@ -368,6 +376,7 @@ class AppSettings {
         orElse: () =>
             j['secureScreen'] == false ? SecureMode.off : d.secureMode,
       ),
+      relockOnLeave: (j['relockOnLeave'] as bool?) ?? d.relockOnLeave,
       trashDays: (j['trashDays'] as int?) ?? d.trashDays,
       trashRules: (j['trashRules'] as List?) ?? const [],
       gridColumns: ((j['gridColumns'] as int?) ?? d.gridColumns).clamp(3, 6),

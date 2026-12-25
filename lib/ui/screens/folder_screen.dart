@@ -81,6 +81,15 @@ class _FolderScreenState extends State<FolderScreen> {
   @override
   void dispose() {
     if (_entered) _app.leavePlace(widget.folderId!);
+    // Leaving a password folder's screen re-locks it, if asked to.
+    final id = widget.folderId;
+    if (id != null && _app.isUnlocked) {
+      final v = _app.vault;
+      final f = v.get(id);
+      if (f != null && f.isLocked && v.settings.relockOnLeave) {
+        v.relockFolder(id);
+      }
+    }
     super.dispose();
   }
 

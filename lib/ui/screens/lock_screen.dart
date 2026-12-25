@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
 import '../../core/crypto.dart';
+import '../../core/password_generator.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
 
@@ -42,6 +43,15 @@ class _LockScreenState extends State<LockScreen> {
     setState(() => _busy = true);
     await widget.app.unlockWithBiometrics();
     if (mounted) setState(() => _busy = false);
+  }
+
+  void _generate() {
+    final g = PasswordGenerator().generate();
+    setState(() {
+      _pw.text = g;
+      _pw2.text = g;
+      _hidden = false;
+    });
   }
 
   Future<void> _submit() async {
@@ -118,13 +128,26 @@ class _LockScreenState extends State<LockScreen> {
                     obscureText: _hidden,
                     autofocus: !widget.app.biometricsReady,
                     enabled: !_busy,
+                    onChanged: _setup ? (_) => setState(() {}) : null,
                     decoration: InputDecoration(
                       hintText: _setup ? 'Мастер-пароль' : 'Пароль',
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _hidden ? Icons.visibility : Icons.visibility_off,
-                        ),
-                        onPressed: () => setState(() => _hidden = !_hidden),
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              _hidden ? Icons.visibility : Icons.visibility_off,
+                            ),
+                            onPressed: () => setState(() => _hidden = !_hidden),
+                          ),
+                          if (_setup)
+                            IconButton(
+                              key: const Key('masterPwGen'),
+                              tooltip: 'Придумать пароль',
+                              icon: const Icon(Icons.casino_outlined),
+                              onPressed: _busy ? null : _generate,
+                            ),
+                        ],
                       ),
                     ),
                     onSubmitted: (_) => _setup ? null : _submit(),
@@ -141,6 +164,19 @@ class _LockScreenState extends State<LockScreen> {
                       ),
                       onSubmitted: (_) => _submit(),
                     ),
+                    if (_pw.text.isNotEmpty &&
+                        PasswordGenerator.strength(_pw.text) <= 1)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Короткий или простой пароль легко подобрать. '
+                          'Сделайте его длиннее — это всё равно можно, но так надёжнее.',
+                          style: TextStyle(
+                            color: Color(0xFFFF7043),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                   ],
                   if (_error != null)
                     Padding(
