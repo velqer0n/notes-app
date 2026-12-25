@@ -33,3 +33,6 @@
 21:45.5-21:52.5	tech:gift_ball askin	«Гифт Балль Делюкс» · Аскин · серия 41 voice
 21:46-22:02	fight:yoruichi_askin tech:hass_heine askin	Аскин: Гифт Балль Делюкс, форма «Хасс Хайне» (sub) vollstandig clip frame 21:54.3=tech:hass_heine 22:01.9=askin
 21:46-21:56	tech:hass_heine askin	Фольштендиг Аскина frame 21:46.2=tech:hass_heine 21:54.3=tech:hass_heine
+05:12-05:32	tech:brazo chad	Чад остаётся сражаться: правая рука великана frame 05:17.2=chad+tech:brazo 05:21.6=chad+tech:brazo 05:29.5=chad+ganju+tech:brazo
+21:45-21:54	tech:gift_ball askin urahara	Яд Аскина заполняет всё вокруг frame 21:46.3=askin+urahara 21:49.3=urahara
+09:31-10:01	jinta ururu tessai	Джинта, Уруру и Тессай у трещины в небе frame 09:31.7=jinta 09:40.3=jinta 09:43.3=ururu 09:55.3=tessai+ururu 10:01.3=jinta+tessai+ururu

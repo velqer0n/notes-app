@@ -143,6 +143,32 @@ CHECKED = {m['ep'] for m in moments if 'seen' in m}
 # duel stands in the big battle too, in its place among the stages.
 WHOLE = {e['part_of'] for e in fights.values() if e.get('part_of')}
 
+
+
+def at(x):
+    a, b = x.split(':')
+    return int(a) * 60 + float(b)
+
+
+# When each battle goes on. A picture of its fighters taken in between belongs
+# to it too, though its line speaks of the person alone.
+GOES = {}
+for m in moments:
+    if m['fight'] and 'clip' in m or 'frames' in m and m['fight']:
+        for f in m['fight']:
+            if f in fights:
+                GOES.setdefault((m['ep'], f), []).append((at(m['from']), at(m['to'])))
+
+
+def amid(m, x, on):
+    if m['fight']:
+        return []
+    t = at(x.split('@')[1])
+    return [f for (ep, f), spans in GOES.items()
+            if ep == m['ep'] and set(on) & {*fights[f]['s1'], *fights[f]['s2']}
+            and any(a <= t <= b for a, b in spans)]
+
+
 per_char, char_clips = {}, {}
 for m in sorted(moments, key=lambda m: (m['ep'], m['from'])):
     people = who(m)
@@ -166,6 +192,8 @@ for m in sorted(moments, key=lambda m: (m['ep'], m['from'])):
                    'media': frames + ([f'clip:{clip}'] if clip else [])})
     for x in frames:
         on, of = seen(m, x, people, ts)
+        for f in amid(m, x, on):
+            add(f'ev:{f}', imgs=[x])
         for t in of:
             add(f'te:{t}', imgs=[x])
         rank = (0 if 'beauty' in m['marks'] else 1 if 'epic' in m['marks']

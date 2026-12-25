@@ -29,7 +29,7 @@
 19:48.5-19:54	tech:getsuga ichigo	«Гецуга Теншо!» · Ичиго · серия 45 voice
 20:27-20:57	fight:ichigo_yhwach_final yhwach rukia ichigo orihime	«Вот что такое сила» — Рукия ранена (sub) frame 21:03.0=orihime 21:07.1=orihime 20:01.5=orihime 20:05.5=orihime 20:19.5=orihime 20:32.2=orihime 20:42.5=orihime 20:30.5=rukia+tech:hakka_no_togame 20:55.5=orihime 21:08.5=tech:shun_shun_rikka
 21:12-21:57	fight:uryu_jugram tech:leiden_hant jugram uryu	«Развейся прахом, Урю Исида», Ляйден Хант (sub) clip frame 21:25.7=haschwalth 21:37.9=haschwalth
-21:55-22:07	tech:shun_shun_rikka orihime	Орихиме зовёт: «Цубаки. Хинагику. Байгон. Лили» (sub) frame 21:59.0=rukia 22:05.0=orihime 22:08.0=orihime+tech:shun_shun_rikka
+21:55-22:07	tech:shun_shun_rikka orihime	Орихиме зовёт: «Цубаки. Хинагику. Байгон. Лили» (sub) clip cut 21:55-22:09 frame 21:59.0=rukia 22:05.0=orihime 22:08.0=orihime+tech:shun_shun_rikka
 22:27-22:32	orihime	«Почему я так слаба?» (sub)
 22:40-22:48	fight:uryu_jugram uryu jugram	Штерненштауб — «Я уже это вижу!» (sub) clip frame 22:44.5=uryu
 22:52-23:07	fight:uryu_jugram uryu haschwalth	Исида вцепляется в Хашвальта: до потери силы три секунды epic clip cut 22:49.8-23:07.0 frame 22:53.0=haschwalth+uryu 23:05.0=haschwalth+uryu

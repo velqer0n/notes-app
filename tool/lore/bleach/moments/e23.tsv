@@ -16,8 +16,8 @@
 13:38-14:59	tech:love pepe	«Штернриттер L — ПеПе "Любовь"!», «каждое сражение из-за любви» (sub) frame 14:13.2=
 14:04-14:18	tech:love pepe byakuya	Пепе представляется: «Любовь» clip cut 14:04.3-14:18.5
 14:06.2-14:11.5	tech:love pepe	«Штернриттер „L“, Пепе, „Любовь“!» · Пепе · серия 23 voice
-15:04-15:37	fight:byakuya_pepe byakuya pepe	Бьякуя: «убить кукловода — куклы лишатся нитей» (sub) clip
-15:43-16:43	tech:love fight:byakuya_pepe pepe byakuya	ПеПе крадёт Сенбонзакуру (дзанпакуто с душой); «Поцелуй любви!» (sub) clip cut 16:29.2-16:46.7
+15:04-15:37	fight:byakuya_pepe byakuya pepe	Бьякуя: «убить кукловода — куклы лишатся нитей» (sub) clip frame 15:07.2=byakuya+pepe 15:34=byakuya 15:36.9=byakuya
+15:43-16:43	tech:love fight:byakuya_pepe pepe byakuya	ПеПе крадёт Сенбонзакуру (дзанпакуто с душой); «Поцелуй любви!» (sub) clip cut 16:29.2-16:46.7 frame 15:54.7=pepe 16:39.9=byakuya+renji 16:47.2=byakuya
 16:49-17:30	tech:love pepe	«Любовный канат!» — ПеПе подчиняет (sub)
 17:42-18:26	mayuri pepe kensei rose	Маюри с зомби-капитанами: «на самом деле я их спас» (sub)
 18:31-20:04	mayuri	Маюри: кровь арранкаров с лекарством — зомби Жизели стали его (sub)
@@ -25,7 +25,7 @@
 20:40-21:27	tech:love fight:pepe_zombies pepe kensei rose	ПеПе vs зомби-капитаны Маюри: «моим зомби неизвестна любовь» (sub) frame 20:41=tech:love 20:44=pepe+tech:- 20:50=pepe+tech:- 21:11=pepe+tech:- 21:13=kensei+tech:- 21:19=tech:-
 21:28-22:07	liltotto pepe	Лилтотто съедает ПеПе: «Прости меня!» (sub) frame 21:35=pepe 21:49=pepe 21:55=liltotto 22:01=liltotto 22:05=
 23:40-24:00	yhwach	Яхве входит во дворец Короля душ epic clip cut 23:43.7-24:00.0 frame 23:57.5=yhwach
-11:09-11:24	tech:senbon byakuya	Сенбонзакура против троих frame 11:09=byakuya+tech:senbon 11:22=tech:senbon
+11:09-11:24	tech:senbon byakuya	Сенбонзакура против троих frame 11:09=byakuya+tech:senbon
 09:17-09:41	tech:ashisogi_jizo mayuri	Маюри лишает Хицугаю движения frame 09:17=mayuri+tech:ashisogi_jizo 09:20=tech:ashisogi_jizo 09:39=mayuri+tech:ashisogi_jizo
 06:46.6-06:51	tech:daiguren hitsugaya	«Банкай! Дайгурен Хьёринмару!» · Хицугая · серия 23 voice
 11:36.5-11:46.5	tech:vollstandig robert	«Склаверай… Гримманиэль!» · Роберт · серия 23 voice also 11:36.5-11:39.5 also 11:43.5-11:46.5
