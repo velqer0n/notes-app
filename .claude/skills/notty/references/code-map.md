@@ -111,7 +111,7 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Превью видео: `VideoStills` в `lib/ui/widgets/video_view.dart` — кадр 480 px и длительность, зашифрованы в `<vault>/stills` (в копии не входят); видео распаковывается только по нажатию.
 - Файлы шифруются в потоках телефона: `FileCrypt.kt` ↔ `services/phone_crypt.dart` (`Cipher.files`); в тестах и если телефон не смог — тем же форматом в `core/crypto.dart`. Меняешь формат — меняй оба.
 - Вложенная сетка или список (`shrinkWrap`) — всегда с `padding: EdgeInsets.zero`: иначе сама добавит пустоту под кнопки телефона.
-- Лист снизу (`showModalBottomSheet`) — всегда `isScrollControlled: true, useSafeArea: true` и прокрутка внутри: иначе он не выше 9/16 экрана, а остальное молча срезается (следит `sounds_test.dart`).
+- Лист снизу (`showModalBottomSheet`) — всегда `isScrollControlled: true, useSafeArea: true` и прокрутка внутри: иначе он не выше 9/16 экрана, а остальное молча срезается (следит `sounds_test.dart`). Полоску сверху, чтобы закрыть касанием, оставляет `widgets/sheet_room.dart`.
 - Полосы внизу (загрузка, озвучка, плеер): `aboveBar` и `typing` в `widgets/now_playing.dart` — новая полоса обязана ими пользоваться, иначе второй пустой отступ.
 - Длинная книга в озвучке: `_beginSoon` → `_widen` в `services/read_aloud.dart` (сначала текущая глава, потом вся книга).
 - Древо одного человека: `layoutTree(focus:, kin:)` в `data/family.dart`; добавленную родню показывает `_reveal` в `tree_screen.dart`.

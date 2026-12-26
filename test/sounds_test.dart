@@ -324,6 +324,11 @@ void main() {
     expect(bar, findsOneWidget);
     unawaited(askWatchDay(tester.element(find.byType(Scaffold).last)));
     await tester.pumpAndSettle();
+    // A strip above stays, to close it by a tap.
+    expect(
+      tester.getRect(find.byType(BottomSheet)).top,
+      greaterThanOrEqualTo(56),
+    );
     final last = find.text('Давно, не помню');
     await tester.ensureVisible(last);
     await tester.pumpAndSettle();

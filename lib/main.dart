@@ -15,6 +15,7 @@ import 'ui/widgets/audio_player.dart';
 import 'ui/widgets/drawer_swipe.dart';
 import 'ui/widgets/now_playing.dart';
 import 'ui/widgets/phone_buttons.dart';
+import 'ui/widgets/sheet_room.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
 import 'ui/story/reader_screen.dart';
@@ -243,7 +244,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
                               builder: (_) => const AudioPlayerScreen(),
                             ),
                           ),
-                          child: child!,
+                          child: SheetRoom(child: child!),
                         ),
                       ),
                     ),
