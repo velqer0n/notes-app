@@ -1,21 +1,21 @@
 # time	tags	what
 00:42-02:06	tech:iron fight:hitsugaya_cangdu hitsugaya cangdu bazzb rangiku	Цан Ду отгоняет Базз-Би и выпускает на Хицугаю его же банкай epic clip cut 01:27.1-01:54.0 frame 00:56.4=bazzb 01:27.5=cangdu 01:49.6=
 01:27.1-01:31.6	tech:iron cangdu	«Цан Ду, „Железо“» · Цан Ду · серия 16 voice
-01:38.5-01:47	tech:daiguren cangdu	«Банкай. Дайгурен Хьёринмару» (украденный) · Цан Ду · серия 16 voice
+01:38.5-01:46.7	tech:daiguren cangdu	«Банкай. Дайгурен Хьёринмару» (украденный) · Цан Ду · серия 16 voice also 01:38.5-01:40.1 also 01:44.4-01:46.7
 04:11-05:37	urahara mayuri	Урахара: «обнаружил слабость, как вернуть банкай»; Маюри бросает трубку и соглашается (sub)
 05:44-06:26	mayuri akon	Маюри подключает систему: Синэяку — защита от кражи банкая (sub)
 06:32-07:53	urahara quilge ulquiorra	Урахара: почему квинси не крадут воскрешения арранкаров (Килге в Уэко Мундо, Улькиорра в воскрешении) (sub) frame 06:38.5=quilge 06:52.5=ulquiorra
 07:53-08:39	urahara	объявление Урахары всем капитанам и лейтенантам: чёрные таблетки (sub)
 08:39-09:51	urahara	квинси и Пустые: Пустой — яд для квинси; Пустифицированный банкай (sub) frame 09:15.0=urahara
 10:01-10:58	soifon omaeda bg9	Сой Фон с Омаэдой: таблетка, связь Би-Джи 9 слабеет (sub) frame 11:00.5=omaeda
-11:12.5-11:19	tech:jakuho soifon	«Банкай. Дзякухо Райкобэн!» · Сой Фон · серия 16 voice
-11:13-11:28	fight:soifon_bg9 tech:jakuho_raikoben soifon	«Банкай. Дзякухо Райкобэн!» — Сой Фон вернула банкай bankai epic clip frame 11:20.5=omaeda 11:12.6=soifon 11:26.5=soifon
+11:12.5-11:18.4	tech:jakuho soifon	«Банкай. Дзякухо Райкобэн!» · Сой Фон · серия 16 voice also 11:12.9-11:14.8 also 11:15.9-11:18.4
+11:13-11:28	fight:soifon_bg9 tech:jakuho_raikoben soifon	«Банкай. Дзякухо Райкобэн!» — Сой Фон вернула банкай bankai epic clip cut 11:12.0-11:31.4 frame 11:30.5=soifon+tech:jakuho_raikoben 11:20.5=omaeda 11:12.6=soifon 11:26.5=soifon
 11:47-12:25	fight:hitsugaya_cangdu hitsugaya cangdu	Хицугая против Цан Ду: «у банкая нет разума? Рад, что ты вернулся» (sub) clip cut 12:01.8-12:26.9
 12:27.5-12:30	tech:hyorinmaru hitsugaya	«Хьёринмару» · Хицугая · серия 16 voice
 12:32-13:03	tech:hyorinmaru fight:hitsugaya_cangdu tech:daiguren tech:shinegai hitsugaya cangdu	Даигурэн Хьёринмару вернулся: «Крестообразный цветок» — Цан Ду повержен 12:45-13:03 bankai epic clip cut 12:26.9-13:03.0 frame 12:50.1=
 13:13-13:20	rangiku hitsugaya	Рангику при смерти: «Я буду… здесь…» (sub) frame 13:17.0=rangiku
-13:59-15:08	tech:sakashima hirako	«Банкай. Сакасима Ёкосима Хаппо Фусагари» — Хирако объясняет, почему не может его использовать (sub) bankai clip cut 14:34.0-14:52.3 frame 14:49.6=
-14:34.5-14:42	tech:sakashima hirako	«Банкай. Сакашима Ёкосима Хаппофусагари» · Хирако · серия 16 voice
+13:59-15:08	tech:sakashima hirako	«Банкай. Сакасима Ёкосима Хаппо Фусагари» — Хирако объясняет, почему не может его использовать (sub) bankai clip cut 14:28.0-14:52.3 frame 14:36.5=hirako+tech:sakashima 14:49.6=
+14:34.5-14:41.9	tech:sakashima hirako	«Банкай. Сакашима Ёкосима Хаппофусагари» · Хирако · серия 16 voice also 14:34.9-14:36.6 also 14:37.6-14:41.9
 15:18-15:51	kyoraku nanao	тени сгущаются (sub)
 15:57-16:47	fight:mask_lieutenants tech:superstar mask ikkaku yumichika iba	Маск Де Маскулин «три на одного», гонг Джеймса; цепи (sub) frame 16:41.2=mask+ikkaku
 16:54-17:51	tech:explode bambietta	Бамбиетта зовёт подруг и взрывает пустошь (sub) beauty frame 17:27.2=bambietta 16:57.5=bambietta 17:00.5=bambietta 17:05.5=bambietta 17:13.5=bambietta

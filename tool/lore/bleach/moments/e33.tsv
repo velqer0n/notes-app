@@ -19,9 +19,9 @@
 17:06-17:49	fight:mayuri_pernida mayuri pernida	Маюри «консервирует» руку, сам режет себе нервы (sub) clip cut 17:25.8-17:49.0 called {Маюри режет себе нервы, чтобы остановить Перниду}
 17:52-18:37	mayuri pernida	«Хочешь запаниковать ещё больше?» — кровь в глазу Перниды (sub) frame 18:27.4=pernida
 18:40-19:04	mayuri	«Правая рука отвечает за неподвижность, левая — за развитие», «Какая замечательная битва» (sub) frame 19:04.2=mayuri
-19:04-19:57	fight:mayuri_pernida mayuri pernida	Маюри достаёт меч, рука растёт заново clip cut 19:37.0-19:57.0
-19:57-20:31	fight:mayuri_pernida tech:mayuri_bankai mayuri bankai	модифицированный банкай: Матаи Фукуин Шоутай (Конджики Ашисоги Дзизо) (sub) bankai clip frame 20:01.4= 20:13.4=mayuri
-20:09.5-20:18.7	tech:mayuri_bankai mayuri	«Модифицированный банкай: Матай Фукуин Шотай» · Маюри · серия 33 voice
+19:04-19:57	fight:mayuri_pernida mayuri pernida	Маюри достаёт меч, рука растёт заново
+19:57-20:31	fight:mayuri_pernida tech:mayuri_bankai mayuri bankai	«Банкай» — и из разорванного Конджики Ашисоги Дзизо рождается Матай Фукуин Шотай (sub) bankai epic clip cut 19:15.0-20:31.0 frame 20:01.4= 20:13.4=mayuri
+19:21.1-20:06.4	tech:mayuri_bankai mayuri	«Банкай. Конджики Ашисоги Дзизо: Матай Фукуин Шотай» · Маюри · серия 33 voice also 19:21.1-19:22.3 also 20:02.1-20:06.4
 20:37-21:17	tech:mayuri_bankai mayuri	новые Ашисоги Дзизо с нервами наружу, «разделение на 10 000 слоёв» (sub) clip cut 20:37.0-21:14.7 frame 20:43.9=
 21:17-21:55	fight:mayuri_pernida tech:mayuri_bankai mayuri pernida	Банкай проглатывает Перниду clip cut 21:25.0-21:48.4 frame 21:20.5= 21:28.0=
 21:55-22:00	nemu	Нэму за спиной Маюри (sub) frame 21:57.0=mayuri

@@ -86,10 +86,14 @@ def hear(src):
             for a, b in v['cut']:
                 todo.append([v['ep'], clock(max(0, sec(a) - 2)),
                              clock(sec(b) + 2), f'{v["name"]} {a}-{b}'])
+    # What is cut already, as it sounds: only the voices of the plan.
+    for name in plan.get('files', []):
+        f = f'{cut}/all/audio/{name}'
+        todo.append([f, '00:00', clock(cut_local.length(f)), name])
     with open(f'{out}/heard.txt', 'a', encoding='utf-8', buffering=1) as f:
         for ep, a, b, name in todo:
             try:
-                x = manner.load(src[ep], sec(a), sec(b) - sec(a))
+                x = manner.load(src.get(ep, ep), sec(a), sec(b) - sec(a))
                 v = manner.voices(x, os.path.join(cut, 'voc.onnx'))
                 y, rest = manner.low(v), manner.low(x - v)
                 segs, _ = ear.transcribe(
@@ -97,7 +101,8 @@ def hear(src):
                     word_timestamps=True, vad_filter=False,
                     condition_on_previous_text=False)
                 words = [q for s in segs for q in s.words or []]
-                f.write(f'## {name} e{ep:02d}\n')
+                f.write(f'## {name} {ep if isinstance(ep, int) else "cut"} '
+                        f'{sec(b) - sec(a):.1f}s\n')
                 for p, q in manner.phrases(y):
                     c = slice(int(p * 16000), int(q * 16000))
                     over = 20 * np.log10((y[c].std() + 1e-7) /

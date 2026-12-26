@@ -1,8 +1,8 @@
 # time	tags	what
 00:10-01:13	fight:yachiru_guenael isane yachiru guenael	Гуэнаэль стирает себя из памяти, Исане пугается, Ячиру замечает врага clip cut 00:32.5-00:42.0 frame 00:22.4=isane 00:38.9=yachiru 00:42.4=isane 01:06.8=yachiru
-02:59-03:50	fight:yachiru_guenael yachiru isane guenael	Ячиру рефлекторно атакует незнакомца: «инстинкты» (sub) clip
-04:09-04:47	fight:yachiru_guenael tech:sanpo_kenju yachiru	шикай Ячиру «Санпо Кенджу» — меч-подражатель, «Хей! Хей!» (sub) beauty shikai clip cut 04:15.8-04:47.0 frame 04:30.1=yachiru
-04:54-05:47	fight:yachiru_gremmy tech:visionary gremmy yachiru isane	Гремми: соперник был плодом воображения, стирает себя из памяти (sub) clip cut 05:02.9-05:19.9 frame 05:05.5=guenael
+02:59-03:50	fight:yachiru_guenael yachiru isane guenael	Ячиру рефлекторно атакует незнакомца: «инстинкты» (sub) clip frame 03:16.0=yachiru 03:00.0=guenael
+04:09-04:47	fight:yachiru_guenael tech:sanpo_kenju yachiru	шикай Ячиру «Санпо Кенджу» — меч-подражатель, «Хей! Хей!» (sub) beauty shikai clip cut 04:15.8-04:47.0 frame 04:04.0=yachiru+guenael 04:20.0=yachiru 04:30.1=yachiru
+04:54-05:47	fight:yachiru_gremmy tech:visionary gremmy yachiru isane	Гремми: соперник был плодом воображения, стирает себя из памяти (sub) clip cut 05:02.9-05:19.9 frame 05:05.5=guenael 05:24.0=gremmy 05:40.0=gremmy
 05:59-06:56	fight:yachiru_gremmy gremmy yachiru isane	«Я уже их убил»; кости из печенья — «самая мощная сила — воображение» (sub) epic clip cut 06:03.4-06:56.0 frame 06:03.8=isane+gremmy 06:28.2=isane+gremmy 06:54.3=isane
 06:41.5-06:52.5	tech:visionary gremmy	«Самая мощная сила — это воображение» · Гремми · серия 20 voice
 06:59-07:53	kenpachi yachiru isane	Кенпачи приходит за Ячиру; Исане: «Капитан Унохана?» — «Мертва. Я убил её» — «Я рада… вы теперь Кенпачи» (sub) epic frame 07:22.2=isane
@@ -27,3 +27,8 @@
 04:21.2-04:25.5	tech:sanpo_kenju yachiru	«Давай, выходи… Санпо Кенджу!» · Ячиру · серия 20 voice
 04:29-04:41	tech:sanpo_kenju yachiru	Звери шикая бьют Гуэнаэля frame 04:29=tech:sanpo_kenju 04:35=tech:sanpo_kenju 04:39=tech:sanpo_kenju
 16:35-17:15	tech:visionary gremmy	Метеорит, рождённый воображением frame 16:35=tech:visionary 16:39=gremmy+tech:visionary 16:52=tech:visionary 17:07=tech:visionary 17:13=gremmy+tech:visionary
+00:24-00:32	fight:yachiru_guenael guenael	Гуэнаэль Ли представляется: штернриттер V, «Исчезающая точка» frame 00:26.0=guenael
+00:44-01:08	fight:yachiru_guenael guenael	Три ступени исчезновения: сначала пропадает его облик, потом присутствие, потом память о нём frame 00:49.0=guenael
+03:46-03:58	fight:yachiru_guenael yachiru guenael	«Сдохни!» — Ячиру достаёт того, кого не видно frame 03:52.0=yachiru+guenael 03:56.0=guenael
+06:08-06:20	fight:yachiru_gremmy yachiru gremmy	Ячиру прыгает на Гремми с мечом, но он перехватывает её руку frame 06:12.0=yachiru+gremmy
+06:24-06:54	fight:yachiru_gremmy yachiru gremmy	Кости Ячиру становятся печеньем: стоит Гремми это представить frame 06:36.0=yachiru 06:52.0=yachiru

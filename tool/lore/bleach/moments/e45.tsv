@@ -17,15 +17,15 @@
 11:20-12:06	fight:ichigo_yhwach_final ichigo rukia yhwach	Лёд Рукии останавливает Яхве frame 11:21.9=ichigo+rukia 11:46.6=rukia+ichigo
 12:06-12:28	orihime	«Если бы только у меня была сила…» (sub) frame 12:46.7=orihime 11:33.0=orihime 11:35.0=orihime 11:59.5=orihime 12:07.0=orihime 12:31.0=orihime 12:40.7=orihime 12:43.0=orihime 12:45.0=ichigo
 12:47-13:02	fight:ichigo_yhwach_final yhwach ichigo	«Обратись в ничто», «Прощай, мой сын» (sub)
-13:09-14:08	fight:ichigo_yhwach_final tech:ichigo_true_bankai ichigo bankai	банкай Ичиго — истинный Зангецу (sub) bankai epic clip cut 13:38.0-14:08.0 frame 13:50.8=tech:ichigo_true_bankai 13:59.3=tech:ichigo_true_bankai
+13:09-14:08	fight:ichigo_yhwach_final tech:ichigo_true_bankai ichigo bankai	банкай Ичиго — истинный Зангецу (sub) bankai epic clip cut 13:38.0-14:08.0 frame 13:50.8=tech:ichigo_true_bankai 14:00.8=ichigo+tech:ichigo_true_bankai 13:59.3=tech:ichigo_true_bankai
 14:17-15:08	fight:ichigo_yhwach_final tech:ichigo_true_bankai ichigo yhwach orihime rukia	«Мне нужна эта сила, чтобы защитить всех от тебя!» — удар с задержкой (sub) epic clip cut 14:26.6-14:53.8 frame 14:27.0=tech:ichigo_true_bankai 14:05.3=ichigo+tech:ichigo_true_bankai 14:10.5=rukia 14:14.5=tech:ichigo_true_bankai 14:24.5=yhwach
 15:23-16:31	yhwach ichigo	«мерзкое духовное давление», «ты слаб» — Гецуга (sub)
 16:31-17:06	fight:ichigo_yhwach_final ichigo orihime	Рогатый Ичиго и рана Орихиме frame 16:41.0=ichigo+tech:ichigo_true_bankai 17:05.0=tech:ichigo_true_bankai
 17:06-18:14	yhwach ichigo orihime rukia	«Я заставлю её смотреть, как ты исчезнешь» (sub) frame 17:41.5=rukia 17:06.2=orihime 17:08.3=orihime+rukia
 18:18-19:08	fight:ichigo_yhwach_final orihime yhwach	«Я… защищу… Куросаки!» — «твоё желание защищать» (sub) epic clip cut 18:18.0-18:41.0 called {«Я… защищу… Куросаки!»} frame 17:58.5=orihime 18:01.0=orihime 18:17.5=orihime
 19:08-19:35	fight:ichigo_yhwach_final ichigo rukia yhwach	Гецуга разрывает тьму frame 19:14.7=ichigo
-19:34.5-19:43	tech:hakka_no_togame rukia	«Банкай. Хакка но Тогамэ!» · Рукия · серия 45 voice
-19:35-20:19.5	fight:ichigo_yhwach_final tech:hakka_no_togame rukia bankai	банкай Рукии: Хакка-но Тогамэ (sub) bankai clip frame 19:46.7=tech:hakka_no_togame 19:08.5=rukia 19:10.5=rukia 19:17.5=rukia
+19:34.5-19:43.3	tech:hakka_no_togame rukia	«Банкай. Хакка но Тогамэ!» · Рукия · серия 45 voice also 19:34.7-19:36.5 also 19:41.1-19:43.3
+19:35-20:19.5	fight:ichigo_yhwach_final tech:hakka_no_togame rukia bankai	банкай Рукии: Хакка-но Тогамэ (sub) bankai clip cut 19:33.0-20:19.5 frame 19:46.7=tech:hakka_no_togame 19:08.5=rukia 19:10.5=rukia 19:17.5=rukia
 19:48.5-19:54	tech:getsuga ichigo	«Гецуга Теншо!» · Ичиго · серия 45 voice
 20:27-20:57	fight:ichigo_yhwach_final yhwach rukia ichigo orihime	«Вот что такое сила» — Рукия ранена (sub) frame 21:03.0=orihime 21:07.1=orihime 20:01.5=orihime 20:05.5=orihime 20:19.5=orihime 20:32.2=orihime 20:42.5=orihime 20:30.5=rukia+tech:hakka_no_togame 20:55.5=orihime 21:08.5=tech:shun_shun_rikka
 21:12-21:57	fight:uryu_jugram tech:leiden_hant jugram uryu	«Развейся прахом, Урю Исида», Ляйден Хант (sub) clip frame 21:25.7=haschwalth 21:37.9=haschwalth

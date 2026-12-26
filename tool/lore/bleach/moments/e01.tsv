@@ -10,7 +10,7 @@
 07:00-07:06	tech:santen orihime	Сантен Кешшун — щит «Отражаю» (sub 06:58) clip cut 06:55.8-07:06.0 frame 07:00.8=orihime
 07:13-07:19	tech:brazo tech:la_muerte chad	Чад: La Muerte (исп. надпись) clip
 07:38-07:53	tech:heilig uryu	Урю стреляет, Лихт Реген clip
-08:05-08:40	tech:tensa tech:getsuga ichigo	Банкай и «Гецуга Теншо!» по пустым bankai epic clip cut 08:04.8-08:38.0 frame 08:20.0=tech:getsuga
+08:05-08:40	tech:tensa tech:getsuga ichigo	Банкай и «Гецуга Теншо!» по пустым bankai epic clip cut 08:04.8-08:38.0 frame 08:20.0=tech:getsuga 08:22.8=ichigo+tech:tensa 08:28.5=ichigo+tech:tensa
 08:55-08:59	title	заставка с именем Ичиго
 09:19-09:56	orihime	Орихиме с булочками beauty frame 09:19.1=orihime
 10:17-10:22	orihime	Орихиме приносит хлеб в комнату Ичиго (sub) frame 10:20.0=chad+ichigo+orihime
@@ -39,5 +39,5 @@
 06:07-06:09	tech:sotenkisshun orihime	Щит возврата лечит раненого frame 06:07=tech:sotenkisshun
 17:51-18:01	tech:medallion ebern	Медальон тянет банкай Ичиго frame 17:51=tech:medallion 17:56=tech:medallion 17:59=ebern+tech:medallion
 18:54-19:08	tech:schatten ebern	Эберна забирает тень frame 18:54=tech:schatten 19:00=tech:schatten 19:06=tech:schatten
-08:07.5-08:11	tech:tensa ichigo	«Банкай!» · Ичиго · серия 1 voice
+08:07.5-08:11.3	tech:tensa ichigo	«Банкай!» · Ичиго · серия 1 voice also 08:08.3-08:11.3
 14:42-15:46	fight:e3 yamamoto	Посланники Ванденрейха перед Ямамото frame 14:48.5= 14:55.7= 15:28.5=yamamoto 15:41.4=yamamoto

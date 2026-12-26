@@ -25,9 +25,9 @@
 19:12-19:27	asnodt	«Я не убью тебя… никогда» — безумие Ас Нодта (sub)
 19:31-20:00	byakuya rukia	«Ты стала сильной, Рукия»; «У тебя остались страхи?» (sub) epic frame 19:51.2=rukia
 20:10-20:44	asnodt byakuya rukia	«Присмотрись: это его собственный страх» (sub)
-20:47.5-20:54	tech:hakka_no_togame rukia	«Банкай. Хакка но Тогамэ» · Рукия · серия 19 voice
-20:48-21:31	fight:rukia_asnodt tech:hakka_no_togame rukia asnodt	«Банкай. Хакка но Тогамэ» — Ас Нодт замерзает: «Мне страшно… Простите меня, Ваше Величество» (sub) bankai epic clip frame 21:01.5=
-21:46-22:44	rukia byakuya	Рукия в банкае, Бьякуя: «Замечательный банкай… используй осторожно» (sub) bankai beauty epic clip cut 22:09.2-22:33.5 frame 21:55.2=rukia 22:09.6=rukia 22:18.0=rukia 21:51.0=rukia 21:53.5=rukia
+20:47.5-20:53.4	tech:hakka_no_togame rukia	«Банкай. Хакка но Тогамэ» · Рукия · серия 19 voice also 20:47.9-20:49.5 also 20:51.2-20:53.4
+20:48-21:31	fight:rukia_asnodt tech:hakka_no_togame rukia asnodt	«Банкай. Хакка но Тогамэ» — Ас Нодт замерзает: «Мне страшно… Простите меня, Ваше Величество» (sub) bankai epic clip cut 20:46.9-21:33.0 frame 21:01.5=
+21:46-22:44	rukia byakuya	Рукия в банкае, Бьякуя: «Замечательный банкай… используй осторожно» (sub) bankai beauty epic clip cut 22:09.2-22:33.5 frame 21:55.2=rukia 22:09.6=rukia 22:18.0=rukia 21:51.0=rukia 21:53.5=rukia+tech:hakka_no_togame 21:55.8=rukia+tech:hakka_no_togame 20:56.8=tech:hakka_no_togame
 22:55-23:22	hanataro	после титров: пункт первой помощи 4-го отряда
 23:20-24:01	isane yachiru guenael	Исане прячется с Ячиру, рядом уже стоит Гуэнаэль frame 23:23.9=isane 23:26.6=isane+yachiru
 15:06-15:26	tech:tatar_foras asnodt	Истинный облик страха frame 15:06=tech:tatar_foras 15:11=tech:tatar_foras 15:17=asnodt+tech:tatar_foras 15:22=asnodt+rukia+tech:tatar_foras 15:24=asnodt+tech:tatar_foras

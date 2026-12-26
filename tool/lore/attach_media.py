@@ -113,8 +113,33 @@ def clip_ok(c):
 
 
 def title(what):
-    t = re.split(r'[:;—]| \(|, «', what)[0].strip(' «»')
-    return t if len(t) <= 60 else t[:57].rstrip() + '…'
+    """The first thought of the line, whole: quotes stay closed, and a name
+    alone ("Квилге: ...") says nothing without what he does."""
+    deep, cuts = 0, []
+    for i, c in enumerate(what):
+        deep += (c == '«') - (c == '»')
+        if deep > 0:
+            continue
+        if c == ';' or what[i:i + 3] == ' — ' or what[i:i + 2] == ' (' or (
+                what[i:i + 2] in ('. ', '! ', '? ')):
+            cuts.append((i + (c in '!?'), 1))
+        elif what[i:i + 2] == ': ':
+            cuts.append((i, 1 if i >= 24 else 3))
+        elif what[i:i + 2] == ', ':
+            cuts.append((i, 2))
+    whole = [i for i, k in cuts if k == 1] + [len(what)]
+    t = what[:whole[0]]
+    # Too short: with what comes next; too long: up to a comma.
+    for i in whole[1:]:
+        if len(t) >= 12 or i > 64:
+            break
+        t = what[:i]
+    if len(t) > 64:
+        at = [i for i, k in cuts if 12 <= i <= 64]
+        t = what[:at[-1]] if at else t[:61].rsplit(' ', 1)[0].rstrip(',') + '…'
+    if t.count('«') > t.count('»'):
+        t += '»'
+    return t.strip().rstrip(',;:.')
 
 
 out = {}

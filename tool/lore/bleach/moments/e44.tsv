@@ -5,8 +5,8 @@
 04:42-05:15	byakuya hitsugaya	«Зараки уже снял повязку», у всех кончается время (sub)
 05:29-06:21	fight:gotei_gerard gerard kenpachi byakuya hitsugaya	«Я вижу тебя, Бьякуя Кучики! Тоширо Хицугая!» — Жерар неутомим (sub) frame 05:56.5=byakuya+tech:kageyoshi 05:58.1=gerard 06:12.1=gerard
 06:29-07:12	kenpachi yachiru nozarashi	Ячиру в мире меча: «Ты совсем ничего не знаешь, Кэнни! Эта сила называется… Банкай» (дух меча Нозараши в облике Ячиру) (sub) epic frame 06:48.2=yachiru 07:08.4=yachiru 06:29.5=yachiru 06:48.2=yachiru
-07:14-07:31	fight:kenpachi_gerard tech:kenpachi_bankai kenpachi bankai	банкай Кенпачи — всплеск духовного давления (sub) bankai epic clip frame 07:18.3=byakuya 07:27.9=gerard
-07:44-08:05	fight:kenpachi_gerard gerard kenpachi	«Ты мне наскучил», Кенпачи в форме демона (sub) clip frame 08:05.5=kenpachi
+07:14-07:31	fight:kenpachi_gerard tech:kenpachi_bankai kenpachi bankai	банкай Кенпачи: «Эта сила называется… банкай!» — крик, всплеск силы и удар, отрывающий Жерару руку (sub) bankai epic clip cut 07:04.0-08:16.3 frame 07:18.3=byakuya 07:27.9=gerard
+07:44-08:05	fight:kenpachi_gerard gerard kenpachi	«Ты мне наскучил», Кенпачи в форме демона (sub) frame 08:05.5=kenpachi
 08:20-09:03	fight:kenpachi_gerard tech:kenpachi_bankai kenpachi gerard	Кенпачи разрубает щит и Жерара: «Невозможно!» (sub) epic clip
 09:23-09:44	hinamori hirako	Хинамори рядом с раненым Хирако: «Ну что ж, рассчитываю на тебя, ладно?» (sub) frame 09:39.5=hinamori+hirako 09:34.0=hirako
 09:35-10:56	fight:gotei_gerard gerard byakuya renji rukia	Жерар восстанавливается снова (sub) frame 10:20.5=hitsugaya
@@ -17,8 +17,8 @@
 12:52-13:46	fight:hitsugaya_gerard tech:hitsugaya_bankai hitsugaya bankai	взрослый банкай Хицугаи (sub) bankai epic clip cut 12:52.0-13:31.3 frame 13:05.5=hitsugaya+tech:hitsugaya_bankai 13:09.9=hitsugaya+tech:hitsugaya_bankai 13:17.0=hitsugaya+tech:hitsugaya_bankai
 14:01-14:51	fight:hitsugaya_gerard tech:hyoketsu hitsugaya gerard	«Сикай Хёкэцу» — замораживание пространства (sub) clip cut 14:29.7-14:53.4
 14:58-15:28	fight:hitsugaya_gerard gerard kenpachi hitsugaya	«Я воин Бога!» (sub) clip cut 14:57.9-15:31.4
-15:36.5-15:47.5	tech:senkei byakuya	«Сэнкэй: Сенбонзакура Кагэёси. Икка Сендзинка!» · Бьякуя · серия 44 voice
-15:37-15:59	fight:hitsugaya_gerard tech:senkei byakuya	Сэнкэй Сенбонзакура Кагэёси — «Секретная техника… Икка Сэндзинка» (sub) epic clip frame 15:43.8=tech:senkei
+15:36.5-15:47.0	tech:senkei byakuya	«Сэнкэй: Сенбонзакура Кагэёси. Икка Сендзинка!» · Бьякуя · серия 44 voice also 15:36.6-15:40.4 also 15:43.3-15:47.0
+15:37-15:59	fight:hitsugaya_gerard tech:senkei byakuya	Сэнкэй Сенбонзакура Кагэёси — «Секретная техника… Икка Сэндзинка» (sub) epic clip cut 15:35.6-15:59.0 frame 15:43.8=tech:senkei
 16:10-16:51	byakuya hitsugaya rukia renji	Рукия и Ренджи не узнают взрослого Хицугаю — «Это ещё кто?!» (sub) frame 16:27.2=hitsugaya 16:37.7=renji+rukia
 16:16-16:35	fight:hitsugaya_gerard gerard byakuya hitsugaya	Разбитый Жерар снова собирается, теперь из золотого света epic clip frame 16:21.2=byakuya+hitsugaya 16:23.9=tech:the_miracle 16:27.2=hitsugaya 16:32.0=tech:the_miracle
 17:14-18:52	byakuya rukia renji	Бьякуя отправляет Рукию и Ренджи к Ичиго: «Весы жизни и смерти» (sub) epic frame 17:40.6=rukia+renji
@@ -32,3 +32,4 @@
 14:15-14:49	tech:hyoketsu hitsugaya	Жерар замерзает целиком frame 14:15.3=hitsugaya+tech:hyoketsu 14:32.1=hitsugaya+tech:hyoketsu 14:36.0=tech:hyoketsu 14:38.5=tech:hyoketsu 14:47.5=hitsugaya+tech:hyoketsu
 15:37-15:56	tech:senkei byakuya	Мечи разбивают голову Жерару frame 15:37.1=byakuya+tech:senkei 15:40.6=tech:senkei 15:43.8=tech:senkei 15:48.9=tech:senkei 15:54.0=tech:senkei
 07:22-09:07	tech:kenpachi_bankai zaraki	Удар банкая Зараки по Жерару frame 07:22.5=tech:kenpachi_bankai 08:28.5=gerard+tech:kenpachi_bankai 08:59.3=zaraki+tech:kenpachi_bankai 09:05.2=zaraki+tech:kenpachi_bankai
+07:08.8-07:14.0	tech:kenpachi_bankai yachiru	«Имя этой силы — банкай!» · Ячиру, дух меча Зараки · серия 44 voice

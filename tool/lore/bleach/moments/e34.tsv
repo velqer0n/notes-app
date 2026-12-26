@@ -16,7 +16,7 @@
 15:08-17:31	fight:renji_uryu tech:renji_bankai renji uryu	Ренджи догоняет Исиду, бьёт огнём Со-О Забимару, Исида раскрывает Фольштендиг и засыпает его стрелами epic clip cut 15:08.5-15:30.0 frame 15:18.9= 15:27.0=uryu 15:30.4=renji 15:32.6=uryu+tech:- 15:53.9= 16:39.9=uryu+tech:uryu_vollstandig 17:10.0= 17:29.5=uryu
 17:31-18:13	renji	Ренджи вспоминает тренировку: «20 секунд — твой предел» (sub)
 18:13-18:47	fight:renji_uryu tech:renji_bankai renji	Зага Теппо: Ренджи успевает за свои двадцать секунд epic clip cut 18:13.0-18:42.5 frame 18:24.0=uryu 18:35.0=
-18:19.5-18:29	tech:soo_zabimaru renji	«Со-О Забимару! Зага Теппо!» · Ренджи · серия 34 voice
+18:19.5-18:28.8	tech:soo_zabimaru renji	«Со-О Забимару! Зага Теппо!» · Ренджи · серия 34 voice also 18:20.0-18:22.2 also 18:26.5-18:28.8
 18:47-19:45	fight:grimmjow_askin askin grimmjow	Аскин: «А я ведь предлагал убить Куросаки вместе» — Гриммджоу повержен (sub) clip cut 19:19.7-19:45.0 frame 19:24.5=askin 19:30.5=askin
 19:55-20:22	fight:renji_uryu tech:uryu_vollstandig renji uryu	Исида разворачивает Фольштендиг (sub) vollstandig clip cut 20:00.8-20:22.0 frame 20:15.0= 20:19.1=
 20:25-21:15	fight:renji_uryu tech:federzwinger uryu renji	Федер Цвингер — забирает рейацу банкая (sub) clip cut 20:37.0-20:59.9 frame 20:25.5=uryu+tech:federzwinger 20:39.0=
@@ -25,5 +25,5 @@
 21:43-22:01	fight:renji_uryu renji uryu	Последний выстрел Ренджи против стрелы Исиды frame 21:47.8=uryu
 22:01-22:26	fight:renji_uryu uryu renji	«Ты проиграл... три причины» — Исида побеждает Ренджи (sub) clip frame 22:01.3=uryu
 20:22-21:09	tech:federzwinger uryu	Печать выпивает силу банкая frame 20:22.1=tech:federzwinger 20:25.5=uryu+tech:federzwinger 20:32.6=tech:federzwinger 20:35.9=tech:federzwinger 20:39.0= 21:07.2=tech:federzwinger
-13:49.5-14:01.5	tech:renji_bankai renji	«Банкай… Со-О Забимару!» · Ренджи · серия 34 voice also 13:49.5-13:52.7 also 13:57.5-14:01.5
+13:49.5-14:00.9	tech:renji_bankai renji	«Банкай… Со-О Забимару!» · Ренджи · серия 34 voice also 13:50.4-13:52.6 also 13:58.5-14:00.9
 10:02-10:24	tech:gift_ball fight:grimmjow_askin askin grimmjow	Гриммджоу отравлен «подарком» Аскина frame 10:02.9=grimmjow+tech:gift_ball 10:16.4=askin+tech:- 10:21=grimmjow+tech:gift_ball
