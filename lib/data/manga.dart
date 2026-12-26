@@ -351,7 +351,7 @@ ChapterName? splitSeries(String file) {
 
 /// Names a phone or a messenger gives by itself tell nothing.
 final _byMachine = RegExp(
-  r'^(?:img|vid|dsc|pxl|mvi|aud|rec|image|photo|video|audio|file|document|'
+  r'^(?:fb img|signal|received|mmexport|img|vid|dsc|pxl|mvi|aud|rec|image|photo|video|audio|file|document|'
   r'screenshot|screen ?recording|whatsapp|telegram|фото|видео|аудио|файл|'
   r'снимок|скриншот|запись|документ|изображение)(?![a-zа-яё]{3})',
   caseSensitive: false,
@@ -366,7 +366,10 @@ Map<String, List<int>> seriesOf(List<String> names, {int least = 2}) {
     final n = parseChapterName(s);
     final t = splitSeries(s)?.title ?? n?.title ?? '';
     final key = titleKey(t);
-    if (key.length < 2 || _byMachine.hasMatch(t.trim())) {
+    if (key.length < 2 ||
+        // «20240101_120000»: a date is no name.
+        !key.contains(RegExp(r'[^0-9]')) ||
+        _byMachine.hasMatch(t.replaceAll('_', ' ').trim())) {
       alone.add(i);
       continue;
     }

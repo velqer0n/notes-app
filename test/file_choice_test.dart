@@ -99,12 +99,14 @@ void main() {
         'Удача 1 Начало',
         'Удача 2 Конец',
         'Письмо',
+        '20240101_120000',
+        '20240101_130000',
         'IMG_1',
         'IMG_2',
         'Ливень',
       ]),
       {
-        'Ливень': [0, 1, 7],
+        'Ливень': [0, 1, 9],
         'Удача': [2, 3],
       },
     );
@@ -178,6 +180,36 @@ void main() {
     final apart = g.split('Другое');
     expect((g.items.length, apart.items.length, apart.title), (1, 1, 'Другое'));
   });
+
+  test(
+    'another PDF under a number already here is not said to be taken',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final temp = await tempDir();
+      await preparePdf(temp);
+      final (_, v) = await newVault();
+      final told = <String>[];
+      for (final seed in [0, 90]) {
+        final root = await tempDir();
+        await _comic(File('${root.path}/Ворон 1.pdf'), 9, seed: seed);
+        await takeIn(
+          v,
+          (await scanFolder(root, look: lookAtPdf))!,
+          null,
+          temp,
+          onTaken: (f) async => told.add(f.file.path),
+          draw: (pdf, zip, go) => pdfToPages(
+            () => PdfDocument.openFile(pdf.path),
+            zip,
+            temp,
+            (f) async => f,
+            go,
+          ),
+        );
+      }
+      expect(told, hasLength(1));
+    },
+  );
 
   test('only the ticked are looked at, each given one is told of', () async {
     final root = await tempDir();

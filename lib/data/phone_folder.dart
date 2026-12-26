@@ -293,9 +293,9 @@ String commonFolder(Iterable<String> paths) {
 
 /// Looks through [root] with everything under it. With [only] just these
 /// files and folders of it; with [given] nothing is looked for: these files,
-/// each with its path, are sorted. [look] tells comics among PDFs. [seen]: what was taken
-/// before, by path. [report] hears how many files were found so far; its
-/// false stops (null comes back).
+/// each with its path, are sorted. [look] tells comics among PDFs. [seen]:
+/// what was taken before, by path. [report] hears how many files were found
+/// so far; its false stops (null comes back).
 Future<FoundFolder?> scanFolder(
   Directory root, {
   Map<String, String> seen = const {},
@@ -798,9 +798,6 @@ Future<TakenIn> takeIn(
           if (await _same(v, i, had)) {
             r.sources.addAll(i.files);
             if (i.dir == null) await tell(i.files);
-          } else if (i.isPdf && i.pages == had.pages) {
-            r.changed.addAll(i.files);
-            await tell(i.files);
           }
           done += i.bytes;
           continue;
