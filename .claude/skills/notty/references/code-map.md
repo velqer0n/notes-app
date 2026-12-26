@@ -105,3 +105,7 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Подпись и водяной знак: `lib/data/ink.dart` (чернила из фото, углы, толщина, ластик), `pdf_stamp.dart` (вставка в страницу через pdfium), экраны `lib/ui/pdf/sign_screen.dart`, `sign_make.dart`, `sign_parts.dart`; подписи — `signs.bin`; тесты `sign_test`, `sign_widget_test`
 - ЭЦП: шаблон `ecp`, `lib/data/key_file.dart` (разбор PKCS#12 и сертификата), `lib/ui/widgets/key_view.dart`; тест `key_file_test` (ключи `test/data/keys.json` сделаны для теста)
 - Продолжение загрузки набора: `lib/data/pack_resume.dart` (журнал в `<vault>/pack_resume`), им пользуется `importFolder`.
+- Превью видео: `VideoStills` в `lib/ui/widgets/video_view.dart` — кадр 480 px и длительность, зашифрованы в `<vault>/stills` (в копии не входят); видео распаковывается только по нажатию.
+- Полосы внизу (загрузка, озвучка, плеер): `aboveBar` и `typing` в `widgets/now_playing.dart` — новая полоса обязана ими пользоваться, иначе второй пустой отступ.
+- Длинная книга в озвучке: `_beginSoon` → `_widen` в `services/read_aloud.dart` (сначала текущая глава, потом вся книга).
+- Древо одного человека: `layoutTree(focus:, kin:)` в `data/family.dart`; добавленную родню показывает `_reveal` в `tree_screen.dart`.
