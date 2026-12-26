@@ -27,7 +27,7 @@ progress{width:100%;height:8px;margin-top:8px;accent-color:#8ab4f8}
 <p><button>Войти</button></p></form><p id="err" role="alert"></p></section>
 <section id="work" hidden>
 <p class="dim">Файлы идут прямо на телефон по вашему Wi-Fi, не через интернет. Не закрывайте эту страницу, пока идёт передача.</p>
-<div id="drop"><p>Перетащите файлы сюда</p><button id="pick">Выбрать файлы</button><input id="files" type="file" multiple hidden></div>
+<div id="drop"><p>Перетащите сюда файлы или папки</p><button id="pick">Выбрать файлы</button> <button id="pickdir">Выбрать папку</button><input id="files" type="file" multiple hidden><input id="dir" type="file" webkitdirectory multiple hidden></div>
 <div id="up"></div>
 <h2>С телефона на компьютер</h2><div id="down"></div>
 </section>
@@ -54,9 +54,11 @@ $('form').onsubmit=async e=>{e.preventDefault();$('err').textContent='';
  try{const r=await fetch('/enter',{method:'POST',body:$('code').value});
   if(r.ok){show('work');list()}else{$('err').textContent='Код не подошёл. Посмотрите на телефон: он мог смениться.';$('code').select()}
  }catch(e){$('err').textContent='Телефон не отвечает'}};
-function add(files){for(const f of files){
+// The folder a file lay in, without its name.
+const dirOf=f=>f.dir||(f.webkitRelativePath||'').split('/').slice(0,-1).join('/');
+function add(files){for(const f of files){if(f.name==='.DS_Store'||f.name==='Thumbs.db'||f.name==='desktop.ini')continue;
  const d=document.createElement('div');d.className='f';const r=document.createElement('div');r.className='r';
- const n=document.createElement('span');n.textContent=f.name+' · '+mb(f.size);
+ const n=document.createElement('span');n.textContent=(dirOf(f)?dirOf(f)+'/':'')+f.name+' · '+mb(f.size);
  const s=document.createElement('span');s.className='dim';s.textContent='в очереди';
  const x=document.createElement('button');x.className='flat';x.textContent='Отменить';
  const p=document.createElement('progress');p.max=1;p.value=0;
@@ -70,7 +72,7 @@ function put(u,id,from,part,step){return new Promise((ok,no)=>{const q=u.q=new X
  q.onerror=q.ontimeout=q.onabort=()=>no(0);q.send(part)})}
 async function send(u){const f=u.f;let t0=0,b0=0;
  while(!u.off){try{
-  const r=await fetch('/have',{method:'POST',body:JSON.stringify({name:f.name,size:f.size,time:f.lastModified})});
+  const r=await fetch('/have',{method:'POST',body:JSON.stringify({name:f.name,size:f.size,time:f.lastModified,folder:dirOf(f)})});
   if(r.status===507){u.s.textContent='на телефоне не хватает места';u.x.remove();return}
   if(r.status===401){show('enter');await wait(2000);continue}
   if(!r.ok)throw 0;
@@ -87,8 +89,18 @@ async function send(u){const f=u.f;let t0=0,b0=0;
 }
 async function run(){if(busy)return;busy=true;while(queue.length){const u=queue.shift();if(!u.off)await send(u)}busy=false}
 $('pick').onclick=()=>$('files').click();$('files').onchange=e=>{add([...e.target.files]);e.target.value=''};
+$('pickdir').onclick=()=>$('dir').click();$('dir').onchange=$('files').onchange;
+// Folders dropped are gone through whole.
+async function walk(e,dir,out){
+ if(e.isFile){try{const f=await new Promise((a,b)=>e.file(a,b));f.dir=dir;out.push(f)}catch(_){}return}
+ const r=e.createReader(),at=(dir?dir+'/':'')+e.name;
+ for(;;){const l=await new Promise((a,b)=>r.readEntries(a,b)).catch(()=>[]);if(!l.length)return;for(const x of l)await walk(x,at,out)}}
+async function dropped(t){
+ const es=[...t.items||[]].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+ if(!es.length)return add([...t.files]);
+ const out=[];for(const e of es)await walk(e,'',out);add(out)}
 for(const t of['dragover','dragleave','drop'])addEventListener(t,e=>{e.preventDefault();$('drop').classList.toggle('over',t==='dragover');
- if(t==='drop'&&!$('work').hidden)add([...e.dataTransfer.files])});
+ if(t==='drop'&&!$('work').hidden)dropped(e.dataTransfer)});
 addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});
 list();setInterval(list,3000);
 </script></body></html>

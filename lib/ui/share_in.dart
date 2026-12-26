@@ -40,7 +40,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   final zips =
       d.files.isNotEmpty &&
       d.files.every(
-        (f) => RegExp(r'\.(zip|cbz)$').hasMatch(f.name.toLowerCase()),
+        (f) => RegExp(r'\.(zip|cbz|pdf)$').hasMatch(f.name.toLowerCase()),
       );
   final text = d.text.trim();
   final images = d.files.where((f) => f.isImage).length;
@@ -110,8 +110,8 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
               ListTile(
                 key: const Key('shareManga'),
                 leading: const Icon(Icons.auto_stories),
-                title: const Text('Главы манги или манхвы'),
-                subtitle: const Text('соберутся в тайтл, для чтения'),
+                title: const Text('Манга, манхва или комикс'),
+                subtitle: const Text('главы соберутся в тайтл, для чтения'),
                 onTap: () => Navigator.pop(c, 'manga'),
               ),
             if (sure) ...storyTiles,
@@ -161,7 +161,13 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
       MaterialPageRoute(
         builder: (_) => PhoneFolderScreen(
           parentId: null,
-          files: [for (final f in d.files) (File(f.path), f.name)],
+          files: d.stays
+              ? null
+              : [for (final f in d.files) (File(f.path), f.name)],
+          given: d.stays
+              ? [for (final f in d.files) (File(f.path), f.name)]
+              : null,
+          onTaken: d.stays ? d.taken : null,
         ),
       ),
     );

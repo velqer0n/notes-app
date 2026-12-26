@@ -14,8 +14,10 @@ import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../core/crypto.dart' show FileStoppedException;
 import 'models.dart';
 import 'page_zip.dart';
+import 'phone_folder.dart' show PdfLook;
 import 'vault.dart';
 
 bool isPdf(Attachment a) =>
@@ -162,6 +164,86 @@ Future<File> pagesToPdf(List<PdfPage> pages, File target) async {
     return await target.writeAsBytes(await doc.encodePdf(), flush: true);
   } finally {
     await doc.dispose();
+  }
+}
+
+/// Whether [pdf] is pages of pictures (a comic, a manga) or a paper to read:
+/// its middle pages have hardly a letter. Short ones are papers: a passport
+/// photographed is three pages of pictures too.
+Future<PdfLook> lookAtPdf(File pdf, {bool sure = false}) =>
+    lookInPdf(() => PdfDocument.openFile(pdf.path), sure: sure);
+
+Future<PdfLook> lookInPdf(
+  Future<PdfDocument> Function() open, {
+  bool sure = false,
+}) async {
+  const no = (comic: false, strip: false, pages: 0);
+  final PdfDocument d;
+  try {
+    d = await open();
+  } catch (_) {
+    return no;
+  }
+  try {
+    final n = d.pages.length;
+    if (n == 0 || !sure && n < 8) return no;
+    final mid = d.pages.sublist(n > 5 ? n ~/ 2 - 2 : 0, n > 5 ? n ~/ 2 + 3 : n);
+    var letters = 0;
+    for (final p in mid) {
+      letters += (await p.loadText())?.fullText.trim().length ?? 0;
+    }
+    return (
+      comic: sure || letters < 40 * mid.length,
+      strip: mid.every((p) => p.height > p.width * 2.5),
+      pages: n,
+    );
+  } catch (_) {
+    return no;
+  } finally {
+    await d.dispose();
+  }
+}
+
+/// The pages of a PDF as pictures in [zip], for the reader of manga.
+/// [small] makes a picture lighter.
+Future<void> pdfToPages(
+  Future<PdfDocument> Function() open,
+  File zip,
+  Directory temp,
+  Future<File> Function(File) small,
+  bool Function(double share) go,
+) async {
+  final d = await open();
+  final z = await ZipOut.create(zip);
+  var whole = false;
+  try {
+    for (final (i, p) in d.pages.indexed) {
+      if (!go(i / d.pages.length)) throw const FileStoppedException();
+      final raw = File('${temp.path}/pdf_${newId()}.png');
+      File? f;
+      try {
+        // As wide as the best screens; a strip's height may not be cut.
+        await pagePicture(
+          p,
+          raw,
+          side: (1500 * math.max(1, p.height / p.width)).round().clamp(
+            1500,
+            12000,
+          ),
+        );
+        f = await small(raw);
+        final ext = f.path.substring(f.path.lastIndexOf('.'));
+        await z.addFile('${'${i + 1}'.padLeft(4, '0')}$ext', f);
+      } finally {
+        for (final x in {raw.path, ?f?.path}) {
+          if (await File(x).exists()) await File(x).delete();
+        }
+      }
+    }
+    whole = true;
+  } finally {
+    await z.close(whole: whole);
+    await d.dispose();
   }
 }
 

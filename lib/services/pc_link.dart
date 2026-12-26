@@ -29,7 +29,18 @@ class Incoming {
   final int size;
   int have;
   final DateTime at;
-  Incoming(this.dir, this.name, this.size, this.have, this.at);
+
+  /// The folder of the computer it lay in, from the one sent; '' if alone.
+  final String folder;
+  Incoming(
+    this.dir,
+    this.name,
+    this.size,
+    this.have,
+    this.at, [
+    this.folder = '',
+  ]);
+  String get path => folder.isEmpty ? name : '$folder/$name';
 
   String get key => p.basename(dir.path);
   bool get whole => have == size;
@@ -61,7 +72,7 @@ class PcLink extends ChangeNotifier {
   static final instance = PcLink._();
 
   /// Files not taken anywhere are deleted after this.
-  static const keep = Duration(days: 3);
+  static const keep = Duration(days: 14);
 
   /// Nothing sent for so long: it closes by itself.
   static const idleLimit = Duration(minutes: 20);
@@ -230,6 +241,7 @@ class PcLink extends ChangeNotifier {
               (m['size'] as num).toInt(),
               there ? await f.length() : 0,
               at,
+              '${m['folder'] ?? ''}',
             ),
           );
         } catch (_) {
@@ -377,10 +389,19 @@ class PcLink extends ChangeNotifier {
   Future<void> _have(HttpRequest q) async {
     final m = jsonDecode(await _body(q)) as Map;
     final name = _clean('${m['name']}');
+    // «Манга/Том 1»: each step cleaned like a name.
+    final folder = '${m['folder'] ?? ''}'
+        .split(RegExp(r'[/\\]'))
+        .where((s) => s.trim().isNotEmpty)
+        .take(12)
+        .map(_clean)
+        .join('/');
     final size = (m['size'] as num).toInt();
     if (size < 0) throw const FormatException('size');
     final hash = await const DartSha256().hash(
-      utf8.encode('$name|$size|${m['time']}'),
+      utf8.encode(
+        '$name|$size|${m['time']}${folder.isEmpty ? '' : '|$folder'}',
+      ),
     );
     final key = [
       for (final b in hash.bytes.take(12)) b.toRadixString(16).padLeft(2, '0'),
@@ -394,9 +415,14 @@ class PcLink extends ChangeNotifier {
     if (f == null) {
       final dir = Directory(p.join(_dir!.path, key));
       await dir.create(recursive: true);
-      await File(p.join(dir.path, 'about.json'))
-          .writeAsString(jsonEncode({'name': name, 'size': size}));
-      f = Incoming(dir, name, size, 0, DateTime.now());
+      await File(p.join(dir.path, 'about.json')).writeAsString(
+        jsonEncode({
+          'name': name,
+          'size': size,
+          if (folder.isNotEmpty) 'folder': folder,
+        }),
+      );
+      f = Incoming(dir, name, size, 0, DateTime.now(), folder);
       if (size == 0) await f.file.create();
       // Asked twice at once: one entry.
       if (!incoming.any((x) => x.key == key)) incoming.insert(0, f);

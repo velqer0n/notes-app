@@ -286,3 +286,98 @@ String titleKey(String s) => s
     .toLowerCase()
     .replaceAll('ё', 'е')
     .replaceAll(RegExp(r'[^a-zа-я0-9぀-ヿ一-鿿가-힣]+'), '');
+
+const _ordinals = [
+  'перв', 'втор', 'трет', 'четв[её]рт', 'пят', 'шест', 'седьм', 'восьм', //
+  'девят', 'десят', 'одиннадцат', 'двенадцат', 'тринадцат', 'четырнадцат',
+  'пятнадцат', 'шестнадцат', 'семнадцат', 'восемнадцат', 'девятнадцат',
+  'двадцат',
+];
+const _tens = {'двадцать': 20, 'тридцать': 30, 'сорок': 40, 'пятьдесят': 50};
+const _units =
+    'день|часть|том|глава|серия|эпизод|книга|арка|сезон|выпуск|урок|'
+    'day|part|book|vol(?:ume)?|chapter|ch|episode|ep|season|issue';
+final _series = RegExp(
+  r'^(.*?[^\s\-–—.,:#№(\[])[\s\-–—.,:#№(\[]+'
+  '(?:(?:$_units)[\\s.№#]*)?'
+  r'(\d{1,4}(?:[.,]\d{1,2})?|(?:'
+  '${_tens.keys.join('|')}'
+  r')\s+[а-яё]+|[а-яё]+(?:ый|ой|ий|ая|ое|ья|ье))'
+  r'(?![^\s\-–—.,:)\]])[)\]]?'
+  '(?:\\s+(?:$_units)(?![а-яёa-z]))?'
+  r'(?:[\s\-–—.,:]+(.+))?$',
+  caseSensitive: false,
+);
+
+/// «первый» → 1, «двадцать третья» → 23; null: another word.
+int? _ordinal(String s) {
+  final w = s.toLowerCase().split(RegExp(r'\s+'));
+  final base = w.length == 2 ? _tens[w.first] ?? 0 : 0;
+  for (final (i, o) in _ordinals.indexed) {
+    if (RegExp('^$o(?:ый|ой|ий|ая|ое|ья|ье)\$').hasMatch(w.last)) {
+      return base + i + 1;
+    }
+  }
+  return null;
+}
+
+/// «Ливень день первый», «Неудача 3 Название части»: the number stands in
+/// the middle or is a word. A guess, good only when several names share the
+/// title ([seriesOf]).
+ChapterName? splitSeries(String file) {
+  final s = file
+      .replaceAll('_', ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '');
+  // A word like «большой» is no number: the next place is looked at.
+  for (var from = 0; from < s.length;) {
+    final m = _series.firstMatch(s.substring(from));
+    if (m == null) return null;
+    final word = m[2]!;
+    final n = RegExp(r'^\d').hasMatch(word)
+        ? _num(word)
+        : _ordinal(word)?.toString();
+    if (n == null) {
+      from += m[0]!.indexOf(word, m[1]!.length) + word.length;
+      continue;
+    }
+    final title = _tidy(s.substring(0, from) + m[1]!);
+    if (titleKey(title).isEmpty) return null;
+    return (title: title, volume: '', number: n, name: _tidy(m[3] ?? ''));
+  }
+  return null;
+}
+
+/// Names a phone or a messenger gives by itself tell nothing.
+final _byMachine = RegExp(
+  r'^(?:img|vid|dsc|pxl|mvi|aud|rec|image|photo|video|audio|file|document|'
+  r'screenshot|screen ?recording|whatsapp|telegram|фото|видео|аудио|файл|'
+  r'снимок|скриншот|запись|документ|изображение)(?![a-zа-яё]{3})',
+  caseSensitive: false,
+);
+
+/// Files of one thing among [names] (without endings): the title → which of
+/// them. Names that stand alone are in none.
+Map<String, List<int>> seriesOf(List<String> names, {int least = 2}) {
+  final by = <String, (String, List<int>)>{};
+  final alone = <int>[];
+  for (final (i, s) in names.indexed) {
+    final n = parseChapterName(s);
+    final t = splitSeries(s)?.title ?? n?.title ?? '';
+    final key = titleKey(t);
+    if (key.length < 2 || _byMachine.hasMatch(t.trim())) {
+      alone.add(i);
+      continue;
+    }
+    (by[key] ??= (t, [])).$2.add(i);
+  }
+  // «Ливень» itself beside «Ливень 2».
+  for (final i in alone) {
+    by[titleKey(names[i])]?.$2.add(i);
+  }
+  return {
+    for (final (t, l) in by.values)
+      if (l.length >= least) t: l..sort(),
+  };
+}

@@ -14,6 +14,8 @@ import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'folder_pack_ui.dart';
 import 'media_add.dart' show kindOfFile;
+import 'manga/phone_folder_screen.dart' show pickFromPhone;
+import 'pc_files_screen.dart';
 import 'share_in.dart';
 import 'theme.dart';
 import 'widgets/attachments_view.dart' show formatSize;
@@ -101,20 +103,8 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
     await _toNotes([f]);
   }
 
-  Future<void> _toNotes(List<Incoming> files) async {
-    await receiveShared(
-      context,
-      _Received(files, [
-        for (final f in files)
-          SharedFile(f.file.path, f.name, switch (kindOfFile(f.name)) {
-            AttachmentKind.image => 'image/*',
-            AttachmentKind.audio => 'audio/*',
-            AttachmentKind.video => 'video/*',
-            _ => 'application/octet-stream',
-          }),
-      ]),
-    );
-  }
+  Future<void> _toNotes(List<Incoming> files) =>
+      receiveShared(context, ReceivedFromPc.of(files));
 
   Future<void> _save(Incoming f) async {
     try {
@@ -195,7 +185,9 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
         showSnack(context, 'Выгруженных папок сейчас нет');
       }
     } else {
-      for (final f in await _services.pickFiles()) {
+      if (!mounted) return;
+      final files = await pickFromPhone(context);
+      for (final f in files) {
         out.add(
           Outgoing(
             f.uri.pathSegments.last,
@@ -224,7 +216,29 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
           children: [
             _link.on ? _address() : _off(),
             if (incoming.isNotEmpty) _head('С компьютера'),
-            for (final f in incoming) _incoming(f),
+            if (incoming.any((f) => f.whole))
+              ListTile(
+                key: const Key('pcFolder'),
+                leading: Icon(Icons.folder, color: context.accent),
+                title: const Text('Открыть папку «С компьютера»'),
+                subtitle: Text(
+                  '${incoming.where((f) => f.whole).length} шт. · '
+                  '${formatSize(incoming.fold(0, (a, f) => a + f.have))}. '
+                  'Там их удобно отмечать сразу много',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PcFilesScreen()),
+                ),
+              ),
+            // On their way, and a few of the rest: all are in the folder.
+            for (final f in incoming.where((f) => !f.whole).take(5))
+              _incoming(f),
+            for (final f in incoming.where((f) => f.whole).take(5))
+              _incoming(f),
+            if (incoming.length > 5)
+              _hint('Показаны последние, остальные — в папке.'),
             if (loose.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -235,7 +249,7 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
                 ),
               ),
             if (incoming.isNotEmpty)
-              _hint('Не разобранное удалится само через 3 дня.'),
+              _hint('Не разобранное удалится само через 2 недели.'),
             if (_link.on) ...[
               _head('На компьютер'),
               for (final f in _link.outgoing)
@@ -411,12 +425,31 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
 
 /// Closing the "where to put" sheet must not delete what took minutes to
 /// come: it waits on the screen. Taken files go with the import.
-class _Received extends SharedData {
+class ReceivedFromPc extends SharedData {
   final List<Incoming> from;
-  const _Received(this.from, List<SharedFile> files) : super(files: files);
+  const ReceivedFromPc(this.from, List<SharedFile> files) : super(files: files);
 
   @override
   Future<void> giveUp() async {}
+
+  @override
+  bool get stays => true;
+
+  @override
+  Future<void> taken(File f) async {
+    final i = from.where((i) => i.file.path == f.path).firstOrNull;
+    if (i != null) await PcLink.instance.remove(i);
+  }
+
+  factory ReceivedFromPc.of(List<Incoming> files) => ReceivedFromPc(files, [
+    for (final f in files)
+      SharedFile(f.file.path, f.name, switch (kindOfFile(f.name)) {
+        AttachmentKind.image => 'image/*',
+        AttachmentKind.audio => 'audio/*',
+        AttachmentKind.video => 'video/*',
+        _ => 'application/octet-stream',
+      }),
+  ]);
 
   @override
   Future<void> discard() async {

@@ -18,6 +18,7 @@ import '../services/background_work.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'manga/phone_folder_screen.dart' show pickFromPhone;
 import 'theme.dart';
 import 'widgets/attachments_view.dart' show formatSize;
 import 'widgets/photo_gallery.dart' show allPhotoIds;
@@ -705,7 +706,7 @@ Future<AddBatch?> addFromFiles(
   Node node, {
   bool gallery = false,
 }) async {
-  final files = await context.services.pickFiles();
+  final files = await pickFromPhone(context);
   if (!context.mounted) return null;
   return addFilesTo(context, node, files, gallery: gallery);
 }
@@ -862,8 +863,9 @@ Future<void> showAddSheet(
                 row(
                   'addFile',
                   Icons.attach_file,
-                  'Файл или звук',
+                  'Файлы телефона',
                   () => addFromFiles(context, node, gallery: gallery),
+                  'Любые: по папкам, с поиском, сразу много',
                 ),
                 const Divider(height: 1),
                 SwitchListTile(

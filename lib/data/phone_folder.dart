@@ -88,7 +88,22 @@ class FoundItem {
   bool get isArchive =>
       files.length == 1 &&
       _archives.contains(p.extension(files.single.name).toLowerCase());
+
+  /// A comic in a PDF: its pages are drawn as pictures on the way in.
+  bool get isPdf => chapter != null && files.length == 1 && _pdf(files.single);
 }
+
+bool _pdf(FoundFile f) => f.name.toLowerCase().endsWith('.pdf');
+
+/// What a PDF looks like: pages of pictures with hardly a word are a comic.
+typedef PdfLook = ({bool comic, bool strip, int pages});
+
+/// Draws the pages of [pdf] into [zip]; [go] hears the share, false stops.
+typedef PdfToZip = Future<void> Function(
+  File pdf,
+  File zip,
+  bool Function(double) go,
+);
 
 enum FoundKind { chapters, pictures, files, other }
 
@@ -120,7 +135,72 @@ class FoundGroup {
   bool get fromFolders =>
       kind == FoundKind.chapters &&
       items.isNotEmpty &&
-      items.every((i) => !i.isArchive);
+      items.every((i) => !i.isArchive && !i.isPdf);
+  bool get fromPdf =>
+      kind == FoundKind.chapters &&
+      items.isNotEmpty &&
+      items.every((i) => i.isPdf);
+  bool get hasPdf =>
+      kind == FoundKind.files && items.any((i) => _pdf(i.files.single));
+
+  /// Papers, not a comic.
+  void asFiles() {
+    final files = [for (final i in items) ...i.files];
+    items
+      ..clear()
+      ..addAll([
+        for (final f in files) FoundItem([f]),
+      ]);
+    kind = FoundKind.files;
+    strip = false;
+  }
+
+  /// The ticked ones as a group of their own, called [name].
+  FoundGroup split(String name) {
+    final out = items.where((i) => i.on).toList();
+    items.removeWhere((i) => i.on);
+    return FoundGroup(folder, kind, name, out, strip: strip);
+  }
+
+  /// All of [o] comes here.
+  void join(FoundGroup o) {
+    items.addAll(o.items);
+    covers.addAll(o.covers);
+    if (kind == FoundKind.chapters) {
+      items.sort((a, b) => _byChapter(a.chapter!, b.chapter!));
+    } else {
+      items.sort(
+        (a, b) => naturalCompare(a.files.single.path, b.files.single.path),
+      );
+    }
+  }
+
+  /// Its PDFs taken out as comics, a title each or together by their names.
+  List<FoundGroup> takePdfs() {
+    final pdfs = [
+      for (final i in items)
+        if (_pdf(i.files.single)) i.files.single,
+    ];
+    items.removeWhere((i) => _pdf(i.files.single));
+    final names = [for (final f in pdfs) p.basenameWithoutExtension(f.name)];
+    final chapters = nameChapters(names);
+    final out = <String, FoundGroup>{};
+    for (final (i, f) in pdfs.indexed) {
+      final c =
+          chapters[i] ?? (title: names[i], volume: '', number: '1', name: '');
+      final t = c.title.isEmpty ? title : c.title;
+      (out[titleKey(t)] ??= FoundGroup(
+        folder,
+        FoundKind.chapters,
+        t,
+        [],
+      )).items.add(FoundItem([f], chapter: c));
+    }
+    for (final g in out.values) {
+      g.items.sort((a, b) => _byChapter(a.chapter!, b.chapter!));
+    }
+    return out.values.toList();
+  }
 
   void asPictures() {
     final files = [for (final i in items) ...i.files, ...covers];
@@ -169,17 +249,64 @@ class FoundFolder {
   ].fold(0, (a, b) => a + b);
 }
 
-/// Looks through [root] with everything under it. [seen]: what was taken
+/// The chapter each of [names] speaks of. A number in the middle or in words
+/// is believed only when others there are of the same title.
+List<ChapterName?> nameChapters(List<String> names) {
+  final sure = [for (final s in names) parseChapterName(s)];
+  final guess = [
+    for (final (i, s) in names.indexed) sure[i] == null ? splitSeries(s) : null,
+  ];
+  final count = <String, int>{};
+  for (final n in [...sure, ...guess].nonNulls) {
+    final k = titleKey(n.title);
+    count[k] = (count[k] ?? 0) + 1;
+  }
+  final out = <ChapterName?>[];
+  final had = <String>{
+    for (final n in sure.nonNulls)
+      '${titleKey(n.title)}:${n.volume}:${n.number}',
+  };
+  for (final (i, s) in names.indexed) {
+    var n = sure[i];
+    if (n == null) {
+      final g = guess[i];
+      if (g != null && count[titleKey(g.title)]! > 1) {
+        // Two of the same number would be taken for one chapter.
+        n = had.add('${titleKey(g.title)}::${g.number}')
+            ? g
+            : (title: g.title, volume: '', number: '', name: s);
+      }
+    }
+    out.add(n);
+  }
+  return out;
+}
+
+/// The nearest folder that holds all of [paths].
+String commonFolder(Iterable<String> paths) {
+  var at = p.dirname(paths.first);
+  while (!paths.every((s) => p.isWithin(at, s))) {
+    at = p.dirname(at);
+  }
+  return at;
+}
+
+/// Looks through [root] with everything under it. With [only] just these
+/// files and folders of it; with [given] nothing is looked for: these files,
+/// each with its path, are sorted. [look] tells comics among PDFs. [seen]: what was taken
 /// before, by path. [report] hears how many files were found so far; its
 /// false stops (null comes back).
 Future<FoundFolder?> scanFolder(
   Directory root, {
   Map<String, String> seen = const {},
+  Set<String>? only,
+  List<(File, String)>? given,
+  Future<PdfLook> Function(File pdf)? look,
   bool Function(int files)? report,
 }) async {
   final by = <String, List<FoundFile>>{};
   var known = 0, count = 0, foreign = 0;
-  Future<bool> walk(Directory d, String rel, int depth) async {
+  Future<bool> walk(Directory d, String rel, int depth, bool every) async {
     final subs = <Directory>[];
     try {
       await for (final e in d.list(followLinks: false)) {
@@ -188,8 +315,13 @@ Future<FoundFolder?> scanFolder(
         if (e is Directory) {
           // Other apps' own folders are closed even to a permitted app.
           if (rel.isEmpty && name == 'Android') continue;
+          if (!every &&
+              !only!.any((s) => s == e.path || p.isWithin(e.path, s))) {
+            continue;
+          }
           subs.add(e);
         } else if (e is File) {
+          if (!every && !only!.contains(e.path)) continue;
           final s = await e.stat();
           if (s.size <= 0) continue;
           final path = rel.isEmpty ? name : '$rel/$name';
@@ -214,16 +346,34 @@ Future<FoundFolder?> scanFolder(
     if (depth >= 12) return true;
     for (final s in subs) {
       final name = p.basename(s.path);
-      if (!await walk(s, rel.isEmpty ? name : '$rel/$name', depth + 1)) {
+      if (!await walk(
+        s,
+        rel.isEmpty ? name : '$rel/$name',
+        depth + 1,
+        every || only!.contains(s.path),
+      )) {
         return false;
       }
     }
     return true;
   }
 
-  if (!await walk(root, '', 0)) return null;
+  if (given != null) {
+    for (final (f, path) in given) {
+      final s = await f.stat();
+      if (s.size <= 0) continue;
+      final d = p.posix.dirname(path);
+      (by[d == '.' ? '' : d] ??= []).add(
+        FoundFile(path, f, s.size, s.modified.millisecondsSinceEpoch ~/ 1000),
+      );
+      count++;
+    }
+  } else if (!await walk(root, '', 0, only == null)) {
+    return null;
+  }
 
   final groups = <FoundGroup>[];
+  final strips = <String, bool>{};
   String nameOf(String rel) =>
       rel.isEmpty ? folderTitle(root.path) : p.posix.basename(rel);
   FoundGroup chapters(String rel, String title) {
@@ -272,6 +422,8 @@ Future<FoundFolder?> scanFolder(
     final pictures = <FoundFile>[];
     final rest = <FoundFile>[];
     final other = <FoundFile>[];
+    // Archives and PDFs without a number at the end, and what they are.
+    final books = <FoundItem>[];
     for (final f in files) {
       final ext = p.extension(f.name).toLowerCase();
       if (_foreign.contains(ext)) {
@@ -283,9 +435,24 @@ Future<FoundFolder?> scanFolder(
           other.add(f);
           continue;
         }
-        for (final i in found) {
-          final t = i.chapter!.title;
-          chapters(rel, t.isEmpty ? nameOf(rel) : t).items.add(i);
+        books.addAll(found);
+        if (report?.call(count) == false) return null;
+      } else if (look != null && _pdf(f)) {
+        final l = await look(f.file);
+        if (l.comic) {
+          strips[f.path] = l.strip;
+          final base = p.basenameWithoutExtension(f.name);
+          books.add(
+            FoundItem(
+              [f],
+              chapter:
+                  parseChapterName(base) ??
+                  (title: '', volume: '', number: '', name: base),
+              pages: l.pages,
+            ),
+          );
+        } else {
+          rest.add(f);
         }
         if (report?.call(count) == false) return null;
       } else if (kindOfName(f.name) == AttachmentKind.image) {
@@ -297,6 +464,29 @@ Future<FoundFolder?> scanFolder(
       } else {
         other.add(f);
       }
+    }
+    final names = nameChapters([
+      for (final b in books)
+        if (b.dir == null)
+          p.basenameWithoutExtension(b.files.single.name)
+        else
+          '',
+    ]);
+    for (final (i, b) in books.indexed) {
+      final n = b.chapter!;
+      final better = b.dir == null && n.title.isEmpty && n.number.isEmpty
+          ? names[i]
+          : null;
+      // A comic by itself is a title of its own.
+      final c =
+          better ??
+          (b.isPdf && n.title.isEmpty && n.number.isEmpty
+              ? (title: n.name, volume: '', number: '1', name: '')
+              : n);
+      chapters(
+        rel,
+        c.title.isEmpty ? nameOf(rel) : c.title,
+      ).items.add(FoundItem(b.files, chapter: c, dir: b.dir, pages: b.pages));
     }
     final here = groups
         .where((g) => g.folder == rel && g.kind == FoundKind.chapters)
@@ -317,14 +507,35 @@ Future<FoundFolder?> scanFolder(
     List<FoundItem> one(List<FoundFile> l) => [
       for (final f in l) FoundItem([f]),
     ];
-    if (pictures.isNotEmpty) {
-      groups.add(
-        FoundGroup(rel, FoundKind.pictures, nameOf(rel), one(pictures)),
-      );
+
+    /// Those of one name go together, the others by the folder's name.
+    void put(FoundKind kind, List<FoundFile> l, int least) {
+      final series = seriesOf([
+        for (final f in l) p.basenameWithoutExtension(f.name),
+      ], least: least);
+      final taken = <int>{};
+      for (final MapEntry(:key, :value) in series.entries) {
+        // The folder is of this one thing, and has its name.
+        if (rel.isNotEmpty && value.length == l.length ||
+            titleKey(key) == titleKey(nameOf(rel))) {
+          continue;
+        }
+        taken.addAll(value);
+        groups.add(
+          FoundGroup(rel, kind, key, one([for (final i in value) l[i]])),
+        );
+      }
+      final left = [
+        for (final (i, f) in l.indexed)
+          if (!taken.contains(i)) f,
+      ];
+      if (left.isNotEmpty) {
+        groups.add(FoundGroup(rel, kind, nameOf(rel), one(left)));
+      }
     }
-    if (rest.isNotEmpty) {
-      groups.add(FoundGroup(rel, FoundKind.files, nameOf(rel), one(rest)));
-    }
+
+    put(FoundKind.pictures, pictures, 3);
+    put(FoundKind.files, rest, 2);
     if (other.isNotEmpty) {
       groups.add(
         FoundGroup(rel, FoundKind.other, nameOf(rel), one(other), on: false),
@@ -334,7 +545,8 @@ Future<FoundFolder?> scanFolder(
   for (final g in groups) {
     if (g.kind != FoundKind.chapters) continue;
     g.items.sort((a, b) => _byChapter(a.chapter!, b.chapter!));
-    g.strip = await _isStrip(g.items[g.items.length ~/ 2]);
+    final mid = g.items[g.items.length ~/ 2];
+    g.strip = strips[mid.files.first.path] ?? await _isStrip(mid);
   }
   groups.sort((a, b) {
     final f = naturalCompare(a.folder, b.folder);
@@ -459,6 +671,10 @@ class TakenIn {
   /// Files copied and compared with the copy, byte by byte.
   final sources = <FoundFile>[];
 
+  /// Here too, but not byte by byte: comics drawn out of their PDFs, photos
+  /// made lighter.
+  final changed = <FoundFile>[];
+
   /// Where it went: the first title or note.
   String? firstNode;
   bool stopped = false;
@@ -472,8 +688,20 @@ Future<TakenIn> takeIn(
   Directory temp, {
   void Function(String line, double share)? progress,
   bool Function()? stopped,
+  PdfToZip? draw,
+  Future<File> Function(File photo)? small,
+  Future<void> Function(FoundFile f)? onTaken,
 }) async {
   final r = TakenIn();
+  // Told at once: files that came from a computer go one by one, so that
+  // they are never on the phone twice all together.
+  final told = <String>{};
+  Future<void> tell(Iterable<FoundFile> l) async {
+    for (final f in l) {
+      if (told.add(f.path)) await onTaken?.call(f);
+    }
+  }
+
   final all = found.chosenBytes;
   var done = 0;
   final folders = <String, String?>{'': into};
@@ -542,21 +770,38 @@ Future<TakenIn> takeIn(
           );
       if (t.str('kind').isEmpty) t.data['kind'] = g.strip ? 'Манхва' : 'Манга';
       r.firstNode ??= t.id;
+      final used = <String, int>{};
       for (final i in g.chosen) {
         if (stop()) break;
         final n = i.chapter!;
-        final c = Chapter(
+        var c = Chapter(
           id: newId(),
           volume: n.volume,
           number: n.number,
           name: n.name,
           strip: g.strip,
         );
+        if (used[c.key] case final b? when b != i.bytes) {
+          // Another thing under the same number («Кит 1» of two groups put
+          // together): it keeps its file's name, not lost as a repeat.
+          c = Chapter(
+            id: c.id,
+            name: p.basenameWithoutExtension(i.files.first.name),
+            strip: g.strip,
+          );
+        }
+        used[c.key] = i.bytes;
         final line = '${g.title} · ${c.label}';
         final had = chaptersOf(t).where((o) => o.key == c.key).firstOrNull;
         if (had != null && !had.away) {
           r.repeats++;
-          r.sources.addAll(await _same(v, i, had) ? i.files : const []);
+          if (await _same(v, i, had)) {
+            r.sources.addAll(i.files);
+            if (i.dir == null) await tell(i.files);
+          } else if (i.isPdf && i.pages == had.pages) {
+            r.changed.addAll(i.files);
+            await tell(i.files);
+          }
           done += i.bytes;
           continue;
         }
@@ -567,7 +812,15 @@ Future<TakenIn> takeIn(
             source = i.files.single.file;
           } else {
             source = made = File(p.join(temp.path, 'ch_${newId()}.zip'));
-            await _pack(i, made);
+            if (i.isPdf) {
+              if (draw == null) throw UnsupportedError('pdf');
+              await draw(i.files.single.file, made, (s) {
+                step('$line · рисую страницы', (i.bytes * s).round());
+                return !(stopped?.call() ?? false);
+              });
+            } else {
+              await _pack(i, made);
+            }
           }
           final got = await copy(source, line);
           await putChapter(
@@ -579,7 +832,8 @@ Future<TakenIn> takeIn(
             got,
           );
           r.chapters++;
-          r.sources.addAll(i.files);
+          (i.isPdf ? r.changed : r.sources).addAll(i.files);
+          if (i.dir == null) await tell(i.files);
         } on FileStoppedException {
           r.stopped = true;
         } catch (_) {
@@ -590,9 +844,18 @@ Future<TakenIn> takeIn(
         done += i.bytes;
       }
       if (r.stopped) break;
-      await _takeFiles(v, t, g.covers, copy, r, gallery: true);
+      await _takeFiles(
+        v,
+        t,
+        g.covers,
+        copy,
+        r,
+        gallery: true,
+        small: small,
+        tell: tell,
+      );
       if (t.data['photoId'] == null && t.gallery.isEmpty) {
-        await _firstPage(v, t, temp);
+        await firstPageCover(v, t, temp);
       }
     } else {
       final name = g.title;
@@ -608,6 +871,8 @@ Future<TakenIn> takeIn(
         r,
         gallery: g.kind == FoundKind.pictures,
         stop: stop,
+        small: small,
+        tell: tell,
         after: (f) => done += f.size,
       );
       if (r.stopped) break;
@@ -633,12 +898,15 @@ Future<TakenIn> takeIn(
             ) ||
         !once.add(f.path),
   );
+  await tell(r.sources);
   return r;
 }
 
 /// Pictures and files of a folder go into one note.
 bool _sameNote(FoundGroup a, FoundGroup b) =>
-    a.kind != FoundKind.chapters && b.kind != FoundKind.chapters;
+    a.kind != FoundKind.chapters &&
+    b.kind != FoundKind.chapters &&
+    a.title.trim() == b.title.trim();
 
 Node? _child(Vault v, String? parent, String name, bool Function(Node) fits) =>
     v.all
@@ -746,43 +1014,58 @@ Future<void> _takeFiles(
   Future<({String id, int size})> Function(File, String) copy,
   TakenIn r, {
   required bool gallery,
+  required Future<void> Function(Iterable<FoundFile>) tell,
+  Future<File> Function(File photo)? small,
   bool Function()? stop,
   void Function(FoundFile f)? after,
 }) async {
   for (final f in files) {
     if (stop?.call() ?? false) return;
+    File? made;
     try {
+      var file = f.file, name = f.name, size = f.size;
+      if (small != null && kindOfName(f.name) == AttachmentKind.image) {
+        final c = await small(f.file);
+        if (c.path != f.file.path) {
+          made = file = c;
+          name = '${p.basenameWithoutExtension(name)}${p.extension(c.path)}';
+          size = await c.length();
+        }
+      }
       final had = n.attachments
-          .where((a) => a.name == f.name && a.size == f.size && a.hasBlob)
+          .where((a) => a.name == name && a.size == size && a.hasBlob)
           .firstOrNull;
-      if (had != null && await v.sameContent(f.file, had.id)) {
+      if (had != null && await v.sameContent(file, had.id)) {
         r.repeats++;
       } else {
-        final got = await copy(f.file, f.name);
+        final got = await copy(file, name);
         await v.attachAll(n, [
           Attachment(
             id: got.id,
-            kind: kindOfName(f.name),
-            name: f.name,
+            kind: kindOfName(name),
+            name: name,
             size: got.size,
             createdAt: v.clock(),
           ),
         ], gallery: gallery);
         r.files++;
       }
-      r.sources.add(f);
+      (made == null ? r.sources : r.changed).add(f);
+      await tell([f]);
     } on FileStoppedException {
       r.stopped = true;
       return;
     } catch (_) {
       r.failed.add(f.path);
+    } finally {
+      if (made != null && await made.exists()) await made.delete();
     }
     after?.call(f);
   }
 }
 
 /// A title without a picture gets the first page of its first chapter.
-Future<void> _firstPage(Vault v, Node t, Directory temp) async {
+Future<void> firstPageCover(Vault v, Node t, Directory temp) async {
   final c = chaptersOf(t).where((c) => !c.away).firstOrNull;
   if (c == null) return;
   File? f;

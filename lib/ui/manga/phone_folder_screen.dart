@@ -4,13 +4,15 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
-import '../../core/natural_sort.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/pdf_pages.dart';
 import '../../data/phone_folder.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/vault.dart';
@@ -21,9 +23,27 @@ import '../dialogs/dialogs.dart';
 import '../folder_pack_ui.dart' show packSize;
 import '../navigation.dart' show openNode;
 import '../theme.dart';
+import '../widgets/attachments_view.dart' show formatSize;
 import 'chapters_screen.dart' show chaptersWord;
+import 'file_browser.dart';
 
 String _files(int n) => '$n ${manyWord(n, 'файл', 'файла', 'файлов')}';
+
+String chosenWords(int files, int folders, int bytes) => [
+  if (folders > 0) '$folders ${manyWord(folders, 'папка', 'папки', 'папок')}',
+  if (files > 0) '${_files(files)}, ${formatSize(bytes)}',
+].join(' и ');
+
+/// Files of the phone ticked in its folders, as many as wanted; the phone's
+/// own chooser where the folders are not allowed.
+Future<List<File>> pickFromPhone(BuildContext context) async =>
+    await Navigator.push<List<File>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PhoneFolderScreen(parentId: null, pick: true),
+      ),
+    ) ??
+    const [];
 
 /// Asks for a folder of the phone and takes it into [parentId] (null =
 /// home). With [path] that folder is looked at again for what is new.
@@ -74,11 +94,24 @@ class PhoneFolderScreen extends StatefulWidget {
 
   /// Files that came some other way («Поделиться»), with their names.
   final List<(File, String)>? files;
+
+  /// Files that lie where they are till taken, with their paths inside
+  /// [givenName]; [onTaken] hears of each that is safe in the notebook.
+  final List<(File, String)>? given;
+  final String? givenName;
+  final Future<void> Function(File f)? onTaken;
+
+  /// Only chooses files: they are what the screen closes with.
+  final bool pick;
   const PhoneFolderScreen({
     super.key,
     required this.parentId,
     this.path,
     this.files,
+    this.given,
+    this.givenName,
+    this.onTaken,
+    this.pick = false,
   });
 
   @override
@@ -94,8 +127,12 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
   /// Null until asked.
   bool? _allowed;
   late Directory _at = Directory(widget.path ?? _services.phoneRoot.path);
-  List<(Directory, int)>? _subs;
-  int _here = 0;
+  late final _source = PhoneSource(_services.phoneRoot.path);
+  late final _look = BrowseState(_services.phoneRoot.path);
+  final _browser = GlobalKey<FileBrowserState>();
+
+  /// Only some things of the folder are taken: it is not looked at again.
+  bool _part = false;
 
   bool _scanning = false;
   bool _stop = false;
@@ -116,7 +153,12 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     _ready = true;
     _own = widget.path == null;
     WidgetsBinding.instance.addObserver(this);
-    if (widget.files case final l?) {
+    if (widget.given case final l?) {
+      _allowed = true;
+      _part = true;
+      _own = false;
+      unawaited(_scan(Directory('/${widget.givenName ?? 'Файлы'}'), given: l));
+    } else if (widget.files case final l?) {
       _allowed = true;
       _scanning = true;
       unawaited(_take(l));
@@ -152,47 +194,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     if (!mounted) return;
     setState(() => _allowed = ok);
     if (!ok) return;
-    widget.path == null ? await _list(_at) : await _scan(_at);
-  }
-
-  Future<void> _list(Directory d) async {
-    setState(() {
-      _at = d;
-      _subs = null;
-    });
-    final subs = <(Directory, int)>[];
-    var here = 0;
-    try {
-      await for (final e in d.list(followLinks: false)) {
-        final name = p.basename(e.path);
-        if (name.startsWith('.')) continue;
-        if (e is Directory) {
-          if (name == 'Android' && d.path == _services.phoneRoot.path) continue;
-          var n = 0;
-          try {
-            n = await e.list(followLinks: false).length;
-          } on FileSystemException {
-            continue;
-          }
-          subs.add((e, n));
-        } else {
-          here++;
-        }
-      }
-    } on FileSystemException {
-      // Closed to us: shown empty.
-    }
-    if (!mounted || _at.path != d.path) return;
-    subs.sort((a, b) {
-      final e = (a.$2 == 0 ? 1 : 0) - (b.$2 == 0 ? 1 : 0);
-      return e != 0
-          ? e
-          : naturalCompare(folderTitle(a.$1.path), folderTitle(b.$1.path));
-    });
-    setState(() {
-      _subs = subs;
-      _here = here;
-    });
+    if (widget.path != null) await _scan(_at);
   }
 
   /// The app folder this one was put into before.
@@ -210,16 +212,33 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         .firstOrNull;
   }
 
-  Future<void> _scan(Directory d) async {
+  Future<void> _scan(
+    Directory d, {
+    Set<String>? only,
+    List<(File, String)>? given,
+  }) async {
     setState(() {
+      _part = only != null || given != null;
+      if (_picked == null) _own = !_part && widget.path == null;
       _at = d;
       _scanning = true;
       _stop = false;
       _count = 0;
     });
+    var pdf = true;
+    try {
+      await preparePdf(await _services.tempDir());
+    } catch (_) {
+      pdf = false;
+    }
     final r = await scanFolder(
       d,
-      seen: phoneFoldersOf(_linked(d.path))[d.path] ?? const {},
+      seen: _part
+          ? const {}
+          : phoneFoldersOf(_linked(d.path))[d.path] ?? const {},
+      only: only,
+      given: given,
+      look: pdf ? lookAtPdf : null,
       report: (n) {
         if (mounted && !_stop) setState(() => _count = n);
         return !_stop;
@@ -237,6 +256,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
   Future<void> _pickFiles() async {
     final files = await _services.pickFiles();
     if (files.isEmpty || !mounted) return;
+    if (widget.pick) return Navigator.pop(context, files);
     await _take([for (final f in files) (f, p.basename(f.path))]);
   }
 
@@ -264,7 +284,13 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
 
   Future<void> _go() async {
     final found = _found!;
-    final bytes = found.chosenBytes;
+    // Given files go one by one as they are taken: room for the biggest.
+    final bytes = widget.onTaken == null
+        ? found.chosenBytes
+        : [
+            for (final g in found.groups)
+              for (final i in g.chosen) i.bytes,
+          ].fold(0, math.max);
     final free = await _services.freeSpace();
     if (!mounted) return;
     if (free != null && free < bytes + (300 << 20)) {
@@ -278,8 +304,9 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     final vault = _vault, services = _services;
     final path = found.path;
     final own = _picked == null;
-    var into = own ? _linked(path) : _vault.get(widget.parentId);
-    if (into == null && own) {
+    final whole = own && !_part;
+    var into = whole ? _linked(path) : _vault.get(widget.parentId);
+    if (own && (into == null || _part) && (whole || _own)) {
       into = _own || widget.parentId == null
           ? await vault.createNode(
               NodeType.folder,
@@ -296,26 +323,43 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     final work = BackgroundWork.instance;
     final task = work.start(
       services,
-      own ? 'С телефона: ${folderTitle(path)}' : 'Файлы с телефона',
+      widget.given != null
+          ? 'Беру: ${folderTitle(path)}'
+          : own
+          ? 'С телефона: ${folderTitle(path)}'
+          : 'Файлы с телефона',
       onStop: () => stop = true,
     );
+    final light = _vault.settings.compressImages;
+    final onTaken = widget.onTaken;
+    final mine = own && widget.given == null;
     Navigator.pop(context);
     try {
+      final temp = await services.tempDir();
       final r = await takeIn(
         vault,
         found,
         target?.id,
-        await services.tempDir(),
+        temp,
+        draw: (pdf, zip, go) => pdfToPages(
+          () => PdfDocument.openFile(pdf.path),
+          zip,
+          temp,
+          (f) => services.compressImage(f, maxSide: 12000, quality: 85),
+          go,
+        ),
+        small: light ? services.compressImage : null,
+        onTaken: onTaken == null ? null : (f) => onTaken(f.file),
         progress: (l, s) => work.update(task, line: l, progress: s),
         stopped: () => stop || vault.isDisposed,
       );
-      if (own && target != null && !vault.isDisposed) {
-        rememberPhoneFolder(target, path, r.sources);
+      if (whole && target != null && !vault.isDisposed) {
+        rememberPhoneFolder(target, path, [...r.sources, ...r.changed]);
         await vault.save(target, touch: false);
       }
-      if (own && r.sources.isNotEmpty) {
+      if (mine && (r.sources.isNotEmpty || r.changed.isNotEmpty)) {
         task.actionLabel = 'УДАЛИТЬ С ТЕЛЕФОНА';
-        task.action = (c) => unawaited(_askDelete(c, r.sources));
+        task.action = (c) => unawaited(_askDelete(c, r.sources, r.changed));
       } else if (r.firstNode case final id?) {
         task.actionLabel = 'ОТКРЫТЬ';
         task.action = (c) {
@@ -346,34 +390,34 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
 
   // ----------------------------------------------------------------- build
 
-  bool get _canUp =>
-      _found == null && !_scanning && _at.path != _services.phoneRoot.path;
-
-  void _up() => unawaited(_list(_at.parent));
-
   @override
   Widget build(BuildContext context) {
     final f = _found;
     final back =
-        widget.path == null && widget.files == null && _allowed == true;
+        widget.path == null &&
+        widget.files == null &&
+        widget.given == null &&
+        _picked == null &&
+        _allowed == true;
     return PopScope(
-      canPop: !(back && (_canUp || _scanning || f != null)),
+      canPop: !back,
       onPopInvokedWithResult: (did, _) {
         if (did) return;
         if (_scanning) {
           setState(() => _stop = true);
         } else if (f != null) {
           setState(() => _found = null);
-          unawaited(_list(_at));
-        } else if (_canUp) {
-          _up();
+        } else if (!(_browser.currentState?.back() ?? false)) {
+          Navigator.pop(context);
         }
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            f != null || _scanning || _canUp
+            f != null || _scanning
                 ? folderTitle(_at.path)
+                : widget.pick
+                ? 'Файлы телефона'
                 : 'Папка с телефона',
           ),
         ),
@@ -439,68 +483,78 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     ],
   );
 
-  Widget _browse() {
-    final subs = _subs;
-    return Column(
-      children: [
-        Expanded(
-          child: subs == null
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  children: [
-                    if (_canUp)
-                      ListTile(
-                        leading: const Icon(Icons.arrow_upward),
-                        title: const Text('Выше'),
-                        onTap: _up,
-                      ),
-                    for (final (d, n) in subs)
-                      ListTile(
-                        key: Key('dir_${p.basename(d.path)}'),
-                        leading: Icon(
-                          Icons.folder,
-                          color: n == 0 ? NColors.textDim : context.accent,
-                        ),
-                        title: Text(folderTitle(d.path)),
-                        subtitle: Text(
-                          n == 0
-                              ? 'пусто'
-                              : '$n ${manyWord(n, 'объект', 'объекта', 'объектов')}',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => unawaited(_list(d)),
-                      ),
-                    if (_here > 0)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'Здесь же: ${_files(_here)}',
-                          style: TextStyle(color: NColors.textDim),
-                        ),
-                      ),
-                  ],
-                ),
-        ),
-        if (_canUp)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                key: const Key('phoneTake'),
-                onPressed: () => unawaited(_scan(_at)),
-                child: Text('Взять папку «${folderTitle(_at.path)}»'),
+  Widget _browse() => FileBrowser(
+    key: _browser,
+    source: _source,
+    state: _look,
+    bottom: (context, files, folders, bytes) {
+      final any = files + folders > 0;
+      final title = folderTitle(_look.at);
+      if (!any && _look.at == _source.root) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (any)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      chosenWords(files, folders, bytes),
+                      key: const Key('phoneChosen'),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('phoneClear'),
+                    onPressed: () => setState(_look.chosen.clear),
+                    child: const Text('СНЯТЬ'),
+                  ),
+                ],
+              ),
+            FilledButton(
+              key: const Key('phoneTake'),
+              onPressed: widget.pick
+                  ? (any ? _giveBack : null)
+                  : () => unawaited(
+                      any ? _scanChosen() : _scan(Directory(_look.at)),
+                    ),
+              child: Text(
+                widget.pick
+                    ? (any ? 'Прикрепить' : 'Отметьте файлы')
+                    : any
+                    ? 'Дальше'
+                    : 'Взять папку «$title» целиком',
               ),
             ),
-          ),
-      ],
-    );
+          ],
+        ),
+      );
+    },
+  );
+
+  /// The ticked files go back to who asked for them.
+  Future<void> _giveBack() async {
+    final l = await _source.under(_look.chosen.keys);
+    if (mounted) Navigator.pop(context, [for (final e in l) e.file!]);
+  }
+
+  Future<void> _scanChosen() async {
+    final l = _look.chosen.values.toList();
+    if (l.length == 1 && l.single.isFolder) {
+      return _scan(Directory(l.single.path));
+    }
+    final paths = {for (final e in l) e.path};
+    await _scan(Directory(commonFolder(paths)), only: paths);
   }
 
   Widget _results(FoundFolder f) {
     final count = [for (final g in f.groups) ...g.chosen].length;
     final parent = _vault.get(widget.parentId);
-    final linked = _picked == null ? _linked(f.path) : null;
+    final linked = _picked == null && !_part ? _linked(f.path) : null;
+    final photos = f.groups.any(
+      (g) => g.kind == FoundKind.pictures && g.chosen.isNotEmpty,
+    );
     final name = folderTitle(f.path);
     if (f.groups.isEmpty) {
       return Center(
@@ -529,7 +583,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                   'Новое добавится в «${linked.displayTitle}»'
                   '${f.known > 0 ? ', уже взятое (${_files(f.known)}) пропущено' : ''}',
                 )
-              else if (parent != null && _picked == null)
+              else if ((parent != null || _part) && _picked == null)
                 RadioGroup<bool>(
                   groupValue: _own,
                   onChanged: (v) => setState(() => _own = v!),
@@ -545,7 +599,11 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                         key: const Key('phoneHere'),
                         value: false,
                         dense: true,
-                        title: Text('Прямо в «${parent.displayTitle}»'),
+                        title: Text(
+                          parent == null
+                              ? 'Прямо на Главную'
+                              : 'Прямо в «${parent.displayTitle}»',
+                        ),
                       ),
                     ],
                   ),
@@ -573,6 +631,25 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
             ],
           ),
         ),
+        if (photos)
+          SwitchListTile(
+            key: const Key('phoneCompress'),
+            dense: true,
+            secondary: const Icon(Icons.compress),
+            title: const Text('Сжимать фото'),
+            subtitle: Text(
+              _vault.settings.compressImages
+                  ? 'Меньше места, качество почти то же'
+                  : 'Фото хранятся как есть',
+            ),
+            value: _vault.settings.compressImages,
+            onChanged: (v) {
+              context.app.updateSettings(
+                _vault.settings.copyWith(compressImages: v),
+              );
+              setState(() {});
+            },
+          ),
         Padding(
           padding: const EdgeInsets.all(12),
           child: SizedBox(
@@ -658,7 +735,10 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
             [
               '$what · ${packSize(g.bytes)}',
               if (g.kind == FoundKind.chapters)
-                g.strip ? 'манхва, лентой' : 'манга, страницами',
+                [
+                  if (g.fromPdf) 'из PDF',
+                  g.strip ? 'манхва, лентой' : 'манга или комикс, страницами',
+                ].join(', '),
               if (g.covers.isNotEmpty)
                 'и ${g.covers.length} '
                     '${manyWord(g.covers.length, 'картинка', 'картинки', 'картинок')} к ней',
@@ -678,6 +758,26 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                   child: Text(
                     g.strip ? 'Это манга (листать)' : 'Это манхва (лентой)',
                   ),
+                ),
+              if (g.fromPdf)
+                const PopupMenuItem(
+                  value: 'papers',
+                  child: Text('Это не комикс, а документы'),
+                ),
+              if (g.hasPdf)
+                const PopupMenuItem(
+                  value: 'comic',
+                  child: Text('PDF здесь — комиксы'),
+                ),
+              if (g.chosen.isNotEmpty && g.chosen.length < all)
+                const PopupMenuItem(
+                  value: 'split',
+                  child: Text('Отмеченное — отдельно…'),
+                ),
+              if (_near(g).isNotEmpty)
+                const PopupMenuItem(
+                  value: 'join',
+                  child: Text('Объединить с…'),
                 ),
               if (g.fromFolders)
                 const PopupMenuItem(
@@ -740,6 +840,95 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     return a.isEmpty || b.isEmpty || a == b ? n : '$n · $a–$b';
   }
 
+  /// Those that may be the same thing as [g].
+  List<FoundGroup> _near(FoundGroup g) => [
+    for (final o in _found?.groups ?? const <FoundGroup>[])
+      if (o != g && o.kind == g.kind && o.folder == g.folder) o,
+  ];
+
+  Future<void> _split(FoundGroup g) async {
+    final t = await promptText(
+      context,
+      g.kind == FoundKind.chapters ? 'Название тайтла' : 'Название заметки',
+      hint: 'Для отмеченных: ${g.chosen.length}',
+      required: true,
+    );
+    if (t == null || t.trim().isEmpty) return;
+    final all = _found!.groups;
+    final n = g.split(t.trim());
+    all.insert(all.indexOf(g) + 1, n);
+    // What is left was not ticked: it stays so, in sight.
+    _open.add(g);
+  }
+
+  Future<void> _join(FoundGroup g) async {
+    final o = await showModalBottomSheet<FoundGroup>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(c).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(title: Text('«${g.title}» — это то же, что…')),
+              for (final o in _near(g))
+                ListTile(
+                  title: Text(o.title),
+                  subtitle: Text('${o.items.length} шт.'),
+                  onTap: () => Navigator.pop(c, o),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (o == null) return;
+    // Ticks as they are, whichever way they were taken off.
+    for (final x in [o, g]) {
+      if (!x.on) {
+        for (final i in x.items) {
+          i.on = false;
+        }
+      }
+    }
+    o.on = true;
+    o.join(g);
+    _found!.groups.remove(g);
+  }
+
+  Future<void> _comics(FoundGroup g) async {
+    final bad = <FoundItem>[];
+    final out = <FoundGroup>[];
+    for (final c in g.takePdfs()) {
+      for (final i in c.items.toList()) {
+        final l = await lookAtPdf(i.files.single.file, sure: true);
+        if (l.pages == 0) {
+          c.items.remove(i);
+          bad.add(FoundItem(i.files));
+          continue;
+        }
+        c.items[c.items.indexOf(i)] = FoundItem(
+          i.files,
+          chapter: i.chapter,
+          pages: l.pages,
+        );
+        c.strip = l.strip;
+      }
+      if (c.items.isNotEmpty) out.add(c);
+    }
+    g.items.addAll(bad);
+    if (!mounted) return;
+    final all = _found!.groups;
+    all.insertAll(all.indexOf(g), out);
+    if (g.items.isEmpty) all.remove(g);
+    if (bad.isNotEmpty) {
+      showSnack(context, 'Не открылись (может, с паролем): ${bad.length}');
+    }
+  }
+
   Future<void> _change(FoundGroup g, String v) async {
     if (v == 'name') {
       final t = await promptText(
@@ -751,6 +940,14 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       if (t != null && t.trim().isNotEmpty) g.title = t.trim();
     } else if (v == 'strip') {
       g.strip = !g.strip;
+    } else if (v == 'split') {
+      await _split(g);
+    } else if (v == 'join') {
+      await _join(g);
+    } else if (v == 'comic') {
+      await _comics(g);
+    } else if (v == 'papers') {
+      g.asFiles();
     } else if (v == 'pics') {
       g.asPictures();
     } else if (v == 'chap') {
@@ -762,20 +959,67 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
   }
 }
 
-Future<void> _askDelete(BuildContext context, List<FoundFile> files) async {
-  final bytes = files.fold(0, (a, f) => a + f.size);
-  final ok = await confirm(
-    context,
-    'Удалить с телефона ${_files(files.length)}?',
-    message:
-        'Освободится ${packSize(bytes)}. Каждый файл скопирован в Notty и '
-        'сверен с копией. То, что не добавлялось, останется на месте. '
-        'Вернуть удалённое в папку телефона будет нельзя.',
-    ok: 'УДАЛИТЬ',
-    danger: true,
+/// [exact] have a copy checked byte by byte; [changed] are kept in another
+/// shape: asked of apart.
+Future<void> _askDelete(
+  BuildContext context,
+  List<FoundFile> exact,
+  List<FoundFile> changed,
+) async {
+  var also = false;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) {
+        final all = [...exact, if (also) ...changed];
+        final bytes = all.fold(0, (a, f) => a + f.size);
+        return AlertDialog(
+          title: Text('Удалить с телефона ${_files(all.length)}?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Освободится ${packSize(bytes)}. '
+                  '${exact.isEmpty ? '' : 'Точные копии сверены с оригиналом. '}'
+                  'То, что не добавлялось, останется на месте. Вернуть '
+                  'удалённое в папку телефона будет нельзя.',
+                ),
+                if (changed.isNotEmpty)
+                  CheckboxListTile(
+                    key: const Key('phoneDeleteChanged'),
+                    contentPadding: EdgeInsets.zero,
+                    value: also,
+                    onChanged: (v) => set(() => also = v ?? false),
+                    title: Text('И ещё ${_files(changed.length)}'),
+                    subtitle: const Text(
+                      'В Notty они не точной копией: фото сжаты, из '
+                      'PDF-комиксов взяты страницы',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('ОТМЕНА'),
+            ),
+            TextButton(
+              onPressed: all.isEmpty ? null : () => Navigator.pop(c, true),
+              child: const Text(
+                'УДАЛИТЬ',
+                style: TextStyle(color: NColors.danger),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
   );
-  if (!ok) return;
-  final (gone, left) = await deleteOriginals(files);
+  if (ok != true) return;
+  final (gone, left) = await deleteOriginals([...exact, if (also) ...changed]);
   Toasts.instance.show(
     'Удалено с телефона: $gone'
     '${left > 0 ? ', не вышло или изменились: $left' : ''}',

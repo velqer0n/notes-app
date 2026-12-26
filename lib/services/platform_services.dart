@@ -81,6 +81,11 @@ class SharedData {
 
   bool get isEmpty => text.trim().isEmpty && files.isEmpty;
 
+  /// Whether the files have their own place to wait in: then they are not
+  /// moved, and each goes by [taken] when it is safe in the notebook.
+  bool get stays => false;
+  Future<void> taken(File f) async {}
+
   /// Nothing was taken after all.
   Future<void> giveUp() => discard();
 

@@ -16,6 +16,7 @@ import '../dialogs/dialogs.dart';
 import '../ocr.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
+import 'pdf_comic.dart';
 import 'pdf_pages_screen.dart';
 import 'sign_screen.dart';
 
@@ -392,6 +393,8 @@ class PdfReaderState extends State<PdfReader> {
               await _contents();
             case 'text':
               await _text();
+            case 'comic':
+              await readPdfAsComic(context, _node!, a);
             case 'sign':
               await signPaper(context, _node!, a);
             case 'mark':
@@ -414,6 +417,10 @@ class PdfReaderState extends State<PdfReader> {
             const PopupMenuItem(
               value: 'contents',
               child: Text('Закладки и содержание'),
+            ),
+            const PopupMenuItem(
+              value: 'comic',
+              child: Text('Читать как комикс или мангу'),
             ),
             const PopupMenuItem(
               value: 'sign',

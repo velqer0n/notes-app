@@ -15,6 +15,7 @@ import '../../services/voiced_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
+import '../pc_files_screen.dart';
 import '../pc_link_screen.dart';
 import '../story/voices_screen.dart';
 import '../theme.dart';
@@ -316,10 +317,14 @@ class _PlaceScreenState extends State<PlaceScreen> {
                         leading: const Icon(Icons.computer),
                         title: Text('С компьютера · ${formatSize(_fromPc)}'),
                         subtitle: const Text(
-                          'Не разобранное удалится само через 3 дня',
+                          'Не разобранное удалится само через 2 недели',
                         ),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _go(const PcLinkScreen()),
+                        onTap: () => _go(
+                          context.app.isDecoy
+                              ? const PcLinkScreen()
+                              : const PcFilesScreen(),
+                        ),
                       ),
                     if (_halves.isNotEmpty)
                       ListTile(
