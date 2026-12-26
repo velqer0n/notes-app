@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/book_reader.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
@@ -225,14 +226,17 @@ Book? bookOfText(
       t = t.substring(1, t.length - 1);
     }
   }
-  final (clean, n) = tidyText(
+  final (tidy, n) = tidyText(
     t.replaceAllMapped(
       RegExp('[\uE000-\uF8FF]'),
       (m) => pics.contains(m[0]) ? m[0]! : '',
     ),
   );
+  final (clean, contents) = dropContents(tidy);
   if (clean.isEmpty) return null;
-  final b = Book(title: title.trim(), text: clean, source: source)..cleaned = n;
+  final b = Book(title: title.trim(), text: clean, source: source)
+    ..contents = contents
+    ..cleaned = n;
   if (liftName(clean) case (final name, final rest)?
       when rest.isNotEmpty &&
           (b.title.isEmpty || plainName(b.title) == plainName(name))) {
@@ -324,7 +328,7 @@ Future<bool?> askTogether(BuildContext context, int count) =>
               key: const Key('booksOne'),
               leading: const Icon(Icons.library_books),
               title: const Text('Один рассказ'),
-              subtitle: const Text('Файлы — его части по порядку'),
+              subtitle: const Text('Файл с главами — том, без глав — часть'),
               onTap: () => Navigator.pop(c, true),
             ),
           ],
@@ -335,7 +339,10 @@ Future<bool?> askTogether(BuildContext context, int count) =>
 /// The parts of [b] put after others: its name stays over them as a volume,
 /// when it is not the name of the story [n] itself.
 List<FoundPart> partsAfter(Node n, Book b, List<FoundPart> found) {
-  if (!b.named || found.length < 2 || found.first.volume.isNotEmpty) {
+  // A book out of a file has a name of its own too.
+  if (!b.named && b.raw.length != 1 ||
+      found.length < 2 ||
+      found.first.volume.isNotEmpty) {
     return found;
   }
   if (plainName(b.title) == plainName(n.title)) return found;
@@ -346,13 +353,49 @@ List<FoundPart> partsAfter(Node n, Book b, List<FoundPart> found) {
   ];
 }
 
-/// Several books as one: each begins with its name; over chapters of its own
-/// that is a volume.
+/// What the names of [books] have in common at the start: «Клинок. Том 1» and
+/// «Клинок. Том 2» are «Клинок».
+String commonName(List<Book> books) {
+  final all = [for (final b in books) b.title.split(' ')];
+  var n = 0;
+  while (all.every((w) => n < w.length && w[n] == all.first[n])) {
+    n++;
+  }
+  final name = all.first
+      .take(n)
+      .join(' ')
+      .replaceFirst(
+        RegExp(
+          r'[\s.,:;(\[№#—–-]*(?:(?:том|книга|часть|арка|volume|vol|book|part)'
+          r'[\s.,:;(\[№#—–-]*)?$',
+          caseSensitive: false,
+        ),
+        '',
+      );
+  return plainName(name).length < 3 ? '' : name;
+}
+
+/// Several books as one, those with numbers in the order of these (else as they
+/// were picked): each begins with its name; over chapters of its own that is a volume.
 Book joinBooks(List<Book> books) {
   if (books.length == 1) return books.single;
+  if (books.every((b) => b.raw.length == 1)) {
+    if (books.every((b) => b.raw.single.$1.contains(RegExp(r'\d')))) {
+      books = [...books]
+        ..sort((a, b) => naturalCompare(a.raw.single.$1, b.raw.single.$1));
+    }
+    // All volumes called as the story is: their files tell them apart.
+    if ({for (final b in books) plainName(b.title)}.length < books.length) {
+      for (final b in books) {
+        b.title = fileTitle(b.raw.single.$1);
+      }
+    }
+  }
+  final parts = <FoundPart>[];
   final out = StringBuffer();
   final all =
       Book(
+          title: commonName(books),
           author: books.first.author,
           genres: books.first.genres,
           source: books.first.source,
@@ -372,10 +415,25 @@ Book joinBooks(List<Book> books) {
       RegExp('\u{F0000}(\\d+)\u{F0001}', unicode: true),
       (m) => String.fromCharCode(0xE000 + int.parse(m[1]!)),
     );
-    final parts = findParts(text);
-    if (parts.firstOrNull?.title.isEmpty ?? true) {
+    final own = findParts(text);
+    parts.addAll(
+      own.length == 1 && own.single.title.isEmpty
+          ? [FoundPart(b.title, own.single.text, line: '# ${b.title}')]
+          : own.length > 1 && own.first.volume.isEmpty
+          ? [
+              FoundPart(
+                own.first.title,
+                own.first.text,
+                line: own.first.line,
+                volume: b.title,
+              ),
+              ...own.skip(1),
+            ]
+          : own,
+    );
+    if (own.firstOrNull?.title.isEmpty ?? true) {
       out.writeln('# ${b.title}');
-    } else if (b.named && parts.length > 1) {
+    } else if (b.named && own.length > 1) {
       out.writeln('# ${b.title}');
       // Its headings go below that name.
       text = text.replaceAllMapped(
@@ -384,9 +442,13 @@ Book joinBooks(List<Book> books) {
       );
     }
     out.writeln(text);
-    all.cleaned += b.cleaned;
+    all
+      ..cleaned += b.cleaned
+      ..contents |= b.contents;
   }
-  all.text = '$out';
+  all
+    ..text = '$out'
+    ..parts = parts;
   return all;
 }
 
@@ -440,22 +502,29 @@ List<Attachment> originalsOf(Node n) => [
 bool isBookFile(Attachment a) =>
     a.kind == AttachmentKind.file && a.hasBlob && looksLikeBook(a.name);
 
-/// A book lying in a note as a file becomes a story to read.
-Future<void> bookFileToStory(
+/// Books lying in a note as files become a story to read: several a story
+/// each, or one with a volume of each.
+Future<void> bookFilesToStory(
   BuildContext context,
   Node node,
-  Attachment a,
+  List<Attachment> files,
 ) async {
   final vault = context.vault;
   final dir = await context.services.tempDir();
-  final f = File('${dir.path}/book_${newId()}');
+  final out = <(File, String)>[];
   final List<Book>? books;
   try {
-    await vault.exportAttachment(a.id, f);
+    for (final a in files) {
+      final f = File('${dir.path}/book_${newId()}');
+      out.add((f, a.name));
+      await vault.exportAttachment(a.id, f);
+    }
     if (!context.mounted) return;
-    books = await booksFromFiles(context, [(f, a.name)]);
+    books = await booksFromFiles(context, out);
   } finally {
-    if (await f.exists()) await f.delete();
+    for (final (f, _) in out) {
+      if (await f.exists()) await f.delete();
+    }
   }
   if (books == null || !context.mounted) return;
   final n = await keepBooks(context, books, parentId: node.parentId);
@@ -625,7 +694,7 @@ class _KeepScreen extends StatefulWidget {
 
 class _KeepScreenState extends State<_KeepScreen> {
   Book get book => widget.book;
-  late final _found = findParts(book.text);
+  late final _found = book.found;
   late final _keep = {for (var i = 0; i < _found.length; i++) i};
   late final _title = TextEditingController(
     text: widget.into == null ? nameFor(book) : _partTitle(),
@@ -803,6 +872,7 @@ class _KeepScreenState extends State<_KeepScreen> {
               'читать ${readingTime(words)}',
               if (book.pics.isNotEmpty) 'картинок ${book.pics.length}',
               if (book.cleaned > 0) 'лишних строк убрано ${book.cleaned}',
+              if (book.contents) 'оглавление убрано',
             ].join(' · '),
             key: const Key('keepTotal'),
             style: dim,

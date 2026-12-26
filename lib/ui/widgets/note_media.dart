@@ -9,12 +9,13 @@ import '../pdf/scan.dart';
 import '../speech.dart';
 import '../../data/lyrics.dart';
 import '../../data/models.dart';
+import '../../data/story.dart' show isStory;
 import '../../editor/sound_editor_screen.dart' show revertFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../media_add.dart';
 import '../theme.dart';
-import '../story/story_add.dart' show bookFileToStory;
+import '../story/story_add.dart' show bookFilesToStory, isBookFile;
 import 'attachments_view.dart';
 import 'media_gallery.dart';
 import 'media_grid.dart';
@@ -60,7 +61,9 @@ Future<void> attachmentAction(
       }
       await vault.save(node);
     case 'story':
-      await bookFileToStory(context, node, a);
+      await bookFilesToStory(context, node, [a]);
+    case 'stories':
+      await bookFilesToStory(context, node, bookFilesOf(node));
     case 'download':
       await downloadAttachments(context, [a]);
     case 'edit':
@@ -478,6 +481,8 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
             switch (v) {
               case 'download':
                 await downloadAttachments(context, blobs);
+              case 'books':
+                await bookFilesToStory(context, node, picked);
               case 'move':
                 if (!await moveToNote(context, node, picked)) return;
               case 'also':
@@ -520,6 +525,11 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               if (isPdf(one)) item('pages', 'Страницы'),
               if (one.orig != null) item('revert', 'Вернуть оригинал'),
             ],
+            if (picked.isNotEmpty && picked.every(isBookFile) && !isStory(node))
+              item(
+                'books',
+                one == null ? 'Сделать рассказами' : 'Сделать рассказом',
+              ),
             if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
             if (picked.every((a) => a.kind == AttachmentKind.image))
               item('pdf', 'Собрать в PDF'),

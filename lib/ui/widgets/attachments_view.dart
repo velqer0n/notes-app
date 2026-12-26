@@ -14,7 +14,7 @@ import '../../data/lyrics.dart';
 import '../../data/manga.dart' show chapterFiles;
 import '../../data/models.dart';
 import '../../data/story.dart' show isStory, manyWord, removedParts;
-import '../story/story_add.dart' show bookFileToStory, isBookFile;
+import '../story/story_add.dart' show bookFilesToStory, isBookFile;
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart';
@@ -534,6 +534,14 @@ class AttachmentsView extends StatelessWidget {
                   subtitle: const Text('для чтения здесь; файл останется'),
                   onTap: () => Navigator.pop(c, 'story'),
                 ),
+              if (isBookFile(a) && !isStory(node)) ?_allBooksTile(c, node),
+              if (shown(node, noImages: noImages).length > 1)
+                ListTile(
+                  key: const Key('attPick'),
+                  leading: const Icon(Icons.checklist),
+                  title: const Text('Выбрать несколько'),
+                  onTap: () => Navigator.pop(c, 'pick'),
+                ),
               if (a.hasBlob)
                 ListTile(
                   key: const Key('attDownload'),
@@ -614,6 +622,7 @@ class AttachmentsView extends StatelessWidget {
       ),
     );
     if (r == null || !context.mounted) return;
+    if (r == 'pick') return _openAll(context, a);
     await attachmentAction(context, node, a, r);
   }
 }
@@ -726,6 +735,25 @@ Future<void> playSounds(
   }
 }
 
+/// The books lying in [n] as files.
+List<Attachment> bookFilesOf(Node n) => [
+  for (final a in n.attachments)
+    if (isBookFile(a)) a,
+];
+
+/// «Сделать рассказом все», when there is more than one book in [node].
+Widget? _allBooksTile(BuildContext context, Node node) {
+  final count = bookFilesOf(node).length;
+  if (count < 2) return null;
+  return ListTile(
+    key: const Key('bookStories'),
+    leading: const Icon(Icons.library_books),
+    title: Text('Сделать рассказами все файлы: $count'),
+    subtitle: const Text('отдельными или одним, где файл — том'),
+    onTap: () => Navigator.pop(context, 'stories'),
+  );
+}
+
 /// A link, another note or a file in the app that knows it.
 Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
   final services = context.services;
@@ -743,6 +771,7 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
               subtitle: const Text('для чтения здесь; файл останется'),
               onTap: () => Navigator.pop(c, 'story'),
             ),
+            ?_allBooksTile(c, node),
             ListTile(
               key: const Key('bookFile'),
               leading: const Icon(Icons.open_in_new),
@@ -754,7 +783,10 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
       ),
     );
     if (r == null || !context.mounted) return;
-    if (r == 'story') return bookFileToStory(context, node, a);
+    if (r == 'story') return bookFilesToStory(context, node, [a]);
+    if (r == 'stories') {
+      return bookFilesToStory(context, node, bookFilesOf(node));
+    }
   }
   switch (a.kind) {
     case AttachmentKind.link:

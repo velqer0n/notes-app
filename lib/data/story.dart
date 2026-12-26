@@ -708,6 +708,98 @@ bool isPartHeading(String line) {
   return (name, rest.join('\n').trim());
 }
 
+final _contentsRe = RegExp(
+  r'^(?:содержание|оглавление|(?:table of )?contents)[:.]?$',
+  caseSensitive: false,
+);
+
+/// [text] without the list of its own chapters (three or more names in a row
+/// with nothing under them, each of which stands over a text elsewhere): cut
+/// at its headings it would give as many empty parts. Whether there was one.
+(String, bool) dropContents(String text) {
+  final lines = text.split('\n');
+  String bare(String l) =>
+      (_hashRe.firstMatch(l.trim())?[2] ?? l).replaceAll('*', '').trim();
+  String plain(String s) => s
+      .toLowerCase()
+      // «Глава 2 ..... 14»: the page it is on.
+      .replaceFirst(RegExp(r'(?:\s*[.…·_]){2,}\s*\d+$'), '')
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .trim();
+  // Lines with words: where they stand, their names, whether they are heads.
+  final at = <int>[];
+  final names = <String>[];
+  final heads = <bool>[];
+  for (final (i, l) in lines.indexed) {
+    if (l.trim().isEmpty) continue;
+    final b = bare(l);
+    at.add(i);
+    names.add(b.length > 90 ? '' : plain(b));
+    heads.add(
+      b.length <= 90 && (_hashRe.hasMatch(l.trim()) || isPartHeading(b)),
+    );
+  }
+  // Names over a text: right over it, or with one more heading between.
+  final over = <String, List<int>>{};
+  final volumes = <String, int>{};
+  for (var i = 0; i < at.length; i++) {
+    if (!heads[i]) continue;
+    if (_volRe.hasMatch(bare(lines[at[i]]))) {
+      volumes.update(names[i], (n) => n + 1, ifAbsent: () => 1);
+    }
+    var k = i + 1;
+    while (k < at.length && k < i + 3 && heads[k]) {
+      k++;
+    }
+    if (k < at.length && !heads[k]) (over[names[i]] ??= []).add(i);
+  }
+  bool elsewhere(int i) {
+    final n = names[i];
+    if (n.isEmpty) return false;
+    if (over[n]?.any((x) => x != i) ?? false) return true;
+    if (!heads[i]) return false;
+    if ((volumes[n] ?? 0) > 1) return true;
+    // «Глава 1» for «Глава 1. Встреча», «Глава 1 … 12» for «Глава 1».
+    return over.entries.any(
+      (e) =>
+          (e.key.startsWith('$n ') || n.startsWith('${e.key} ')) &&
+          e.value.any((x) => x != i),
+    );
+  }
+
+  final out = <int>{};
+  for (var i = 0; i < at.length; i++) {
+    if (!elsewhere(i)) continue;
+    var last = i;
+    var known = 1;
+    var end = i + 1;
+    final had = {names[i]};
+    for (; end < at.length; end++) {
+      // A volume named again: the book itself begins.
+      if (!had.add(names[end]) && volumes.containsKey(names[end])) break;
+      if (elsewhere(end)) {
+        last = end;
+        known++;
+      } else if (!heads[end]) {
+        break;
+      }
+    }
+    if (known >= 3 && known >= (last - i + 1) * 0.8) {
+      final from = i > 0 && _contentsRe.hasMatch(bare(lines[at[i - 1]]))
+          ? i - 1
+          : i;
+      out.addAll([for (var k = from; k <= last; k++) at[k]]);
+    }
+    i = end - 1;
+  }
+  if (out.isEmpty) return (text, false);
+  final rest = [
+    for (final (i, l) in lines.indexed)
+      if (!out.contains(i)) l,
+  ];
+  return (squeeze(rest.join('\n')).$1.trim(), true);
+}
+
 /// Cuts a long text at its headings («Глава 1», «Часть 2», «Пролог»,
 /// «# Название»). Text before the first heading is a part of its own; a heading
 /// with nothing under it but lesser ones is a volume.

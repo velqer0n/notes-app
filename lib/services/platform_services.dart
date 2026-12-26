@@ -11,13 +11,10 @@ import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:image_picker_android/image_picker_android.dart';
-import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -125,6 +122,42 @@ class VideoInfo {
   });
 }
 
+/// A photo or a video lying in the phone.
+class PhoneMedia {
+  final int id;
+  final bool video;
+  final String name;
+  final int size;
+
+  /// How long a video is.
+  final Duration length;
+  final DateTime date;
+  final String albumId;
+  final String album;
+  final bool favorite;
+  const PhoneMedia({
+    required this.id,
+    required this.date,
+    this.video = false,
+    this.name = '',
+    this.size = 0,
+    this.length = Duration.zero,
+    this.albumId = '',
+    this.album = '',
+    this.favorite = false,
+  });
+
+  String get key => '${video ? 'v' : 'i'}$id';
+}
+
+/// Shows the phone's photos and gives copies of the chosen; empty: given up.
+typedef GalleryPicker = Future<List<File>> Function({
+  required bool images,
+  required bool videos,
+  required bool many,
+  void Function()? onCopy,
+});
+
 abstract class PlatformServices {
   /// Pickers and other apps put us into background; while this is > 0
   /// auto-lock is suspended.
@@ -174,6 +207,31 @@ abstract class PlatformServices {
     int quality = 80,
   }) async => f;
   Future<void> discardPicked(File f);
+
+  /// What of the phone's photos may be seen: 'all', 'some' (those the user
+  /// allowed one by one) or 'none'; [askGallery] asks and says anew.
+  Future<String> galleryAccess() async => 'none';
+  Future<String> askGallery() async => 'none';
+
+  /// The phone's screen where the access is changed.
+  Future<void> openGallerySettings() async {}
+
+  /// All photos and videos of the phone, the newest first; null: no way.
+  Future<List<PhoneMedia>?> galleryItems({
+    required bool images,
+    required bool videos,
+  }) async => null;
+  Future<Uint8List?> galleryThumb(PhoneMedia m, {int side = 320}) async => null;
+
+  /// A copy to take into the notebook; null when it cannot be read.
+  Future<File?> galleryCopy(PhoneMedia m) async => null;
+
+  /// Photos chosen in the phone's own gallery app; null when there is none.
+  Future<List<File>?> pickInGalleryApp({
+    required bool images,
+    required bool videos,
+    required bool many,
+  }) async => null;
 
   /// Sheets of paper shot one after another, cut out of the picture and
   /// straightened. Empty: given up; throws where there is no such scanner.
@@ -560,23 +618,121 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
-  Future<File?> pickImage({required bool camera, bool compress = true}) =>
-      whileBusy(() async {
-        final x = await _picker.pickImage(
-          source: camera ? ImageSource.camera : ImageSource.gallery,
-        );
-        if (x == null) return null;
-        return compress ? _compressPicked(File(x.path)) : File(x.path);
+  Future<File?> pickImage({required bool camera, bool compress = true}) async {
+    if (camera) return _shoot(compress);
+    final f = (await _fromGallery(many: false)).firstOrNull;
+    return f == null || !compress ? f : _compressPicked(f);
+  }
+
+  Future<File?> _shoot(bool compress) => whileBusy(() async {
+    final x = await _picker.pickImage(source: ImageSource.camera);
+    if (x == null) return null;
+    return compress ? _compressPicked(File(x.path)) : File(x.path);
+  });
+
+  /// The app's own chooser (lib/ui/phone_gallery.dart), set where there is a
+  /// screen to show it on.
+  GalleryPicker? galleryPicker;
+
+  // Not [whileBusy]: this is the app itself, and it locks as always.
+  Future<List<File>> _fromGallery({
+    bool videos = false,
+    bool many = true,
+    void Function()? onCopy,
+  }) async =>
+      await galleryPicker?.call(
+        images: true,
+        videos: videos,
+        many: many,
+        onCopy: onCopy,
+      ) ??
+      const [];
+
+  @override
+  Future<String> galleryAccess() async =>
+      await _call<String>('galleryAccess') ?? 'none';
+  @override
+  Future<String> askGallery() =>
+      whileBusy(() async => await _call<String>('galleryAsk') ?? 'none');
+  @override
+  Future<void> openGallerySettings() =>
+      whileBusy(() => _call<bool>('gallerySettings'));
+
+  @override
+  Future<List<PhoneMedia>?> galleryItems({
+    required bool images,
+    required bool videos,
+  }) async {
+    final list = await _call<List<Object?>>('galleryItems', {
+      'images': images,
+      'videos': videos,
+    });
+    return list == null
+        ? null
+        : [
+            for (final x in list)
+              if (x case [
+                final int id,
+                final bool video,
+                final String name,
+                final int size,
+                final int length,
+                final int date,
+                final String albumId,
+                final String album,
+                final bool favorite,
+              ])
+                PhoneMedia(
+                  id: id,
+                  video: video,
+                  name: name,
+                  size: size,
+                  length: Duration(milliseconds: length),
+                  date: DateTime.fromMillisecondsSinceEpoch(date),
+                  albumId: albumId,
+                  album: album,
+                  favorite: favorite,
+                ),
+          ];
+  }
+
+  @override
+  Future<Uint8List?> galleryThumb(PhoneMedia m, {int side = 320}) =>
+      _call<Uint8List>('galleryThumb', {
+        'id': m.id,
+        'video': m.video,
+        'side': side,
       });
 
   @override
-  Future<List<File>> pickImages({bool compress = true}) => whileBusy(() async {
-    final xs = await _picker.pickMultiImage();
-    return [
-      for (final x in xs)
-        compress ? await _compressPicked(File(x.path)) : File(x.path),
-    ];
+  Future<File?> galleryCopy(PhoneMedia m) async {
+    final path = await _call<String>('galleryCopy', {
+      'id': m.id,
+      'video': m.video,
+      'name': m.name,
+    });
+    return path == null ? null : File(path);
+  }
+
+  @override
+  Future<List<File>?> pickInGalleryApp({
+    required bool images,
+    required bool videos,
+    required bool many,
+  }) => whileBusy(() async {
+    final list = await _call<List<Object?>>('galleryApp', {
+      'images': images,
+      'videos': videos,
+      'many': many,
+    });
+    return list == null ? null : [for (final p in list) File('$p')];
   });
+
+  @override
+  Future<List<File>> pickImages({bool compress = true}) async => [
+    for (final f in await _fromGallery())
+      compress ? await _compressPicked(f) : f,
+  ];
 
   /// Compresses a picked copy and drops that copy when a smaller one is made.
   Future<File> _compressPicked(File f) async {
@@ -797,16 +953,7 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<List<File>> pickMedia({void Function()? onCopy}) =>
-      whileBusy(() async {
-        // The picker is gone, the files are still being copied.
-        final back = AppLifecycleListener(onResume: onCopy);
-        try {
-          final xs = await _picker.pickMultipleMedia();
-          return [for (final x in xs) File(x.path)];
-        } finally {
-          back.dispose();
-        }
-      });
+      _fromGallery(videos: true, onCopy: onCopy);
 
   @override
   Future<File?> takeVideo() => whileBusy(() async {
@@ -846,10 +993,6 @@ class RealPlatformServices extends PlatformServices {
   Future<void> videoSmallStop() => _call<bool>('videoSmallStop');
 
   RealPlatformServices() {
-    // The gallery itself. Left alone, the plugin asks for a file by its type and
-    // the phone answers with its Files app.
-    final pick = ImagePickerPlatform.instance;
-    if (pick is ImagePickerAndroid) pick.useAndroidPhotoPicker = true;
     _window.setMethodCallHandler((call) async {
       if (call.method == 'sharedArrived') onSharedArrived?.call();
       return null;

@@ -1,0 +1,290 @@
+package app.notty.notty
+
+import android.Manifest
+import android.app.Activity
+import android.content.ContentUris
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.util.Size
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * Photos and videos of the phone with all their albums, for the app's own
+ * chooser: Android's shows a handful of albums only. And the phone's gallery
+ * app itself, for those who want that one.
+ */
+class PhoneGallery(private val activity: Activity) {
+    companion object {
+        const val ASK = 7441
+        const val APP = 7442
+        private const val SAMSUNG = "com.sec.android.gallery3d"
+    }
+
+    private val lists = Executors.newSingleThreadExecutor()
+    private val thumbs = Executors.newFixedThreadPool(3)
+    private val copies = Executors.newSingleThreadExecutor()
+    private var asked: MethodChannel.Result? = null
+    private var chosen: MethodChannel.Result? = null
+    private val resolver get() = activity.contentResolver
+
+    /** Whether the call was one of the gallery's. */
+    fun handle(call: MethodCall, result: MethodChannel.Result): Boolean {
+        when (call.method) {
+            "galleryAccess" -> result.success(access())
+            "galleryAsk" -> ask(result)
+            "gallerySettings" -> {
+                try {
+                    activity.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${activity.packageName}"),
+                        )
+                    )
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
+            "galleryItems" -> {
+                val images = call.argument<Boolean>("images") == true
+                val videos = call.argument<Boolean>("videos") == true
+                run(lists, result) { items(images, videos) }
+            }
+            "galleryThumb" -> {
+                val uri = uriOf(call)
+                val video = call.argument<Boolean>("video") == true
+                val id = (call.argument<Number>("id") ?: 0).toLong()
+                val side = call.argument<Int>("side") ?: 320
+                run(thumbs, result) { thumb(uri, id, video, side) }
+            }
+            "galleryCopy" -> {
+                val uri = uriOf(call)
+                val name = call.argument<String>("name") ?: "file"
+                run(copies, result) { copy(uri, name) }
+            }
+            "galleryApp" -> openApp(
+                call.argument<Boolean>("images") == true,
+                call.argument<Boolean>("videos") == true,
+                call.argument<Boolean>("many") == true,
+                result,
+            )
+            else -> return false
+        }
+        return true
+    }
+
+    private fun run(
+        on: java.util.concurrent.Executor,
+        result: MethodChannel.Result,
+        work: () -> Any?,
+    ) {
+        on.execute {
+            val r = try {
+                work()
+            } catch (e: Throwable) {
+                null
+            }
+            activity.runOnUiThread { result.success(r) }
+        }
+    }
+
+    private fun has(p: String) =
+        activity.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    /** "all", "some" (Android 14: only the photos picked for the app) or "none". */
+    private fun access(): String = when {
+        Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager() -> "all"
+        Build.VERSION.SDK_INT >= 33 ->
+            if (has(Manifest.permission.READ_MEDIA_IMAGES) && has(Manifest.permission.READ_MEDIA_VIDEO)) "all"
+            else if (Build.VERSION.SDK_INT >= 34 && has("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) "some"
+            else "none"
+        has(Manifest.permission.READ_EXTERNAL_STORAGE) -> "all"
+        else -> "none"
+    }
+
+    private fun ask(result: MethodChannel.Result) {
+        asked?.success(access())
+        asked = result
+        val want = when {
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+            )
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+            )
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        activity.requestPermissions(want, ASK)
+    }
+
+    fun onPermissions(code: Int): Boolean {
+        if (code != ASK) return false
+        asked?.success(access())
+        asked = null
+        return true
+    }
+
+    private fun base(video: Boolean): Uri =
+        if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+
+    private fun uriOf(call: MethodCall): Uri = ContentUris.withAppendedId(
+        base(call.argument<Boolean>("video") == true),
+        (call.argument<Number>("id") ?: 0).toLong(),
+    )
+
+    /** Everything there is, the newest first, one list per item. */
+    private fun items(images: Boolean, videos: Boolean): List<List<Any?>> {
+        val out = ArrayList<List<Any?>>()
+        if (images) read(false, out)
+        if (videos) read(true, out)
+        out.sortByDescending { it[5] as Long }
+        return out
+    }
+
+    private fun read(video: Boolean, out: MutableList<List<Any?>>) {
+        // The names of the columns are the same for photos and videos.
+        val columns = mutableListOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            "datetaken",
+            "bucket_id",
+            "bucket_display_name",
+        )
+        if (video) columns.add("duration")
+        if (Build.VERSION.SDK_INT >= 30) columns.add(MediaStore.MediaColumns.IS_FAVORITE)
+        resolver.query(base(video), columns.toTypedArray(), null, null, null)?.use { c ->
+            fun at(name: String) = c.getColumnIndex(name)
+            val id = at(MediaStore.MediaColumns._ID)
+            val name = at(MediaStore.MediaColumns.DISPLAY_NAME)
+            val size = at(MediaStore.MediaColumns.SIZE)
+            val changed = at(MediaStore.MediaColumns.DATE_MODIFIED)
+            val taken = at("datetaken")
+            val bucket = at("bucket_id")
+            val album = at("bucket_display_name")
+            val length = at("duration")
+            val favorite = at("is_favorite")
+            while (c.moveToNext()) {
+                val shot = long(c, taken)
+                out.add(
+                    listOf(
+                        c.getLong(id),
+                        video,
+                        text(c, name),
+                        long(c, size),
+                        long(c, length),
+                        if (shot > 0) shot else long(c, changed) * 1000,
+                        text(c, bucket),
+                        text(c, album),
+                        long(c, favorite) == 1L,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun long(c: Cursor, i: Int): Long = if (i < 0 || c.isNull(i)) 0L else c.getLong(i)
+
+    private fun text(c: Cursor, i: Int): String = if (i < 0) "" else c.getString(i) ?: ""
+
+    @Suppress("DEPRECATION")
+    private fun thumb(uri: Uri, id: Long, video: Boolean, side: Int): ByteArray? {
+        val b: Bitmap = (
+            if (Build.VERSION.SDK_INT >= 29) resolver.loadThumbnail(uri, Size(side, side), null)
+            else if (video) MediaStore.Video.Thumbnails.getThumbnail(
+                resolver, id, MediaStore.Video.Thumbnails.MINI_KIND, null,
+            )
+            else MediaStore.Images.Thumbnails.getThumbnail(
+                resolver, id, MediaStore.Images.Thumbnails.MINI_KIND, null,
+            )
+        ) ?: return null
+        val out = ByteArrayOutputStream()
+        b.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        b.recycle()
+        return out.toByteArray()
+    }
+
+    /** A copy to take into the notebook, under the file's own name. */
+    private fun copy(uri: Uri, name: String): String? {
+        val top = File(activity.cacheDir, "gallery_pick")
+        // Only empty ones go: files still waiting stay.
+        top.listFiles()?.forEach { it.delete() }
+        val dir = File(top, "${System.nanoTime()}").apply { mkdirs() }
+        val out = File(dir, name.replace('/', '_').ifBlank { "file" })
+        try {
+            val input = resolver.openInputStream(uri) ?: return null
+            input.use { i -> out.outputStream().use { i.copyTo(it) } }
+            return out.path
+        } catch (e: Exception) {
+            out.delete()
+            dir.delete()
+            return null
+        }
+    }
+
+    /** The gallery app; null in the answer: there is none that can. */
+    private fun openApp(images: Boolean, videos: Boolean, many: Boolean, result: MethodChannel.Result) {
+        chosen?.success(emptyList<String>())
+        chosen = result
+        fun intent() = Intent(Intent.ACTION_PICK).apply {
+            if (images && videos) {
+                setDataAndType(base(false), "image/*")
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+            } else {
+                setDataAndType(base(!images), if (images) "image/*" else "video/*")
+            }
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many)
+        }
+        for (i in listOf(intent().setPackage(SAMSUNG), intent())) {
+            try {
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(i, APP)
+                return
+            } catch (e: Exception) {
+            }
+        }
+        chosen = null
+        result.success(null)
+    }
+
+    fun onResult(code: Int, ok: Boolean, data: Intent?): Boolean {
+        if (code != APP) return false
+        val result = chosen ?: return true
+        chosen = null
+        val uris = LinkedHashSet<Uri>()
+        if (ok && data != null) {
+            data.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { uris.add(it) } }
+            if (uris.isEmpty()) data.data?.let { uris.add(it) }
+        }
+        run(copies, result) {
+            uris.mapNotNull { uri ->
+                var name = ""
+                try {
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) name = c.getString(0) ?: ""
+                    }
+                } catch (e: Exception) {
+                }
+                copy(uri, name.ifBlank { "file" })
+            }
+        }
+        return true
+    }
+}

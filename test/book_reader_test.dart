@@ -155,6 +155,73 @@ void main() {
     expect(f[1].text, 'Четыре.');
   });
 
+  test('the list of its chapters does not become empty parts', () {
+    String chapters(int n) => [
+      for (var i = 1; i <= n; i++)
+        '<h2>Глава $i.</h2><p>Текст главы $i.</p><h2>Примечание к части</h2>'
+            '<p>Слово автора.</p>',
+    ].join();
+    String list(int n, String Function(String) as) => [
+      for (var i = 1; i <= n; i++)
+        '    <li>\n        ${as('Глава $i.')}\n    </li>\n',
+    ].join();
+    Book epub(String first) => readBook(
+      zip({
+        'META-INF/container.xml': utf8.encode(
+          '<container><rootfiles><rootfile full-path="b.opf"/></rootfiles>'
+          '</container>',
+        ),
+        'b.opf': utf8.encode(
+          '<package xmlns:dc="d"><metadata><dc:title>Выбор</dc:title></metadata>'
+          '<manifest><item id="a" href="a.xhtml"/><item id="b" href="b.xhtml"/>'
+          '</manifest><spine><itemref idref="a"/><itemref idref="b"/></spine>'
+          '</package>',
+        ),
+        'a.xhtml': utf8.encode('<html><body>$first</body></html>'),
+        'b.xhtml': utf8.encode('<html><body>${chapters(66)}</body></html>'),
+      }),
+      name: 'x.epub',
+    );
+    // On a page with other words, where links do not give it away.
+    final b = epub(
+      '<p>О чём это: длинное описание рассказа, которое стоит перед ним.</p>'
+      '<h2>Содержание</h2><ul>${list(66, (t) => '<span>$t</span>')}</ul>',
+    );
+    expect(b.contents, isTrue);
+    final f = findParts(b.text);
+    expect(f, hasLength(1 + 66 * 2));
+    expect(f.first.text, startsWith('О чём это'));
+    expect(f.every((p) => p.text.isNotEmpty && p.volume.isEmpty), isTrue);
+    expect((f[1].title, f[1].text), ('Глава 1.', 'Текст главы 1.'));
+    // On a page of its own, laid out with more spaces than words.
+    final own = epub(
+      '<h2>Содержание</h2><ul>${list(66, (t) => '<a href="b.xhtml">$t</a>')}</ul>',
+    );
+    expect(findParts(own.text), hasLength(66 * 2));
+  });
+
+  test('chapters are not taken for their own list', () {
+    for (final t in [
+      // Planned, not written yet.
+      '# Глава 1\n\n# Глава 2\n\n# Глава 3\n\n# Глава 4\n\nТекст.',
+      '# Том 1\n\n## Глава 1\n\nРаз.\n\n# Том 2\n\n## Глава 1\n\nДва.',
+      '# Глава 1\n\n— Да.\n\n— Нет.\n\n— Да.\n\n# Глава 2\n\n— Да.',
+    ]) {
+      expect(dropContents(t), (t, false));
+    }
+    // Names that are no «Глава», pages after them, volumes among them.
+    final (t, was) = dropContents(
+      'Оглавление\n\nТом 1\nУтро\nГлава 2 ..... 14\nВечер\n\n# Том 1\n\n'
+      '## Утро\n\nРаз.\n\n## Глава 2. Встреча\n\nДва.\n\n## Вечер\n\nТри.',
+    );
+    expect(was, isTrue);
+    expect(findParts(t).map((p) => (p.volume, p.title)), [
+      ('Том 1', 'Утро'),
+      ('', 'Глава 2. Встреча'),
+      ('', 'Вечер'),
+    ]);
+  });
+
   test('docx: Russian heading styles, italics, a missing name', () {
     final b = readBook(
       zip({

@@ -33,6 +33,7 @@ class MainActivity : AudioServiceFragmentActivity() {
     private var channel: MethodChannel? = null
     private val sound by lazy { SoundTools(applicationContext) }
     private val video by lazy { VideoTools(applicationContext) }
+    private val gallery by lazy { PhoneGallery(this) }
     private val small by lazy { VideoTools(applicationContext) }
 
     /** What another app shared and Flutter hasn't picked up yet. */
@@ -48,6 +49,22 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readShare(intent)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (gallery.onResult(requestCode, resultCode == RESULT_OK, data)) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (gallery.onPermissions(requestCode)) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -97,7 +114,9 @@ class MainActivity : AudioServiceFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notty/window")
         channel!!.setMethodCallHandler { call, result ->
-                if (call.method == "setSecure") {
+                if (call.method.startsWith("gallery") && gallery.handle(call, result)) {
+                    // Answered there.
+                } else if (call.method == "setSecure") {
                     secure = call.arguments == true
                     if (call.arguments == true) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -398,6 +417,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     Thread {
                         try {
                             File(cacheDir, "file_picker").deleteRecursively()
+                            File(cacheDir, "gallery_pick").deleteRecursively()
                         } catch (e: Exception) {
                         }
                         runOnUiThread { result.success(null) }

@@ -8,6 +8,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/settings.dart';
 import 'package:notty/data/story.dart';
 import 'package:notty/ui/screens/trash_screen.dart';
+import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/story/story_add.dart';
 import 'package:notty/ui/widgets/attachments_view.dart' show openOther;
 import 'package:notty/ui/widgets/media_grid.dart';
@@ -291,6 +292,59 @@ void main() {
     await io(t, () => v.exportAttachment(raw.id, out));
     expect(out.readAsStringSync(), text);
     expect(s, isNotNull);
+  });
+
+  testWidgets('several books held in a note become one story of volumes', (
+    t,
+  ) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node n;
+    await io(t, () async {
+      n = await v.createNode(NodeType.note, null, title: 'Файлы');
+      for (final i in [10, 2, 1]) {
+        final f = File('${v.store.root.path}/Клинок. Том $i.txt');
+        await f.writeAsString('Глава 1\n\nНачало $i.\n\nГлава 2\n\nКонец $i.');
+        await v.addFileAttachment(n, f, kind: AttachmentKind.file);
+      }
+    });
+    unawaited(openNode(t.element(find.byType(Scaffold).first), n));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    await t.longPress(find.text('Клинок. Том 10.txt'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('bookStories')), findsOneWidget);
+    await t.tap(find.byKey(const Key('attPick')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('notePickAll')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('notePickMore')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('notePick_books')));
+    await pumpUntil(t, find.byKey(const Key('booksOne')));
+    await t.tap(find.byKey(const Key('booksOne')));
+    await pumpUntil(t, find.byKey(const Key('keepOk')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('keepOk')));
+    for (var i = 0; i < 40 && !v.allNotes().any(isStory); i++) {
+      await pumpIo(t, rounds: 5);
+    }
+    // The files themselves go in after the text.
+    final story = v.allNotes().singleWhere(isStory);
+    for (var i = 0; i < 40 && originalsOf(story).length < 3; i++) {
+      await pumpIo(t, rounds: 5);
+    }
+    await pumpIo(t);
+    expect(story.title, 'Клинок');
+    expect(volumesOf(story).map((x) => x.name), [
+      'Клинок. Том 1',
+      'Клинок. Том 2',
+      'Клинок. Том 10',
+    ]);
+    expect(storyParts(story), hasLength(6));
+    expect(storyParts(story).last.text, 'Конец 10.');
+    expect(originalsOf(story), hasLength(3));
   });
 
   testWidgets('a locked folder in the trash asks its password for a peek', (

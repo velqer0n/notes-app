@@ -20,6 +20,7 @@ import 'ui/widgets/work_bar.dart';
 import 'ui/widgets/focus_observer.dart';
 import 'ui/widgets/toasts.dart';
 import 'ui/navigation.dart';
+import 'ui/phone_gallery.dart';
 import 'ui/screens/folder_screen.dart';
 import 'ui/screens/lock_screen.dart';
 import 'ui/theme.dart';
@@ -64,6 +65,20 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
       Toasts.instance.clear();
     };
     widget.app.onOpenRequest = _openById;
+    if (widget.app.services case final RealPlatformServices real) {
+      real.galleryPicker =
+          ({required images, required videos, required many, onCopy}) async =>
+              switch (_navigator.currentState) {
+                final nav? => await pickFromPhoneGallery(
+                  nav,
+                  images: images,
+                  videos: videos,
+                  many: many,
+                  onCopy: onCopy,
+                ),
+                _ => const [],
+              };
+    }
     WidgetsBinding.instance.addObserver(this);
   }
 

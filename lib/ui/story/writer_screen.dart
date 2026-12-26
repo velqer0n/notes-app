@@ -537,7 +537,7 @@ class _WriterScreenState extends State<WriterScreen>
   Future<void> _take(List<Book> books) async {
     _flush();
     final book = joinBooks(books);
-    var found = findParts(book.text);
+    var found = book.found;
     if (found.isEmpty) return;
     final services = context.services;
     final old = node.clone();

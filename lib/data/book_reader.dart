@@ -33,6 +33,13 @@ class Book {
   /// Blank lines and torn lines put right.
   int cleaned = 0;
 
+  /// The list of its chapters stood in the text, and was left out.
+  bool contents = false;
+
+  /// Its parts, when they are known already (several books put together).
+  List<FoundPart>? parts;
+  List<FoundPart> get found => parts ?? findParts(text);
+
   /// Its name stood in the text over it, so it is not a guess.
   bool named = false;
 
@@ -90,7 +97,8 @@ Book readBook(Uint8List bytes, {String name = '', String type = ''}) {
       b.pics.remove(key);
     }
   }
-  var (text, n) = tidyText(b.text);
+  final (tidy, n) = tidyText(b.text);
+  var (text, contents) = dropContents(tidy);
   // «# Название» over the chapters is the story's name, not a part of it.
   // Books with a name of their own only drop its repeat; Word and pages have
   // headings of one rank, so there it must stand right over a chapter.
@@ -105,12 +113,13 @@ Book readBook(Uint8List bytes, {String name = '', String type = ''}) {
       ..named = true;
     text = rest;
   }
-  if (b.title.isEmpty) b.title = _fileTitle(b.file.isEmpty ? name : b.file);
+  if (b.title.isEmpty) b.title = fileTitle(b.file.isEmpty ? name : b.file);
   b
     ..title = _line(b.title)
     ..author = _line(b.author)
     ..about = tidyText(b.about).$1
     ..text = text
+    ..contents = contents
     ..cleaned = n;
   if (b.isEmpty) throw const BookError('Текста внутри не нашлось');
   return b;
@@ -163,7 +172,8 @@ bool _same(String a, String b) {
   return bare(a).trim() == bare(b).trim();
 }
 
-String _fileTitle(String name) {
+/// The name of a file as the name of the book in it.
+String fileTitle(String name) {
   var n = name.split(RegExp(r'[\\/]')).last;
   n = n.replaceFirst(
     RegExp(
@@ -659,8 +669,9 @@ Book _epub(Map<String, ArchiveFile> files) {
     // A list of the chapters is not a chapter.
     final links = body
         .querySelectorAll('a')
-        .fold(0, (a, e) => a + e.text.length);
-    if (links > 40 && links > body.text.trim().length * 0.7) continue;
+        .fold(0, (a, e) => a + _line(e.text).length);
+    // Not counting how the page is laid out: that may be longer than words.
+    if (links > 40 && links > _line(body.text).length * 0.7) continue;
     if (body.querySelector('h1,h2,h3') == null) out.heading(names[p] ?? '');
     _html(
       body,

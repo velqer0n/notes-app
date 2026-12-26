@@ -97,8 +97,10 @@ class FoundTiles extends StatelessWidget {
           controlAffinity: ListTileControlAffinity.leading,
           title: Text(p.title.isEmpty ? 'Начало' : p.title),
           subtitle: Text(
-            '${wordsLabel(countWords(p.text))} · '
-            '${plainText(p.text).trim().split('\n').first}',
+            [
+              wordsLabel(countWords(p.text)),
+              plainText(p.text).trim().split('\n').first,
+            ].where((s) => s.isNotEmpty).join(' · '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
