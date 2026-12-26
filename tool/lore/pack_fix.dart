@@ -59,10 +59,19 @@ Future<({int files, int moved})> makeFix(
   final zip = ZipDecoder().decodeStream(input);
   final body = await _body(zip, password);
   final same = (body['same'] as Map?) ?? const {};
+  // Two pictures alike in one note: on the phone only one of them is known
+  // by its content, the other is asked for.
+  final seen = <(String, String)>{};
+  final twice = {
+    for (final (lid, sha, _, _) in _places(body))
+      if (!seen.add((lid, sha))) (lid, sha),
+  };
   final take = <String>{};
   final moved = <String>{};
   for (final (lid, sha, name, id) in _places(body)) {
-    if (places.contains((lid, sha, name))) continue;
+    if (places.contains((lid, sha, name)) && !twice.contains((lid, sha))) {
+      continue;
+    }
     final file = '${same[id] ?? id}';
     take.add(file);
     if (contents.contains(sha)) moved.add(file);

@@ -617,6 +617,8 @@ void main() {
         await v.save(t);
         for (final (lid, photos) in [
           ('bl:renji', ['a.jpg', 'b.jpg']),
+          // The very same picture under two names.
+          ('bl:rose', ['r.jpg', 'r.jpg#2']),
           (
             'bl:sword',
             [
@@ -627,7 +629,8 @@ void main() {
           final n = await v.createNode(NodeType.note, root.id, title: lid);
           n.data.addAll({'lid': lid, 'sourceId': t.id});
           for (final x in photos) {
-            final f = File('${tmp.path}/$x')..writeAsStringSync(x);
+            final f = File('${tmp.path}/$x')
+              ..writeAsStringSync(x.split('#').first);
             await v.addFileAttachment(
               n,
               f,
@@ -652,7 +655,7 @@ void main() {
       final whole = await pack('whole', more: true);
       final fix = File('${tmp.path}/fix.notty');
       final made = await makeFix(whole, old, fix, tmp, password: '1');
-      expect(made, (files: 2, moved: 1));
+      expect(made, (files: 3, moved: 2));
       expect((await readPackInfo(fix, tmp)).fix, isTrue);
 
       final (_, v) = await newVault();
@@ -668,6 +671,10 @@ void main() {
         for (final a in by(lid).attachments) a.name,
       ];
       expect(names('bl:renji'), ['a.jpg']);
+      expect(names('bl:rose'), ['r.jpg', 'r.jpg#2']);
+      for (final a in by('bl:rose').attachments) {
+        expect(await v.readAttachment(a.id), 'r.jpg'.codeUnits);
+      }
       expect(names('bl:sword'), ['b.jpg', 'c.jpg']);
       for (final a in by('bl:sword').attachments) {
         expect(await v.readAttachment(a.id), a.name.codeUnits);
