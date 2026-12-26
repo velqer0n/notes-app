@@ -1,6 +1,6 @@
 # time	tags	what
 01:58-03:16	fight:ichigo_yhwach_final yhwach orihime ichigo	Яхве ломает щит Орихиме, Ичиго падает clip cut 02:02.7-02:25.7 frame 02:25.0=yhwach 02:57.0=orihime 03:03.0=ichigo 03:09.0=orihime
-02:16.5-02:19	tech:santen orihime	«Сантен Кешшун!» · Орихиме · серия 43 voice
+02:16.5-02:20.5	tech:santen orihime	«Сантен Кешшун!» · Орихиме · серия 43 voice also 02:16.8-02:20.5
 03:18-03:47	fight:ichigo_yhwach_final tech:santen orihime yhwach ichigo	Орихиме: «Я защищу его! … я отвергаю!» — Сюнсюн Рикка против Яхве (sub) epic clip cut 03:18.0-03:50.8 frame 03:38.9=ichigo 02:22.5=orihime 02:27.0=orihime+tech:santen 02:34.5=orihime 02:47.5=orihime 02:50.5=orihime 03:09.0=orihime
 04:03-04:17	fight:ichigo_yhwach_final tech:getsuga ichigo yhwach	Гецуга Теншо (sub) clip
 04:27-05:18	fight:uryu_jugram jugram uryu	Хашвальт: «убийство Его Величества обречёт мир» (sub) clip cut 04:53.7-05:22.4
@@ -14,7 +14,7 @@
 10:12-11:10	fight:gotei_gerard gerard hiyori hachi	вайзарды против Жерара, «Я не лысый!» (sub) clip cut 10:12.0-10:35.9 called {Вайзарды против Жерара} frame 11:03.5=hiyori
 11:10-11:35	fight:gotei_gerard gerard hirako	Хирако путает Жерару верх и низ clip frame 11:26.6=hirako
 11:35-11:59	fight:gotei_gerard tech:tekken_tachikaze tech:kinshara_s tech:tengumaru tech:haguro_tonbo love lisa hachi mashiro rose kensei hiyori	«Давайте, все вместе!» — Теккен Тачиказе, супер-удар Масиро, Хифуки-но Кодзути (sub) epic clip frame 11:34.5=hiyori+tech:- 11:36.3=rose+tech:kinshara_s 11:38.5=rose+tech:kinshara_s 11:41.9=kensei+tech:tekken_tachikaze 11:43.9=mashiro+tech:-
-11:41.5-11:44	tech:tekken_tachikaze kensei	«Теккен Тачиказе!» · Кенсей · серия 43 voice
+11:41.5-11:46.2	tech:tekken_tachikaze kensei	«Теккен Тачиказе!» · Кенсей · серия 43 voice also 11:41.8-11:46.2
 12:20-12:35	fight:gotei_gerard gerard	«Я просто обрушу всю эту область» (sub) clip
 12:35-13:26	fight:hitsugaya_gerard tech:hitsugaya_bankai hitsugaya gerard	взрослый Хицугая: «Банкай. Дайгурен Хьёринмару» (sub) bankai epic clip frame 12:51.8=hitsugaya 13:16.0=hitsugaya+tech:hitsugaya_bankai 13:26.8=hitsugaya
 13:13.5-13:19	tech:daiguren hitsugaya	«Банкай. Дайгурен Хьёринмару» · Хицугая · серия 43 voice
@@ -27,12 +27,12 @@
 19:59-20:15	fight:gotei_gerard gerard	«Моя правая рука стала сильнее!» (sub) frame 20:09.8=gerard
 20:15-21:07	fight:hitsugaya_gerard byakuya hitsugaya kenpachi	Бьякуя закрывает собой Хицугаю, приходит Зараки clip cut 20:45.7-21:07.0 frame 20:42.0=kenpachi 21:06.7=kenpachi
 21:07-21:51	fight:kenpachi_gerard kenpachi gerard	Кенпачи падает вместе с Жераром (sub) clip cut 21:17.2-21:45.5 frame 21:35.6=kenpachi
-22:10.5-22:16.5	tech:nozarashi zaraki	«Пей, Нозараши!» · Кенпачи · серия 43 voice
+22:10.5-22:16.1	tech:nozarashi zaraki	«Пей, Нозараши!» · Кенпачи · серия 43 voice also 22:10.6-22:11.8 also 22:14.3-22:16.1
 22:13-22:22	fight:kenpachi_gerard tech:nozarashi kenpachi shikai	шикай Кенпачи: «Пей, Нозараши» (sub) epic shikai clip cut 22:07.0-22:22.0 frame 22:13.4=kenpachi+tech:nozarashi 22:36.5=kenpachi+tech:nozarashi
 22:38-23:11	fight:kenpachi_gerard kenpachi hitsugaya gerard	Хицугая: «Хёрю Сэмпи», атака на Жерара (sub) clip cut 22:41.8-23:11.0 frame 23:02.0=hitsugaya
 23:11-23:58	fight:gotei_gerard hitsugaya gerard kenpachi	Хицугая ранен мечом Жерара; Зараки обещает его разрубить frame 23:33.5=gerard 23:40.4=kenpachi 23:56.0=gerard
 23:25.5-23:31.2	tech:the_miracle gerard	«Моя сила — „Чудо“»: объяснение · Жерар · серия 43 voice
-23:46.6-23:51.1	tech:the_miracle gerard	«Я — чудо, и чудо — это я!» · Жерар · серия 43 voice
+23:46.6-23:53.3	tech:the_miracle gerard	«Я — чудо, и чудо — это я!» · Жерар · серия 43 voice also 23:44.6-23:53.3
 11:41-11:56	mashiro hachi love lisa	Вайзарды бьют Жерара все разом frame 11:43.9=mashiro 11:50.8=hachi 11:53.2=love+tech:tengumaru 11:55.2=lisa+tech:haguro_tonbo
 11:52.7-11:54.4	tech:tengumaru love	«Хифуки-но Кодзути!» · Лав · серия 43 voice
 11:54.4-11:56.1	tech:haguro_tonbo lisa	«Нидзюитидзё Томбокудари!» · Лиза · серия 43 voice
