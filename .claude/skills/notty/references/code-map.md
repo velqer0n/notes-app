@@ -101,7 +101,7 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - `lib/data/pdf_pages.dart` — PDF из зашифрованного файла, сборка из фото и страниц, место чтения (`data['pdf'][id вложения]`); `lib/ui/pdf/` — читалка, страницы, сканер.
 - `lib/data/speech_text.dart`, `lib/services/speech_store.dart`, `lib/ui/speech.dart` — голос в текст (модель скачивается).
 
-- Связь с компьютером: `lib/services/pc_link.dart` (сервер, код, куски), `pc_page.dart` (страница браузера), `lib/ui/pc_link_screen.dart`; тесты `pc_link_test.dart`, `pc_link_widget_test.dart`.
+- Связь с компьютером: `lib/services/pc_link.dart` (сервер, код, куски), `pc_page.dart` (страница браузера), `lib/ui/pc_link_screen.dart`; папка присланного `lib/ui/pc_files_screen.dart`; тесты `pc_link_test.dart`, `pc_link_widget_test.dart`, `file_choice_test.dart`.
 - Подпись и водяной знак: `lib/data/ink.dart` (чернила из фото, углы, толщина, ластик), `pdf_stamp.dart` (вставка в страницу через pdfium), экраны `lib/ui/pdf/sign_screen.dart`, `sign_make.dart`, `sign_parts.dart`; подписи — `signs.bin`; тесты `sign_test`, `sign_widget_test`
 - ЭЦП: шаблон `ecp`, `lib/data/key_file.dart` (разбор PKCS#12 и сертификата), `lib/ui/widgets/key_view.dart`; тест `key_file_test` (ключи `test/data/keys.json` сделаны для теста)
 - Продолжение загрузки набора: `lib/data/pack_resume.dart` (журнал в `<vault>/pack_resume`), им пользуется `importFolder`.
