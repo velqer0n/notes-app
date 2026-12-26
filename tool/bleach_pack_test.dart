@@ -8,8 +8,11 @@
 // Output: build/Блич_ТКВ.notty, password below.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/core/crypto.dart';
 import 'package:notty/data/fights.dart';
 import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/models.dart';
@@ -628,6 +631,27 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
   return root;
 }
 
+/// Traces of all the files a pack brought.
+Future<Set<String>> _hashes(File pack) async {
+  final input = InputFileStream(pack.path);
+  final zip = ZipDecoder().decodeStream(input);
+  List<int> entry(String name) =>
+      zip.files.firstWhere((f) => f.name == name).readBytes()!;
+  final m = jsonDecode(utf8.decode(entry('pack.json'))) as Map;
+  final cipher = await Cipher.fromBytes(
+    await Cipher.deriveKey(
+      Platform.environment['OLD_PASSWORD'] ?? packPassword,
+      base64Decode('${m['salt']}'),
+      (m['iterations'] as num).toInt(),
+    ),
+  );
+  final body = jsonDecode(
+    await cipher.decryptString(Uint8List.fromList(entry('nodes.bin'))),
+  ) as Map;
+  await input.close();
+  return {for (final h in (body['sha'] as Map).values) '$h'};
+}
+
 void main() {
   test('build the Bleach pack', () async {
     final tmp = await Directory.systemTemp.createTemp('bleach_');
@@ -666,6 +690,27 @@ void main() {
       complete: true,
       base: base,
     );
+    // FIX_OUT: beside the whole pack a small one for those who have OLD_PACK:
+    // the same notes, and only the files that one did not have.
+    final fix = Platform.environment['FIX_OUT'];
+    if (fix != null) {
+      final had = await _hashes(File(Platform.environment['OLD_PACK']!));
+      final f = await exportFolder(
+        v,
+        dir,
+        packPassword,
+        File(fix),
+        tmp,
+        iterations: rounds,
+        complete: true,
+        base: base,
+        known: had,
+      );
+      final info = await readPackInfo(f, tmp);
+      expect(info.fix, isTrue, reason: 'nothing in common with OLD_PACK');
+      // ignore: avoid_print
+      print('$fix: ${info.files} files, ${f.lengthSync() ~/ 1024} KB');
+    }
     await tmp.delete(recursive: true);
     final notes = v.all.where((n) => !n.isFolder).length;
     // ignore: avoid_print

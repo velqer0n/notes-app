@@ -1,6 +1,7 @@
 // The new pack put over the old one, on a copy: what the user did in
 // between must stay. Run where both packs are:
 //   OLD_PACK=… NEW_PACK=… flutter test tool/bleach_import_test.dart
+// With the same file as both, the whole pack is tried on a clean phone.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
