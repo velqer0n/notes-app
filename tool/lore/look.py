@@ -69,7 +69,7 @@ def strips(src):
             continue
         n = len(raw) // (w * h * 3)
         x = np.frombuffer(raw[:n * w * h * 3], np.uint8).reshape(n, h, w, 3)
-        sheets([(Image.fromarray(x[i]), clock(sec(a) + (i + .5) * step))
+        sheets([(Image.fromarray(x[i]), clock(sec(a) + (i + 1) * step - .04))
                 for i in range(n)], name, w, h, 6, 9)
         say(f'strip {name} {n}')
 
