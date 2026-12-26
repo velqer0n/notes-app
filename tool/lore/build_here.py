@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -58,6 +59,32 @@ def put(a, b):
     os.link(a, b)
 
 
+def without_pdf(src, flutter, env):
+    """The library that shows PDF files is made by a C compiler when a test
+    starts, and there is none here. A pack has no PDF: a copy of the package
+    without that step takes its place, in this folder of the project only."""
+    own = f'{src}/no_pdf/pdfium_dart'
+    if os.path.exists(f'{src}/pubspec_overrides.yaml'):
+        return
+    run([flutter, 'pub', 'get'], 'build_get.txt', cwd=src, env=env)
+    with open(f'{src}/.dart_tool/package_config.json', encoding='utf-8') as f:
+        at = [p['rootUri'] for p in json.load(f)['packages']
+              if p['name'] == 'pdfium_dart']
+    if not at:
+        return
+    shutil.rmtree(own, ignore_errors=True)
+    shutil.copytree(
+        urllib.request.url2pathname(urllib.parse.urlparse(at[0]).path), own,
+        ignore=shutil.ignore_patterns('hook', 'test', 'example'))
+    with open(f'{own}/pubspec.yaml', encoding='utf-8') as f:
+        spec = f.read()
+    with open(f'{own}/pubspec.yaml', 'w', encoding='utf-8') as f:
+        f.write(spec.replace('resolution: workspace\n', ''))
+    with open(f'{src}/pubspec_overrides.yaml', 'w', encoding='utf-8') as f:
+        f.write('dependency_overrides:\n  pdfium_dart:\n'
+                '    path: no_pdf/pdfium_dart\n')
+
+
 if not os.path.isdir(src):
     os.makedirs(f'{env_dir}/src', exist_ok=True)
     z = f'{env_dir}/src/{commit}.zip'
@@ -75,6 +102,8 @@ if only_import:
          os.path.normpath(f'{env_dir}/flutter/bin'), env['PATH']])
     env['OLD_PACK'] = f'{top}/Блич_ТКВ.notty'
     env['NEW_PACK'] = f'{top}/out/Блич_ТКВ_дополнение.notty'
+    without_pdf(src, os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat'),
+                env)
     run([os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat'), 'test',
          'tool/bleach_import_test.dart'], 'build_import.txt', cwd=src, env=env)
     say('import: all is kept')
@@ -189,6 +218,7 @@ if not os.path.exists(old_pack) and os.path.exists(env['PACK_OUT']):
 fix = f'{top}/out/Блич_ТКВ_дополнение.notty'
 env['OLD_PACK'], env['NEW_PACK'], env['FIX_OUT'] = old_pack, fix, fix
 flutter = os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat')
+without_pdf(src, flutter, env)
 for t in ('names', 'pack', 'import'):
     run([flutter, 'test', f'tool/bleach_{t}_test.dart'], f'build_{t}.txt',
         cwd=src, env=env)
