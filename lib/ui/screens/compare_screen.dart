@@ -12,6 +12,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/note_multi_picker.dart';
+import '../widgets/quiet_builder.dart';
 
 /// "Сравнить с…": picks up to three more notes of the same kind and opens
 /// the comparison.
@@ -199,7 +200,7 @@ class CompareScreen extends StatelessWidget {
     final vault = context.vault;
     return Scaffold(
       appBar: AppBar(title: const Text('Сравнение')),
-      body: ListenableBuilder(
+      body: QuietBuilder(
         listenable: vault,
         builder: (context, _) {
           final nodes = [for (final id in ids) ?vault.get(id)];

@@ -10,6 +10,7 @@ import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
+import '../widgets/quiet_builder.dart';
 
 class SearchScreen extends StatefulWidget {
   /// Opened from inside this folder: the search can stay within it.
@@ -55,7 +56,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
         ],
       ),
-      body: ListenableBuilder(
+      body: QuietBuilder(
         listenable: vault,
         builder: (context, _) {
           final folder = vault.get(widget.folderId);

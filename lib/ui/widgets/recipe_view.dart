@@ -189,6 +189,7 @@ class _IngredientsViewState extends State<IngredientsView> {
               const SizedBox.shrink()
         else
           ReorderableListView(
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
@@ -723,6 +724,7 @@ class _CookStepsViewState extends State<CookStepsView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ReorderableListView(
+              padding: EdgeInsets.zero,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,

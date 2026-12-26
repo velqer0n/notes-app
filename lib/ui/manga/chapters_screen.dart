@@ -17,6 +17,7 @@ import '../theme.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
 import 'phone_folder_screen.dart';
+import '../widgets/quiet_builder.dart';
 
 String chaptersWord(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
 
@@ -246,7 +247,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final n = vault.get(widget.nodeId);

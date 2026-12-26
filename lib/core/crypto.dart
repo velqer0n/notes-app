@@ -30,6 +30,21 @@ class FileStoppedException implements Exception {
   const FileStoppedException();
 }
 
+/// Work on whole files beside the screen's own thread: a megabyte takes long
+/// enough to be seen as a jerk. Null means it could not be done that way.
+abstract class FileCrypt {
+  Future<int?> seal(
+    File source,
+    File target,
+    List<int> key, {
+    bool Function(int done, int all)? onPart,
+  });
+  Future<bool> open(File source, File target, List<int> key);
+  Future<Uint8List?> bytes(File source, List<int> key);
+  Future<Uint8List?> chunk(File source, int index, List<int> key);
+  Future<bool?> same(File plain, File sealed, List<int> key);
+}
+
 /// Key derivation + authenticated encryption used by the whole app.
 ///
 /// Small blobs (notes, wrapped keys) are stored as `nonce(12) | ciphertext | mac(16)`.
@@ -42,6 +57,13 @@ class Cipher {
   /// Size of one plaintext chunk of an attachment.
   static const chunkSize = 1 << 20; // 1 MiB
   static const _attachmentMagic = [0x4E, 0x54, 0x41, 0x31]; // "NTA1"
+
+  /// The phone's own threads; without them (tests, a computer) all is done
+  /// here, in the same format.
+  static FileCrypt? files;
+
+  /// Files read whole up to this size go through [files] in one piece.
+  static const _whole = 32 << 20;
 
   final SecretKey key;
   Cipher(this.key);
@@ -111,6 +133,15 @@ class Cipher {
     File target, {
     bool Function(int done, int all)? onPart,
   }) async {
+    if (files case final f?) {
+      final n = await f.seal(
+        source,
+        target,
+        await key.extractBytes(),
+        onPart: onPart,
+      );
+      if (n != null) return n;
+    }
     final input = await source.open();
     final tmp = File('${target.path}.part');
     final out = await tmp.open(mode: FileMode.write);
@@ -148,6 +179,9 @@ class Cipher {
 
   /// Decrypts a file produced by [encryptFile].
   Future<void> decryptFile(File source, File target) async {
+    if (files case final f?) {
+      if (await f.open(source, target, await key.extractBytes())) return;
+    }
     final out = await target.open(mode: FileMode.write);
     try {
       await for (final chunk in decryptFileChunks(source)) {
@@ -162,11 +196,32 @@ class Cipher {
   }
 
   Future<Uint8List> decryptFileToBytes(File source) async {
+    if (files case final f? when await source.length() <= _whole) {
+      final b = await f.bytes(source, await key.extractBytes());
+      if (b != null) return b;
+    }
     final b = BytesBuilder(copy: false);
     await for (final chunk in decryptFileChunks(source)) {
       b.add(chunk);
     }
     return b.takeBytes();
+  }
+
+  /// Whether [sealed] holds just what [plain] does.
+  Future<bool> sameAs(File plain, File sealed) async {
+    if (files case final f?) {
+      final r = await f.same(plain, sealed, await key.extractBytes());
+      if (r != null) return r;
+    }
+    final raf = await plain.open();
+    try {
+      await for (final chunk in decryptFileChunks(sealed)) {
+        if (!_listEq(chunk, await raf.read(chunk.length))) return false;
+      }
+      return (await raf.read(1)).isEmpty;
+    } finally {
+      await raf.close();
+    }
   }
 
   Stream<Uint8List> decryptFileChunks(File source) async* {
@@ -231,6 +286,10 @@ class Cipher {
   /// One chunk of a file made by [encryptFile], alone: [index] of 1 MiB
   /// pieces of the content. For files looked into here and there.
   Future<Uint8List> decryptChunkAt(File source, int index) async {
+    if (files case final f?) {
+      final b = await f.chunk(source, index, await key.extractBytes());
+      if (b != null) return b;
+    }
     final f = await source.open();
     try {
       final length = await f.length();

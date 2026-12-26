@@ -10,6 +10,7 @@ import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'theme.dart';
 import 'widgets/attachments_view.dart' show formatSize;
+import 'widgets/quiet_builder.dart';
 
 String keepLabel(int days) => days == 0
     ? 'не удалять само'
@@ -349,7 +350,7 @@ class TrashRulesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final rules = trashRules(vault.settings);

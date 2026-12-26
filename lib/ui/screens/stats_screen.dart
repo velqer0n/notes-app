@@ -12,6 +12,7 @@ import '../../data/year_summary.dart' show summaryGroups, summaryGroupOf;
 import 'day_screen.dart';
 import 'picked_screen.dart';
 import 'year_screen.dart';
+import '../widgets/quiet_builder.dart';
 
 /// "Статистика": what was watched and read in a week, a month, a year or
 /// all the time, records; then the library: types, ratings, genres.
@@ -35,7 +36,7 @@ class _StatsScreenState extends State<StatsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Статистика')),
       // Rebuilt when a note opened from here is edited.
-      body: ListenableBuilder(
+      body: QuietBuilder(
         listenable: vault,
         builder: (context, _) => _body(context, computeStats(vault)),
       ),

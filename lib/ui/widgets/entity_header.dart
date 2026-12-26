@@ -121,7 +121,7 @@ class EntityHeader extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         if (kindField != null)
-                          ActionChip(
+                          FactChip(
                             key: const Key('entityKind'),
                             avatar: kindIcon == null
                                 ? null
@@ -140,8 +140,6 @@ class EntityHeader extends StatelessWidget {
                                     ),
                             ),
                             backgroundColor: color,
-                            side: BorderSide.none,
-                            visualDensity: VisualDensity.compact,
                             onPressed: viewMode
                                 ? null
                                 : () async {
@@ -276,14 +274,53 @@ Widget factChip({
   IconData? icon,
   Color? color,
   VoidCallback? onTap,
-}) => ActionChip(
+}) => FactChip(
   key: key,
   avatar: icon == null ? null : Icon(icon, size: 17, color: color),
-  label: Text(label),
-  side: BorderSide.none,
-  visualDensity: VisualDensity.compact,
+  // A long one («впервые: Прощание · серия 13») goes on, not fades out.
+  label: Text(
+    label,
+    maxLines: 2,
+    softWrap: true,
+    overflow: TextOverflow.ellipsis,
+  ),
   onPressed: onTap,
 );
+
+/// A chip that is a button only when there is something to tap. While
+/// reading it stays a fact in its own colours: a switched-off button lost
+/// them, and black words stood on black.
+class FactChip extends StatelessWidget {
+  final Widget? avatar;
+  final Widget label;
+  final Color? backgroundColor;
+  final VoidCallback? onPressed;
+  const FactChip({
+    super.key,
+    this.avatar,
+    required this.label,
+    this.backgroundColor,
+    this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => onPressed == null
+      ? Chip(
+          avatar: avatar,
+          label: label,
+          backgroundColor: backgroundColor,
+          side: BorderSide.none,
+          visualDensity: VisualDensity.compact,
+        )
+      : ActionChip(
+          avatar: avatar,
+          label: label,
+          backgroundColor: backgroundColor,
+          side: BorderSide.none,
+          visualDensity: VisualDensity.compact,
+          onPressed: onPressed,
+        );
+}
 
 /// "2 сезон · серия 5" of [title], or the plain number.
 String episodeText(Node? title, int ep) =>

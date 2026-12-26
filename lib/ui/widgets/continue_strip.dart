@@ -11,6 +11,7 @@ import '../theme.dart';
 import 'attachments_view.dart' show EncryptedImage;
 import 'item_icon.dart' show templateIcon;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
+import 'quiet_builder.dart';
 
 const _readKinds = readKinds;
 
@@ -41,7 +42,7 @@ class _ContinueStripState extends State<ContinueStrip> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) => _strip(context),
     );

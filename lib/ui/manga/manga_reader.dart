@@ -26,6 +26,7 @@ import '../widgets/toasts.dart';
 import 'chapters_screen.dart';
 import 'manga_look.dart';
 import 'manga_page.dart';
+import '../widgets/phone_buttons.dart';
 
 /// Opens [chapter] of [n] (null: where it was left).
 Future<void> readManga(BuildContext context, Node n, [Chapter? chapter]) async {
@@ -101,6 +102,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     _app.beforeLock.add(_flush);
     unawaited(_services.keepScreenOn(true));
     BackgroundWork.instance.cover(true);
+    AbovePhoneButtons.lieUnder(true);
     if (_look.light != null) unawaited(_services.setBrightness(_look.light));
     final cache = PaintingBinding.instance.imageCache;
     _cacheWas = cache.maximumSizeBytes;
@@ -121,6 +123,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     _saveTimer?.cancel();
     unawaited(_services.keepScreenOn(false));
     BackgroundWork.instance.cover(false);
+    AbovePhoneButtons.lieUnder(false);
     if (_look.light != null) unawaited(_services.setBrightness(null));
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     final cache = PaintingBinding.instance.imageCache;

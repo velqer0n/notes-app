@@ -580,6 +580,7 @@ class _StoryViewState extends State<StoryView> {
             _snippet(parts.single)
           else
             ReorderableListView.builder(
+              padding: EdgeInsets.zero,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,

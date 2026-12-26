@@ -10,6 +10,7 @@ import '../app_scope.dart';
 import '../theme.dart';
 import 'gallery_home.dart';
 import 'media_grid.dart';
+import 'quiet_builder.dart';
 
 /// A 64-bit fingerprint of a picture: shrunk to 9×8 grey, each bit says
 /// whether a point is brighter than the one to its right. The same frame
@@ -160,7 +161,7 @@ class _SimilarScreenState extends State<SimilarScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: Listenable.merge([context.vault, _sel]),
       builder: (context, _) {
         final v = context.vault;

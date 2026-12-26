@@ -13,6 +13,7 @@ import '../widgets/gallery_home.dart' show MediaTrashScreen;
 import '../widgets/item_icon.dart';
 import '../widgets/node_grid.dart';
 import '../widgets/note_media.dart' show iconOf;
+import '../widgets/quiet_builder.dart';
 
 class TrashScreen extends StatefulWidget {
   const TrashScreen({super.key});
@@ -28,7 +29,7 @@ class _TrashScreenState extends State<TrashScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final now = vault.clock();
@@ -357,6 +358,7 @@ class _TrashPeekNote extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: GridView.count(
+                padding: EdgeInsets.zero,
                 crossAxisCount: 3,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),

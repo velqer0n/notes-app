@@ -8,6 +8,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/event_view.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
+import '../widgets/quiet_builder.dart';
 
 Future<void> openTimeline(BuildContext context, Node? folder) => Navigator.push(
   context,
@@ -49,7 +50,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
         ),
         child: const Icon(Icons.flash_on),
       ),
-      body: ListenableBuilder(
+      body: QuietBuilder(
         listenable: vault,
         builder: (context, _) {
           final all = timeline(vault, widget.folder?.id);

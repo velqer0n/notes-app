@@ -9,6 +9,7 @@ import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/node_grid.dart';
+import '../widgets/quiet_builder.dart';
 
 /// Templates a rule can pick (story and everyday ones; not the smart one).
 const _ruleTemplates = [
@@ -40,7 +41,7 @@ class SmartFolderScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final node = vault.get(nodeId);

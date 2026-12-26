@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
+import '../widgets/quiet_builder.dart';
 
 const _birthdayColor = Color(0xFFF48FB1);
 const _deadlineColor = Color(0xFFFFB74D);
@@ -26,7 +27,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final from = DateTime(_month.year, _month.month);

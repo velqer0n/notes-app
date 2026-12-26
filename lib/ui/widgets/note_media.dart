@@ -22,6 +22,7 @@ import 'media_grid.dart';
 import 'media_notes.dart';
 import 'photo_gallery.dart' show hasGallery;
 import 'video_view.dart' show VideoStill;
+import 'quiet_builder.dart';
 
 bool isPicture(Attachment a) =>
     a.kind == AttachmentKind.image || a.kind == AttachmentKind.video;
@@ -53,6 +54,8 @@ Future<void> attachmentAction(
   switch (what) {
     case 'favorite':
       await vault.toggleFavorite(a.id);
+    case 'album':
+      await pickAlbumFor(context, [(node, a)]);
     case 'cover':
       if (node.data['photoId'] == a.id) {
         node.data.remove('photoId');
@@ -256,7 +259,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => QuietBuilder(
     listenable: Listenable.merge([context.vault, _sel]),
     builder: (context, _) => _page(context),
   );

@@ -21,6 +21,7 @@ import 'media_notes.dart';
 import 'similar_media.dart';
 import 'sounds_tab.dart';
 import 'video_view.dart';
+import 'quiet_builder.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
 /// trash, locked folders and hidden albums that are not open.
@@ -456,7 +457,7 @@ class _GalleryHomeState extends State<GalleryHome>
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: Listenable.merge([context.vault, _sel]),
       builder: (context, _) {
         final v = context.vault;
@@ -1186,7 +1187,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: Listenable.merge([context.vault, _sel]),
       builder: (context, _) {
         final v = context.vault;
@@ -1554,7 +1555,7 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: Listenable.merge([context.vault, _sel]),
       builder: (context, _) {
         final v = context.vault;

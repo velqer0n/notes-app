@@ -13,6 +13,7 @@ import '../widgets/status_card.dart' show hookLevel;
 import '../widgets/title_header.dart'
     show statusIcon, statusLabel, titleStatuses;
 import 'app_drawer.dart' show WithDrawer;
+import '../widgets/quiet_builder.dart';
 
 enum ListKind { allNotes, favorites, type, template, mark }
 
@@ -93,7 +94,7 @@ class ListScreen extends StatelessWidget {
             ),
         ],
       ),
-      body: ListenableBuilder(
+      body: QuietBuilder(
         listenable: vault,
         builder: (context, _) {
           final nodes = switch (kind) {

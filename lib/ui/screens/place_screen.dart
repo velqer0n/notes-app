@@ -24,6 +24,7 @@ import '../widgets/gallery_home.dart' show MediaTrashScreen;
 import 'backups_screen.dart';
 import 'exports_screen.dart';
 import 'trash_screen.dart';
+import '../widgets/quiet_builder.dart';
 
 /// «Место»: what takes how much, and what can be cleared at once.
 class PlaceScreen extends StatefulWidget {
@@ -129,7 +130,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final seen = <String>{};
@@ -404,7 +405,7 @@ class BigFilesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final seen = <String>{};

@@ -132,6 +132,8 @@ void main() {
     expect(np.queueLength, 2);
     await tester.tap(find.byKey(const Key('queueSave')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('albumNew')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Для боя');
     await tester.pump();
     await tester.tap(find.byKey(const Key('promptOk')));
@@ -155,6 +157,8 @@ void main() {
 
     // A ready playlist follows the notes: what is deleted leaves it, the
     // queue too.
+    await tester.ensureVisible(find.byKey(const Key('playlistVideo')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('playlistVideo')));
     await tester.pumpAndSettle();
     expect(find.byKey(Key('soundTile_${ids[2]}')), findsOneWidget);

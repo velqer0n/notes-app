@@ -589,6 +589,7 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
     ),
   );
   Widget grid(BuildContext c, List<CreateOption> list) => GridView.count(
+    padding: EdgeInsets.zero,
     physics: const NeverScrollableScrollPhysics(),
     crossAxisCount: 4,
     shrinkWrap: true,

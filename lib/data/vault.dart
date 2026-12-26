@@ -1354,16 +1354,10 @@ class Vault extends ChangeNotifier {
   Future<bool> sameContent(File f, String id) async {
     final enc = store.attachmentFile(id);
     if (!await enc.exists()) return false;
-    final raf = await f.open();
     try {
-      await for (final chunk in cipher.decryptFileChunks(enc)) {
-        if (!listEquals(chunk, await raf.read(chunk.length))) return false;
-      }
-      return true;
+      return await cipher.sameAs(f, enc);
     } catch (_) {
       return false;
-    } finally {
-      await raf.close();
     }
   }
 
@@ -1994,8 +1988,9 @@ class Vault extends ChangeNotifier {
 
   /// Adds what the album lacks, at its end; returns how many were new.
   Future<int> addToAlbum(MediaAlbum a, Iterable<MediaRef> refs) async {
-    final have = a.items.toSet();
-    final add = refs.where(have.add).toList();
+    // The same file shown in two notes is one file.
+    final have = {for (final r in a.items) r.att};
+    final add = refs.where((r) => have.add(r.att)).toList();
     a.items.addAll(add);
     await saveMedia();
     return add.length;

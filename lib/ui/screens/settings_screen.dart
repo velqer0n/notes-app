@@ -35,6 +35,7 @@ import '../../services/voice_store.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'bodies/account_body.dart' show clipboardLabel;
+import '../widgets/quiet_builder.dart';
 
 /// Settings, in sections: the first screen lists them (with what is set
 /// now) and finds any setting by its words; [section] shows one.
@@ -90,7 +91,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final section = widget.section;
     return Scaffold(
       appBar: AppBar(title: Text(section?.label ?? 'Настройки')),
-      body: ListenableBuilder(
+      body: QuietBuilder(
         listenable: Listenable.merge([vault, app, _query]),
         builder: (context, _) {
           final s = vault.settings;

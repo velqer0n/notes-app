@@ -597,6 +597,7 @@ class _PhotoGridState extends State<PhotoGrid> {
           if (rest > 0) ...[
             const SizedBox(height: 6),
             GridView.count(
+              padding: EdgeInsets.zero,
               key: const Key('photoGrid'),
               crossAxisCount: 3,
               shrinkWrap: true,

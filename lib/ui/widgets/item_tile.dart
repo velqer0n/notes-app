@@ -371,6 +371,7 @@ String nodeSummary(Vault v, Node n) {
           ]);
         case 'technique':
           return join([
+            n.str('meaning'),
             v.get(n.data['sourceId'] as String?)?.displayTitle ?? '',
             n.str('kind'),
             if (n.str('rank').isNotEmpty) 'ранг ${n.str('rank')}',

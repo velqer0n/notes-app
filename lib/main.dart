@@ -4,14 +4,17 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'core/crypto.dart';
 import 'data/settings.dart';
 import 'services/audio_handler.dart';
 import 'services/background_work.dart';
+import 'services/phone_crypt.dart';
 import 'services/platform_services.dart';
 import 'services/read_aloud.dart';
 import 'ui/widgets/audio_player.dart';
 import 'ui/widgets/drawer_swipe.dart';
 import 'ui/widgets/now_playing.dart';
+import 'ui/widgets/phone_buttons.dart';
 import 'ui/app_scope.dart';
 import 'ui/share_in.dart';
 import 'ui/story/reader_screen.dart';
@@ -32,6 +35,8 @@ Future<void> main() async {
   // Every download writes a line into the journal of background work.
   final services = RealPlatformServices()
     ..netLog = BackgroundWork.instance.note;
+  // Files are encrypted beside the thread that draws the screen.
+  Cipher.files = PhoneCrypt();
   final app = AppState(services);
   WidgetsBinding.instance.addObserver(app);
   await app.init();
@@ -222,22 +227,24 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             builder: (context, child) {
               final mq = MediaQuery.of(context);
               // Horizontal lists win over the side menu's swipe.
-              final body = DrawerSwipeFilter(
-                child: ToastHost(
-                  child: WorkBar(
-                    private: !app.isUnlocked,
-                    navigator: () => _navigator.currentState,
-                    child: ReadingBar(
+              final body = AbovePhoneButtons(
+                child: DrawerSwipeFilter(
+                  child: ToastHost(
+                    child: WorkBar(
                       private: !app.isUnlocked,
-                      onOpen: _openReading,
-                      child: NowPlayingBar(
+                      navigator: () => _navigator.currentState,
+                      child: ReadingBar(
                         private: !app.isUnlocked,
-                        onOpen: () => _navigator.currentState?.push(
-                          MaterialPageRoute(
-                            builder: (_) => const AudioPlayerScreen(),
+                        onOpen: _openReading,
+                        child: NowPlayingBar(
+                          private: !app.isUnlocked,
+                          onOpen: () => _navigator.currentState?.push(
+                            MaterialPageRoute(
+                              builder: (_) => const AudioPlayerScreen(),
+                            ),
                           ),
+                          child: child!,
                         ),
-                        child: child!,
                       ),
                     ),
                   ),

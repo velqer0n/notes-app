@@ -13,7 +13,7 @@
 08:56-10:31	kyoraku nanao	история: проклятие семьи Исе, мать Нанао и брат Кёраку (sub) frame 10:26.5=isuzu 09:37.0=kyoraku
 10:31-10:56	nanao	Мать Нанао с мечом Кёкоцу; прятки Окио (sub) frame 10:31.0=isuzu 10:47.0=nanao 10:51.0=okyo 10:55.5=nanao
 11:12-11:57	nanao kyoraku	Нанао берёт меч: «проклятия — это простые суеверия» (sub) epic frame 11:45.7=nanao 11:27.5=nanao
-12:03-13:11	tech:shinken_hakkyoken nanao	Синкэн Хаккёкэн — меч семьи Исе, «противостоит божественной силе» (sub) epic clip cut 12:38.0-13:11.0 frame 12:22.4=nanao+tech:- 12:50.3= 13:11.5=nanao 12:25.5=nanao 12:53.0=nanao
+12:03-13:11	tech:shinken_hakkyoken nanao	Синкэн Хаккёкен — меч семьи Исе, «противостоит божественной силе» (sub) epic clip cut 12:38.0-13:11.0 frame 12:22.4=nanao+tech:- 12:50.3= 13:11.5=nanao 12:25.5=nanao 12:53.0=nanao
 13:14-13:36	nanao lille	Нанао против Лилье: «Если он так ярок для тебя, значит, он поглощает испускаемый тобой свет» (sub) epic frame 13:21.0=nanao 13:39.5=nanao
 13:15-14:21	ohana kyoraku	флэшбек: Охана доверяет меч Кёраку; заколки, розовое кимоно (sub) frame 13:39.9=nanao
 14:42-15:44	nanao kyoraku	юная Нанао в 8-м отряде: «Я добр к дамам» (sub) frame 14:27.0=nanao 14:46.5=nanao 15:19.4=nanao 15:39.6=nanao 15:53.5=nanao
@@ -23,6 +23,6 @@
 18:42-19:08	nanao lille	Нанао против Лилье: «Я и не знала, что сражаться с мечом настолько страшно» (sub) epic frame 19:03.0=nanao 19:06.4=nanao 19:18.0=nanao
 19:10-20:00	nanao lille kyoraku	Нанао ранена, Кёраку появляется: «Ничтожный ты капитан» (sub) frame 19:35.0=nanao 19:39.6=nanao
 20:18-20:41	kyoraku nanao	«Не волнуйся, я прикрою тебя» (sub) frame 20:23.2=nanao 20:14.5=nanao 20:36.0=nanao+kyoraku
-20:43-21:42	fight:kyoraku_lille tech:shinken_hakkyoken nanao kyoraku lille	Хаккёкэн отражает божью силу — Лилье распадается (sub) epic clip cut 20:48.0-21:28.2 frame 20:54.5=lille+tech:- 21:14.4=nanao 21:28.7= 20:47.0=nanao+tech:- 21:09.0=
+20:43-21:42	fight:kyoraku_lille tech:shinken_hakkyoken nanao kyoraku lille	Хаккёкен отражает божью силу — Лилье распадается (sub) epic clip cut 20:48.0-21:28.2 frame 20:54.5=lille+tech:- 21:14.4=nanao 21:28.7= 20:47.0=nanao+tech:- 21:09.0=
 21:47-22:21	kyoraku nanao	«Ты молодец, Нанао» (sub) frame 21:53.3=nanao+kyoraku 21:56.3=nanao 21:49.0=nanao 22:07.5=nanao
 16:15-16:45	tech:lille_vollstandig fight:kyoraku_lille lille nanao	Лилье в полной форме против Нанао frame 16:15.5=nanao+lille+tech:lille_vollstandig 16:26.4=nanao+lille+tech:lille_vollstandig 16:34.2=lille+tech:lille_vollstandig

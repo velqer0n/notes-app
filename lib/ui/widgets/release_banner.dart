@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import 'toasts.dart';
+import 'quiet_builder.dart';
 
 /// «Сегодня выходит»: new episodes of what is being watched and announced
 /// parts with their day, today and tomorrow, on the home screen. Closed,
@@ -22,7 +23,7 @@ class ReleaseBanner extends StatefulWidget {
 
 class _ReleaseBannerState extends State<ReleaseBanner> {
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => QuietBuilder(
     listenable: context.vault,
     builder: (context, _) => _build(context),
   );

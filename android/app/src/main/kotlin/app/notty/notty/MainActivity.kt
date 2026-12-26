@@ -34,6 +34,7 @@ class MainActivity : AudioServiceFragmentActivity() {
     private val sound by lazy { SoundTools(applicationContext) }
     private val video by lazy { VideoTools(applicationContext) }
     private val gallery by lazy { PhoneGallery(this) }
+    private val crypt = FileCrypt()
     private val small by lazy { VideoTools(applicationContext) }
 
     /** What another app shared and Flutter hasn't picked up yet. */
@@ -116,6 +117,8 @@ class MainActivity : AudioServiceFragmentActivity() {
         channel!!.setMethodCallHandler { call, result ->
                 if (call.method.startsWith("gallery") && gallery.handle(call, result)) {
                     // Answered there.
+                } else if (call.method.startsWith("crypt") && crypt.handle(call, result)) {
+                    // Its threads answer.
                 } else if (call.method == "setSecure") {
                     secure = call.arguments == true
                     if (call.arguments == true) {

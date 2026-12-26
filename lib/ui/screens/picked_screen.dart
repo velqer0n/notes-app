@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../widgets/node_grid.dart';
+import '../widgets/quiet_builder.dart';
 
 /// A list made for the moment, like a folder that is not saved: «Досмотрено
 /// в 2026», titles of a day… Tapping opens the note.
@@ -16,7 +17,7 @@ class PickedScreen extends StatelessWidget {
     final vault = context.vault;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: ListenableBuilder(
+      body: QuietBuilder(
         listenable: vault,
         builder: (context, _) => NodeGrid(
           key: const Key('pickedGrid'),

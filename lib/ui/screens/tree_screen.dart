@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show NotePickerDialog;
 import '../widgets/note_multi_picker.dart';
 import '../widgets/relations_view.dart' show addRelationFlow;
+import '../widgets/quiet_builder.dart';
 
 /// Opens the family (or teachers) tree around [node].
 Future<void> openTree(
@@ -143,7 +144,7 @@ class _TreeScreenState extends State<TreeScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final g = KinGraph.of(vault, kind: _kind);

@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/relations_view.dart' show relColor, addRelationFlow;
 import '../widgets/title_picker.dart' show titleGroup;
+import '../widgets/quiet_builder.dart';
 
 Color edgeColor(EdgeKind k) => switch (k) {
   EdgeKind.family => relColor(RelGroup.family),
@@ -63,7 +64,7 @@ class _GraphScreenState extends State<GraphScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final center = vault.get(_center);

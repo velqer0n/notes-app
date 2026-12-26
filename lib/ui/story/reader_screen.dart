@@ -23,6 +23,7 @@ import 'phrase_sheet.dart';
 import 'story_sheets.dart';
 import 'words_screen.dart';
 import 'writer_screen.dart';
+import '../widgets/quiet_builder.dart';
 
 /// Opens the story [node] for reading: at [at], else where it was left.
 Future<void> openReader(
@@ -1058,7 +1059,7 @@ class _ReaderScreenState extends State<ReaderScreen>
   );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => QuietBuilder(
     listenable: _vault,
     builder: (context, _) {
       if (_vault.get(node.id) == null || _vault.isHidden(node)) {

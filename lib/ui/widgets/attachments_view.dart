@@ -39,6 +39,7 @@ import 'media_notes.dart';
 import 'video_view.dart';
 import 'audio_player.dart';
 import 'now_playing.dart';
+import 'quiet_builder.dart';
 
 String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes Б';
@@ -427,6 +428,7 @@ class AttachmentsView extends StatelessWidget {
             ),
           if (!strip && images.isNotEmpty)
             GridView.count(
+              padding: EdgeInsets.zero,
               crossAxisCount: 3,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -440,6 +442,7 @@ class AttachmentsView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: GridView.count(
+                padding: EdgeInsets.zero,
                 key: const Key('videoGrid'),
                 crossAxisCount: 2,
                 shrinkWrap: true,
@@ -515,6 +518,19 @@ class AttachmentsView extends StatelessWidget {
                   ),
                   title: Text(fav ? 'Убрать из избранного' : 'В избранное'),
                   onTap: () => Navigator.pop(c, 'favorite'),
+                ),
+              if (a.kind == AttachmentKind.audio || isPicture(a))
+                ListTile(
+                  key: const Key('attAlbum'),
+                  leading: Icon(
+                    a.kind == AttachmentKind.audio
+                        ? Icons.playlist_add
+                        : Icons.photo_album_outlined,
+                  ),
+                  title: Text(
+                    a.kind == AttachmentKind.audio ? 'В плейлист' : 'В альбом',
+                  ),
+                  onTap: () => Navigator.pop(c, 'album'),
                 ),
               if (a.kind == AttachmentKind.image && !hasGallery(node))
                 ListTile(
@@ -938,9 +954,16 @@ class _AudioTileState extends State<AudioTile> {
   double? _drag;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => PartBuilder(
     listenable: _np,
-    builder: (context, _) => _tile(context),
+    // Others of the note do not follow the time of the one that plays.
+    pick: () => (
+      _mine ? (_np.playing, _np.position, _np.duration) : null,
+      _np.rate,
+      _np.loop,
+      _np.started,
+    ),
+    builder: _tile,
   );
 
   Widget _tile(BuildContext context) {
@@ -1004,6 +1027,17 @@ class _AudioTileState extends State<AudioTile> {
                             : formatSize(widget.attachment.size),
                         style: dim,
                       ),
+                      if (context.vault.media.favorites.contains(
+                        widget.attachment.id,
+                      ))
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Icon(
+                            Icons.favorite,
+                            size: 14,
+                            color: NColors.danger,
+                          ),
+                        ),
                       const Spacer(),
                       SpeedButton(
                         key: Key('audioSpeed_${widget.attachment.id}'),
@@ -1764,7 +1798,7 @@ class FavoriteButton extends StatelessWidget {
   const FavoriteButton({super.key, required this.attachment});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => QuietBuilder(
     listenable: context.vault,
     builder: (c, _) {
       final fav = c.vault.media.favorites.contains(attachment.id);

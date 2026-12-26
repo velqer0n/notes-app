@@ -1442,6 +1442,7 @@ Future<String?> choosePicture(
     content: SizedBox(
       width: double.maxFinite,
       child: GridView.count(
+        padding: EdgeInsets.zero,
         shrinkWrap: true,
         crossAxisCount: 3,
         childAspectRatio: 0.7,

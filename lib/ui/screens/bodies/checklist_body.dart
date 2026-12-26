@@ -86,6 +86,7 @@ class _ChecklistBodyState extends State<ChecklistBody> {
               ],
             ),
           ReorderableListView(
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: !widget.viewMode && !_hideDone,

@@ -56,6 +56,7 @@ import 'bodies/template_body.dart';
 import '../shikimori_import.dart';
 import '../shikimori_character.dart';
 import '../title_fill.dart';
+import '../widgets/quiet_builder.dart';
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -369,7 +370,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: _vault,
       builder: (context, _) {
         if (_vault.get(node.id) == null || _vault.isHidden(node)) {
@@ -518,6 +519,13 @@ class _EditorScreenState extends State<EditorScreen> {
                             },
                           ),
                         ),
+                        if (node.template?.id == 'technique' &&
+                            (!_viewMode || node.str('meaning').isNotEmpty))
+                          _Meaning(
+                            node: node,
+                            readOnly: _viewMode,
+                            onChanged: changed,
+                          ),
                         if (!_rich &&
                             !(_viewMode && node.template?.id == 'recipe'))
                           Padding(
@@ -2072,6 +2080,54 @@ class _ReminderChip extends StatelessWidget {
 
 /// Templates where links to characters and organisations make no sense.
 /// Templates whose header shows the first photo.
+/// What the name of a technique means, as a second name under it.
+class _Meaning extends StatelessWidget {
+  final Node node;
+  final bool readOnly;
+  final VoidCallback onChanged;
+  const _Meaning({
+    required this.node,
+    required this.readOnly,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = node.str('meaning');
+    return InkWell(
+      key: const Key('techMeaning'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: readOnly
+          ? null
+          : () async {
+              final r = await promptText(
+                context,
+                'Перевод названия',
+                initial: t,
+                hint: 'Что значит название',
+              );
+              if (r == null) return;
+              if (r.trim().isEmpty) {
+                node.data.remove('meaning');
+              } else {
+                node.data['meaning'] = r.trim();
+              }
+              onChanged();
+            },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+        child: Text(
+          t.isEmpty ? '+ Перевод названия' : t,
+          style: TextStyle(
+            color: NColors.textDim,
+            fontStyle: t.isEmpty ? null : FontStyle.italic,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 const _headerPhoto = {'title', 'event', 'group', 'technique'};
 
 const _richCards = {

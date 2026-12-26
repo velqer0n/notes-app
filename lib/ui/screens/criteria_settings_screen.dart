@@ -4,6 +4,7 @@ import '../../data/criteria.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
+import '../widgets/quiet_builder.dart';
 
 /// Which criteria each kind of note is rated by: waifus, villains, anime…
 class CriteriaSettingsScreen extends StatelessWidget {
@@ -12,7 +13,7 @@ class CriteriaSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final s = vault.settings;
@@ -76,7 +77,7 @@ class _SetEditor extends StatelessWidget {
       return app.updateSettings(vault.settings.copyWith(criteriaSets: m));
     }
 
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final items = setItems(set.id, vault.settings);

@@ -14,6 +14,7 @@ import '../widgets/item_icon.dart';
 import '../widgets/toasts.dart';
 import '../widgets/watch_day.dart';
 import 'watch_calendar_screen.dart';
+import '../widgets/quiet_builder.dart';
 
 /// «Сегодня посмотрел»: everything marked on one day, across all titles,
 /// to check it and put right a wrong day or a wrong mark. Arrows go to
@@ -86,7 +87,7 @@ class _DayScreenState extends State<DayScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final list = watchedOn(vault.allNotes(), _day);

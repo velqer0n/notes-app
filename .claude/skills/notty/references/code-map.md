@@ -36,6 +36,8 @@
 | `screens/bodies/template_body.dart` (1550) | поля шаблона, «Подробнее», `pickTags`, сворачивание описания |
 | `widgets/title_header.dart` (1460) | шапка тайтла: постер, статус, жанры, «+ Другое название», оценка; карточка «Смотрю дальше / Просмотрено» (`continueCard`, `_mayStillAir`) |
 | `poster_clean.dart` | постеры, которые больше нигде не стоят, и копии одной картинки → корзина фото; уборка при входе и после фоновых загрузок |
+| `widgets/phone_buttons.dart` | весь экран над кнопками телефона (в корне, `main.dart`); экран, который прячет их касанием, — `AbovePhoneButtons.lieUnder` |
+| `widgets/quiet_builder.dart` | `QuietBuilder` вместо `ListenableBuilder` для хранилища: закрытый экран не перерисовывается; `PartBuilder` — строка следит только за своей частью |
 | `phone_gallery.dart` | выбор фото и видео телефона со всеми альбомами (Android: `PhoneGallery.kt`); подключается в `main.dart` |
 | `media_add.dart` | добавление фото, видео, файлов: очередь в фоне (`MediaAdder`), повторы, качество видео, лист «Добавить», подпись |
 | `widgets/note_media.dart` | экран вложений заметки: вкладки, выделение, порядок, перенос |
@@ -107,6 +109,8 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - ЭЦП: шаблон `ecp`, `lib/data/key_file.dart` (разбор PKCS#12 и сертификата), `lib/ui/widgets/key_view.dart`; тест `key_file_test` (ключи `test/data/keys.json` сделаны для теста)
 - Продолжение загрузки набора: `lib/data/pack_resume.dart` (журнал в `<vault>/pack_resume`), им пользуется `importFolder`.
 - Превью видео: `VideoStills` в `lib/ui/widgets/video_view.dart` — кадр 480 px и длительность, зашифрованы в `<vault>/stills` (в копии не входят); видео распаковывается только по нажатию.
+- Файлы шифруются в потоках телефона: `FileCrypt.kt` ↔ `services/phone_crypt.dart` (`Cipher.files`); в тестах и если телефон не смог — тем же форматом в `core/crypto.dart`. Меняешь формат — меняй оба.
+- Вложенная сетка или список (`shrinkWrap`) — всегда с `padding: EdgeInsets.zero`: иначе сама добавит пустоту под кнопки телефона.
 - Полосы внизу (загрузка, озвучка, плеер): `aboveBar` и `typing` в `widgets/now_playing.dart` — новая полоса обязана ими пользоваться, иначе второй пустой отступ.
 - Длинная книга в озвучке: `_beginSoon` → `_widen` в `services/read_aloud.dart` (сначала текущая глава, потом вся книга).
 - Древо одного человека: `layoutTree(focus:, kin:)` в `data/family.dart`; добавленную родню показывает `_reveal` в `tree_screen.dart`.

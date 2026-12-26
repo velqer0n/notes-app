@@ -671,7 +671,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         ],
         below: bar,
       ),
-      const {'kind', 'rank', 'element'},
+      const {'kind', 'rank', 'element', 'meaning'},
       'из какого тайтла',
     );
   }
@@ -878,17 +878,17 @@ class _TemplateBodyState extends State<TemplateBody> {
       runSpacing: 4,
       children: [
         for (final o in options)
-          if (!widget.viewMode || o == cur)
+          if (widget.viewMode && o == cur)
+            FactChip(key: Key('choice_${f.key}_$o'), label: Text(o))
+          else if (!widget.viewMode)
             ChoiceChip(
               key: Key('choice_${f.key}_$o'),
               label: Text(o),
               selected: o == cur,
-              onSelected: widget.viewMode
-                  ? null
-                  : (sel) {
-                      _set(f.key, sel ? o : null);
-                      setState(() {});
-                    },
+              onSelected: (sel) {
+                _set(f.key, sel ? o : null);
+                setState(() {});
+              },
             ),
         if (!widget.viewMode)
           ActionChip(
@@ -1485,6 +1485,7 @@ class _TemplateBodyState extends State<TemplateBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ReorderableListView(
+          padding: EdgeInsets.zero,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,

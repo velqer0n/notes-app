@@ -10,6 +10,7 @@ import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/episode_grid.dart' show episodeLabel;
 import '../../data/models.dart';
 import 'day_screen.dart';
+import '../widgets/quiet_builder.dart';
 
 /// Month of watching: each day how many episodes and how long, across all
 /// titles, from the diaries; a day below with what it was.
@@ -27,7 +28,7 @@ class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final from = dayKey(_month);

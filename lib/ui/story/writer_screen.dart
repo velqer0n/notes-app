@@ -19,6 +19,7 @@ import 'reader_screen.dart';
 import 'story_add.dart';
 import 'story_import.dart' show askParts;
 import 'story_sheets.dart';
+import '../widgets/quiet_builder.dart';
 
 Future<void> openWriter(
   BuildContext context,
@@ -1306,7 +1307,7 @@ class _WriterScreenState extends State<WriterScreen>
     child: _page(context),
   );
 
-  Widget _page(BuildContext context) => ListenableBuilder(
+  Widget _page(BuildContext context) => QuietBuilder(
     listenable: _vault,
     builder: (context, _) {
       if (_vault.get(node.id) == null || _vault.isHidden(node)) {

@@ -8,6 +8,7 @@ import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import 'episode_grid.dart' show episodeLabel;
 import 'title_header.dart' show statusLabel;
+import 'entity_header.dart' show FactChip;
 
 /// How much "may watch" pulls: 1 if nothing else, 2 some day, 3 really.
 const hookLevels = ['если нечего смотреть', 'когда-нибудь', 'очень хочу'];
@@ -227,7 +228,15 @@ class StatusCard extends StatelessWidget {
         runSpacing: 4,
         children: [
           for (var i = 1; i <= 3; i++)
-            if (!viewMode || level == i)
+            if (viewMode && level == i)
+              FactChip(
+                key: Key('hookLevel_$i'),
+                label: Text(
+                  hookLevels[i - 1],
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              )
+            else if (!viewMode)
               ChoiceChip(
                 key: Key('hookLevel_$i'),
                 label: Text(
@@ -236,16 +245,14 @@ class StatusCard extends StatelessWidget {
                 ),
                 visualDensity: VisualDensity.compact,
                 selected: level == i,
-                onSelected: viewMode
-                    ? null
-                    : (_) {
-                        if (level == i) {
-                          node.data.remove('hookLevel');
-                        } else {
-                          node.data['hookLevel'] = i;
-                        }
-                        onChanged();
-                      },
+                onSelected: (_) {
+                  if (level == i) {
+                    node.data.remove('hookLevel');
+                  } else {
+                    node.data['hookLevel'] = i;
+                  }
+                  onChanged();
+                },
               ),
         ],
       ),

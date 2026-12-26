@@ -8,6 +8,7 @@ import '../dialogs/dialogs.dart' show showSnack;
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/org_tree.dart';
+import '../widgets/quiet_builder.dart';
 
 Future<void> openOrgSort(BuildContext context, Node title) => Navigator.push(
   context,
@@ -112,7 +113,7 @@ class _OrgSortScreenState extends State<OrgSortScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final title = vault.get(widget.titleId);

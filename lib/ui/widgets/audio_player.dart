@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/lyrics.dart';
-import '../../data/media_library.dart';
 import '../../data/models.dart';
 import '../../editor/sound_editor_screen.dart';
 import '../app_scope.dart';
@@ -11,6 +10,11 @@ import 'attachments_view.dart';
 import 'lyrics_view.dart';
 import 'media_grid.dart';
 import 'now_playing.dart';
+import 'quiet_builder.dart';
+import '../navigation.dart';
+import 'gallery_home.dart';
+import 'media_gallery.dart';
+import 'sounds_tab.dart' show pickSounds;
 
 /// Opens the big player of what plays now.
 Future<void> openAudioPlayer(BuildContext context) => Navigator.push(
@@ -82,7 +86,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => QuietBuilder(
     listenable: Listenable.merge([_np, context.vault]),
     builder: (context, _) {
       _loadText(context);
@@ -116,19 +120,6 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                 ),
                 onPressed: () => setState(() => _cc = !_cc),
               ),
-            if (_note case final n?)
-              IconButton(
-                key: const Key('audioEdit'),
-                tooltip: 'Изменить',
-                icon: const Icon(Icons.content_cut),
-                onPressed: () async {
-                  final r = await editSound(context, n, a);
-                  // Another sound now: the player starts anew with it.
-                  if (r != null && !r.fresh && context.mounted) {
-                    await Navigator.maybePop(context);
-                  }
-                },
-              ),
             if (_note != null) FavoriteButton(attachment: a),
             IconButton(
               key: const Key('audioQueue'),
@@ -140,6 +131,24 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
               ),
               onPressed: () => showQueueSheet(context),
             ),
+            if (_note case final n?)
+              PopupMenuButton<String>(
+                key: const Key('audioMore'),
+                onSelected: (k) => _more(context, k, n, a),
+                itemBuilder: (c) => const [
+                  PopupMenuItem(
+                    key: Key('audioPlaylist'),
+                    value: 'playlist',
+                    child: Text('В плейлист'),
+                  ),
+                  PopupMenuItem(
+                    key: Key('audioEdit'),
+                    value: 'edit',
+                    child: Text('Изменить'),
+                  ),
+                  PopupMenuItem(value: 'open', child: Text('Открыть заметку')),
+                ],
+              ),
           ],
         ),
         body: SafeArea(
@@ -190,6 +199,26 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
       );
     },
   );
+
+  Future<void> _more(
+    BuildContext context,
+    String what,
+    Node n,
+    Attachment a,
+  ) async {
+    switch (what) {
+      case 'playlist':
+        await pickAlbumFor(context, [(n, a)]);
+      case 'open':
+        await openNode(context, n);
+      case 'edit':
+        final r = await editSound(context, n, a);
+        // Another sound now: the player starts anew with it.
+        if (r != null && !r.fresh && context.mounted) {
+          await Navigator.maybePop(context);
+        }
+    }
+  }
 
   Widget _cover(double height) {
     final side = (height * 0.28).clamp(90.0, 220.0);
@@ -751,12 +780,23 @@ class _QueueSheet extends StatelessWidget {
           children: [
             ListTile(
               title: Text('Очередь · ${q.length}'),
-              subtitle: const Text('Удержать и тянуть — поменять порядок'),
-              trailing: TextButton.icon(
-                key: const Key('queueSave'),
-                icon: const Icon(Icons.playlist_add),
-                label: const Text('В плейлист'),
-                onPressed: q.isEmpty ? null : () => _save(context),
+              subtitle: const Text('Тяните за ≡, чтобы поменять порядок'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: const Key('queueAdd'),
+                    tooltip: 'Добавить звуки',
+                    icon: const Icon(Icons.add),
+                    onPressed: () => _add(context),
+                  ),
+                  IconButton(
+                    key: const Key('queueSave'),
+                    tooltip: 'Очередь — в плейлист',
+                    icon: const Icon(Icons.playlist_add),
+                    onPressed: q.isEmpty ? null : () => _save(context),
+                  ),
+                ],
               ),
             ),
             Flexible(
@@ -807,37 +847,24 @@ class _QueueSheet extends StatelessWidget {
     );
   }
 
-  /// A new playlist of the queue, in its order: a list of references, no
-  /// file is copied.
-  Future<void> _save(BuildContext context) async {
+  /// The queue in its order, put into a playlist: references, no file is
+  /// copied.
+  Future<void> _save(BuildContext context) => pickAlbumFor(
+    context,
+    eachOnce([
+      for (final t in NowPlaying.instance.queue)
+        if (noteOfTrack(context, t) case final n?) (n, t.attachment),
+    ]),
+  );
+
+  Future<void> _add(BuildContext context) async {
     final np = NowPlaying.instance;
-    final vault = context.vault;
-    final refs = <MediaRef>[];
-    for (final t in np.queue) {
-      final id =
-          t.noteId ??
-          vault.all
-              .where((n) => n.attachments.any((a) => a.id == t.attachment.id))
-              .firstOrNull
-              ?.id;
-      if (id == null) continue;
-      final r = MediaRef(id, t.attachment.id);
-      if (!refs.contains(r)) refs.add(r);
-    }
-    final name = await promptText(
+    final got = await pickSounds(
       context,
-      'Новый плейлист',
-      hint: 'Название',
-      ok: 'СОЗДАТЬ',
-      required: true,
+      title: 'В очередь',
+      have: {for (final t in np.queue) t.attachment.id},
     );
-    if (name == null || name.trim().isEmpty) return;
-    final al = await vault.createAlbum(
-      name.trim(),
-      kind: 'playlist',
-      items: refs,
-    );
-    Toasts.instance.show('Плейлист «${al.name}»: ${refs.length}');
+    if (got != null) np.addToQueue(tracksOf(got));
   }
 }
 

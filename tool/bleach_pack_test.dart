@@ -454,7 +454,12 @@ Future<Node> buildBleach(Vault v, {String? images}) async {
       t['name'],
       'technique',
       'tq:${t['id']}',
-      {'kind': t['kind'], 'ep': t['ep'], 'firstEp': t['firstEp'] ?? t['ep']},
+      {
+        'kind': t['kind'],
+        'ep': t['ep'],
+        'firstEp': t['firstEp'] ?? t['ep'],
+        if (t['meaning'] != null) 'meaning': t['meaning'],
+      },
       text: t['text'],
       sections: {
         for (final (k, s) in [

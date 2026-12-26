@@ -25,6 +25,7 @@ import '../widgets/attachments_view.dart' show NotePickerDialog;
 import '../widgets/relations_view.dart' show addToGroup;
 import 'app_drawer.dart';
 import 'search_screen.dart';
+import '../widgets/quiet_builder.dart';
 
 /// The main screen: a grid of folders and notes. `folderId == null` is home.
 class FolderScreen extends StatefulWidget {
@@ -105,7 +106,7 @@ class _FolderScreenState extends State<FolderScreen> {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final folder = vault.get(widget.folderId);

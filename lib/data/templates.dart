@@ -857,6 +857,14 @@ const templates = <NoteTemplate>[
     titleHint: 'Название (Сусаноо, Расенган…)',
     contentHint: 'Коротко о технике…',
     fields: [
+      // Under the name, not in it: the name stays short. Not one of the
+      // «aliases»: «Страх» and «Ветер» would be found in every text.
+      TemplateField(
+        'meaning',
+        'Перевод',
+        FieldKind.text,
+        hint: 'что значит название',
+      ),
       TemplateField('sourceId', 'Откуда (тайтл)', FieldKind.link),
       TemplateField(
         'firstEp',

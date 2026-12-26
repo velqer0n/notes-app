@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'attachments_view.dart' show EncryptedImage;
 import 'photo_gallery.dart' show addGalleryPhoto, openGallery;
 import 'star_rating.dart';
+import 'entity_header.dart' show FactChip;
 
 /// Top of a character (AniList / MAL style): photo, role, favourite place,
 /// big facts (age, height, birthday) and the score in words.
@@ -285,7 +286,7 @@ class CharacterHeader extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        ActionChip(
+                        FactChip(
                           key: const Key('charRole'),
                           avatar: Icon(
                             role == 'Главный герой'
@@ -299,12 +300,11 @@ class CharacterHeader extends StatelessWidget {
                             style: role.isEmpty ? null : chipText,
                           ),
                           backgroundColor: role.isEmpty ? null : accent,
-                          side: BorderSide.none,
-                          visualDensity: VisualDensity.compact,
+
                           onPressed: viewMode ? null : () => _role(context),
                         ),
                         if (fav || !viewMode)
-                          ActionChip(
+                          FactChip(
                             key: const Key('charFav'),
                             avatar: Icon(
                               fav ? Icons.favorite : Icons.favorite_border,
@@ -316,8 +316,7 @@ class CharacterHeader extends StatelessWidget {
                                   ? (rank == null ? mark : '$mark #${rank.$1}')
                                   : 'В $mark',
                             ),
-                            side: BorderSide.none,
-                            visualDensity: VisualDensity.compact,
+
                             onPressed: viewMode
                                 ? null
                                 : () => _favourite(context),

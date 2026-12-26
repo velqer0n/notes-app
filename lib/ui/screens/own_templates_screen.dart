@@ -6,6 +6,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
+import '../widgets/quiet_builder.dart';
 
 /// Settings → "Свои шаблоны": the list of the user's own note kinds.
 class OwnTemplatesScreen extends StatelessWidget {
@@ -14,7 +15,7 @@ class OwnTemplatesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return ListenableBuilder(
+    return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
         final list = vault.ownTemplates;

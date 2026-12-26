@@ -12,6 +12,7 @@ import 'attachments_view.dart';
 import 'note_media.dart';
 import 'photo_gallery.dart' show allPhotoIds;
 import 'video_view.dart';
+import 'gallery_home.dart' show albumItems;
 
 /// «Серия 15 · 07:20» -> 15: frames and clips cut from episodes are named
 /// so, and the gallery groups them by episode.
@@ -253,9 +254,16 @@ Future<bool> pickAlbumFor(BuildContext context, List<MediaItem> items) async {
             for (final al in own)
               ListTile(
                 key: Key('albumPick_${al.id}'),
-                leading: const Icon(Icons.photo_album_outlined),
+                leading: Icon(
+                  sounds ? Icons.queue_music : Icons.photo_album_outlined,
+                ),
                 title: Text(al.name),
-                trailing: Text('${al.items.length}'),
+                trailing: Text(
+                  // Seen before the tap: nothing would be added.
+                  items.every((it) => al.items.any((r) => r.att == it.$2.id))
+                      ? 'уже там'
+                      : '${albumItems(vault, al).length}',
+                ),
                 onTap: () => Navigator.pop(c, al),
               ),
           ],
@@ -284,6 +292,8 @@ Future<bool> pickAlbumFor(BuildContext context, List<MediaItem> items) async {
   Toasts.instance.show(
     added == refs.length
         ? '«${album.name}»: +$added'
+        : added == 0
+        ? 'В «${album.name}» это уже есть'
         : '«${album.name}»: +$added, остальные уже там',
   );
   return true;

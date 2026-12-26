@@ -11,6 +11,7 @@ import 'media_gallery.dart' show trashMedia;
 import 'media_grid.dart' show MediaItem;
 import 'note_multi_picker.dart';
 import '../navigation.dart';
+import 'quiet_builder.dart';
 
 /// Notes that show [a], outside the trash and locked folders.
 List<Node> openNotesWith(Vault v, Attachment a) => [
@@ -55,7 +56,7 @@ Future<void> showMediaNotes(BuildContext context, Attachment a) async {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(c).height * 0.6,
         ),
-        child: ListenableBuilder(
+        child: QuietBuilder(
           listenable: c.vault,
           builder: (c, _) {
             final notes = openNotesWith(c.vault, a);
