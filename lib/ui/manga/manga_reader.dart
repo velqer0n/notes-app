@@ -148,7 +148,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
   // --------------------------------------------------------------- chapters
 
   bool get _strip => stripOf(node) ?? _run.firstOrNull?.chapter.strip ?? false;
-  bool get _rtl => rightToLeft(node);
+  bool get _rtl => !_look.ltr;
 
   List<Chapter> get _all => chaptersOf(node);
 
@@ -763,6 +763,8 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
           ? 'Дальше: ${next.label}'
           : 'Конец: ${c.label}',
       textAlign: TextAlign.center,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
       style: const TextStyle(color: Colors.white70),
     );
     return GestureDetector(

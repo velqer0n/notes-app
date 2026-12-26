@@ -5,11 +5,14 @@ import '../../data/models.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../../data/trash_rules.dart';
+import '../export_text.dart';
 import '../theme.dart';
 import '../trash_filter_ui.dart';
+import '../widgets/attachments_view.dart' show EncryptedImage;
 import '../widgets/gallery_home.dart' show MediaTrashScreen;
 import '../widgets/item_icon.dart';
 import '../widgets/node_grid.dart';
+import '../widgets/note_media.dart' show iconOf;
 
 class TrashScreen extends StatefulWidget {
   const TrashScreen({super.key});
@@ -241,12 +244,7 @@ class _TrashScreenState extends State<TrashScreen> {
       ),
     );
     if (r == null || !context.mounted) return;
-    if (r == 'peek') {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => TrashPeekScreen(folder: n)),
-      );
-      return;
-    }
+    if (r == 'peek') return peekFolder(context, n);
     if (r == 'restore') {
       await vault.restore(n.id);
       if (context.mounted) showSnack(context, 'Восстановлено');
@@ -260,6 +258,15 @@ class _TrashScreenState extends State<TrashScreen> {
       await vault.purge(n.id);
     }
   }
+}
+
+/// Its password is asked for in the trash as well.
+Future<void> peekFolder(BuildContext context, Node folder) async {
+  if (!await ensureFolderOpen(context, context.vault, folder)) return;
+  if (!context.mounted) return;
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => TrashPeekScreen(folder: folder)),
+  );
 }
 
 /// A read-only look inside a folder that sits in the trash, so one can see
@@ -307,16 +314,68 @@ class TrashPeekScreen extends StatelessWidget {
                   trailing: n.isFolder
                       ? Icon(Icons.chevron_right, color: NColors.textDim)
                       : null,
-                  onTap: n.isFolder
-                      ? () => Navigator.of(context).push(
+                  onTap: () => n.isFolder
+                      ? peekFolder(context, n)
+                      : Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => TrashPeekScreen(folder: n),
+                            builder: (_) => _TrashPeekNote(note: n),
                           ),
-                        )
-                      : null,
+                        ),
                 );
               },
             ),
+    );
+  }
+}
+
+/// A note of a folder in the trash: its words and pictures, nothing to edit.
+class _TrashPeekNote extends StatelessWidget {
+  final Node note;
+  const _TrashPeekNote({required this.note});
+
+  @override
+  Widget build(BuildContext context) {
+    // Passwords are not shown on the way to the bin.
+    final text = exportText(note, vault: context.vault, secrets: false).trim();
+    final images = [
+      for (final a in note.attachments)
+        if (a.kind == AttachmentKind.image) a,
+    ];
+    final others = [
+      for (final a in note.attachments)
+        if (a.kind != AttachmentKind.image) a,
+    ];
+    return Scaffold(
+      appBar: AppBar(title: Text(note.displayTitle)),
+      body: ListView(
+        key: const Key('trashPeekNote'),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+        children: [
+          if (text.isNotEmpty)
+            Text(text, style: const TextStyle(fontSize: 16, height: 1.4)),
+          if (images.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+                children: [
+                  for (final a in images) EncryptedImage(attachmentId: a.id),
+                ],
+              ),
+            ),
+          for (final a in others)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(iconOf(a)),
+              title: Text(a.name),
+            ),
+        ],
+      ),
     );
   }
 }

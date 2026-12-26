@@ -304,6 +304,92 @@ void main() {
     );
   });
 
+  group('a long book', () {
+    setUp(() => ReadAloud.longBook = 10);
+    tearDown(() => ReadAloud.longBook = 40000);
+
+    /// What was said, in order; [r] reads to the end.
+    Future<List<String>> toTheEnd(WidgetTester tester, ReadAloud r) async {
+      final heard = <String>[];
+      for (var i = 0; i < 60 && r.playing; i++) {
+        await pumpIo(tester);
+        if (r.now case final p? when !r.waiting) heard.add(p.say);
+        await ends(tester);
+      }
+      return heard;
+    }
+
+    testWidgets('begins with the part at hand, then goes on through all', (
+      tester,
+    ) async {
+      final (app, s) = await startApp(tester);
+      await setupVault(tester);
+      await io(tester, () => giveVoices(s));
+      final n = await story(tester, app, 'Книга', [
+        _talk,
+        'Вторая. Ещё слово.',
+        'Третья.',
+      ]);
+      final r = ReadAloud.instance;
+      final sizes = <int>{};
+      void look() => sizes.add(r.phrases.length);
+      r.addListener(look);
+      addTearDown(() => r.removeListener(look));
+      await io(
+        tester,
+        () => r.start(s, app.vault, n, from: Place(n.sections[1].id, -1)),
+      );
+      // Only the second part at first, all three after.
+      expect(sizes.length, greaterThan(1));
+      final all = [for (final p in r.phrases) p.say];
+      expect({for (final p in r.phrases) p.part}, {0, 1, 2});
+      final from = r.phrases.indexWhere((p) => p.part == 1);
+      expect(r.index, greaterThanOrEqualTo(from));
+      expect(await toTheEnd(tester, r), all.sublist(from));
+      expect(r.playing, isFalse);
+      expect(r.error, isNull);
+      expect(sound.played.toSet().length, sound.played.length);
+      expect(readParts(n), containsAll([n.sections[1].id, n.sections[2].id]));
+    });
+
+    testWidgets('another part asked for, or a stop, before the rest came', (
+      tester,
+    ) async {
+      final (app, s) = await startApp(tester);
+      await setupVault(tester);
+      await io(tester, () => giveVoices(s));
+      final n = await story(tester, app, 'Книга', [_talk, 'Вторая.', 'Три.']);
+      final r = ReadAloud.instance;
+      var asked = false;
+      void look() {
+        if (asked || r.opening || r.phrases.isEmpty) return;
+        asked = true;
+        unawaited(r.goTo(Place(n.sections[2].id, -1)));
+      }
+
+      r.addListener(look);
+      await io(tester, () => r.start(s, app.vault, n));
+      r.removeListener(look);
+      await pumpIo(tester);
+      expect(r.now!.part, 2);
+      expect((await toTheEnd(tester, r)).last, 'Три.');
+
+      var stopped = false;
+      void halt() {
+        if (stopped || r.opening || r.phrases.isEmpty) return;
+        stopped = true;
+        unawaited(r.stop());
+      }
+
+      r.addListener(halt);
+      await io(tester, () => r.start(s, app.vault, n));
+      r.removeListener(halt);
+      await pumpIo(tester);
+      expect(r.active, isFalse);
+      expect(r.playing, isFalse);
+    });
+  });
+
   testWidgets('«Разметка»: thoughts change their voice phrase by phrase', (
     tester,
   ) async {

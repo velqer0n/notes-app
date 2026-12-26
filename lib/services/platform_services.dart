@@ -342,7 +342,13 @@ abstract class PlatformServices {
 
   /// The frame of the video at [path] at [at], written to [out] as JPEG;
   /// false when the phone cannot take it.
-  Future<bool> videoFrame(String path, Duration at, File out) async => false;
+  /// [side]: no longer than this either way, 0 — as it is.
+  Future<bool> videoFrame(
+    String path,
+    Duration at,
+    File out, {
+    int side = 0,
+  }) async => false;
 
   /// Sets a picture as the phone's wallpaper: [which] 1 home screen,
   /// 2 lock screen, 3 both.
@@ -1092,12 +1098,18 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
-  Future<bool> videoFrame(String path, Duration at, File out) async {
+  Future<bool> videoFrame(
+    String path,
+    Duration at,
+    File out, {
+    int side = 0,
+  }) async {
     try {
       return await _window.invokeMethod<bool>('videoFrame', {
             'path': path,
             'ms': at.inMilliseconds,
             'out': out.path,
+            'side': side,
           }) ??
           false;
     } catch (_) {

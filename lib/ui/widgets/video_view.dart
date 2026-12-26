@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -37,27 +39,32 @@ class VideoThumb extends StatefulWidget {
 
 class _VideoThumbState extends State<VideoThumb> {
   VideoPlayerController? _c;
-  bool _failed = false;
 
   /// The one playing in a note: starting another pauses it.
   static _VideoThumbState? _playing;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_c == null && !_failed) unawaited(_load());
-  }
+  bool _loading = false;
+  Duration? _length;
 
+  /// Only once it is asked to play: a note with thirty videos unpacked all
+  /// of them just to show their first frames.
   Future<void> _load() async {
+    final a = widget.attachment;
+    setState(() => _loading = true);
     try {
-      final f = await decryptToTemp(context, widget.attachment);
+      final f = await decryptToTemp(context, a);
       final c = VideoPlayerController.file(f);
       await c.initialize();
-      if (!mounted) return await c.dispose();
+      // Gone, or another file stands here meanwhile.
+      if (!mounted || !identical(a, widget.attachment)) {
+        return await c.dispose();
+      }
       c.addListener(_tick);
       setState(() => _c = c);
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) showSnack(context, 'Не удалось открыть видео');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -74,13 +81,14 @@ class _VideoThumbState extends State<VideoThumb> {
     _c?.removeListener(_tick);
     unawaited(_c?.dispose());
     _c = null;
-    _failed = false;
-    unawaited(_load());
+    _length = null;
   }
 
   Future<void> _toggle() async {
+    if (_loading) return;
+    if (_c == null) await _load();
     final c = _c;
-    if (c == null) return;
+    if (c == null || !mounted) return;
     final v = c.value;
     if (v.isPlaying) return c.pause();
     if (_playing != this) await _playing?._c?.pause();
@@ -123,7 +131,12 @@ class _VideoThumbState extends State<VideoThumb> {
                     child: VideoPlayer(c),
                   ),
                 )
-              : Icon(Icons.movie, color: NColors.textDim, size: 32),
+              : VideoStill(
+                  attachment: widget.attachment,
+                  onLength: (d) {
+                    if (d != _length) setState(() => _length = d);
+                  },
+                ),
         ),
         // The name over a shade, so it reads on any frame.
         if (!playing)
@@ -156,14 +169,20 @@ class _VideoThumbState extends State<VideoThumb> {
           child: GestureDetector(
             key: Key('videoInline_${widget.attachment.id}'),
             behavior: HitTestBehavior.opaque,
-            onTap: ready ? _toggle : null,
+            onTap: _toggle,
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: Icon(
-                playing ? Icons.pause_circle : Icons.play_circle,
-                color: playing ? Colors.white38 : Colors.white70,
-                size: 40,
-              ),
+              child: _loading
+                  ? const SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: CircularProgressIndicator(strokeWidth: 3),
+                    )
+                  : Icon(
+                      playing ? Icons.pause_circle : Icons.play_circle,
+                      color: playing ? Colors.white38 : Colors.white70,
+                      size: 40,
+                    ),
             ),
           ),
         ),
@@ -186,7 +205,7 @@ class _VideoThumbState extends State<VideoThumb> {
               ),
             ),
           ),
-        if (ready)
+        if (ready || _length != null)
           Positioned(
             right: 4,
             bottom: 4,
@@ -199,7 +218,7 @@ class _VideoThumbState extends State<VideoThumb> {
               child: Text(
                 playing
                     ? '${_fmt(c.value.position)} / ${_fmt(c.value.duration)}'
-                    : _fmt(c.value.duration),
+                    : _fmt(ready ? c.value.duration : _length!),
                 style: const TextStyle(fontSize: 11, color: Colors.white),
               ),
             ),
@@ -221,51 +240,175 @@ class _VideoThumbState extends State<VideoThumb> {
   }
 }
 
-/// A video as a still picture in a big grid: one frame taken once and
-/// kept for the session, so a hundred tiles don't start a hundred players.
+/// The preview of a video: a small picture and how long it plays.
+class Still {
+  final Uint8List jpg;
+  final Duration length;
+  const Still(this.jpg, this.length);
+
+  /// Four bytes of milliseconds, then the picture.
+  factory Still.fromBytes(Uint8List b) => Still(
+    Uint8List.sublistView(b, 4),
+    Duration(milliseconds: ByteData.sublistView(b, 0, 4).getUint32(0)),
+  );
+  Uint8List toBytes() {
+    final head = ByteData(4)..setUint32(0, length.inMilliseconds);
+    return (BytesBuilder()
+          ..add(head.buffer.asUint8List())
+          ..add(jpg))
+        .takeBytes();
+  }
+}
+
+/// Makes and keeps the previews of videos. One at a time: each needs the
+/// whole video unpacked, and a gallery asks for a hundred at once.
+class VideoStills {
+  VideoStills._();
+  static final _made = <String, Still>{};
+
+  /// No frame could be taken: not tried again until the app is restarted.
+  static final _bad = <String>{};
+  static Future<void> _line = Future.value();
+
+  /// An edited video, or another frame chosen for it, is another picture.
+  static String markOf(Attachment a) => '${a.id}_${a.size}_${a.still ?? ''}';
+
+  static Still? ready(Attachment a) => _made[markOf(a)];
+
+  /// Locked: nothing of the notes stays in memory.
+  static void forget() {
+    _made.clear();
+    _bad.clear();
+  }
+
+  static void _keep(String mark, Still s) {
+    if (_made.length > 300) _made.remove(_made.keys.first);
+    _made[mark] = s;
+  }
+
+  /// [wanted] is asked when its turn comes: a tile scrolled away long ago
+  /// does not hold up those on the screen.
+  static Future<Still?> of(
+    Vault vault,
+    PlatformServices services,
+    Attachment a, {
+    bool Function()? wanted,
+  }) async {
+    final mark = markOf(a);
+    if (_made[mark] case final s?) return s;
+    if (_bad.contains(mark) || !a.hasBlob) return null;
+    if (await vault.readStill(a.id, mark) case final b? when b.length > 4) {
+      final s = Still.fromBytes(b);
+      if (!vault.isDisposed) _keep(mark, s);
+      return s;
+    }
+    final done = _line.then((_) async {
+      if (_made[mark] case final s?) return s;
+      if (vault.isDisposed || !(wanted?.call() ?? true)) return null;
+      final dir = await services.tempDir();
+      final src = File('${dir.path}/${mark}_still_src');
+      try {
+        await vault.exportAttachment(a.id, src);
+        return await take(vault, services, a, src);
+      } catch (_) {
+        _bad.add(mark);
+        return null;
+      } finally {
+        // The whole video only lent its frame.
+        if (await src.exists()) await src.delete();
+      }
+    });
+    _line = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
+  /// The preview of [a] out of [plain], the same video not encrypted.
+  static Future<Still?> take(
+    Vault vault,
+    PlatformServices services,
+    Attachment a,
+    File plain,
+  ) async {
+    final mark = markOf(a);
+    final dir = await services.tempDir();
+    final out = File('${dir.path}/${mark}_still.jpg');
+    try {
+      final ok = await services.videoFrame(
+        plain.path,
+        Duration(milliseconds: a.still ?? 1000),
+        out,
+        side: 480,
+      );
+      if (!ok) {
+        _bad.add(mark);
+        return null;
+      }
+      final info = await services.videoInfo(plain.path);
+      final s = Still(
+        await out.readAsBytes(),
+        Duration(microseconds: info?.us ?? 0),
+      );
+      if (vault.isDisposed) return null;
+      await vault.writeStill(a.id, mark, s.toBytes());
+      _keep(mark, s);
+      return s;
+    } finally {
+      if (await out.exists()) await out.delete();
+    }
+  }
+}
+
+/// A video as a still picture in a big grid.
 class VideoStill extends StatefulWidget {
   final Attachment attachment;
-  const VideoStill({super.key, required this.attachment});
 
-  static final Map<String, Future<File?>> _frames = {};
+  /// Told once how long it plays.
+  final ValueChanged<Duration>? onLength;
+  const VideoStill({super.key, required this.attachment, this.onLength});
 
   @override
   State<VideoStill> createState() => _VideoStillState();
 }
 
 class _VideoStillState extends State<VideoStill> {
-  Future<File?> _take() {
-    final a = widget.attachment;
-    // An edited video, or another frame chosen for it, is taken anew.
-    final key = '${a.id}_${a.size}_${a.still ?? ''}';
-    return VideoStill._frames.putIfAbsent(key, () async {
-      final services = context.services;
-      final vault = context.vault;
-      final dir = await services.tempDir();
-      final out = File('${dir.path}/${key}_still.jpg');
-      if (await out.exists()) return out;
-      final src = await vault.exportAttachment(
-        a.id,
-        File('${dir.path}/${key}_still_src'),
-      );
-      final ok = await services.videoFrame(
-        src.path,
-        Duration(milliseconds: a.still ?? 1000),
-        out,
-      );
-      // The whole video only lent its frame.
-      if (await src.exists()) await src.delete();
-      return ok ? out : null;
+  String? _mark;
+  Still? _still;
+
+  void _got(Still s) {
+    final f = widget.onLength;
+    if (f == null || s.length == Duration.zero) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) f(s.length);
     });
   }
 
+  void _look() {
+    final a = widget.attachment;
+    final mark = VideoStills.markOf(a);
+    if (mark == _mark) return;
+    _mark = mark;
+    _still = VideoStills.ready(a);
+    if (_still case final s?) return _got(s);
+    bool mine() => mounted && _mark == mark;
+    unawaited(
+      VideoStills.of(context.vault, context.services, a, wanted: mine).then((
+        s,
+      ) {
+        if (s == null || !mine()) return;
+        setState(() => _still = s);
+        _got(s);
+      }, onError: (_) {}),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<File?>(
-    future: _take(),
-    builder: (c, s) => s.data == null
+  Widget build(BuildContext context) {
+    _look();
+    final s = _still;
+    return s == null
         ? Icon(Icons.movie, color: NColors.textDim, size: 28)
-        : Image.file(s.data!, fit: BoxFit.cover, cacheWidth: 400),
-  );
+        : Image.memory(s.jpg, fit: BoxFit.cover, gaplessPlayback: true);
+  }
 }
 
 /// Videos full screen, swiped like photos. Each one plays at once, round
@@ -474,8 +617,13 @@ class _VideoViewerState extends State<VideoViewer> {
           ? null
           : AppBar(
               backgroundColor: Colors.black,
-              title: Text('${_index + 1} / ${_videos.length}'),
+              titleSpacing: 0,
+              title: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${_index + 1} / ${_videos.length}'),
+              ),
               actions: [
+                FavoriteButton(attachment: a),
                 MediaNotesButton(
                   attachment: a,
                   // Deleted in the note it was opened from.
@@ -787,6 +935,59 @@ class _VideoPageState extends State<VideoPage> {
     if (to < Duration.zero) to = Duration.zero;
     if (to > v.duration) to = v.duration;
     unawaited(c.seekTo(to));
+  }
+
+  /// The last place asked for while the player still goes to one before.
+  Duration? _wanted;
+  bool _seeking = false;
+
+  /// A finger asks for sixty places a second, and the player goes to each of
+  /// them slower than that: only the last one matters.
+  Future<void> _seekSoon(Duration to) async {
+    _wanted = to;
+    if (_seeking) return;
+    _seeking = true;
+    try {
+      while (mounted && _wanted != null) {
+        final d = _wanted!;
+        _wanted = null;
+        await _c?.seekTo(d);
+      }
+    } finally {
+      _seeking = false;
+      // Not before: the slider would jump back for a moment.
+      if (mounted && _scrubDone) {
+        setState(() {
+          _scrub = null;
+          _scrubDone = false;
+        });
+      }
+    }
+  }
+
+  bool _scrubDone = false;
+  void _scrubEnd() {
+    if (_seeking) {
+      _scrubDone = true;
+    } else {
+      setState(() => _scrub = null);
+    }
+  }
+
+  /// The finger goes across the picture: the whole width is a minute and a
+  /// half, or the whole video if it is shorter.
+  void _across(DragUpdateDetails d) {
+    final v = _c?.value;
+    if (v == null) return;
+    final all = v.duration.inMilliseconds;
+    final width = context.size?.width ?? 400;
+    final at =
+        (_scrub ?? v.position).inMilliseconds +
+        d.delta.dx / width * math.min(all, 90000);
+    final to = Duration(milliseconds: at.round().clamp(0, all));
+    _scrubDone = false;
+    setState(() => _scrub = to);
+    unawaited(_seekSoon(to));
   }
 
   bool _doubleTapAt(double across) {
@@ -1119,23 +1320,31 @@ class _VideoPageState extends State<VideoPage> {
               : null,
           onVerticalDragUpdate: ready && !_locked && !_pinched ? _swipe : null,
           onVerticalDragEnd: ready && !_locked && !_pinched ? _swipeEnd : null,
-          child: ZoomablePhoto(
-            attachmentId: _id,
-            onZoom: (z) {
-              if (z != _pinched) {
-                setState(() {
-                  _pinched = z;
-                  if (z) _swipeSide = _swipeLabel = null;
-                });
-              }
-              widget.onZoom(z);
-            },
-            onClose: widget.onClose,
-            onTap: _tap,
-            onDoubleTapAt: ready ? _doubleTapAt : null,
-            onHoldStart: ready ? () => _hold(true) : null,
-            onHoldEnd: ready ? () => _hold(false) : null,
-            child: video,
+          child: _AcrossDrag(
+            // The sides are left to turn to the next video.
+            edge: widget.onSkip == null ? 0 : 0.18,
+            onUpdate: ready && !_locked && !_pinched && !widget.tiny
+                ? _across
+                : null,
+            onEnd: _scrubEnd,
+            child: ZoomablePhoto(
+              attachmentId: _id,
+              onZoom: (z) {
+                if (z != _pinched) {
+                  setState(() {
+                    _pinched = z;
+                    if (z) _swipeSide = _swipeLabel = null;
+                  });
+                }
+                widget.onZoom(z);
+              },
+              onClose: widget.onClose,
+              onTap: _tap,
+              onDoubleTapAt: ready ? _doubleTapAt : null,
+              onHoldStart: ready ? () => _hold(true) : null,
+              onHoldEnd: ready ? () => _hold(false) : null,
+              child: video,
+            ),
           ),
         ),
         if (_skip != null || _fast)
@@ -1385,9 +1594,9 @@ class _VideoPageState extends State<VideoPage> {
                       onChanged: (x) {
                         final d = Duration(milliseconds: x.round());
                         setState(() => _scrub = d);
-                        unawaited(c.seekTo(d));
+                        unawaited(_seekSoon(d));
                       },
-                      onChangeEnd: (_) => setState(() => _scrub = null),
+                      onChangeEnd: (_) => _scrubEnd(),
                     ),
                     // Own marks and the A–B piece on the bar.
                     for (final m in [
@@ -1537,4 +1746,47 @@ class _VideoPageState extends State<VideoPage> {
       ),
     );
   }
+}
+
+/// Follows a finger going across, unless it came down near a side.
+class _AcrossDrag extends StatelessWidget {
+  final double edge;
+  final GestureDragUpdateCallback? onUpdate;
+  final VoidCallback onEnd;
+  final Widget child;
+  const _AcrossDrag({
+    required this.edge,
+    required this.onUpdate,
+    required this.onEnd,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    gestures: {
+      if (onUpdate != null)
+        _MiddleDrag: GestureRecognizerFactoryWithHandlers<_MiddleDrag>(
+          _MiddleDrag.new,
+          (r) => r
+            ..allowed = (e) {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box == null || !box.hasSize) return false;
+              final x = box.globalToLocal(e.position).dx / box.size.width;
+              return x >= edge && x <= 1 - edge;
+            }
+            ..onUpdate = onUpdate
+            ..onEnd = ((_) => onEnd())
+            ..onCancel = onEnd,
+        ),
+    },
+    child: child,
+  );
+}
+
+class _MiddleDrag extends HorizontalDragGestureRecognizer {
+  bool Function(PointerEvent e)? allowed;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      (allowed?.call(event) ?? true) && super.isPointerAllowed(event);
 }

@@ -114,6 +114,9 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (_look.light != null) unawaited(_services.setBrightness(_look.light));
     _load();
     ReadAloud.instance.addListener(_heard);
+    if (castHome(_vault, node).data['cast'] is Map) {
+      ReadAloud.instance.prepare();
+    }
     _slowTimer = Timer(
       Duration(
         seconds: math.min(

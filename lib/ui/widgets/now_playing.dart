@@ -732,6 +732,25 @@ class NowPlaying extends ChangeNotifier {
   }
 }
 
+/// The screen above a bar at the bottom: the bar has the phone's own buttons
+/// under it already, so the screen leaves no second gap for them.
+Widget aboveBar(
+  BuildContext context, {
+  required bool bar,
+  required Widget child,
+}) {
+  final mq = MediaQuery.of(context);
+  return MediaQuery(
+    data: bar ? mq.removePadding(removeBottom: true) : mq,
+    child: child,
+  );
+}
+
+/// Whether the keyboard is up: a bar at the bottom would hide behind it and
+/// leave a gap of its own height above it.
+bool typing(BuildContext context) =>
+    MediaQuery.viewInsetsOf(context).bottom > 0;
+
 /// The bar at the bottom of every screen while a sound plays whose tile is
 /// out of sight: its name, where it is from, pause and stop.
 class NowPlayingBar extends StatelessWidget {
@@ -756,10 +775,12 @@ class NowPlayingBar extends StatelessWidget {
       listenable: np,
       builder: (context, _) {
         final a = np.current;
-        final show = a != null && !np.tileShown;
+        final show = a != null && !np.tileShown && !typing(context);
         return Column(
           children: [
-            Expanded(child: child),
+            Expanded(
+              child: aboveBar(context, bar: show, child: child),
+            ),
             if (show)
               Material(
                 key: const Key('nowPlayingBar'),

@@ -2083,6 +2083,28 @@ class Vault extends ChangeNotifier {
     }
   }
 
+  /// The preview of a video, null when none was made for it as it is now:
+  /// [mark] tells one file or chosen frame from another.
+  Future<Uint8List?> readStill(String id, String mark) async {
+    try {
+      final f = store.stillFile(id);
+      if (!await f.exists()) return null;
+      return await cipher.decrypt(
+        await f.readAsBytes(),
+        aad: utf8.encode(mark),
+      );
+    } catch (_) {
+      return null; // of another frame, or spoiled: made anew
+    }
+  }
+
+  Future<void> writeStill(String id, String mark, List<int> jpg) async {
+    await store.stillsDir.create(recursive: true);
+    await store
+        .stillFile(id)
+        .writeAsBytes(await cipher.encrypt(jpg, aad: utf8.encode(mark)));
+  }
+
   /// Decrypts an attachment into [target] (e.g. a temp file to play/open).
   Future<File> exportAttachment(String id, File target) async {
     await flush();

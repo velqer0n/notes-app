@@ -485,6 +485,7 @@ class AttachmentsView extends StatelessWidget {
   }
 
   Future<void> _attachmentMenu(BuildContext context, Attachment a) async {
+    final fav = context.vault.media.favorites.contains(a.id);
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -496,10 +497,24 @@ class AttachmentsView extends StatelessWidget {
               ListTile(
                 title: Text(
                   a.name,
-                  maxLines: 1,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (const {
+                AttachmentKind.image,
+                AttachmentKind.video,
+                AttachmentKind.audio,
+              }.contains(a.kind))
+                ListTile(
+                  key: const Key('attFavorite'),
+                  leading: Icon(
+                    fav ? Icons.favorite : Icons.favorite_border,
+                    color: fav ? NColors.danger : null,
+                  ),
+                  title: Text(fav ? 'Убрать из избранного' : 'В избранное'),
+                  onTap: () => Navigator.pop(c, 'favorite'),
+                ),
               if (a.kind == AttachmentKind.image && !hasGallery(node))
                 ListTile(
                   leading: const Icon(Icons.wallpaper),
@@ -766,7 +781,7 @@ class _OtherTile extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       child: ListTile(
         leading: Icon(icon, color: color),
-        title: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: subtitle == null
             ? null
             : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -892,7 +907,7 @@ class _AudioTileState extends State<AudioTile> {
                 children: [
                   Text(
                     widget.attachment.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (mine && max > 0)
@@ -1371,7 +1386,7 @@ class _ImageViewerState extends State<ImageViewer> {
     final bar = !_ui
         ? null
         : AppBar(
-            backgroundColor: Colors.black,
+            backgroundColor: Colors.black54,
             titleSpacing: 0,
             // Whole however many buttons there are, not «1 / …».
             title: FittedBox(
@@ -1379,21 +1394,7 @@ class _ImageViewerState extends State<ImageViewer> {
               child: Text('${_index + 1} / ${_images.length}'),
             ),
             actions: [
-              ListenableBuilder(
-                listenable: context.vault,
-                builder: (c, _) {
-                  final fav = c.vault.media.favorites.contains(a.id);
-                  return IconButton(
-                    key: const Key('viewerFavorite'),
-                    tooltip: fav ? 'Убрать из избранного' : 'В избранное',
-                    icon: Icon(
-                      fav ? Icons.favorite : Icons.favorite_border,
-                      color: fav ? NColors.danger : null,
-                    ),
-                    onPressed: () => c.vault.toggleFavorite(a.id),
-                  );
-                },
-              ),
+              FavoriteButton(attachment: a),
               MediaNotesButton(attachment: a, onDone: _dropGone),
               if (_mine)
                 IconButton(
@@ -1514,6 +1515,19 @@ class _ImageViewerState extends State<ImageViewer> {
                           ? _stopShow()
                           : setState(() => _ui = !_ui),
                       onClose: () => Navigator.maybePop(context),
+                      onPast: (step) {
+                        final to = _index + step;
+                        if (i != _index || to < 0 || to >= _images.length) {
+                          return;
+                        }
+                        unawaited(
+                          _page.animateToPage(
+                            to,
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOut,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -1522,14 +1536,14 @@ class _ImageViewerState extends State<ImageViewer> {
           ),
           if (bar != null) Positioned(top: 0, left: 0, right: 0, child: bar),
           // The bars float over the photo, so showing or hiding them never
-          // resizes or shifts it; a black backing keeps them readable.
+          // resizes or shifts it; dark glass keeps both readable.
           if (_ui && _drag == 0 && (a.caption.isNotEmpty || many))
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
               child: ColoredBox(
-                color: Colors.black,
+                color: Colors.black54,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1675,6 +1689,29 @@ void keepPage(PageController page, int index) =>
       }
     });
 
+/// The heart in the bar of a photo, a video or a sound.
+class FavoriteButton extends StatelessWidget {
+  final Attachment attachment;
+  const FavoriteButton({super.key, required this.attachment});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: context.vault,
+    builder: (c, _) {
+      final fav = c.vault.media.favorites.contains(attachment.id);
+      return IconButton(
+        key: const Key('viewerFavorite'),
+        tooltip: fav ? 'Убрать из избранного' : 'В избранное',
+        icon: Icon(
+          fav ? Icons.favorite : Icons.favorite_border,
+          color: fav ? NColors.danger : null,
+        ),
+        onPressed: () => c.vault.toggleFavorite(attachment.id),
+      );
+    },
+  );
+}
+
 /// «Заметки» in the bar of a photo or video on the whole screen.
 class MediaNotesButton extends StatelessWidget {
   final Attachment attachment;
@@ -1714,6 +1751,10 @@ class ZoomablePhoto extends StatefulWidget {
   /// A finger held down and lifted (a video plays faster meanwhile).
   final VoidCallback? onHoldStart;
   final VoidCallback? onHoldEnd;
+
+  /// Zoomed in and pulled on past its side: to the next one (1) or the one
+  /// before (−1), without zooming out first.
+  final ValueChanged<int>? onPast;
   const ZoomablePhoto({
     super.key,
     required this.attachmentId,
@@ -1724,6 +1765,7 @@ class ZoomablePhoto extends StatefulWidget {
     this.onDoubleTapAt,
     this.onHoldStart,
     this.onHoldEnd,
+    this.onPast,
   });
 
   @override
@@ -1781,6 +1823,28 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
   }
 
   static const _maxScale = 8.0;
+
+  /// The side of the photo that was at the side of the screen as the finger
+  /// came down (−1 left, 1 right, both when it is not wider), and how far
+  /// the finger went.
+  Set<int> _sides = const {};
+  Offset _pulled = Offset.zero;
+
+  void _panStart(ScaleStartDetails d) {
+    final w = context.size?.width ?? 0;
+    final x = _t.value.getTranslation().x;
+    final k = _t.value.getMaxScaleOnAxis();
+    _pulled = Offset.zero;
+    _sides = {if (x > -2) -1, if (x < w * (1 - k) + 2) 1};
+  }
+
+  void _panEnd(ScaleEndDetails d) {
+    final dx = _pulled.dx;
+    if (!_zoomed || _pinch || widget.onPast == null) return;
+    if (dx.abs() < 70 || dx.abs() < _pulled.dy.abs() * 1.5) return;
+    final step = dx > 0 ? -1 : 1;
+    if (_sides.contains(step)) widget.onPast!(step);
+  }
 
   final _t = TransformationController();
   late final _anim = AnimationController(
@@ -1864,6 +1928,9 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
           // Pan only once zoomed in: a drag of a whole photo turns the
           // page.
           panEnabled: _zoomed && !_pinch,
+          onInteractionStart: _panStart,
+          onInteractionUpdate: (d) => _pulled += d.focalPointDelta,
+          onInteractionEnd: _panEnd,
           child: SizedBox.expand(
             child:
                 widget.child ??

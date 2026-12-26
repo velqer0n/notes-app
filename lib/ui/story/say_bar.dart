@@ -8,6 +8,7 @@ import '../../services/read_aloud.dart';
 import '../../services/voice_store.dart';
 import '../app_scope.dart';
 import '../theme.dart';
+import '../widgets/now_playing.dart' show aboveBar, typing;
 import 'cast_screen.dart';
 import 'voices_screen.dart';
 
@@ -253,10 +254,13 @@ class ReadingBar extends StatelessWidget {
       listenable: r,
       builder: (context, _) {
         final hide = private || r.private;
+        final show = r.active && !r.shown && !typing(context);
         return Column(
           children: [
-            Expanded(child: child),
-            if (r.active && !r.shown)
+            Expanded(
+              child: aboveBar(context, bar: show, child: child),
+            ),
+            if (show)
               Material(
                 key: const Key('readingBar'),
                 color: NColors.panel,

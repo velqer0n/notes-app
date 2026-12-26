@@ -145,7 +145,14 @@ class MainActivity : AudioServiceFragmentActivity() {
                             if (bmp == null) {
                                 runOnUiThread { result.success(false) }
                             } else {
-                                out.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                // A preview is asked for small, a kept frame whole.
+                                val side = (call.argument<Number>("side") ?: 0).toInt()
+                                val k = side.toFloat() / maxOf(bmp.width, bmp.height)
+                                val pic = if (side == 0 || k >= 1f) bmp else Bitmap.createScaledBitmap(
+                                    bmp, maxOf(1, (bmp.width * k).toInt()), maxOf(1, (bmp.height * k).toInt()), true)
+                                out.outputStream().use {
+                                    pic.compress(Bitmap.CompressFormat.JPEG, if (side == 0) 92 else 82, it)
+                                }
                                 runOnUiThread { result.success(true) }
                             }
                         } catch (e: Exception) {

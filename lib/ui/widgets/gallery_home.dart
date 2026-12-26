@@ -609,7 +609,6 @@ class _AlbumsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final v = context.vault;
     final all = allMedia(v);
-    final byId = {for (final it in all) it.$2.id: it};
     List<MediaItem> where(bool Function(MediaItem) f) => eachOnce(all.where(f));
 
     final own = [
@@ -627,7 +626,13 @@ class _AlbumsTab extends StatelessWidget {
       _Set(
         'Избранное',
         Icons.favorite,
-        where((it) => v.media.favorites.contains(it.$2.id)),
+        // Sounds too: they are marked the same way.
+        eachOnce(
+          allMedia(
+            v,
+            audio: true,
+          ).where((it) => v.media.favorites.contains(it.$2.id)),
+        ),
       ),
       _Set(
         'Видео',
@@ -669,12 +674,9 @@ class _AlbumsTab extends StatelessWidget {
         if (it.$1.data['template'] == t) (m[it.$1.id] ??= []).add(it);
       }
       final l = [
+        // Named after the note itself: the same file may stand in others too.
         for (final e in m.entries)
-          _Set(
-            byId[e.value.first.$2.id]!.$1.displayTitle,
-            Icons.person,
-            e.value,
-          ),
+          _Set(e.value.first.$1.displayTitle, Icons.person, e.value),
       ]..sort((a, b) => b.items.length.compareTo(a.items.length));
       return l;
     }

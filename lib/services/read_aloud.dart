@@ -413,10 +413,12 @@ class ReadAloud extends ChangeNotifier {
       if (VoiceStore.instance.ready) {
         unawaited((_engine ??= makeEngine(VoiceStore.instance.dir!)).warm());
       }
+      final at = from ?? placeOf(node);
+      if (await _beginSoon(vault, node, at, turn)) return;
       final book = await _open(vault, node);
       if (turn != _turn) return;
       _book = book;
-      index = _find(from ?? placeOf(node));
+      index = _find(at);
       opening = false;
       if (phrases.isEmpty) {
         error = 'В рассказе нет текста';
@@ -434,6 +436,114 @@ class ReadAloud extends ChangeNotifier {
       error = 'Не вышло начать чтение';
       notifyListeners();
     }
+  }
+
+  /// Only the part being read is cut into phrases yet; the rest of a long
+  /// book comes in while it sounds ([_widen]).
+  bool _partly = false;
+
+  /// That part is over, or another was asked for, before the rest came.
+  bool _due = false;
+  Place? _aim;
+  Completer<void>? _filling;
+
+  /// Fewer letters than this are cut whole in no time.
+  @visibleForTesting
+  static int longBook = 40000;
+
+  /// A long book: the part at hand first, so nobody waits for a hundred
+  /// chapters to be gone through before the first word. False when it is to
+  /// be opened as usual.
+  Future<bool> _beginSoon(Vault v, Node node, Place? at, int turn) async {
+    final parts = storyParts(node);
+    if (parts.length < 2 || scoreOf(node).isNotEmpty) return false;
+    final lines = storyLines(node);
+    if (lines.fold(0, (a, l) => a + l.text.length) < longBook) return false;
+    // Who speaks is told by the whole book, once; then it is known.
+    var cast = castOf(v, node);
+    final known = cast.people.isNotEmpty && cast.author.voice.isNotEmpty;
+    if (!known) cast = await gatherCast(v, node);
+    if (turn != _turn) return true;
+    final id = lines.any((l) => l.id == at?.part) ? at!.part : lines.first.id;
+    final some = await _cut(v, node, cast, only: id);
+    if (turn != _turn) return true;
+    if (some.phrases.isEmpty) return false;
+    final filling = _filling = Completer<void>();
+    _partly = true;
+    _book = some;
+    index = _find(at);
+    opening = false;
+    playing = waiting = true;
+    notifyListeners();
+    _go();
+    try {
+      final book = known ? await _open(v, node) : await _cut(v, node, cast);
+      if (turn == _turn) _widen(book);
+    } catch (_) {
+      // The part goes on; at its end the reading is over.
+      if (turn == _turn) _widen(some);
+    } finally {
+      filling.complete();
+    }
+    return true;
+  }
+
+  /// The whole book in place of its one part, not a word interrupted.
+  void _widen(_Book book) {
+    final was = now, old = _book!;
+    _partly = false;
+    _turn++; // what is being made now is made anew under its new number
+    final at = was == null
+        ? -1
+        : book.phrases.indexWhere(
+            (p) =>
+                p.partId == was.partId &&
+                p.item == was.item &&
+                p.from == was.from &&
+                p.say == was.say,
+          );
+    final shift = at - index;
+    final made = {..._made};
+    _made.clear();
+    for (final MapEntry(key: i, value: path) in made.entries) {
+      final k = i + shift;
+      // The whole book may know better who says it.
+      if (at >= 0 &&
+          k < book.phrases.length &&
+          voicedKey(old.phrases[i], old.cast) ==
+              voicedKey(book.phrases[k], book.cast)) {
+        _made[k] = path;
+      } else {
+        unawaited(File(path).delete().then((_) {}, onError: (_) {}));
+      }
+    }
+    _book = book;
+    index = at >= 0 ? at : _find(was?.place);
+    final aim = _aim, due = _due;
+    _aim = null;
+    _due = false;
+    if (aim != null) {
+      unawaited(jump(_find(aim)));
+      return;
+    }
+    if (due) {
+      // The part ended meanwhile: on, as after any other phrase.
+      _sounding = true;
+      _ended();
+      return;
+    }
+    notifyListeners();
+    _go();
+  }
+
+  /// A story listened to before is on the screen: the network opens now, not
+  /// when the button is pressed.
+  void prepare() {
+    final d = VoiceStore.instance.dir;
+    if (keep == Duration.zero || active || d == null) return;
+    if (!VoiceStore.instance.ready) return;
+    unawaited((_engine ??= makeEngine(d)).warm());
+    _restSoon();
   }
 
   static Future<Uint8List> _asset(String name) => rootBundle
@@ -455,10 +565,14 @@ class ReadAloud extends ChangeNotifier {
     Node node,
     Cast cast, {
     String? score,
+    String? only,
   }) async {
     score ??= scoreOf(node);
     final quotes = scoreQuotes(score);
-    final lines = storyLines(node);
+    final lines = [
+      for (final l in storyLines(node))
+        if (only == null || l.id == only) l,
+    ];
     final parts = storyParts(node);
     final names = partNamesOf(node);
     final ids = [for (final (i, s) in parts.indexed) (s.id, names[i])];
@@ -496,6 +610,8 @@ class ReadAloud extends ChangeNotifier {
   /// The app is about to lock itself while it reads with the screen off:
   /// the stories still to come are taken into memory.
   Future<void> _takeOut() async {
+    // The rest of the book is being read out of the vault.
+    if (_partly) await _filling?.future;
     final v = _vault;
     if (v == null || !playing || _front) return;
     for (final id in queue) {
@@ -583,6 +699,8 @@ class ReadAloud extends ChangeNotifier {
     final book = await _cut(v, n, castOf(v, n));
     if (turn != _turn) return;
     _book = book;
+    _partly = _due = false;
+    _aim = null;
     index = _find(at);
     _hop++;
     _sounding = _finished = false;
@@ -646,7 +764,7 @@ class ReadAloud extends ChangeNotifier {
 
   /// Plays what is ready, makes what is not.
   void _go() {
-    if (!active || opening) return;
+    if (!active || opening || _due) return;
     if (playing && waiting && !_sounding) {
       // A slow phone gathers a few, or it would stop at every phrase.
       final need = _hungry > 1 && _can(_least) < 1.1 * rate ? 3 : 1;
@@ -687,6 +805,11 @@ class ReadAloud extends ChangeNotifier {
     final was = now;
     final f = _made.remove(index);
     if (f != null) unawaited(File(f).delete().then((_) {}, onError: (_) {}));
+    if (index + 1 >= phrases.length && _partly) {
+      _due = waiting = true;
+      notifyListeners();
+      return;
+    }
     if (index + 1 >= phrases.length) {
       if (was != null) _partRead(was.partId);
       _keep(end: true);
@@ -722,7 +845,7 @@ class ReadAloud extends ChangeNotifier {
     _rest?.cancel();
     final turn = _turn;
     try {
-      while (turn == _turn && playing && active) {
+      while (turn == _turn && playing && active && !_due) {
         var i = index;
         var ready = 0.0;
         while (i < phrases.length && _made.containsKey(i)) {
@@ -944,10 +1067,15 @@ class ReadAloud extends ChangeNotifier {
     _restSoon();
   }
 
+  /// How long the network stays in memory with nothing to read; zero = not
+  /// at all, for tests.
+  @visibleForTesting
+  static Duration keep = const Duration(minutes: 3);
+
   /// The memory of the network is given back after a long pause.
   void _restSoon() {
     _rest?.cancel();
-    _rest = Timer(const Duration(minutes: 3), () {
+    _rest = Timer(keep, () {
       if (!playing) unawaited(_closeEngine());
     });
   }
@@ -991,7 +1119,8 @@ class ReadAloud extends ChangeNotifier {
     if (!active || phrases.isEmpty) return;
     to = to.clamp(0, phrases.length - 1);
     final hop = ++_hop;
-    _sounding = _finished = false;
+    _sounding = _finished = _due = false;
+    _aim = null;
     index = to;
     notifyListeners();
     await _p?.stop();
@@ -1009,7 +1138,18 @@ class ReadAloud extends ChangeNotifier {
 
   Future<void> next() => jump(index + 1);
   Future<void> previous() => jump(index - 1);
-  Future<void> goTo(Place at) => jump(_find(at));
+  Future<void> goTo(Place at) async {
+    if (_partly && !phrases.any((p) => p.partId == at.part)) {
+      _aim = at;
+      _hop++;
+      _sounding = false;
+      _due = waiting = true;
+      notifyListeners();
+      await _p?.stop();
+      return;
+    }
+    await jump(_find(at));
+  }
 
   Future<void> setRate(double r) async {
     rate = r;
@@ -1028,6 +1168,8 @@ class ReadAloud extends ChangeNotifier {
     _stash.clear();
     _vault?.beforeClose.remove(_takeOut);
     playing = waiting = opening = _sounding = _taken = false;
+    _partly = _due = false;
+    _aim = null;
     error = null;
     cancelSleep();
     _drop();
@@ -1035,7 +1177,9 @@ class ReadAloud extends ChangeNotifier {
     _rest?.cancel();
     await _p?.stop();
     final d = _dir;
-    await _closeEngine();
+    // Not at once: often it is another story, or this one again, and opening
+    // the network is the longest part of the wait.
+    keep == Duration.zero ? await _closeEngine() : _restSoon();
     if (!active && d != null) {
       try {
         if (await d.exists()) await d.delete(recursive: true);

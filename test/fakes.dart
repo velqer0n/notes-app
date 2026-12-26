@@ -10,6 +10,7 @@ import 'package:notty/ui/media_add.dart';
 import 'package:notty/ui/widgets/toasts.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 import 'package:notty/app_state.dart';
+import 'package:notty/services/read_aloud.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/platform_services.dart';
@@ -233,7 +234,12 @@ class FakeServices extends PlatformServices {
   File? frame;
   final framesTaken = <Duration>[];
   @override
-  Future<bool> videoFrame(String path, Duration at, File out) async {
+  Future<bool> videoFrame(
+    String path,
+    Duration at,
+    File out, {
+    int side = 0,
+  }) async {
     if (!isVideo(await File(path).readAsBytes())) return false;
     framesTaken.add(at);
     final f = frame;
@@ -668,6 +674,7 @@ Future<(AppState, FakeServices)> startApp(
   resetCreateMenu();
   Toasts.instance.clear();
   BackgroundWork.instance.reset();
+  ReadAloud.keep = Duration.zero;
   resetShikiPictures();
   NColors.light = false;
   final root = dir ?? (await tester.runAsync(tempDir))!;

@@ -107,15 +107,27 @@ const _ruSound = {
   'многого': 'многово',
   'сегодня': 'севодня',
 };
-final _ruWord = RegExp(r'[А-Яа-яЁё]+');
+final _ruWord = RegExp('[А-Яа-яЁё\u0301]+');
 
 /// Rewrites the words of [_ruSound] to how they sound, keeping a leading
-/// capital. Other words pass through unchanged.
+/// capital and the stress mark («друго́го» → «друго́во»). Other words pass
+/// through unchanged.
 String ruSound(String text) => text.replaceAllMapped(_ruWord, (m) {
   final w = m[0]!;
-  final s = _ruSound[w.toLowerCase()];
-  if (s == null) return w;
-  return w[0] == w[0].toUpperCase() ? s[0].toUpperCase() + s.substring(1) : s;
+  final sound = _ruSound[w.replaceAll('\u0301', '').toLowerCase()];
+  if (sound == null) return w;
+  // As many letters as there were: only «г» changes into «в».
+  final b = StringBuffer();
+  var i = 0;
+  for (final c in w.split('')) {
+    if (c == '\u0301') {
+      b.write(c);
+      continue;
+    }
+    final to = sound[i++];
+    b.write(c == c.toUpperCase() ? to.toUpperCase() : to);
+  }
+  return b.toString();
 });
 
 /// The text as numbers: [index] gives each letter its own.

@@ -268,20 +268,80 @@ class TreeLayout {
 /// Id of the unknown parent drawn above brothers with no parents.
 const unknownPrefix = '?:';
 
+/// Someone in the tree of one person, with those above.
+class _Up {
+  final String id;
+  final bool unknown;
+
+  /// Drawn already on the other side (the parents are relatives).
+  final bool repeat;
+  final List<String> sibs;
+  final List<_Up> parents;
+  const _Up(
+    this.id, {
+    this.unknown = false,
+    this.repeat = false,
+    this.sibs = const [],
+    this.parents = const [],
+  });
+
+  int get depth => parents.fold(0, (d, p) => math.max(d, p.depth + 1));
+
+  static _Up of(KinGraph g, String focus, {required bool kin}) {
+    final seen = {focus, ...g.spousesOf(focus)};
+    _Up at(String id, int above) {
+      final sibs = [
+        if (kin && above < 2)
+          for (final s in g.siblingsOf(id))
+            if (seen.add(s)) s,
+      ];
+      final ps = [
+        for (final p in g.parentsOf(id))
+          if (p != id) p,
+      ];
+      return _Up(
+        id,
+        sibs: sibs,
+        parents: ps.isEmpty
+            ? [
+                // The grandparents of the one looked at stand on both sides,
+                // known or not; brothers need someone to hang from.
+                if (above == 1 || sibs.isNotEmpty)
+                  _Up('$unknownPrefix$id', unknown: true),
+              ]
+            : [
+                for (final p in ps)
+                  seen.add(p) ? at(p, above + 1) : _Up(p, repeat: true),
+              ],
+      );
+    }
+
+    return at(focus, 0);
+  }
+}
+
+/// Brothers, sisters, uncles and aunts that the tree of [focus] leaves out
+/// unless asked for them.
+Set<String> sideKin(KinGraph g, String focus) => {
+  ...g.siblingsOf(focus),
+  for (final p in g.parentsOf(focus)) ...g.siblingsOf(p),
+}..removeAll({focus, ...g.parentsOf(focus), ...g.spousesOf(focus)});
+
 /// Lays out the descendants of [rootId] by generations: spouses beside
 /// the person (the first on the right, the second on the left…), children
 /// under the middle of their parents' link, each family as wide as its
 /// widest generation. [folded] hides descendants.
+///
+/// With [focus] it is the tree of one person instead: their descendants
+/// below and every known ancestor above, the father's and the mother's side
+/// alike (a parent with no parents entered gets a "?"). Their brothers and
+/// sisters, uncles and aunts come only with [kin], on both sides or neither.
 TreeLayout layoutTree(
   KinGraph g,
   String rootId, {
   Set<String> folded = const {},
-  // Show brothers and sisters (and so uncles and aunts). Off = the direct
-  // line only.
-  bool kin = true,
-  // A couple at the very top gets a "?" ancestor over each side, so the
-  // grandparents show on both sides. Used for the view from one person.
-  bool bilateral = false,
+  String? focus,
+  bool kin = false,
 }) {
   final slots = <TreeSlot>[];
   final lines = <TreeLine>[];
@@ -455,79 +515,133 @@ TreeLayout layoutTree(
 
   final left0 = TreeMetrics.margin + TreeMetrics.genLabelW;
 
-  // A "?" ancestor over a group of gen-1 cards, with a dashed line to each.
-  void crown(String key, double spanL, double spanR, List<double> cards) {
-    final ux = (spanL + spanR) / 2 - w / 2;
-    slots.add(TreeSlot('$unknownPrefix$key', ux, yOf(0), 0, unknown: true));
-    for (final cardCx in cards) {
-      lines.add(
-        TreeLine(
-          TreeLineKind.child,
-          ux + w / 2,
-          yOf(0) + h,
-          cardCx + w / 2,
-          yOf(1),
-          barY: yOf(1) - TreeMetrics.genGap / 2,
-          dashed: true,
-        ),
-      );
-    }
-  }
-
-  if (bilateral && g.parentsOf(rootId).isEmpty) {
-    // A couple at the very top: each side with no parents entered gets an
-    // unknown "?" above it, and — with [kin] — its own brothers and sisters
-    // beside it. So the grandparents, uncles and aunts appear on both sides
-    // of the child or on neither, never lopsided.
-    String? mate;
-    for (final s in spousesOf(rootId)) {
-      if (g.parentsOf(s).isEmpty) {
-        mate = s;
-        break;
+  if (focus != null) {
+    final me = _Up.of(g, focus, kin: kin);
+    final deep = me.depth;
+    double rowOf(_Up u) =>
+        u.sibs.length * (w + TreeMetrics.gapX) +
+        (identical(u, me) ? measure(u.id) : w);
+    double gapAt(int i) => i == 1 ? TreeMetrics.spouseGap : TreeMetrics.gapX;
+    double widthOf(_Up u) {
+      var over = 0.0;
+      for (final (i, p) in u.parents.indexed) {
+        over += widthOf(p) + (i > 0 ? gapAt(i) : 0);
       }
+      return math.max(rowOf(u), over);
     }
-    final matSibs = kin
-        ? g.siblingsOf(rootId).where((s) => s != rootId && s != mate).toList()
-        : const <String>[];
-    final patSibs = kin && mate != null
-        ? g
-              .siblingsOf(mate)
-              .where((s) => s != mate && s != rootId && !matSibs.contains(s))
-              .toList()
-        : const <String>[];
-    var cx = left0;
-    final matX = <String, double>{};
-    for (final s in matSibs) {
-      matX[s] = cardX(s, cx, repeat: placed.contains(s));
-      place(s, cx, 1);
-      cx += measure(s) + TreeMetrics.gapX;
+
+    /// Draws [u] with everyone above in its block from [left]; returns where
+    /// its own card is. [sibsLeft]: the side its brothers and sisters are on,
+    /// the outer one, so that the couple stays side by side.
+    double up(_Up u, double left, int above, {bool sibsLeft = true}) {
+      final gen = deep - above;
+      final mine = identical(u, me);
+      final all = widthOf(u);
+      var cx = left + (all - rowOf(u)) / 2;
+      final sibX = <String, double>{};
+      late double x;
+      void own() {
+        x = mine ? cardX(u.id, cx, repeat: false) : cx;
+        cx += (mine ? measure(u.id) : w) + TreeMetrics.gapX;
+      }
+
+      if (!sibsLeft) own();
+      for (final s in u.sibs) {
+        sibX[s] = cx;
+        placed.add(s);
+        slots.add(TreeSlot(s, cx, yOf(gen), gen));
+        cx += w + TreeMetrics.gapX;
+      }
+      if (sibsLeft) own();
+      if (mine) {
+        place(u.id, x - cardX(u.id, 0, repeat: false), gen);
+      } else {
+        placed.add(u.id);
+        slots.add(
+          TreeSlot(
+            u.id,
+            x,
+            yOf(gen),
+            gen,
+            unknown: u.unknown,
+            repeat: u.repeat,
+          ),
+        );
+      }
+      if (u.parents.isEmpty) return x;
+
+      var over = 0.0;
+      for (final (i, p) in u.parents.indexed) {
+        over += widthOf(p) + (i > 0 ? gapAt(i) : 0);
+      }
+      var px = left + (all - over) / 2;
+      final at = <double>[];
+      for (final (i, p) in u.parents.indexed) {
+        if (i > 0) px += gapAt(i);
+        at.add(up(p, px, above + 1, sibsLeft: i == 0));
+        px += widthOf(p);
+      }
+      final py = yOf(gen - 1);
+      final ids = [for (final p in u.parents) p.id];
+      final pair = ids.length < 2
+          ? null
+          : (g.spouses[ids[0]] ?? const {})[ids[1]];
+      final couple = ids.length > 1 && g.spousesOf(ids[0]).contains(ids[1]);
+      if (couple) {
+        lines.add(
+          TreeLine(
+            TreeLineKind.spouse,
+            at[0] + w,
+            py + h * 0.42,
+            at[1],
+            py + h * 0.42,
+            dashed: pair?.former ?? false,
+            source: pair?.source,
+          ),
+        );
+      }
+      void hang(String child, double childX, List<int> from) {
+        void line(double x1, double y1, String parent) {
+          final rel = g.parents[child]?[parent];
+          lines.add(
+            TreeLine(
+              TreeLineKind.child,
+              x1,
+              y1,
+              childX + w / 2,
+              yOf(gen),
+              barY: yOf(gen) - TreeMetrics.genGap / 2,
+              dashed:
+                  parent.startsWith(unknownPrefix) ||
+                  (rel?.former ?? false) ||
+                  rel?.role == 'приёмный',
+              source: rel?.source,
+            ),
+          );
+        }
+
+        final both = couple && from.contains(0) && from.contains(1);
+        if (both) line((at[0] + w + at[1]) / 2, py + h * 0.42, ids[0]);
+        for (final i in from) {
+          if (both && i < 2) continue;
+          line(at[i] + w / 2, py + h, ids[i]);
+        }
+      }
+
+      final everyone = [for (var i = 0; i < ids.length; i++) i];
+      hang(u.id, x, everyone);
+      for (final MapEntry(key: s, value: sx) in sibX.entries) {
+        final shared = [
+          for (final i in everyone)
+            if (g.parentsOf(s).contains(ids[i])) i,
+        ];
+        // Entered as a brother only: he hangs where the other does.
+        hang(s, sx, shared.isEmpty ? everyone : shared);
+      }
+      return x;
     }
-    final coupleLeft = cx;
-    place(rootId, coupleLeft, 1);
-    cx =
-        coupleLeft + measure(rootId) + (patSibs.isEmpty ? 0 : TreeMetrics.gapX);
-    final patX = <String, double>{};
-    for (final s in patSibs) {
-      patX[s] = cardX(s, cx, repeat: placed.contains(s));
-      place(s, cx, 1);
-      cx += measure(s) + TreeMetrics.gapX;
-    }
-    double gen1X(String id) =>
-        slots.firstWhere((e) => e.id == id && e.gen == 1).x;
-    final rootX = gen1X(rootId);
-    crown(rootId, matSibs.isEmpty ? rootX : matX[matSibs.first]!, rootX + w, [
-      for (final s in matSibs) matX[s]!,
-      rootX,
-    ]);
-    if (mate != null) {
-      final mateX = gen1X(mate);
-      crown(
-        mate,
-        mateX,
-        patSibs.isEmpty ? mateX + w : patX[patSibs.last]! + w,
-        [mateX, for (final s in patSibs) patX[s]!],
-      );
-    }
+
+    up(me, left0, 0);
   } else {
     // Brothers with no parents entered hang from an unknown "?".
     final top = g.parentsOf(rootId).isEmpty

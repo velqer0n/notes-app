@@ -21,6 +21,7 @@ import 'dialogs/dialogs.dart';
 import 'theme.dart';
 import 'widgets/attachments_view.dart' show formatSize;
 import 'widgets/photo_gallery.dart' show allPhotoIds;
+import 'widgets/video_view.dart' show VideoStills;
 
 /// What a file is, by its name.
 AttachmentKind kindOfFile(String path) {
@@ -474,16 +475,22 @@ class MediaAdder extends ChangeNotifier {
           return !j.cancelled;
         },
       );
-      await _put(
-        b,
-        Attachment(
-          id: got.id,
-          kind: j.kind,
-          name: name,
-          size: got.size,
-          createdAt: v.clock(),
-        ),
+      final a = Attachment(
+        id: got.id,
+        kind: j.kind,
+        name: name,
+        size: got.size,
+        createdAt: v.clock(),
       );
+      if (j.kind == AttachmentKind.video) {
+        // Its preview at once, while the video lies here unpacked.
+        try {
+          await VideoStills.take(v, s, a, file);
+        } catch (_) {
+          // Made when it is first shown.
+        }
+      }
+      await _put(b, a);
     } finally {
       for (final f in made) {
         try {

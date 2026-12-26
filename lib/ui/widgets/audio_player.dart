@@ -129,6 +129,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                   }
                 },
               ),
+            if (_note != null) FavoriteButton(attachment: a),
             IconButton(
               key: const Key('audioQueue'),
               tooltip: 'Очередь',

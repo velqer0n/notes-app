@@ -13,6 +13,12 @@ void main() {
       ruSound('у него много сил, строго и дорого'),
       'у нево много сил, строго и дорого',
     );
+    // With the stress marks, as the text really comes to the voice.
+    expect(
+      ruSound('друго\u0301го сего\u0301дня ка\u0301ждого его\u0301'),
+      'друго\u0301во сево\u0301дня ка\u0301ждово ево\u0301',
+    );
+    expect(ruSound('мно\u0301го'), 'мно\u0301го');
     // Punctuation around a word is not eaten.
     expect(ruSound('(всего),'), '(всево),');
   });

@@ -15,6 +15,7 @@ import 'data/templates.dart';
 import 'data/vault.dart';
 import 'ui/poster_clean.dart';
 import 'ui/widgets/now_playing.dart';
+import 'ui/widgets/video_view.dart' show VideoStills;
 import 'data/vault_store.dart';
 import 'services/background_work.dart';
 import 'services/platform_services.dart';
@@ -134,6 +135,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // Copies of picked files left in the cache (a pack picked earlier took
     // gigabytes there).
     unawaited(services.clearPickerCache());
+    await _cleanOldTemp();
     pendingOpenId = await services.initNotifications(_onNotificationTap);
     pendingShare = await services.takeShared();
     services.onSharedArrived = () async {
@@ -693,6 +695,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _secureHolds = 0;
     notifyListeners();
     v.dispose();
+    VideoStills.forget();
     await _applySecure();
     await _cleanTemp();
   }
@@ -701,6 +704,36 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final t = await services.tempDir();
       if (await t.exists()) await t.delete(recursive: true);
+    } catch (_) {}
+  }
+
+  /// What the last run left unpacked. The phone closes the app without a
+  /// word, so the cleaning at the lock often never came, and it piled up to
+  /// gigabytes. Set aside first, so what comes in now is not touched.
+  Future<void> _cleanOldTemp() async {
+    try {
+      final t = await services.tempDir();
+      final name = t.uri.pathSegments.where((s) => s.isNotEmpty).last;
+      final old = <Directory>[];
+      // Beside it lie its kin: the voice, what was given out.
+      await for (final e in t.parent.list()) {
+        if (e is! Directory) continue;
+        final n = e.uri.pathSegments.where((s) => s.isNotEmpty).last;
+        if (n == name || n.startsWith('${name}_')) {
+          old.add(
+            n.endsWith('_old')
+                ? e
+                : await e.rename('${t.parent.path}/${name}_${newId()}_old'),
+          );
+        }
+      }
+      unawaited(() async {
+        for (final d in old) {
+          try {
+            await d.delete(recursive: true);
+          } catch (_) {}
+        }
+      }());
     } catch (_) {}
   }
 

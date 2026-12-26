@@ -549,6 +549,7 @@ class _EditorScreenState extends State<EditorScreen> {
                             readOnly: _viewMode,
                             onChanged: changed,
                           ),
+                        if (!widget.isNew) _LinksButton(node: node),
                         KeyedSubtree(key: ValueKey(_rev), child: _body()),
                         if (node.template?.id == 'title' &&
                             node.str('kind') != 'Игра' &&
@@ -1739,7 +1740,24 @@ class _TitleHubState extends State<_TitleHub> {
 /// kind folds on its own, and a search box finds one among many.
 class _Backlinks extends StatefulWidget {
   final Node node;
-  const _Backlinks({required this.node});
+
+  /// Opened on its own: everything shown, nothing folded away.
+  final bool open;
+  const _Backlinks({required this.node, this.open = false});
+
+  static List<Node> of(Vault vault, Node node) {
+    final isTitle = node.template?.id == 'title';
+    return vault
+        .backlinks(node.id)
+        // characters are already shown in the title hub
+        .where(
+          (n) =>
+              !(isTitle &&
+                  const {'character', 'group'}.contains(n.data['template']) &&
+                  n.data['sourceId'] == node.id),
+        )
+        .toList();
+  }
 
   @override
   State<_Backlinks> createState() => _BacklinksState();
@@ -1783,21 +1801,13 @@ class _BacklinksState extends State<_Backlinks> {
   Widget build(BuildContext context) {
     final node = widget.node;
     final vault = context.vault;
-    final isTitle = node.template?.id == 'title';
-    final links = vault
-        .backlinks(node.id)
-        // characters are already shown in the title hub
-        .where(
-          (n) =>
-              !(isTitle &&
-                  const {'character', 'group'}.contains(n.data['template']) &&
-                  n.data['sourceId'] == node.id),
-        )
-        .toList();
+    final links = _Backlinks.of(vault, node);
     if (links.isEmpty) return const SizedBox.shrink();
     final key = node.id;
     // A short list is just shown; a long one starts closed.
-    final shut = links.length > _few
+    final shut = widget.open
+        ? false
+        : links.length > _few
         ? !_folded.contains('$key:open')
         : _folded.contains(key);
     final q = _search.text.trim().toLowerCase();
@@ -1830,13 +1840,17 @@ class _BacklinksState extends State<_Backlinks> {
           children: [
             InkWell(
               key: const Key('backlinksHead'),
-              onTap: () => setState(() {
-                if (links.length > _few) {
-                  shut ? _folded.add('$key:open') : _folded.remove('$key:open');
-                } else {
-                  shut ? _folded.remove(key) : _folded.add(key);
-                }
-              }),
+              onTap: widget.open
+                  ? null
+                  : () => setState(() {
+                      if (links.length > _few) {
+                        shut
+                            ? _folded.add('$key:open')
+                            : _folded.remove('$key:open');
+                      } else {
+                        shut ? _folded.remove(key) : _folded.add(key);
+                      }
+                    }),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
                 child: Row(
@@ -1847,11 +1861,12 @@ class _BacklinksState extends State<_Backlinks> {
                         style: TextStyle(color: NColors.textDim, fontSize: 12),
                       ),
                     ),
-                    Icon(
-                      shut ? Icons.expand_more : Icons.expand_less,
-                      size: 20,
-                      color: NColors.textDim,
-                    ),
+                    if (!widget.open)
+                      Icon(
+                        shut ? Icons.expand_more : Icons.expand_less,
+                        size: 20,
+                        color: NColors.textDim,
+                      ),
                   ],
                 ),
               ),
@@ -1924,6 +1939,49 @@ class _BacklinksState extends State<_Backlinks> {
                 ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// «Связано» at the top of a note: the list itself is at its very bottom,
+/// under all the photos.
+class _LinksButton extends StatelessWidget {
+  final Node node;
+  const _LinksButton({required this.node});
+
+  @override
+  Widget build(BuildContext context) {
+    final links = _Backlinks.of(context.vault, node);
+    if (links.isEmpty) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: ActionChip(
+          key: const Key('linksButton'),
+          visualDensity: VisualDensity.compact,
+          avatar: const Icon(Icons.link, size: 18),
+          label: Text('Связи · ${links.length}'),
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            showDragHandle: true,
+            builder: (c) => SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(c).height * 0.8,
+                ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(c).bottom,
+                  ),
+                  child: _Backlinks(node: node, open: true),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

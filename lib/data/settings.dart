@@ -325,7 +325,7 @@ class AppSettings {
     if (trashRules.isNotEmpty) 'trashRules': trashRules,
     'gridColumns': gridColumns,
     'rootSort': rootSort.toJson(),
-    'compressImages': compressImages,
+    'shrinkPhotos': compressImages,
     if (videoSide > 0) 'videoSide': videoSide,
     'rootList': rootList,
     'trashList': trashList,
@@ -383,7 +383,9 @@ class AppSettings {
       rootSort: SortSpec.fromJson(
         (j['rootSort'] as Map?)?.cast<String, dynamic>(),
       ),
-      compressImages: (j['compressImages'] as bool?) ?? d.compressImages,
+      // Not the old «compressImages»: with every save it was written down as
+      // true by itself, so it says nothing of what was chosen.
+      compressImages: (j['shrinkPhotos'] as bool?) ?? d.compressImages,
       videoSide: (j['videoSide'] as num?)?.toInt() ?? 0,
       rootList: (j['rootList'] as bool?) ?? d.rootList,
       trashList: (j['trashList'] as bool?) ?? d.trashList,

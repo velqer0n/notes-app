@@ -46,11 +46,15 @@ class MangaLook {
 
   /// Two pages side by side when the phone lies.
   final bool spread;
+
+  /// Pages go from left to right, as in western comics.
+  final bool ltr;
   const MangaLook({
     this.crop = false,
     this.night = MangaNight.none,
     this.light,
     this.spread = true,
+    this.ltr = false,
   });
 
   factory MangaLook.fromJson(Map<String, dynamic> j) => MangaLook(
@@ -60,6 +64,7 @@ class MangaLook {
         MangaNight.none,
     light: (j['light'] as num?)?.toDouble().clamp(0.01, 1),
     spread: j['spread'] != false,
+    ltr: j['ltr'] == true,
   );
 
   Map<String, dynamic> toJson() => {
@@ -67,6 +72,7 @@ class MangaLook {
     if (night != MangaNight.none) 'night': night.name,
     'light': ?light,
     if (!spread) 'spread': false,
+    if (ltr) 'ltr': true,
   };
 
   MangaLook copyWith({
@@ -75,11 +81,13 @@ class MangaLook {
     double? light,
     bool ownLight = false,
     bool? spread,
+    bool? ltr,
   }) => MangaLook(
     crop: crop ?? this.crop,
     night: night ?? this.night,
     light: ownLight ? null : light ?? this.light,
     spread: spread ?? this.spread,
+    ltr: ltr ?? this.ltr,
   );
 }
 
@@ -89,8 +97,6 @@ bool? stripOf(Node n) => switch (n.data['mangaMode']) {
   'pages' => false,
   _ => null,
 };
-
-bool rightToLeft(Node n) => n.data['mangaLtr'] != true;
 
 /// The sheet of settings; [onLook] and [onTitle] act at once.
 Future<void> showMangaLook(
@@ -133,17 +139,16 @@ Future<void> showMangaLook(
                   selected: {
                     isStrip
                         ? 0
-                        : rightToLeft(node)
-                        ? 1
-                        : 2,
+                        : l.ltr
+                        ? 2
+                        : 1,
                   },
                   onSelectionChanged: (s) {
                     set(() => isStrip = s.first == 0);
                     node.data['mangaMode'] = isStrip ? 'strip' : 'pages';
                     if (!isStrip) {
-                      s.first == 2
-                          ? node.data['mangaLtr'] = true
-                          : node.data.remove('mangaLtr');
+                      // Chosen once, for every title.
+                      put(l.copyWith(ltr: s.first == 2));
                     }
                     onTitle();
                   },

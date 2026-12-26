@@ -49,6 +49,8 @@ Future<void> attachmentAction(
 ) async {
   final vault = context.vault;
   switch (what) {
+    case 'favorite':
+      await vault.toggleFavorite(a.id);
     case 'cover':
       if (node.data['photoId'] == a.id) {
         node.data.remove('photoId');

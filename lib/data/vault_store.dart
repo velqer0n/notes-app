@@ -153,9 +153,16 @@ class VaultStore {
   }
 
   Future<void> deleteAttachment(String id) async {
-    final f = attachmentFile(id);
-    if (await f.exists()) await f.delete();
+    for (final f in [attachmentFile(id), stillFile(id)]) {
+      if (await f.exists()) await f.delete();
+    }
   }
+
+  // ---------------- previews of videos ----------------
+
+  /// Made again when missing, so no backup carries them.
+  Directory get stillsDir => Directory(p.join(root.path, 'stills'));
+  File stillFile(String id) => File(p.join(stillsDir.path, '$id.bin'));
 
   // ---------------- history ----------------
 

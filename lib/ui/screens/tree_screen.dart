@@ -54,8 +54,8 @@ class _TreeScreenState extends State<TreeScreen> {
   late TreeKind _kind = widget.kind;
   late String? _focus = widget.focusId;
   String? _root;
-  // Show brothers, sisters, uncles and aunts. Off by default: the direct
-  // line, with the grandparents on both sides.
+
+  /// Brothers, sisters, uncles and aunts too. Off: the direct line only.
   bool _kin = false;
   final _folded = <String>{};
   final _ctrl = TransformationController();
@@ -171,13 +171,8 @@ class _TreeScreenState extends State<TreeScreen> {
             ),
           );
         }
-        final t = layoutTree(
-          g,
-          root,
-          folded: _folded,
-          kin: _kin,
-          bilateral: family,
-        );
+        final mine = _mine(g);
+        final t = _layout(g, root);
         final clans = _clans(vault, g);
         if (!_fitted && _view != Size.zero) {
           _fitted = true;
@@ -185,7 +180,20 @@ class _TreeScreenState extends State<TreeScreen> {
             if (mounted) _fit(t, _focus);
           });
         }
-        final rootName = root.startsWith(unknownPrefix)
+        // What the tree of one person leaves out is said, not just left out.
+        final side = mine ? sideKin(g, _focus!).length : 0;
+        final whole = !family || _focus == null
+            ? null
+            : mine
+            ? layoutTree(g, g.rootOf(_focus!)).slots
+                  .where((s) => !s.unknown && t.slotOf(s.id) == null)
+                  .map((s) => s.id)
+                  .toSet()
+                  .length
+            : 0;
+        final rootName = mine
+            ? g.nodes[_focus]?.displayTitle
+            : root.startsWith(unknownPrefix)
             ? g.nodes[root.substring(unknownPrefix.length)]?.displayTitle
             : g.nodes[root]?.displayTitle;
         return Scaffold(
@@ -224,7 +232,6 @@ class _TreeScreenState extends State<TreeScreen> {
                   'roots' => _pickRoot(g, roots),
                   'fit' => _fit(t, null),
                   'image' => _export(),
-                  'kin' => setState(() => _kin = !_kin),
                   'expand' => setState(_folded.clear),
                   _ => null,
                 },
@@ -243,12 +250,6 @@ class _TreeScreenState extends State<TreeScreen> {
                     value: 'fit',
                     child: Text('Показать всё'),
                   ),
-                  if (family)
-                    PopupMenuItem(
-                      key: const Key('treeKin'),
-                      value: 'kin',
-                      child: Text(_kin ? 'Скрыть родню' : 'Показать родню'),
-                    ),
                   if (_folded.isNotEmpty)
                     const PopupMenuItem(
                       value: 'expand',
@@ -321,6 +322,36 @@ class _TreeScreenState extends State<TreeScreen> {
                       right: 0,
                       child: LinearProgressIndicator(),
                     ),
+                  if (side > 0 || (whole ?? 0) > 0 || whole == 0 && !mine)
+                    Positioned(
+                      left: 8,
+                      top: 8,
+                      right: 8,
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          if (side > 0)
+                            FilterChip(
+                              key: const Key('treeSideKin'),
+                              label: Text('Братья, сёстры, дяди, тёти · $side'),
+                              selected: _kin,
+                              onSelected: (on) => setState(() {
+                                _kin = on;
+                                _fitted = false;
+                              }),
+                            ),
+                          FilterChip(
+                            key: const Key('treeWhole'),
+                            label: const Text('Весь род'),
+                            selected: !mine,
+                            onSelected: (on) => setState(() {
+                              _root = on ? g.rootOf(_focus!) : null;
+                              _fitted = false;
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (clans.isNotEmpty)
                     Positioned(
                       left: 8,
@@ -349,6 +380,21 @@ class _TreeScreenState extends State<TreeScreen> {
     );
   }
 
+  /// The tree of the one it was opened for, not of a whole family.
+  bool _mine(KinGraph g) =>
+      _kind == TreeKind.family &&
+      _root == null &&
+      _focus != null &&
+      g.has(_focus!);
+
+  TreeLayout _layout(KinGraph g, String root) => layoutTree(
+    g,
+    root,
+    folded: _folded,
+    focus: _mine(g) ? _focus : null,
+    kin: _kin,
+  );
+
   Future<void> _search(KinGraph g, TreeLayout t) async {
     final vault = context.vault;
     final n = await showDialog<Node>(
@@ -363,7 +409,9 @@ class _TreeScreenState extends State<TreeScreen> {
     if (n == null || !mounted) return;
     setState(() {
       _focus = n.id;
-      if (t.slotOf(n.id) == null) {
+      if (_mine(g)) {
+        _fitted = false;
+      } else if (t.slotOf(n.id) == null) {
         _root = g.rootOf(n.id);
         _fitted = false;
       }
@@ -371,7 +419,7 @@ class _TreeScreenState extends State<TreeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final g2 = KinGraph.of(vault, kind: _kind);
-      _center(layoutTree(g2, _root ?? g2.rootOf(n.id), folded: _folded), n.id);
+      _center(_layout(g2, _root ?? g2.rootOf(n.id)), n.id);
     });
   }
 
@@ -532,7 +580,10 @@ class _TreeScreenState extends State<TreeScreen> {
       case 'open':
         await openNode(context, n);
       case 'focus':
-        setState(() => _focus = id);
+        setState(() {
+          _focus = id;
+          if (_mine(g)) _fitted = false;
+        });
       case 'reroot':
         setState(() {
           _root = ownFamily;
@@ -820,17 +871,22 @@ class _NodeCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
                 child: Column(
+                  // As wide as the card, or a short name sits to the left.
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _Avatar(
-                      node: slot.unknown ? null : n,
-                      color: color,
-                      photo: photo,
-                      name: name,
+                    Center(
+                      child: _Avatar(
+                        node: slot.unknown ? null : n,
+                        color: color,
+                        photo: photo,
+                        name: name,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     // Flexible so a long name or a large font size clips with
                     // an ellipsis instead of overflowing the fixed-height card.
                     Flexible(
+                      flex: 3,
                       child: Text(
                         name,
                         maxLines: 2,
