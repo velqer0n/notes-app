@@ -14,6 +14,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../media_add.dart';
 import '../theme.dart';
+import '../story/story_add.dart' show bookFileToStory;
 import 'attachments_view.dart';
 import 'media_gallery.dart';
 import 'media_grid.dart';
@@ -58,6 +59,8 @@ Future<void> attachmentAction(
         node.data['photoId'] = a.id;
       }
       await vault.save(node);
+    case 'story':
+      await bookFileToStory(context, node, a);
     case 'download':
       await downloadAttachments(context, [a]);
     case 'edit':
@@ -245,7 +248,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
     } else if (isPdf(a)) {
       openPdf(context, node, a);
     } else {
-      openOther(context, a);
+      openOther(context, a, node: node);
     }
   }
 

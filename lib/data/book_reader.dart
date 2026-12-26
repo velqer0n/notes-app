@@ -39,6 +39,10 @@ class Book {
   /// A plain text: «#» stands there as the writer put it.
   bool plain = false;
 
+  /// The files it was read from, as they were: kept beside the story, to be
+  /// given back.
+  List<(String, Uint8List)> raw = const [];
+
   /// The file it lay in, when that was a zip.
   String file = '';
 

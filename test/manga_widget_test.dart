@@ -13,6 +13,7 @@ import 'package:notty/data/phone_folder.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/manga/chapters_screen.dart';
+import 'package:notty/ui/manga/manga_look.dart';
 import 'package:notty/ui/manga/manga_reader.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/navigation.dart';
@@ -288,6 +289,41 @@ void main() {
     expect(find.text('Глава 2'), findsOneWidget);
     expect(pos().pixels, moreOrLessEquals(into.into * page, epsilon: 500));
     await _close(tester);
+  });
+
+  testWidgets('a strip is pinched smaller than the screen, and back', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app, count: 1, pages: 2, w: 10, h: 5000);
+    final c = chaptersOf(n).first;
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    final page = find.byKey(Key('strip_${c.id}_0_0'));
+    await _until(tester, () => page.evaluate().isNotEmpty);
+    final whole = tester.getSize(page).width;
+    Future<void> pinch(double from, double to) async {
+      final mid = tester.getCenter(find.byType(MangaReader));
+      final one = await tester.startGesture(mid - Offset(0, from));
+      final two = await tester.startGesture(mid + Offset(0, from));
+      await one.moveTo(mid - Offset(0, to));
+      await two.moveTo(mid + Offset(0, to));
+      await one.up();
+      await two.up();
+      await _settle(tester);
+    }
+
+    await pinch(200, 100);
+    expect(tester.getSize(page).width, closeTo(whole / 2, whole * 0.06));
+    await pinch(100, 200);
+    expect(tester.getSize(page).width, closeTo(whole, 1));
+    await _close(tester);
+  });
+
+  test('which way pages go is chosen once, for every title', () {
+    expect(MangaLook.fromJson(const {}).ltr, isFalse);
+    final l = const MangaLook().copyWith(ltr: true);
+    expect(MangaLook.fromJson(l.toJson()).ltr, isTrue);
   });
 
   testWidgets('to the archive, off the phone, and back by sharing', (

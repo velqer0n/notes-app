@@ -557,9 +557,12 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     return base * _zoom;
   }
 
+  static const _least = 0.4;
+
   void _zoomTo(double z, Offset spot, Size size) {
-    z = z.clamp(1.0, 3.0);
-    if (z < 1.08) z = 1;
+    // Smaller than the screen too: long strips are looked over so.
+    z = z.clamp(_least, 3.0);
+    if (z > 0.93 && z < 1.08) z = 1;
     if (z == _zoom) {
       setState(() => _live = 1);
       return;
@@ -697,7 +700,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
           final l = _touch.values.toList();
           setState(
             () => _live = ((l[0] - l[1]).distance / _spread0).clamp(
-              1 / _zoom * 0.8,
+              _least / _zoom * 0.9,
               3 / _zoom,
             ),
           );
@@ -707,7 +710,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
       onPointerCancel: (e) => _lift(e.pointer, size),
       child: GestureDetector(
         onDoubleTapDown: (d) => _focus = d.localPosition,
-        onDoubleTap: () => _zoomTo(_zoom > 1 ? 1 : 2, _focus, size),
+        onDoubleTap: () => _zoomTo(_zoom != 1 ? 1 : 2, _focus, size),
         onTapUp: (d) {
           // Up and down by a tap near the edges, bars in the middle.
           final y = d.localPosition.dy / size.height;

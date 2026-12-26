@@ -13,7 +13,8 @@ import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
 import '../../data/manga.dart' show chapterFiles;
 import '../../data/models.dart';
-import '../../data/story.dart' show manyWord, removedParts;
+import '../../data/story.dart' show isStory, manyWord, removedParts;
+import '../story/story_add.dart' show bookFileToStory, isBookFile;
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
 import '../../data/vault.dart';
@@ -525,6 +526,14 @@ class AttachmentsView extends StatelessWidget {
                   ),
                   onTap: () => Navigator.pop(c, 'cover'),
                 ),
+              if (isBookFile(a) && !isStory(node))
+                ListTile(
+                  key: const Key('attStory'),
+                  leading: const Icon(Icons.auto_stories),
+                  title: const Text('Сделать рассказом'),
+                  subtitle: const Text('для чтения здесь; файл останется'),
+                  onTap: () => Navigator.pop(c, 'story'),
+                ),
               if (a.hasBlob)
                 ListTile(
                   key: const Key('attDownload'),
@@ -718,8 +727,35 @@ Future<void> playSounds(
 }
 
 /// A link, another note or a file in the app that knows it.
-Future<void> openOther(BuildContext context, Attachment a) async {
+Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
   final services = context.services;
+  if (node != null && isBookFile(a) && !isStory(node)) {
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('bookStory'),
+              leading: const Icon(Icons.auto_stories),
+              title: const Text('Сделать рассказом'),
+              subtitle: const Text('для чтения здесь; файл останется'),
+              onTap: () => Navigator.pop(c, 'story'),
+            ),
+            ListTile(
+              key: const Key('bookFile'),
+              leading: const Icon(Icons.open_in_new),
+              title: const Text('Открыть в другом приложении'),
+              onTap: () => Navigator.pop(c, 'file'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    if (r == 'story') return bookFileToStory(context, node, a);
+  }
   switch (a.kind) {
     case AttachmentKind.link:
       if (!await services.openUrl(a.url!) && context.mounted) {
@@ -788,8 +824,9 @@ class _OtherTile extends StatelessWidget {
         trailing: onMenu == null
             ? null
             : IconButton(icon: const Icon(Icons.more_vert), onPressed: onMenu),
-        onTap: () =>
-            isPdf(a) ? openPdf(context, node, a) : openOther(context, a),
+        onTap: () => isPdf(a)
+            ? openPdf(context, node, a)
+            : openOther(context, a, node: node),
         onLongPress: onMenu,
       ),
     );

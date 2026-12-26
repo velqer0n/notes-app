@@ -338,6 +338,7 @@ class _GalleryHomeState extends State<GalleryHome>
   static int _tabIndex = 0;
   static GallerySort _sort = GallerySort.added;
   static String _kind = 'all';
+  static bool _fav = false;
 
   late final TabController _tab = TabController(
     length: 3,
@@ -371,8 +372,8 @@ class _GalleryHomeState extends State<GalleryHome>
       for (final it in allMedia(v))
         if ((_kind == 'all' ||
                 (_kind == 'photo' && it.$2.kind == AttachmentKind.image) ||
-                (_kind == 'video' && it.$2.kind == AttachmentKind.video) ||
-                (_kind == 'fav' && v.media.favorites.contains(it.$2.id))) &&
+                (_kind == 'video' && it.$2.kind == AttachmentKind.video)) &&
+            (!_fav || v.media.favorites.contains(it.$2.id)) &&
             (q.isEmpty ||
                 it.$2.name.toLowerCase().contains(q) ||
                 it.$2.caption.toLowerCase().contains(q) ||
@@ -381,11 +382,10 @@ class _GalleryHomeState extends State<GalleryHome>
     ];
   }
 
-  Widget _chip(String label, String kind, {IconData? icon}) => Padding(
+  Widget _chip(String label, String kind) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: ChoiceChip(
       key: Key('galleryKind_$kind'),
-      avatar: icon == null || _kind == kind ? null : Icon(icon, size: 18),
       label: Text(label),
       selected: _kind == kind,
       onSelected: (_) => setState(() => _kind = kind),
@@ -491,7 +491,16 @@ class _GalleryHomeState extends State<GalleryHome>
                           _chip('Все', 'all'),
                           _chip('Фото', 'photo'),
                           _chip('Видео', 'video'),
-                          _chip('Избранное', 'fav', icon: Icons.favorite),
+                          // With the others: only the videos one likes.
+                          FilterChip(
+                            key: const Key('galleryKind_fav'),
+                            avatar: _fav
+                                ? null
+                                : const Icon(Icons.favorite, size: 18),
+                            label: const Text('Избранное'),
+                            selected: _fav,
+                            onSelected: (x) => setState(() => _fav = x),
+                          ),
                         ],
                       ),
                     ),
@@ -1102,6 +1111,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
   final _sel = MediaSelection();
   bool _order = false;
 
+  /// Only photos, or only videos; null = everything.
+  AttachmentKind? _only;
+
   @override
   void initState() {
     super.initState();
@@ -1192,7 +1204,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ? const <_Set>[]
             : _innerSets(v, folder, raw);
         final crumbs = folder == null ? const <Node>[] : v.path(folder);
-        final shown = eachOnce(raw);
+        final all = eachOnce(raw);
+        final kinds = {for (final it in all) it.$2.kind};
+        // The last video is gone: its button is gone as well.
+        final only = kinds.length > 1 && kinds.contains(_only) ? _only : null;
+        final shown = [
+          for (final it in all)
+            if (only == null || it.$2.kind == only) it,
+        ];
         final (items, groupOf) = widget.sort == null
             ? (shown, null)
             : sortMedia(shown, widget.sort!);
@@ -1268,12 +1287,43 @@ class _AlbumScreenState extends State<AlbumScreen> {
           child: Scaffold(
             appBar: bar,
             body: _order && al != null
-                ? _OrderList(album: al, items: items)
+                ? _OrderList(album: al, items: all)
                 : MediaGrid(
                     items: items,
                     selection: _sel,
                     groupOf: groupOf,
                     header: [
+                      if (kinds.length > 1)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                          child: Row(
+                            children: [
+                              for (final (label, kind) in [
+                                ('Все', null),
+                                ('Фото', AttachmentKind.image),
+                                ('Видео', AttachmentKind.video),
+                                ('Звуки', AttachmentKind.audio),
+                              ])
+                                if (kind == null || kinds.contains(kind))
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      key: Key(
+                                        'albumKind_${kind?.name ?? 'all'}',
+                                      ),
+                                      label: Text(label),
+                                      selected: only == kind,
+                                      onSelected: (_) => setState(() {
+                                        // What is out of sight is not picked.
+                                        _sel.clear();
+                                        _only = kind;
+                                      }),
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
                       if (crumbs.length > 1)
                         SingleChildScrollView(
                           key: const Key('folderAlbumPath'),

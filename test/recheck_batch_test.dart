@@ -6,7 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/settings.dart';
+import 'package:notty/data/story.dart';
 import 'package:notty/ui/screens/trash_screen.dart';
+import 'package:notty/ui/story/story_add.dart';
+import 'package:notty/ui/widgets/attachments_view.dart' show openOther;
+import 'package:notty/ui/widgets/media_grid.dart';
 import 'package:notty/ui/widgets/gallery_home.dart';
 import 'package:notty/ui/widgets/now_playing.dart';
 import 'package:notty/ui/widgets/video_view.dart';
@@ -175,6 +179,78 @@ void main() {
     expect(under, 40);
     await t.pumpWidget(at(true));
     expect(under, 0);
+  });
+
+  testWidgets('an album shows only photos or only videos', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late List<MediaItem> items;
+    await io(t, () async {
+      final n = await v.createNode(NodeType.note, null, title: 'В');
+      final p = File('${v.store.root.path}/a.png');
+      await writeImage(p.path, 0xff0000);
+      final f = File('${v.store.root.path}/v.mp4');
+      await f.writeAsBytes([...'VID1'.codeUnits, ...List.filled(4000, 0)]);
+      items = [
+        (n, await v.addFileAttachment(n, p, kind: AttachmentKind.image)),
+        (n, await v.addFileAttachment(n, f, kind: AttachmentKind.video)),
+      ];
+    });
+    unawaited(
+      Navigator.of(t.element(find.byType(Scaffold).first)).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AlbumScreen(title: 'А', items: items),
+        ),
+      ),
+    );
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    List<MediaItem> shown() =>
+        t.widget<MediaGrid>(find.byType(MediaGrid)).items;
+    expect(shown(), hasLength(2));
+    await t.tap(find.byKey(const Key('albumKind_video')));
+    await t.pumpAndSettle();
+    expect(shown().single.$2.kind, AttachmentKind.video);
+    await t.tap(find.byKey(const Key('albumKind_image')));
+    await t.pumpAndSettle();
+    expect(shown().single.$2.kind, AttachmentKind.image);
+    await t.tap(find.byKey(const Key('albumKind_all')));
+    await t.pumpAndSettle();
+    expect(shown(), hasLength(2));
+  });
+
+  testWidgets('a book lying in a note as a file becomes a story, the file '
+      'stays and can be given back', (t) async {
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node n;
+    late Attachment a;
+    const text = 'Стоял на краю деревни дом.\n\nНикто в нём не жил.';
+    await io(t, () async {
+      n = await v.createNode(NodeType.note, null, title: 'Файлы');
+      final f = File('${v.store.root.path}/Дом.txt');
+      await f.writeAsString(text);
+      a = await v.addFileAttachment(n, f, kind: AttachmentKind.file);
+    });
+    unawaited(openOther(t.element(find.byType(Scaffold).first), a, node: n));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('bookStory')));
+    await pumpUntil(t, find.byKey(const Key('keepOk')));
+    await t.tap(find.byKey(const Key('keepOk')));
+    for (var i = 0; i < 40 && !v.allNotes().any(isStory); i++) {
+      await pumpIo(t, rounds: 5);
+    }
+    await pumpIo(t);
+    final story = v.allNotes().singleWhere(isStory);
+    expect(n.attachments.single.id, a.id);
+    final raw = originalsOf(story).single;
+    expect(raw.name, 'Дом.txt');
+    final out = File('${v.store.root.path}/back.txt');
+    await io(t, () => v.exportAttachment(raw.id, out));
+    expect(out.readAsStringSync(), text);
+    expect(s, isNotNull);
   });
 
   testWidgets('a locked folder in the trash asks its password for a peek', (

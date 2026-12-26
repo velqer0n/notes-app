@@ -309,9 +309,14 @@ class _TreeScreenState extends State<TreeScreen> {
                         family: family,
                         photo: (n) => _photo(vault, n),
                         onTap: (id) => _nodeMenu(g, t, id),
-                        onLongPress: (id) => setState(() {
-                          if (!_folded.remove(id)) _folded.add(id);
-                        }),
+                        onLongPress: (id) => _foldable(g, id)
+                            ? setState(() {
+                                if (!_folded.remove(id)) _folded.add(id);
+                              })
+                            : showSnack(
+                                context,
+                                'Ветви предков сворачиваются в «Весь род»',
+                              ),
                       ),
                     ),
                   ),
@@ -526,7 +531,7 @@ class _TreeScreenState extends State<TreeScreen> {
                   ),
                   onTap: () => Navigator.pop(c, 'reroot'),
                 ),
-              if (g.childrenOf(id).isNotEmpty)
+              if (g.childrenOf(id).isNotEmpty && _foldable(g, id))
                 ListTile(
                   key: const Key('treeFold'),
                   leading: Icon(
@@ -598,11 +603,56 @@ class _TreeScreenState extends State<TreeScreen> {
         await _kinOf(g, n);
       case 'add:children':
         await _addMany(n, family ? 'child' : 'student');
+        _reveal(g, id);
       default:
         if (r.startsWith('add:')) {
           await addRelationFlow(context, n, type: r.substring(4));
+          _reveal(g, id);
         }
     }
+  }
+
+  /// In the tree of one person only what is below them folds: the way up to
+  /// the ancestors is what it is for.
+  bool _foldable(KinGraph g, String id) {
+    if (!_mine(g)) return true;
+    final seen = <String>{};
+    final up = [id];
+    while (up.isNotEmpty) {
+      final x = up.removeLast();
+      if (x == _focus) return true;
+      if (seen.add(x)) up.addAll(g.parentsOf(x));
+    }
+    return false;
+  }
+
+  /// Someone added to [id] who has no place in the tree of one person: the
+  /// tree opens as wide as it takes, or it would seem nobody was added.
+  void _reveal(KinGraph before, String id) {
+    if (!mounted) return;
+    final g = KinGraph.of(context.vault, kind: _kind);
+    if (!_mine(g)) return;
+    Set<String> near(KinGraph g) => {
+      ...g.childrenOf(id),
+      ...g.parentsOf(id),
+      ...g.spousesOf(id),
+      ...g.siblingsOf(id),
+    };
+    final added = near(g).difference(near(before));
+    bool shown() {
+      final on = {for (final s in _layout(g, g.rootOf(_focus!)).slots) s.id};
+      return on.containsAll(added);
+    }
+
+    if (added.isEmpty || shown()) return;
+    setState(() {
+      if (!_kin) {
+        _kin = true;
+        if (!shown()) _kin = false;
+      }
+      if (!_kin) _root = g.rootOf(id);
+      _fitted = false;
+    });
   }
 
   Future<void> _kinOf(KinGraph g, Node from) async {

@@ -111,7 +111,12 @@ void main() {
     final kid = v.all.firstWhere((n) => n.title == 'Нару-младшая');
     expect(find.byKey(Key('tree_${kid.id}')), findsOneWidget);
 
-    // Folding a branch hides it and shows how many are hidden.
+    // The way up to the ancestors does not fold in the tree of one person;
+    // in the whole family a branch does, and shows how many are hidden.
+    if (find.byKey(const Key('treeSideKin')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('treeWhole')));
+      await tester.pumpAndSettle();
+    }
     await tester.longPress(find.byKey(Key('tree_${naruto.id}')));
     await tester.pumpAndSettle();
     expect(find.byKey(Key('tree_${boruto.id}')), findsNothing);

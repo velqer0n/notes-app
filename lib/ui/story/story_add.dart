@@ -135,7 +135,11 @@ Future<List<Book>?> booksFromFiles(
   await _busy(context, 'Читаю файл…', () async {
     for (final (f, name) in files) {
       try {
-        books.add(await _parse(await f.readAsBytes(), name: name));
+        final bytes = await f.readAsBytes();
+        books.add(
+          await _parse(bytes, name: name)
+            ..raw = [(name, bytes)],
+        );
       } on BookError catch (e) {
         failed.add(files.length == 1 ? e.message : '$name: ${e.message}');
       } catch (_) {
@@ -347,11 +351,14 @@ List<FoundPart> partsAfter(Node n, Book b, List<FoundPart> found) {
 Book joinBooks(List<Book> books) {
   if (books.length == 1) return books.single;
   final out = StringBuffer();
-  final all = Book(
-    author: books.first.author,
-    genres: books.first.genres,
-    source: books.first.source,
-  )..cover = books.map((b) => b.cover).nonNulls.firstOrNull;
+  final all =
+      Book(
+          author: books.first.author,
+          genres: books.first.genres,
+          source: books.first.source,
+        )
+        ..cover = books.map((b) => b.cover).nonNulls.firstOrNull
+        ..raw = [for (final b in books) ...b.raw];
   for (final b in books) {
     var text = b.text;
     // Each counts its pictures from the same letter.
@@ -424,6 +431,37 @@ Attachment? sourceOf(Node n) => n.attachments
     .where((a) => a.kind == AttachmentKind.link && a.name == 'Источник')
     .firstOrNull;
 
+/// The files the story was made of, kept as they were.
+List<Attachment> originalsOf(Node n) => [
+  for (final a in n.attachments)
+    if (isBookFile(a)) a,
+];
+
+bool isBookFile(Attachment a) =>
+    a.kind == AttachmentKind.file && a.hasBlob && looksLikeBook(a.name);
+
+/// A book lying in a note as a file becomes a story to read.
+Future<void> bookFileToStory(
+  BuildContext context,
+  Node node,
+  Attachment a,
+) async {
+  final vault = context.vault;
+  final dir = await context.services.tempDir();
+  final f = File('${dir.path}/book_${newId()}');
+  final List<Book>? books;
+  try {
+    await vault.exportAttachment(a.id, f);
+    if (!context.mounted) return;
+    books = await booksFromFiles(context, [(f, a.name)]);
+  } finally {
+    if (await f.exists()) await f.delete();
+  }
+  if (books == null || !context.mounted) return;
+  final n = await keepBooks(context, books, parentId: node.parentId);
+  if (n != null && context.mounted) unawaited(openNode(context, n));
+}
+
 /// Writes [found] of [book] into [n], pictures and all.
 Future<void> fillStory(
   Vault vault,
@@ -466,6 +504,24 @@ Future<void> fillStory(
     n.gallery = [(await image(book.cover!, 'Обложка')).id, ...n.gallery];
   }
   addParts(n, found, DateTime.now(), pics: pics);
+  for (final (name, bytes) in book.raw) {
+    // Taken from a file of this very note, or the same one again.
+    if (originalsOf(n).any((a) => a.name == name && a.size == bytes.length)) {
+      continue;
+    }
+    final raw = File('${dir.path}/story_${newId()}');
+    try {
+      await raw.writeAsBytes(bytes);
+      await vault.addFileAttachment(
+        n,
+        raw,
+        kind: AttachmentKind.file,
+        name: name,
+      );
+    } finally {
+      if (await raw.exists()) await raw.delete();
+    }
+  }
   if (book.source.isNotEmpty && sourceOf(n) == null) {
     await vault.addLink(n, book.source, name: 'Источник');
   }

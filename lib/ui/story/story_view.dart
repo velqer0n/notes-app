@@ -8,6 +8,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../pdf_export.dart' show sharePdf;
 import '../theme.dart';
+import '../widgets/attachments_view.dart' show shareAttachments;
 import 'cast_screen.dart';
 import 'reader_screen.dart';
 import 'say_bar.dart';
@@ -282,6 +283,7 @@ class _StoryViewState extends State<StoryView> {
   /// All the parts as one: a text to paste or a file.
   Future<void> _whole() async {
     final extra = widget.viewMode ? 0 : extraBlanks(node);
+    final raw = originalsOf(node);
     ListTile tile(String v, IconData icon, String label, String about) =>
         ListTile(
           key: Key('whole_$v'),
@@ -297,6 +299,13 @@ class _StoryViewState extends State<StoryView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             tile('copy', Icons.copy, 'Скопировать', 'Все части одним текстом'),
+            if (raw.isNotEmpty)
+              tile(
+                'raw',
+                Icons.attach_file,
+                raw.length == 1 ? 'Исходный файл' : 'Исходные файлы',
+                raw.map((a) => a.name).join(', '),
+              ),
             tile('txt', Icons.description, 'Файл .txt', 'Только текст'),
             if (extra > 0)
               tile(
@@ -320,6 +329,8 @@ class _StoryViewState extends State<StoryView> {
       case 'copy':
         await context.services.copy(storyText(node));
         if (mounted) showSnack(context, 'Рассказ скопирован целиком');
+      case 'raw':
+        await shareAttachments(context, raw);
       case 'txt':
         await shareStoryText(context, node);
       case 'pdf':
