@@ -176,33 +176,37 @@ Future<void> openWikiLink(
   }
   final choice = await showModalBottomSheet<CreateOption>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            title: Text('Заметки «$title» пока нет'),
-            subtitle: const Text('Создать её рядом с этой?'),
-          ),
-          for (final o in createOptions.where(
-            (o) =>
-                o.type != NodeType.folder &&
-                const {
-                  null,
-                  'title',
-                  'character',
-                  'group',
-                }.contains(o.template) &&
-                o.preset == null &&
-                o.type != NodeType.checklist,
-          ))
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             ListTile(
-              key: Key('wikiCreate_${o.key}'),
-              leading: Icon(o.icon, color: o.color),
-              title: Text(o.label),
-              onTap: () => Navigator.pop(c, o),
+              title: Text('Заметки «$title» пока нет'),
+              subtitle: const Text('Создать её рядом с этой?'),
             ),
-        ],
+            for (final o in createOptions.where(
+              (o) =>
+                  o.type != NodeType.folder &&
+                  const {
+                    null,
+                    'title',
+                    'character',
+                    'group',
+                  }.contains(o.template) &&
+                  o.preset == null &&
+                  o.type != NodeType.checklist,
+            ))
+              ListTile(
+                key: Key('wikiCreate_${o.key}'),
+                leading: Icon(o.icon, color: o.color),
+                title: Text(o.label),
+                onTap: () => Navigator.pop(c, o),
+              ),
+          ],
+        ),
       ),
     ),
   );

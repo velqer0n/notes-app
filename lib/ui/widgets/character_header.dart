@@ -45,6 +45,7 @@ class CharacterHeader extends StatelessWidget {
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -105,36 +106,40 @@ class CharacterHeader extends StatelessWidget {
     final rank = favouriteRank(vault.allNotes(), node);
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                rank == null ? mark : '$mark #${rank.$1} из ${rank.$2}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  rank == null ? mark : '$mark #${rank.$1} из ${rank.$2}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text('Место — по твоей оценке'),
               ),
-              subtitle: const Text('Место — по твоей оценке'),
-            ),
-            ListTile(
-              key: const Key('favTier'),
-              leading: const Icon(Icons.view_agenda_outlined),
-              title: Text('Тир-лист «$mark»'),
-              onTap: () => Navigator.pop(c, 'tier'),
-            ),
-            ListTile(
-              key: const Key('favCompare'),
-              leading: const Icon(Icons.compare_arrows),
-              title: const Text('Сравнить с…'),
-              onTap: () => Navigator.pop(c, 'compare'),
-            ),
-            ListTile(
-              key: const Key('favRemove'),
-              leading: const Icon(Icons.heart_broken_outlined),
-              title: Text('Убрать из «$mark»'),
-              onTap: () => Navigator.pop(c, 'remove'),
-            ),
-          ],
+              ListTile(
+                key: const Key('favTier'),
+                leading: const Icon(Icons.view_agenda_outlined),
+                title: Text('Тир-лист «$mark»'),
+                onTap: () => Navigator.pop(c, 'tier'),
+              ),
+              ListTile(
+                key: const Key('favCompare'),
+                leading: const Icon(Icons.compare_arrows),
+                title: const Text('Сравнить с…'),
+                onTap: () => Navigator.pop(c, 'compare'),
+              ),
+              ListTile(
+                key: const Key('favRemove'),
+                leading: const Icon(Icons.heart_broken_outlined),
+                title: Text('Убрать из «$mark»'),
+                onTap: () => Navigator.pop(c, 'remove'),
+              ),
+            ],
+          ),
         ),
       ),
     );

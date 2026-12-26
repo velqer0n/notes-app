@@ -650,39 +650,43 @@ Future<int?> _askQuality(
       .length;
   return showModalBottomSheet<int>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            title: Text(
-              videos == 1
-                  ? 'Видео ${short(infos.whereType<VideoInfo>().first)}p'
-                  : 'Видео: $videos',
-            ),
-            subtitle: Text(
-              [
-                if (free != null) 'Свободно на телефоне ${formatSize(free)}',
-                if (stay > 0) 'Небольшие останутся как есть: $stay',
-              ].join('\n'),
-            ),
-          ),
-          for (final s in [0, ...can])
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             ListTile(
-              key: Key('videoSide_$s'),
-              leading: Icon(
-                last == s || (s == 0 && !can.contains(last))
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
-                color: c.accent,
+              title: Text(
+                videos == 1
+                    ? 'Видео ${short(infos.whereType<VideoInfo>().first)}p'
+                    : 'Видео: $videos',
               ),
-              title: Text(s == 0 ? 'Как есть' : 'Сжать до ${s}p'),
-              trailing: Text(
-                s == 0 ? formatSize(total(0)) : '≈ ${formatSize(total(s))}',
+              subtitle: Text(
+                [
+                  if (free != null) 'Свободно на телефоне ${formatSize(free)}',
+                  if (stay > 0) 'Небольшие останутся как есть: $stay',
+                ].join('\n'),
               ),
-              onTap: () => Navigator.pop(c, s),
             ),
-        ],
+            for (final s in [0, ...can])
+              ListTile(
+                key: Key('videoSide_$s'),
+                leading: Icon(
+                  last == s || (s == 0 && !can.contains(last))
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  color: c.accent,
+                ),
+                title: Text(s == 0 ? 'Как есть' : 'Сжать до ${s}p'),
+                trailing: Text(
+                  s == 0 ? formatSize(total(0)) : '≈ ${formatSize(total(s))}',
+                ),
+                onTap: () => Navigator.pop(c, s),
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -720,23 +724,27 @@ Future<AddBatch?> addFromCamera(
   final services = context.services;
   final video = await showModalBottomSheet<bool>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            key: const Key('takePhoto'),
-            leading: const Icon(Icons.photo_camera),
-            title: const Text('Сделать фото'),
-            onTap: () => Navigator.pop(c, false),
-          ),
-          ListTile(
-            key: const Key('takeVideo'),
-            leading: const Icon(Icons.videocam),
-            title: const Text('Снять видео'),
-            onTap: () => Navigator.pop(c, true),
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('takePhoto'),
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Сделать фото'),
+              onTap: () => Navigator.pop(c, false),
+            ),
+            ListTile(
+              key: const Key('takeVideo'),
+              leading: const Icon(Icons.videocam),
+              title: const Text('Снять видео'),
+              onTap: () => Navigator.pop(c, true),
+            ),
+          ],
+        ),
       ),
     ),
   );

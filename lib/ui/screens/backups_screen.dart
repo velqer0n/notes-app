@@ -42,23 +42,35 @@ class _BackupsScreenState extends State<BackupsScreen> {
   Future<void> _menu(File f, String when) async {
     final what = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text('Копия · $when')),
-            for (final (id, icon, label) in const [
-              ('check', Icons.fact_check_outlined, 'Проверить'),
-              ('share', Icons.ios_share, 'Отправить (Google Диск, Telegram…)'),
-              ('restore', Icons.settings_backup_restore, 'Восстановить из неё'),
-            ])
-              ListTile(
-                key: Key('copy_$id'),
-                leading: Icon(icon),
-                title: Text(label),
-                onTap: () => Navigator.pop(c, id),
-              ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text('Копия · $when')),
+              for (final (id, icon, label) in const [
+                ('check', Icons.fact_check_outlined, 'Проверить'),
+                (
+                  'share',
+                  Icons.ios_share,
+                  'Отправить (Google Диск, Telegram…)',
+                ),
+                (
+                  'restore',
+                  Icons.settings_backup_restore,
+                  'Восстановить из неё',
+                ),
+              ])
+                ListTile(
+                  key: Key('copy_$id'),
+                  leading: Icon(icon),
+                  title: Text(label),
+                  onTap: () => Navigator.pop(c, id),
+                ),
+            ],
+          ),
         ),
       ),
     );

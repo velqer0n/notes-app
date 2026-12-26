@@ -14,58 +14,64 @@ Future<String?> askWatchDay(
   final now = episodeClock();
   final r = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            title: Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              title: Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: subtitle == null ? null : Text(subtitle),
             ),
-            subtitle: subtitle == null ? null : Text(subtitle),
-          ),
-          ListTile(
-            key: const Key('watchToday'),
-            leading: const Icon(Icons.today),
-            title: const Text('Сегодня'),
-            onTap: () => Navigator.pop(c, dayKey(now)),
-          ),
-          ListTile(
-            key: const Key('watchYesterday'),
-            leading: const Icon(Icons.history),
-            title: const Text('Вчера'),
-            onTap: () =>
-                Navigator.pop(c, dayKey(now.subtract(const Duration(days: 1)))),
-          ),
-          ListTile(
-            key: const Key('watchPick'),
-            leading: const Icon(Icons.edit_calendar),
-            title: const Text('Выбрать дату'),
-            onTap: () => Navigator.pop(c, '\u0000pick'),
-          ),
-          ListTile(
-            key: const Key('watchMonth'),
-            leading: const Icon(Icons.calendar_month),
-            title: const Text('Примерно месяц'),
-            subtitle: const Text('например, январь 2025'),
-            onTap: () => Navigator.pop(c, '\u0000month'),
-          ),
-          ListTile(
-            key: const Key('watchYear'),
-            leading: const Icon(Icons.calendar_today_outlined),
-            title: const Text('Только год'),
-            onTap: () => Navigator.pop(c, '\u0000year'),
-          ),
-          ListTile(
-            key: const Key('watchLongAgo'),
-            leading: const Icon(Icons.blur_on),
-            title: const Text('Давно, не помню'),
-            subtitle: const Text('отмечу просмотренным, без дневника'),
-            onTap: () => Navigator.pop(c, ''),
-          ),
-        ],
+            ListTile(
+              key: const Key('watchToday'),
+              leading: const Icon(Icons.today),
+              title: const Text('Сегодня'),
+              onTap: () => Navigator.pop(c, dayKey(now)),
+            ),
+            ListTile(
+              key: const Key('watchYesterday'),
+              leading: const Icon(Icons.history),
+              title: const Text('Вчера'),
+              onTap: () => Navigator.pop(
+                c,
+                dayKey(now.subtract(const Duration(days: 1))),
+              ),
+            ),
+            ListTile(
+              key: const Key('watchPick'),
+              leading: const Icon(Icons.edit_calendar),
+              title: const Text('Выбрать дату'),
+              onTap: () => Navigator.pop(c, '\u0000pick'),
+            ),
+            ListTile(
+              key: const Key('watchMonth'),
+              leading: const Icon(Icons.calendar_month),
+              title: const Text('Примерно месяц'),
+              subtitle: const Text('например, январь 2025'),
+              onTap: () => Navigator.pop(c, '\u0000month'),
+            ),
+            ListTile(
+              key: const Key('watchYear'),
+              leading: const Icon(Icons.calendar_today_outlined),
+              title: const Text('Только год'),
+              onTap: () => Navigator.pop(c, '\u0000year'),
+            ),
+            ListTile(
+              key: const Key('watchLongAgo'),
+              leading: const Icon(Icons.blur_on),
+              title: const Text('Давно, не помню'),
+              subtitle: const Text('отмечу просмотренным, без дневника'),
+              onTap: () => Navigator.pop(c, ''),
+            ),
+          ],
+        ),
       ),
     ),
   );

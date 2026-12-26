@@ -187,6 +187,7 @@ class PdfReaderState extends State<PdfReader> {
     final to = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(

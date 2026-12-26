@@ -1537,25 +1537,31 @@ class _DecoyTileState extends State<_DecoyTile> {
     if (_set == true) {
       final r = await showModalBottomSheet<String>(
         context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
         builder: (c) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                key: const Key('decoyChange'),
-                leading: const Icon(Icons.password),
-                title: const Text('Задать другой ложный пароль'),
-                subtitle: const Text('Ложный блокнот начнётся заново, пустым'),
-                onTap: () => Navigator.pop(c, 'change'),
-              ),
-              ListTile(
-                key: const Key('decoyRemove'),
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Убрать ложный пароль'),
-                subtitle: const Text('Ложный блокнот будет удалён'),
-                onTap: () => Navigator.pop(c, 'remove'),
-              ),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  key: const Key('decoyChange'),
+                  leading: const Icon(Icons.password),
+                  title: const Text('Задать другой ложный пароль'),
+                  subtitle: const Text(
+                    'Ложный блокнот начнётся заново, пустым',
+                  ),
+                  onTap: () => Navigator.pop(c, 'change'),
+                ),
+                ListTile(
+                  key: const Key('decoyRemove'),
+                  leading: const Icon(Icons.delete_outline),
+                  title: const Text('Убрать ложный пароль'),
+                  subtitle: const Text('Ложный блокнот будет удалён'),
+                  onTap: () => Navigator.pop(c, 'remove'),
+                ),
+              ],
+            ),
           ),
         ),
       );

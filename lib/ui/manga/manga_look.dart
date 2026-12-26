@@ -109,6 +109,7 @@ Future<void> showMangaLook(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   barrierColor: Colors.transparent,
   builder: (c) {
     var l = look;

@@ -37,6 +37,7 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
   final r = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: SingleChildScrollView(
         child: Column(
@@ -172,6 +173,7 @@ Future<String?> _pickChoice(
 ) => showModalBottomSheet<String>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (c) => SafeArea(
     child: SingleChildScrollView(
       padding: const EdgeInsets.all(12),
@@ -302,28 +304,32 @@ Future<({bool add, Set<String> values})?> _pickTags(
 /// 0 = no colour.
 Future<int?> _pickColor(BuildContext context) => showModalBottomSheet<int>(
   context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
   builder: (c) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          InkWell(
-            key: const Key('massColor_none'),
-            onTap: () => Navigator.pop(c, 0),
-            child: CircleAvatar(
-              radius: 18,
-              backgroundColor: NColors.panelLight,
-              child: const Icon(Icons.block, size: 18),
-            ),
-          ),
-          for (final col in NColors.folderColors)
+    child: SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
             InkWell(
-              onTap: () => Navigator.pop(c, col.toARGB32()),
-              child: CircleAvatar(radius: 18, backgroundColor: col),
+              key: const Key('massColor_none'),
+              onTap: () => Navigator.pop(c, 0),
+              child: CircleAvatar(
+                radius: 18,
+                backgroundColor: NColors.panelLight,
+                child: const Icon(Icons.block, size: 18),
+              ),
             ),
-        ],
+            for (final col in NColors.folderColors)
+              InkWell(
+                onTap: () => Navigator.pop(c, col.toARGB32()),
+                child: CircleAvatar(radius: 18, backgroundColor: col),
+              ),
+          ],
+        ),
       ),
     ),
   ),

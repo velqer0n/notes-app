@@ -366,6 +366,7 @@ Future<void> keepWatched(BuildContext context, Node title) async {
   final ok = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: StatefulBuilder(
         builder: (c, set) => ConstrainedBox(
@@ -447,6 +448,7 @@ Future<PartWipe?> askPartWipe(
   return showModalBottomSheet<PartWipe>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) {
       Widget row(
         PartWipe what,
@@ -717,31 +719,35 @@ class _PartScreenState extends State<PartScreen> {
     ];
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('partPosterGallery'),
-              leading: const Icon(Icons.add_photo_alternate_outlined),
-              title: const Text('Сменить из галереи'),
-              onTap: () => Navigator.pop(c, 'pick'),
-            ),
-            if (images.isNotEmpty)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                key: const Key('partPosterChoose'),
-                leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Выбрать из картинок тайтла'),
-                onTap: () => Navigator.pop(c, 'choose'),
+                key: const Key('partPosterGallery'),
+                leading: const Icon(Icons.add_photo_alternate_outlined),
+                title: const Text('Сменить из галереи'),
+                onTap: () => Navigator.pop(c, 'pick'),
               ),
-            if (_poster.isNotEmpty)
-              ListTile(
-                key: const Key('partPosterRemove'),
-                leading: const Icon(Icons.hide_image_outlined),
-                title: const Text('Убрать постер'),
-                onTap: () => Navigator.pop(c, 'remove'),
-              ),
-          ],
+              if (images.isNotEmpty)
+                ListTile(
+                  key: const Key('partPosterChoose'),
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Выбрать из картинок тайтла'),
+                  onTap: () => Navigator.pop(c, 'choose'),
+                ),
+              if (_poster.isNotEmpty)
+                ListTile(
+                  key: const Key('partPosterRemove'),
+                  leading: const Icon(Icons.hide_image_outlined),
+                  title: const Text('Убрать постер'),
+                  onTap: () => Navigator.pop(c, 'remove'),
+                ),
+            ],
+          ),
         ),
       ),
     );

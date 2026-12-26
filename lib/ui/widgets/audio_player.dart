@@ -589,29 +589,33 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
   Future<void> _pickRate(BuildContext context) async {
     final r = await showModalBottomSheet<double>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Скорость', style: TextStyle(fontSize: 16)),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final r in playbackRates)
-                    ChoiceChip(
-                      key: Key('audioRate_$r'),
-                      label: Text(rateLabel(r)),
-                      selected: _np.rate == r,
-                      onSelected: (_) => Navigator.pop(c, r),
-                    ),
-                ],
-              ),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Скорость', style: TextStyle(fontSize: 16)),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final r in playbackRates)
+                      ChoiceChip(
+                        key: Key('audioRate_$r'),
+                        label: Text(rateLabel(r)),
+                        selected: _np.rate == r,
+                        onSelected: (_) => Navigator.pop(c, r),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -623,44 +627,47 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
     final r = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(
-              title: Text('Таймер сна'),
-              subtitle: Text('Под конец звук плавно стихает'),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final m in const [5, 15, 30, 45, 60, 90])
-                    ActionChip(
-                      key: Key('sleep_$m'),
-                      avatar: const Icon(Icons.timer_outlined, size: 18),
-                      label: Text('$m мин'),
-                      onPressed: () => Navigator.pop(c, m),
-                    ),
-                ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text('Таймер сна'),
+                subtitle: Text('Под конец звук плавно стихает'),
               ),
-            ),
-            ListTile(
-              key: const Key('sleep_end'),
-              leading: const Icon(Icons.last_page),
-              title: const Text('В конце этого трека'),
-              onTap: () => Navigator.pop(c, 'end'),
-            ),
-            if (_np.sleepOn)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final m in const [5, 15, 30, 45, 60, 90])
+                      ActionChip(
+                        key: Key('sleep_$m'),
+                        avatar: const Icon(Icons.timer_outlined, size: 18),
+                        label: Text('$m мин'),
+                        onPressed: () => Navigator.pop(c, m),
+                      ),
+                  ],
+                ),
+              ),
               ListTile(
-                key: const Key('sleep_off'),
-                leading: const Icon(Icons.close),
-                title: const Text('Выключить таймер'),
-                onTap: () => Navigator.pop(c, 'off'),
+                key: const Key('sleep_end'),
+                leading: const Icon(Icons.last_page),
+                title: const Text('В конце этого трека'),
+                onTap: () => Navigator.pop(c, 'end'),
               ),
-          ],
+              if (_np.sleepOn)
+                ListTile(
+                  key: const Key('sleep_off'),
+                  leading: const Icon(Icons.close),
+                  title: const Text('Выключить таймер'),
+                  onTap: () => Navigator.pop(c, 'off'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -757,6 +764,7 @@ class _Ticks extends CustomPainter {
 Future<void> showQueueSheet(BuildContext context) => showModalBottomSheet(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (c) => SafeArea(
     child: ConstrainedBox(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.8),

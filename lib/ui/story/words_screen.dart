@@ -26,6 +26,7 @@ Future<void> editWord(BuildContext context, {String word = ''}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _WordSheet(word),
     );
 

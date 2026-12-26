@@ -51,6 +51,7 @@ Future<void> showMediaNotes(BuildContext context, Attachment a) async {
   final open = await showModalBottomSheet<Node>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

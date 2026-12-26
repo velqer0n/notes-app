@@ -153,22 +153,26 @@ class _StoryViewState extends State<StoryView> {
   Future<void> _volMenu(Volume v) async {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Переименовать'),
-              onTap: () => Navigator.pop(c, 'name'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.folder_off),
-              title: const Text('Убрать том'),
-              subtitle: const Text('Его части останутся'),
-              onTap: () => Navigator.pop(c, 'drop'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.edit),
+                title: const Text('Переименовать'),
+                onTap: () => Navigator.pop(c, 'name'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_off),
+                title: const Text('Убрать том'),
+                subtitle: const Text('Его части останутся'),
+                onTap: () => Navigator.pop(c, 'drop'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -205,6 +209,7 @@ class _StoryViewState extends State<StoryView> {
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -294,33 +299,42 @@ class _StoryViewState extends State<StoryView> {
         );
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            tile('copy', Icons.copy, 'Скопировать', 'Все части одним текстом'),
-            if (raw.isNotEmpty)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               tile(
-                'raw',
-                Icons.attach_file,
-                raw.length == 1 ? 'Исходный файл' : 'Исходные файлы',
-                raw.map((a) => a.name).join(', '),
+                'copy',
+                Icons.copy,
+                'Скопировать',
+                'Все части одним текстом',
               ),
-            tile('txt', Icons.description, 'Файл .txt', 'Только текст'),
-            if (extra > 0)
+              if (raw.isNotEmpty)
+                tile(
+                  'raw',
+                  Icons.attach_file,
+                  raw.length == 1 ? 'Исходный файл' : 'Исходные файлы',
+                  raw.map((a) => a.name).join(', '),
+                ),
+              tile('txt', Icons.description, 'Файл .txt', 'Только текст'),
+              if (extra > 0)
+                tile(
+                  'tidy',
+                  Icons.cleaning_services,
+                  'Убрать лишние пустые строки',
+                  'Нашлось: $extra. Одна между абзацами останется',
+                ),
               tile(
-                'tidy',
-                Icons.cleaning_services,
-                'Убрать лишние пустые строки',
-                'Нашлось: $extra. Одна между абзацами останется',
+                'pdf',
+                Icons.picture_as_pdf,
+                'Файл PDF',
+                'Вместе с картинками',
               ),
-            tile(
-              'pdf',
-              Icons.picture_as_pdf,
-              'Файл PDF',
-              'Вместе с картинками',
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -346,6 +360,8 @@ class _StoryViewState extends State<StoryView> {
     final gone = removedParts(node);
     final id = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: ListView(
           shrinkWrap: true,

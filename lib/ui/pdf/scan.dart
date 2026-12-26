@@ -55,38 +55,42 @@ Future<void> scanInto(
   if (sheets == null || sheets.isEmpty || !context.mounted) return;
   final how = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     isDismissible: false,
     enableDrag: false,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(title: Text('Снято листов: ${sheets.length}')),
-          ListTile(
-            key: const Key('scanPdf'),
-            leading: const Icon(Icons.picture_as_pdf),
-            title: const Text('Одним PDF'),
-            onTap: () => Navigator.pop(c, 'pdf'),
-          ),
-          ListTile(
-            key: const Key('scanPhotos'),
-            leading: const Icon(Icons.photo_library),
-            title: const Text('Как фото'),
-            onTap: () => Navigator.pop(c, 'photos'),
-          ),
-          ListTile(
-            key: const Key('scanText'),
-            leading: const Icon(Icons.text_fields),
-            title: const Text('Только текст'),
-            subtitle: const Text('Печатный: русский и английский'),
-            onTap: () => Navigator.pop(c, 'text'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.close),
-            title: const Text('Не сохранять'),
-            onTap: () => Navigator.pop(c),
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text('Снято листов: ${sheets.length}')),
+            ListTile(
+              key: const Key('scanPdf'),
+              leading: const Icon(Icons.picture_as_pdf),
+              title: const Text('Одним PDF'),
+              onTap: () => Navigator.pop(c, 'pdf'),
+            ),
+            ListTile(
+              key: const Key('scanPhotos'),
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Как фото'),
+              onTap: () => Navigator.pop(c, 'photos'),
+            ),
+            ListTile(
+              key: const Key('scanText'),
+              leading: const Icon(Icons.text_fields),
+              title: const Text('Только текст'),
+              subtitle: const Text('Печатный: русский и английский'),
+              onTap: () => Navigator.pop(c, 'text'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text('Не сохранять'),
+              onTap: () => Navigator.pop(c),
+            ),
+          ],
+        ),
       ),
     ),
   );

@@ -1146,6 +1146,8 @@ class _VideoPageState extends State<VideoPage> {
     if (c == null) return;
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (s) => StatefulBuilder(
         builder: (s, set) => SafeArea(
           child: ListView(

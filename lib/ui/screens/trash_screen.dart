@@ -208,39 +208,49 @@ class _TrashScreenState extends State<TrashScreen> {
     final vault = context.vault;
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: SizedBox(width: 40, child: ItemIcon(node: n, size: 34)),
-              title: Text(n.displayTitle),
-              subtitle: Text(_when(context, n)),
-            ),
-            if (n.isFolder)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                key: const Key('trashPeek'),
-                leading: const Icon(Icons.folder_open),
-                title: const Text('Заглянуть внутрь'),
-                subtitle: const Text('посмотреть, прежде чем удалять'),
-                onTap: () => Navigator.pop(c, 'peek'),
+                leading: SizedBox(
+                  width: 40,
+                  child: ItemIcon(node: n, size: 34),
+                ),
+                title: Text(n.displayTitle),
+                subtitle: Text(_when(context, n)),
               ),
-            ListTile(
-              key: const Key('trashRestore'),
-              leading: const Icon(Icons.restore, color: NColors.ok),
-              title: const Text('Восстановить'),
-              onTap: () => Navigator.pop(c, 'restore'),
-            ),
-            ListTile(
-              key: const Key('trashDelete'),
-              leading: const Icon(Icons.delete_forever, color: NColors.danger),
-              title: const Text(
-                'Удалить навсегда',
-                style: TextStyle(color: NColors.danger),
+              if (n.isFolder)
+                ListTile(
+                  key: const Key('trashPeek'),
+                  leading: const Icon(Icons.folder_open),
+                  title: const Text('Заглянуть внутрь'),
+                  subtitle: const Text('посмотреть, прежде чем удалять'),
+                  onTap: () => Navigator.pop(c, 'peek'),
+                ),
+              ListTile(
+                key: const Key('trashRestore'),
+                leading: const Icon(Icons.restore, color: NColors.ok),
+                title: const Text('Восстановить'),
+                onTap: () => Navigator.pop(c, 'restore'),
               ),
-              onTap: () => Navigator.pop(c, 'delete'),
-            ),
-          ],
+              ListTile(
+                key: const Key('trashDelete'),
+                leading: const Icon(
+                  Icons.delete_forever,
+                  color: NColors.danger,
+                ),
+                title: const Text(
+                  'Удалить навсегда',
+                  style: TextStyle(color: NColors.danger),
+                ),
+                onTap: () => Navigator.pop(c, 'delete'),
+              ),
+            ],
+          ),
         ),
       ),
     );

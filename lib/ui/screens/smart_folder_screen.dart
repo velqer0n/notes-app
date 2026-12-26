@@ -124,6 +124,7 @@ Future<bool> editSmartRule(BuildContext context, Node node) async {
   final r = await showModalBottomSheet<SmartRule>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _RuleSheet(vault: vault, rule: node.rule),
   );
   if (r == null) return false;

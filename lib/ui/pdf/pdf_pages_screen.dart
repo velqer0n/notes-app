@@ -193,6 +193,8 @@ class _PdfPagesScreenState extends State<PdfPagesScreen> {
     ];
     final what = await showModalBottomSheet<Object>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

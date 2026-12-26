@@ -551,6 +551,7 @@ class _ShikiSearchDialogState extends State<ShikiSearchDialog> {
     final f = await showModalBottomSheet<ShikiFilter>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (_) => ShikiFilterSheet(initial: _f, manga: _manga),
     );

@@ -39,6 +39,7 @@ Future<void> tellHow(
   final how = await showModalBottomSheet<Map<int, _How>>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _PhraseSheet(all: all, at: told.at, cast: cast),
   );
   if (how == null || vault.isDisposed) return;

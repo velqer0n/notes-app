@@ -309,24 +309,28 @@ class _GraphScreenState extends State<GraphScreen> {
     }
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(n.displayTitle)),
-            ListTile(
-              key: const Key('graphOpen'),
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('Открыть заметку'),
-              onTap: () => Navigator.pop(c, 'open'),
-            ),
-            ListTile(
-              key: const Key('graphFocus'),
-              leading: const Icon(Icons.center_focus_strong),
-              title: const Text('Показать связи отсюда'),
-              onTap: () => Navigator.pop(c, 'focus'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(n.displayTitle)),
+              ListTile(
+                key: const Key('graphOpen'),
+                leading: const Icon(Icons.open_in_new),
+                title: const Text('Открыть заметку'),
+                onTap: () => Navigator.pop(c, 'open'),
+              ),
+              ListTile(
+                key: const Key('graphFocus'),
+                leading: const Icon(Icons.center_focus_strong),
+                title: const Text('Показать связи отсюда'),
+                onTap: () => Navigator.pop(c, 'focus'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -33,6 +33,7 @@ Future<void> showLyricsSheet(
 ) => showModalBottomSheet(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (c) => DraggableScrollableSheet(
     expand: false,
     initialChildSize: 0.75,

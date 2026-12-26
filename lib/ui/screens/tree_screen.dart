@@ -433,6 +433,7 @@ class _TreeScreenState extends State<TreeScreen> {
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -486,6 +487,7 @@ class _TreeScreenState extends State<TreeScreen> {
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

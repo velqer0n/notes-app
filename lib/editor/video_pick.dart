@@ -35,6 +35,7 @@ Future<PickedMedia?> pickMedia(
   final got = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _MediaSheet(all, many),
   );
   if (got is List<Attachment>) return (files: <File>[], own: got);
@@ -58,6 +59,7 @@ Future<List<Attachment>?> pickOwnMedia(BuildContext context, Node node) async {
   final got = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _MediaSheet(all, true, phone: false),
   );
   return got is List<Attachment> ? got : null;

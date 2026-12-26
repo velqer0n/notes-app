@@ -99,6 +99,7 @@ Future<({File? file, Attachment? own, String name})?> pickSound(
   final got = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(c).height * 0.6,

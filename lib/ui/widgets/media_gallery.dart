@@ -229,6 +229,7 @@ Future<bool> pickAlbumFor(BuildContext context, List<MediaItem> items) async {
   final r = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

@@ -76,6 +76,8 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
     final cur = own != null && setIdOf(node) == own ? own : null;
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

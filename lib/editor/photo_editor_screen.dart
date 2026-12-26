@@ -1226,6 +1226,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     final id = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(

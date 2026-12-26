@@ -105,26 +105,32 @@ class _KeyActionsState extends State<KeyActions> {
   Future<void> _give(Attachment a) async {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(a.name)),
-            ListTile(
-              key: const Key('keyToPc'),
-              leading: const Icon(Icons.laptop),
-              title: const Text('На компьютер по Wi-Fi'),
-              subtitle: const Text('Прямо с телефона, без интернета'),
-              onTap: () => Navigator.pop(c, 'pc'),
-            ),
-            ListTile(
-              key: const Key('keyShare'),
-              leading: const Icon(Icons.share),
-              title: const Text('В приложение'),
-              subtitle: const Text('Кому отправите, тот сможет им подписывать'),
-              onTap: () => Navigator.pop(c, 'share'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(a.name)),
+              ListTile(
+                key: const Key('keyToPc'),
+                leading: const Icon(Icons.laptop),
+                title: const Text('На компьютер по Wi-Fi'),
+                subtitle: const Text('Прямо с телефона, без интернета'),
+                onTap: () => Navigator.pop(c, 'pc'),
+              ),
+              ListTile(
+                key: const Key('keyShare'),
+                leading: const Icon(Icons.share),
+                title: const Text('В приложение'),
+                subtitle: const Text(
+                  'Кому отправите, тот сможет им подписывать',
+                ),
+                onTap: () => Navigator.pop(c, 'share'),
+              ),
+            ],
+          ),
         ),
       ),
     );

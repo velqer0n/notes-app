@@ -401,41 +401,47 @@ class _RelChipState extends State<_RelChip> {
     final vault = context.vault;
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text('${view.other.displayTitle} — ${view.label}'),
-              subtitle: view.note.isEmpty ? null : Text(view.note),
-            ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('Открыть'),
-              onTap: () => Navigator.pop(c, 'open'),
-            ),
-            ListTile(
-              key: const Key('relNote'),
-              leading: const Icon(Icons.edit_note),
-              title: const Text('Уточнение (старший, бывший…)'),
-              onTap: () => Navigator.pop(c, 'note'),
-            ),
-            ListTile(
-              key: const Key('relMore'),
-              leading: const Icon(Icons.tune),
-              title: const Text('Бывший, когда, верность, источник, спойлер…'),
-              onTap: () => Navigator.pop(c, 'more'),
-            ),
-            ListTile(
-              key: const Key('relRemove'),
-              leading: const Icon(Icons.link_off, color: NColors.danger),
-              title: const Text(
-                'Убрать связь',
-                style: TextStyle(color: NColors.danger),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text('${view.other.displayTitle} — ${view.label}'),
+                subtitle: view.note.isEmpty ? null : Text(view.note),
               ),
-              onTap: () => Navigator.pop(c, 'remove'),
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.open_in_new),
+                title: const Text('Открыть'),
+                onTap: () => Navigator.pop(c, 'open'),
+              ),
+              ListTile(
+                key: const Key('relNote'),
+                leading: const Icon(Icons.edit_note),
+                title: const Text('Уточнение (старший, бывший…)'),
+                onTap: () => Navigator.pop(c, 'note'),
+              ),
+              ListTile(
+                key: const Key('relMore'),
+                leading: const Icon(Icons.tune),
+                title: const Text(
+                  'Бывший, когда, верность, источник, спойлер…',
+                ),
+                onTap: () => Navigator.pop(c, 'more'),
+              ),
+              ListTile(
+                key: const Key('relRemove'),
+                leading: const Icon(Icons.link_off, color: NColors.danger),
+                title: const Text(
+                  'Убрать связь',
+                  style: TextStyle(color: NColors.danger),
+                ),
+                onTap: () => Navigator.pop(c, 'remove'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -785,6 +791,7 @@ Future<String?> _pickType(BuildContext context, String question) {
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -1255,6 +1262,7 @@ extension on GroupHub {
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

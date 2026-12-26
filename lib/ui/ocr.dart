@@ -56,27 +56,31 @@ Future<void> ocrNewPhoto(BuildContext context, Node node) async {
   final services = context.services;
   final camera = await showModalBottomSheet<bool>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ListTile(
-            title: Text('Текст с фото'),
-            subtitle: Text('Русский и английский, без интернета'),
-          ),
-          ListTile(
-            key: const Key('ocrCamera'),
-            leading: const Icon(Icons.photo_camera),
-            title: const Text('Сфотографировать'),
-            onTap: () => Navigator.pop(c, true),
-          ),
-          ListTile(
-            key: const Key('ocrGallery'),
-            leading: const Icon(Icons.photo_library),
-            title: const Text('Из галереи'),
-            onTap: () => Navigator.pop(c, false),
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('Текст с фото'),
+              subtitle: Text('Русский и английский, без интернета'),
+            ),
+            ListTile(
+              key: const Key('ocrCamera'),
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Сфотографировать'),
+              onTap: () => Navigator.pop(c, true),
+            ),
+            ListTile(
+              key: const Key('ocrGallery'),
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Из галереи'),
+              onTap: () => Navigator.pop(c, false),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -158,69 +162,74 @@ Future<OcrResult?> showOcrResult(
   return showModalBottomSheet<OcrResult>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheet) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(sheet).viewInsets.bottom),
       child: SafeArea(
         child: StatefulBuilder(
           builder: (sheet, set) => Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  text.isEmpty ? none : 'Найденный текст — можно поправить',
-                  style: TextStyle(color: NColors.textDim),
-                ),
-                const SizedBox(height: 8),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(sheet).size.height * 0.5,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    text.isEmpty ? none : 'Найденный текст — можно поправить',
+                    style: TextStyle(color: NColors.textDim),
                   ),
-                  child: TextField(
-                    key: const Key('ocrText'),
-                    controller: c,
-                    maxLines: null,
-                    minLines: 4,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(sheet).size.height * 0.5,
                     ),
-                  ),
-                ),
-                if (canKeepPhoto)
-                  CheckboxListTile(
-                    key: const Key('ocrKeepPhoto'),
-                    contentPadding: EdgeInsets.zero,
-                    value: keep,
-                    onChanged: (v) => set(() => keep = v ?? true),
-                    title: const Text('Прикрепить и само фото'),
-                  ),
-                OverflowBar(
-                  alignment: MainAxisAlignment.spaceBetween,
-                  overflowAlignment: OverflowBarAlignment.end,
-                  children: [
-                    TextButton.icon(
-                      key: const Key('ocrCopy'),
-                      onPressed: () async {
-                        await context.services.copy(c.text);
-                        if (sheet.mounted) Navigator.pop(sheet);
-                        if (context.mounted) showSnack(context, 'Скопировано');
-                      },
-                      icon: const Icon(Icons.copy, size: 18),
-                      label: const Text('Копировать'),
-                    ),
-                    FilledButton.icon(
-                      key: const Key('ocrInsert'),
-                      onPressed: () => Navigator.pop(
-                        sheet,
-                        OcrResult(c.text.trim(), canKeepPhoto && keep),
+                    child: TextField(
+                      key: const Key('ocrText'),
+                      controller: c,
+                      maxLines: null,
+                      minLines: 4,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
                       ),
-                      icon: const Icon(Icons.playlist_add),
-                      label: const Text('В заметку'),
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  if (canKeepPhoto)
+                    CheckboxListTile(
+                      key: const Key('ocrKeepPhoto'),
+                      contentPadding: EdgeInsets.zero,
+                      value: keep,
+                      onChanged: (v) => set(() => keep = v ?? true),
+                      title: const Text('Прикрепить и само фото'),
+                    ),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    children: [
+                      TextButton.icon(
+                        key: const Key('ocrCopy'),
+                        onPressed: () async {
+                          await context.services.copy(c.text);
+                          if (sheet.mounted) Navigator.pop(sheet);
+                          if (context.mounted) {
+                            showSnack(context, 'Скопировано');
+                          }
+                        },
+                        icon: const Icon(Icons.copy, size: 18),
+                        label: const Text('Копировать'),
+                      ),
+                      FilledButton.icon(
+                        key: const Key('ocrInsert'),
+                        onPressed: () => Navigator.pop(
+                          sheet,
+                          OcrResult(c.text.trim(), canKeepPhoto && keep),
+                        ),
+                        icon: const Icon(Icons.playlist_add),
+                        label: const Text('В заметку'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

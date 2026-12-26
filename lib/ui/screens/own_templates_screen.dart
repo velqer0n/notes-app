@@ -151,6 +151,7 @@ class _OwnTemplateEditorState extends State<OwnTemplateEditor> {
     final picked = await showModalBottomSheet<NoteTemplate>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: ListView(
           shrinkWrap: true,

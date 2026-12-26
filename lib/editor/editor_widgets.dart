@@ -288,34 +288,37 @@ Future<({SaveAs how, bool everywhere})?> askSave(
   final how = await showModalBottomSheet<SaveAs>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            key: const Key('saveFresh'),
-            leading: Icon(Icons.add_to_photos, color: c.accent),
-            title: const Text('Новый файл'),
-            subtitle: const Text('Старый останется как есть'),
-            onTap: () => Navigator.pop(c, SaveAs.fresh),
-          ),
-          ListTile(
-            key: const Key('saveReplace'),
-            leading: Icon(Icons.swap_horiz, color: c.accent),
-            title: const Text('Заменить'),
-            subtitle: const Text('Оригинал можно будет вернуть'),
-            onTap: () => Navigator.pop(c, SaveAs.replace),
-          ),
-          ListTile(
-            key: const Key('saveTrash'),
-            leading: const Icon(Icons.delete_sweep, color: NColors.danger),
-            title: const Text('Заменить и удалить оригинал'),
-            subtitle: const Text(
-              'Освободит место: оригинал полежит в корзине и удалится',
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('saveFresh'),
+              leading: Icon(Icons.add_to_photos, color: c.accent),
+              title: const Text('Новый файл'),
+              subtitle: const Text('Старый останется как есть'),
+              onTap: () => Navigator.pop(c, SaveAs.fresh),
             ),
-            onTap: () => Navigator.pop(c, SaveAs.replaceAndTrash),
-          ),
-        ],
+            ListTile(
+              key: const Key('saveReplace'),
+              leading: Icon(Icons.swap_horiz, color: c.accent),
+              title: const Text('Заменить'),
+              subtitle: const Text('Оригинал можно будет вернуть'),
+              onTap: () => Navigator.pop(c, SaveAs.replace),
+            ),
+            ListTile(
+              key: const Key('saveTrash'),
+              leading: const Icon(Icons.delete_sweep, color: NColors.danger),
+              title: const Text('Заменить и удалить оригинал'),
+              subtitle: const Text(
+                'Освободит место: оригинал полежит в корзине и удалится',
+              ),
+              onTap: () => Navigator.pop(c, SaveAs.replaceAndTrash),
+            ),
+          ],
+        ),
       ),
     ),
   );

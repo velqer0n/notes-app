@@ -27,6 +27,7 @@ import 'sign_parts.dart';
 Future<Sign?> pickSign(BuildContext context) => showModalBottomSheet<Sign>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => const _Signs(),
 );
 
@@ -432,30 +433,34 @@ Future<({ui.Image image, Uint8List rgba})> _decode(File f) async {
 Future<(Ink, int)?> signFromPhoto(BuildContext context) async {
   final from = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            key: const Key('signCamera'),
-            leading: const Icon(Icons.photo_camera),
-            title: const Text('Снять сейчас'),
-            subtitle: const Text('Ближе к подписи, без бликов'),
-            onTap: () => Navigator.pop(c, 'camera'),
-          ),
-          ListTile(
-            key: const Key('signGallery'),
-            leading: const Icon(Icons.photo_library),
-            title: const Text('Из галереи телефона'),
-            onTap: () => Navigator.pop(c, 'gallery'),
-          ),
-          ListTile(
-            key: const Key('signOwn'),
-            leading: const Icon(Icons.sticky_note_2_outlined),
-            title: const Text('Из заметок Notty'),
-            onTap: () => Navigator.pop(c, 'own'),
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('signCamera'),
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Снять сейчас'),
+              subtitle: const Text('Ближе к подписи, без бликов'),
+              onTap: () => Navigator.pop(c, 'camera'),
+            ),
+            ListTile(
+              key: const Key('signGallery'),
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Из галереи телефона'),
+              onTap: () => Navigator.pop(c, 'gallery'),
+            ),
+            ListTile(
+              key: const Key('signOwn'),
+              leading: const Icon(Icons.sticky_note_2_outlined),
+              title: const Text('Из заметок Notty'),
+              onTap: () => Navigator.pop(c, 'own'),
+            ),
+          ],
+        ),
       ),
     ),
   );

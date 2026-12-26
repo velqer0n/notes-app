@@ -25,6 +25,7 @@ Future<void> toUniverse(BuildContext context, List<String> ids) async {
   final r = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: SingleChildScrollView(
         child: Column(
@@ -104,6 +105,7 @@ Future<void> toUniverse(BuildContext context, List<String> ids) async {
         : await showModalBottomSheet<Node>(
             context: context,
             isScrollControlled: true,
+            useSafeArea: true,
             builder: (c) => SafeArea(
               child: SingleChildScrollView(
                 child: Column(

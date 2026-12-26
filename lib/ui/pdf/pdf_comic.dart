@@ -35,25 +35,29 @@ Future<void> readPdfAsComic(
   if (all.length > 1) {
     final r = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Сделать главами комикса')),
-            ListTile(
-              key: const Key('comicOne'),
-              leading: const Icon(Icons.picture_as_pdf_outlined),
-              title: const Text('Только этот PDF'),
-              subtitle: Text(a.name),
-              onTap: () => Navigator.pop(c, false),
-            ),
-            ListTile(
-              key: const Key('comicAll'),
-              leading: const Icon(Icons.library_books_outlined),
-              title: Text('Все PDF этой заметки (${all.length})'),
-              onTap: () => Navigator.pop(c, true),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Сделать главами комикса')),
+              ListTile(
+                key: const Key('comicOne'),
+                leading: const Icon(Icons.picture_as_pdf_outlined),
+                title: const Text('Только этот PDF'),
+                subtitle: Text(a.name),
+                onTap: () => Navigator.pop(c, false),
+              ),
+              ListTile(
+                key: const Key('comicAll'),
+                leading: const Icon(Icons.library_books_outlined),
+                title: Text('Все PDF этой заметки (${all.length})'),
+                onTap: () => Navigator.pop(c, true),
+              ),
+            ],
+          ),
         ),
       ),
     );

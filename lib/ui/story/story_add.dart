@@ -312,26 +312,30 @@ Future<void> _say(BuildContext context, String title, String text) =>
 Future<bool?> askTogether(BuildContext context, int count) =>
     showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text('Выбрано файлов: $count')),
-            ListTile(
-              key: const Key('booksEach'),
-              leading: const Icon(Icons.auto_stories),
-              title: const Text('Отдельные рассказы'),
-              subtitle: const Text('Каждый файл — свой рассказ'),
-              onTap: () => Navigator.pop(c, false),
-            ),
-            ListTile(
-              key: const Key('booksOne'),
-              leading: const Icon(Icons.library_books),
-              title: const Text('Один рассказ'),
-              subtitle: const Text('Файл с главами — том, без глав — часть'),
-              onTap: () => Navigator.pop(c, true),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text('Выбрано файлов: $count')),
+              ListTile(
+                key: const Key('booksEach'),
+                leading: const Icon(Icons.auto_stories),
+                title: const Text('Отдельные рассказы'),
+                subtitle: const Text('Каждый файл — свой рассказ'),
+                onTap: () => Navigator.pop(c, false),
+              ),
+              ListTile(
+                key: const Key('booksOne'),
+                leading: const Icon(Icons.library_books),
+                title: const Text('Один рассказ'),
+                subtitle: const Text('Файл с главами — том, без глав — часть'),
+                onTap: () => Navigator.pop(c, true),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -939,6 +943,7 @@ Future<Node?> pickStory(BuildContext context) {
   return showModalBottomSheet<Node>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

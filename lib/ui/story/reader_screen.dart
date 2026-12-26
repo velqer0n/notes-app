@@ -452,6 +452,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       // The page stays in sight, undimmed.
       barrierColor: Colors.transparent,
       builder: (_) => LookSheet(look: _look, onChanged: _setLook),

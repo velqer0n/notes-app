@@ -196,84 +196,88 @@ class _SectionBlocksState extends State<SectionBlocks> {
     final img = b.kind == BlockKind.image;
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (img) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final (w, l) in const [
-                      (0.33, '⅓'),
-                      (0.5, '½'),
-                      (0.67, '⅔'),
-                      (1.0, 'Во всю ширину'),
-                    ])
-                      ChoiceChip(
-                        key: Key('blockW_$w'),
-                        label: Text(l),
-                        selected: (b.width - w).abs() < 0.02,
-                        onSelected: (_) => Navigator.pop(c, 'w:$w'),
-                      ),
-                  ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (img) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final (w, l) in const [
+                        (0.33, '⅓'),
+                        (0.5, '½'),
+                        (0.67, '⅔'),
+                        (1.0, 'Во всю ширину'),
+                      ])
+                        ChoiceChip(
+                          key: Key('blockW_$w'),
+                          label: Text(l),
+                          selected: (b.width - w).abs() < 0.02,
+                          onSelected: (_) => Navigator.pop(c, 'w:$w'),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final (a, icon) in const [
-                      ('left', Icons.format_align_left),
-                      ('center', Icons.format_align_center),
-                      ('right', Icons.format_align_right),
-                    ])
-                      ChoiceChip(
-                        key: Key('blockA_$a'),
-                        label: Icon(icon, size: 18),
-                        selected: b.align == a,
-                        onSelected: (_) => Navigator.pop(c, 'a:$a'),
-                      ),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final (a, icon) in const [
+                        ('left', Icons.format_align_left),
+                        ('center', Icons.format_align_center),
+                        ('right', Icons.format_align_right),
+                      ])
+                        ChoiceChip(
+                          key: Key('blockA_$a'),
+                          label: Icon(icon, size: 18),
+                          selected: b.align == a,
+                          onSelected: (_) => Navigator.pop(c, 'a:$a'),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
+                ListTile(
+                  key: const Key('blockCaption'),
+                  leading: const Icon(Icons.short_text),
+                  title: const Text('Подпись'),
+                  subtitle: b.text.isEmpty ? null : Text(b.text),
+                  onTap: () => Navigator.pop(c, 'caption'),
+                ),
+              ],
+              if (i > 0)
+                ListTile(
+                  key: const Key('blockUp'),
+                  leading: const Icon(Icons.arrow_upward),
+                  title: const Text('Выше'),
+                  onTap: () => Navigator.pop(c, 'up'),
+                ),
+              if (i < n - 1)
+                ListTile(
+                  key: const Key('blockDown'),
+                  leading: const Icon(Icons.arrow_downward),
+                  title: const Text('Ниже'),
+                  onTap: () => Navigator.pop(c, 'down'),
+                ),
               ListTile(
-                key: const Key('blockCaption'),
-                leading: const Icon(Icons.short_text),
-                title: const Text('Подпись'),
-                subtitle: b.text.isEmpty ? null : Text(b.text),
-                onTap: () => Navigator.pop(c, 'caption'),
+                key: const Key('blockDelete'),
+                leading: const Icon(Icons.delete, color: NColors.danger),
+                title: Text(
+                  img ? 'Удалить фото' : 'Удалить блок',
+                  style: const TextStyle(color: NColors.danger),
+                ),
+                onTap: () => Navigator.pop(c, 'delete'),
               ),
             ],
-            if (i > 0)
-              ListTile(
-                key: const Key('blockUp'),
-                leading: const Icon(Icons.arrow_upward),
-                title: const Text('Выше'),
-                onTap: () => Navigator.pop(c, 'up'),
-              ),
-            if (i < n - 1)
-              ListTile(
-                key: const Key('blockDown'),
-                leading: const Icon(Icons.arrow_downward),
-                title: const Text('Ниже'),
-                onTap: () => Navigator.pop(c, 'down'),
-              ),
-            ListTile(
-              key: const Key('blockDelete'),
-              leading: const Icon(Icons.delete, color: NColors.danger),
-              title: Text(
-                img ? 'Удалить фото' : 'Удалить блок',
-                style: const TextStyle(color: NColors.danger),
-              ),
-              onTap: () => Navigator.pop(c, 'delete'),
-            ),
-          ],
+          ),
         ),
       ),
     );

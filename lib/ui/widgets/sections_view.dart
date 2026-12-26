@@ -51,30 +51,34 @@ class SectionsViewState extends State<SectionsView> {
     final used = _sections.map((s) => s.title).toSet();
     final title = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final t in sectionSuggestions.where(
-                (t) => !used.contains(t),
-              ))
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final t in sectionSuggestions.where(
+                  (t) => !used.contains(t),
+                ))
+                  ActionChip(
+                    key: Key('sec_$t'),
+                    label: Text(t),
+                    onPressed: () => Navigator.pop(c, t),
+                  ),
                 ActionChip(
-                  key: Key('sec_$t'),
-                  label: Text(t),
-                  onPressed: () => Navigator.pop(c, t),
+                  avatar: const Icon(Icons.edit, size: 16),
+                  label: const Text('Своё название'),
+                  onPressed: () async {
+                    final t = await promptText(c, 'Название раздела');
+                    if (c.mounted) Navigator.pop(c, t?.trim());
+                  },
                 ),
-              ActionChip(
-                avatar: const Icon(Icons.edit, size: 16),
-                label: const Text('Своё название'),
-                onPressed: () async {
-                  final t = await promptText(c, 'Название раздела');
-                  if (c.mounted) Navigator.pop(c, t?.trim());
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -124,36 +128,40 @@ class SectionsViewState extends State<SectionsView> {
     final i = _sections.indexOf(s);
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Переименовать'),
-              onTap: () => Navigator.pop(c, 'rename'),
-            ),
-            if (i > 0)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                leading: const Icon(Icons.arrow_upward),
-                title: const Text('Выше'),
-                onTap: () => Navigator.pop(c, 'up'),
+                leading: const Icon(Icons.edit),
+                title: const Text('Переименовать'),
+                onTap: () => Navigator.pop(c, 'rename'),
               ),
-            if (i < _sections.length - 1)
+              if (i > 0)
+                ListTile(
+                  leading: const Icon(Icons.arrow_upward),
+                  title: const Text('Выше'),
+                  onTap: () => Navigator.pop(c, 'up'),
+                ),
+              if (i < _sections.length - 1)
+                ListTile(
+                  leading: const Icon(Icons.arrow_downward),
+                  title: const Text('Ниже'),
+                  onTap: () => Navigator.pop(c, 'down'),
+                ),
               ListTile(
-                leading: const Icon(Icons.arrow_downward),
-                title: const Text('Ниже'),
-                onTap: () => Navigator.pop(c, 'down'),
+                leading: const Icon(Icons.delete, color: NColors.danger),
+                title: const Text(
+                  'Удалить раздел',
+                  style: TextStyle(color: NColors.danger),
+                ),
+                onTap: () => Navigator.pop(c, 'delete'),
               ),
-            ListTile(
-              leading: const Icon(Icons.delete, color: NColors.danger),
-              title: const Text(
-                'Удалить раздел',
-                style: TextStyle(color: NColors.danger),
-              ),
-              onTap: () => Navigator.pop(c, 'delete'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

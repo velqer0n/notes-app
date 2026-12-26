@@ -819,6 +819,8 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     unawaited(HapticFeedback.selectionClick());
     final v = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

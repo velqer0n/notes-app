@@ -408,6 +408,7 @@ Future<void> showExerciseHistory(BuildContext context, String name) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

@@ -415,6 +415,7 @@ class _FolderScreenState extends State<FolderScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
           final deep = _deep ?? widget.folderId == null;
@@ -588,6 +589,7 @@ class _FolderScreenState extends State<FolderScreen> {
   ) => showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     builder: (ctx) {
       final sections = <String>[];
@@ -806,6 +808,7 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
         Future<void> apply(SortSpec s) async {

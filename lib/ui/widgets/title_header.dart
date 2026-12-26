@@ -138,41 +138,45 @@ class TitleHeader extends StatelessWidget {
     ];
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (poster != null)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (poster != null)
+                ListTile(
+                  key: const Key('posterOpen'),
+                  leading: const Icon(Icons.fullscreen),
+                  title: const Text('Открыть'),
+                  onTap: () => Navigator.pop(c, 'open'),
+                ),
               ListTile(
-                key: const Key('posterOpen'),
-                leading: const Icon(Icons.fullscreen),
-                title: const Text('Открыть'),
-                onTap: () => Navigator.pop(c, 'open'),
+                key: const Key('posterPick'),
+                leading: const Icon(Icons.add_photo_alternate_outlined),
+                title: Text(
+                  poster == null ? 'Добавить постер' : 'Сменить из галереи',
+                ),
+                onTap: () => Navigator.pop(c, 'pick'),
               ),
-            ListTile(
-              key: const Key('posterPick'),
-              leading: const Icon(Icons.add_photo_alternate_outlined),
-              title: Text(
-                poster == null ? 'Добавить постер' : 'Сменить из галереи',
-              ),
-              onTap: () => Navigator.pop(c, 'pick'),
-            ),
-            if (images.length > 1)
-              ListTile(
-                key: const Key('posterChoose'),
-                leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Выбрать из картинок тайтла'),
-                subtitle: const Text('постеры сезонов, кадры'),
-                onTap: () => Navigator.pop(c, 'choose'),
-              ),
-            if (poster != null)
-              ListTile(
-                key: const Key('posterRemove'),
-                leading: const Icon(Icons.hide_image_outlined),
-                title: const Text('Убрать с обложки'),
-                onTap: () => Navigator.pop(c, 'remove'),
-              ),
-          ],
+              if (images.length > 1)
+                ListTile(
+                  key: const Key('posterChoose'),
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Выбрать из картинок тайтла'),
+                  subtitle: const Text('постеры сезонов, кадры'),
+                  onTap: () => Navigator.pop(c, 'choose'),
+                ),
+              if (poster != null)
+                ListTile(
+                  key: const Key('posterRemove'),
+                  leading: const Icon(Icons.hide_image_outlined),
+                  title: const Text('Убрать с обложки'),
+                  onTap: () => Navigator.pop(c, 'remove'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -257,26 +261,30 @@ class TitleHeader extends StatelessWidget {
     final cur = node.str('status');
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final s in titleStatuses)
-              ListTile(
-                key: Key('status_$s'),
-                leading: Icon(statusIcon(s)),
-                title: Text(statusLabel(s, kind)),
-                trailing: cur == s ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(c, s),
-              ),
-            if (cur.isNotEmpty)
-              ListTile(
-                key: const Key('status_none'),
-                leading: const Icon(Icons.clear),
-                title: const Text('Без статуса'),
-                onTap: () => Navigator.pop(c, ''),
-              ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final s in titleStatuses)
+                ListTile(
+                  key: Key('status_$s'),
+                  leading: Icon(statusIcon(s)),
+                  title: Text(statusLabel(s, kind)),
+                  trailing: cur == s ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.pop(c, s),
+                ),
+              if (cur.isNotEmpty)
+                ListTile(
+                  key: const Key('status_none'),
+                  leading: const Icon(Icons.clear),
+                  title: const Text('Без статуса'),
+                  onTap: () => Navigator.pop(c, ''),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1122,25 +1130,29 @@ class ContinueCard extends StatelessWidget {
     final cur = nextAiring(node, now);
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('airingPick'),
-              leading: const Icon(Icons.event),
-              title: const Text('Когда следующая серия?'),
-              subtitle: const Text('Дальше — каждую неделю в этот день'),
-              onTap: () => Navigator.pop(c, 'pick'),
-            ),
-            if (cur != null)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                key: const Key('airingEnded'),
-                leading: const Icon(Icons.done_all),
-                title: const Text('Сериал закончился'),
-                onTap: () => Navigator.pop(c, 'end'),
+                key: const Key('airingPick'),
+                leading: const Icon(Icons.event),
+                title: const Text('Когда следующая серия?'),
+                subtitle: const Text('Дальше — каждую неделю в этот день'),
+                onTap: () => Navigator.pop(c, 'pick'),
               ),
-          ],
+              if (cur != null)
+                ListTile(
+                  key: const Key('airingEnded'),
+                  leading: const Icon(Icons.done_all),
+                  title: const Text('Сериал закончился'),
+                  onTap: () => Navigator.pop(c, 'end'),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1192,40 +1204,44 @@ class ContinueCard extends StatelessWidget {
     final cur = traditionMonth(node);
     final r = await showModalBottomSheet<int>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Пересматривать каждый год — в каком месяце напомнить?',
-                style: TextStyle(fontSize: 15),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (var i = 1; i <= 12; i++)
-                    ChoiceChip(
-                      key: Key('tradMonth_$i'),
-                      label: Text(
-                        DateFormat.LLLL('ru').format(DateTime(2000, i)),
-                      ),
-                      selected: cur == i,
-                      onSelected: (_) => Navigator.pop(c, i),
-                    ),
-                ],
-              ),
-              if (cur != 0)
-                TextButton(
-                  key: const Key('tradOff'),
-                  onPressed: () => Navigator.pop(c, 0),
-                  child: const Text('Больше не традиция'),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Пересматривать каждый год — в каком месяце напомнить?',
+                  style: TextStyle(fontSize: 15),
                 ),
-            ],
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (var i = 1; i <= 12; i++)
+                      ChoiceChip(
+                        key: Key('tradMonth_$i'),
+                        label: Text(
+                          DateFormat.LLLL('ru').format(DateTime(2000, i)),
+                        ),
+                        selected: cur == i,
+                        onSelected: (_) => Navigator.pop(c, i),
+                      ),
+                  ],
+                ),
+                if (cur != 0)
+                  TextButton(
+                    key: const Key('tradOff'),
+                    onPressed: () => Navigator.pop(c, 0),
+                    child: const Text('Больше не традиция'),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1242,30 +1258,34 @@ class ContinueCard extends StatelessWidget {
   Future<void> _rewatch(BuildContext context, bool read) async {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('rewatchNow'),
-              leading: const Icon(Icons.replay),
-              title: Text(read ? 'Начать перечитывать' : 'Начать пересмотр'),
-              subtitle: const Text(
-                'отметки начнутся заново, этот раз сохранится в истории '
-                '(даты и оценка); оценки серий останутся',
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('rewatchNow'),
+                leading: const Icon(Icons.replay),
+                title: Text(read ? 'Начать перечитывать' : 'Начать пересмотр'),
+                subtitle: const Text(
+                  'отметки начнутся заново, этот раз сохранится в истории '
+                  '(даты и оценка); оценки серий останутся',
+                ),
+                onTap: () => Navigator.pop(c, 'now'),
               ),
-              onTap: () => Navigator.pop(c, 'now'),
-            ),
-            ListTile(
-              key: const Key('rewatchPast'),
-              leading: const Icon(Icons.history),
-              title: Text(
-                read ? 'Уже перечитывал раньше' : 'Уже пересматривал раньше',
+              ListTile(
+                key: const Key('rewatchPast'),
+                leading: const Icon(Icons.history),
+                title: Text(
+                  read ? 'Уже перечитывал раньше' : 'Уже пересматривал раньше',
+                ),
+                subtitle: const Text('просто добавлю в историю'),
+                onTap: () => Navigator.pop(c, 'past'),
               ),
-              subtitle: const Text('просто добавлю в историю'),
-              onTap: () => Navigator.pop(c, 'past'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1371,29 +1391,33 @@ class ViewingsView extends StatelessWidget {
   Future<void> _edit(BuildContext context, int i) async {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('viewDate'),
-              leading: const Icon(Icons.edit_calendar),
-              title: const Text('Когда это было'),
-              onTap: () => Navigator.pop(c, 'date'),
-            ),
-            ListTile(
-              key: const Key('viewRate'),
-              leading: const Icon(Icons.star_border_rounded),
-              title: const Text('Оценка в тот раз'),
-              onTap: () => Navigator.pop(c, 'rate'),
-            ),
-            ListTile(
-              key: const Key('viewDelete'),
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Убрать из истории'),
-              onTap: () => Navigator.pop(c, 'delete'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('viewDate'),
+                leading: const Icon(Icons.edit_calendar),
+                title: const Text('Когда это было'),
+                onTap: () => Navigator.pop(c, 'date'),
+              ),
+              ListTile(
+                key: const Key('viewRate'),
+                leading: const Icon(Icons.star_border_rounded),
+                title: const Text('Оценка в тот раз'),
+                onTap: () => Navigator.pop(c, 'rate'),
+              ),
+              ListTile(
+                key: const Key('viewDelete'),
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Убрать из истории'),
+                onTap: () => Navigator.pop(c, 'delete'),
+              ),
+            ],
+          ),
         ),
       ),
     );

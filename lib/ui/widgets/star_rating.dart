@@ -124,6 +124,8 @@ Future<int?> pickRating(
   String? subtitle,
 }) => showModalBottomSheet<int>(
   context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _RatingSheet(title: title, subtitle: subtitle, value: value),
 );
 
@@ -142,39 +144,41 @@ class _RatingSheetState extends State<_RatingSheet> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(widget.title, style: const TextStyle(fontSize: 17)),
-          if (widget.subtitle != null)
-            Text(
-              widget.subtitle!,
-              style: TextStyle(color: NColors.textDim, fontSize: 13),
+    child: SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.title, style: const TextStyle(fontSize: 17)),
+            if (widget.subtitle != null)
+              Text(
+                widget.subtitle!,
+                style: TextStyle(color: NColors.textDim, fontSize: 13),
+              ),
+            const SizedBox(height: 12),
+            Center(child: RatingLabel(value: _v, size: 40)),
+            const SizedBox(height: 6),
+            StarBar(
+              value: _v,
+              size: 30,
+              keyPrefix: 'sheetRate_',
+              onChanged: (v) => setState(() => _v = v),
             ),
-          const SizedBox(height: 12),
-          Center(child: RatingLabel(value: _v, size: 40)),
-          const SizedBox(height: 6),
-          StarBar(
-            value: _v,
-            size: 30,
-            keyPrefix: 'sheetRate_',
-            onChanged: (v) => setState(() => _v = v),
-          ),
-          Text(
-            'Веди пальцем по звёздам · касание той же — убрать',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: NColors.textDim, fontSize: 12),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            key: const Key('sheetRateOk'),
-            onPressed: () => Navigator.pop(context, _v),
-            child: const Text('Готово'),
-          ),
-        ],
+            Text(
+              'Веди пальцем по звёздам · касание той же — убрать',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const Key('sheetRateOk'),
+              onPressed: () => Navigator.pop(context, _v),
+              child: const Text('Готово'),
+            ),
+          ],
+        ),
       ),
     ),
   );

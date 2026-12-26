@@ -71,6 +71,7 @@ Future<bool> lookForAll(BuildContext context, List<MediaItem> items) async {
   final look = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

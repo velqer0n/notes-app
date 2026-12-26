@@ -63,41 +63,45 @@ Future<ImagePick?> chooseImageSource(BuildContext context) {
   var compress = context.vault.settings.compressImages;
   return showModalBottomSheet<ImagePick>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: StatefulBuilder(
-        builder: (c, set) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library),
-              title: const Text('Из галереи (можно несколько)'),
-              onTap: () => Navigator.pop(c, ImagePick(false, compress)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera),
-              title: const Text('Сделать фото'),
-              onTap: () => Navigator.pop(c, ImagePick(true, compress)),
-            ),
-            const Divider(height: 1),
-            SwitchListTile(
-              key: const Key('pickCompress'),
-              secondary: const Icon(Icons.compress),
-              title: Text(compress ? 'Сжать (WebP)' : 'Оригинал'),
-              subtitle: Text(
-                compress
-                    ? 'Меньше места, качество почти то же'
-                    : 'Без изменений, как в галерее',
+        builder: (c, set) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library),
+                title: const Text('Из галереи (можно несколько)'),
+                onTap: () => Navigator.pop(c, ImagePick(false, compress)),
               ),
-              value: compress,
-              onChanged: (v) {
-                final app = context.app;
-                app.updateSettings(
-                  app.vault.settings.copyWith(compressImages: v),
-                );
-                set(() => compress = v);
-              },
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.photo_camera),
+                title: const Text('Сделать фото'),
+                onTap: () => Navigator.pop(c, ImagePick(true, compress)),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                key: const Key('pickCompress'),
+                secondary: const Icon(Icons.compress),
+                title: Text(compress ? 'Сжать (WebP)' : 'Оригинал'),
+                subtitle: Text(
+                  compress
+                      ? 'Меньше места, качество почти то же'
+                      : 'Без изменений, как в галерее',
+                ),
+                value: compress,
+                onChanged: (v) {
+                  final app = context.app;
+                  app.updateSettings(
+                    app.vault.settings.copyWith(compressImages: v),
+                  );
+                  set(() => compress = v);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -493,6 +497,7 @@ class AttachmentsView extends StatelessWidget {
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -776,25 +781,29 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
   if (node != null && isBookFile(a) && !isStory(node)) {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('bookStory'),
-              leading: const Icon(Icons.auto_stories),
-              title: const Text('Сделать рассказом'),
-              subtitle: const Text('для чтения здесь; файл останется'),
-              onTap: () => Navigator.pop(c, 'story'),
-            ),
-            ?_allBooksTile(c, node),
-            ListTile(
-              key: const Key('bookFile'),
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('Открыть в другом приложении'),
-              onTap: () => Navigator.pop(c, 'file'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('bookStory'),
+                leading: const Icon(Icons.auto_stories),
+                title: const Text('Сделать рассказом'),
+                subtitle: const Text('для чтения здесь; файл останется'),
+                onTap: () => Navigator.pop(c, 'story'),
+              ),
+              ?_allBooksTile(c, node),
+              ListTile(
+                key: const Key('bookFile'),
+                leading: const Icon(Icons.open_in_new),
+                title: const Text('Открыть в другом приложении'),
+                onTap: () => Navigator.pop(c, 'file'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1387,45 +1396,49 @@ class _ImageViewerState extends State<ImageViewer> {
     ];
     final open = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(a.name, style: const TextStyle(fontSize: 16)),
-              if (a.caption.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(a.caption),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(a.name, style: const TextStyle(fontSize: 16)),
+                if (a.caption.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(a.caption),
+                ],
+                const SizedBox(height: 8),
+                _infoRow(
+                  Icons.description,
+                  'Заметки',
+                  openNotesWith(vault, a).length < 2
+                      ? n.displayTitle
+                      : openNotesWith(
+                          vault,
+                          a,
+                        ).map((n) => n.displayTitle).join(', '),
+                ),
+                _infoRow(
+                  Icons.event,
+                  'Добавлено',
+                  DateFormat('d MMM y, HH:mm', 'ru').format(a.createdAt),
+                ),
+                _infoRow(Icons.sd_storage, 'Размер', _size(a.size)),
+                if (albums.isNotEmpty)
+                  _infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  key: const Key('viewerOpenNote'),
+                  icon: const Icon(Icons.open_in_new),
+                  label: const Text('Открыть заметку'),
+                  onPressed: () => Navigator.pop(c, true),
+                ),
               ],
-              const SizedBox(height: 8),
-              _infoRow(
-                Icons.description,
-                'Заметки',
-                openNotesWith(vault, a).length < 2
-                    ? n.displayTitle
-                    : openNotesWith(
-                        vault,
-                        a,
-                      ).map((n) => n.displayTitle).join(', '),
-              ),
-              _infoRow(
-                Icons.event,
-                'Добавлено',
-                DateFormat('d MMM y, HH:mm', 'ru').format(a.createdAt),
-              ),
-              _infoRow(Icons.sd_storage, 'Размер', _size(a.size)),
-              if (albums.isNotEmpty)
-                _infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                key: const Key('viewerOpenNote'),
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Открыть заметку'),
-                onPressed: () => Navigator.pop(c, true),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1460,18 +1473,22 @@ class _ImageViewerState extends State<ImageViewer> {
     final services = context.services;
     final which = await showModalBottomSheet<int>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Поставить на обои')),
-            for (final (v, t) in const [
-              (1, 'Главный экран'),
-              (2, 'Экран блокировки'),
-              (3, 'Оба экрана'),
-            ])
-              ListTile(title: Text(t), onTap: () => Navigator.pop(c, v)),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Поставить на обои')),
+              for (final (v, t) in const [
+                (1, 'Главный экран'),
+                (2, 'Экран блокировки'),
+                (3, 'Оба экрана'),
+              ])
+                ListTile(title: Text(t), onTap: () => Navigator.pop(c, v)),
+            ],
+          ),
         ),
       ),
     );
@@ -2146,6 +2163,8 @@ class AttachmentBar extends StatelessWidget {
     if (!context.mounted) return;
     final save = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       isDismissible: false,
       enableDrag: false,
       builder: (_) => const _RecordingSheet(),
@@ -2180,28 +2199,32 @@ class AttachmentBar extends StatelessWidget {
     final vault = context.vault;
     final kind = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('link_web'),
-              leading: const Icon(Icons.public),
-              title: const Text('ВЕБ ССЫЛКА'),
-              onTap: () => Navigator.pop(c, 'web'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.place),
-              title: const Text('ТОЧКА НА КАРТЕ'),
-              onTap: () => Navigator.pop(c, 'geo'),
-            ),
-            ListTile(
-              key: const Key('link_note'),
-              leading: const Icon(Icons.description),
-              title: const Text('ССЫЛКА НА ЗАМЕТКУ'),
-              onTap: () => Navigator.pop(c, 'note'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('link_web'),
+                leading: const Icon(Icons.public),
+                title: const Text('ВЕБ ССЫЛКА'),
+                onTap: () => Navigator.pop(c, 'web'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.place),
+                title: const Text('ТОЧКА НА КАРТЕ'),
+                onTap: () => Navigator.pop(c, 'geo'),
+              ),
+              ListTile(
+                key: const Key('link_note'),
+                leading: const Icon(Icons.description),
+                title: const Text('ССЫЛКА НА ЗАМЕТКУ'),
+                onTap: () => Navigator.pop(c, 'note'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2267,42 +2290,44 @@ class _RecordingSheetState extends State<_RecordingSheet> {
   Widget build(BuildContext context) {
     final s = _sw.elapsed;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.mic, color: NColors.danger, size: 48),
-            const SizedBox(height: 8),
-            Text(
-              '${s.inMinutes}:${(s.inSeconds % 60).toString().padLeft(2, '0')}',
-              style: const TextStyle(fontSize: 32),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('ОТМЕНА'),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('recordText'),
-                  onPressed: () => Navigator.pop(context, 'text'),
-                  icon: const Icon(Icons.hearing),
-                  label: const Text('В ТЕКСТ'),
-                ),
-                FilledButton.icon(
-                  key: const Key('recordSave'),
-                  onPressed: () => Navigator.pop(context, 'save'),
-                  icon: const Icon(Icons.stop),
-                  label: const Text('СОХРАНИТЬ'),
-                ),
-              ],
-            ),
-          ],
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.mic, color: NColors.danger, size: 48),
+              const SizedBox(height: 8),
+              Text(
+                '${s.inMinutes}:${(s.inSeconds % 60).toString().padLeft(2, '0')}',
+                style: const TextStyle(fontSize: 32),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('ОТМЕНА'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('recordText'),
+                    onPressed: () => Navigator.pop(context, 'text'),
+                    icon: const Icon(Icons.hearing),
+                    label: const Text('В ТЕКСТ'),
+                  ),
+                  FilledButton.icon(
+                    key: const Key('recordSave'),
+                    onPressed: () => Navigator.pop(context, 'save'),
+                    icon: const Icon(Icons.stop),
+                    label: const Text('СОХРАНИТЬ'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

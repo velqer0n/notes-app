@@ -242,6 +242,7 @@ class _CastScreenState extends State<CastScreen> {
     final what = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -601,6 +602,7 @@ Future<bool> pickRole(
   final done = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) =>
         _RoleSheet(cast: cast, who: who, name: name, node: node, part: part),
   );
@@ -969,6 +971,7 @@ Future<String?> pickSpeaker(
   final r = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

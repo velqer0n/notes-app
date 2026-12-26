@@ -1176,6 +1176,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final picked = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
@@ -1489,31 +1490,35 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   Future<void> _diaryEntry(int i) async {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('diaryDate'),
-              leading: const Icon(Icons.edit_calendar),
-              title: const Text('Другой день'),
-              onTap: () => Navigator.pop(c, 'date'),
-            ),
-            ListTile(
-              key: const Key('diaryDelete'),
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Убрать только дату'),
-              subtitle: const Text('серии останутся просмотренными'),
-              onTap: () => Navigator.pop(c, 'delete'),
-            ),
-            ListTile(
-              key: const Key('diaryUnwatch'),
-              leading: const Icon(Icons.remove_done),
-              title: Text(watchWords(t).didNot),
-              subtitle: const Text('убрать и снять отметки с этих серий'),
-              onTap: () => Navigator.pop(c, 'unwatch'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('diaryDate'),
+                leading: const Icon(Icons.edit_calendar),
+                title: const Text('Другой день'),
+                onTap: () => Navigator.pop(c, 'date'),
+              ),
+              ListTile(
+                key: const Key('diaryDelete'),
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Убрать только дату'),
+                subtitle: const Text('серии останутся просмотренными'),
+                onTap: () => Navigator.pop(c, 'delete'),
+              ),
+              ListTile(
+                key: const Key('diaryUnwatch'),
+                leading: const Icon(Icons.remove_done),
+                title: Text(watchWords(t).didNot),
+                subtitle: const Text('убрать и снять отметки с этих серий'),
+                onTap: () => Navigator.pop(c, 'unwatch'),
+              ),
+            ],
+          ),
         ),
       ),
     );

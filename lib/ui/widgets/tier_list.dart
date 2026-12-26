@@ -169,23 +169,27 @@ class _TierListViewState extends State<TierListView> {
     final vault = context.vault;
     final how = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('tierAddNote'),
-              leading: const Icon(Icons.link),
-              title: const Text('Из заметок (персонаж, тайтл…)'),
-              onTap: () => Navigator.pop(c, 'note'),
-            ),
-            ListTile(
-              key: const Key('tierAddText'),
-              leading: const Icon(Icons.text_fields),
-              title: const Text('Просто текстом'),
-              onTap: () => Navigator.pop(c, 'text'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('tierAddNote'),
+                leading: const Icon(Icons.link),
+                title: const Text('Из заметок (персонаж, тайтл…)'),
+                onTap: () => Navigator.pop(c, 'note'),
+              ),
+              ListTile(
+                key: const Key('tierAddText'),
+                leading: const Icon(Icons.text_fields),
+                title: const Text('Просто текстом'),
+                onTap: () => Navigator.pop(c, 'text'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -228,6 +232,7 @@ class _TierListViewState extends State<TierListView> {
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -368,6 +373,8 @@ class _TierListViewState extends State<TierListView> {
     final i = _rows.indexOf(row);
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(

@@ -334,25 +334,29 @@ class _MapScreenState extends State<MapScreen> {
   Future<void> _add(Node map, Offset at) async {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Метка здесь')),
-            ListTile(
-              key: const Key('pinLink'),
-              leading: const Icon(Icons.link),
-              title: const Text('Связать с заметкой'),
-              subtitle: const Text('Локация, персонаж, событие… или новая'),
-              onTap: () => Navigator.pop(c, 'link'),
-            ),
-            ListTile(
-              key: const Key('pinText'),
-              leading: const Icon(Icons.short_text),
-              title: const Text('Просто подпись'),
-              onTap: () => Navigator.pop(c, 'text'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Метка здесь')),
+              ListTile(
+                key: const Key('pinLink'),
+                leading: const Icon(Icons.link),
+                title: const Text('Связать с заметкой'),
+                subtitle: const Text('Локация, персонаж, событие… или новая'),
+                onTap: () => Navigator.pop(c, 'link'),
+              ),
+              ListTile(
+                key: const Key('pinText'),
+                leading: const Icon(Icons.short_text),
+                title: const Text('Просто подпись'),
+                onTap: () => Navigator.pop(c, 'text'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -385,43 +389,47 @@ class _MapScreenState extends State<MapScreen> {
     }
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(pinTitle(p, target))),
-            if (target != null)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(pinTitle(p, target))),
+              if (target != null)
+                ListTile(
+                  key: const Key('pinOpen'),
+                  leading: const Icon(Icons.open_in_new),
+                  title: Text('Открыть «${target.displayTitle}»'),
+                  onTap: () => Navigator.pop(c, 'open'),
+                ),
               ListTile(
-                key: const Key('pinOpen'),
-                leading: const Icon(Icons.open_in_new),
-                title: Text('Открыть «${target.displayTitle}»'),
-                onTap: () => Navigator.pop(c, 'open'),
+                key: const Key('pinRename'),
+                leading: const Icon(Icons.edit),
+                title: const Text('Подпись'),
+                subtitle: Text(
+                  p.label.isEmpty ? 'как у заметки' : p.label,
+                  style: TextStyle(color: NColors.textDim),
+                ),
+                onTap: () => Navigator.pop(c, 'rename'),
               ),
-            ListTile(
-              key: const Key('pinRename'),
-              leading: const Icon(Icons.edit),
-              title: const Text('Подпись'),
-              subtitle: Text(
-                p.label.isEmpty ? 'как у заметки' : p.label,
-                style: TextStyle(color: NColors.textDim),
+              ListTile(
+                key: const Key('pinRelink'),
+                leading: const Icon(Icons.link),
+                title: Text(
+                  target == null ? 'Связать с заметкой' : 'Связать с другой',
+                ),
+                onTap: () => Navigator.pop(c, 'relink'),
               ),
-              onTap: () => Navigator.pop(c, 'rename'),
-            ),
-            ListTile(
-              key: const Key('pinRelink'),
-              leading: const Icon(Icons.link),
-              title: Text(
-                target == null ? 'Связать с заметкой' : 'Связать с другой',
+              ListTile(
+                key: const Key('pinDelete'),
+                leading: Icon(Icons.delete_outline, color: NColors.danger),
+                title: const Text('Убрать метку'),
+                onTap: () => Navigator.pop(c, 'delete'),
               ),
-              onTap: () => Navigator.pop(c, 'relink'),
-            ),
-            ListTile(
-              key: const Key('pinDelete'),
-              leading: Icon(Icons.delete_outline, color: NColors.danger),
-              title: const Text('Убрать метку'),
-              onTap: () => Navigator.pop(c, 'delete'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -795,15 +795,19 @@ class _WriterScreenState extends State<WriterScreen>
         );
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(partName(i, _parts[i]))),
-            tile('name', Icons.title, 'Переименовать'),
-            tile('order', Icons.swap_vert, 'Переставить части'),
-            tile('delete', Icons.delete, 'Удалить', color: NColors.danger),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(partName(i, _parts[i]))),
+              tile('name', Icons.title, 'Переименовать'),
+              tile('order', Icons.swap_vert, 'Переставить части'),
+              tile('delete', Icons.delete, 'Удалить', color: NColors.danger),
+            ],
+          ),
         ),
       ),
     );
@@ -832,6 +836,7 @@ class _WriterScreenState extends State<WriterScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: SizedBox(
           height: MediaQuery.sizeOf(c).height * 0.7,
@@ -972,6 +977,7 @@ class _WriterScreenState extends State<WriterScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c2) => Padding(
         padding: EdgeInsets.fromLTRB(
           12,
@@ -979,28 +985,30 @@ class _WriterScreenState extends State<WriterScreen>
           12,
           12 + MediaQuery.viewInsetsOf(c2).bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Заметки к части', style: TextStyle(fontSize: 16)),
-            Text(
-              'Видны только при письме',
-              style: TextStyle(fontSize: 12, color: NColors.textDim),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('partDraft'),
-              controller: c,
-              autofocus: true,
-              minLines: 4,
-              maxLines: 10,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                hintText: 'Что будет дальше, о чём не забыть…',
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Заметки к части', style: TextStyle(fontSize: 16)),
+              Text(
+                'Видны только при письме',
+                style: TextStyle(fontSize: 12, color: NColors.textDim),
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('partDraft'),
+                controller: c,
+                autofocus: true,
+                minLines: 4,
+                maxLines: 10,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: 'Что будет дальше, о чём не забыть…',
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1114,6 +1114,8 @@ class _EditorScreenState extends State<EditorScreen> {
           case 'attach':
             await showModalBottomSheet<void>(
               context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
               builder: (_) => AttachmentBar(node: node),
             );
           case 'graph':
@@ -1474,24 +1476,28 @@ class _TitleHubState extends State<_TitleHub> {
   Future<void> _addCharacter(BuildContext context) async {
     final r = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('hubNewCharacter'),
-              leading: const Icon(Icons.person_add),
-              title: const Text('Создать нового'),
-              onTap: () => Navigator.pop(c, true),
-            ),
-            ListTile(
-              key: const Key('hubExistingCharacters'),
-              leading: const Icon(Icons.group_add),
-              title: const Text('Добавить из существующих…'),
-              subtitle: const Text('Можно выбрать сразу несколько'),
-              onTap: () => Navigator.pop(c, false),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('hubNewCharacter'),
+                leading: const Icon(Icons.person_add),
+                title: const Text('Создать нового'),
+                onTap: () => Navigator.pop(c, true),
+              ),
+              ListTile(
+                key: const Key('hubExistingCharacters'),
+                leading: const Icon(Icons.group_add),
+                title: const Text('Добавить из существующих…'),
+                subtitle: const Text('Можно выбрать сразу несколько'),
+                onTap: () => Navigator.pop(c, false),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1975,6 +1981,7 @@ class _LinksButton extends StatelessWidget {
           onPressed: () => showModalBottomSheet<void>(
             context: context,
             isScrollControlled: true,
+            useSafeArea: true,
             showDragHandle: true,
             builder: (c) => SafeArea(
               child: ConstrainedBox(

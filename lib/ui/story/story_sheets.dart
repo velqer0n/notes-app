@@ -397,6 +397,7 @@ Future<HoldAction?> showHoldSheet(
 ) => showModalBottomSheet<HoldAction>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _Hold(item: item, offset: offset),
 );
 
@@ -447,95 +448,97 @@ class _HoldState extends State<_Hold> {
       padding: EdgeInsets.fromLTRB(16, 16, 16, 12 + mq.viewInsets.bottom),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: mq.size.height * 0.3),
-              child: TextField(
-                key: const Key('holdText'),
-                controller: _text,
-                focusNode: _focus,
-                readOnly: true,
-                showCursor: false,
-                maxLines: null,
-                style: const TextStyle(fontSize: 16, height: 1.4),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: mq.size.height * 0.3),
+                child: TextField(
+                  key: const Key('holdText'),
+                  controller: _text,
+                  focusNode: _focus,
+                  readOnly: true,
+                  showCursor: false,
+                  maxLines: null,
+                  style: const TextStyle(fontSize: 16, height: 1.4),
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('holdNote'),
-              controller: _note,
-              decoration: const InputDecoration(hintText: 'Заметка к фразе'),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (final (i, c) in markColors.indexed)
-                  IconButton(
-                    key: Key('holdColor_$i'),
-                    tooltip: 'Выделить',
-                    icon: Icon(Icons.circle, color: Color(c), size: 34),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('holdNote'),
+                controller: _note,
+                decoration: const InputDecoration(hintText: 'Заметка к фразе'),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final (i, c) in markColors.indexed)
+                    IconButton(
+                      key: Key('holdColor_$i'),
+                      tooltip: 'Выделить',
+                      icon: Icon(Icons.circle, color: Color(c), size: 34),
+                      onPressed: () => Navigator.pop(
+                        context,
+                        HoldMark(_chosen, c, _note.text.trim()),
+                      ),
+                    ),
+                ],
+              ),
+              Wrap(
+                alignment: WrapAlignment.spaceEvenly,
+                children: [
+                  TextButton.icon(
+                    key: const Key('holdCopy'),
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Скопировать'),
+                    onPressed: () => Navigator.pop(context, HoldCopy(_chosen)),
+                  ),
+                  TextButton.icon(
+                    key: const Key('holdBookmark'),
+                    icon: const Icon(Icons.bookmark_border),
+                    label: const Text('Закладка'),
+                    onPressed: () => Navigator.pop(context, HoldBookmark()),
+                  ),
+                  TextButton.icon(
+                    key: const Key('holdListen'),
+                    icon: const Icon(Icons.headphones),
+                    label: const Text('Слушать отсюда'),
+                    onPressed: () => Navigator.pop(context, HoldListen()),
+                  ),
+                  TextButton.icon(
+                    key: const Key('holdWho'),
+                    icon: const Icon(Icons.record_voice_over_outlined),
+                    label: const Text('Это говорит…'),
+                    onPressed: () => Navigator.pop(context, HoldWho()),
+                  ),
+                  TextButton.icon(
+                    key: const Key('holdHow'),
+                    icon: const Icon(Icons.theater_comedy_outlined),
+                    label: const Text('Как сказать…'),
+                    onPressed: () => Navigator.pop(context, HoldHow()),
+                  ),
+                  TextButton.icon(
+                    key: const Key('holdWord'),
+                    icon: const Icon(Icons.spellcheck),
+                    label: const Text('Читать слово как…'),
                     onPressed: () => Navigator.pop(
                       context,
-                      HoldMark(_chosen, c, _note.text.trim()),
+                      HoldWord(wordAt(widget.item.text, widget.offset)),
                     ),
                   ),
-              ],
-            ),
-            Wrap(
-              alignment: WrapAlignment.spaceEvenly,
-              children: [
-                TextButton.icon(
-                  key: const Key('holdCopy'),
-                  icon: const Icon(Icons.copy),
-                  label: const Text('Скопировать'),
-                  onPressed: () => Navigator.pop(context, HoldCopy(_chosen)),
-                ),
-                TextButton.icon(
-                  key: const Key('holdBookmark'),
-                  icon: const Icon(Icons.bookmark_border),
-                  label: const Text('Закладка'),
-                  onPressed: () => Navigator.pop(context, HoldBookmark()),
-                ),
-                TextButton.icon(
-                  key: const Key('holdListen'),
-                  icon: const Icon(Icons.headphones),
-                  label: const Text('Слушать отсюда'),
-                  onPressed: () => Navigator.pop(context, HoldListen()),
-                ),
-                TextButton.icon(
-                  key: const Key('holdWho'),
-                  icon: const Icon(Icons.record_voice_over_outlined),
-                  label: const Text('Это говорит…'),
-                  onPressed: () => Navigator.pop(context, HoldWho()),
-                ),
-                TextButton.icon(
-                  key: const Key('holdHow'),
-                  icon: const Icon(Icons.theater_comedy_outlined),
-                  label: const Text('Как сказать…'),
-                  onPressed: () => Navigator.pop(context, HoldHow()),
-                ),
-                TextButton.icon(
-                  key: const Key('holdWord'),
-                  icon: const Icon(Icons.spellcheck),
-                  label: const Text('Читать слово как…'),
-                  onPressed: () => Navigator.pop(
-                    context,
-                    HoldWord(wordAt(widget.item.text, widget.offset)),
+                  TextButton.icon(
+                    key: const Key('holdEdit'),
+                    icon: const Icon(Icons.edit),
+                    label: const Text('Править здесь'),
+                    onPressed: () => Navigator.pop(context, HoldEdit()),
                   ),
-                ),
-                TextButton.icon(
-                  key: const Key('holdEdit'),
-                  icon: const Icon(Icons.edit),
-                  label: const Text('Править здесь'),
-                  onPressed: () => Navigator.pop(context, HoldEdit()),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

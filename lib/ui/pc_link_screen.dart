@@ -138,32 +138,36 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
   Future<void> _give() async {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const Key('pcGiveMedia'),
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Фото, видео и звуки из заметок'),
-              onTap: () => Navigator.pop(c, 'media'),
-            ),
-            ListTile(
-              key: const Key('pcGivePacks'),
-              leading: const Icon(Icons.folder_zip_outlined),
-              title: const Text('Выгруженные папки Notty'),
-              subtitle: const Text(
-                'Удержать папку → «Выгрузить в файл», файл хранится день',
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('pcGiveMedia'),
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Фото, видео и звуки из заметок'),
+                onTap: () => Navigator.pop(c, 'media'),
               ),
-              onTap: () => Navigator.pop(c, 'packs'),
-            ),
-            ListTile(
-              key: const Key('pcGiveFiles'),
-              leading: const Icon(Icons.insert_drive_file_outlined),
-              title: const Text('Файлы с телефона'),
-              onTap: () => Navigator.pop(c, 'files'),
-            ),
-          ],
+              ListTile(
+                key: const Key('pcGivePacks'),
+                leading: const Icon(Icons.folder_zip_outlined),
+                title: const Text('Выгруженные папки Notty'),
+                subtitle: const Text(
+                  'Удержать папку → «Выгрузить в файл», файл хранится день',
+                ),
+                onTap: () => Navigator.pop(c, 'packs'),
+              ),
+              ListTile(
+                key: const Key('pcGiveFiles'),
+                leading: const Icon(Icons.insert_drive_file_outlined),
+                title: const Text('Файлы с телефона'),
+                onTap: () => Navigator.pop(c, 'files'),
+              ),
+            ],
+          ),
         ),
       ),
     );

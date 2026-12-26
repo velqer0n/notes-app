@@ -86,6 +86,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   final r = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: SingleChildScrollView(
         child: Column(

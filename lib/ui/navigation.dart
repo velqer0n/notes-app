@@ -172,34 +172,38 @@ Future<void> dropOnNote(
       : '${dragged.length} ${manyWord(dragged.length, 'заметка', 'заметки', 'заметок')}';
   final r = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-            child: Text(
-              '$names и «${target.displayTitle}»',
-              style: const TextStyle(fontSize: 16),
-              textAlign: TextAlign.center,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Text(
+                '$names и «${target.displayTitle}»',
+                style: const TextStyle(fontSize: 16),
+                textAlign: TextAlign.center,
+              ),
             ),
-          ),
-          _action(
-            c,
-            'folder',
-            Icons.create_new_folder,
-            'Сложить вместе в новую папку',
-          ),
-          if (dragged.length == 1)
             _action(
               c,
-              'link',
-              Icons.hub,
-              'Связать: кем «${first.displayTitle}» приходится '
-                  '«${target.displayTitle}»…',
+              'folder',
+              Icons.create_new_folder,
+              'Сложить вместе в новую папку',
             ),
-          _action(c, 'cancel', Icons.close, 'Отмена'),
-        ],
+            if (dragged.length == 1)
+              _action(
+                c,
+                'link',
+                Icons.hub,
+                'Связать: кем «${first.displayTitle}» приходится '
+                    '«${target.displayTitle}»…',
+              ),
+            _action(c, 'cancel', Icons.close, 'Отмена'),
+          ],
+        ),
       ),
     ),
   );
@@ -600,6 +604,7 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   final opt = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     // Expanded, the sheet scrolls, so a swipe down scrolls instead of closing.
     // A drag handle gives a reliable way to swipe the whole sheet away.
     showDragHandle: true,
@@ -706,6 +711,8 @@ Future<void> showItemActions(
       : null;
   final action = await showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: SingleChildScrollView(
         child: Column(

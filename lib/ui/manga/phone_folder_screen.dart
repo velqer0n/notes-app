@@ -66,19 +66,23 @@ Future<void> checkPhoneFolder(BuildContext context, Node folder) async {
   if (all.length > 1) {
     final r = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('Какую папку телефона проверить?')),
-            for (final s in all)
-              ListTile(
-                leading: const Icon(Icons.folder),
-                title: Text(folderTitle(s)),
-                subtitle: Text(s),
-                onTap: () => Navigator.pop(c, s),
-              ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Какую папку телефона проверить?')),
+              for (final s in all)
+                ListTile(
+                  leading: const Icon(Icons.folder),
+                  title: Text(folderTitle(s)),
+                  subtitle: Text(s),
+                  onTap: () => Navigator.pop(c, s),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -865,6 +869,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     final o = await showModalBottomSheet<FoundGroup>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(

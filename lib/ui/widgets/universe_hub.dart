@@ -407,6 +407,7 @@ Future<void> showOrgTree(BuildContext context, List<Node> groups) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -443,6 +444,7 @@ Future<void> showBestiary(BuildContext context, List<Node> notes) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -516,6 +518,7 @@ Future<void> showCounterPicks(BuildContext context, List<CounterPick> list) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -555,6 +558,7 @@ Future<void> showTurncoats(BuildContext context, List<Node> people) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (c) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(

@@ -13,6 +13,7 @@ import 'package:notty/ui/widgets/gallery_home.dart';
 import 'package:notty/ui/widgets/now_playing.dart';
 import 'package:notty/ui/widgets/phone_buttons.dart';
 import 'package:notty/ui/widgets/quiet_builder.dart';
+import 'package:notty/ui/widgets/watch_day.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -311,6 +312,42 @@ void main() {
       expect(phone.asked, 5);
     },
   );
+
+  testWidgets('a sheet is seen whole above the bar of the player', (
+    tester,
+  ) async {
+    final (_, _, ids) = await _open(tester);
+    await _tap(tester, Key('soundTile_${ids[0]}'));
+    tester.view.physicalSize = const Size(1080, 1500);
+    await tester.pumpAndSettle();
+    final bar = find.byKey(const Key('nowPlayingBar'));
+    expect(bar, findsOneWidget);
+    unawaited(askWatchDay(tester.element(find.byType(Scaffold).last)));
+    await tester.pumpAndSettle();
+    final last = find.text('Давно, не помню');
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(last).bottom,
+      lessThanOrEqualTo(tester.getRect(bar).top),
+    );
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    await _quiet(tester);
+  });
+
+  test('every sheet may be as high as the screen', () {
+    // By default a sheet stops at nine sixteenths and cuts off the rest.
+    for (final f in Directory('lib').listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.dart')) continue;
+      final s = f.readAsStringSync();
+      for (final m in 'showModalBottomSheet'.allMatches(s)) {
+        final head = s.substring(m.start, (m.start + 400).clamp(0, s.length));
+        expect(head, contains('isScrollControlled: true'), reason: f.path);
+      }
+    }
+  });
 }
 
 /// A phone that can do nothing.

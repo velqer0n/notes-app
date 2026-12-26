@@ -430,6 +430,7 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
     final o = await showModalBottomSheet<MakeOptions>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _OptionsSheet(
         side: _side,
         weigh: (o) => VideoMaker(_store, _paint!, edit, o, (_, _) {}).weight,
