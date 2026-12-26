@@ -5,6 +5,7 @@ import '../../services/background_work.dart';
 import '../app_scope.dart';
 import '../dialogs/poster_sources.dart';
 import '../theme.dart';
+import 'now_playing.dart' show aboveBar, typing;
 
 /// The bar at the bottom while background work runs (or has just ended):
 /// what it is, how far it got, «Стоп»; at the end how it went, «Повторить»
@@ -30,10 +31,14 @@ class WorkBar extends StatelessWidget {
       builder: (context, _) {
         final t =
             w.tasks.where((t) => t.running).lastOrNull ?? w.tasks.lastOrNull;
+        // Under the keyboard it is not seen, only pushes the page up.
+        final show = t != null && w.covered == 0 && !typing(context);
         return Column(
           children: [
-            Expanded(child: child),
-            if (t != null && w.covered == 0) _bar(context, w, t),
+            Expanded(
+              child: aboveBar(context, bar: show, child: child),
+            ),
+            if (show) _bar(context, w, t),
           ],
         );
       },

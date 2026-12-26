@@ -13,7 +13,9 @@ import 'package:notty/ui/widgets/attachments_view.dart' show openOther;
 import 'package:notty/ui/widgets/media_grid.dart';
 import 'package:notty/ui/widgets/gallery_home.dart';
 import 'package:notty/ui/widgets/now_playing.dart';
+import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/widgets/video_view.dart';
+import 'package:notty/ui/widgets/work_bar.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import 'fakes.dart';
@@ -179,6 +181,44 @@ void main() {
     expect(under, 40);
     await t.pumpWidget(at(true));
     expect(under, 0);
+  });
+
+  testWidgets('over the bar of a load too, and it hides from the keyboard', (
+    t,
+  ) async {
+    BackgroundWork.instance.reset();
+    addTearDown(BackgroundWork.instance.reset);
+    double? under;
+    Widget at(double keys) => MaterialApp(
+      builder: (c, _) => MediaQuery(
+        data: MediaQueryData(
+          padding: const EdgeInsets.only(bottom: 40),
+          viewInsets: EdgeInsets.only(bottom: keys),
+        ),
+        child: WorkBar(
+          navigator: () => null,
+          child: Builder(
+            builder: (c) {
+              under = MediaQuery.paddingOf(c).bottom;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+      home: const SizedBox(),
+    );
+    await t.pumpWidget(at(0));
+    expect(under, 40);
+    final root = (await t.runAsync(tempDir))!;
+    final w = BackgroundWork.instance;
+    final task = w.start(FakeServices(root), 'Загрузка');
+    await t.pump();
+    expect(find.byKey(const Key('workBar')), findsOneWidget);
+    expect(under, 0);
+    await t.pumpWidget(at(300));
+    expect(find.byKey(const Key('workBar')), findsNothing);
+    w.finish(task, result: 'Готово');
+    await t.pump(const Duration(seconds: 10));
   });
 
   testWidgets('an album shows only photos or only videos', (t) async {
