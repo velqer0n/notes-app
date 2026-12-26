@@ -4,7 +4,7 @@
 
 PLAN.json: {"strips": [[ep, "mm:ss", "mm:ss", step, name], ...],
             "hear": [[ep, "mm:ss", "mm:ss", name], ...],
-            "people": 1, "voices": 1}
+            "people": 1, "voices": 1, "files": ["v01_0807.mp3"], "to": "x.txt"}
 Writes to CUT/look: strips NAME_N.jpg (a picture every step, its time on it);
 heard.txt - the voice alone, taken out of the music: every phrase with its
 edges, how far above the rest it is, the words; people_N.jpg - all pictures
@@ -90,7 +90,7 @@ def hear(src):
     for name in plan.get('files', []):
         f = f'{cut}/all/audio/{name}'
         todo.append([f, '00:00', clock(cut_local.length(f)), name])
-    with open(f'{out}/heard.txt', 'a', encoding='utf-8', buffering=1) as f:
+    with open(f'{out}/{plan.get("to", "heard.txt")}', 'a', encoding='utf-8', buffering=1) as f:
         for ep, a, b, name in todo:
             try:
                 x = manner.load(src.get(ep, ep), sec(a), sec(b) - sec(a))

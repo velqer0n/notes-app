@@ -1,7 +1,9 @@
 """All that is left, one after another, without anyone waiting in between.
 
-    pythonw finish.py BLEACH COMMIT
+    pythonw finish.py BLEACH COMMIT [CLIPS]
 
+COMMIT "-": only cuts, to be looked at before the pack is built. CLIPS: names
+of the clips to lay out in pictures (strips.py), by commas.
 Waits until the cutting that goes on now ends, cuts what the newer lists
 added (night.py), then builds the pack and tries it (build_here.py).
 Progress: BLEACH/build.txt.
@@ -45,6 +47,8 @@ say('finish: ' + last)
 LOOK = ('e42_0303,e43_0427,e44_1401,e44_1458,e44_2238,e45_2155,e45_2252,'
         'e46_1801,e48_1510,e48_1604,e48_0534,e50_1258,e04_0424,e18_0457,'
         'e01_0613,e01_1830,e07_0516,e10_1151')
+if len(sys.argv) > 3:
+    LOOK = sys.argv[3]
 c = f'{top}/cut2'
 with open(f'{top}/build_sheets.txt', 'w', encoding='utf-8') as f:
     for a in ([f'{c}/bleach_cover_sheet.py', f'{c}/covers.json',
@@ -53,6 +57,11 @@ with open(f'{top}/build_sheets.txt', 'w', encoding='utf-8') as f:
         subprocess.run([sys.executable, *a], env=env, stdout=f,
                        stderr=subprocess.STDOUT, creationflags=QUIET)
 say('finish: sheets')
-if last.endswith('all done'):
+if commit == '-':
+    # Everybody's pictures and the new voices, as they came out.
+    subprocess.run([sys.executable, f'{c}/look.py', c, f'{c}/look_plan2.json',
+                    f'{c}/media_look.json'], env=env, creationflags=QUIET)
+    say('finish: cut, not built')
+elif last.endswith('all done'):
     subprocess.run([sys.executable, '-X', 'utf8', f'{top}/build_here.py', top,
                     commit], env=env, creationflags=QUIET)
