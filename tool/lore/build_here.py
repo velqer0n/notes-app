@@ -83,6 +83,12 @@ def without_pdf(src, flutter, env):
     with open(f'{src}/pubspec_overrides.yaml', 'w', encoding='utf-8') as f:
         f.write('dependency_overrides:\n  pdfium_dart:\n'
                 '    path: no_pdf/pdfium_dart\n')
+    # A test does not look at the overrides by itself.
+    run([flutter, 'pub', 'get'], 'build_get.txt', cwd=src, env=env)
+    with open(f'{src}/.dart_tool/package_config.json', encoding='utf-8') as f:
+        if 'no_pdf/pdfium_dart' not in f.read():
+            say('the package without PDF did not take its place')
+            sys.exit(1)
 
 
 if not os.path.isdir(src):
