@@ -1,6 +1,6 @@
 """Builds the pack on the computer that cut the episodes.
 
-    python -X utf8 build_here.py BLEACH COMMIT [only-gather | only-import]
+    python -X utf8 build_here.py BLEACH COMMIT [only-gather | only-import | only-fix]
 
 BLEACH is the folder with cut2/ (what was cut), pack_img/ (pictures of the
 wiki) and build_env/ (Flutter and git). Takes the project as COMMIT has it,
@@ -10,7 +10,8 @@ and out/Блич_ТКВ_дополнение.notty (only what the pack before it
 Блич_ТКВ.notty, had not). Then puts the small one over that pack on a copy:
 nothing of the user's may be lost; and the whole one on a clean one.
 only-import: the packs are ready, only the trial of putting it over is run,
-with the app of COMMIT.
+with the app of COMMIT. only-fix: the whole one is ready, the small one is
+made out of it, and both are tried.
 Progress: BLEACH/build.txt.
 """
 import json
@@ -25,7 +26,7 @@ import zipfile
 
 top, commit = os.path.abspath(sys.argv[1]), sys.argv[2]
 # Newer lists that came while finish.py was still cutting: their commit.
-only_import = sys.argv[3:] == ['only-import']
+only_import = sys.argv[3:] in (['only-import'], ['only-fix'])
 if os.path.exists(f'{top}/build_commit.txt') and not only_import:
     with open(f'{top}/build_commit.txt', encoding='utf-8-sig') as f:
         commit = f.read().strip() or commit
@@ -101,18 +102,38 @@ if not os.path.isdir(src):
     os.remove(z)
     say('project ' + commit)
 
-if only_import:
-    env = dict(os.environ)
-    env['PATH'] = os.pathsep.join(
-        [os.path.normpath(f'{env_dir}/git/cmd'),
-         os.path.normpath(f'{env_dir}/flutter/bin'), env['PATH']])
-    env['OLD_PACK'] = f'{top}/Блич_ТКВ.notty'
-    env['NEW_PACK'] = f'{top}/out/Блич_ТКВ_дополнение.notty'
-    without_pdf(src, os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat'),
-                env)
-    run([os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat'), 'test',
-         'tool/bleach_import_test.dart'], 'build_import.txt', cwd=src, env=env)
+old_pack = f'{top}/Блич_ТКВ.notty'
+whole = f'{top}/out/Блич_ТКВ.notty'
+fix = f'{top}/out/Блич_ТКВ_дополнение.notty'
+flutter = os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat')
+env = dict(os.environ)
+env['PATH'] = os.pathsep.join(
+    [os.path.normpath(f'{env_dir}/git/cmd'),
+     os.path.normpath(f'{env_dir}/flutter/bin'), env['PATH']])
+env.update(OLD_PACK=old_pack, NEW_PACK=fix, FIX_OUT=fix, PACK_OUT=whole)
+
+
+def test(t, log=None):
+    run([flutter, 'test', f'tool/bleach_{t}_test.dart'],
+        log or f'build_{t}.txt', cwd=src, env=env)
+
+
+def small():
+    """The small pack, and both put where they are meant for."""
+    test('fix')
+    for x in (whole, fix):
+        say(f'{os.path.basename(x)} {os.path.getsize(x) / 1e9:.2f} GB')
+    test('import')
     say('import: all is kept')
+    # The whole pack by itself, as on a phone that has none.
+    env['OLD_PACK'] = env['NEW_PACK'] = whole
+    test('import', 'build_whole.txt')
+    say('all done')
+
+
+if only_import:
+    without_pdf(src, flutter, env)
+    small() if sys.argv[3] == 'only-fix' else test('import')
     sys.exit(0)
 
 data = f'{src}/tool/lore/bleach'
@@ -183,12 +204,7 @@ if len(sys.argv) > 3:
 if missing:
     sys.exit(1)
 
-env = dict(os.environ)
-env['PATH'] = os.pathsep.join(
-    [os.path.normpath(f'{env_dir}/git/cmd'),
-     os.path.normpath(f'{env_dir}/flutter/bin'), env['PATH']])
 env['BLEACH_IMG'] = media
-env['PACK_OUT'] = f'{top}/out/Блич_ТКВ.notty'
 os.makedirs(f'{top}/out', exist_ok=True)
 run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/attach_media.py', data,
      media], 'build_attach.txt')
@@ -217,22 +233,10 @@ run([sys.executable, '-X', 'utf8', f'{src}/tool/lore/check_data.py', data],
     'build_check.txt', cwd=f'{src}/tool/lore')
 # What the user has: the small pack corrects that one. The new pack takes its
 # place in out/, so it is set aside first, and stays until the next is taken.
-old_pack = f'{top}/Блич_ТКВ.notty'
-if not os.path.exists(old_pack) and os.path.exists(env['PACK_OUT']):
-    os.replace(env['PACK_OUT'], old_pack)
+if not os.path.exists(old_pack) and os.path.exists(whole):
+    os.replace(whole, old_pack)
     say('the pack before this one: set aside')
-fix = f'{top}/out/Блич_ТКВ_дополнение.notty'
-env['OLD_PACK'], env['NEW_PACK'], env['FIX_OUT'] = old_pack, fix, fix
-flutter = os.path.normpath(f'{env_dir}/flutter/bin/flutter.bat')
 without_pdf(src, flutter, env)
-for t in ('names', 'pack', 'import'):
-    run([flutter, 'test', f'tool/bleach_{t}_test.dart'], f'build_{t}.txt',
-        cwd=src, env=env)
-    if t == 'pack':
-        for x in (env['PACK_OUT'], fix):
-            say(f'{os.path.basename(x)} {os.path.getsize(x) / 1e9:.2f} GB')
-# The whole pack by itself, as on a phone that has none.
-env['OLD_PACK'] = env['NEW_PACK'] = env['PACK_OUT']
-run([flutter, 'test', 'tool/bleach_import_test.dart'], 'build_whole.txt',
-    cwd=src, env=env)
-say('all done')
+test('names')
+test('pack')
+small()

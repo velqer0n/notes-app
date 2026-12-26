@@ -9,6 +9,7 @@ import 'package:notty/data/pack_update.dart';
 import 'package:notty/data/relations.dart';
 import 'package:notty/data/vault.dart';
 
+import '../tool/lore/pack_fix.dart';
 import 'helpers.dart';
 
 /// A lore pack like the Bleach one: anchor title, a character the user
@@ -600,6 +601,78 @@ void main() {
         },
       );
     }
+
+    test('a correction brings a photo its new note may lack', () async {
+      // b.jpg of Renji, thrown out by the user, now belongs to his sword too.
+      Future<File> pack(String name, {required bool more}) async {
+        final (_, v) = await newVault();
+        final root = await v.createNode(NodeType.folder, null, title: 'Блич');
+        final t = await v.createNode(
+          NodeType.note,
+          root.id,
+          title: 'Блич',
+          template: 'title',
+        );
+        t.data.addAll({'anchor': true, 'shiki': 'a269'});
+        await v.save(t);
+        for (final (lid, photos) in [
+          ('bl:renji', ['a.jpg', 'b.jpg']),
+          (
+            'bl:sword',
+            [
+              if (more) ...['b.jpg', 'c.jpg'],
+            ],
+          ),
+        ]) {
+          final n = await v.createNode(NodeType.note, root.id, title: lid);
+          n.data.addAll({'lid': lid, 'sourceId': t.id});
+          for (final x in photos) {
+            final f = File('${tmp.path}/$x')..writeAsStringSync(x);
+            await v.addFileAttachment(
+              n,
+              f,
+              kind: AttachmentKind.image,
+              name: x,
+            );
+          }
+          await v.save(n);
+        }
+        return exportFolder(
+          v,
+          root,
+          '1',
+          File('${tmp.path}/$name.notty'),
+          tmp,
+          iterations: 1000,
+          complete: true,
+        );
+      }
+
+      final old = await pack('old', more: false);
+      final whole = await pack('whole', more: true);
+      final fix = File('${tmp.path}/fix.notty');
+      final made = await makeFix(whole, old, fix, tmp, password: '1');
+      expect(made, (files: 2, moved: 1));
+      expect((await readPackInfo(fix, tmp)).fix, isTrue);
+
+      final (_, v) = await newVault();
+      await importFolder(v, old, '1', null, tmp);
+      Node by(String lid) => v.all.singleWhere((n) => n.data['lid'] == lid);
+      final renji = by('bl:renji');
+      await v.removeAttachment(
+        renji,
+        renji.attachments.firstWhere((a) => a.name == 'b.jpg').id,
+      );
+      await importFolder(v, fix, '1', null, tmp);
+      List<String> names(String lid) => [
+        for (final a in by(lid).attachments) a.name,
+      ];
+      expect(names('bl:renji'), ['a.jpg']);
+      expect(names('bl:sword'), ['b.jpg', 'c.jpg']);
+      for (final a in by('bl:sword').attachments) {
+        expect(await v.readAttachment(a.id), a.name.codeUnits);
+      }
+    });
 
     test('a correction carries only new files, and needs the pack', () async {
       final (_, v) = await newVault();

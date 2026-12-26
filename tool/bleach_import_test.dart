@@ -34,7 +34,11 @@ void main() {
         '$env: ${info.notes} notes, ${info.files} files, '
         '${info.bytes ~/ 1000000} MB, largest ${info.largest ~/ 1000000} MB',
       );
-      await importFolder(v, f, '1', null, tmp, report: (x) => r = x);
+      try {
+        await importFolder(v, f, '1', null, tmp, report: (x) => r = x);
+      } on PackNeedsWholeException catch (e) {
+        fail('$env: ${e.missing} files are in neither pack');
+      }
       say('$env: +${r.added} ~${r.updated} -${r.removed} kept ${r.kept}');
       return r;
     }
