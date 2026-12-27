@@ -112,6 +112,8 @@ void main() {
     final v = app.vault;
     await io(t, () async {
       final n = await v.createNode(NodeType.note, null, title: 'В');
+      // Else its tile on the home screen takes a frame as well.
+      n.data['cover'] = 'none';
       List<int> atom(String type, int size) => [
         ...(ByteData(4)..setUint32(0, size)).buffer.asUint8List(),
         ...type.codeUnits,

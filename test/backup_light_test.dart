@@ -269,7 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.more_vert).last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Оставить только просмотренное'));
+    await tapInMenu(tester, 'menu_keepWatched');
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('unwatched_a')), findsNothing);
