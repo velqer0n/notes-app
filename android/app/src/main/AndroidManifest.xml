@@ -154,6 +154,11 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- whether the app of an .apk file is on the phone already -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
         <!-- links, calls, maps and opening attached files in other apps -->
         <intent>
             <action android:name="android.intent.action.VIEW"/>

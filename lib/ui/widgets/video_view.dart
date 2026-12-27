@@ -23,6 +23,7 @@ import 'attachments_view.dart';
 import 'now_playing.dart';
 import '../../editor/sound_editor_screen.dart' show revertFile;
 import '../../editor/video_editor_screen.dart';
+import '../video_shrink.dart' show openShrink;
 
 /// A video in a grid: its first frame (or a film icon), its name and
 /// length. The round button in the middle plays it right there, with
@@ -1410,6 +1411,12 @@ class _VideoPageState extends State<VideoPage> {
         if (!ok && mounted) {
           showSnack(context, 'Этот телефон не умеет мини-окно');
         }
+      case 'shrink':
+        await c?.pause();
+        final n = _note;
+        if (n != null && mounted) {
+          await openShrink(context, [(n, widget.attachment)]);
+        }
       case 'subs':
         await _subtitles();
       case 'marks':
@@ -1745,6 +1752,12 @@ class _VideoPageState extends State<VideoPage> {
                 key: Key('videoSubs'),
                 value: 'subs',
                 child: Text('Субтитры'),
+              ),
+            if (_note != null)
+              const PopupMenuItem(
+                key: Key('videoShrink'),
+                value: 'shrink',
+                child: Text('Сжать'),
               ),
             const PopupMenuItem(
               key: Key('videoMarks'),

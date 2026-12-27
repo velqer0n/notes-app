@@ -333,11 +333,21 @@ class VideoTools(private val context: Context) {
         return b.setEffects(Effects(emptyList(), fx)).build()
     }
 
-    /** The whole video, its shorter side made [side], its sound as it was. */
-    fun small(path: String, side: Int, bits: Int, sound: Boolean, out: String, done: (String) -> Unit) {
+    /** The whole video (or [from]..[to] of it, microseconds, when [to] is
+     *  given), its shorter side made [side], its sound as it was. */
+    fun small(
+        path: String, side: Int, bits: Int, sound: Boolean, from: Long, to: Long, out: String,
+        done: (String) -> Unit,
+    ) {
         stopped = false
         try {
-            val e = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(path))))
+            val item = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
+            if (to > 0) {
+                item.setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setStartPositionUs(from).setEndPositionUs(to).build(),
+                )
+            }
+            val e = EditedMediaItem.Builder(item.build())
                 .setEffects(Effects(emptyList(), listOf<Effect>(Presentation.createForShortSide(side))))
                 .setRemoveAudio(!sound).build()
             val line = if (sound) EditedMediaItemSequence.withAudioAndVideoFrom(listOf(e))

@@ -51,7 +51,11 @@ Future<void> readOnce(BuildContext context, Attachment a) async {
 /// Files of these kinds are plain words.
 const _words = {
   'log', 'json', 'xml', 'srt', 'vtt', 'ass', 'ssa', 'lrc', 'ini', 'yaml', //
+  'yml', 'toml', 'conf', 'cfg', 'properties', 'sql', 'gpx', 'ics', 'vcf', //
+  'css', 'js', 'py', 'java', 'kt', 'dart', 'c', 'cpp', 'h', 'sh', 'bat', //
 };
+bool isWordsFile(String name) =>
+    _words.contains(name.toLowerCase().split('.').last);
 
 const _byMime = {
   'application/pdf': 'pdf',

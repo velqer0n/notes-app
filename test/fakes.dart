@@ -148,6 +148,8 @@ class FakeServices extends PlatformServices {
     required int side,
     required int bits,
     bool sound = true,
+    Duration from = Duration.zero,
+    Duration to = Duration.zero,
   }) async {
     smallSides.add(side);
     if (smallVideo == null) return 'error';
@@ -411,6 +413,16 @@ class FakeServices extends PlatformServices {
       mime: image ? 'image/jpeg' : 'application/octet-stream',
       name: name,
     );
+  }
+
+  ApkInfo? apk;
+  final apps = <String>[];
+  @override
+  Future<ApkInfo?> apkInfo(File f) async => apk;
+  @override
+  Future<bool> openApp(String id) async {
+    apps.add(id);
+    return true;
   }
 
   /// A phone that opens the vault's files itself on the way out.

@@ -1,3 +1,5 @@
+import '../video_shrink.dart' show openShrink;
+import '../widgets/gallery_home.dart' show allMedia;
 import '../home_blocks.dart';
 import '../menus.dart';
 import '../../data/covers.dart';
@@ -838,6 +840,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Сжать уже добавленные фото'),
         subtitle: const Text('Освободить место, которое занимают старые фото'),
         onTap: () => compressExistingPhotos(context),
+      ),
+    ),
+    _I(
+      _Sec.storage,
+      ListTile(
+        key: const Key('shrinkExisting'),
+        leading: const Icon(Icons.video_settings),
+        title: const Text('Сжать уже добавленные видео'),
+        subtitle: const Text(
+          'Сначала видно, сколько освободится. Закрытые папки не показаны',
+        ),
+        onTap: () => openShrink(context, allMedia(context.vault)),
       ),
     ),
     _I(

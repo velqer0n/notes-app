@@ -309,6 +309,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     small.small(
                         call.argument<String>("path")!!, call.argument<Int>("side")!!,
                         call.argument<Int>("bits")!!, call.argument<Boolean>("sound") == true,
+                        (call.argument<Number>("from") ?: 0).toLong(), (call.argument<Number>("to") ?: 0).toLong(),
                         call.argument<String>("out")!!,
                     ) { result.success(it) }
                 } else if (call.method == "videoSmallProgress") {
@@ -391,6 +392,20 @@ class MainActivity : AudioServiceFragmentActivity() {
                         window.attributes = p
                     }
                     result.success(true)
+                } else if (call.method == "apkInfo") {
+                    val path = call.argument<String>("path")!!
+                    Thread {
+                        val r = try {
+                            ApkFiles.info(applicationContext, path)
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        runOnUiThread { result.success(r) }
+                    }.start()
+                } else if (call.method == "openApp") {
+                    val i = packageManager.getLaunchIntentForPackage(call.argument<String>("id")!!)
+                    if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(i != null)
                 } else if (call.method == "apkPath") {
                     // The installed APK, byte for byte as it was installed:
                     // an update patch is made against it.

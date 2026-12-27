@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../video_shrink.dart' show openShrink;
 import '../../core/natural_sort.dart';
 import '../../data/media_library.dart';
 import '../../data/models.dart';
@@ -259,6 +260,8 @@ PreferredSizeWidget mediaSelectionBar(
               ]);
             case 'share':
               await shareAttachment(context, picked.single.$2);
+            case 'shrink':
+              await openShrink(context, picked);
             case 'sound':
               await extractAudio(context, picked);
             case 'cover':
@@ -326,6 +329,16 @@ PreferredSizeWidget mediaSelectionBar(
           const PopupMenuItem(value: 'download', child: Text('Скачать')),
           if (picked.length == 1)
             const PopupMenuItem(value: 'share', child: Text('Поделиться')),
+          if (videos.isNotEmpty)
+            PopupMenuItem(
+              key: const Key('pickShrink'),
+              value: 'shrink',
+              child: Text(
+                videos.length == 1
+                    ? 'Сжать видео'
+                    : 'Сжать видео (${videos.length})',
+              ),
+            ),
           if (videos.isNotEmpty)
             PopupMenuItem(
               key: const Key('pickSound'),

@@ -26,6 +26,7 @@ import '../../services/platform_services.dart'
     show PlatformServices, SaveError, SavedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../files/apk_sheet.dart';
 import '../files/archive_screen.dart';
 import '../files/guest_screen.dart';
 import '../files/table_screen.dart';
@@ -583,6 +584,20 @@ class AttachmentsView extends StatelessWidget {
                   title: const Text('Поделиться'),
                   onTap: () => Navigator.pop(c, 'share'),
                 ),
+              if (a.kind == AttachmentKind.file && !looksLikeApk(a.name))
+                ListTile(
+                  key: const Key('attOutside'),
+                  leading: const Icon(Icons.open_in_new),
+                  title: const Text('Открыть в другом приложении'),
+                  onTap: () => Navigator.pop(c, 'outside'),
+                ),
+              if (a.kind == AttachmentKind.video)
+                ListTile(
+                  key: const Key('attShrink'),
+                  leading: const Icon(Icons.compress),
+                  title: const Text('Сжать'),
+                  onTap: () => Navigator.pop(c, 'shrink'),
+                ),
               if (a.kind == AttachmentKind.audio ||
                   a.kind == AttachmentKind.video)
                 ListTile(
@@ -812,6 +827,15 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
     if (looksLikeBox(a.name) && !isBookFile(a)) {
       return openArchive(context, a, node: node);
     }
+    if (looksLikeApk(a.name)) {
+      final f = await decryptToTemp(context, a);
+      if (!context.mounted) return;
+      return openApk(context, f, attachment: a, node: node);
+    }
+    // One opened from outside that did not read as words goes on below.
+    if (isWordsFile(a.name) && (node == null || !context.vault.isGuest(node))) {
+      return readOnce(context, a);
+    }
   }
   if (node != null && isBookFile(a) && !isStory(node)) {
     final r = await showModalBottomSheet<String>(
@@ -869,11 +893,17 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
       }
       await openNode(context, target);
     default:
-      final f = await decryptToTemp(context, a);
-      final err = await services.openFile(f);
-      if (err != null && context.mounted) {
-        showSnack(context, 'Нет приложения для открытия: $err');
-      }
+      await openOutside(context, a);
+  }
+}
+
+/// In another app of the phone.
+Future<void> openOutside(BuildContext context, Attachment a) async {
+  final services = context.services;
+  final f = await decryptToTemp(context, a);
+  final err = await services.openFile(f);
+  if (err != null && context.mounted) {
+    showSnack(context, 'Нет приложения для открытия: $err');
   }
 }
 
@@ -905,6 +935,11 @@ class _OtherTile extends StatelessWidget {
             '${formatSize(a.size)} · страница $page из $of',
           _ => formatSize(a.size),
         },
+      ),
+      _ when looksLikeApk(a.name) => (
+        Icons.android,
+        const Color(0xFF81C784),
+        '${formatSize(a.size)} · приложение',
       ),
       _ => (
         Icons.insert_drive_file,

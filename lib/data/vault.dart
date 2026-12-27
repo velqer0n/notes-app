@@ -1528,22 +1528,35 @@ class Vault extends ChangeNotifier {
 
   /// Puts a new file in place of an attachment's (a smaller copy of a
   /// photo). The id stays, so galleries and links keep pointing at it; the
-  /// old file is replaced only once the new one is fully written.
-  Future<void> replaceAttachmentFile(
+  /// old file is replaced only once the new one is written and reads back
+  /// the same. False: it did not, the old one stays.
+  Future<bool> replaceAttachmentFile(
     Node n,
     String id,
     File source, {
     String? name,
   }) async {
     final i = n.attachments.indexWhere((a) => a.id == id);
-    if (i < 0) return;
+    if (i < 0) return false;
     final old = n.attachments[i];
     final tmp = '${id}_new';
     final size = await _enqueue(() async {
-      final s = await store.importAttachment(cipher, source, tmp);
-      await store.attachmentFile(tmp).rename(store.attachmentFile(id).path);
-      return s;
+      try {
+        final s = await store.importAttachment(cipher, source, tmp);
+        if (!await sameContent(source, tmp)) {
+          await store.deleteAttachment(tmp);
+          return null;
+        }
+        await store.attachmentFile(tmp).rename(store.attachmentFile(id).path);
+        return s;
+      } catch (_) {
+        // No room: half a file is of no use.
+        final half = store.attachmentFile(tmp);
+        if (await half.exists()) await half.delete();
+        rethrow;
+      }
     });
+    if (size == null) return false;
     _touchFile(id);
     final now = Attachment(
       id: id,
@@ -1552,12 +1565,18 @@ class Vault extends ChangeNotifier {
       size: size,
       createdAt: old.createdAt,
       caption: old.caption,
+      orig: old.orig,
+      origName: old.origName,
+      origSize: old.origSize,
+      was: old.was ?? old.sha,
+      still: old.still,
     );
     for (final x in notesWith(id)) {
       final k = x.attachments.indexWhere((a) => a.id == id);
       x.attachments[k] = now;
       await save(x, touch: false);
     }
+    return true;
   }
 
   /// Every note the attachment stands in, the trash included.

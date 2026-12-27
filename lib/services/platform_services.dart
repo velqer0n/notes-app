@@ -131,6 +131,40 @@ class VideoInfo {
   });
 }
 
+/// What an app's file (.apk) says of itself, and what of it is on the phone.
+class ApkInfo {
+  final String id, label, version;
+  final int code, minSdk, sdk;
+
+  /// The version on the phone; null: it is not there.
+  final String? installed;
+  final int? installedCode;
+
+  /// Signed by the same hand as the one on the phone.
+  final bool sameSign;
+
+  /// Made for this phone's processor.
+  final bool fits;
+  final Uint8List? icon;
+
+  /// What it may ask for, in the phone's own words.
+  final List<String> asks;
+  const ApkInfo({
+    required this.id,
+    required this.label,
+    this.version = '',
+    this.code = 0,
+    this.minSdk = 0,
+    this.sdk = 99,
+    this.installed,
+    this.installedCode,
+    this.sameSign = true,
+    this.fits = true,
+    this.icon,
+    this.asks = const [],
+  });
+}
+
 /// A photo or a video lying in the phone.
 class PhoneMedia {
   final int id;
@@ -271,7 +305,8 @@ abstract class PlatformServices {
   /// The copied picture as a file; null when there is none.
   Future<File?> pasteImage() async => null;
 
-  /// The video at [path] made again with its shorter side [side]: 'ok',
+  /// The video at [path] (its stretch [from]..[to], when [to] is given) made
+  /// again with its shorter side [side]: 'ok',
   /// 'stopped' or what went wrong.
   Future<String> videoSmall(
     String path,
@@ -279,6 +314,8 @@ abstract class PlatformServices {
     required int side,
     required int bits,
     bool sound = true,
+    Duration from = Duration.zero,
+    Duration to = Duration.zero,
   }) async => 'error';
   Future<double> videoSmallProgress() async => 0;
   Future<void> videoSmallStop() async {}
@@ -460,6 +497,12 @@ abstract class PlatformServices {
   /// Sets a picture as the phone's wallpaper: [which] 1 home screen,
   /// 2 lock screen, 3 both.
   Future<bool> setWallpaper(File picture, int which) async => false;
+
+  /// What the app's file [f] is; null: it cannot be read.
+  Future<ApkInfo?> apkInfo(File f) async => null;
+
+  /// Opens the installed app [id]; false: it has no screen.
+  Future<bool> openApp(String id) async => false;
 
   /// Where the installed APK lies (Android), null when not known: update
   /// patches are made against it.
@@ -1031,8 +1074,12 @@ class RealPlatformServices extends PlatformServices {
     required int side,
     required int bits,
     bool sound = true,
+    Duration from = Duration.zero,
+    Duration to = Duration.zero,
   }) async =>
       await _call<String>('videoSmall', {
+        'from': from.inMicroseconds,
+        'to': to.inMicroseconds,
         'path': path,
         'out': out.path,
         'side': side,
@@ -1169,6 +1216,30 @@ class RealPlatformServices extends PlatformServices {
           throw const SaveError('нужна новая версия приложения');
         }
       });
+
+  @override
+  Future<ApkInfo?> apkInfo(File f) async {
+    final r = await _call<Map>('apkInfo', {'path': f.path});
+    if (r == null) return null;
+    return ApkInfo(
+      id: r['id'] as String,
+      label: r['label'] as String,
+      version: r['version'] as String,
+      code: r['code'] as int,
+      minSdk: r['minSdk'] as int,
+      sdk: r['sdk'] as int,
+      installed: r['installed'] as String?,
+      installedCode: r['installedCode'] as int?,
+      sameSign: r['sameSign'] as bool,
+      fits: r['fits'] as bool,
+      icon: r['icon'] as Uint8List?,
+      asks: (r['asks'] as List).cast<String>(),
+    );
+  }
+
+  @override
+  Future<bool> openApp(String id) async =>
+      await _call<bool>('openApp', {'id': id}) ?? false;
 
   @override
   Future<String?> installedApk() async {

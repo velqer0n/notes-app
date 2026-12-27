@@ -10,6 +10,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../files/apk_sheet.dart';
 import '../../core/natural_sort.dart';
 import '../../data/models.dart';
 import '../../data/phone_folder.dart';
@@ -418,6 +419,7 @@ class FileBrowserState extends State<FileBrowser> {
       );
       return;
     }
+    if (looksLikeApk(e.name)) return openApk(context, e.file!);
     final why = await context.services.openFile(e.file!);
     if (why != null && mounted) {
       showSnack(context, 'Открыть нечем: в телефоне нет подходящей программы');

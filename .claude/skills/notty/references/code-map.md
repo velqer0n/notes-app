@@ -103,6 +103,8 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 ## Манга и папка с телефона
 
 - `lib/data/page_zip.dart` — zip/cbz без распаковки, читается прямо из зашифрованного вложения; `lib/data/manga.dart` — главы тайтла (`data['chapters']`, место `mangaAt`), счёт прочитанного идёт в общий прогресс через `markChapters`.
+- `lib/ui/video_shrink.dart` — сжатие видео из заметок (`openShrink`, `VideoShrinker`, `ShrinkTurn` — по одному), `lib/services/mp4_info.dart` — размер и длина без расшифровки; `sideFor/smallSize` в `media_add.dart`
+- `lib/ui/files/apk_sheet.dart` — карточка .apk (Kotlin `ApkFiles`); `isWordsFile` в `guest_screen.dart`
 - `lib/data/move_in.dart` — перенос файла по частям (`MoveIn.run/pending/done`, запись в `moving/`), `dropEmptied`; очередь — `MediaAdder.resume`, `AddJob.move`
 - Вход: `VaultStore.readAll` открывает заметки пачками через `FileCrypt.many` (Kotlin `SmallBlobs`)
 - `lib/data/phone_folder.dart` — просмотр папки телефона и копирование (`scanFolder` → `takeIn`); что уже взято — `data['phone']` у папки. Названия и серии — `seriesOf`, `splitSeries`, `nameChapters`. Обозреватель с галочками — `lib/ui/manga/file_browser.dart` (`BrowseSource`: телефон и папка «С компьютера» — `lib/ui/pc_files_screen.dart`). PDF-комикс: `lookAtPdf`, `pdfToPages`, `lib/ui/pdf/pdf_comic.dart`.

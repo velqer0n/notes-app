@@ -26,17 +26,12 @@ import 'ocr.dart' show ocrNewPhoto;
 import 'widgets/attachments_view.dart' show addLinkTo, formatSize, recordVoice;
 import 'widgets/photo_gallery.dart' show allPhotoIds;
 import 'widgets/video_view.dart' show VideoStills;
+import 'video_shrink.dart' show ShrinkTurn;
 
 /// What a file is, by its name.
 AttachmentKind kindOfFile(String path) => kindOfName(path);
 
 // ----------------------------------------------------------- video quality
-
-/// The sizes offered for [side] (the shorter one): only ones really below.
-List<int> smallerSides(int side) => [
-  for (final s in const [1080, 720])
-    if (side >= s * 1.2) s,
-];
 
 /// Bits a second for a video made [side] high.
 int smallBits(VideoInfo i, int side) {
@@ -51,14 +46,16 @@ int smallBits(VideoInfo i, int side) {
 int smallSize(VideoInfo i, int side) =>
     ((smallBits(i, side) + 160000) * (i.us / 1e6) / 8).round();
 
-/// The size to make a video of [bytes] for the wish [side]; 0: it stays as
-/// it is — it is not bigger than that, or would hardly get lighter.
+/// The shorter side to make a video of [bytes] with, wished no bigger than
+/// [side]; 0: it stays as it is, as it would hardly get lighter. One that is
+/// not bigger keeps its frame and only takes less room: made again for a
+/// real gain alone, since every time costs a little of the picture.
 int sideFor(VideoInfo? i, int bytes, int side) {
   if (i == null || side == 0) return 0;
   final short = i.width < i.height ? i.width : i.height;
-  return smallerSides(short).contains(side) && smallSize(i, side) < bytes * 0.85
-      ? side
-      : 0;
+  final down = short >= side * 1.2;
+  final s = down ? side : short & ~1;
+  return s > 0 && smallSize(i, s) < bytes * (down ? 0.85 : 0.6) ? s : 0;
 }
 
 // ------------------------------------------------------------------- queue
@@ -258,7 +255,7 @@ class MediaAdder extends ChangeNotifier {
         }),
       );
     }
-    if (j.state == AddState.shrinking) {
+    if (_making == j) {
       unawaited(j.batch.services.videoSmallStop());
     }
     // The one at work goes by itself, once it has stopped.
@@ -681,6 +678,9 @@ class MediaAdder extends ChangeNotifier {
     b.added.add(a);
   }
 
+  /// The one the phone makes smaller right now.
+  AddJob? _making;
+
   /// The smaller video; null: it could not be made, the video goes in as it
   /// is.
   Future<File?> _shrink(AddJob j) async {
@@ -690,17 +690,25 @@ class MediaAdder extends ChangeNotifier {
     );
     final ask = Timer.periodic(const Duration(milliseconds: 400), (_) async {
       final p = await s.videoSmallProgress();
-      if (j.state == AddState.shrinking) _step(j, p);
+      if (_making == j) _step(j, p);
     });
     final String r;
     try {
-      r = await s.videoSmall(
-        j.file.path,
-        out,
-        side: j.side,
-        bits: smallBits(i, j.side),
-        sound: i.sound,
-      );
+      r = await ShrinkTurn.take(() async {
+        if (j.cancelled) return 'stopped';
+        _making = j;
+        try {
+          return await s.videoSmall(
+            j.file.path,
+            out,
+            side: j.side,
+            bits: smallBits(i, j.side),
+            sound: i.sound,
+          );
+        } finally {
+          _making = null;
+        }
+      });
     } finally {
       ask.cancel();
     }
@@ -753,7 +761,13 @@ Future<AddBatch?> addFilesTo(
   var side = 0, move = false;
   final can = {
     for (final s in const [1080, 720])
-      if (infos.indexed.any((e) => sideFor(e.$2, sizes[e.$1], s) > 0)) s,
+      if (infos.indexed.any((e) {
+        final made = sideFor(e.$2, sizes[e.$1], s);
+        // 1080 is offered where it is not the very same as 720.
+        return made > 0 &&
+            (s == 720 || made != sideFor(e.$2, sizes[e.$1], 720));
+      }))
+        s,
   };
   var own = false;
   for (final f in files) {
@@ -840,6 +854,11 @@ Future<int?> _askQuality(
   final videos = infos.whereType<VideoInfo>().length;
   final fits = !move || free == null || free >= total(0) + (100 << 20);
   int short(VideoInfo i) => i.width < i.height ? i.width : i.height;
+  // Nothing gets a smaller frame by it.
+  bool same(int s) => infos.indexed.every((e) {
+    final made = sideFor(e.$2, sizes[e.$1], s);
+    return made == 0 || made == short(e.$2!) & ~1;
+  });
   final stay = infos.indexed
       .where(
         (e) =>
@@ -885,7 +904,9 @@ Future<int?> _askQuality(
                 ),
                 title: Text(
                   s > 0
-                      ? 'Сжать до ${s}p'
+                      ? same(s)
+                            ? 'Сжать, кадр останется прежним'
+                            : 'Сжать до ${s}p'
                       : move
                       ? 'Скопировать'
                       : 'Как есть',

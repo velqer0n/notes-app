@@ -1,3 +1,5 @@
+import '../video_shrink.dart' show openShrink;
+
 import 'dart:async';
 
 import 'package:intl/intl.dart';
@@ -95,6 +97,10 @@ Future<void> attachmentAction(
       await bookFilesToStory(context, node, bookFilesOf(node));
     case 'download':
       await downloadAttachments(context, [a]);
+    case 'outside':
+      await openOutside(context, a);
+    case 'shrink':
+      await openShrink(context, [(node, a)]);
     case 'edit':
       await editMedia(context, node, a);
     case 'pages':

@@ -66,15 +66,12 @@ Future<AddBatch> _add(
 
 void main() {
   test('only sizes really below the video are offered', () {
-    expect(smallerSides(720), isEmpty);
-    expect(smallerSides(480), isEmpty);
-    expect(smallerSides(1080), [720]);
-    expect(smallerSides(1440), [1080, 720]);
-    expect(smallerSides(2160), [1080, 720]);
     // Light already: would not get lighter, stays as it is.
     expect(sideFor(_hd, 20 << 20, 720), 0);
     expect(sideFor(_hd, 200 << 20, 720), 720);
-    expect(sideFor(_hd, 200 << 20, 1080), 0);
+    // Not bigger than wished: the frame stays, the file gets lighter.
+    expect(sideFor(_hd, 200 << 20, 1080), 1080);
+    expect(sideFor(_hd, smallSize(_hd, 1080) * 3 ~/ 2, 1080), 0);
     expect(sideFor(null, 200 << 20, 720), 0);
   });
 
