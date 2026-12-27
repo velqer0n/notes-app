@@ -26,6 +26,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/boxes.dart';
 import '../data/models.dart';
+import '../data/odd_pictures.dart' show isOddBytes, isOddPicture;
 
 /// A notification to show at [at] (and again per [repeat]).
 class ScheduledNote {
@@ -864,6 +865,14 @@ class RealPlatformServices extends PlatformServices {
     int quality = 80,
   }) async {
     try {
+      // Android finds a small shot in a raw of a camera and would keep only
+      // that: the file itself is what such are kept for.
+      final h = await f.open();
+      try {
+        if (isOddPicture(f.path) || isOddBytes(await h.read(4096))) return f;
+      } finally {
+        await h.close();
+      }
       final r = await _window.invokeMethod<String>('compressImage', {
         'path': f.path,
         'maxSide': maxSide,

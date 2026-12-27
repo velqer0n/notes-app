@@ -45,7 +45,12 @@ class VideoStore {
   Future<bool> load(String key, String id, {bool photo = false}) async {
     if (has(key)) return true;
     final f = await fresh('');
-    await vault.exportAttachment(id, f);
+    if (photo) {
+      // One the phone cannot draw comes as one it can.
+      await f.writeAsBytes(await vault.readAttachment(id));
+    } else {
+      await vault.exportAttachment(id, f);
+    }
     return loadFile(key, f, photo: photo);
   }
 

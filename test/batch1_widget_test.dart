@@ -449,6 +449,12 @@ void main() {
         final a = await v.addFileAttachment(ch, f, kind: AttachmentKind.image);
         ch.gallery = [...ch.gallery, a.id];
       }
+      // Kept for its layers: not even offered.
+      await v.addFileAttachment(
+        ch,
+        await File('test/formats/k.psd').copy('${services.root.path}/k.psd'),
+        kind: AttachmentKind.image,
+      );
       await v.save(ch);
     });
     final ids = [...ch.gallery];

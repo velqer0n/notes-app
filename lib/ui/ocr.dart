@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/odd_pictures.dart' show isOddPicture;
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'theme.dart';
@@ -119,7 +120,11 @@ Future<void> ocrAttachment(
     '${dir.path}/ocr_${DateTime.now().microsecondsSinceEpoch}.$ext',
   );
   try {
-    await vault.exportAttachment(a.id, plain);
+    if (isOddPicture(a.name)) {
+      await plain.writeAsBytes(await vault.readAttachment(a.id));
+    } else {
+      await vault.exportAttachment(a.id, plain);
+    }
     if (!context.mounted) return;
     await ocrFile(context, node, plain);
   } finally {

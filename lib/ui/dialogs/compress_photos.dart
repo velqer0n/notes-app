@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/odd_pictures.dart' show isOddPicture;
 import '../app_scope.dart';
 import 'dialogs.dart';
 
@@ -17,7 +18,9 @@ Future<void> compressExistingPhotos(BuildContext context) async {
       if (!n.isTrashed)
         for (final a in n.attachments)
           if (a.kind == AttachmentKind.image &&
-              !a.name.toLowerCase().endsWith('.webp'))
+              !a.name.toLowerCase().endsWith('.webp') &&
+              // A raw of a camera, layers, lines: kept for what they are.
+              !isOddPicture(a.name))
             (n, a),
   ];
   if (todo.isEmpty) {
