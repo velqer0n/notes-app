@@ -147,6 +147,7 @@ class _Row extends StatelessWidget {
     return InkWell(
       key: Key('folderRow_${node.id}'),
       onTap: () => openNode(context, node),
+      onLongPress: () => showItemActions(context, node),
       child: Padding(
         padding: EdgeInsets.fromLTRB(12.0 + depth * 22, 6, 4, 6),
         child: Row(

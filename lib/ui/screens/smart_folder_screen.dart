@@ -4,7 +4,9 @@ import '../../data/models.dart';
 import '../../data/smart.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
+import '../../data/search_query.dart' show normSearch;
 import '../app_scope.dart';
+import '../widgets/selection_bar.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
@@ -34,9 +36,33 @@ const _ruleTemplates = [
 
 /// A smart folder: what its rule finds, live; the rule is changed from
 /// the app bar.
-class SmartFolderScreen extends StatelessWidget {
+class SmartFolderScreen extends StatefulWidget {
   final String nodeId;
   const SmartFolderScreen({super.key, required this.nodeId});
+
+  @override
+  State<SmartFolderScreen> createState() => _SmartFolderScreenState();
+}
+
+class _SmartFolderScreenState extends State<SmartFolderScreen> {
+  final _selected = <String>{};
+  final _query = TextEditingController();
+  bool _searching = false;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _toggle(Node n) => setState(() {
+    if (!_selected.remove(n.id)) _selected.add(n.id);
+  });
+
+  void _search(bool on) => setState(() {
+    _searching = on;
+    _query.clear();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -44,73 +70,133 @@ class SmartFolderScreen extends StatelessWidget {
     return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
-        final node = vault.get(nodeId);
+        final node = vault.get(widget.nodeId);
         if (node == null) return const Scaffold();
-        final found = smartResults(vault, node);
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(node.displayTitle),
-            actions: [
-              IconButton(
-                key: const Key('smartRename'),
-                tooltip: 'Название',
-                icon: const Icon(Icons.drive_file_rename_outline),
-                onPressed: () async {
-                  final t = await promptText(
-                    context,
-                    'Название',
-                    initial: node.title,
-                  );
-                  if (t == null) return;
-                  node.title = t.trim();
-                  await vault.save(node);
-                },
-              ),
-              IconButton(
-                key: const Key('smartEdit'),
-                tooltip: 'Условия',
-                icon: const Icon(Icons.tune),
-                onPressed: () => editSmartRule(context, node),
-              ),
-            ],
-          ),
-          body: Column(
-            children: [
-              InkWell(
-                onTap: () => editSmartRule(context, node),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                  color: NColors.panel,
-                  child: Row(
-                    children: [
-                      Icon(Icons.auto_awesome, size: 18, color: context.accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          node.rule.describe(),
-                          key: const Key('smartRule'),
-                          style: TextStyle(color: NColors.textDim),
+        final all = smartResults(vault, node);
+        final words = normSearch(_query.text)
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty)
+            .toList();
+        final found = [
+          for (final n in all)
+            if (words.isEmpty || words.every(normSearch(n.searchText).contains))
+              n,
+        ];
+        final had = {for (final n in all) n.id};
+        _selected.removeWhere((id) => !had.contains(id));
+        final picking = _selected.isNotEmpty;
+        return PopScope(
+          canPop: !picking && !_searching,
+          onPopInvokedWithResult: (did, _) {
+            if (did) return;
+            picking ? setState(_selected.clear) : _search(false);
+          },
+          child: Scaffold(
+            appBar: picking
+                ? SelectionBar(
+                    items: found,
+                    selected: _selected,
+                    filtered: words.isNotEmpty,
+                    onChanged: () {
+                      if (mounted) setState(() {});
+                    },
+                  )
+                : AppBar(
+                    title: _searching
+                        ? TextField(
+                            key: const Key('smartQuery'),
+                            controller: _query,
+                            autofocus: true,
+                            decoration: const InputDecoration(
+                              hintText: 'Найти здесь',
+                              border: InputBorder.none,
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          )
+                        : Text(node.displayTitle),
+                    actions: [
+                      IconButton(
+                        key: const Key('smartSearch'),
+                        tooltip: _searching ? 'Закрыть поиск' : 'Найти здесь',
+                        icon: Icon(_searching ? Icons.close : Icons.search),
+                        onPressed: () => _search(!_searching),
+                      ),
+                      if (!_searching) ...[
+                        IconButton(
+                          key: const Key('smartRename'),
+                          tooltip: 'Название',
+                          icon: const Icon(Icons.drive_file_rename_outline),
+                          onPressed: () async {
+                            final t = await promptText(
+                              context,
+                              'Название',
+                              initial: node.title,
+                            );
+                            if (t == null) return;
+                            node.title = t.trim();
+                            await vault.save(node);
+                          },
                         ),
-                      ),
-                      Text(
-                        '${found.length}',
-                        key: const Key('smartCount'),
-                        style: TextStyle(color: context.accent),
-                      ),
+                        IconButton(
+                          key: const Key('smartEdit'),
+                          tooltip: 'Условия',
+                          icon: const Icon(Icons.tune),
+                          onPressed: () => editSmartRule(context, node),
+                        ),
+                      ],
                     ],
                   ),
+            body: Column(
+              children: [
+                InkWell(
+                  onTap: () => editSmartRule(context, node),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                    color: NColors.panel,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.auto_awesome,
+                          size: 18,
+                          color: context.accent,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            node.rule.describe(),
+                            key: const Key('smartRule'),
+                            style: TextStyle(color: NColors.textDim),
+                          ),
+                        ),
+                        Text(
+                          '${found.length}',
+                          key: const Key('smartCount'),
+                          style: TextStyle(color: context.accent),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: NodeGrid(
-                  nodes: found,
-                  onTap: (n) => openNode(context, n),
-                  onLongPress: (n) => showItemActions(context, n),
-                  empty: 'Под условия пока ничего не подходит',
+                Expanded(
+                  child: NodeGrid(
+                    nodes: found,
+                    selected: _selected,
+                    onTap: (n) => picking ? _toggle(n) : openNode(context, n),
+                    onLongPress: (n) => picking
+                        ? _toggle(n)
+                        : showItemActions(
+                            context,
+                            n,
+                            onSelect: () => _toggle(n),
+                          ),
+                    empty: words.isNotEmpty
+                        ? 'Ничего не нашлось'
+                        : 'Под условия пока ничего не подходит',
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

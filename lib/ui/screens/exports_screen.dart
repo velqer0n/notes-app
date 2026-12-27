@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/exported_packs.dart';
 import '../app_scope.dart';
+import '../dialogs/dialogs.dart' show confirm;
 import '../dialogs/note_info.dart' show humanSize;
 import '../theme.dart';
 import '../widgets/toasts.dart';
@@ -62,6 +63,15 @@ class _ExportsScreenState extends State<ExportsScreen> {
   }
 
   Future<void> _delete(ExportedPack p) async {
+    if (!await confirm(
+      context,
+      'Удалить файл «${p.name}»?',
+      message: 'Сама папка в Notty останется.',
+      ok: 'УДАЛИТЬ',
+      danger: true,
+    )) {
+      return;
+    }
     await p.file.parent.delete(recursive: true);
     _reload();
   }

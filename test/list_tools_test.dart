@@ -6,6 +6,8 @@ import 'package:notty/data/episodes.dart';
 import 'package:notty/data/media_library.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/ui/screens/list_screen.dart';
+import 'package:notty/data/smart.dart';
+import 'package:notty/ui/screens/smart_folder_screen.dart';
 import 'package:notty/ui/screens/trash_screen.dart';
 import 'package:notty/ui/widgets/episode_grid.dart';
 import 'package:notty/ui/widgets/gallery_home.dart';
@@ -201,5 +203,46 @@ void main() {
       f();
     }
     expect(kept.single.rating, 5);
+  });
+
+  testWidgets('a smart folder: search and several at once', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node smart;
+    await io(t, () async {
+      for (final name in ['Аня', 'Боря', 'Вера']) {
+        await v.createNode(
+          NodeType.note,
+          null,
+          title: name,
+          template: 'character',
+        );
+      }
+      smart = await v.createNode(NodeType.note, null, title: 'Умная');
+      smart.rule = SmartRule(template: 'character');
+      await v.save(smart);
+    });
+    await _open(t, SmartFolderScreen(nodeId: smart.id));
+    await t.tap(find.byKey(const Key('smartSearch')));
+    await _settle(t);
+    await t.enterText(find.byKey(const Key('smartQuery')), 'бор');
+    await _settle(t);
+    expect(find.text('Боря'), findsWidgets);
+    expect(find.text('Вера'), findsNothing);
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(find.text('Вера'), findsWidgets);
+    await t.longPress(find.text('Вера').last);
+    await _settle(t);
+    await tapInMenu(t, 'action_select');
+    await _settle(t);
+    await t.tap(find.text('Аня').last);
+    await _settle(t);
+    expect(find.text('2 из 3'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(find.byKey(const Key('selectedCount')), findsNothing);
+    expect(find.byType(SmartFolderScreen), findsOneWidget);
   });
 }

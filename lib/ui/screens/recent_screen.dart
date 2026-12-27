@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/covers.dart' show coverOf;
 import '../../data/day_log.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
@@ -8,6 +9,7 @@ import '../manga/manga_reader.dart';
 import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
+import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/note_media.dart';
 import '../widgets/toasts.dart';
 import '../widgets/quiet_builder.dart';
@@ -31,6 +33,19 @@ class RecentPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = it.file;
+    // The same picture as in the folder.
+    if (f == null && it.note.gallery.isEmpty) {
+      final v = context.vault;
+      if (coverOf(v, it.note) != null) {
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Center(
+            child: CoverIcon(node: it.note, vault: v, size: size),
+          ),
+        );
+      }
+    }
     final pic = f != null
         ? (f.kind == AttachmentKind.image ? f.id : null)
         : it.note.gallery.firstOrNull;
