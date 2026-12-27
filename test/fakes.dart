@@ -219,7 +219,7 @@ class FakeServices extends PlatformServices {
       if (path.endsWith(key)) return value;
     }
     final b = await File(path).readAsBytes();
-    if (!isVideo(b)) return null;
+    if (onFrame == null && !isVideo(b)) return null;
     return VideoInfo(
       width: 640,
       height: 360,
@@ -233,6 +233,9 @@ class FakeServices extends PlatformServices {
   /// The picture of every frame, when it matters.
   File? frame;
   final framesTaken = <Duration>[];
+
+  /// Says instead whether a frame can be taken of the file at a path.
+  bool Function(String path)? onFrame;
   @override
   Future<bool> videoFrame(
     String path,
@@ -240,7 +243,11 @@ class FakeServices extends PlatformServices {
     File out, {
     int side = 0,
   }) async {
-    if (!isVideo(await File(path).readAsBytes())) return false;
+    if (onFrame case final f?) {
+      if (!f(path)) return false;
+    } else if (!isVideo(await File(path).readAsBytes())) {
+      return false;
+    }
     framesTaken.add(at);
     final f = frame;
     f == null

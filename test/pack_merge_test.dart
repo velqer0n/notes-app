@@ -454,6 +454,34 @@ void main() {
       expect(await v.versions(renji.id), isNotEmpty);
     });
 
+    test('each new file is shown once while it lies unpacked', () async {
+      final (_, v) = await newVault();
+      final pack = await build('files');
+      for (final want in [
+        {
+          'a.jpg': [1, 1],
+          'b.jpg': [2, 2],
+        },
+        <String, List<int>>{},
+      ]) {
+        final seen = <String, List<int>>{};
+        await importFolder(
+          v,
+          pack,
+          '1',
+          null,
+          tmp,
+          onFile: (a, plain) async {
+            seen[a.name] = plain.readAsBytesSync();
+            // Its failure does not stop the pack.
+            throw StateError('x');
+          },
+        );
+        expect(seen, want);
+      }
+      expect(_named(v, 'Ренджи').single.attachments, hasLength(2));
+    });
+
     test('of two same pictures the one I threw out stays out', () async {
       for (final out in ['a.jpg', 'b.jpg']) {
         final (_, v) = await newVault();

@@ -366,6 +366,8 @@ Future<Node> importFolder(
   // Files taken in so far, of all (a big pack takes minutes).
   void Function(int done, int all)? progress,
   bool Function()? stopped,
+  // Each new file while it lies unpacked.
+  Future<void> Function(Attachment a, File plain)? onFile,
 }) async {
   // Only the notes are unpacked at once; each file comes out of the zip
   // when its turn comes, so a pack of gigabytes needs no second copy.
@@ -584,6 +586,10 @@ Future<Node> importFolder(
         if (h.filename.startsWith('files/'))
           p.basenameWithoutExtension(h.filename): h,
     };
+    final files = {
+      for (final n in nodes)
+        for (final a in n.attachments) a.id: a,
+    };
     final raf = await pack.open();
     final jobs = [
       for (final id in wanted)
@@ -624,6 +630,13 @@ Future<Node> importFolder(
             if (!jobs.skip(i + 1).any((j) => identical(j.$2, f))) f.clear();
           }
           await cipher.decryptFile(enc, plain);
+          if (files[id] case final a? when onFile != null) {
+            try {
+              await onFile(a, plain);
+            } catch (_) {
+              // Only a help for later; the file itself comes in anyway.
+            }
+          }
           await v.storePlainAttachment(plain, id);
           await log.took(old, id);
         } finally {

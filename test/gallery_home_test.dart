@@ -189,7 +189,7 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     // All of Блич, and what is inside: the folder first, then Ичиго.
-    expect(find.text('Всё в «Блич» · 4'), findsOneWidget);
+    expect(find.textContaining('Всё в «Блич» · 4 · '), findsOneWidget);
     final inner = find.byKey(const Key('folderAlbumInner'));
     expect(
       tester
@@ -209,7 +209,7 @@ void main() {
     await tester.tap(find.byKey(const Key('albumCard_Готей 13')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Всё в «Готей 13» · 2'), findsOneWidget);
+    expect(find.textContaining('Всё в «Готей 13» · 2 · '), findsOneWidget);
     await tester.tap(find.byKey(const Key('albumCard_11 отряд')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
@@ -228,7 +228,7 @@ void main() {
     await tester.tap(find.descendant(of: path, matching: find.text('Блич')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Всё в «Блич» · 4'), findsOneWidget);
+    expect(find.textContaining('Всё в «Блич» · 4 · '), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byType(AlbumScreen), findsNothing);

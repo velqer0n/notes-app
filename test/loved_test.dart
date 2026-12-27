@@ -185,4 +185,93 @@ void main() {
     await pumpIo(tester);
     await tester.pump(const Duration(seconds: 5));
   });
+
+  testWidgets('any ready album is put in order, and back to front', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    late List<MediaItem> list;
+    await io(tester, () async {
+      final n = await v.createNode(NodeType.note, null, title: 'Блич');
+      final dir = await tempDir();
+      for (final (name, size) in [
+        ('б.mp4', 10),
+        ('а.mp4', 30),
+        ('в.mp4', 20),
+      ]) {
+        final f = File('${dir.path}/$name')
+          ..writeAsBytesSync(List.filled(size, size));
+        await v.addFileAttachment(n, f, kind: AttachmentKind.video, name: name);
+      }
+      list = [for (final a in n.attachments) (n, a)];
+    });
+    await pumpIo(tester);
+    unawaited(
+      Navigator.of(tester.element(find.byType(Scaffold).first)).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AlbumScreen(title: 'Видео', items: list),
+        ),
+      ),
+    );
+    Future<void> turn() async {
+      await pumpIo(tester);
+      await tester.pumpAndSettle();
+    }
+
+    await turn();
+    List<String> names() => [
+      for (final (_, a)
+          in tester.widget<MediaGrid>(find.byType(MediaGrid)).items)
+        a.name.substring(0, 1),
+    ];
+    Future<void> pick(String how) async {
+      await tester.tap(find.byKey(const Key('lovedSort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('lovedSort_$how')));
+      await turn();
+    }
+
+    expect(names(), ['б', 'а', 'в']);
+    // No picture can be taken of these: the name says what it is.
+    expect(find.text('а'), findsOneWidget);
+    await pick('size');
+    expect(names(), ['а', 'в', 'б']);
+    await pick('back');
+    expect(names(), ['б', 'в', 'а']);
+    await pick('name');
+    expect(names(), ['в', 'б', 'а']);
+    expect(app.settings.views['sortVideo'], 'name');
+
+    // Found by name, and all of the found picked at once.
+    await tester.tap(find.byKey(const Key('albumFind')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('albumSearch')), 'А.mp');
+    await turn();
+    expect(names(), ['а']);
+    Future<void> menu(String what) async {
+      await tester.tap(find.byKey(const Key('albumMenu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(what)));
+      await turn();
+    }
+
+    await menu('albumPickAll');
+    expect(find.text('Выбрано 1'), findsOneWidget);
+    // Back: first the picked, then the search, then the album.
+    await tester.binding.handlePopRoute();
+    await turn();
+    expect(find.text('Выбрано 1'), findsNothing);
+    expect(names(), ['а']);
+    await tester.binding.handlePopRoute();
+    await turn();
+    expect(names(), hasLength(3));
+    await menu('albumPickAll');
+    expect(find.text('Выбрано 3'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await turn();
+    await menu('albumAsList');
+    expect(tester.widget<MediaGrid>(find.byType(MediaGrid)).list, isTrue);
+  });
 }

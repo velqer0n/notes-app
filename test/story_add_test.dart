@@ -549,6 +549,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('strip_delete')));
     await soon();
+    // A busy disk takes longer; the clock of the message does not run here.
+    for (var i = 0; i < 100 && find.text('ВЕРНУТЬ').evaluate().isEmpty; i++) {
+      await pumpIo(tester, rounds: 1);
+    }
+    expect(find.text('ВЕРНУТЬ'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await soon();
     unawaited(openWriter(top(tester), n, const Place('', -1)));

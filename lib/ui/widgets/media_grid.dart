@@ -120,6 +120,24 @@ class _MediaGridState extends State<MediaGrid> {
   final _scroll = ScrollController();
   final _key = GlobalKey();
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _fill();
+  }
+
+  @override
+  void didUpdateWidget(MediaGrid old) {
+    super.didUpdateWidget(old);
+    if (old.items.length != widget.items.length) _fill();
+  }
+
+  /// Previews of the videos further down, before they are scrolled to.
+  void _fill() => VideoStills.fill(context.vault, context.services, [
+    for (final (_, a) in widget.items)
+      if (a.kind == AttachmentKind.video) a,
+  ], () => mounted);
+
   /// Fingers on the grid: two of them pinch the number of columns.
   final Map<int, Offset> _fingers = {};
   double? _startSpan;

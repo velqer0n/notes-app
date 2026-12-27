@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/crypto.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../../services/platform_services.dart';
@@ -260,15 +261,33 @@ class Still {
   }
 }
 
-/// Makes and keeps the previews of videos. One at a time: each needs the
-/// whole video unpacked, and a gallery asks for a hundred at once.
+class _Ask {
+  final Vault vault;
+  final PlatformServices services;
+  final Attachment a;
+  final wanted = <bool Function()?>[];
+  final done = Completer<Still?>();
+  _Ask(this.vault, this.services, this.a);
+
+  bool get live => !vault.isDisposed && wanted.any((f) => f == null || f());
+}
+
+/// Makes and keeps the previews of videos. Two at a time, those on the
+/// screen first: a gallery asks for a hundred at once.
 class VideoStills {
   VideoStills._();
   static final _made = <String, Still>{};
 
   /// No frame could be taken: not tried again until the app is restarted.
   static final _bad = <String>{};
-  static Future<void> _line = Future.value();
+
+  /// Asked for by tiles, in their order; by [markOf].
+  static final _asked = <String, _Ask>{};
+  static final _going = <String, _Ask>{};
+
+  /// The other videos of the album looked at: made while nothing is asked.
+  static List<Attachment> _rest = const [];
+  static (Vault, PlatformServices, bool Function())? _restOf;
 
   /// An edited video, or another frame chosen for it, is another picture.
   static String markOf(Attachment a) => '${a.id}_${a.size}_${a.still ?? ''}';
@@ -279,6 +298,8 @@ class VideoStills {
   static void forget() {
     _made.clear();
     _bad.clear();
+    _rest = const [];
+    _restOf = null;
   }
 
   static void _keep(String mark, Still s) {
@@ -297,29 +318,134 @@ class VideoStills {
     final mark = markOf(a);
     if (_made[mark] case final s?) return s;
     if (_bad.contains(mark) || !a.hasBlob) return null;
-    if (await vault.readStill(a.id, mark) case final b? when b.length > 4) {
-      final s = Still.fromBytes(b);
-      if (!vault.isDisposed) _keep(mark, s);
-      return s;
+    if (await _kept(vault, a) case final s?) return s;
+    final ask = _going[mark] ?? (_asked[mark] ??= _Ask(vault, services, a));
+    ask.wanted.add(wanted);
+    _next();
+    return ask.done.future;
+  }
+
+  /// [videos] of the album on the screen get theirs too, one after another,
+  /// while [open] says it is still looked at.
+  static void fill(
+    Vault vault,
+    PlatformServices services,
+    Iterable<Attachment> videos,
+    bool Function() open,
+  ) {
+    _rest = [...videos];
+    _restOf = (vault, services, open);
+    _next();
+  }
+
+  static Future<Still?> _kept(Vault vault, Attachment a) async {
+    final mark = markOf(a);
+    final b = await vault.readStill(a.id, mark);
+    if (b == null || b.length <= 4) return null;
+    final s = Still.fromBytes(b);
+    if (!vault.isDisposed) _keep(mark, s);
+    return s;
+  }
+
+  static void _next() {
+    while (_going.length < 2 && _asked.isNotEmpty) {
+      final mark = _asked.keys.first;
+      _run(mark, _asked.remove(mark)!);
     }
-    final done = _line.then((_) async {
-      if (_made[mark] case final s?) return s;
-      if (vault.isDisposed || !(wanted?.call() ?? true)) return null;
-      final dir = await services.tempDir();
-      final src = File('${dir.path}/${mark}_still_src');
-      try {
-        await vault.exportAttachment(a.id, src);
-        return await take(vault, services, a, src);
-      } catch (_) {
-        _bad.add(mark);
-        return null;
-      } finally {
-        // The whole video only lent its frame.
-        if (await src.exists()) await src.delete();
+    if (_going.isNotEmpty) return;
+    final of = _restOf;
+    if (of == null) return;
+    final (vault, services, open) = of;
+    while (_rest.isNotEmpty) {
+      if (vault.isDisposed || !open()) {
+        _rest = const [];
+        _restOf = null;
+        return;
       }
-    });
-    _line = done.then((_) {}, onError: (_) {});
-    return done;
+      final a = _rest.removeAt(0);
+      final mark = markOf(a);
+      if (!a.hasBlob ||
+          _made.containsKey(mark) ||
+          _bad.contains(mark) ||
+          vault.store.stillFile(a.id).existsSync()) {
+        continue;
+      }
+      return _run(mark, _Ask(vault, services, a)..wanted.add(open));
+    }
+  }
+
+  static void _run(String mark, _Ask ask) {
+    _going[mark] = ask;
+    unawaited(() async {
+      Still? s;
+      try {
+        s = _made[mark] ?? (ask.live ? await _make(ask) : null);
+      } catch (_) {
+        // No room, or locked meanwhile: tried again when it is shown next.
+      }
+      _going.remove(mark);
+      ask.done.complete(s);
+      _next();
+    }());
+  }
+
+  static Future<Still?> _make(_Ask ask) async {
+    final a = ask.a, vault = ask.vault;
+    final dir = await ask.services.tempDir();
+    final src = File('${dir.path}/${markOf(a)}_still_src');
+    try {
+      if (await _head(vault, a, src)) {
+        final s = await take(vault, ask.services, a, src, part: true);
+        if (s != null) return s;
+      }
+      await vault.exportAttachment(a.id, src);
+      return await take(vault, ask.services, a, src);
+    } finally {
+      // The video only lent its frame.
+      if (await src.exists()) await src.delete();
+    }
+  }
+
+  /// How much of a video is enough for a frame near its beginning, in the
+  /// 1 MiB pieces it is kept in.
+  static const _enough = 8;
+
+  /// The beginning of a big video alone, when its table of contents stands
+  /// there: ten times quicker than all of it. False: the whole is needed.
+  static Future<bool> _head(Vault vault, Attachment a, File out) async {
+    const piece = Cipher.chunkSize;
+    if (a.size <= _enough * piece || (a.still ?? 0) > 2000) return false;
+    final from = vault.store.attachmentFile(a.id);
+    if (!await from.exists()) return false;
+    final first = await vault.cipher.decryptChunkAt(from, 0);
+    final end = contentsEnd(first);
+    if (end == null || end > (_enough ~/ 2) * piece) return false;
+    final to = await out.open(mode: FileMode.write);
+    try {
+      await to.writeFrom(first);
+      for (var i = 1; i < _enough; i++) {
+        await to.writeFrom(await vault.cipher.decryptChunkAt(from, i));
+      }
+    } finally {
+      await to.close();
+    }
+    return true;
+  }
+
+  /// Where the table of contents (moov) of an mp4 ends, when it comes
+  /// before the pictures and sound; null when it does not.
+  @visibleForTesting
+  static int? contentsEnd(Uint8List b) {
+    final d = ByteData.sublistView(b);
+    var at = 0;
+    while (at + 8 <= b.length) {
+      final size = d.getUint32(at);
+      final type = String.fromCharCodes(b, at + 4, at + 8);
+      if (size < 8 || type == 'mdat') return null;
+      if (type == 'moov') return at + size;
+      at += size;
+    }
+    return null;
   }
 
   /// The preview of [a] out of [plain], the same video not encrypted.
@@ -327,23 +453,27 @@ class VideoStills {
     Vault vault,
     PlatformServices services,
     Attachment a,
-    File plain,
-  ) async {
+    File plain, {
+    bool part = false,
+  }) async {
     final mark = markOf(a);
     final dir = await services.tempDir();
     final out = File('${dir.path}/${mark}_still.jpg');
     try {
-      final ok = await services.videoFrame(
+      Future<bool> at(int ms) => services.videoFrame(
         plain.path,
-        Duration(milliseconds: a.still ?? 1000),
+        Duration(milliseconds: ms),
         out,
         side: 480,
       );
+      // One shorter than a second has only its beginning.
+      final ok = await at(a.still ?? 1000) || !part && await at(0);
       if (!ok) {
-        _bad.add(mark);
+        if (!part) _bad.add(mark);
         return null;
       }
       final info = await services.videoInfo(plain.path);
+      if (part && info == null) return null;
       final s = Still(
         await out.readAsBytes(),
         Duration(microseconds: info?.us ?? 0),
@@ -401,12 +531,39 @@ class _VideoStillState extends State<VideoStill> {
     );
   }
 
+  /// No picture yet: what it is called says what is inside.
+  Widget _named() => LayoutBuilder(
+    builder: (_, box) {
+      final icon = Icon(Icons.movie, color: NColors.textDim, size: 28);
+      if (box.maxWidth < 90 || box.maxHeight < 90) return icon;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(6, 26, 6, 6),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            icon,
+            const SizedBox(height: 4),
+            Flexible(
+              child: Text(
+                widget.attachment.name.replaceFirst(RegExp(r'\.\w{2,4}$'), ''),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: NColors.textDim, fontSize: 11),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     _look();
     final s = _still;
     return s == null
-        ? Icon(Icons.movie, color: NColors.textDim, size: 28)
+        ? _named()
         : Image.memory(s.jpg, fit: BoxFit.cover, gaplessPlayback: true);
   }
 }

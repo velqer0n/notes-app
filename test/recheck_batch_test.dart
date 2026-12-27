@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -102,6 +103,52 @@ void main() {
       await v.removeAttachment(n, a.id);
       await v.flush();
       expectSync(v.store.stillFile(a.id).existsSync(), isFalse);
+    });
+  });
+
+  testWidgets('a preview of a big video needs only its beginning', (t) async {
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    await io(t, () async {
+      final n = await v.createNode(NodeType.note, null, title: 'В');
+      List<int> atom(String type, int size) => [
+        ...(ByteData(4)..setUint32(0, size)).buffer.asUint8List(),
+        ...type.codeUnits,
+      ];
+      Future<Attachment> video(String name, List<String> order) async {
+        final b = Uint8List(20 << 20);
+        var at = 0;
+        for (final x in order) {
+          final size = x == 'mdat' ? 19 << 20 : 1000;
+          b.setAll(at, atom(x, size));
+          at += size;
+        }
+        final f = File('${v.store.root.path}/$name')..writeAsBytesSync(b);
+        return v.addFileAttachment(n, f, kind: AttachmentKind.video);
+      }
+
+      final quick = await video('q.mp4', ['ftyp', 'moov', 'mdat']);
+      final slow = await video('s.mp4', ['ftyp', 'mdat', 'moov']);
+      final seen = <int>[];
+      s.onFrame = (path) {
+        seen.add(File(path).lengthSync());
+        return true;
+      };
+      expectSync(await VideoStills.of(v, s, quick), isNotNull);
+      expectSync(await VideoStills.of(v, s, slow), isNotNull);
+      expectSync(seen, [8 << 20, 20 << 20]);
+      // The beginning was not enough: the whole is taken.
+      VideoStills.forget();
+      quick.still = 500;
+      seen.clear();
+      s.onFrame = (path) {
+        seen.add(File(path).lengthSync());
+        return seen.length > 1;
+      };
+      expectSync(await VideoStills.of(v, s, quick), isNotNull);
+      expectSync(seen, [8 << 20, 20 << 20]);
+      expectSync((await s.tempDir()).listSync(), isEmpty);
     });
   });
 

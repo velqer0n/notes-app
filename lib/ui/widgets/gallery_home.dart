@@ -60,13 +60,37 @@ enum GallerySort {
   added('По дате добавления'),
   note('По заметкам'),
   episode('По сериям'),
-  size('По размеру');
+  size('По размеру'),
+  name('По названию');
 
   final String label;
   const GallerySort(this.label);
 }
 
 String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// «1,8 ГБ»: all of [items] together, each file once.
+String mediaSize(List<MediaItem> items) => formatSize(
+  {for (final it in items) it.$2.id: it.$2.size}.values
+      .fold(0, (a, b) => a + b),
+);
+
+/// Whether [q] (small letters) is in the name of [it], what is written
+/// about it or the name of its note.
+bool mediaMatches(MediaItem it, String q) =>
+    q.isEmpty ||
+    it.$2.name.toLowerCase().contains(q) ||
+    it.$2.caption.toLowerCase().contains(q) ||
+    it.$1.displayTitle.toLowerCase().contains(q);
+
+String _sizeGroup(int bytes) {
+  const steps = [100, 50, 20, 10, 5, 1];
+  final mb = bytes / 1000000;
+  for (final (i, x) in steps.indexed) {
+    if (mb >= x) return i == 0 ? 'Больше $x МБ' : '$x–${steps[i - 1]} МБ';
+  }
+  return 'Меньше 1 МБ';
+}
 
 /// Sorts [items] and says the heading of each, as [sort] wants.
 (List<MediaItem>, String? Function(MediaItem)?) sortMedia(
@@ -105,6 +129,10 @@ String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
       );
     case GallerySort.size:
       l.sort((a, b) => b.$2.size.compareTo(a.$2.size));
+      return (l, (it) => _sizeGroup(it.$2.size));
+    case GallerySort.name:
+      final names = {for (final it in l) it: it.$2.name.toLowerCase()};
+      l.sort((a, b) => names[a]!.compareTo(names[b]!));
       return (l, null);
   }
 }
@@ -176,7 +204,20 @@ PreferredSizeWidget mediaSelectionBar(
       icon: const Icon(Icons.close),
       onPressed: sel.clear,
     ),
-    title: Text('Выбрано ${picked.length}'),
+    title: Column(
+      children: [
+        // The number is never cut off, however many buttons stand by it.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('Выбрано ${picked.length}'),
+        ),
+        // How much room it would give back.
+        Text(
+          mediaSize(picked),
+          style: TextStyle(color: NColors.textDim, fontSize: 12),
+        ),
+      ],
+    ),
     actions: [
       IconButton(
         key: const Key('pickAll'),
@@ -376,10 +417,7 @@ class _GalleryHomeState extends State<GalleryHome>
                 (_kind == 'photo' && it.$2.kind == AttachmentKind.image) ||
                 (_kind == 'video' && it.$2.kind == AttachmentKind.video)) &&
             (!_fav || v.media.favorites.contains(it.$2.id)) &&
-            (q.isEmpty ||
-                it.$2.name.toLowerCase().contains(q) ||
-                it.$2.caption.toLowerCase().contains(q) ||
-                it.$1.displayTitle.toLowerCase().contains(q)))
+            mediaMatches(it, q))
           it,
     ];
   }
@@ -1119,6 +1157,8 @@ List<MediaItem> aliveMedia(
 
 class _AlbumScreenState extends State<AlbumScreen> {
   final _sel = MediaSelection();
+  final _query = TextEditingController();
+  bool _searching = false;
   bool _order = false;
 
   /// Only photos, or only videos; null = everything.
@@ -1134,13 +1174,37 @@ class _AlbumScreenState extends State<AlbumScreen> {
   void dispose() {
     if (widget.folderId case final id?) _openFolderAlbums.remove(id);
     _sel.dispose();
+    _query.dispose();
     super.dispose();
   }
 
   MediaAlbum? get album => widget.album;
 
-  Future<void> _menu(String v) async {
+  /// Where the chosen order is kept: each ready album has its own, those of
+  /// notes and folders share one (their names stay out of the settings).
+  String get _sortKey => widget.loved
+      ? 'lovedSort'
+      : widget.sort == GallerySort.episode
+      ? 'sortEpisode'
+      : switch (widget.title) {
+          'Видео' when widget.folderId == null => 'sortVideo',
+          'Тяжёлые' when widget.folderId == null => 'sortHeavy',
+          _ => 'sortAlbum',
+        };
+
+  void _search(bool on) => setState(() {
+    _searching = on;
+    _query.clear();
+    _sel.clear();
+  });
+
+  Future<void> _menu(String v, List<MediaItem> items) async {
     final vault = context.vault;
+    if (v == 'pick') return pickAllBut(vault, _sel, items);
+    if (v == 'list') {
+      final on = context.app.settings.views['albumList'] == true;
+      return context.app.keepView('albumList', !on);
+    }
     final al = album!;
     switch (v) {
       case 'order':
@@ -1149,7 +1213,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
         al.items.shuffle(math.Random());
         await vault.saveMedia();
         Toasts.instance.show('Перемешано');
-      case 'episode' || 'added' || 'note':
+      case 'episode' || 'added' || 'note' || 'size' || 'name':
         final sort = GallerySort.values.byName(v);
         final (sorted, _) = sortMedia(albumItems(vault, al), sort);
         al.items = [for (final (n, a) in sorted) MediaRef(n.id, a.id)];
@@ -1227,16 +1291,21 @@ class _AlbumScreenState extends State<AlbumScreen> {
         int count(AttachmentKind? k) =>
             all.where((it) => k == null || it.$2.kind == k).length;
         final sounds = widget.loved ? favoriteSounds(context).length : 0;
-        final sort = widget.loved
-            ? GallerySort.values.asNameMap()[views['lovedSort']]
-            : widget.sort;
+        final asList = views['albumList'] == true;
+        // An own album keeps the order it was given (its menu).
+        final sort = al != null
+            ? null
+            : GallerySort.values.asNameMap()[views[_sortKey]] ?? widget.sort;
+        final back = al == null && views['${_sortKey}Back'] == true;
+        final q = _query.text.trim().toLowerCase();
         final shown = [
           for (final it in all)
-            if (only == null || it.$2.kind == only) it,
+            if ((only == null || it.$2.kind == only) && mediaMatches(it, q)) it,
         ];
-        final (items, groupOf) = sort == null
+        final (inOrder, groupOf) = sort == null
             ? (shown, null)
             : sortMedia(shown, sort);
+        final items = back ? inOrder.reversed.toList() : inOrder;
         final bar = _sel.active
             ? mediaSelectionBar(
                 context,
@@ -1246,26 +1315,51 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 hiddenSet: widget.hiddenSet,
               )
             : AppBar(
-                title: Text(al?.name ?? widget.title),
+                title: _searching
+                    ? TextField(
+                        key: const Key('albumSearch'),
+                        controller: _query,
+                        autofocus: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Название или заметка',
+                          border: InputBorder.none,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      )
+                    : Text(al?.name ?? widget.title),
                 actions: [
+                  if (!_order && (_searching || all.length > 1))
+                    IconButton(
+                      key: const Key('albumFind'),
+                      tooltip: _searching ? 'Закрыть поиск' : 'Поиск',
+                      icon: Icon(_searching ? Icons.close : Icons.search),
+                      onPressed: () => _search(!_searching),
+                    ),
                   if (_order)
                     TextButton(
                       key: const Key('albumOrderDone'),
                       onPressed: () => setState(() => _order = false),
                       child: const Text('ГОТОВО'),
                     ),
-                  if (widget.loved && all.length > 1)
+                  if (al == null && all.length > 1)
                     PopupMenuButton<String>(
                       key: const Key('lovedSort'),
                       icon: const Icon(Icons.sort),
                       tooltip: 'Порядок',
-                      onSelected: (s) => context.app.keepView('lovedSort', s),
+                      onSelected: (s) => s == 'back'
+                          ? context.app.keepView('${_sortKey}Back', !back)
+                          : context.app.keepView(_sortKey, s),
                       itemBuilder: (_) => [
-                        CheckedPopupMenuItem(
-                          value: 'marked',
-                          checked: sort == null,
-                          child: const Text('Недавно отмеченные'),
-                        ),
+                        if (widget.sort == null)
+                          CheckedPopupMenuItem(
+                            value: 'marked',
+                            checked: sort == null,
+                            child: Text(
+                              widget.loved
+                                  ? 'Недавно отмеченные'
+                                  : 'Как в заметках',
+                            ),
+                          ),
                         for (final s in GallerySort.values)
                           CheckedPopupMenuItem(
                             key: Key('lovedSort_${s.name}'),
@@ -1273,59 +1367,94 @@ class _AlbumScreenState extends State<AlbumScreen> {
                             checked: sort == s,
                             child: Text(s.label),
                           ),
+                        const PopupMenuDivider(),
+                        CheckedPopupMenuItem(
+                          key: const Key('lovedSort_back'),
+                          value: 'back',
+                          checked: back,
+                          child: const Text('В обратном порядке'),
+                        ),
                       ],
                     ),
-                  if (al != null && !_order)
+                  if (!_order && (al != null || all.isNotEmpty))
                     PopupMenuButton<String>(
                       key: const Key('albumMenu'),
-                      onSelected: _menu,
+                      onSelected: (x) => _menu(x, items),
                       itemBuilder: (c) => [
-                        const PopupMenuItem(
-                          value: 'order',
-                          child: Text('Поменять порядок'),
-                        ),
-                        const PopupMenuItem(
-                          key: Key('albumShuffle'),
-                          value: 'shuffle',
-                          child: Text('Перемешать'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'episode',
-                          child: Text('Упорядочить по сериям'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'note',
-                          child: Text('Упорядочить по заметкам'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'added',
-                          child: Text('Упорядочить по дате'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'rename',
-                          child: Text('Переименовать'),
-                        ),
                         PopupMenuItem(
-                          value: 'lock',
+                          key: const Key('albumPickAll'),
+                          value: 'pick',
+                          enabled: items.isNotEmpty,
                           child: Text(
-                            al.isLocked ? 'Не скрывать' : 'Скрыть паролем',
+                            q.isEmpty && only == null
+                                ? 'Выбрать все'
+                                : 'Выбрать найденные: ${items.length}',
                           ),
                         ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text(
-                            'Удалить альбом',
-                            style: TextStyle(color: NColors.danger),
-                          ),
+                        CheckedPopupMenuItem(
+                          key: const Key('albumAsList'),
+                          value: 'list',
+                          checked: asList,
+                          child: const Text('Списком, с названиями'),
                         ),
+                        if (al != null) ...[
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(
+                            value: 'order',
+                            child: Text('Поменять порядок'),
+                          ),
+                          const PopupMenuItem(
+                            key: Key('albumShuffle'),
+                            value: 'shuffle',
+                            child: Text('Перемешать'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'episode',
+                            child: Text('Упорядочить по сериям'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'note',
+                            child: Text('Упорядочить по заметкам'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'added',
+                            child: Text('Упорядочить по дате'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'size',
+                            child: Text('Упорядочить по размеру'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'name',
+                            child: Text('Упорядочить по названию'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'rename',
+                            child: Text('Переименовать'),
+                          ),
+                          PopupMenuItem(
+                            value: 'lock',
+                            child: Text(
+                              al.isLocked ? 'Не скрывать' : 'Скрыть паролем',
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Text(
+                              'Удалить альбом',
+                              style: TextStyle(color: NColors.danger),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                 ],
               );
         return PopScope(
-          canPop: !_sel.active,
+          canPop: !_sel.active && !_searching,
           onPopInvokedWithResult: (did, _) {
-            if (!did) _sel.clear();
+            if (did) return;
+            _sel.active ? _sel.clear() : _search(false);
           },
           child: Scaffold(
             appBar: bar,
@@ -1335,6 +1464,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     items: items,
                     selection: _sel,
                     groupOf: groupOf,
+                    list: asList,
                     header: [
                       if (kinds.length > 1 || sounds > 0)
                         SingleChildScrollView(
@@ -1387,7 +1517,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                             ],
                           ),
                         ),
-                      if (crumbs.length > 1)
+                      if (crumbs.length > 1 && !_searching)
                         SingleChildScrollView(
                           key: const Key('folderAlbumPath'),
                           scrollDirection: Axis.horizontal,
@@ -1425,7 +1555,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                             ],
                           ),
                         ),
-                      if (inner.isNotEmpty) ...[
+                      if (inner.isNotEmpty && !_searching) ...[
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
                           child: Text(
@@ -1452,22 +1582,27 @@ class _AlbumScreenState extends State<AlbumScreen> {
                           padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
                           child: Text(
                             inner.isEmpty
-                                ? '${raw.length}'
-                                : 'Всё в «${widget.title}» · ${raw.length}',
+                                ? '${items.length} · ${mediaSize(items)}'
+                                : 'Всё в «${widget.title}» · ${items.length} · '
+                                      '${mediaSize(items)}',
                             style: TextStyle(
                               color: NColors.textDim,
                               fontSize: 12,
                             ),
                           ),
                         ),
-                      if (widget.note != null || al != null)
+                      if (folder == null && items.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
                           child: Text(
-                            widget.note ??
-                                '${items.length} · ссылки на файлы заметок: '
-                                    'порядок и удаление здесь заметки не '
-                                    'меняют',
+                            [
+                              '${items.length} · ${mediaSize(items)}',
+                              if (al != null)
+                                'ссылки на файлы заметок: порядок и удаление '
+                                    'здесь заметки не меняют'
+                              else
+                                ?widget.note,
+                            ].join(' · '),
                             style: TextStyle(
                               color: NColors.textDim,
                               fontSize: 12,
@@ -1476,7 +1611,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
                         ),
                     ],
                     empty: _Empty(
-                      al != null
+                      q.isNotEmpty
+                          ? 'Ничего не нашлось'
+                          : al != null
                           ? 'Пусто. В «Галерея → Все» выберите фото и нажмите '
                                 '«В альбом»'
                           : 'Пусто',

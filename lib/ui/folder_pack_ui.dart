@@ -14,6 +14,7 @@ import '../services/platform_services.dart';
 import 'navigation.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'widgets/video_view.dart' show VideoStills;
 
 Future<T> _busy<T>(
   BuildContext context,
@@ -198,6 +199,12 @@ Future<void> importFolderFlow(
             progress: all == 0 ? null : n / all,
           ),
           stopped: () => stop,
+          // The preview at once, while the video lies here unpacked.
+          onFile: (a, plain) async {
+            if (a.kind == AttachmentKind.video) {
+              await VideoStills.take(vault, services, a, plain);
+            }
+          },
         );
         await whenIn?.call();
         task.actionLabel = 'ОТКРЫТЬ';
