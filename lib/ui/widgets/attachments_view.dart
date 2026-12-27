@@ -24,6 +24,11 @@ import '../../editor/video_editor_screen.dart';
 import '../../services/platform_services.dart' show PlatformServices, SavedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../files/archive_screen.dart';
+import '../files/guest_screen.dart';
+import '../files/table_screen.dart';
+import '../../data/boxes.dart' show looksLikeBox;
+import '../../data/table_file.dart' show looksLikeTable;
 import '../navigation.dart';
 import '../theme.dart';
 import '../ocr.dart';
@@ -778,6 +783,12 @@ Widget? _allBooksTile(BuildContext context, Node node) {
 /// A link, another note or a file in the app that knows it.
 Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
   final services = context.services;
+  if (a.kind == AttachmentKind.file && a.hasBlob) {
+    if (looksLikeTable(a.name)) return openTable(context, a);
+    if (looksLikeBox(a.name) && !isBookFile(a)) {
+      return openArchive(context, a, node: node);
+    }
+  }
   if (node != null && isBookFile(a) && !isStory(node)) {
     final r = await showModalBottomSheet<String>(
       context: context,
@@ -788,6 +799,13 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ListTile(
+                key: const Key('bookRead'),
+                leading: const Icon(Icons.chrome_reader_mode_outlined),
+                title: const Text('Читать здесь'),
+                subtitle: const Text('новая заметка не появится'),
+                onTap: () => Navigator.pop(c, 'read'),
+              ),
               ListTile(
                 key: const Key('bookStory'),
                 leading: const Icon(Icons.auto_stories),
@@ -808,6 +826,7 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
       ),
     );
     if (r == null || !context.mounted) return;
+    if (r == 'read') return readOnce(context, a);
     if (r == 'story') return bookFilesToStory(context, node, [a]);
     if (r == 'stories') {
       return bookFilesToStory(context, node, bookFilesOf(node));

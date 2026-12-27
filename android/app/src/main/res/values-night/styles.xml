@@ -11,4 +11,6 @@
         <item name="android:statusBarColor">#363E45</item>
         <item name="android:navigationBarColor">#363E45</item>
     </style>
+    <!-- Only a turning circle over the app the file is opened from. -->
+    <style name="OpenTheme" parent="android:Theme.Translucent.NoTitleBar"/>
 </resources>

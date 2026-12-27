@@ -11,6 +11,7 @@ import '../data/story.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'files/guest_screen.dart';
 import 'media_add.dart';
 import 'navigation.dart';
 import 'story/story_add.dart';
@@ -37,10 +38,13 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     return;
   }
   if (!context.mounted) return;
+  if (d.view && d.files.isNotEmpty) return openGuest(context, d);
   final zips =
       d.files.isNotEmpty &&
       d.files.every(
-        (f) => RegExp(r'\.(zip|cbz|pdf)$').hasMatch(f.name.toLowerCase()),
+        (f) =>
+            RegExp(r'\.(zip|cbz|pdf|rar|cbr|7z|cb7)$')
+                .hasMatch(f.name.toLowerCase()),
       );
   final text = d.text.trim();
   final images = d.files.where((f) => f.isImage).length;

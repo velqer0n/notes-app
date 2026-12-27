@@ -1,5 +1,7 @@
 package app.notty.notty
 
+import java.lang.ref.WeakReference
+import android.content.Context
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -28,6 +30,35 @@ class MainActivity : AudioServiceFragmentActivity() {
     companion object {
         /** What the app asked for last, kept for as long as it runs. */
         private var secure = true
+
+        /** What another app shared and Flutter hasn't picked up yet. */
+        private var pendingShare: Map<String, Any?>? = null
+        private var running: WeakReference<MainActivity>? = null
+
+        /** Given over by [OpenActivity]: the app asks for it when it starts. */
+        fun arrived(share: Map<String, Any?>) {
+            pendingShare = share
+            running?.get()?.channel?.invokeMethod("sharedArrived", null)
+        }
+
+        /** A copy in the cache, made while access lasts. */
+        fun copyIn(context: Context, uri: Uri, type: String?): Map<String, String>? {
+            val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+            var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0) ?: name
+            }
+            val mime = context.contentResolver.getType(uri) ?: type ?: "application/octet-stream"
+            val out = File(dir, "${System.nanoTime()}_${name.replace('/', '_')}")
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            try {
+                input.use { i -> out.outputStream().use { i.copyTo(it) } }
+            } catch (e: Exception) {
+                out.delete()
+                throw e
+            }
+            return mapOf("path" to out.path, "name" to name, "mime" to mime)
+        }
     }
 
     private var channel: MethodChannel? = null
@@ -35,10 +66,8 @@ class MainActivity : AudioServiceFragmentActivity() {
     private val video by lazy { VideoTools(applicationContext) }
     private val gallery by lazy { PhoneGallery(this) }
     private val crypt = FileCrypt()
+    private val boxes = ArchiveTools()
     private val small by lazy { VideoTools(applicationContext) }
-
-    /** What another app shared and Flutter hasn't picked up yet. */
-    private var pendingShare: Map<String, Any?>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Secure by default until the app says otherwise: nothing leaks into
@@ -85,20 +114,10 @@ class MainActivity : AudioServiceFragmentActivity() {
         } else {
             intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
         }
-        val dir = File(cacheDir, "shared").apply { mkdirs() }
         val files = mutableListOf<Map<String, String>>()
         for (uri in uris) {
             try {
-                var name = "file"
-                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) name = c.getString(0) ?: name
-                }
-                val mime = contentResolver.getType(uri) ?: intent.type ?: "application/octet-stream"
-                val out = File(dir, "${System.nanoTime()}_${name.replace('/', '_')}")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    out.outputStream().use { input.copyTo(it) }
-                }
-                files.add(mapOf("path" to out.path, "name" to name, "mime" to mime))
+                copyIn(this, uri, intent.type)?.let { files.add(it) }
             } catch (e: Exception) {
             }
         }
@@ -114,10 +133,13 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notty/window")
+        running = WeakReference(this)
         channel!!.setMethodCallHandler { call, result ->
                 if (call.method.startsWith("gallery") && gallery.handle(call, result)) {
                     // Answered there.
                 } else if (call.method.startsWith("crypt") && crypt.handle(call, result)) {
+                    // Its threads answer.
+                } else if (call.method.startsWith("box") && boxes.handle(call, result)) {
                     // Its threads answer.
                 } else if (call.method == "setSecure") {
                     secure = call.arguments == true

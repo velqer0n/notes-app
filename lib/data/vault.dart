@@ -95,6 +95,7 @@ class Vault extends ChangeNotifier {
     v.media = MediaLibrary.fromJson(await store.readMedia(cipher));
     await v.purgeExpiredTrash();
     await v.relinkMedia();
+    await v._sweepGuests();
     return v;
   }
 
@@ -181,7 +182,77 @@ class Vault extends ChangeNotifier {
 
   // ---------------------------------------------------------------- read
 
-  Node? get(String? id) => id == null ? null : _nodes[id];
+  Node? get(String? id) => id == null ? null : _nodes[id] ?? _guests[id];
+
+  /// Files looked at without being kept: notes in memory only, found by
+  /// nothing but [get].
+  final Map<String, Node> _guests = {};
+  bool isGuest(Node n) => _guests.containsKey(n.id);
+
+  Node addGuest(String title, {String? template}) {
+    final n = Node(
+      id: newId(),
+      type: NodeType.note,
+      title: title,
+      createdAt: clock(),
+      data: {'template': ?template},
+    );
+    return _guests[n.id] = n;
+  }
+
+  /// Their files, to be removed when the app opens next: it may be killed
+  /// while one is looked at.
+  File get _guestList => File('${store.root.path}/guests');
+  Future<void> _noteGuests() => _enqueue(() async {
+    final ids = [
+      for (final n in _guests.values)
+        for (final a in n.attachments) a.id,
+    ];
+    if (ids.isEmpty) {
+      if (await _guestList.exists()) await _guestList.delete();
+    } else {
+      await _guestList.writeAsString(ids.join('\n'));
+    }
+  });
+
+  Future<void> _sweepGuests() async {
+    try {
+      if (!await _guestList.exists()) return;
+      final ids = {
+        for (final l in await _guestList.readAsLines())
+          if (l.trim().isNotEmpty) l.trim(),
+      };
+      // A note that was not read may need its files yet.
+      if (broken.isNotEmpty) return;
+      await _deleteFiles(ids.difference(usedFiles()));
+      await _guestList.delete();
+    } catch (_) {}
+  }
+
+  /// The guest [n] becomes a note like any other, in the folder [parentId].
+  Future<void> keepGuest(Node n, String? parentId) async {
+    _checkParent(parentId);
+    if (_guests.remove(n.id) == null) return;
+    n
+      ..parentId = parentId
+      ..updatedAt = clock();
+    _nodes[n.id] = n;
+    notifyListeners();
+    await _persist(n);
+    await _noteGuests();
+  }
+
+  /// Looked at and left: nothing of it stays.
+  Future<void> dropGuest(Node n) async {
+    if (_guests.remove(n.id) == null) return;
+    await _deleteFiles(
+      {
+        for (final a in n.attachments) ...[a.id, ?a.orig],
+      }.difference(usedFiles()),
+    );
+    await _noteGuests();
+  }
+
   Iterable<Node> get all => _nodes.values;
   int get count => _nodes.length;
 
@@ -909,6 +980,10 @@ class Vault extends ChangeNotifier {
 
   /// Persists edits made to [n]; bumps "edited" time unless [touch] is false.
   Future<void> save(Node n, {bool touch = true}) async {
+    if (!_disposed && _guests.containsKey(n.id)) {
+      notifyListeners();
+      return _noteGuests();
+    }
     if (_disposed || !_nodes.containsKey(n.id)) {
       return; // locked / purged meanwhile
     }
@@ -1480,7 +1555,7 @@ class Vault extends ChangeNotifier {
 
   /// Files some note or the media trash still needs.
   Set<String> usedFiles() => {
-    for (final n in _nodes.values)
+    for (final n in [..._nodes.values, ..._guests.values])
       for (final a in n.attachments) ...[a.id, ?a.orig],
     for (final t in media.trash) ...[t.attachment.id, ?t.attachment.orig],
   };

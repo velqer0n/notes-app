@@ -182,8 +182,6 @@ void main() {
   testWidgets('the own window has the way to the gallery app', (t) async {
     await open(t);
     s.app = [File('x')];
-    await t.tap(find.byKey(const Key('phoneMore')));
-    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('phoneApp')));
     await t.pumpAndSettle();
     expect((await got).single.path, 'x');

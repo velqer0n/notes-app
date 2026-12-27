@@ -122,6 +122,9 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
   /// Kept while the app runs.
   static bool _albums = false;
 
+  /// Said when the gallery of the phone was asked for and did not open.
+  String _why = '';
+
   PlatformServices? _services;
   String? _access;
   bool _asked = false;
@@ -151,6 +154,12 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     if (_services != null) return;
     _services = context.services;
     unawaited(_load(ask: true));
+    if (!context.app.settings.ownPicker) unawaited(_ask());
+  }
+
+  Future<void> _ask() async {
+    final why = await _services!.galleryWhy();
+    if (mounted) setState(() => _why = why);
   }
 
   @override
@@ -200,6 +209,7 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
 
   Future<void> _app() async {
     final nav = Navigator.of(context);
+    final app = context.app;
     final files = await _services!.pickInGalleryApp(
       images: widget.images,
       videos: widget.videos,
@@ -208,7 +218,14 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     if (!mounted) return;
     if (files == null) {
       showSnack(context, 'Галерея телефона не открылась');
+      await _ask();
     } else if (files.isNotEmpty) {
+      // It is wanted, and it works: next time at once.
+      if (app.isUnlocked && app.settings.ownPicker) {
+        unawaited(
+          app.updateSettings(app.vault.settings.copyWith(ownPicker: false)),
+        );
+      }
       nav.pop((const <PhoneMedia>[], files));
     }
   }
@@ -480,16 +497,6 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
                 icon: const Icon(Icons.deselect),
                 onPressed: () => setState(_chosen.clear),
               ),
-            PopupMenuButton<void>(
-              key: const Key('phoneMore'),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  key: const Key('phoneApp'),
-                  onTap: _app,
-                  child: const Text('Открыть галерею телефона'),
-                ),
-              ],
-            ),
           ],
         ),
         body: Column(
@@ -502,6 +509,21 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
                 title: const Text('Телефон показывает только часть фото'),
                 subtitle: const Text('Нажмите и выберите «Разрешить все»'),
                 onTap: _allow,
+              ),
+            if (open == null)
+              ListTile(
+                key: const Key('phoneApp'),
+                dense: true,
+                leading: Icon(
+                  Icons.photo_library_outlined,
+                  color: context.accent,
+                ),
+                title: const Text('Открыть галерею телефона'),
+                subtitle: _why.isEmpty
+                    ? null
+                    : Text('Сама она не открылась: $_why'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _app,
               ),
             if (open == null && (items?.isNotEmpty ?? false))
               Padding(

@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import '../core/crypto.dart';
 import '../core/image_size.dart';
 import '../core/natural_sort.dart';
+import 'boxes.dart' show boxName;
 
 /// Something with bytes at any place.
 abstract class ByteSource {
@@ -81,6 +82,14 @@ class SealedSource implements ByteSource {
   }
 }
 
+class _Nothing implements ByteSource {
+  const _Nothing();
+  @override
+  Future<int> length() async => 0;
+  @override
+  Future<Uint8List> read(int from, int count) => throw const NotAZipException();
+}
+
 class NotAZipException implements Exception {
   const NotAZipException();
   @override
@@ -127,6 +136,9 @@ class PageZip {
   final List<ZipEntry> entries;
   PageZip._(this.source, this.entries);
 
+  /// Only the names of an archive of another kind: nothing is read from it.
+  PageZip.listed(this.entries) : source = const _Nothing();
+
   /// A page is never this big; a spoiled archive must not ask for more.
   static const _most = 200 << 20;
 
@@ -159,7 +171,7 @@ class PageZip {
       final raw = Uint8List.sublistView(dir, o + 46, o + 46 + n);
       list.add(
         ZipEntry(
-          _name(raw).replaceAll('\\', '/'),
+          boxName(raw).replaceAll('\\', '/'),
           b.getUint16(o + 10, Endian.little),
           b.getUint32(o + 20, Endian.little),
           b.getUint32(o + 24, Endian.little),
@@ -170,14 +182,6 @@ class PageZip {
       o += 46 + n + x + c;
     }
     return PageZip._(s, list);
-  }
-
-  static String _name(Uint8List raw) {
-    try {
-      return utf8.decode(raw);
-    } on FormatException {
-      return latin1.decode(raw);
-    }
   }
 
   /// The pages in reading order; only those of the folder [dir], if given.

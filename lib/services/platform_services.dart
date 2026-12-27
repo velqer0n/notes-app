@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data' show BytesBuilder;
+import 'dart:typed_data' show BytesBuilder, Uint8List;
 
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:tesseract_ocr/ocr_engine_config.dart';
@@ -24,6 +24,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/boxes.dart';
 import '../data/models.dart';
 
 /// A notification to show at [at] (and again per [repeat]).
@@ -74,7 +75,15 @@ class SharedData {
   final String text;
   final String subject;
   final List<SharedFile> files;
-  const SharedData({this.text = '', this.subject = '', this.files = const []});
+
+  /// Opened with Notty («Открыть с помощью»), not sent to be kept.
+  final bool view;
+  const SharedData({
+    this.text = '',
+    this.subject = '',
+    this.files = const [],
+    this.view = false,
+  });
 
   bool get isEmpty => text.trim().isEmpty && files.isEmpty;
 
@@ -322,6 +331,20 @@ abstract class PlatformServices {
 
   /// Takes what was shared into the app (once), null if nothing.
   Future<SharedData?> takeShared() async => null;
+
+  /// Why the gallery of the phone did not open, in the phone's words.
+  Future<String> galleryWhy() async => '';
+
+  /// What lies in the archive at [path]; null = the phone cannot look.
+  Future<List<BoxEntry>?> boxList(String path, String password) async => null;
+
+  /// Takes the files with numbers [which] out into [dir], called by them.
+  Future<void> boxTake(
+    String path,
+    String password,
+    String dir,
+    List<int> which,
+  ) => throw const BoxException('Такой архив здесь не открыть');
 
   /// Copies [f] into the phone's public Pictures/Notty ([image]) or
   /// Download/Notty folder as [name]. Returns where it went, null on error.
@@ -1004,6 +1027,66 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
+  Future<String> galleryWhy() async => await _call<String>('galleryWhy') ?? '';
+
+  @override
+  Future<List<BoxEntry>?> boxList(String path, String password) async {
+    final l = await _box<List<Object?>>('boxList', {
+      'path': path,
+      'password': password,
+    });
+    return [
+      for (final (i, e) in (l ?? const []).indexed)
+        if (e is Map)
+          BoxEntry(
+            i,
+            _boxName(e['name'] as String?, e['raw'] as Uint8List?),
+            (e['size'] as num?)?.toInt() ?? 0,
+            dir: e['dir'] == true,
+            locked: e['locked'] == true,
+          ),
+    ];
+  }
+
+  /// The letters as they lie, unless the archive only gives them turned.
+  static String _boxName(String? said, Uint8List? raw) {
+    final name = raw == null || said != null && raw.contains(0x3F)
+        ? said ?? ''
+        : boxName(raw);
+    return name.replaceAll('\\', '/');
+  }
+
+  Future<T?> _box<T>(String method, Map<String, Object> args) async {
+    try {
+      return await _window.invokeMethod<T>(method, args);
+    } on PlatformException catch (e) {
+      throw switch (e.code) {
+        'locked' => const BoxException('Нужен пароль', locked: true),
+        'sealed' => const BoxException(
+          'Архив rar или 7z под паролем: такие здесь не открыть',
+        ),
+        'space' => const BoxException('На телефоне не хватает места'),
+        _ => const BoxException('Архив повреждён или такого вида не бывает'),
+      };
+    }
+  }
+
+  @override
+  Future<void> boxTake(
+    String path,
+    String password,
+    String dir,
+    List<int> which,
+  ) => whileBusy(
+    () => _box<bool>('boxTake', {
+      'path': path,
+      'password': password,
+      'dir': dir,
+      'which': which,
+    }),
+  );
+
+  @override
   Future<SharedData?> takeShared() async {
     try {
       final m = await _window.invokeMapMethod<String, Object?>('takeShared');
@@ -1011,6 +1094,7 @@ class RealPlatformServices extends PlatformServices {
       final d = SharedData(
         text: (m['text'] as String?) ?? '',
         subject: (m['subject'] as String?) ?? '',
+        view: m['view'] == true,
         files: [
           for (final f in (m['files'] as List?) ?? const [])
             if (f is Map)

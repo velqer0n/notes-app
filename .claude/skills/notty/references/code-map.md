@@ -120,3 +120,6 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Длинная книга в озвучке: `_beginSoon` → `_widen` в `services/read_aloud.dart` (сначала текущая глава, потом вся книга).
 - Древо одного человека: `layoutTree(focus:, kin:)` в `data/family.dart`; добавленную родню показывает `_reveal` в `tree_screen.dart`.
 - Разделение глав: `lib/data/manga_split.dart` (`comicsIn` — что написано в файлах: ComicInfo.xml, папка; `moveChapters` с отменой), экран `lib/ui/manga/split_screen.dart`. Читалка держит окно под вырезом камеры (`underCutout`), иначе страница прыгает при скрытии полос.
+- Просмотр без сохранения: «гость» — заметка только в памяти (`addGuest`/`keepGuest`/`dropGuest` в `vault.dart`, её файлы записаны в `<vault>/guests` и убираются при входе), экран `lib/ui/files/guest_screen.dart`; из других приложений приходит через `OpenActivity.kt`.
+- Архивы: `lib/data/boxes.dart` (`Box`, `unboxer` для папки телефона) ↔ `ArchiveTools.kt` (libarchive); zip в тестах — `PageZip`. Экран `lib/ui/files/archive_screen.dart`. Имена из архива никогда не становятся путями.
+- Таблицы — `lib/data/table_file.dart`, экран `lib/ui/files/table_screen.dart`; субтитры видео — `lib/data/subtitles.dart` (`data['subs'][id видео]`), лист `lib/ui/files/subtitles_sheet.dart`. Тесты `files_read_test`, `files_widget_test`.

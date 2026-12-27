@@ -10,7 +10,9 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/crypto.dart';
 import '../../data/models.dart';
+import '../../data/subtitles.dart';
 import '../../data/vault.dart';
+import '../files/subtitles_sheet.dart';
 import '../../services/platform_services.dart';
 import '../theme.dart';
 import '../app_scope.dart';
@@ -1014,7 +1016,48 @@ class _VideoPageState extends State<VideoPage> {
   String get _id => widget.attachment.id;
   List<int> get _marks => _vault.media.marks[_id] ?? const [];
 
+  /// What is said, from the subtitles lying by the video.
+  List<Cue> _cues = const [];
+  Duration _shift = Duration.zero;
+  Node? get _note {
+    final all = _vault.notesWith(_id);
+    return all
+            .where((n) => subtitlesOf(n, widget.attachment) != null)
+            .firstOrNull ??
+        all.firstOrNull;
+  }
+
+  Future<List<Cue>> _loadCues() async {
+    final n = _note;
+    final l = n == null
+        ? const <Cue>[]
+        : await readSubtitles(context, n, widget.attachment);
+    if (mounted) setState(() => _cues = l);
+    return l;
+  }
+
+  Future<void> _subtitles() async {
+    final n = _note, c = _c;
+    if (n == null || c == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => SubtitlesSheet(
+        node: n,
+        video: widget.attachment,
+        cues: _cues,
+        shift: _shift,
+        at: c.value.position,
+        onShift: (d) => setState(() => _shift = d),
+        onGo: (d) => unawaited(c.seekTo(d)),
+        onChanged: _loadCues,
+      ),
+    );
+  }
+
   Future<void> _load() async {
+    unawaited(_loadCues());
     try {
       final f = await decryptToTemp(context, widget.attachment);
       final c = VideoPlayerController.file(f);
@@ -1357,6 +1400,8 @@ class _VideoPageState extends State<VideoPage> {
         if (!ok && mounted) {
           showSnack(context, 'Этот телефон не умеет мини-окно');
         }
+      case 'subs':
+        await _subtitles();
       case 'marks':
         await _marksSheet();
       case 'ab':
@@ -1471,6 +1516,9 @@ class _VideoPageState extends State<VideoPage> {
             ),
           );
     final bars = ready && _controls && !_locked && !widget.tiny;
+    final said = ready && _cues.isNotEmpty && !widget.tiny
+        ? saidAt(_cues, _scrub ?? c.value.position, _shift)
+        : '';
     return Stack(
       children: [
         GestureDetector(
@@ -1506,6 +1554,8 @@ class _VideoPageState extends State<VideoPage> {
             ),
           ),
         ),
+        if (said.isNotEmpty && !bars)
+          Positioned(left: 16, right: 16, bottom: 28, child: _saidText(said)),
         if (_skip != null || _fast)
           Align(
             alignment: _fast
@@ -1597,11 +1647,45 @@ class _VideoPageState extends State<VideoPage> {
           ),
         if (bars) ...[
           Positioned(top: 0, right: 0, child: SafeArea(child: _topBar(c))),
-          Positioned(left: 0, right: 0, bottom: 0, child: _bar(c)),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (said.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: _saidText(said),
+                  ),
+                _bar(c),
+              ],
+            ),
+          ),
         ],
       ],
     );
   }
+
+  Widget _saidText(String said) => IgnorePointer(
+    child: Text(
+      said,
+      key: const Key('videoSaid'),
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 19,
+        height: 1.25,
+        fontWeight: FontWeight.w600,
+        shadows: [
+          Shadow(blurRadius: 4),
+          Shadow(blurRadius: 4),
+          Shadow(blurRadius: 10),
+        ],
+      ),
+    ),
+  );
 
   Widget _topBar(VideoPlayerController c) {
     const w = Colors.white;
@@ -1646,6 +1730,12 @@ class _VideoPageState extends State<VideoPage> {
               value: 'pip',
               child: Text('Мини-окно'),
             ),
+            if (_note != null)
+              const PopupMenuItem(
+                key: Key('videoSubs'),
+                value: 'subs',
+                child: Text('Субтитры'),
+              ),
             const PopupMenuItem(
               key: Key('videoMarks'),
               value: 'marks',

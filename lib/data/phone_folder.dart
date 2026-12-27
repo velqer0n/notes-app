@@ -21,6 +21,14 @@ const _archives = {'.zip', '.cbz'};
 
 /// Archives that cannot be looked into here.
 const _foreign = {'.rar', '.cbr', '.7z', '.cb7'};
+
+/// Looks into archives that are not zip, by the phone.
+class Unboxer {
+  final Future<List<ZipEntry>> Function(File f) names;
+  final Future<void> Function(File f, File zip) toZip;
+  const Unboxer(this.names, this.toZip);
+}
+
 const _videos = {'.mp4', '.mkv', '.webm', '.mov', '.avi', '.3gp', '.m4v'};
 const _sounds = {
   '.mp3',
@@ -66,7 +74,12 @@ class FoundFile {
   final File file;
   final int size;
   final int time;
-  const FoundFile(this.path, this.file, this.size, this.time);
+
+  /// The same archive as a zip, made for as long as it is read.
+  File? zip;
+  FoundFile(this.path, this.file, this.size, this.time);
+
+  File get readable => zip ?? file;
 
   String get name => p.posix.basename(path);
   String get stamp => '$size:$time';
@@ -87,7 +100,14 @@ class FoundItem {
   int get bytes => files.fold(0, (a, f) => a + f.size);
   bool get isArchive =>
       files.length == 1 &&
-      _archives.contains(p.extension(files.single.name).toLowerCase());
+      (isForeign ||
+          _archives.contains(p.extension(files.single.name).toLowerCase()));
+
+  /// Chapters in a rar or 7z: made a zip on the way in.
+  bool get isForeign =>
+      chapter != null &&
+      files.length == 1 &&
+      _foreign.contains(p.extension(files.single.name).toLowerCase());
 
   /// A comic in a PDF: its pages are drawn as pictures on the way in.
   bool get isPdf => chapter != null && files.length == 1 && _pdf(files.single);
@@ -303,6 +323,7 @@ Future<FoundFolder?> scanFolder(
   List<(File, String)>? given,
   Future<PdfLook> Function(File pdf)? look,
   bool Function(int files)? report,
+  Unboxer? boxes,
 }) async {
   final by = <String, List<FoundFile>>{};
   var known = 0, count = 0, foreign = 0;
@@ -427,8 +448,20 @@ Future<FoundFolder?> scanFolder(
     for (final f in files) {
       final ext = p.extension(f.name).toLowerCase();
       if (_foreign.contains(ext)) {
-        foreign++;
-        other.add(f);
+        List<FoundItem> found = const [];
+        try {
+          if (boxes != null) {
+            found = _chaptersIn(PageZip.listed(await boxes.names(f.file)), f);
+          }
+        } catch (_) {
+          // Spoiled, or under a password.
+        }
+        if (found.isEmpty) {
+          foreign++;
+          other.add(f);
+        }
+        books.addAll(found);
+        if (report?.call(count) == false) return null;
       } else if (_archives.contains(ext)) {
         final found = await _lookInto(f);
         if (found.isEmpty) {
@@ -546,7 +579,7 @@ Future<FoundFolder?> scanFolder(
     if (g.kind != FoundKind.chapters) continue;
     g.items.sort((a, b) => _byChapter(a.chapter!, b.chapter!));
     final mid = g.items[g.items.length ~/ 2];
-    g.strip = strips[mid.files.first.path] ?? await _isStrip(mid);
+    g.strip = strips[mid.files.first.path] ?? await _isStrip(mid, boxes);
   }
   groups.sort((a, b) {
     final f = naturalCompare(a.folder, b.folder);
@@ -587,6 +620,10 @@ Future<List<FoundItem>> _lookInto(FoundFile f) async {
   } catch (_) {
     return const [];
   }
+  return _chaptersIn(z, f);
+}
+
+List<FoundItem> _chaptersIn(PageZip z, FoundFile f) {
   final pages = z.pages();
   final all = z.entries.where((e) => !e.name.endsWith('/')).length;
   if (pages.isEmpty || pages.length * 2 < all || pages.first.locked) {
@@ -630,11 +667,18 @@ Future<List<FoundItem>> _lookInto(FoundFile f) async {
   ];
 }
 
-Future<bool> _isStrip(FoundItem i) async {
+Future<bool> _isStrip(FoundItem i, Unboxer? boxes) async {
+  Directory? d;
   try {
     if (i.isArchive) {
-      final z = await PageZip.open(FileSource(i.files.single.file));
-      return await _stripIn(z, i.dir);
+      var f = i.files.single.file;
+      if (i.isForeign) {
+        d = await Directory.systemTemp.createTemp('notty_strip');
+        final zip = File(p.join(d.path, 'a.zip'));
+        await boxes!.toZip(f, zip);
+        f = zip;
+      }
+      return await _stripIn(await PageZip.open(FileSource(f)), i.dir);
     }
     final sizes = <(int, int)?>[];
     for (final f in _middle(i.files)) {
@@ -643,6 +687,8 @@ Future<bool> _isStrip(FoundItem i) async {
     return looksLikeStrip(sizes);
   } catch (_) {
     return false;
+  } finally {
+    await d?.delete(recursive: true);
   }
 }
 
@@ -693,8 +739,17 @@ Future<TakenIn> takeIn(
   Future<File> Function(File photo)? small,
   Future<void> Function(FoundFile f)? onTaken,
   Node? title,
+  Unboxer? boxes,
 }) async {
   final r = TakenIn();
+  FoundFile? unboxed;
+  Future<void> dropBox() async {
+    final z = unboxed?.zip;
+    unboxed?.zip = null;
+    unboxed = null;
+    if (z != null && await z.exists()) await z.delete();
+  }
+
   // Told at once: files that came from a computer go one by one, so that
   // they are never on the phone twice all together.
   final told = <String>{};
@@ -833,8 +888,15 @@ Future<TakenIn> takeIn(
         File? made;
         try {
           File source;
+          if (i.isForeign && i.files.single.zip == null) {
+            await dropBox();
+            final f = unboxed = i.files.single;
+            f.zip = File(p.join(temp.path, 'box_${newId()}.zip'));
+            step('$line · распаковываю', 0);
+            await boxes!.toZip(f.file, f.zip!);
+          }
           if (i.isArchive && i.dir == null) {
-            source = i.files.single.file;
+            source = i.files.single.readable;
           } else {
             source = made = File(p.join(temp.path, 'ch_${newId()}.zip'));
             if (i.isPdf) {
@@ -857,7 +919,7 @@ Future<TakenIn> takeIn(
             got,
           );
           r.chapters++;
-          (i.isPdf ? r.changed : r.sources).addAll(i.files);
+          (i.isPdf || i.isForeign ? r.changed : r.sources).addAll(i.files);
           if (i.dir == null) await tell(i.files);
         } on FileStoppedException {
           r.stopped = true;
@@ -904,6 +966,7 @@ Future<TakenIn> takeIn(
       if (r.stopped) break;
     }
   }
+  await dropBox();
   // An archive with several chapters may go only when all of them came.
   final bad = r.failed.toSet();
   final left = {
@@ -1027,6 +1090,7 @@ SealedSource sealed(Vault v, String id) =>
 /// The same archive again (a repeat may be deleted from the phone too).
 Future<bool> _same(Vault v, FoundItem i, Chapter had) async =>
     i.isArchive &&
+    !i.isForeign &&
     i.dir == null &&
     i.files.single.size == had.size &&
     await v.sameContent(i.files.single.file, had.att);
@@ -1036,7 +1100,7 @@ Future<void> _pack(FoundItem i, File out) async {
   var whole = false;
   try {
     if (i.isArchive) {
-      final from = await PageZip.open(FileSource(i.files.single.file));
+      final from = await PageZip.open(FileSource(i.files.single.readable));
       for (final e in from.pages(i.dir)) {
         await z.addBytes(p.posix.basename(e.name), await from.read(e));
       }

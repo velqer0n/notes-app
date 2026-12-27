@@ -634,6 +634,31 @@ Future<Node> _create(
   return n;
 }
 
+/// The book in [f] put into [n] to be read, without a question; false = it
+/// cannot be read as one.
+Future<bool> bookInto(BuildContext context, Node n, File f, String name) async {
+  final vault = context.vault;
+  final services = context.services;
+  final Book book;
+  try {
+    final bytes = await f.readAsBytes();
+    book = await _parse(bytes, name: name)
+      ..raw = [(name, bytes)];
+  } catch (_) {
+    return false;
+  }
+  if (book.isEmpty) return false;
+  final title = nameFor(book);
+  if (title.isNotEmpty) n.title = title;
+  n.data['template'] = 'story';
+  n.data['status'] = storyReading;
+  if (book.author.isNotEmpty) n.data['author'] = book.author;
+  if (book.genres.isNotEmpty) n.data['genres'] = book.genres;
+  n.text = book.about;
+  await fillStory(vault, services, n, book, book.found);
+  return true;
+}
+
 String nameFor(Book b) {
   if (b.title.isNotEmpty) return b.title;
   final first = plainText(b.text)

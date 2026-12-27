@@ -37,6 +37,9 @@ class PhoneGallery(private val activity: Activity) {
     private val copies = Executors.newSingleThreadExecutor()
     private var asked: MethodChannel.Result? = null
     private var chosen: MethodChannel.Result? = null
+
+    /** Why the gallery app did not open. */
+    private var why = ""
     private val resolver get() = activity.contentResolver
 
     /** Whether the call was one of the gallery's. */
@@ -74,6 +77,7 @@ class PhoneGallery(private val activity: Activity) {
                 val name = call.argument<String>("name") ?: "file"
                 run(copies, result) { copy(uri, name) }
             }
+            "galleryWhy" -> result.success(why)
             "galleryApp" -> openApp(
                 call.argument<Boolean>("images") == true,
                 call.argument<Boolean>("videos") == true,
@@ -243,23 +247,33 @@ class PhoneGallery(private val activity: Activity) {
     private fun openApp(images: Boolean, videos: Boolean, many: Boolean, result: MethodChannel.Result) {
         chosen?.success(emptyList<String>())
         chosen = result
-        fun intent() = Intent(Intent.ACTION_PICK).apply {
-            if (images && videos) {
-                setDataAndType(base(false), "image/*")
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
-            } else {
-                setDataAndType(base(!images), if (images) "image/*" else "video/*")
-            }
+        val type = if (images) "image/*" else "video/*"
+        fun Intent.asked() = apply {
+            if (images && videos) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        for (i in listOf(intent().setPackage(SAMSUNG), intent())) {
+        fun pick() = Intent(Intent.ACTION_PICK).setDataAndType(base(!images), type).asked()
+        // Galleries differ in which of the ways they answer to.
+        val ways = listOf(
+            pick(),
+            Intent(Intent.ACTION_PICK).setType(type).asked(),
+            Intent(Intent.ACTION_PICK).setType("vnd.android.cursor.dir/" + if (images) "image" else "video").asked(),
+            Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).asked(),
+            Intent(Intent.ACTION_GET_CONTENT).setType(type).asked(),
+        )
+        why = ""
+        val said = LinkedHashSet<String>()
+        for (i in ways.map { it.setPackage(SAMSUNG) } + pick()) {
             try {
                 @Suppress("DEPRECATION")
                 activity.startActivityForResult(i, APP)
                 return
             } catch (e: Exception) {
+                said.add(e.javaClass.simpleName + if (e is SecurityException) ": ${e.message}" else "")
             }
         }
+        why = said.joinToString("; ")
         chosen = null
         result.success(null)
     }

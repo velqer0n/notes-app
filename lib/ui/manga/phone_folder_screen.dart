@@ -13,6 +13,7 @@ import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart';
+import '../../data/boxes.dart';
 import '../../data/phone_folder.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/vault.dart';
@@ -253,6 +254,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       only: only,
       given: given,
       look: pdf ? lookAtPdf : null,
+      boxes: unboxer(_services, await _services.tempDir()),
       report: (n) {
         if (mounted && !_stop) setState(() => _count = n);
         return !_stop;
@@ -375,6 +377,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         small: light ? services.compressImage : null,
         onTaken: onTaken == null ? null : (f) => onTaken(f.file),
         title: title,
+        boxes: unboxer(services, temp),
         progress: (l, s) => work.update(task, line: l, progress: s),
         stopped: () => stop || vault.isDisposed,
       );
@@ -642,8 +645,8 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
               if (f.foreign > 0)
                 _note(
                   Icons.warning_amber,
-                  '${_files(f.foreign)} rar/7z: главы из них не прочитать, '
-                  'нужен zip или cbz. Они ниже, без галочки',
+                  '${_files(f.foreign)} rar/7z без глав: страниц внутри нет, '
+                  'или архив под паролем. Они ниже, без галочки',
                 ),
               for (final (i, g) in f.groups.indexed) ...[
                 if (g.folder.isNotEmpty &&
