@@ -510,6 +510,7 @@ void main() {
         .timeout(const Duration(seconds: 40), onTimeout: () => 'asked');
     // ignore: avoid_print
     print('app in parts: $r');
-    expect(r, anyOf('allow', 'asked', 'ok'));
+    // 'asked': the window of Android waits for a tap that nobody makes here.
+    expect(r, anyOf('allow', 'asked'));
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
