@@ -184,7 +184,7 @@ BattleRecord battleRecord(Vault v, Node n) {
     if (p.event.eventKind == 'Смерть') {
       if (p.side == 1 && p.role != 'воскрешён') r.deaths++;
       if (p.side == 2) r.kills++;
-    } else if (p.role == 'погиб' || p.role == 'погибла') {
+    } else if (isDeadRole(p.role)) {
       fell++;
     }
   }
@@ -304,3 +304,6 @@ bool canTakePart(Node n) =>
     n.template?.id == 'character' ||
     n.template?.id == 'group' ||
     n.type == NodeType.person;
+
+/// «погиб», «погибла»: written either way, it is the same.
+bool isDeadRole(String role) => role.trim().toLowerCase().startsWith('погиб');

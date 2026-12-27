@@ -222,7 +222,19 @@ Future<Returned> takeBack(
   }
   final name = '${body['title'] ?? ''}';
   final own = v.get('${body['titleId']}');
-  var t = own != null && !own.isTrashed ? own : titleFor(v, name);
+  // Taken into another note since: they come back there.
+  final sent = {
+    for (final l in (body['chapters'] as List?) ?? const [])
+      if (l is Map) '${l['id']}',
+  };
+  final now = [
+    for (final n in v.allNotes())
+      if (!v.isBehindLock(n) && chaptersOf(n).any((c) => sent.contains(c.id)))
+        n,
+  ];
+  var t = own != null && !own.isTrashed && (now.isEmpty || now.contains(own))
+      ? own
+      : now.firstOrNull ?? titleFor(v, name);
   if (t == null) {
     t = await v.createNode(NodeType.note, null, title: name, template: 'title');
     final kind = '${body['kind'] ?? ''}';

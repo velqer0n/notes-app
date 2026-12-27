@@ -119,3 +119,4 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Полосы внизу (загрузка, озвучка, плеер): `aboveBar` и `typing` в `widgets/now_playing.dart` — новая полоса обязана ими пользоваться, иначе второй пустой отступ.
 - Длинная книга в озвучке: `_beginSoon` → `_widen` в `services/read_aloud.dart` (сначала текущая глава, потом вся книга).
 - Древо одного человека: `layoutTree(focus:, kin:)` в `data/family.dart`; добавленную родню показывает `_reveal` в `tree_screen.dart`.
+- Разделение глав: `lib/data/manga_split.dart` (`comicsIn` — что написано в файлах: ComicInfo.xml, папка; `moveChapters` с отменой), экран `lib/ui/manga/split_screen.dart`. Читалка держит окно под вырезом камеры (`underCutout`), иначе страница прыгает при скрытии полос.

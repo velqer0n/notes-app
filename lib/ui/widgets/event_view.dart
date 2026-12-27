@@ -254,7 +254,7 @@ class _Side extends StatelessWidget {
     ];
     Widget person(RelView p) {
       final big = side != 0 && !p.helped;
-      final dead = p.role == 'погиб';
+      final dead = isDeadRole(p.role);
       return SizedBox(
         width: big ? 76 : 70,
         child: InkWell(

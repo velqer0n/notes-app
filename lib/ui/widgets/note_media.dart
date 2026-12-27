@@ -34,6 +34,24 @@ AttachmentKind _tabOf(Attachment a) => switch (a.kind) {
   _ => a.kind,
 };
 
+/// Opens [it] by its kind: a photo or a video among [items], a sound with the
+/// others of its note, a file by what can show it.
+void openAnyMedia(BuildContext context, List<MediaItem> items, MediaItem it) {
+  final (node, a) = it;
+  if (isPicture(a)) {
+    openMediaItem(context, items, it);
+  } else if (a.kind == AttachmentKind.audio) {
+    playSounds(context, a, [
+      for (final x in items)
+        if (x.$1.id == node.id && x.$2.kind == AttachmentKind.audio) x.$2,
+    ], node);
+  } else if (isPdf(a)) {
+    openPdf(context, node, a);
+  } else {
+    openOther(context, a, node: node);
+  }
+}
+
 IconData iconOf(Attachment a) => switch (a.kind) {
   AttachmentKind.image => Icons.image,
   AttachmentKind.video => Icons.movie,
@@ -247,21 +265,8 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
     super.dispose();
   }
 
-  void _open(List<MediaItem> items, MediaItem it) {
-    final a = it.$2;
-    if (isPicture(a)) {
-      openMediaItem(context, items, it);
-    } else if (a.kind == AttachmentKind.audio) {
-      playSounds(context, a, [
-        for (final x in items)
-          if (x.$2.kind == AttachmentKind.audio) x.$2,
-      ], node);
-    } else if (isPdf(a)) {
-      openPdf(context, node, a);
-    } else {
-      openOther(context, a, node: node);
-    }
-  }
+  void _open(List<MediaItem> items, MediaItem it) =>
+      openAnyMedia(context, items, it);
 
   @override
   Widget build(BuildContext context) => QuietBuilder(

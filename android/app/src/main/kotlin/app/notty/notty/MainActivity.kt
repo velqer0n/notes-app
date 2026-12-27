@@ -325,6 +325,18 @@ class MainActivity : AudioServiceFragmentActivity() {
                     if (call.argument<Boolean>("on") == true) window.addFlags(flag)
                     else window.clearFlags(flag)
                     result.success(true)
+                } else if (call.method == "underCutout") {
+                    // By default Android keeps a full-screen window off the
+                    // cutout: it shrank and grew with every tap on a page.
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        val p = window.attributes
+                        p.layoutInDisplayCutoutMode =
+                            if (call.argument<Boolean>("on") == true)
+                                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                            else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                        window.attributes = p
+                    }
+                    result.success(true)
                 } else if (call.method == "apkPath") {
                     // The installed APK, byte for byte as it was installed:
                     // an update patch is made against it.

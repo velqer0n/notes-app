@@ -385,6 +385,71 @@ void main() {
     expect(MangaLook.fromJson(l.toJson()).ltr, isTrue);
   });
 
+  testWidgets(
+    'chapters are picked by their pages and get a note of their own',
+    (tester) async {
+      final (app, s) = await startApp(tester);
+      await setupVault(tester);
+      final n = await _title(tester, app);
+      final all = chaptersOf(n);
+      unawaited(openChapters(tester.element(find.byType(Scaffold).last), n));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('chaptersMenu')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('chaptersSplit')));
+      await _until(
+        tester,
+        () => find
+            .descendant(
+              of: find.byKey(Key('split_${all.first.id}')),
+              matching: find.byType(Image),
+            )
+            .evaluate()
+            .isNotEmpty,
+      );
+      await tester.longPress(find.byKey(Key('split_${all.first.id}')));
+      await _settle(tester);
+      expect(find.byKey(const Key('splitPeek')), findsOneWidget);
+      await tester.tap(find.byTooltip('Закрыть'));
+      await _settle(tester);
+      for (final c in all.skip(1)) {
+        await tester.tap(find.byKey(Key('split_${c.id}')));
+      }
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('splitMove')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('splitNew')));
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField).last, 'Лис');
+      await _settle(tester);
+      await tester.tap(find.text('ПЕРЕНЕСТИ'));
+      await _until(
+        tester,
+        () => app.vault.allNotes().any(
+          (x) => x.title == 'Лис' && chaptersOf(x).length == 2,
+        ),
+      );
+      expect(chaptersOf(n).single.id, all.first.id);
+      await _until(tester, () => find.text('ВЕРНУТЬ').evaluate().isNotEmpty);
+      await tester.tap(find.text('ВЕРНУТЬ'));
+      await _until(tester, () => chaptersOf(n).length == 3);
+      await _close(tester);
+    },
+  );
+
+  testWidgets('the window lies still while a chapter is read', (tester) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app, count: 1);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    expect(s.liesUnderCutout, isTrue);
+    Navigator.of(tester.element(find.byType(MangaReader))).pop();
+    await _settle(tester);
+    await _close(tester);
+    expect(s.liesUnderCutout, isFalse);
+  });
+
   testWidgets('to the archive, off the phone, and back by sharing', (
     tester,
   ) async {

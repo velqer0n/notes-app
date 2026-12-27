@@ -101,6 +101,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _app.beforeLock.add(_flush);
     unawaited(_services.keepScreenOn(true));
+    unawaited(_services.underCutout(true));
     BackgroundWork.instance.cover(true);
     AbovePhoneButtons.lieUnder(true);
     if (_look.light != null) unawaited(_services.setBrightness(_look.light));
@@ -122,6 +123,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     _app.beforeLock.remove(_flush);
     _saveTimer?.cancel();
     unawaited(_services.keepScreenOn(false));
+    unawaited(_services.underCutout(false));
     BackgroundWork.instance.cover(false);
     AbovePhoneButtons.lieUnder(false);
     if (_look.light != null) unawaited(_services.setBrightness(null));

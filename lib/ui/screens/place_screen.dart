@@ -4,23 +4,30 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/exported_packs.dart';
+import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/pack_resume.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/trash_rules.dart';
+import '../../data/vault.dart';
 import '../../services/pc_link.dart';
 import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../../services/voiced_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../manga/manga_reader.dart' show readManga;
 import '../navigation.dart';
 import '../pc_files_screen.dart';
 import '../pc_link_screen.dart';
 import '../story/voices_screen.dart';
 import '../theme.dart';
-import '../widgets/attachments_view.dart' show formatSize;
+import '../widgets/attachments_view.dart';
 import '../widgets/gallery_home.dart' show MediaTrashScreen;
+import '../widgets/media_grid.dart';
+import '../widgets/media_notes.dart';
+import '../widgets/note_media.dart';
+import '../widgets/video_view.dart' show VideoStill;
 import 'backups_screen.dart';
 import 'exports_screen.dart';
 import 'trash_screen.dart';
@@ -397,10 +404,92 @@ String _kind(Attachment a) => switch (a.kind) {
   _ => 'file',
 };
 
-/// Files of one kind, the biggest first, each with its note.
-class BigFilesScreen extends StatelessWidget {
+/// Files of one kind, the biggest first: each opens itself. Or the notes by
+/// how much of it all is in them.
+class BigFilesScreen extends StatefulWidget {
   final String kind;
-  const BigFilesScreen({super.key, required this.kind});
+
+  /// Only the files of this note.
+  final String? noteId;
+  const BigFilesScreen({super.key, required this.kind, this.noteId});
+
+  @override
+  State<BigFilesScreen> createState() => _BigFilesScreenState();
+}
+
+class _BigFilesScreenState extends State<BigFilesScreen> {
+  bool _byNotes = false;
+  static const _most = 200;
+
+  String get _word => switch (widget.kind) {
+    'image' => 'фото',
+    'video' => 'видео',
+    'audio' => 'звуки',
+    _ => 'файлы',
+  };
+
+  void _open(List<MediaItem> list, MediaItem it) {
+    final (n, a) = it;
+    final c = chaptersOf(n).where((c) => c.att == a.id).firstOrNull;
+    c == null
+        ? openAnyMedia(context, list, it)
+        : unawaited(readManga(context, n, c));
+  }
+
+  Widget _file(Vault vault, List<MediaItem> list, MediaItem it) {
+    final (n, a) = it;
+    // Its pages are deleted in the list of chapters, with its line.
+    final chapter = chapterFiles(n).contains(a.id);
+    final more = openNotesWith(vault, a).length - 1;
+    return ListTile(
+      key: Key('big_${a.id}'),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          width: 56,
+          height: 56,
+          color: NColors.panel,
+          child: switch (a.kind) {
+            AttachmentKind.image => EncryptedImage(
+              attachmentId: a.id,
+              cacheWidth: 180,
+            ),
+            AttachmentKind.video => VideoStill(attachment: a),
+            _ => Icon(
+              chapter ? Icons.auto_stories : iconOf(a),
+              color: context.accent,
+            ),
+          },
+        ),
+      ),
+      title: Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        [
+          formatSize(a.size),
+          if (widget.noteId == null) 'в заметке «${n.displayTitle}»',
+          if (more > 0) 'и ещё в $more',
+        ].join(' · '),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: PopupMenuButton<String>(
+        key: Key('bigMenu_${a.id}'),
+        onSelected: (v) => unawaited(switch (v) {
+          'note' => openNode(context, n),
+          _ => trashFromGallery(context, [it]),
+        }),
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'note', child: Text('Открыть заметку')),
+          if (!chapter)
+            PopupMenuItem(
+              value: 'trash',
+              child: Text('В корзину', style: TextStyle(color: NColors.danger)),
+            ),
+        ],
+      ),
+      onTap: () => _open(list, it),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -409,33 +498,109 @@ class BigFilesScreen extends StatelessWidget {
       listenable: vault,
       builder: (context, _) {
         final seen = <String>{};
-        final list = <(Node, Attachment)>[
-          for (final n in vault.all)
-            if (!n.isTrashed && !vault.isHidden(n) && !vault.isBehindLock(n))
-              for (final a in n.attachments)
-                if (a.hasBlob && _kind(a) == kind && seen.add(a.id)) (n, a),
-        ]..sort((a, b) => b.$2.size.compareTo(a.$2.size));
+        final only = widget.noteId;
+        final notes = <Node, (int, int)>{};
+        final list = <MediaItem>[];
+        for (final n in vault.all) {
+          if (n.isTrashed || vault.isHidden(n) || vault.isBehindLock(n)) {
+            continue;
+          }
+          if (only != null && n.id != only) continue;
+          for (final a in n.attachments) {
+            if (!a.hasBlob || _kind(a) != widget.kind) continue;
+            final (count, bytes) = notes[n] ?? (0, 0);
+            notes[n] = (count + 1, bytes + a.size);
+            if (seen.add(a.id)) list.add((n, a));
+          }
+        }
+        list.sort((a, b) => b.$2.size.compareTo(a.$2.size));
+        final shown = list.take(_most).toList();
+        final whole = notes.entries.toList()
+          ..sort((a, b) => b.value.$2.compareTo(a.value.$2));
+        final here = vault.get(only);
         return Scaffold(
-          appBar: AppBar(title: const Text('Самое большое')),
-          body: ListView.builder(
-            itemCount: list.length.clamp(0, 200),
-            itemBuilder: (context, i) {
-              final (n, a) = list[i];
-              return ListTile(
-                title: Text(
-                  n.displayTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          appBar: AppBar(
+            title: Text(here?.displayTitle ?? 'Самое большое'),
+            actions: [
+              if (here != null)
+                IconButton(
+                  key: const Key('bigNote'),
+                  tooltip: 'Открыть заметку',
+                  icon: const Icon(Icons.open_in_new),
+                  onPressed: () => unawaited(openNode(context, here)),
                 ),
-                subtitle: Text(
-                  a.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+            ],
+          ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (only == null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        key: const Key('bigFiles'),
+                        label: const Text('Отдельные файлы'),
+                        selected: !_byNotes,
+                        onSelected: (_) => setState(() => _byNotes = false),
+                      ),
+
+                      ChoiceChip(
+                        key: const Key('bigNotes'),
+                        label: const Text('Заметки'),
+                        selected: _byNotes,
+                        onSelected: (_) => setState(() => _byNotes = true),
+                      ),
+                    ],
+                  ),
                 ),
-                trailing: Text(formatSize(a.size)),
-                onTap: () => unawaited(openNode(context, n)),
-              );
-            },
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Text(
+                  _byNotes
+                      ? 'Сколько занимают все $_word заметки вместе'
+                      : 'Размер одного файла. Нажмите, чтобы открыть его',
+                  style: TextStyle(color: NColors.textDim, fontSize: 13),
+                ),
+              ),
+              Expanded(
+                child: _byNotes
+                    ? ListView.builder(
+                        key: const Key('bigNotesList'),
+                        itemCount: whole.length,
+                        itemBuilder: (_, i) {
+                          final MapEntry(key: n, value: (count, bytes)) =
+                              whole[i];
+                          return ListTile(
+                            key: Key('bigNote_${n.id}'),
+                            title: Text(
+                              n.displayTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text('$_word: $count'),
+                            trailing: Text(formatSize(bytes)),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => BigFilesScreen(
+                                  kind: widget.kind,
+                                  noteId: n.id,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : ListView.builder(
+                        key: const Key('bigFilesList'),
+                        itemCount: shown.length,
+                        itemBuilder: (_, i) => _file(vault, shown, shown[i]),
+                      ),
+              ),
+            ],
           ),
         );
       },

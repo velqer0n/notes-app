@@ -8,6 +8,7 @@ import 'package:notty/core/crypto.dart';
 import 'package:notty/data/folder_pack.dart' show packIterations;
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/manga.dart';
+import 'package:notty/data/manga_split.dart';
 import 'package:notty/data/manga_archive.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/page_zip.dart';
@@ -321,6 +322,87 @@ void main() {
     expect(s.chapters, 1);
     expect(chaptersOf(n).last.label, 'Спецвыпуск');
     expect(v.allNotes(), hasLength(1));
+  });
+
+  test('comics mixed in one note are told apart and taken out', () async {
+    final (_, v) = await newVault();
+    final n = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Смесь',
+      template: 'title',
+    );
+    n.data['kind'] = 'Манга';
+    final dir = await tempDir();
+    Future<Chapter> add(Node to, String no, int seed, String? series) async {
+      final a = Archive();
+      for (final (i, b) in pages(2, seed: seed).values.indexed) {
+        a.addFile(ArchiveFile('$i.png', b.length, b));
+      }
+      if (series != null) {
+        final x = utf8.encode(
+          '<ComicInfo><Series>$series</Series></ComicInfo>',
+        );
+        a.addFile(ArchiveFile('ComicInfo.xml', x.length, x));
+      }
+      final f = File('${dir.path}/${newId()}.cbz')
+        ..writeAsBytesSync(ZipEncoder().encode(a));
+      final c = Chapter(id: newId(), number: no);
+      await putChapter(v, to, c, await v.importFile(f));
+      return c;
+    }
+
+    final a3 = await add(n, '3', 1, 'Кит &amp; кот');
+    final b4 = await add(n, '4', 2, 'Лис');
+    final a5 = await add(n, '5', 3, 'Кит &amp; кот');
+    await add(n, '6', 4, null);
+    final groups = await comicsIn(v, n);
+    expect(groups.map((g) => g.title), ['Кит & кот', 'Лис']);
+    expect(groups.first.ids, {a3.id, a5.id});
+
+    markChapters(n, {a3.id}, true);
+    setMangaPlace(n, (chapter: a5.id, page: 1, into: 0));
+    await v.save(n);
+    expect(isWatched(n, 3), isTrue);
+    final was = jsonEncode(n.data);
+    // The note they go to has a chapter 5 of its own.
+    final to = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Кит',
+      template: 'title',
+    );
+    to.data['kind'] = 'Манга';
+    final own = await add(to, '5', 9, null);
+    final undo = await moveChapters(v, n, to, groups.first.ids);
+    expect(chaptersOf(n).map((c) => c.label), ['Глава 4', 'Глава 6']);
+    expect(mangaPlace(n), isNull);
+    expect(isWatched(n, 3), isFalse);
+    final there = chaptersOf(to);
+    expect(there.map((c) => c.label), [
+      'Глава 3',
+      'Глава 5',
+      'Глава 5 · Смесь',
+    ]);
+    expect(there.first.read, isTrue);
+    expect(isWatched(to, 3), isTrue);
+    expect(there[1].id, own.id);
+    expect(mangaPlace(to)?.chapter, a5.id);
+    expect(chapterFiles(to), {for (final x in to.attachments) x.id});
+    expect(chapterFiles(n), {for (final x in n.attachments) x.id});
+    for (final c in there) {
+      expect((await PageZip.open(sealed(v, c.att))).pages(), hasLength(2));
+    }
+
+    expect(await undo(), isTrue);
+    expect(jsonEncode(n.data), was);
+    expect(chaptersOf(to).single.id, own.id);
+    expect(chapterFiles(n), {for (final x in n.attachments) x.id});
+    // Something changed since: it is not undone over it.
+    final late = await moveChapters(v, n, to, {b4.id});
+    await deleteChapters(v, n, {a3.id});
+    expect(await late(), isFalse);
+    expect(chaptersOf(to).map((c) => c.id), contains(b4.id));
   });
 
   test('to the archive and back', () async {

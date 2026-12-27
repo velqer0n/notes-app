@@ -353,6 +353,9 @@ class FakeServices extends PlatformServices {
   bool screenKeptOn = false;
   @override
   Future<void> keepScreenOn(bool on) async => screenKeptOn = on;
+  bool liesUnderCutout = false;
+  @override
+  Future<void> underCutout(bool on) async => liesUnderCutout = on;
 
   /// What the next "pick files" returns.
   List<File> pickedFiles = [];

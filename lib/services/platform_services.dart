@@ -502,6 +502,10 @@ abstract class PlatformServices {
   /// The screen stays lit while [on] (reading a story).
   Future<void> keepScreenOn(bool on) async {}
 
+  /// Lets the window lie under the camera's cutout even with the phone's bars
+  /// hidden: else hiding them makes it smaller, and what is read jumps.
+  Future<void> underCutout(bool on) async {}
+
   /// A small window over other apps (picture in picture): false when the
   /// phone has none.
   Future<bool> enterPip(int width, int height) async => false;
@@ -1101,6 +1105,13 @@ class RealPlatformServices extends PlatformServices {
   Future<void> keepScreenOn(bool on) async {
     try {
       await _window.invokeMethod<bool>('keepScreenOn', {'on': on});
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> underCutout(bool on) async {
+    try {
+      await _window.invokeMethod<bool>('underCutout', {'on': on});
     } catch (_) {}
   }
 

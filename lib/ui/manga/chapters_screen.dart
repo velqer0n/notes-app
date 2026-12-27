@@ -17,6 +17,7 @@ import '../theme.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
 import 'phone_folder_screen.dart';
+import 'split_screen.dart';
 import '../widgets/quiet_builder.dart';
 
 String chaptersWord(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
@@ -322,6 +323,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           }),
                           'free' => freeSpaceOf(context, n!),
                           'back' => takeBackFromFile(context),
+                          'split' => openSplit(context, n!),
                           _ => addChapters(context, n!),
                         }),
                         itemBuilder: (_) => [
@@ -344,6 +346,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             value: 'folder',
                             child: Text('Добавить главы с телефона'),
                           ),
+                          if (list.length > 1)
+                            const PopupMenuItem(
+                              key: Key('chaptersSplit'),
+                              value: 'split',
+                              child: Text('Разделить на разные заметки'),
+                            ),
                         ],
                       ),
                     ],
@@ -440,6 +448,14 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           Icons.edit_outlined,
                           'Название',
                           () => _rename(n!, picked),
+                        ),
+                        _act(
+                          'chMove',
+                          Icons.drive_file_move_outline,
+                          'В заметку',
+                          () => unawaited(
+                            takeChaptersOut(context, n!, {..._chosen}),
+                          ),
                         ),
                         _act(
                           'chDelete',
