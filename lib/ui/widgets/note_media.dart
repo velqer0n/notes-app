@@ -8,6 +8,7 @@ import '../pdf/pdf_reader.dart';
 import '../pdf/scan.dart';
 import '../speech.dart';
 import '../../data/lyrics.dart';
+import '../../data/day_log.dart';
 import '../../data/models.dart';
 import '../../data/story.dart' show isStory;
 import '../../editor/sound_editor_screen.dart' show revertFile;
@@ -41,6 +42,7 @@ void openAnyMedia(BuildContext context, List<MediaItem> items, MediaItem it) {
   if (isPicture(a)) {
     openMediaItem(context, items, it);
   } else if (a.kind == AttachmentKind.audio) {
+    addRecent(context.vault, node, file: a.id);
     playSounds(context, a, [
       for (final x in items)
         if (x.$1.id == node.id && x.$2.kind == AttachmentKind.audio) x.$2,

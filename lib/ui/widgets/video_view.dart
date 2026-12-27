@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../core/crypto.dart';
 import '../../data/models.dart';
+import '../../data/day_log.dart';
 import '../../data/subtitles.dart';
 import '../../data/vault.dart';
 import '../files/subtitles_sheet.dart';
@@ -618,6 +619,7 @@ class _VideoViewerState extends State<VideoViewer> {
   bool _turned = false;
   bool _landscape = false;
   final _rnd = math.Random();
+  bool _noted = false;
 
   @override
   void initState() {
@@ -630,6 +632,14 @@ class _VideoViewerState extends State<VideoViewer> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_noted) {
+      _noted = true;
+      addRecent(
+        context.vault,
+        _owners?[_index] ?? widget.node,
+        file: _videos[_index].id,
+      );
+    }
     final land = MediaQuery.orientationOf(context) == Orientation.landscape;
     if (land != _landscape) {
       _landscape = land;

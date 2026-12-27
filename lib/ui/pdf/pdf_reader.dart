@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../data/day_log.dart';
 import '../../data/models.dart';
 import '../../data/page_zip.dart';
 import '../../data/pdf_pages.dart';
@@ -20,13 +21,15 @@ import 'pdf_comic.dart';
 import 'pdf_pages_screen.dart';
 import 'sign_screen.dart';
 
-Future<void> openPdf(BuildContext context, Node node, Attachment a) =>
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PdfReader(nodeId: node.id, attachmentId: a.id),
-      ),
-    );
+Future<void> openPdf(BuildContext context, Node node, Attachment a) {
+  addRecent(context.vault, node, file: a.id);
+  return Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => PdfReader(nodeId: node.id, attachmentId: a.id),
+    ),
+  );
+}
 
 /// The password of a file that has one.
 Future<String?> askPdfPassword(BuildContext context) => promptText(

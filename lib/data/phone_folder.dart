@@ -138,6 +138,9 @@ class FoundGroup {
   final List<FoundFile> covers;
   bool strip;
   bool on;
+
+  /// The very title it goes to, whatever its name.
+  Node? to;
   FoundGroup(
     this.folder,
     this.kind,
@@ -811,7 +814,8 @@ Future<TakenIn> takeIn(
 
   for (final g in live) {
     if (stop()) break;
-    final parent = title != null
+    final given = g.to ?? title;
+    final parent = given != null
         ? null
         : await folderFor(
             alone(g)
@@ -822,7 +826,7 @@ Future<TakenIn> takeIn(
           );
     if (g.kind == FoundKind.chapters) {
       final t =
-          title ??
+          given ??
           titleFor(v, g.title) ??
           await v.createNode(
             NodeType.note,
@@ -836,7 +840,7 @@ Future<TakenIn> takeIn(
       for (final i in g.chosen) {
         if (stop()) break;
         var n = i.chapter!;
-        if (title != null && _madeUp(found, i)) {
+        if (given != null && _madeUp(found, i)) {
           n = (title: '', volume: '', number: '', name: n.title);
         }
         var c = Chapter(
@@ -858,7 +862,7 @@ Future<TakenIn> takeIn(
         used[c.key] = i.bytes;
         final line = '${g.title} · ${c.label}';
         var had = chaptersOf(t).where((o) => o.key == c.key).firstOrNull;
-        if (title != null && (had == null || !had.away)) {
+        if (given != null && (had == null || !had.away)) {
           // The same file under another number: renamed here since.
           for (final o in chaptersOf(t)) {
             if (!o.away && await _same(v, i, o)) had = o;
@@ -947,7 +951,7 @@ Future<TakenIn> takeIn(
     } else {
       final name = g.title;
       final n =
-          title ??
+          given ??
           _child(v, parent, name, (n) => n.type == NodeType.note) ??
           await v.createNode(NodeType.note, parent, title: name);
       r.firstNode ??= n.id;
@@ -957,7 +961,7 @@ Future<TakenIn> takeIn(
         [for (final i in g.chosen) ...i.files],
         copy,
         r,
-        gallery: title == null && g.kind == FoundKind.pictures,
+        gallery: given == null && g.kind == FoundKind.pictures,
         stop: stop,
         small: small,
         tell: tell,

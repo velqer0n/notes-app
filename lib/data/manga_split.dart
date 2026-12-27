@@ -9,7 +9,7 @@ import 'episodes.dart';
 import 'manga.dart';
 import 'models.dart';
 import 'page_zip.dart';
-import 'phone_folder.dart' show sealed;
+import 'phone_folder.dart';
 import 'title_parts.dart' show isRead;
 import 'vault.dart';
 
@@ -33,32 +33,88 @@ final _seriesTag = RegExp(r'<Series>\s*([^<]+?)\s*</Series>');
 
 Future<String> _titleOf(Vault v, Chapter c) async {
   if (!c.away) {
-    try {
-      final z = await PageZip.open(sealed(v, c.att));
-      // Readers (Mihon, Tachiyomi) write there what they saved.
-      for (final e in z.entries) {
-        if (e.name.split('/').last.toLowerCase() != 'comicinfo.xml') continue;
-        if (e.size > 1 << 20) continue;
-        final m = _seriesTag.firstMatch(
-          utf8.decode(await z.read(e), allowMalformed: true),
-        );
-        if (m != null) return _plain(m[1]!);
-      }
-      final top = {
-        for (final f in z.folders)
-          if (f != '.') f.split('/').first,
-      };
-      if (top.length == 1) {
-        final name = top.single;
-        final parsed = parseChapterName(name);
-        final t = parsed == null ? name : parsed.title;
-        if (t.contains(RegExp(r'[^\d\s]'))) return t;
-      }
-    } catch (_) {
-      // Spoiled: its name may still tell.
-    }
+    final t = await comicNameIn(sealed(v, c.att));
+    if (t.isNotEmpty) return t;
   }
   return c.number.isNotEmpty ? '' : parseChapterName(c.name)?.title ?? '';
+}
+
+/// The title the archive itself names, '' = none.
+Future<String> comicNameIn(ByteSource from) async {
+  try {
+    final z = await PageZip.open(from);
+    // Readers (Mihon, Tachiyomi) write there what they saved.
+    for (final e in z.entries) {
+      if (e.name.split('/').last.toLowerCase() != 'comicinfo.xml') continue;
+      if (e.size > 1 << 20) continue;
+      final m = _seriesTag.firstMatch(
+        utf8.decode(await z.read(e), allowMalformed: true),
+      );
+      if (m != null) return _plain(m[1]!);
+    }
+    final top = {
+      for (final f in z.folders)
+        if (f != '.') f.split('/').first,
+    };
+    if (top.length == 1) {
+      final name = top.single;
+      final parsed = parseChapterName(name);
+      final t = parsed == null ? name : parsed.title;
+      if (t.contains(RegExp(r'[^\d\s]'))) return t;
+    }
+  } catch (_) {
+    // Spoiled: its name may still tell.
+  }
+  return '';
+}
+
+/// Chapters about to be taken that are of different comics, though they are
+/// one group, or are all meant for the title [into]: how they would stand
+/// apart. Null = they are of one, or nothing tells.
+Future<List<FoundGroup>?> comicsApart(FoundFolder f, {Node? into}) async {
+  final out = <FoundGroup>[];
+  final names = <String>{};
+  var mixed = false;
+  for (final g in f.groups) {
+    if (g.kind != FoundKind.chapters) {
+      out.add(g);
+      continue;
+    }
+    final by = <String, FoundGroup>{};
+    for (final i in g.items) {
+      var t = i.isArchive && !i.isForeign && i.dir == null
+          ? await comicNameIn(FileSource(i.files.single.file))
+          : '';
+      if (t.isEmpty) t = i.chapter!.title;
+      // What tells nothing goes where it was going.
+      if (titleKey(t).isEmpty) t = into?.title ?? g.title;
+      (by[titleKey(t)] ??= FoundGroup(
+        g.folder,
+        g.kind,
+        t,
+        [],
+        strip: g.strip,
+        on: g.on,
+      )).items.add(i);
+    }
+    if (by.length > 1) mixed = true;
+    names.addAll(by.keys);
+    // Its pictures stay with the first.
+    by.values.first.covers.addAll(g.covers);
+    out.addAll(by.length > 1 || into != null ? by.values : [g]);
+  }
+  if (into != null) {
+    if (names.length < 2) return null;
+    final own = titleKeys(into);
+    for (final g in out) {
+      if (g.kind == FoundKind.chapters && own.contains(titleKey(g.title))) {
+        g.to = into;
+      }
+    }
+  } else if (!mixed) {
+    return null;
+  }
+  return out;
 }
 
 String _plain(String s) => s

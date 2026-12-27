@@ -13,6 +13,7 @@ import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
 import '../../data/manga.dart' show chapterFiles;
 import '../../data/models.dart';
+import '../../data/day_log.dart';
 import '../../data/story.dart' show isStory, manyWord, removedParts;
 import '../story/story_add.dart' show bookFilesToStory, isBookFile;
 import '../../data/templates.dart';
@@ -783,6 +784,7 @@ Widget? _allBooksTile(BuildContext context, Node node) {
 /// A link, another note or a file in the app that knows it.
 Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
   final services = context.services;
+  if (node != null && a.hasBlob) addRecent(context.vault, node, file: a.id);
   if (a.kind == AttachmentKind.file && a.hasBlob) {
     if (looksLikeTable(a.name)) return openTable(context, a);
     if (looksLikeBox(a.name) && !isBookFile(a)) {
@@ -1256,6 +1258,19 @@ class _ImageViewerState extends State<ImageViewer> {
   double _drag = 0;
 
   static const _thumb = 64.0;
+
+  bool _noted = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_noted) return;
+    _noted = true;
+    addRecent(
+      context.vault,
+      widget.owners?[_index] ?? widget.node,
+      file: widget.images[_index].id,
+    );
+  }
 
   @override
   void dispose() {

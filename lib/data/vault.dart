@@ -13,6 +13,7 @@ import 'criteria.dart';
 import 'custom_templates.dart';
 import 'media_library.dart';
 import 'manga.dart';
+import 'day_log.dart';
 import 'models.dart';
 import 'orgs.dart';
 import 'search_query.dart';
@@ -93,6 +94,7 @@ class Vault extends ChangeNotifier {
       clock ?? DateTime.now,
     );
     v.media = MediaLibrary.fromJson(await store.readMedia(cipher));
+    v.log = DayLog.fromJson(await store.readLog(cipher));
     await v.purgeExpiredTrash();
     await v.relinkMedia();
     await v._sweepGuests();
@@ -992,11 +994,22 @@ class Vault extends ChangeNotifier {
     await _persist(n);
   }
 
+  /// What was done and what was opened last.
+  DayLog log = DayLog();
+  Future<void> saveLog() async {
+    if (_disposed) return;
+    final json = log.toJson();
+    await _enqueue(() => store.writeLog(cipher, json));
+  }
+
   Future<void> rename(String id, String title) async {
     final n = get(id);
     if (n == null) return;
+    final saved = remember([id]);
+    final was = n.displayTitle;
     n.title = title.trim();
     await save(n);
+    logChange(this, 'Название: «$was» → «${n.displayTitle}»', saved);
   }
 
   Future<void> toggleStar(String id) async {
@@ -1692,6 +1705,65 @@ class Vault extends ChangeNotifier {
         ..addAll(data);
     }
     await save(n, touch: false);
+  }
+
+  /// The file [lost] is the same as [best]: everywhere it stands, [best]
+  /// stands instead. One that is only alike ([exact] false) goes to the
+  /// trash of files, to be looked at again; the same one is just deleted.
+  Future<void> putBestInstead(
+    Attachment lost,
+    (Node, Attachment) best, {
+    required bool exact,
+  }) async {
+    final (home, keep) = best;
+    if (lost.id == keep.id) return;
+    final where = notesWith(lost.id);
+    if (!exact && where.isNotEmpty) {
+      media.trash.insert(
+        0,
+        TrashedMedia(
+          attachment: lost,
+          nodeId: where.first.id,
+          deletedAt: clock(),
+          galleryIndex: where.first.gallery.indexOf(lost.id),
+        ),
+      );
+    }
+    for (final n in where) {
+      final had = n.attachments.any((a) => a.id == keep.id);
+      final mine = n.attachments.firstWhere((a) => a.id == lost.id);
+      // Its name and words are of this note, only the file is another.
+      final now = Attachment(
+        id: keep.id,
+        kind: keep.kind,
+        name: exact ? mine.name : keep.name,
+        size: keep.size,
+        sha: keep.sha,
+        orig: keep.orig,
+        origName: keep.origName,
+        origSize: keep.origSize,
+        was: keep.was,
+        createdAt: mine.createdAt,
+        caption: mine.caption.isEmpty ? keep.caption : mine.caption,
+      );
+      await _putInstead(n, lost.id, now);
+      if (had) {
+        // It stood here twice.
+        var seen = false;
+        n.attachments.removeWhere((a) {
+          if (a.id != keep.id) return false;
+          if (seen) return true;
+          seen = true;
+          return false;
+        });
+        if (n.data['gallery'] != null) n.gallery = {...n.gallery}.toList();
+        await save(n, touch: false);
+      }
+    }
+    media.moveTo({lost.id: (home.id, keep.id)});
+    media.hashes.remove(lost.id);
+    await saveMedia();
+    await _deleteFiles({lost.id, ?lost.orig}.difference(usedFiles()));
   }
 
   /// The untouched file back in place of the edited one, everywhere the

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/criteria.dart' show archetypes, archetypesOf;
 import '../../data/models.dart';
+import '../../data/day_log.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../theme.dart';
@@ -87,6 +88,7 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
         tags: [...n.tags],
       ),
   };
+  final saved = vault.remember([for (final n in notes) n.id]);
   void Function(Node)? change;
   if (r == '#color') {
     final color = await _pickColor(context);
@@ -152,6 +154,15 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
     change(n);
     await vault.save(n);
   }
+  final entry = logChange(
+    vault,
+    'Правка «${switch (r) {
+      '#color' => 'Цвет',
+      '#tags' => 'Теги',
+      _ => fields.firstWhere((x) => x.key == r).label,
+    }}» сразу у нескольких',
+    saved,
+  );
   if (!context.mounted) return;
   Toasts.instance.show(
     'Изменено: ${notes.length}',
@@ -162,6 +173,7 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
         n.tags = b.tags;
         await vault.save(n);
       }
+      forgetChange(vault, entry);
     }),
   );
 }

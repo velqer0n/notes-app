@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
 import '../../data/manga.dart';
+import '../../data/manga_split.dart' show comicsApart;
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart';
 import '../../data/boxes.dart';
@@ -153,7 +154,27 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
   /// Chosen one by one: copies of ours, there is nothing to delete after.
   Directory? _picked;
 
-  late final Node? _title = _vault.get(widget.titleId);
+  late final Node? _asked = _vault.get(widget.titleId);
+
+  /// How the chapters stand when they are of several comics, and whether the
+  /// user said to take them so.
+  List<FoundGroup>? _several;
+  bool _apart = false;
+  Node? get _title => _apart ? null : _asked;
+
+  Future<void> _lookApart(FoundFolder f) async {
+    final l = await comicsApart(f, into: _asked);
+    if (mounted && _found == f && l != null) setState(() => _several = l);
+  }
+
+  void _takeApart() => setState(() {
+    _found!.groups
+      ..clear()
+      ..addAll(_several!);
+    _several = null;
+    _apart = _asked != null;
+    _open.clear();
+  });
 
   /// Into a folder of its own, or right into the present one.
   bool _own = true;
@@ -276,6 +297,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       // One title or two are shown opened.
       if (r != null && r.groups.length <= 2) _open.addAll(r.groups);
     });
+    if (r != null) unawaited(_lookApart(r));
   }
 
   Future<void> _pickFiles() async {
@@ -330,8 +352,10 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     final path = found.path;
     final own = _picked == null;
     final whole = own && !_part;
-    var into = whole ? _linked(path) : _vault.get(widget.parentId);
-    if (own && (into == null || _part) && (whole || _own)) {
+    var into = whole
+        ? _linked(path)
+        : _vault.get(_apart ? _asked!.parentId : widget.parentId);
+    if (own && !_apart && (into == null || _part) && (whole || _own)) {
       into = _own || widget.parentId == null
           ? await vault.createNode(
               NodeType.folder,
@@ -607,7 +631,36 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
           child: ListView(
             padding: const EdgeInsets.only(bottom: 12),
             children: [
-              if (_title case final t?)
+              if (_several case final l?)
+                ListTile(
+                  key: const Key('phoneSeveral'),
+                  leading: Icon(Icons.call_split, color: context.accent),
+                  title: Text(
+                    'Похоже, тут разные комиксы: '
+                    '${l.where((g) => g.kind == FoundKind.chapters).length}',
+                  ),
+                  subtitle: Text(
+                    [
+                      for (final g in l)
+                        if (g.kind == FoundKind.chapters)
+                          '${g.title} (${g.items.length})',
+                    ].join(', '),
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: TextButton(
+                    key: const Key('phoneApart'),
+                    onPressed: _takeApart,
+                    child: const Text('РАЗДЕЛИТЬ'),
+                  ),
+                ),
+              if (_apart)
+                _note(
+                  Icons.call_split,
+                  'Каждый комикс — в свою заметку рядом с '
+                  '«${_asked!.displayTitle}»',
+                )
+              else if (_title case final t?)
                 _note(Icons.auto_stories, 'Всё добавится в «${t.displayTitle}»')
               else if (linked != null)
                 _note(
@@ -729,7 +782,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       ),
     };
     final title = g.kind == FoundKind.chapters && _title == null
-        ? titleFor(_vault, g.title)
+        ? g.to ?? titleFor(_vault, g.title)
         : null;
     final open = _open.contains(g);
     final key = '${g.folder}/${g.kind.name}/${g.title}';

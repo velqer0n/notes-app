@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -8,9 +9,13 @@ import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../theme.dart';
-import 'gallery_home.dart';
+import '../dialogs/dialogs.dart';
+import 'attachments_view.dart' show EncryptedImage, formatSize;
+import 'gallery_home.dart' show eachOnce;
 import 'media_grid.dart';
+import 'note_media.dart' show iconOf, openAnyMedia;
 import 'quiet_builder.dart';
+import 'video_view.dart' show VideoStill;
 
 /// A 64-bit fingerprint of a picture: shrunk to 9×8 grey, each bit says
 /// whether a point is brighter than the one to its right. The same frame
@@ -100,8 +105,22 @@ List<List<MediaItem>> similarGroups(
   ]..sort((a, b) => b.length.compareTo(a.length));
 }
 
-/// «Похожие»: the same frame twice, a video saved again. Keep the best of
-/// each group, pick the rest and put them in the trash.
+/// Every file of the notebook that can be looked at now, each once.
+List<MediaItem> allFiles(Vault v) {
+  final off = {...v.hiddenMedia, ...v.media.hidden};
+  return eachOnce([
+    for (final n in v.all)
+      if (!n.isFolder && !v.isHidden(n) && !v.isBehindLock(n))
+        for (final a in n.attachments)
+          if (a.hasBlob && !off.contains(a.id)) (n, a),
+  ]);
+}
+
+String _groupKey(List<MediaItem> g) =>
+    ([for (final it in g) it.$2.id]..sort()).join(' ');
+
+/// «Одинаковые файлы»: the same frame twice, a video or a comic saved again.
+/// One of each group is kept, and stands wherever the others stood.
 class SimilarScreen extends StatefulWidget {
   const SimilarScreen({super.key});
 
@@ -110,22 +129,30 @@ class SimilarScreen extends StatefulWidget {
 }
 
 class _SimilarScreenState extends State<SimilarScreen> {
-  final _sel = MediaSelection();
   int _done = 0, _todo = 0;
   bool _working = false;
+  bool _asked = false;
   late Vault _vault;
+
+  /// What is kept of a group, when not the biggest.
+  final _best = <String, String>{};
+
+  /// Groups being put in order.
+  final _busy = <String>{};
+  int _freed = 0, _trashed = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _vault = context.vault;
-    if (!_working && _todo == 0) unawaited(_fingerprints());
+    if (_asked) return;
+    _asked = true;
+    unawaited(_fingerprints());
   }
 
   @override
   void dispose() {
     _working = false;
-    _sel.dispose();
     super.dispose();
   }
 
@@ -133,7 +160,7 @@ class _SimilarScreenState extends State<SimilarScreen> {
   Future<void> _fingerprints() async {
     final v = _vault;
     final missing = [
-      for (final it in allMedia(v))
+      for (final it in allFiles(v))
         if (it.$2.kind == AttachmentKind.image &&
             !v.media.hashes.containsKey(it.$2.id))
           it.$2.id,
@@ -145,7 +172,10 @@ class _SimilarScreenState extends State<SimilarScreen> {
     });
     for (final id in missing) {
       if (!_working || !mounted) break;
-      final h = await pictureHash(await v.readAttachment(id));
+      int? h;
+      try {
+        h = await pictureHash(await v.readAttachment(id));
+      } catch (_) {}
       // 0 marks a picture that could not be read: not asked again.
       v.media.hashes[id] = h ?? 0;
       _done++;
@@ -159,85 +189,292 @@ class _SimilarScreenState extends State<SimilarScreen> {
     if (mounted) setState(() => _working = false);
   }
 
+  List<List<MediaItem>> _groups() {
+    final v = _vault;
+    final fine = v.log.fine['same'] ?? const {};
+    return [
+      for (final g in similarGroups(allFiles(v), {
+        for (final e in v.media.hashes.entries)
+          if (e.value != 0) e.key: e.value,
+      }))
+        if (!fine.containsKey(_groupKey(g))) g,
+    ];
+  }
+
+  MediaItem _bestOf(List<MediaItem> g) {
+    final id = _best[_groupKey(g)];
+    return g.where((it) => it.$2.id == id).firstOrNull ??
+        g.reduce((a, b) => b.$2.size > a.$2.size ? b : a);
+  }
+
+  int _spare(List<MediaItem> g) {
+    final best = _bestOf(g).$2.id;
+    return g.fold(0, (a, it) => it.$2.id == best ? a : a + it.$2.size);
+  }
+
+  /// Returns how many turned out to be other files.
+  Future<int> _keep(List<MediaItem> g) async {
+    final v = _vault;
+    final services = context.services;
+    final best = _bestOf(g);
+    final key = _groupKey(g);
+    setState(() => _busy.add(key));
+    final other = <MediaItem>[];
+    File? plain;
+    try {
+      final dir = await services.tempDir();
+      plain = await v.exportAttachment(
+        best.$2.id,
+        File('${dir.path}/same_${newId()}'),
+      );
+      for (final it in g) {
+        final lost = it.$2;
+        if (lost.id == best.$2.id) continue;
+        final same = await v.sameContent(plain, lost.id);
+        // Files of one size are not yet the same file.
+        if (!same && lost.kind != AttachmentKind.image) {
+          other.add(it);
+          continue;
+        }
+        await v.putBestInstead(lost, best, exact: same);
+        same ? _freed += lost.size : _trashed += lost.size;
+      }
+      if (other.isNotEmpty) await _apart([best, ...other]);
+    } finally {
+      if (plain != null && await plain.exists()) await plain.delete();
+      if (mounted) setState(() => _busy.remove(key));
+    }
+    return other.length;
+  }
+
+  Future<void> _apart(List<MediaItem> g) async {
+    (_vault.log.fine['same'] ??= {})[_groupKey(g)] = '';
+    await _vault.saveLog();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _one(List<MediaItem> g) async {
+    final other = await _keep(g);
+    if (other > 0 && mounted) {
+      showSnack(context, 'Размер один, а внутри разное: не тронуто $other');
+    }
+  }
+
+  Future<void> _all(List<List<MediaItem>> groups) async {
+    if (!await confirm(
+      context,
+      'Оставить по одному в каждой группе?',
+      message:
+          'Групп: ${groups.length}. Останется отмеченный файл, он же встанет '
+          'на место остальных во всех заметках. Точные копии удалятся сразу, '
+          'похожие фото лягут в корзину файлов.',
+      ok: 'Оставить',
+    )) {
+      return;
+    }
+    for (final g in groups) {
+      if (!mounted) return;
+      await _keep(g);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return QuietBuilder(
-      listenable: Listenable.merge([context.vault, _sel]),
+      listenable: context.vault,
       builder: (context, _) {
-        final v = context.vault;
-        final hashes = {
-          for (final e in v.media.hashes.entries)
-            if (e.value != 0) e.key: e.value,
-        };
-        final groups = _working
-            ? const <List<MediaItem>>[]
-            : similarGroups(eachOnce(allMedia(v)), hashes);
-        final items = [for (final g in groups) ...g];
-        final group = {
-          for (final (i, g) in groups.indexed)
-            for (final it in g) it.$2.id: 'Группа ${i + 1}',
-        };
-        return PopScope(
-          canPop: !_sel.active,
-          onPopInvokedWithResult: (did, _) {
-            if (!did) _sel.clear();
-          },
-          child: Scaffold(
-            appBar: _sel.active
-                ? mediaSelectionBar(context, _sel, items)
-                : AppBar(title: const Text('Похожие')),
-            body: _working
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          LinearProgressIndicator(
-                            value: _todo == 0 ? null : _done / _todo,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Сравниваю картинки: $_done из $_todo.\n'
-                            'Это один раз, дальше — сразу.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: NColors.textDim),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : MediaGrid(
-                    key: const Key('similarGrid'),
-                    items: items,
-                    selection: _sel,
-                    groupOf: (it) => group[it.$2.id],
-                    header: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-                        child: Text(
-                          'Одинаковые кадры (даже пересжатые) и видео одного '
-                          'размера. Оставьте лучший в группе, остальные '
-                          'выберите и «⋮ › В корзину».',
-                          style: TextStyle(
-                            color: NColors.textDim,
-                            fontSize: 12,
-                          ),
+        final groups = _working ? const <List<MediaItem>>[] : _groups();
+        final spare = groups.fold(0, (a, g) => a + _spare(g));
+        return Scaffold(
+          appBar: AppBar(title: const Text('Одинаковые файлы')),
+          body: _working
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        LinearProgressIndicator(
+                          value: _todo == 0 ? null : _done / _todo,
                         ),
-                      ),
-                    ],
-                    empty: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        'Похожих нет',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: NColors.textDim),
-                      ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Сравниваю картинки: $_done из $_todo.\n'
+                          'Это один раз, дальше — сразу.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                      ],
                     ),
                   ),
-          ),
+                )
+              : ListView.builder(
+                  key: const Key('similarList'),
+                  padding: const EdgeInsets.only(bottom: 32),
+                  itemCount: groups.length + 1,
+                  itemBuilder: (_, i) =>
+                      i == 0 ? _head(groups, spare) : _group(groups[i - 1]),
+                ),
         );
       },
+    );
+  }
+
+  Widget _head(List<List<MediaItem>> groups, int spare) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ListTile(
+        title: Text(
+          groups.isEmpty
+              ? 'Одинаковых нет'
+              : 'Можно освободить ${formatSize(spare)}',
+        ),
+        subtitle: Text(
+          [
+            if (_freed > 0) 'Освобождено ${formatSize(_freed)}',
+            if (_trashed > 0)
+              'в корзине файлов ${formatSize(_trashed)} — освободится, когда '
+                  'её очистите',
+            if (groups.isNotEmpty)
+              'Нажмите на файл, который оставить. Он встанет на место '
+                  'остальных, из заметок ничего не пропадёт',
+          ].join('. '),
+        ),
+      ),
+      if (groups.length > 1)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            key: const Key('sameAll'),
+            onPressed: _busy.isEmpty ? () => unawaited(_all(groups)) : null,
+            child: const Text('ОСТАВИТЬ ОТМЕЧЕННЫЕ ВЕЗДЕ'),
+          ),
+        ),
+    ],
+  );
+
+  Widget _group(List<MediaItem> g) {
+    final key = _groupKey(g);
+    final best = _bestOf(g);
+    final busy = _busy.contains(key);
+    return Card(
+      key: Key('same_${best.$2.id}'),
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      color: NColors.panel,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 226,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(8),
+              children: [
+                for (final it in g) _file(g, it, it.$2.id == best.$2.id),
+              ],
+            ),
+          ),
+          if (busy) const LinearProgressIndicator(),
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                key: Key('sameNo_${best.$2.id}'),
+                onPressed: busy ? null : () => unawaited(_apart(g)),
+                child: Text(
+                  'ЭТО РАЗНОЕ',
+                  style: TextStyle(color: NColors.textDim),
+                ),
+              ),
+              TextButton(
+                key: Key('sameKeep_${best.$2.id}'),
+                onPressed: busy ? null : () => unawaited(_one(g)),
+                child: Text('ОСТАВИТЬ ЕГО · −${formatSize(_spare(g))}'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _file(List<MediaItem> g, MediaItem it, bool best) {
+    final (n, a) = it;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        key: Key('samePick_${a.id}'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _best[_groupKey(g)] = a.id),
+        child: SizedBox(
+          width: 140,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  Container(
+                    width: 140,
+                    height: 140,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: NColors.background,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    foregroundDecoration: best
+                        ? BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: context.accent, width: 3),
+                          )
+                        : null,
+                    child: a.kind == AttachmentKind.image
+                        ? EncryptedImage(
+                            attachmentId: a.id,
+                            fit: BoxFit.contain,
+                            cacheWidth: 400,
+                          )
+                        : a.kind == AttachmentKind.video
+                        ? VideoStill(attachment: a)
+                        : Icon(iconOf(a), size: 44, color: NColors.textDim),
+                  ),
+                  if (best)
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Icon(Icons.check_circle, color: context.accent),
+                    ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: IconButton(
+                      tooltip: 'Открыть',
+                      icon: const Icon(
+                        Icons.open_in_full,
+                        size: 18,
+                        shadows: [Shadow(blurRadius: 6)],
+                      ),
+                      onPressed: () => openAnyMedia(context, g, it),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                formatSize(a.size),
+                style: TextStyle(color: best ? context.accent : null),
+              ),
+              Text(
+                a.kind == AttachmentKind.image
+                    ? n.displayTitle
+                    : '${a.name} · ${n.displayTitle}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/background_work.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/day_log.dart';
 import '../../data/page_zip.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -307,6 +308,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
       _done.clear();
     }
     setMangaPlace(node, (chapter: c.chapter.id, page: _page, into: _into));
+    addRecent(_vault, node, chapter: c.chapter.id);
     // Not an edit: no new date.
     unawaited(_vault.save(node, touch: false));
   }

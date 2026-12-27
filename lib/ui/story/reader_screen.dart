@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
+import '../../data/day_log.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../../data/vault.dart';
@@ -110,6 +111,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (_ready) return;
     _ready = true;
     WidgetsBinding.instance.addObserver(this);
+    addRecent(_vault, node);
     _app.beforeLock.add(_flush);
     unawaited(_services.keepScreenOn(true));
     if (_look.light != null) unawaited(_services.setBrightness(_look.light));

@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import 'screens/app_drawer.dart' show WithDrawer;
 import 'screens/calendar_screen.dart';
+import 'screens/day_log_screen.dart';
+import 'screens/recent_screen.dart';
+import 'screens/tidy_screen.dart';
 import 'screens/day_screen.dart';
 import 'screens/watch_calendar_screen.dart';
 import 'screens/folders_screen.dart';
@@ -52,6 +55,13 @@ final drawerItems = <DrawerItem>[
     const Color(0xFFF5F5F5),
     'Все заметки',
     (c) => _push(c, const ListScreen(kind: ListKind.allNotes)),
+  ),
+  DrawerItem(
+    'recent',
+    Icons.history,
+    const Color(0xFF90CAF9),
+    'Недавнее',
+    (c) => _push(c, const RecentScreen()),
   ),
   DrawerItem(
     'folders',
@@ -145,6 +155,20 @@ final drawerItems = <DrawerItem>[
     const Color(0xFFFFB74D),
     'Статистика',
     (c) => _push(c, const StatsScreen()),
+  ),
+  DrawerItem(
+    'tidy',
+    Icons.cleaning_services_outlined,
+    const Color(0xFF80CBC4),
+    'Разобрать',
+    (c) => _push(c, const TidyScreen()),
+  ),
+  DrawerItem(
+    'done',
+    Icons.manage_history,
+    const Color(0xFFBCAAA4),
+    'Что я сделал',
+    (c) => _push(c, const DayLogScreen()),
   ),
   DrawerItem(
     'trash',
@@ -370,7 +394,7 @@ String drawerSectionOf(String id) => switch (id) {
   'trees' ||
   'timeline' ||
   'stats' => 'Аниме и истории',
-  'trash' || 'settings' => 'Приложение',
+  'tidy' || 'done' || 'trash' || 'settings' => 'Приложение',
   _ => '',
 };
 
@@ -399,7 +423,12 @@ List<(String, List<DrawerItem>)> drawerGroups(List<String>? saved) {
 /// Items added after a menu could be set up by hand, with the item they
 /// come after: shown once to whoever set the menu up before they existed.
 /// A hidden item is saved as «-id», so hiding it sticks.
-const _addedLater = {'gallery': 'favorites'};
+const _addedLater = {
+  'gallery': 'favorites',
+  'recent': 'all',
+  'tidy': 'settings',
+  'done': 'tidy',
+};
 
 List<DrawerItem> visibleDrawerItems(List<String>? saved) {
   final ids = [...saved ?? defaultDrawerIds];

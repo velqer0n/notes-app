@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/manga.dart';
 import '../../data/manga_split.dart';
 import '../../data/models.dart';
+import '../../data/day_log.dart';
 import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show firstPageCover, sealed;
 import '../app_scope.dart';
@@ -141,6 +143,7 @@ Future<bool> carryOut(BuildContext context, Node from, List<Pile> piles) async {
   final temp = await context.services.tempDir();
   final undo = <UndoMove>[];
   final made = <Node>[];
+  final saved = vault.remember([from.id, for (final x in piles) ?x.node?.id]);
   Future<bool> back() async {
     for (final u in undo.reversed) {
       if (!await u()) return false;
@@ -175,6 +178,20 @@ Future<bool> carryOut(BuildContext context, Node from, List<Pile> piles) async {
   }
   final count = piles.fold(0, (a, x) => a + x.ids.length);
   final live = piles.where((x) => x.ids.isNotEmpty).toList();
+  // The new ones came to be empty: that is how they are left.
+  for (final n in made) {
+    final j = jsonDecode(jsonEncode(n.toJson())) as Map<String, dynamic>;
+    saved[n.id] = j
+      ..remove('attachments')
+      ..['data'] = {'template': 'title', 'kind': ?n.data['kind']};
+  }
+  final entry = logChange(
+    vault,
+    '${chaptersWord(count)} из «${from.displayTitle}» → '
+    '${[for (final x in live) '«${x.name}»'].join(', ')}',
+    saved,
+    made: made,
+  );
   Toasts.instance.show(
     live.length == 1
         ? '${chaptersWord(count)} → «${live.single.name}»'
@@ -183,7 +200,9 @@ Future<bool> carryOut(BuildContext context, Node from, List<Pile> piles) async {
     action: ToastAction('ВЕРНУТЬ', () async {
       if (!await back()) {
         Toasts.instance.show('Главы с тех пор менялись, верните их вручную');
+        return;
       }
+      forgetChange(vault, entry);
     }),
   );
   return true;

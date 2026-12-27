@@ -5,6 +5,7 @@ import '../data/phone_folder.dart' show phoneFoldersOf;
 import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
 import '../data/models.dart';
+import '../data/day_log.dart';
 import '../data/story.dart';
 import '../data/smart.dart';
 import '../data/templates.dart' show TemplateNode, customTemplates;
@@ -143,7 +144,9 @@ Future<void> dropInto(
     return;
   }
   try {
+    final saved = vault.remember(ids);
     await vault.move(ids, folderId);
+    logChange(vault, movedWords(vault, ids, folderId), saved);
     if (context.mounted) {
       showSnack(
         context,
@@ -221,7 +224,10 @@ Future<void> dropOnNote(
       emblem: f.emblem,
       password: (f.password?.isEmpty ?? true) ? null : f.password,
     );
-    await vault.move([target.id, ...ids], folder.id);
+    final all = [target.id, ...ids];
+    final saved = vault.remember(all);
+    await vault.move(all, folder.id);
+    logChange(vault, movedWords(vault, all, folder.id), saved);
     if (context.mounted) showSnack(context, 'Папка «${folder.displayTitle}»');
   }
 }
@@ -934,6 +940,8 @@ Future<void> editFolder(BuildContext context, Node folder) async {
   if (!context.mounted) return;
   final r = await showFolderDialog(context, existing: folder);
   if (r == null) return;
+  final saved = vault.remember([folder.id]);
+  final was = folder.displayTitle;
   folder.title = r.name;
   folder.data['color'] = r.color;
   if (r.emblem == null) {
@@ -942,6 +950,13 @@ Future<void> editFolder(BuildContext context, Node folder) async {
     folder.data['emblem'] = r.emblem;
   }
   await vault.save(folder);
+  logChange(
+    vault,
+    was == folder.displayTitle
+        ? 'Вид папки «$was»'
+        : 'Папка: «$was» → «${folder.displayTitle}»',
+    saved,
+  );
   if (r.password != null) await vault.setFolderPassword(folder.id, r.password);
 }
 
@@ -949,12 +964,17 @@ Future<void> editFolder(BuildContext context, Node folder) async {
 void undoToast(
   BuildContext context,
   String message,
-  Map<String, Map<String, dynamic>> saved,
-) {
+  Map<String, Map<String, dynamic>> saved, {
+  String? log,
+}) {
   final vault = context.vault;
+  final entry = logChange(vault, log ?? message, saved);
   Toasts.instance.show(
     message,
-    action: ToastAction('ОТМЕНИТЬ', () => vault.putBack(saved)),
+    action: ToastAction('ОТМЕНИТЬ', () async {
+      await vault.putBack(saved);
+      forgetChange(vault, entry);
+    }),
   );
 }
 
@@ -965,7 +985,14 @@ Future<void> moveItems(BuildContext context, List<String> ids) async {
   final saved = vault.remember(ids);
   try {
     await vault.move(ids, r.$2);
-    if (context.mounted) undoToast(context, 'Перемещено: ${ids.length}', saved);
+    if (context.mounted) {
+      undoToast(
+        context,
+        'Перемещено: ${ids.length}',
+        saved,
+        log: movedWords(vault, ids, r.$2),
+      );
+    }
   } on VaultException catch (e) {
     if (context.mounted) showSnack(context, e.message);
   }

@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/character.dart' show showsPowers;
 import '../../data/models.dart';
+import '../../data/day_log.dart';
 import '../../data/recipe.dart';
 import '../../data/relations.dart';
 import '../../data/templates.dart';
@@ -119,7 +120,10 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_beforeCopy == null) _app.enterPlace(node.id);
+    if (_beforeCopy == null) {
+      _app.enterPlace(node.id);
+      addRecent(_vault, node);
+    }
     _beforeCopy ??= node.clone();
     _initialData ??= widget.isNew ? jsonEncode(node.data) : '';
     _last ??= _state();
@@ -302,6 +306,12 @@ class _EditorScreenState extends State<EditorScreen> {
     if (_dirty) {
       _dirty = false;
       _vault.save(node);
+    }
+    final was = _before.title;
+    if (!widget.isNew && was.trim().isNotEmpty && was != node.title) {
+      final j = _vault.remember([node.id]);
+      j[node.id]!['title'] = was;
+      logChange(_vault, 'Название: «$was» → «${node.displayTitle}»', j);
     }
   }
 

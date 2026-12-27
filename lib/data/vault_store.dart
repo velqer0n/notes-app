@@ -462,6 +462,23 @@ class VaultStore {
   Future<void> writeMedia(Cipher c, Map<String, dynamic> m) async =>
       writeAtomic(mediaFile, await c.encryptString(jsonEncode(m)));
 
+  // ---------------- what was done and opened ----------------
+
+  File get logFile => File(p.join(root.path, 'log.bin'));
+
+  Future<Map<String, dynamic>> readLog(Cipher c) async {
+    try {
+      if (await logFile.exists()) {
+        final s = await c.decryptString(await logFile.readAsBytes());
+        return (jsonDecode(s) as Map?)?.cast<String, dynamic>() ?? {};
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  Future<void> writeLog(Cipher c, Map<String, dynamic> m) async =>
+      writeAtomic(logFile, await c.encryptString(jsonEncode(m)));
+
   // ---------------- settings ----------------
 
   Future<Map<String, dynamic>> readSettings() async {

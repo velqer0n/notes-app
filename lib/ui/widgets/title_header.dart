@@ -8,6 +8,7 @@ import 'release_banner.dart' show addReleaseToCalendar;
 
 import '../../data/episodes.dart';
 import '../../data/models.dart';
+import '../../data/day_log.dart';
 import '../../data/templates.dart';
 import '../../data/title_faces.dart';
 import '../../data/title_parts.dart';
@@ -340,7 +341,9 @@ class TitleHeader extends StatelessWidget {
     Toasts.instance.show(
       'Перенести в «${to.displayTitle}»?',
       action: ToastAction('ПЕРЕНЕСТИ', () async {
+        final saved = vault.remember([node.id]);
         await vault.move([node.id], to.id);
+        logChange(vault, movedWords(vault, [node.id], to.id), saved);
         Toasts.instance.show('Теперь в «${to.displayTitle}»');
       }),
     );
