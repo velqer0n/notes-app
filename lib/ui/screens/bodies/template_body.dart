@@ -90,12 +90,28 @@ class _TemplateBodyState extends State<TemplateBody> {
     if (widget.template.id == 'title') return _titleBody(fields);
     if (widget.template.id == 'character') return _characterBody(fields);
     if (widget.template.id == 'event') return _eventBody(fields);
+    if (widget.template.id == 'story') return _storyBody(fields);
     if (widget.template.id == 'recipe') return _recipeBody(fields);
     if (widget.template.id == 'group') return _groupBody(fields);
     if (widget.template.id == 'technique') return _techniqueBody(fields);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final f in fields) _field(f), const SizedBox(height: 4)],
+    );
+  }
+
+  /// Who wrote it, status and score stand in the header over the parts;
+  /// here they are put right, folded.
+  Widget _storyBody(List<TemplateField> fields) {
+    if (widget.viewMode) return const SizedBox.shrink();
+    final open = _details ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _fold('storyDetails', open, 'автор, статус, оценка, жанры'),
+        if (open)
+          for (final f in fields) _field(f),
+      ],
     );
   }
 

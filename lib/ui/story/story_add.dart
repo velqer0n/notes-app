@@ -121,7 +121,7 @@ Future<Book?> bookFromAsked(BuildContext context) async {
 }
 
 /// A big book is taken apart off the screen's thread.
-Future<Book> _parse(Uint8List b, {String name = '', String type = ''}) =>
+Future<Book> parseBook(Uint8List b, {String name = '', String type = ''}) =>
     b.length < 200 << 10
     ? Future.sync(() => readBook(b, name: name, type: type))
     : Isolate.run(() => readBook(b, name: name, type: type));
@@ -133,12 +133,12 @@ Future<List<Book>?> booksFromFiles(
 ) async {
   final books = <Book>[];
   final failed = <String>[];
-  await _busy(context, 'Читаю файл…', () async {
+  await busyWith(context, 'Читаю файл…', () async {
     for (final (f, name) in files) {
       try {
         final bytes = await f.readAsBytes();
         books.add(
-          await _parse(bytes, name: name)
+          await parseBook(bytes, name: name)
             ..raw = [(name, bytes)],
         );
       } on BookError catch (e) {
@@ -162,11 +162,11 @@ Future<Book?> bookFromLink(BuildContext context, String url) async {
   url = url.split('#:~:').first;
   Book? book;
   String? why;
-  await _busy(context, 'Беру текст со страницы…', () async {
+  await busyWith(context, 'Беру текст со страницы…', () async {
     try {
       final (bytes, type) = await services.fetchPage(url);
       final name = Uri.parse(url).pathSegments.lastOrNull ?? '';
-      book = await _parse(bytes, name: name, type: type)
+      book = await parseBook(bytes, name: name, type: type)
         ..source = url;
     } on BookError catch (e) {
       why = e.message;
@@ -262,7 +262,7 @@ Book? bookOfText(
   return b;
 }
 
-Future<void> _busy(
+Future<void> busyWith(
   BuildContext context,
   String what,
   Future<void> Function() work,
@@ -554,21 +554,16 @@ Future<void> fillStory(
   Future<Attachment> image(Uint8List b, String name) async {
     final raw = File('${dir.path}/story_${newId()}.jpg');
     await raw.writeAsBytes(b);
-    final f = vault.settings.compressImages
-        ? await services.compressImage(raw)
-        : raw;
+    // As the book has it: an illustration squeezed is spoiled for good.
     try {
       return await vault.addFileAttachment(
         n,
-        f,
+        raw,
         kind: AttachmentKind.image,
         name: name,
       );
     } finally {
-      for (final x in {raw.path, f.path}) {
-        final file = File(x);
-        if (await file.exists()) await file.delete();
-      }
+      if (await raw.exists()) await raw.delete();
     }
   }
 
@@ -642,7 +637,7 @@ Future<bool> bookInto(BuildContext context, Node n, File f, String name) async {
   final Book book;
   try {
     final bytes = await f.readAsBytes();
-    book = await _parse(bytes, name: name)
+    book = await parseBook(bytes, name: name)
       ..raw = [(name, bytes)];
   } catch (_) {
     return false;
@@ -679,7 +674,7 @@ Future<void> keepAllBooks(
 ) async {
   final had = <String>[];
   var kept = 0;
-  await _busy(context, 'Сохраняю…', () async {
+  await busyWith(context, 'Сохраняю…', () async {
     for (final b in books) {
       if (!context.mounted) return;
       if (sameStory(context.vault, b) case final n?) {

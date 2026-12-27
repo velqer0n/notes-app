@@ -8,6 +8,7 @@ import '../../app_state.dart';
 import '../../data/day_log.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
+import '../../data/story_names.dart' show isNameIn;
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -17,14 +18,17 @@ import '../screens/editor_screen.dart';
 import '../../data/speech.dart';
 import '../../services/read_aloud.dart';
 import 'cast_screen.dart';
+import 'quote_card.dart';
 import 'reader_look.dart';
 import 'say_bar.dart';
 import 'story_page.dart';
+import 'story_recall.dart';
 import 'phrase_sheet.dart';
 import 'story_sheets.dart';
 import 'words_screen.dart';
 import 'writer_screen.dart';
 import '../widgets/quiet_builder.dart';
+import '../widgets/reading_line.dart';
 
 /// Opens the story [node] for reading: at [at], else where it was left.
 Future<void> openReader(
@@ -74,7 +78,16 @@ class _ReaderScreenState extends State<ReaderScreen>
   final _scaffold = GlobalKey<ScaffoldState>();
   bool _ready = false;
 
-  late ReaderLook _look = ReaderLook.fromJson(_vault.settings.reader);
+  late bool _ownLook = node.data['look'] is Map;
+  late ReaderLook _look = _keptLook();
+  ReaderLook _keptLook() => ReaderLook.fromJson(switch (node.data['look']) {
+    final Map m => m.cast<String, dynamic>(),
+    _ => _vault.settings.reader,
+  });
+  late final _clock = ReadClock(_vault, node);
+
+  /// Days since it was open last, told of once.
+  int _gone = 0;
   late List<Section> _parts;
   final _items = <int, List<StoryItem>>{};
   final _tinted = <String, List<Tint>>{};
@@ -104,6 +117,8 @@ class _ReaderScreenState extends State<ReaderScreen>
   bool _left = false;
   Timer? _saveTimer;
   Timer? _lookTimer;
+  Timer? _nightTimer;
+  bool _wasDark = false;
 
   @override
   void didChangeDependencies() {
@@ -113,6 +128,16 @@ class _ReaderScreenState extends State<ReaderScreen>
     WidgetsBinding.instance.addObserver(this);
     addRecent(_vault, node);
     _app.beforeLock.add(_flush);
+    _setKeys();
+    _clock.touch();
+    _nightTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      final dark = _look.page.dark;
+      if (_look.night == null || dark == _wasDark) return;
+      _wasDark = dark;
+      if (mounted) setState(_readMarks);
+    });
+    _wasDark = _look.page.dark;
+    if (placeOf(node) != null) _gone = daysAway(node, _vault.clock());
     unawaited(_services.keepScreenOn(true));
     if (_look.light != null) unawaited(_services.setBrightness(_look.light));
     _load();
@@ -168,6 +193,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     final on = _aloud.nodeId == node.id;
     if (on != _saysThis) {
       _saysThis = on;
+      _setKeys();
       // Under this screen the bar of the app is not needed.
       _aloud.show(on);
       if (on) _bars = _auto = false;
@@ -347,6 +373,7 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   void _remember() {
     if (_parts.isEmpty) return;
+    _clock.touch();
     _dirty = true;
     _saveTimer ??= Timer(const Duration(seconds: 4), _flush);
   }
@@ -358,6 +385,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (!_dirty || _vault.isDisposed || _vault.get(node.id) == null) return;
     _dirty = false;
     setPlace(node, _here);
+    setSeen(node, _vault.clock());
     _keepStatus();
     // Not an edit: no new date.
     unawaited(_vault.save(node, touch: false));
@@ -396,6 +424,7 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _clock.paused = state != AppLifecycleState.resumed;
     if (state != AppLifecycleState.resumed) {
       _flush();
       if (_auto) setState(() => _auto = false);
@@ -410,11 +439,15 @@ class _ReaderScreenState extends State<ReaderScreen>
     _app.beforeLock.remove(_flush);
     _saveTimer?.cancel();
     _slowTimer?.cancel();
+    _nightTimer?.cancel();
+    _clock.dispose();
     if (_lookTimer?.isActive ?? false) {
       _lookTimer!.cancel();
       final (app, vault, look) = (_app, _vault, _look);
-      Future.microtask(() => _keepLook(app, vault, look));
+      final own = _ownLook ? node : null;
+      Future.microtask(() => _keepLook(app, vault, look, own));
     }
+    _keys.dispose();
     unawaited(_services.keepScreenOn(false));
     if (_look.light != null) unawaited(_services.setBrightness(null));
     // Listeners may not be told while the tree is being torn down.
@@ -424,8 +457,14 @@ class _ReaderScreenState extends State<ReaderScreen>
     super.dispose();
   }
 
-  static void _keepLook(AppState app, Vault vault, ReaderLook look) {
+  static void _keepLook(AppState app, Vault vault, ReaderLook look, Node? own) {
     if (vault.isDisposed) return;
+    if (own != null) {
+      if (vault.get(own.id) == null) return;
+      own.data['look'] = look.toJson();
+      unawaited(vault.save(own, touch: false));
+      return;
+    }
     unawaited(
       app.updateSettings(vault.settings.copyWith(reader: look.toJson())),
     );
@@ -436,6 +475,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (old.light != l.light) unawaited(_services.setBrightness(l.light));
     setState(() {
       _look = l;
+      _setKeys();
       if (old.mode != l.mode) {
         _auto = false;
         _restart();
@@ -445,7 +485,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _lookTimer?.cancel();
     _lookTimer = Timer(
       const Duration(milliseconds: 700),
-      () => _keepLook(_app, _vault, _look),
+      () => _keepLook(_app, _vault, _look, _ownLook ? node : null),
     );
   }
 
@@ -457,9 +497,54 @@ class _ReaderScreenState extends State<ReaderScreen>
       useSafeArea: true,
       // The page stays in sight, undimmed.
       barrierColor: Colors.transparent,
-      builder: (_) => LookSheet(look: _look, onChanged: _setLook),
+      builder: (_) => LookSheet(
+        look: _look,
+        onChanged: _setLook,
+        own: _ownLook,
+        onOwn: _setOwn,
+      ),
     );
   }
+
+  /// This book gets a look of its own (as it is now), or goes back to that
+  /// of the others.
+  ReaderLook _setOwn(bool on) {
+    // What was changed a moment ago belongs where it was changed.
+    if (_lookTimer?.isActive ?? false) {
+      _lookTimer!.cancel();
+      _keepLook(_app, _vault, _look, _ownLook ? node : null);
+    }
+    _ownLook = on;
+    if (on) {
+      node.data['look'] = _look.toJson();
+    } else {
+      node.data.remove('look');
+    }
+    unawaited(_vault.save(node, touch: false));
+    if (!on) {
+      final l = _keptLook();
+      _setLook(l);
+      return l;
+    }
+    return _look;
+  }
+
+  Future<void> _pictures() async {
+    final at = await Navigator.push<Place>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoryPicturesScreen(
+          node: node,
+          parts: _parts,
+          part: _part,
+          index: _here.index,
+        ),
+      ),
+    );
+    if (at != null && mounted) _go(at);
+  }
+
+  bool get _hasPictures => _parts.any((s) => s.images.isNotEmpty);
 
   Future<void> _search() async {
     final r = await showStoryFind(context, node, initial: _find);
@@ -560,12 +645,38 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   Future<void> _hold(StoryItem item, int offset) async {
     unawaited(HapticFeedback.selectionClick());
-    final r = await showHoldSheet(context, item, offset);
+    final r = await showHoldSheet(
+      context,
+      item,
+      offset,
+      isName: (w) => isNameIn(_vault, node, _parts, w),
+    );
     if (r == null || !mounted) return;
     switch (r) {
       case HoldCopy(:final text):
         await _services.copy(text);
         if (mounted) showSnack(context, 'Скопировано');
+      case HoldName(:final word):
+        final to = await showName(
+          context,
+          node,
+          _parts,
+          word,
+          part: item.part,
+          index: item.index,
+        );
+        if (to != null && mounted) _go(to);
+      case HoldPicture(:final quote):
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => QuoteCardScreen(
+              node: node,
+              quote: quote,
+              fontFamily: _look.style.fontFamily!,
+            ),
+          ),
+        );
       case HoldBookmark():
         _bookmark(item);
       case HoldListen():
@@ -790,7 +901,28 @@ class _ReaderScreenState extends State<ReaderScreen>
     }
   }
 
+  /// By parts: the next one is built before it is turned to.
+  final _turners = <int, void Function(int way)>{};
+
+  /// A page or a screenful on (1) or back (−1).
+  void _turn(int way) => _look.mode == ReadMode.pages
+      ? _paged.currentState?.turn(way)
+      : _turners[_look.mode == ReadMode.scroll ? _part : -1]?.call(way);
+
+  /// Being read aloud, the buttons are for the sound again.
+  void _setKeys() => _keys.set(_look.keys && !_saysThis);
+  late final _keys = TurnKeys(
+    _services,
+    () => context,
+    (on) => _turn(on ? 1 : -1),
+  );
+
   void _tap(TapUpDetails d) {
+    if (_look.mode != ReadMode.pages && _look.taps && !_bars && !_auto) {
+      final h = MediaQuery.sizeOf(context).height;
+      if (d.globalPosition.dy < h * 0.25) return _turn(-1);
+      if (d.globalPosition.dy > h * 0.75) return _turn(1);
+    }
     if (_look.mode == ReadMode.pages && !_bars) {
       final w = MediaQuery.sizeOf(context).width;
       if (d.globalPosition.dx < w * 0.28) {
@@ -827,6 +959,7 @@ class _ReaderScreenState extends State<ReaderScreen>
         final all = _feed;
         return ScrollText(
           items: all,
+          onTurner: (t) => _turners[-1] = t,
           host: host,
           start: _feedStart(_part) + _item,
           into: _into,
@@ -855,6 +988,7 @@ class _ReaderScreenState extends State<ReaderScreen>
           itemBuilder: (_, p) => ScrollText(
             key: ValueKey('part$p'),
             items: _of(p),
+            onTurner: (t) => _turners[p] = t,
             host: host,
             start: p == _part ? _item : 0,
             into: p == _part ? _into : 0,
@@ -895,9 +1029,11 @@ class _ReaderScreenState extends State<ReaderScreen>
                 style: TextStyle(fontSize: 11, color: _look.page.dim),
               ),
             ),
+            if (_look.clock)
+              ClockLine(style: TextStyle(fontSize: 11, color: _look.page.dim)),
             if (_page case (final p, final n))
               Text(
-                '${p + 1}/$n',
+                '${_look.clock ? '  ·  ' : ''}${p + 1}/$n',
                 style: TextStyle(fontSize: 11, color: _look.page.dim),
               ),
           ],
@@ -951,6 +1087,28 @@ class _ReaderScreenState extends State<ReaderScreen>
               tooltip: 'Править',
               icon: const Icon(Icons.edit),
               onPressed: _parts.isEmpty ? null : _edit,
+            ),
+            PopupMenuButton<String>(
+              key: const Key('readerMore'),
+              enabled: _parts.isNotEmpty,
+              onSelected: (v) => unawaited(
+                v == 'pics'
+                    ? _pictures()
+                    : showBefore(context, _parts, _part, _here.index),
+              ),
+              itemBuilder: (_) => [
+                if (_hasPictures)
+                  const PopupMenuItem(
+                    key: Key('readerPictures'),
+                    value: 'pics',
+                    child: Text('Все картинки'),
+                  ),
+                const PopupMenuItem(
+                  key: Key('readerBefore'),
+                  value: 'before',
+                  child: Text('Что было перед этим'),
+                ),
+              ],
             ),
           ],
         ),
@@ -1029,6 +1187,43 @@ class _ReaderScreenState extends State<ReaderScreen>
             ],
           ),
         ],
+      ),
+    ),
+  );
+
+  /// Long not opened: the last lines are offered.
+  Widget _goneBar() => Positioned(
+    left: 12,
+    right: 12,
+    bottom: 36,
+    child: Material(
+      key: const Key('goneBar'),
+      elevation: 3,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Не открывали $_gone ${manyWord(_gone, 'день', 'дня', 'дней')}',
+              ),
+            ),
+            TextButton(
+              key: const Key('goneShow'),
+              onPressed: () {
+                setState(() => _gone = 0);
+                unawaited(showBefore(context, _parts, _part, _here.index));
+              },
+              child: const Text('НАПОМНИТЬ'),
+            ),
+            IconButton(
+              tooltip: 'Закрыть',
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: () => setState(() => _gone = 0),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -1166,6 +1361,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                         ),
                       ],
                       if (_auto && !_bars) _autoBar(),
+                      if (_gone >= 3 && !_bars) _goneBar(),
                     ],
                   ),
           ),

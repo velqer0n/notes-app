@@ -30,6 +30,7 @@ import 'chapters_screen.dart';
 import 'manga_look.dart';
 import 'manga_page.dart';
 import 'page_info.dart';
+import '../widgets/reading_line.dart';
 import 'page_thumbs.dart';
 import 'pages_screen.dart';
 import '../widgets/phone_buttons.dart';
@@ -69,7 +70,16 @@ class _Cell {
   final List<int> pages;
   final int piece;
   final double height;
-  const _Cell(this.chapter, this.pages, {this.piece = 0, this.height = 0});
+
+  /// A half of a wide page: −1 left, 1 right.
+  final int half;
+  const _Cell(
+    this.chapter,
+    this.pages, {
+    this.piece = 0,
+    this.height = 0,
+    this.half = 0,
+  });
 }
 
 class MangaReaderState extends State<MangaReader>
@@ -107,7 +117,9 @@ class MangaReaderState extends State<MangaReader>
     _ready = true;
     _look = MangaLook.fromJson(_vault.settings.manga);
     WidgetsBinding.instance.addObserver(this);
+    _keys.set(_look.keys);
     _app.beforeLock.add(_flush);
+    _clock.touch();
     unawaited(_services.keepScreenOn(true));
     unawaited(_services.underCutout(true));
     BackgroundWork.instance.cover(true);
@@ -124,10 +136,16 @@ class MangaReaderState extends State<MangaReader>
   }
 
   int? _cacheWas;
+  late final _clock = ReadClock(_vault, node);
+  late final _keys = TurnKeys(_services, () => context, (on) {
+    if (!_loading) _turn(on);
+  });
 
   @override
   void dispose() {
     _going?.dispose();
+    _keys.dispose();
+    _clock.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_flush);
     _saveTimer?.cancel();
@@ -156,6 +174,7 @@ class MangaReaderState extends State<MangaReader>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _clock.paused = state != AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) return;
     _stopAuto();
     _flush();
@@ -295,6 +314,7 @@ class MangaReaderState extends State<MangaReader>
   final _done = <String>{};
 
   void _remember() {
+    _clock.touch();
     _dirty = true;
     _saveTimer ??= Timer(const Duration(seconds: 3), _flush);
   }
@@ -336,7 +356,8 @@ class MangaReaderState extends State<MangaReader>
     final strip = _strip;
     final two = !strip && _look.spread && size.width > size.height;
     final width = _stripWidth(size);
-    final key = (strip, two, strip ? width : 0, _run.length, _rev);
+    final split = !two && _look.shown.split;
+    final key = (strip, two, strip ? width : 0, _run.length, _rev, split, _rtl);
     if (_cells != null && key == _forCells) return _cells!;
     _forCells = key;
     final out = <_Cell>[];
@@ -356,6 +377,13 @@ class MangaReaderState extends State<MangaReader>
       } else {
         bool wide(int p) => c.sizes[p].$1 > c.sizes[p].$2;
         for (var p = 0; p < c.pages.length; p++) {
+          if (split && wide(p)) {
+            final first = _rtl ? 1 : -1;
+            out
+              ..add(_Cell(i, [p], half: first))
+              ..add(_Cell(i, [p], half: -first));
+            continue;
+          }
           final pair =
               two &&
               p > 0 &&
@@ -515,11 +543,14 @@ class MangaReaderState extends State<MangaReader>
             final o = _run[c.chapter];
             final list = _rtl ? c.pages.reversed.toList() : c.pages;
             return ZoomablePhoto(
-              key: Key('mangaPage_${o.chapter.id}_${c.pages.first}'),
+              key: Key(
+                'mangaPage_${o.chapter.id}_${c.pages.first}'
+                '${c.half == 0 ? '' : '_${c.half}'}',
+              ),
               attachmentId: '${o.chapter.id}_${c.pages.first}',
               onClose: () {},
               onZoom: (z) {
-                if (z == _zoomed || i != _cellHere()) return;
+                if (z == _zoomed || i != ctrl.page?.round()) return;
                 setState(() => _zoomed = z);
                 if (z) keepPage(ctrl, i);
               },
@@ -539,7 +570,8 @@ class MangaReaderState extends State<MangaReader>
                     Expanded(
                       child: PagePicture(
                         PageImage(o, p),
-                        crop: _look.crop,
+                        crop: _look.shown.crop,
+                        half: c.half,
                         onReplace: () => unawaited(_fix(o, replace: p)),
                         // Two of them meet in the middle.
                         alignment: list.length == 1
@@ -579,7 +611,7 @@ class MangaReaderState extends State<MangaReader>
     final base = size.width > size.height
         ? math.min(size.width, 760.0)
         : size.width;
-    return base * _zoom;
+    return base * (1 - _look.shown.pad / 50) * _zoom;
   }
 
   static const _least = 0.4;
@@ -1044,7 +1076,13 @@ class MangaReaderState extends State<MangaReader>
 
   void _setLook(MangaLook l) {
     if (l.light != _look.light) unawaited(_services.setBrightness(l.light));
-    setState(() => _look = l);
+    final (a, b) = (_look.shown, l.shown);
+    setState(() {
+      _look = l;
+      // Other places on the way: it is built anew at the same page.
+      if (a.split != b.split || a.pad != b.pad) _restart();
+    });
+    _keys.set(l.keys);
     unawaited(
       _app.updateSettings(
         _vault.settings.copyWith(
@@ -1241,7 +1279,7 @@ class MangaReaderState extends State<MangaReader>
   @override
   Widget build(BuildContext context) {
     final c = _run.isEmpty ? null : _run[_chapter];
-    final matrix = _look.night.matrix;
+    final matrix = _look.shown.night.matrix;
     Widget body = LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
@@ -1301,6 +1339,21 @@ class MangaReaderState extends State<MangaReader>
             Positioned.fill(child: body),
             if (_loading && c != null)
               const Center(child: CircularProgressIndicator()),
+            if (_look.clock && !_bars && c != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 3,
+                child: IgnorePointer(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('${_page + 1}/${_last(c) + 1}   ', style: _overPage),
+                      const ClockLine(style: _overPage),
+                    ],
+                  ),
+                ),
+              ),
             if (_bars) Positioned(top: 0, left: 0, right: 0, child: _top(c)),
             if (_bars && c != null)
               Positioned(bottom: 0, left: 0, right: 0, child: _bottom(c)),
@@ -1309,6 +1362,18 @@ class MangaReaderState extends State<MangaReader>
       ),
     );
   }
+
+  /// Read on white and on black pages alike.
+  static const _overPage = TextStyle(
+    color: Colors.white,
+    fontSize: 11.5,
+    fontWeight: FontWeight.w600,
+    shadows: [
+      Shadow(blurRadius: 3),
+      Shadow(blurRadius: 3),
+      Shadow(blurRadius: 6),
+    ],
+  );
 
   Size? _size;
 

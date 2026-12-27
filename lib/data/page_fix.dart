@@ -310,6 +310,25 @@ class PageNorm {
   return ([for (var i = 0; i < n; i++) n == m ? i : null], seen == 0 && n == m);
 }
 
+/// For each of [mine] the most alike of [theirs], in whatever order they
+/// stand: illustrations of a book. False = none is alike.
+(List<int?>, bool) likePictures(List<int?> mine, List<int?> theirs) {
+  final (inOrder, _) = matchPages(mine, theirs);
+  int far(int? a, int j) =>
+      a == null || theirs[j] == null ? 99 : differ(a, theirs[j]!);
+  final out = <int?>[];
+  for (final (i, a) in mine.indexed) {
+    // Its place in the order settles between two that look the same.
+    var best = inOrder[i];
+    var d = best == null ? 11 : far(a, best);
+    for (var j = 0; j < theirs.length; j++) {
+      if (far(a, j) < d) (best, d) = (j, far(a, j));
+    }
+    out.add(d <= 10 ? best : null);
+  }
+  return (out, out.any((x) => x != null));
+}
+
 /// The chapter written into [out] with [pages] in this order. A page that
 /// cannot be got out of the old file keeps its place, still unreadable.
 Future<void> writePages(

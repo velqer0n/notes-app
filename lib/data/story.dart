@@ -526,6 +526,14 @@ Place? placeOf(Node n) => Place.fromJson(_reading(n)['at']);
 void setPlace(Node n, Place p) =>
     n.data['reading'] = _reading(n)..['at'] = p.toJson();
 
+/// When it was open last.
+void setSeen(Node n, DateTime at) =>
+    n.data['reading'] = _reading(n)..['seen'] = at.millisecondsSinceEpoch;
+int daysAway(Node n, DateTime now) => switch (_reading(n)['seen']) {
+  final int t => now.difference(DateTime.fromMillisecondsSinceEpoch(t)).inDays,
+  _ => 0,
+};
+
 Set<String> readParts(Node n) =>
     ((_reading(n)['done'] as List?) ?? const []).whereType<String>().toSet();
 void setRead(Node n, String part, bool read) {

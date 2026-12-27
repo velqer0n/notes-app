@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -60,6 +61,33 @@ double spaceBefore(StoryItem i, ReaderLook l) {
   };
 }
 
+final _words = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+
+/// The nearer half of every word bold; the letters stay the same, so places
+/// in the text do too.
+List<InlineSpan> _boldStarts(String s, GestureRecognizer? tap) {
+  final out = <InlineSpan>[];
+  var at = 0;
+  for (final m in _words.allMatches(s)) {
+    final to = m.start + ((m.end - m.start) / 2).ceil();
+    if (m.start > at) {
+      out.add(TextSpan(text: s.substring(at, m.start), recognizer: tap));
+    }
+    out.add(
+      TextSpan(
+        text: s.substring(m.start, to),
+        recognizer: tap,
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+    );
+    at = to;
+  }
+  if (at < s.length) {
+    out.add(TextSpan(text: s.substring(at), recognizer: tap));
+  }
+  return out;
+}
+
 /// The paragraph as it is drawn and measured: one and the same.
 TextSpan itemSpan(
   StoryItem item,
@@ -91,7 +119,13 @@ TextSpan itemSpan(
           .lastOrNull;
       kids.add(
         TextSpan(
-          text: item.text.substring(from, to),
+          text: look.bold ? null : item.text.substring(from, to),
+          children: look.bold
+              ? _boldStarts(
+                  item.text.substring(from, to),
+                  r.link == null ? null : tap?.call(r.link!),
+                )
+              : null,
           recognizer: r.link == null ? null : tap?.call(r.link!),
           style: TextStyle(
             fontWeight: r.bold ? FontWeight.bold : null,
@@ -321,7 +355,11 @@ class ScrollText extends StatefulWidget {
   /// Scrolls by itself, points a second (0 = no).
   final double auto;
   final VoidCallback? onAutoEnd;
+
+  /// Told the way to turn a screenful, while this text is the one read.
+  final ValueSetter<void Function(int)>? onTurner;
   const ScrollText({
+    this.onTurner,
     super.key,
     required this.items,
     required this.host,
@@ -353,6 +391,7 @@ class ScrollTextState extends State<ScrollText>
   void initState() {
     super.initState();
     _c.addListener(_look);
+    widget.onTurner?.call(turn);
     WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
     _run();
   }
@@ -360,6 +399,7 @@ class ScrollTextState extends State<ScrollText>
   @override
   void didUpdateWidget(ScrollText oldWidget) {
     super.didUpdateWidget(oldWidget);
+    widget.onTurner?.call(turn);
     if (!oldWidget.host.look.sameLayout(widget.host.look) ||
         oldWidget.items.length != widget.items.length) {
       go(_top, _into);
@@ -372,6 +412,30 @@ class ScrollTextState extends State<ScrollText>
     _ticker.dispose();
     _c.dispose();
     super.dispose();
+  }
+
+  /// A screenful on (1) or back (−1), a line of the old one left in sight.
+  void turn(int way) {
+    if (!_c.hasClients) return;
+    final p = _c.position;
+    final to = (p.pixels + way * p.viewportDimension * 0.88).clamp(
+      p.minScrollExtent,
+      p.maxScrollExtent,
+    );
+    unawaited(
+      _c
+          .animateTo(
+            to,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          )
+          // The listener hears of the move before it is laid out.
+          .then(
+            (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _look();
+            }),
+          ),
+    );
   }
 
   void _run() {

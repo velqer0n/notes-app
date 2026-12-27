@@ -10,6 +10,8 @@ enum MangaNight {
   none('Как есть'),
   warm('Тёплый'),
   dim('Темнее'),
+  grey('Чёрно-белый'),
+  sharp('Контрастнее'),
   invert('Негатив');
 
   const MangaNight(this.label);
@@ -27,6 +29,19 @@ enum MangaNight {
       .55, 0, 0, 0, 0, //
       0, .53, 0, 0, 0,
       0, 0, .50, 0, 0,
+      0, 0, 0, 1, 0,
+    ],
+    grey => const [
+      .30, .59, .11, 0, 0, //
+      .30, .59, .11, 0, 0,
+      .30, .59, .11, 0, 0,
+      0, 0, 0, 1, 0,
+    ],
+    // Pale scans: grey paper goes white, washed ink black.
+    sharp => const [
+      1.35, 0, 0, 0, -38, //
+      0, 1.35, 0, 0, -38,
+      0, 0, 1.35, 0, -38,
       0, 0, 0, 1, 0,
     ],
     invert => const [
@@ -54,11 +69,37 @@ class MangaLook {
 
   /// How fast a strip goes by itself, 1–[fastest].
   final int speed;
+
+  /// The time, the battery and the page over it when the bars are hidden.
+  final bool clock;
+
+  /// The volume buttons turn the pages.
+  final bool keys;
+
+  /// A wide page is shown as two, one half after the other.
+  final bool split;
+
+  /// Empty margins of a strip, percent of the screen on each side.
+  final int pad;
+
+  /// For now as in the file: what is changed here waits, not lost.
+  final bool plain;
+
+  /// What is to be drawn.
+  MangaLook get shown => plain
+      ? copyWith(crop: false, night: MangaNight.none, split: false, pad: 0)
+      : this;
+  bool get changed => crop || split || pad > 0 || night != MangaNight.none;
   static const fastest = 10;
 
   /// The same in dots a second.
   double get perSecond => 20 * math.pow(1.3, speed - 1).toDouble();
   const MangaLook({
+    this.split = false,
+    this.pad = 0,
+    this.plain = false,
+    this.clock = false,
+    this.keys = false,
     this.speed = 4,
     this.crop = false,
     this.night = MangaNight.none,
@@ -75,6 +116,11 @@ class MangaLook {
     light: (j['light'] as num?)?.toDouble().clamp(0.01, 1),
     spread: j['spread'] != false,
     ltr: j['ltr'] == true,
+    clock: j['clock'] == true,
+    keys: j['keys'] == true,
+    split: j['split'] == true,
+    pad: ((j['pad'] as num?)?.toInt() ?? 0).clamp(0, 30),
+    plain: j['plain'] == true,
     speed: ((j['speed'] as num?)?.toInt() ?? 4).clamp(1, fastest),
   );
 
@@ -84,6 +130,11 @@ class MangaLook {
     'light': ?light,
     if (!spread) 'spread': false,
     if (ltr) 'ltr': true,
+    if (clock) 'clock': true,
+    if (keys) 'keys': true,
+    if (split) 'split': true,
+    if (pad > 0) 'pad': pad,
+    if (plain) 'plain': true,
     if (speed != 4) 'speed': speed,
   };
 
@@ -95,7 +146,17 @@ class MangaLook {
     bool? spread,
     bool? ltr,
     int? speed,
+    bool? clock,
+    bool? keys,
+    bool? split,
+    int? pad,
+    bool? plain,
   }) => MangaLook(
+    split: split ?? this.split,
+    pad: pad ?? this.pad,
+    plain: plain ?? this.plain,
+    clock: clock ?? this.clock,
+    keys: keys ?? this.keys,
     speed: speed ?? this.speed,
     crop: crop ?? this.crop,
     night: night ?? this.night,
@@ -172,6 +233,17 @@ Future<void> showMangaLook(
                     },
                   ),
                   const SizedBox(height: 14),
+                  if (l.changed)
+                    SwitchListTile(
+                      key: const Key('mangaPlain'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Показать оригинал'),
+                      subtitle: const Text(
+                        'страницы как в файле; настройки ниже запомнятся',
+                      ),
+                      value: l.plain,
+                      onChanged: (v) => put(l.copyWith(plain: v)),
+                    ),
                   _label('Цвет страниц'),
                   Wrap(
                     spacing: 8,
@@ -181,7 +253,8 @@ Future<void> showMangaLook(
                           key: Key('mangaNight_${n.name}'),
                           label: Text(n.label),
                           selected: l.night == n,
-                          onSelected: (_) => put(l.copyWith(night: n)),
+                          onSelected: (_) =>
+                              put(l.copyWith(night: n, plain: false)),
                         ),
                     ],
                   ),
@@ -205,13 +278,65 @@ Future<void> showMangaLook(
                       ),
                     ],
                   ),
+                  SwitchListTile(
+                    key: const Key('mangaClock'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Страница, часы и заряд внизу'),
+                    value: l.clock,
+                    onChanged: (v) => put(l.copyWith(clock: v)),
+                  ),
+                  SwitchListTile(
+                    key: const Key('mangaKeys'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Листать кнопками громкости'),
+                    value: l.keys,
+                    onChanged: (v) => put(l.copyWith(keys: v)),
+                  ),
+                  if (isStrip)
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Поля по бокам')),
+                        IconButton(
+                          key: const Key('mangaPadLess'),
+                          icon: const Icon(Icons.remove),
+                          onPressed: l.pad == 0
+                              ? null
+                              : () => put(
+                                  l.copyWith(pad: l.pad - 5, plain: false),
+                                ),
+                        ),
+                        SizedBox(
+                          width: 48,
+                          child: Text('${l.pad}%', textAlign: TextAlign.center),
+                        ),
+                        IconButton(
+                          key: const Key('mangaPadMore'),
+                          icon: const Icon(Icons.add),
+                          onPressed: l.pad >= 30
+                              ? null
+                              : () => put(
+                                  l.copyWith(pad: l.pad + 5, plain: false),
+                                ),
+                        ),
+                      ],
+                    ),
                   if (!isStrip) ...[
+                    SwitchListTile(
+                      key: const Key('mangaSplit'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Делить широкие страницы'),
+                      subtitle: const Text(
+                        'разворот по половинам, когда телефон стоит',
+                      ),
+                      value: l.split,
+                      onChanged: (v) => put(l.copyWith(split: v, plain: false)),
+                    ),
                     SwitchListTile(
                       key: const Key('mangaCrop'),
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Обрезать пустые поля'),
                       value: l.crop,
-                      onChanged: (v) => put(l.copyWith(crop: v)),
+                      onChanged: (v) => put(l.copyWith(crop: v, plain: false)),
                     ),
                     SwitchListTile(
                       key: const Key('mangaSpread'),

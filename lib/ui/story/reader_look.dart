@@ -28,12 +28,19 @@ const readerPapers = [
   ReaderPaper('Чёрный', Color(0xFF000000), Color(0xFFB8B8B8)),
 ];
 
+/// The number after them: colours chosen by oneself.
+const ownPaper = 4;
+
 /// Fonts the phone has itself.
 const readerFonts = [
   ('Обычный', 'sans-serif'),
   ('Книжный', 'serif'),
   ('Узкий', 'sans-serif-condensed'),
   ('Машинка', 'monospace'),
+  // These come with the app.
+  ('Lora', 'Lora'),
+  ('Nunito', 'Nunito'),
+  ('PT Serif', 'PT Serif'),
 ];
 
 /// How stories look when read; the same for all of them.
@@ -59,7 +66,32 @@ class ReaderLook {
 
   /// Of scrolling by itself, 1–10.
   final int speed;
+
+  /// The time and the battery under the text.
+  final bool clock;
+
+  /// The volume buttons turn the text.
+  final bool keys;
+
+  /// A tap near the top or the bottom scrolls (in pages the sides turn).
+  final bool taps;
+
+  /// The first letters of words are bold: the eye goes by them.
+  final bool bold;
+
+  /// The paper of one's own ([ownPaper]).
+  final int back, ink;
+
+  /// Another paper from [nightFrom] to [nightTo] o'clock; null = the same.
+  final int? night;
   const ReaderLook({
+    this.clock = false,
+    this.keys = false,
+    this.taps = false,
+    this.bold = false,
+    this.back = 0xFF1E2A32,
+    this.ink = 0xFFE3DCCB,
+    this.night,
     this.mode = ReadMode.scroll,
     this.size = 18,
     this.line = 1.5,
@@ -90,9 +122,16 @@ class ReaderLook {
       font: i('font', readerFonts.length - 1) ?? 0,
       justify: j['justify'] == true,
       indent: j['indent'] != false,
-      paper: i('paper', readerPapers.length - 1),
+      paper: i('paper', ownPaper),
+      night: i('night', ownPaper),
+      back: (j['back'] as num?)?.toInt() ?? d.back,
+      ink: (j['ink'] as num?)?.toInt() ?? d.ink,
+      bold: j['bold'] == true,
       light: j['light'] is num ? n('light', 0.5, 0.01, 1) : null,
       speed: i('speed', 10) ?? d.speed,
+      clock: j['clock'] == true,
+      keys: j['keys'] == true,
+      taps: j['taps'] == true,
     );
   }
 
@@ -108,6 +147,12 @@ class ReaderLook {
     'paper': ?paper,
     'light': ?light,
     'speed': speed,
+    if (clock) 'clock': true,
+    if (keys) 'keys': true,
+    if (taps) 'taps': true,
+    if (bold) 'bold': true,
+    'night': ?night,
+    if (paper == ownPaper || night == ownPaper) ...{'back': back, 'ink': ink},
   };
 
   ReaderLook copyWith({
@@ -122,7 +167,21 @@ class ReaderLook {
     int? Function()? paper,
     double? Function()? light,
     int? speed,
+    bool? clock,
+    bool? keys,
+    bool? taps,
+    bool? bold,
+    int? back,
+    int? ink,
+    int? Function()? night,
   }) => ReaderLook(
+    bold: bold ?? this.bold,
+    back: back ?? this.back,
+    ink: ink ?? this.ink,
+    night: night == null ? this.night : night(),
+    clock: clock ?? this.clock,
+    keys: keys ?? this.keys,
+    taps: taps ?? this.taps,
     mode: mode ?? this.mode,
     size: size ?? this.size,
     line: line ?? this.line,
@@ -136,9 +195,22 @@ class ReaderLook {
     speed: speed ?? this.speed,
   );
 
-  ReaderPaper get page => paper == null
-      ? ReaderPaper('Как в приложении', NColors.background, NColors.text)
-      : readerPapers[paper!];
+  static const nightFrom = 21, nightTo = 7;
+
+  /// Set in tests.
+  static DateTime Function() clockNow = DateTime.now;
+  static bool get isNight {
+    final h = clockNow().hour;
+    return h >= nightFrom || h < nightTo;
+  }
+
+  ReaderPaper paperOf(int? p) => switch (p) {
+    null => ReaderPaper('Как в приложении', NColors.background, NColors.text),
+    ownPaper => ReaderPaper('Свой', Color(back), Color(ink)),
+    _ => readerPapers[p],
+  };
+
+  ReaderPaper get page => paperOf(night != null && isNight ? night : paper);
 
   TextStyle get style => TextStyle(
     inherit: false,
@@ -159,14 +231,25 @@ class ReaderLook {
       o.margin == margin &&
       o.font == font &&
       o.justify == justify &&
-      o.indent == indent;
+      o.indent == indent &&
+      o.bold == bold;
 }
 
 /// «Аа»: every change is seen at once on the page above.
 class LookSheet extends StatefulWidget {
   final ReaderLook look;
   final ValueChanged<ReaderLook> onChanged;
-  const LookSheet({super.key, required this.look, required this.onChanged});
+
+  /// Kept with this book alone; [onOwn] gives the look to go on with.
+  final bool own;
+  final ReaderLook Function(bool own) onOwn;
+  const LookSheet({
+    super.key,
+    required this.look,
+    required this.onChanged,
+    required this.own,
+    required this.onOwn,
+  });
 
   @override
   State<LookSheet> createState() => _LookSheetState();
@@ -174,6 +257,41 @@ class LookSheet extends StatefulWidget {
 
 class _LookSheetState extends State<LookSheet> {
   late ReaderLook _l = widget.look;
+  late bool _own = widget.own;
+
+  Widget _papers(
+    String key,
+    int? now,
+    ValueChanged<int?> set, {
+    bool app = true,
+  }) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      for (final p in [if (app) null, 0, 1, 2, 3, ownPaper])
+        _Swatch(
+          key: Key('${key}_${p ?? 'app'}'),
+          paper: _l.paperOf(p),
+          selected: now == p,
+          onTap: () {
+            set(p);
+            if (p == ownPaper) _mix();
+          },
+        ),
+    ],
+  );
+
+  Future<void> _mix() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    barrierColor: Colors.transparent,
+    builder: (_) => _MixSheet(
+      back: Color(_l.back),
+      ink: Color(_l.ink),
+      onChanged: (b, i) =>
+          _set(_l.copyWith(back: b.toARGB32(), ink: i.toARGB32())),
+    ),
+  );
 
   void _set(ReaderLook l) {
     setState(() => _l = l);
@@ -220,6 +338,22 @@ class _LookSheetState extends State<LookSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              SwitchListTile(
+                key: const Key('look_own'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Свой вид у этой книги'),
+                subtitle: Text(
+                  _own
+                      ? 'остальные книги не изменятся'
+                      : 'сейчас меняется вид всех книг',
+                ),
+                value: _own,
+                onChanged: (v) => setState(() {
+                  _own = v;
+                  _l = widget.onOwn(v);
+                }),
+              ),
               Wrap(
                 spacing: 6,
                 children: [
@@ -233,18 +367,27 @@ class _LookSheetState extends State<LookSheet> {
                 ],
               ),
               const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (final p in [null, 0, 1, 2, 3])
-                    _Swatch(
-                      key: Key('paper_${p ?? 'app'}'),
-                      paper: ReaderLook(paper: p).page,
-                      selected: _l.paper == p,
-                      onTap: () => _set(_l.copyWith(paper: () => p)),
-                    ),
-                ],
+              _papers(
+                'paper',
+                _l.paper,
+                (p) => _set(_l.copyWith(paper: () => p)),
               ),
+              SwitchListTile(
+                key: const Key('look_night'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Ночью другой фон'),
+                subtitle: const Text('с 21:00 до 7:00, сам'),
+                value: _l.night != null,
+                onChanged: (v) => _set(_l.copyWith(night: () => v ? 3 : null)),
+              ),
+              if (_l.night != null)
+                _papers(
+                  'night',
+                  _l.night,
+                  (p) => _set(_l.copyWith(night: () => p)),
+                  app: false,
+                ),
               Row(
                 children: [
                   const Icon(Icons.brightness_6, size: 20),
@@ -319,6 +462,46 @@ class _LookSheetState extends State<LookSheet> {
                 value: _l.justify,
                 onChanged: (v) => _set(_l.copyWith(justify: v)),
               ),
+              for (final (k, label, about, on, to) in [
+                (
+                  'bold',
+                  'Жирное начало слов',
+                  'взгляд цепляется за него, и читать быстрее (не всем)',
+                  _l.bold,
+                  (bool v) => _l.copyWith(bold: v),
+                ),
+                (
+                  'clock',
+                  'Часы и заряд внизу',
+                  '',
+                  _l.clock,
+                  (bool v) => _l.copyWith(clock: v),
+                ),
+                (
+                  'keys',
+                  'Листать кнопками громкости',
+                  '',
+                  _l.keys,
+                  (bool v) => _l.copyWith(keys: v),
+                ),
+                if (_l.mode != ReadMode.pages)
+                  (
+                    'taps',
+                    'Листать касанием',
+                    'вверху экрана — назад, внизу — дальше',
+                    _l.taps,
+                    (bool v) => _l.copyWith(taps: v),
+                  ),
+              ])
+                SwitchListTile(
+                  key: Key('look_$k'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(label),
+                  subtitle: about.isEmpty ? null : Text(about),
+                  value: on,
+                  onChanged: (v) => _set(to(v)),
+                ),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -370,4 +553,87 @@ class _Swatch extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The colours of the paper and of the letters on it.
+class _MixSheet extends StatefulWidget {
+  final Color back, ink;
+  final void Function(Color back, Color ink) onChanged;
+  const _MixSheet({
+    required this.back,
+    required this.ink,
+    required this.onChanged,
+  });
+
+  @override
+  State<_MixSheet> createState() => _MixSheetState();
+}
+
+class _MixSheetState extends State<_MixSheet> {
+  late var _back = HSVColor.fromColor(widget.back);
+  late var _ink = HSVColor.fromColor(widget.ink);
+  bool _onInk = false;
+
+  void _put(HSVColor c) {
+    setState(() => _onInk ? _ink = c : _back = c);
+    widget.onChanged(_back.toColor(), _ink.toColor());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _onInk ? _ink : _back;
+    final (a, b) = (
+      _back.toColor().computeLuminance() + 0.05,
+      _ink.toColor().computeLuminance() + 0.05,
+    );
+    final dull = (a > b ? a / b : b / a) < 3;
+    Widget line(
+      String key,
+      String label,
+      double v,
+      double max,
+      HSVColor Function(double) to,
+    ) => Row(
+      children: [
+        SizedBox(width: 112, child: Text(label)),
+        Expanded(
+          child: Slider(
+            key: Key('mix_$key'),
+            value: v,
+            max: max,
+            onChanged: (x) => _put(to(x)),
+          ),
+        ),
+      ],
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SegmentedButton<bool>(
+              key: const Key('mixWhat'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('Фон')),
+                ButtonSegment(value: true, label: Text('Буквы')),
+              ],
+              selected: {_onInk},
+              onSelectionChanged: (s) => setState(() => _onInk = s.single),
+            ),
+            const SizedBox(height: 8),
+            line('hue', 'Оттенок', c.hue, 360, c.withHue),
+            line('sat', 'Насыщенность', c.saturation, 1, c.withSaturation),
+            line('val', 'Яркость', c.value, 1, c.withValue),
+            if (dull)
+              Text(
+                'Буквы почти сливаются с фоном',
+                style: TextStyle(color: NColors.danger),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

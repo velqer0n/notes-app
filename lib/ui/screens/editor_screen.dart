@@ -3,6 +3,7 @@ import 'dart:async';
 import '../changes_view.dart';
 import '../../data/story.dart' show findParts, isStory;
 import '../story/story_import.dart';
+import '../story/story_header.dart';
 import '../story/story_view.dart';
 import '../widgets/spoiler_veil.dart';
 import '../widgets/key_view.dart';
@@ -939,13 +940,24 @@ class _EditorScreenState extends State<EditorScreen> {
                 onChanged: () => setState(() {}),
               ),
             if (t.id == 'story')
+              StoryHeader(
+                node: node,
+                viewMode: _viewMode,
+                onChanged: () {
+                  changed();
+                  // The fields under «Подробнее» show the same.
+                  setState(() => _filled++);
+                },
+              ),
+            if (t.id == 'story' && _aboutFirst) _foldable(content, t),
+            if (t.id == 'story')
               StoryView(
                 node: node,
                 viewMode: _viewMode,
                 onChanged: changed,
                 onReturned: _returned,
               ),
-            if (t.id == 'story') ...[
+            if (t.id == 'story' && !_aboutFirst) ...[
               const SizedBox(height: 8),
               _foldable(content, t),
               const SizedBox(height: 8),
@@ -1000,6 +1012,9 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  /// What a story is about stands over its parts, once it is told.
+  late final _aboutFirst = node.text.trim().isNotEmpty;
+
   /// Fields filled from a file: they are made anew to show it.
   int _filled = 0;
 
@@ -1007,12 +1022,12 @@ class _EditorScreenState extends State<EditorScreen> {
   /// stays folded for this note. A long one from Shikimori starts folded.
   Widget _foldable(Widget content, NoteTemplate t) {
     // Titles have a long page; elsewhere the text is the page.
-    if (t.id != 'title') return content;
+    if (t.id != 'title' && t.id != 'story') return content;
     final text = node.text.trim();
     final folded =
         node.data['textFolded'] as bool? ??
-        (t.id == 'title' && text.length > 600);
-    const label = 'Описание и впечатления';
+        text.length > (t.id == 'story' ? 240 : 600);
+    final label = t.id == 'story' ? 'О чём' : 'Описание и впечатления';
     Future<void> toggle() async {
       setState(() => node.data['textFolded'] = !folded);
       // Not an edit: «Изменено» stays as it was.
@@ -2175,7 +2190,7 @@ class _Meaning extends StatelessWidget {
   }
 }
 
-const _headerPhoto = {'title', 'event', 'group', 'technique'};
+const _headerPhoto = {'title', 'event', 'group', 'technique', 'story'};
 
 const _richCards = {
   'title',

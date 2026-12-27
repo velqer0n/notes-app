@@ -257,6 +257,9 @@ class PagePicture extends StatefulWidget {
 
   /// Margins cut off; the page stands whole in its place.
   final bool crop;
+
+  /// Only the left (−1) or the right (1) half of a wide page.
+  final int half;
   final Alignment alignment;
 
   /// A piece of a strip fills its place exactly.
@@ -268,6 +271,7 @@ class PagePicture extends StatefulWidget {
     this.image, {
     super.key,
     this.crop = false,
+    this.half = 0,
     this.fill = false,
     this.onReplace,
     this.alignment = Alignment.center,
@@ -379,7 +383,16 @@ class _PagePictureState extends State<PagePicture> {
     }
     return CustomPaint(
       size: Size.infinite,
-      painter: _Paint(i, _part, widget.fill, widget.alignment),
+      painter: _Paint(
+        i,
+        switch (widget.half) {
+          < 0 => Rect.fromLTRB(_part.left, _part.top, 0.5, _part.bottom),
+          > 0 => Rect.fromLTRB(0.5, _part.top, _part.right, _part.bottom),
+          _ => _part,
+        },
+        widget.fill,
+        widget.alignment,
+      ),
     );
   }
 }

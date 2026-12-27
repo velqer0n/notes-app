@@ -162,6 +162,18 @@ class MainActivity : AudioServiceFragmentActivity() {
     private fun noRoom(e: Throwable): Boolean =
         generateSequence(e) { it.cause }.any { it.message?.contains("ENOSPC") == true }
 
+    /** A page is being read: the volume buttons turn it. */
+    private var volumeKeys = false
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val up = event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP
+        if (!volumeKeys || !up && event.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return super.dispatchKeyEvent(event)
+        }
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) channel?.invokeMethod("volume", up)
+        return true
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notty/window")
@@ -374,6 +386,13 @@ class MainActivity : AudioServiceFragmentActivity() {
                     lp.screenBrightness = v?.toFloat()
                         ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                     window.attributes = lp
+                    result.success(true)
+                } else if (call.method == "battery") {
+                    val b = getSystemService(BATTERY_SERVICE) as android.os.BatteryManager
+                    val p = b.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    result.success(if (p in 0..100) p else null)
+                } else if (call.method == "volumeKeys") {
+                    volumeKeys = call.argument<Boolean>("on") == true
                     result.success(true)
                 } else if (call.method == "keepScreenOn") {
                     val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON

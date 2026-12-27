@@ -589,6 +589,14 @@ abstract class PlatformServices {
   /// The screen stays lit while [on] (reading a story).
   Future<void> keepScreenOn(bool on) async {}
 
+  /// How full the battery is, in percent; null = not known.
+  Future<int?> battery() async => null;
+
+  /// While on, the volume buttons are not of the sound: [onVolume] hears
+  /// them (true = up).
+  Future<void> volumeKeys(bool on) async {}
+  void Function(bool up)? onVolume;
+
   /// Lets the window lie under the camera's cutout even with the phone's bars
   /// hidden: else hiding them makes it smaller, and what is read jumps.
   Future<void> underCutout(bool on) async {}
@@ -1096,6 +1104,7 @@ class RealPlatformServices extends PlatformServices {
   RealPlatformServices() {
     _window.setMethodCallHandler((call) async {
       if (call.method == 'sharedArrived') onSharedArrived?.call();
+      if (call.method == 'volume') onVolume?.call(call.arguments == true);
       return null;
     });
   }
@@ -1295,6 +1304,22 @@ class RealPlatformServices extends PlatformServices {
   Future<void> keepScreenOn(bool on) async {
     try {
       await _window.invokeMethod<bool>('keepScreenOn', {'on': on});
+    } catch (_) {}
+  }
+
+  @override
+  Future<int?> battery() async {
+    try {
+      return await _window.invokeMethod<int>('battery');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> volumeKeys(bool on) async {
+    try {
+      await _window.invokeMethod<bool>('volumeKeys', {'on': on});
     } catch (_) {}
   }
 

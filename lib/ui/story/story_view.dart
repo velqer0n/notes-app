@@ -9,6 +9,7 @@ import '../dialogs/dialogs.dart';
 import '../pdf_export.dart' show sharePdf;
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show shareAttachments;
+import 'book_pictures.dart';
 import 'cast_screen.dart';
 import 'reader_screen.dart';
 import 'say_bar.dart';
@@ -51,6 +52,12 @@ class _Line {
 
 class _StoryViewState extends State<StoryView> {
   Node get node => widget.node;
+
+  /// The list as it is looked at: the last part first (kept for all
+  /// stories), only what is not read (while the app runs).
+  static final _unreadOnly = <String>{};
+  bool get _fresh => _unreadOnly.contains(node.id);
+  bool get _back => context.app.settings.views['parts.back'] == true;
 
   List<_Line> _lines() {
     final parts = storyParts(node);
@@ -224,6 +231,12 @@ class _StoryViewState extends State<StoryView> {
                 read ? Icons.remove_done : Icons.done_all,
                 read ? 'Отметить непрочитанной' : 'Отметить прочитанной',
               ),
+              if (i > 0)
+                tile(
+                  'before',
+                  Icons.playlist_add_check,
+                  'Прочитано всё до этой',
+                ),
               tile('copy', Icons.copy, 'Скопировать часть'),
               tile('txt', Icons.description, 'Отправить часть как .txt'),
               tile('pdf', Icons.picture_as_pdf, 'Сохранить часть в PDF'),
@@ -248,6 +261,12 @@ class _StoryViewState extends State<StoryView> {
         _keepParts((p) => p[i].title = t.trim());
       case 'read':
         setRead(node, s.id, !read);
+        await vault.save(node, touch: false);
+        if (mounted) widget.onReturned();
+      case 'before':
+        for (final x in storyParts(node).take(i)) {
+          setRead(node, x.id, true);
+        }
         await vault.save(node, touch: false);
         if (mounted) widget.onReturned();
       case 'copy':
@@ -417,9 +436,74 @@ class _StoryViewState extends State<StoryView> {
     ),
   );
 
+  /// The lines as the list shows them.
+  List<_Line> _shown(List<_Line> lines, Set<String> read) {
+    if (!_fresh && !_back) return lines;
+    var l = [
+      for (final x in lines)
+        if (!_fresh ||
+            (x.part != null
+                ? !read.contains(x.part!.id)
+                : x.vol!.folded
+                ? x.inside.any((s) => !read.contains(s.id))
+                : lines.any(
+                    (y) =>
+                        y.part?.vol == x.vol!.id && !read.contains(y.part!.id),
+                  )))
+          x,
+    ];
+    if (_back) {
+      // Volumes turn round whole, their name still over them.
+      final groups = <List<_Line>>[];
+      for (final x in l) {
+        if (x.vol != null || groups.isEmpty) groups.add([]);
+        groups.last.add(x);
+      }
+      l = [
+        for (final g in groups.reversed) ...[
+          if (g.first.vol != null) g.first,
+          ...g.reversed.where((x) => x.vol == null),
+        ],
+      ];
+    }
+    return l;
+  }
+
+  Widget _lookButton() => PopupMenuButton<String>(
+    key: const Key('partsLook'),
+    tooltip: 'Какие части показать',
+    icon: Icon(
+      Icons.filter_list,
+      color: _fresh || _back ? context.accent : NColors.textDim,
+    ),
+    onSelected: (v) {
+      if (v == 'back') {
+        context.app.keepView('parts.back', !_back);
+      } else {
+        _fresh ? _unreadOnly.remove(node.id) : _unreadOnly.add(node.id);
+      }
+      setState(() {});
+    },
+    itemBuilder: (_) => [
+      CheckedPopupMenuItem(
+        key: const Key('partsUnread'),
+        value: 'unread',
+        checked: _fresh,
+        child: const Text('Только непрочитанные'),
+      ),
+      CheckedPopupMenuItem(
+        key: const Key('partsBack'),
+        value: 'back',
+        checked: _back,
+        child: const Text('Сначала последние'),
+      ),
+    ],
+  );
+
   Widget _row(int at, _Line l, List<Section> parts, Set<String> read) {
     final edit = !widget.viewMode;
-    final grip = edit
+    // In another order there is no place to drag to.
+    final grip = edit && !_fresh && !_back
         ? ReorderableDragStartListener(
             index: at,
             child: Padding(
@@ -524,8 +608,8 @@ class _StoryViewState extends State<StoryView> {
   @override
   Widget build(BuildContext context) {
     final parts = storyParts(node);
-    final lines = _lines();
     final read = readParts(node);
+    final lines = _shown(_lines(), read);
     final words = parts.fold(0, (a, s) => a + s.words);
     final at = placeOf(node);
     final i = at == null ? -1 : parts.indexWhere((s) => s.id == at.part);
@@ -579,19 +663,46 @@ class _StoryViewState extends State<StoryView> {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-            child: Text(
-              parts.isEmpty
-                  ? 'Текста пока нет'
-                  : [
-                      if (!single) partsLabel(parts.length),
-                      wordsLabel(words),
-                      if (words > 0) 'читать ${readingTime(words)}',
-                    ].join(' · '),
-              key: const Key('storyTotal'),
-              style: TextStyle(color: NColors.textDim),
+            padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    parts.isEmpty
+                        ? 'Текста пока нет'
+                        : [
+                            if (!single)
+                              read.isEmpty
+                                  ? partsLabel(parts.length)
+                                  : 'прочитано ${parts.where((s) => read.contains(s.id)).length} из ${partsLabel(parts.length)}',
+                            wordsLabel(words),
+                            if (words > 0) 'читать ${readingTime(words)}',
+                          ].join(' · '),
+                    key: const Key('storyTotal'),
+                    style: TextStyle(color: NColors.textDim),
+                  ),
+                ),
+                if (parts.length > 5) _lookButton(),
+              ],
             ),
           ),
+          if (words > 0 && !single && read.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+              child: LinearProgressIndicator(
+                key: const Key('partsProgress'),
+                value:
+                    parts.where((s) => read.contains(s.id)).length /
+                    parts.length,
+                minHeight: 3,
+                backgroundColor: NColors.panelLight,
+              ),
+            ),
+          if (!single && lines.isEmpty && parts.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Всё прочитано', textAlign: TextAlign.center),
+            ),
           if (single && parts.isNotEmpty)
             _snippet(parts.single)
           else
@@ -653,6 +764,17 @@ class _StoryViewState extends State<StoryView> {
                       icon: const Icon(Icons.ios_share),
                       label: const Text('Весь рассказ'),
                       onPressed: _whole,
+                    ),
+                  if (edit && picturesOfStory(node).isNotEmpty)
+                    TextButton.icon(
+                      key: const Key('storyPictures'),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Картинки'),
+                      onPressed: () async {
+                        if (await bookPictures(context, node) && mounted) {
+                          widget.onReturned();
+                        }
+                      },
                     ),
                   if (edit && !single)
                     TextButton.icon(

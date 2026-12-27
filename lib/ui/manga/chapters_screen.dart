@@ -223,6 +223,10 @@ class ChaptersScreen extends StatefulWidget {
 class _ChaptersScreenState extends State<ChaptersScreen> {
   final _chosen = <String>{};
   static const _row = 60.0;
+
+  /// Only what is not read; the order is kept for all comics.
+  bool _fresh = false;
+  bool get _back => context.app.settings.views['chapters.back'] == true;
   ScrollController? _scroll;
 
   @override
@@ -276,11 +280,15 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
       listenable: vault,
       builder: (context, _) {
         final n = vault.get(widget.nodeId);
-        final list = n == null ? const <Chapter>[] : chaptersOf(n);
+        final all = n == null ? const <Chapter>[] : chaptersOf(n);
+        final list = [
+          for (final c in _back ? all.reversed : all)
+            if (!_fresh || !c.read) c,
+        ];
         final now = widget.now ?? (n == null ? null : nextChapter(n)?.id);
-        _chosen.removeWhere((id) => !list.any((c) => c.id == id));
+        _chosen.removeWhere((id) => !all.any((c) => c.id == id));
         final some = _chosen.isNotEmpty;
-        final picked = list.where((c) => _chosen.contains(c.id)).toList();
+        final picked = all.where((c) => _chosen.contains(c.id)).toList();
         final here = picked.where((c) => !c.away).toList();
         _scroll ??= ScrollController(
           initialScrollOffset:
@@ -314,6 +322,22 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             unawaited(openPages(context, n!, here.single));
                           },
                         ),
+                      if (picked.length == 1 &&
+                          all.first.id != picked.single.id)
+                        IconButton(
+                          key: const Key('chaptersBefore'),
+                          tooltip: 'Прочитано всё до этой',
+                          icon: const Icon(Icons.playlist_add_check),
+                          onPressed: () {
+                            final at = all.indexWhere(
+                              (c) => c.id == picked.single.id,
+                            );
+                            _chosen
+                              ..clear()
+                              ..addAll([for (final c in all.take(at)) c.id]);
+                            unawaited(_mark(n!, true));
+                          },
+                        ),
                       IconButton(
                         key: const Key('chaptersAll'),
                         tooltip: 'Выбрать все',
@@ -327,11 +351,43 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                 : AppBar(
                     title: Text(n?.displayTitle ?? 'Главы'),
                     actions: [
+                      if (all.length > 1)
+                        PopupMenuButton<String>(
+                          key: const Key('chaptersLook'),
+                          tooltip: 'Какие главы показать',
+                          icon: Icon(
+                            Icons.filter_list,
+                            color: _fresh || _back ? context.accent : null,
+                          ),
+                          onSelected: (v) {
+                            if (v == 'back') {
+                              context.app.keepView('chapters.back', !_back);
+                            } else {
+                              _fresh = !_fresh;
+                            }
+                            setState(() {});
+                            if (_scroll!.hasClients) _scroll!.jumpTo(0);
+                          },
+                          itemBuilder: (_) => [
+                            CheckedPopupMenuItem(
+                              key: const Key('chaptersUnread'),
+                              value: 'unread',
+                              checked: _fresh,
+                              child: const Text('Только непрочитанные'),
+                            ),
+                            CheckedPopupMenuItem(
+                              key: const Key('chaptersBack'),
+                              value: 'back',
+                              checked: _back,
+                              child: const Text('Сначала последние'),
+                            ),
+                          ],
+                        ),
                       PopupMenuButton<String>(
                         key: const Key('chaptersMenu'),
                         onSelected: (v) => unawaited(switch (v) {
                           'send' => sendToArchive(context, n!, {
-                            for (final c in list)
+                            for (final c in all)
                               if (!c.away) c.id,
                           }),
                           'free' => freeSpaceOf(context, n!),
@@ -344,7 +400,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           _ => addChapters(context, n!),
                         }),
                         itemBuilder: (_) => [
-                          if (list.any((c) => !c.away))
+                          if (all.any((c) => !c.away))
                             const PopupMenuItem(
                               key: Key('chaptersCheck'),
                               value: 'check',
@@ -361,7 +417,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             value: 'send',
                             child: Text('Отправить всё в архив'),
                           ),
-                          if (list.any((c) => !c.away && c.sent > 0))
+                          if (all.any((c) => !c.away && c.sent > 0))
                             const PopupMenuItem(
                               key: Key('chaptersFree'),
                               value: 'free',
@@ -375,7 +431,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             value: 'folder',
                             child: Text('Добавить главы с телефона'),
                           ),
-                          if (list.length > 1)
+                          if (all.length > 1)
                             const PopupMenuItem(
                               key: Key('chaptersSplit'),
                               value: 'split',
@@ -385,63 +441,80 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                       ),
                     ],
                   ),
-            body: ListView.builder(
-              controller: _scroll,
-              itemExtent: _row,
-              itemCount: list.length,
-              itemBuilder: (context, i) {
-                final c = list[i];
-                final on = _chosen.contains(c.id);
-                return ListTile(
-                  key: Key('chapter_${c.id}'),
-                  selected: on || c.id == now,
-                  leading: Icon(
-                    on
-                        ? Icons.check_circle
-                        : c.read
-                        ? Icons.done_all
-                        : c.id == now
-                        ? Icons.play_arrow
-                        : Icons.circle_outlined,
-                    color: on || c.id == now
-                        ? context.accent
-                        : c.read
-                        ? NColors.textDim
-                        : NColors.textDim.withValues(alpha: 0.4),
+            floatingActionButton: some || widget.pick || all.isEmpty
+                ? null
+                : FloatingActionButton.extended(
+                    key: const Key('chaptersGo'),
+                    icon: const Icon(Icons.play_arrow),
+                    label: Text(
+                      nextChapter(n!) == null
+                          ? 'Перечитать'
+                          : mangaPlace(n) == null && all.every((c) => !c.read)
+                          ? 'Читать'
+                          : 'Продолжить',
+                    ),
+                    onPressed: () => unawaited(readManga(context, n)),
                   ),
-                  title: Text(
-                    c.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: c.read || c.away
-                        ? TextStyle(color: NColors.textDim)
-                        : null,
+            body: list.isEmpty && all.isNotEmpty
+                ? const Center(child: Text('Всё прочитано'))
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 84),
+                    controller: _scroll,
+                    itemExtent: _row,
+                    itemCount: list.length,
+                    itemBuilder: (context, i) {
+                      final c = list[i];
+                      final on = _chosen.contains(c.id);
+                      return ListTile(
+                        key: Key('chapter_${c.id}'),
+                        selected: on || c.id == now,
+                        leading: Icon(
+                          on
+                              ? Icons.check_circle
+                              : c.read
+                              ? Icons.done_all
+                              : c.id == now
+                              ? Icons.play_arrow
+                              : Icons.circle_outlined,
+                          color: on || c.id == now
+                              ? context.accent
+                              : c.read
+                              ? NColors.textDim
+                              : NColors.textDim.withValues(alpha: 0.4),
+                        ),
+                        title: Text(
+                          c.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: c.read || c.away
+                              ? TextStyle(color: NColors.textDim)
+                              : null,
+                        ),
+                        subtitle: Text(
+                          [
+                            if (c.pages > 0) '${c.pages} стр.',
+                            c.away ? 'в архиве' : packSize(c.size),
+                            if (c.read) 'прочитано',
+                            if (!c.away && c.sent > 0) 'есть копия в архиве',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                        trailing: c.away
+                            ? Icon(Icons.cloud_outlined, color: NColors.textDim)
+                            : null,
+                        onTap: some
+                            ? () => _toggle(c.id)
+                            : c.away
+                            ? () => unawaited(explainAway(context, n!, c))
+                            : widget.pick
+                            ? () => Navigator.pop(context, c)
+                            : () => unawaited(readManga(context, n!, c)),
+                        onLongPress: () => _toggle(c.id),
+                      );
+                    },
                   ),
-                  subtitle: Text(
-                    [
-                      if (c.pages > 0) '${c.pages} стр.',
-                      c.away ? 'в архиве' : packSize(c.size),
-                      if (c.read) 'прочитано',
-                      if (!c.away && c.sent > 0) 'есть копия в архиве',
-                    ].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  trailing: c.away
-                      ? Icon(Icons.cloud_outlined, color: NColors.textDim)
-                      : null,
-                  onTap: some
-                      ? () => _toggle(c.id)
-                      : c.away
-                      ? () => unawaited(explainAway(context, n!, c))
-                      : widget.pick
-                      ? () => Navigator.pop(context, c)
-                      : () => unawaited(readManga(context, n!, c)),
-                  onLongPress: () => _toggle(c.id),
-                );
-              },
-            ),
             bottomNavigationBar: !some
                 ? null
                 : BottomAppBar(

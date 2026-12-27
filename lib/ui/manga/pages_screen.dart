@@ -57,6 +57,48 @@ Future<bool> openPages(
     ) ??
     false;
 
+/// The pictures of [files] (pages, archives, a PDF). What is written on the
+/// way is told to [made], to be thrown out after.
+Future<List<(String, List<PageSource>)>> donorPages(
+  PlatformServices services,
+  List<File> files,
+  List<File> made,
+  bool Function() alive,
+) async {
+  final temp = await services.tempDir();
+  File zip() {
+    final f = File('${temp.path}/pages_${newId()}.zip');
+    made.add(f);
+    return f;
+  }
+
+  final out = <(File, String)>[];
+  for (final f in files) {
+    final name = p.basename(f.path);
+    final ext = p.extension(name).toLowerCase();
+    if (ext == '.pdf') {
+      final z = zip();
+      await pdfToPages(
+        () => PdfDocument.openFile(f.path),
+        z,
+        temp,
+        (f) => services.compressImage(f, maxSide: 12000, quality: 92),
+        (_) => alive(),
+      );
+      out.add((z, name));
+    } else if (ext == '.zip' || ext == '.cbz') {
+      out.add((f, name));
+    } else if (looksLikeBox(name)) {
+      final z = zip();
+      await (await Box.open(services, f)).toZip(z, temp);
+      out.add((z, name));
+    } else if (isPageName(name)) {
+      out.add((f, name));
+    }
+  }
+  return donorsIn(out);
+}
+
 class _Page {
   final PageSource source;
 
@@ -259,7 +301,10 @@ class _PagesScreenState extends State<PagesScreen> {
         : await _services.pickFiles();
     _files.addAll(files);
     if (files.isEmpty || !mounted) return null;
-    final got = await _work('Открываю файл…', () => _donors(files));
+    final got = await _work(
+      'Открываю файл…',
+      () => donorPages(_services, files, _made, () => mounted),
+    );
     if (got == null || !mounted) return null;
     if (got.isEmpty) {
       showSnack(context, 'Страниц там не нашлось');
@@ -310,41 +355,6 @@ class _PagesScreenState extends State<PagesScreen> {
       final z = await PageZip.open(sealed(_vault, c.att));
       return (c.label, [for (final e in z.pages()) PageSource.of(z, e)]);
     });
-  }
-
-  Future<List<(String, List<PageSource>)>> _donors(List<File> files) async {
-    final temp = await _services.tempDir();
-    File zip() {
-      final f = File('${temp.path}/pages_${newId()}.zip');
-      _made.add(f);
-      return f;
-    }
-
-    final out = <(File, String)>[];
-    for (final f in files) {
-      final name = p.basename(f.path);
-      final ext = p.extension(name).toLowerCase();
-      if (ext == '.pdf') {
-        final z = zip();
-        await pdfToPages(
-          () => PdfDocument.openFile(f.path),
-          z,
-          temp,
-          (f) => _services.compressImage(f, maxSide: 12000, quality: 92),
-          (_) => mounted,
-        );
-        out.add((z, name));
-      } else if (ext == '.zip' || ext == '.cbz') {
-        out.add((f, name));
-      } else if (looksLikeBox(name)) {
-        final z = zip();
-        await (await Box.open(_services, f)).toZip(z, temp);
-        out.add((z, name));
-      } else if (isPageName(name)) {
-        out.add((f, name));
-      }
-    }
-    return donorsIn(out);
   }
 
   // -------------------------------------------------------------- changes

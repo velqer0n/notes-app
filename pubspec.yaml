@@ -75,3 +75,27 @@ flutter:
     - assets/say/
     # Fonts for PDF export (Cyrillic).
     - assets/fonts/
+
+  # For reading stories (Open Font License, texts beside them).
+  fonts:
+    - family: Lora
+      fonts:
+        - asset: assets/reading/Lora_400Regular.ttf
+        - asset: assets/reading/Lora_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/reading/Lora_700Bold.ttf
+          weight: 700
+    - family: Nunito
+      fonts:
+        - asset: assets/reading/Nunito_400Regular.ttf
+        - asset: assets/reading/Nunito_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/reading/Nunito_700Bold.ttf
+          weight: 700
+    - family: PT Serif
+      fonts:
+        - asset: assets/reading/PTSerif_400Regular.ttf
+        - asset: assets/reading/PTSerif_400Regular_Italic.ttf
+          style: italic
+        - asset: assets/reading/PTSerif_700Bold.ttf
+          weight: 700

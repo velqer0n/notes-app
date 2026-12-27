@@ -36,6 +36,14 @@ class StoryContents extends StatefulWidget {
 
 class _StoryContentsState extends State<StoryContents> {
   final _here = GlobalKey();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   late final Set<String> _folded = {
     for (final v in volumesOf(widget.node))
       if (v.folded) v.id,
@@ -118,7 +126,52 @@ class _StoryContentsState extends State<StoryContents> {
       );
     }
     // All built: the current part can be brought into view.
-    return SingleChildScrollView(child: Column(children: rows));
+    final list = SingleChildScrollView(
+      controller: _scroll,
+      child: Column(children: rows),
+    );
+    if (rows.length < 20) return list;
+    Widget to(String key, IconData icon, String label, VoidCallback go) =>
+        Expanded(
+          child: TextButton(
+            key: Key(key),
+            onPressed: go,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20),
+                Text(label, style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+        );
+    return Column(
+      children: [
+        Expanded(child: list),
+        Row(
+          children: [
+            to(
+              'tocTop',
+              Icons.vertical_align_top,
+              'В начало',
+              () => _scroll.jumpTo(0),
+            ),
+            to('tocHere', Icons.my_location, 'К текущей', () {
+              final c = _here.currentContext;
+              if (c != null) {
+                unawaited(Scrollable.ensureVisible(c, alignment: 0.4));
+              }
+            }),
+            to(
+              'tocEnd',
+              Icons.vertical_align_bottom,
+              'В конец',
+              () => _scroll.jumpTo(_scroll.position.maxScrollExtent),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _marks() {
@@ -345,6 +398,18 @@ class HoldCopy extends HoldAction {
 
 class HoldBookmark extends HoldAction {}
 
+/// «Кто это»: a name under the finger.
+class HoldName extends HoldAction {
+  final String word;
+  HoldName(this.word);
+}
+
+/// The phrase as a picture.
+class HoldPicture extends HoldAction {
+  final String quote;
+  HoldPicture(this.quote);
+}
+
 class HoldEdit extends HoldAction {}
 
 /// «Это говорит…».
@@ -393,18 +458,20 @@ String wordAt(String text, int at) {
 Future<HoldAction?> showHoldSheet(
   BuildContext context,
   StoryItem item,
-  int offset,
-) => showModalBottomSheet<HoldAction>(
+  int offset, {
+  required bool Function(String word) isName,
+}) => showModalBottomSheet<HoldAction>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _Hold(item: item, offset: offset),
+  builder: (_) => _Hold(item: item, offset: offset, isName: isName),
 );
 
 class _Hold extends StatefulWidget {
   final StoryItem item;
   final int offset;
-  const _Hold({required this.item, required this.offset});
+  final bool Function(String word) isName;
+  const _Hold({required this.item, required this.offset, required this.isName});
 
   @override
   State<_Hold> createState() => _HoldState();
@@ -414,6 +481,8 @@ class _HoldState extends State<_Hold> {
   late final _text = TextEditingController(text: widget.item.text);
   final _focus = FocusNode();
   final _note = TextEditingController();
+  late final _word = wordAt(widget.item.text, widget.offset);
+  late final _isName = widget.isName(_word);
 
   @override
   void initState() {
@@ -495,6 +564,20 @@ class _HoldState extends State<_Hold> {
                     icon: const Icon(Icons.copy),
                     label: const Text('Скопировать'),
                     onPressed: () => Navigator.pop(context, HoldCopy(_chosen)),
+                  ),
+                  if (_isName)
+                    TextButton.icon(
+                      key: const Key('holdName'),
+                      icon: const Icon(Icons.person_search_outlined),
+                      label: Text('Кто это: $_word'),
+                      onPressed: () => Navigator.pop(context, HoldName(_word)),
+                    ),
+                  TextButton.icon(
+                    key: const Key('holdPicture'),
+                    icon: const Icon(Icons.image_outlined),
+                    label: const Text('Картинкой'),
+                    onPressed: () =>
+                        Navigator.pop(context, HoldPicture(_chosen)),
                   ),
                   TextButton.icon(
                     key: const Key('holdBookmark'),

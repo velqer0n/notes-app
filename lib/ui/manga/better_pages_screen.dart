@@ -22,7 +22,11 @@ class BetterPagesScreen extends StatefulWidget {
   final String from;
   final List<PageSource> mine, theirs;
   final List<PageFacts?> facts;
-  final PageNorm norm;
+  final PageNorm? norm;
+
+  /// Not pages of a chapter but pictures of a book: every better one is
+  /// offered, wherever in the file it stands.
+  final bool pictures;
 
   /// Asked for these; empty: for those that are bad.
   final Set<int> only;
@@ -32,7 +36,8 @@ class BetterPagesScreen extends StatefulWidget {
     required this.mine,
     required this.theirs,
     required this.facts,
-    required this.norm,
+    this.norm,
+    this.pictures = false,
     this.only = const {},
   });
 
@@ -47,6 +52,10 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
   bool _sure = true, _all = false;
   final _on = <int>{};
   int _looked = 0;
+  late final _norm = widget.norm ?? PageNorm.of(_mine);
+  String _word(int n) => widget.pictures
+      ? '$n ${manyWord(n, 'картинка', 'картинки', 'картинок')}'
+      : pagesWord(n);
 
   @override
   void initState() {
@@ -62,23 +71,25 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
         setState(() => _looked++);
       }
     }
-    final (to, sure) = matchPages(
-      [for (final f in _mine) f!.hash],
-      [for (final f in _theirs) f!.hash],
-    );
+    final a = [for (final f in _mine) f!.hash];
+    final b = [for (final f in _theirs) f!.hash];
+    final (to, sure) = widget.pictures ? likePictures(a, b) : matchPages(a, b);
     setState(() {
       _to = to;
       _sure = sure;
       for (var i = 0; i < to.length; i++) {
         if (to[i] == null) continue;
         final asked = widget.only.contains(i);
-        if (widget.only.isNotEmpty ? asked : _bad(i) && _better(i)) _on.add(i);
+        if (widget.only.isNotEmpty
+            ? asked
+            : _better(i) && (widget.pictures || _bad(i))) {
+          _on.add(i);
+        }
       }
     });
   }
 
-  bool _bad(int i) =>
-      _mine[i]!.broken || widget.norm.poor(_mine[i]!).isNotEmpty;
+  bool _bad(int i) => _mine[i]!.broken || _norm.poor(_mine[i]!).isNotEmpty;
 
   bool _better(int i) {
     final a = _mine[i]!, b = _theirs[_to![i]!]!;
@@ -92,7 +103,7 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => _Compare(
-          number: i + 1,
+          title: '${widget.pictures ? 'Картинка' : 'Страница'} ${i + 1}',
           mine: widget.mine[i],
           mineFacts: _mine[i]!,
           theirs: widget.theirs,
@@ -138,7 +149,7 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
       appBar: AppBar(
         title: Text(widget.from, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (to != null)
+          if (to != null && !widget.pictures)
             TextButton(
               key: const Key('betterWhole'),
               onPressed: _whole,
@@ -153,7 +164,7 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
                 children: [
                   const CircularProgressIndicator(),
                   const SizedBox(height: 12),
-                  Text('Сравниваю страницы: $_looked из $all'),
+                  Text('Сравниваю картинки: $_looked из $all'),
                 ],
               ),
             )
@@ -162,7 +173,14 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: Text(
-                    !_sure
+                    widget.pictures
+                        ? _sure
+                              ? 'Такие же картинки найдены по виду, '
+                                    'отмечены те, что лучше ваших. '
+                                    'Коснитесь пары, чтобы сравнить крупно.'
+                              : 'Похожих картинок там нет. Коснитесь своей, '
+                                    'чтобы выбрать пару самому.'
+                        : !_sure
                         ? to.any((x) => x != null)
                               ? 'Картинки не похожи на ваши, страницы '
                                     'поставлены по номерам. Проверьте перед '
@@ -187,7 +205,13 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
                 ),
                 Expanded(
                   child: rows.isEmpty
-                      ? const Center(child: Text('Плохих страниц нет'))
+                      ? Center(
+                          child: Text(
+                            widget.pictures
+                                ? 'Лучше ваших там нет'
+                                : 'Плохих страниц нет',
+                          ),
+                        )
                       : ListView.builder(
                           itemCount: rows.length,
                           itemExtent: 132,
@@ -211,8 +235,10 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
                         )),
                   child: Text(
                     _on.isEmpty
-                        ? 'Отметьте страницы'
-                        : 'Заменить: ${pagesWord(_on.length)}',
+                        ? widget.pictures
+                              ? 'Отметьте картинки'
+                              : 'Отметьте страницы'
+                        : 'Заменить: ${_word(_on.length)}',
                   ),
                 ),
               ),
@@ -223,7 +249,7 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
   Widget _row(int i) {
     final j = _to![i];
     final a = _mine[i]!, b = j == null ? null : _theirs[j]!;
-    final poor = widget.norm.poor(a);
+    final poor = _norm.poor(a);
     Widget side(PageSource s, PageFacts f, int number, {bool warn = false}) =>
         Expanded(
           child: Row(
@@ -285,14 +311,14 @@ class _BetterPagesScreenState extends State<BetterPagesScreen> {
 
 /// Mine and theirs in turn at the same place; theirs can be another page.
 class _Compare extends StatefulWidget {
-  final int number;
+  final String title;
   final PageSource mine;
   final PageFacts mineFacts;
   final List<PageSource> theirs;
   final List<PageFacts?> facts;
   final int at;
   const _Compare({
-    required this.number,
+    required this.title,
     required this.mine,
     required this.mineFacts,
     required this.theirs,
@@ -320,7 +346,7 @@ class _CompareState extends State<_Compare> {
           : () => setState(() => _at += by),
     );
     return Scaffold(
-      appBar: AppBar(title: Text('Страница ${widget.number}')),
+      appBar: AppBar(title: Text(widget.title)),
       backgroundColor: Colors.black,
       body: SourceView(_new ? widget.theirs[_at] : widget.mine),
       bottomNavigationBar: Material(

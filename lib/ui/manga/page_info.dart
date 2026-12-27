@@ -62,7 +62,11 @@ Future<void> showPageInfo(
                   infoRow(
                     Icons.photo_size_select_large,
                     'Размер',
-                    '${sizeWords(f)} · ${megapixels(f.width, f.height)}',
+                    [
+                      sizeWords(f),
+                      if (f.width * f.height >= 100000)
+                        megapixels(f.width, f.height),
+                    ].join(' · '),
                   ),
                 if (f.format.isNotEmpty)
                   infoRow(Icons.image_outlined, 'Формат', f.format),

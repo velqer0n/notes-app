@@ -109,12 +109,17 @@ class DayLog {
   /// Said to be right as it is: what is asked about → notes, each with what
   /// it was about.
   Map<String, Map<String, String>> fine;
+
+  /// Day → note → seconds of reading (reading_log.dart).
+  Map<String, Map<String, int>> read;
   DayLog({
     List<DayEntry>? entries,
     List<RecentItem>? recent,
     this.fine = const {},
+    Map<String, Map<String, int>>? read,
   }) : entries = entries ?? [],
-       recent = recent ?? [] {
+       recent = recent ?? [],
+       read = read ?? {} {
     if (fine.isEmpty) fine = {};
   }
 
@@ -122,6 +127,7 @@ class DayLog {
     'log': [for (final e in entries) e.toJson()],
     'recent': [for (final r in recent) r.toJson()],
     'fine': fine,
+    if (read.isNotEmpty) 'read': read,
   };
   factory DayLog.fromJson(Map<String, dynamic> j) {
     try {
@@ -137,6 +143,10 @@ class DayLog {
         fine: {
           for (final e in (j['fine'] as Map? ?? const {}).entries)
             '${e.key}': (e.value as Map).cast<String, String>(),
+        },
+        read: {
+          for (final e in (j['read'] as Map? ?? const {}).entries)
+            '${e.key}': {...(e.value as Map).cast<String, int>()},
         },
       );
     } catch (_) {

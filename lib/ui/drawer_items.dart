@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import 'screens/shelf_screen.dart';
 import 'screens/app_drawer.dart' show WithDrawer;
 import 'screens/calendar_screen.dart';
 import 'screens/day_log_screen.dart';
@@ -79,6 +80,13 @@ final drawerItems = <DrawerItem>[
     NColors.yellow,
     'Избранное',
     (c) => _push(c, const ListScreen(kind: ListKind.favorites)),
+  ),
+  DrawerItem(
+    'reading',
+    Icons.auto_stories,
+    const Color(0xFFCE93D8),
+    'Чтение',
+    (c) => _push(c, const ShelfScreen()),
   ),
   DrawerItem(
     'gallery',

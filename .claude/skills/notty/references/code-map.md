@@ -32,6 +32,11 @@
 | `story/story_view.dart` | «Рассказ» в заметке: части, тома, порядок (данные — `lib/data/story.dart`: части = `sections`) |
 | `story/reader_screen.dart`, `story_page.dart`, `reader_look.dart` | чтение: экран, раскладка на страницы и прокрутка от абзаца, вид |
 | `widgets/focus_observer.dart` | клавиатура не всплывает при возврате с другого экрана |
+| `data/shelf.dart`, `screens/shelf_screen.dart` | «Чтение» в меню: разделы Манга…Рассказы (по «Что это»/типу), состояние, порядок |
+| `data/reading_log.dart`, `screens/reading_stats_screen.dart`, `widgets/reading_line.dart` | время чтения (`v.log.read`: день → заметка → секунды), «Сколько прочитано»; часы и заряд, кнопки громкости, `ReadClock` |
+| `story/story_recall.dart`, `data/story_names.dart`, `story/quote_card.dart` | «Что было перед этим», «Все картинки», «Кто это» (только до места чтения), цитата картинкой |
+| `story/book_pictures.dart`, `story/story_header.dart` | замена картинок книги на лучшие с возвратом; шапка рассказа. Свой вид книги — `data['look']` |
+| `data/page_fix.dart`, `manga/better_pages_screen.dart`, `pages_screen.dart`, `page_info.dart` | проверка и замена страниц комикса, сведения о странице. `MangaLook.shown` — что рисовать («Оригинал» = `plain`) |
 | `story/story_add.dart`, `data/book_reader.dart` | рассказ из файла, ссылки, «Поделиться», повторы; разбор fb2/epub/docx/html и чистка |
 | `story/writer_screen.dart`, `story_sheets.dart`, `story_import.dart` | единый экран добавления и письма (ряд частей, вставка, предложения); оглавление, поиск, выделение; .txt и заметка → рассказ |
 | `screens/bodies/template_body.dart` (1550) | поля шаблона, «Подробнее», `pickTags`, сворачивание описания |
