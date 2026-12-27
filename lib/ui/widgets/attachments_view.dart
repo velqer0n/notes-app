@@ -34,6 +34,7 @@ import '../files/archive_screen.dart';
 import '../files/guest_screen.dart';
 import '../files/table_screen.dart';
 import '../../data/boxes.dart' show looksLikeBox;
+import '../../data/odd_pictures.dart' show PictureError, isOddPicture;
 import '../../data/table_file.dart' show looksLikeTable;
 import '../navigation.dart';
 import '../theme.dart';
@@ -213,7 +214,16 @@ class _EncryptedImageState extends State<EncryptedImage> {
       builder: (c, s) {
         final h = widget.height;
         if (s.hasError) {
-          final icon = const Center(child: Icon(Icons.broken_image));
+          // Seen whole, it says why; a little one has no room for words.
+          final why = s.error;
+          final icon = Center(
+            child: why is PictureError && widget.cacheWidth == null
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(why.message, textAlign: TextAlign.center),
+                  )
+                : const Icon(Icons.broken_image),
+          );
           return h == null ? icon : SizedBox(width: h * 0.75, child: icon);
         }
         if (!s.hasData) {
@@ -857,6 +867,8 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
   if (node != null && a.hasBlob) addRecent(context.vault, node, file: a.id);
   if (a.kind == AttachmentKind.file && a.hasBlob) {
     if (looksLikeTable(a.name)) return openTable(context, a);
+    // Put in as a file before the app could show them.
+    if (isOddPicture(a.name)) return _showPicture(context, a);
     if (looksLikeBox(a.name) && !isBookFile(a)) {
       return openArchive(context, a, node: node);
     }
@@ -929,6 +941,25 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
       await openOutside(context, a);
   }
 }
+
+Future<void> _showPicture(BuildContext context, Attachment a) => Navigator.push(
+  context,
+  MaterialPageRoute<void>(
+    builder: (_) => Scaffold(
+      appBar: AppBar(title: Text(a.name)),
+      body: InteractiveViewer(
+        maxScale: 12,
+        child: SizedBox.expand(
+          child: EncryptedImage(
+            attachmentId: a.id,
+            fit: BoxFit.contain,
+            cacheWidth: null,
+          ),
+        ),
+      ),
+    ),
+  ),
+);
 
 /// In another app of the phone.
 Future<void> openOutside(BuildContext context, Attachment a) async {

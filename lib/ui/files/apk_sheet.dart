@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/app_box.dart';
 import '../../data/models.dart';
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
@@ -14,7 +15,8 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'archive_screen.dart';
 
-bool looksLikeApk(String name) => name.toLowerCase().endsWith('.apk');
+bool looksLikeApk(String name) =>
+    name.toLowerCase().endsWith('.apk') || looksLikeAppBox(name);
 
 /// What stands under the name; the second: why it cannot be installed.
 (String, String?) apkWords(ApkInfo i) {
@@ -46,10 +48,78 @@ Future<void> openApk(
   Node? node,
 }) async {
   final services = context.services;
-  final i = await services.apkInfo(f);
   final size = await f.length();
+  // One in parts is laid out first: only its main part says what it is.
+  final name = attachment?.name ?? f.path;
+  var parts = const <File>[], data = const <File>[];
+  Directory? laid;
+  String? foreign;
+  if (looksLikeAppBox(name)) {
+    if (!context.mounted) return;
+    final free = await services.freeSpace();
+    if (free != null && free < size + (100 << 20)) {
+      if (context.mounted) {
+        showSnack(context, 'Мало места: нужно ещё ${formatSize(size)}');
+      }
+      return;
+    }
+    laid = Directory('${(await services.tempDir()).path}/app_${newId()}');
+    try {
+      final phone = await services.abis();
+      Toasts.instance.show('Разбираю приложение…');
+      final (:apks, data: game, :strange) = await openAppBox(f, laid, phone);
+      parts = apks;
+      data = game;
+      if (strange.isNotEmpty) {
+        foreign = 'Не встанет: сделано для другого процессора';
+      }
+    } catch (e) {
+      if (await laid.exists()) await laid.delete(recursive: true);
+      if (context.mounted) {
+        showSnack(
+          context,
+          e is AppBoxError ? e.message : 'Файл не читается: повреждён',
+        );
+      }
+      return;
+    }
+  }
+  try {
+    if (!context.mounted) return;
+    await _sheet(
+      context,
+      parts.firstOrNull ?? f,
+      size,
+      parts: parts,
+      data: data,
+      foreign: foreign,
+      attachment: attachment,
+      node: node,
+    );
+  } finally {
+    if (laid != null && await laid.exists()) {
+      await laid.delete(recursive: true);
+    }
+  }
+}
+
+Future<void> _sheet(
+  BuildContext context,
+  File f,
+  int size, {
+  required List<File> parts,
+  required List<File> data,
+  String? foreign,
+  Attachment? attachment,
+  Node? node,
+}) async {
+  final services = context.services;
+  final i = await services.apkInfo(f);
   if (!context.mounted) return;
-  final (state, why) = i == null ? ('', null) : apkWords(i);
+  var (state, why) = i == null ? ('', null) : apkWords(i);
+  why = foreign ?? why;
+  if (parts.length > 1) state += '\nчастей: ${parts.length}';
+  if (data.isNotEmpty) state += ' · и данные игры';
   final r = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -122,6 +192,38 @@ Future<void> openApk(
   );
   if (r == null || !context.mounted) return;
   switch (r) {
+    case 'install' when parts.isNotEmpty:
+      final r = await services.installParts(parts);
+      if (r == 'ok' && data.isNotEmpty) {
+        final laid = i != null && await services.gameData(i.id, data);
+        if (!context.mounted) return;
+        if (!laid) {
+          await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: const Text('Данные игры не положены'),
+              content: const Text(
+                'Само приложение установлено, но Android не пустил Notty в '
+                'папку для данных. Игра может скачать их сама при первом '
+                'запуске.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(c),
+                  child: const Text('ПОНЯТНО'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+      }
+      if (!context.mounted || r == 'no') return;
+      showSnack(context, switch (r) {
+        'ok' => 'Установлено',
+        'allow' => 'Разрешите Notty устанавливать приложения и нажмите ещё раз',
+        _ => 'Не установилось: $r',
+      });
     case 'install':
       final err = await services.openFile(f);
       if (err != null && context.mounted) {

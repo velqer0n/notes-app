@@ -422,6 +422,29 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread { result.success(r) }
                     }.start()
+                } else if (call.method == "abis") {
+                    result.success(Build.SUPPORTED_ABIS.toList())
+                } else if (call.method == "installParts") {
+                    val paths = call.argument<List<String>>("paths")!!
+                    Thread {
+                        // It may answer twice when Android changes its mind.
+                        val said = java.util.concurrent.atomic.AtomicBoolean()
+                        val done = { r: String ->
+                            if (said.compareAndSet(false, true)) runOnUiThread { result.success(r) }
+                        }
+                        try {
+                            AppInstall.run(this, paths, done)
+                        } catch (e: Throwable) {
+                            done(e.message ?: e.javaClass.simpleName)
+                        }
+                    }.start()
+                } else if (call.method == "gameData") {
+                    val id = call.argument<String>("id")!!
+                    val paths = call.argument<List<String>>("paths")!!
+                    Thread {
+                        val ok = AppInstall.data(id, paths)
+                        runOnUiThread { result.success(ok) }
+                    }.start()
                 } else if (call.method == "openApp") {
                     val i = packageManager.getLaunchIntentForPackage(call.argument<String>("id")!!)
                     if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

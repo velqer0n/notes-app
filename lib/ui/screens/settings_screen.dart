@@ -1111,6 +1111,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       const UpdateSection(),
       words: 'Обновление приложения версия скачать установить',
     ),
+    if (entryWords(context.app.entry) case final t when t.isNotEmpty)
+      _I(
+        _Sec.about,
+        ListTile(
+          key: const Key('entryTimes'),
+          title: const Text('Сколько занял вход'),
+          subtitle: Text(t),
+        ),
+        words: 'Скорость входа запуск долго открывается секунды',
+      ),
     _I(
       _Sec.about,
       ListTile(
@@ -1849,4 +1859,15 @@ class _I {
       _ => '',
     };
   }
+}
+
+/// «до экрана входа 0,4 с · пароль 0,3 с · 1200 записей 1,1 с».
+String entryWords(EntryTimes e) {
+  String s(Duration d) =>
+      '${(d.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} с';
+  return [
+    if (e.start case final d?) 'до первого экрана ${s(d)}',
+    if (e.password case final d?) 'проверка пароля ${s(d)}',
+    if (e.notes case final d?) 'чтение записей (${e.count}) ${s(d)}',
+  ].join('\n');
 }

@@ -30,6 +30,25 @@ import 'data/updates.dart' show formatSize;
 enum LockStatus { loading, needsSetup, locked, unlocked }
 
 /// Owns the vault lifecycle: setup, unlock, auto-lock, biometrics.
+/// See [AppState.entry].
+class EntryTimes {
+  final Duration? start, password, notes;
+  final int count;
+  const EntryTimes({this.start, this.password, this.notes, this.count = 0});
+
+  EntryTimes copyWith({
+    Duration? start,
+    Duration? password,
+    Duration? notes,
+    int? count,
+  }) => EntryTimes(
+    start: start ?? this.start,
+    password: password ?? this.password,
+    notes: notes ?? this.notes,
+    count: count ?? this.count,
+  );
+}
+
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final PlatformServices services;
   final int iterations;
@@ -133,12 +152,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     decoyStore = VaultStore(Directory('${base.path}/spare'));
     final settings = AppSettings.fromJson(await store.readSettings());
     _settingsBeforeUnlock = settings;
-    await _applySecure();
     // Copies of picked files left in the cache (a pack picked earlier took
     // gigabytes there).
     unawaited(services.clearPickerCache());
-    await _cleanOldTemp();
-    pendingOpenId = await services.initNotifications(_onNotificationTap);
+    // Side by side: the phone takes its time over each, and the first screen
+    // waits for them all.
+    await Future.wait([
+      _applySecure(),
+      _cleanOldTemp(),
+      services
+          .initNotifications(_onNotificationTap)
+          .then((id) => pendingOpenId = id),
+    ]);
     // Listened to first: big files may arrive at any moment.
     services.onSharedArrived = () async {
       final d = await services.takeShared();
@@ -180,6 +205,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Throws [WrongPasswordException].
   Future<void> unlock(String password) async {
     _decoy = false;
+    final sw = Stopwatch()..start();
     List<int> key;
     try {
       key = await _main.unlock(password);
@@ -188,6 +214,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       key = await decoyStore.unlock(password); // throws if wrong too
       _decoy = true;
     }
+    entry = entry.copyWith(password: sw.elapsed);
     try {
       await _open(key);
     } catch (_) {
@@ -249,8 +276,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// How long the way in took: before the first screen, from the password
+  /// to its check, and to the notes. Shown in the settings.
+  EntryTimes entry = const EntryTimes();
+
   Future<void> _open(List<int> key) async {
+    final sw = Stopwatch()..start();
     final v = await Vault.open(store, key, clock: clock);
+    entry = entry.copyWith(notes: sw.elapsed, count: v.count);
     if (v.count == 0 && v.broken.isNotEmpty) {
       throw const WrongPasswordException();
     }

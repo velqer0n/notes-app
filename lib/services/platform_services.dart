@@ -501,6 +501,17 @@ abstract class PlatformServices {
   /// What the app's file [f] is; null: it cannot be read.
   Future<ApkInfo?> apkInfo(File f) async => null;
 
+  /// The processors this phone knows, its own first.
+  Future<List<String>> abis() async => const ['arm64-v8a', 'armeabi-v7a'];
+
+  /// Installs an app given in parts: 'ok', 'allow' (Notty must be let install
+  /// apps first: that screen is open), 'no' (the user said no) or what is
+  /// wrong, in Android's words.
+  Future<String> installParts(List<File> apks) async => 'no';
+
+  /// Lays the data of the game [id] where it looks for it.
+  Future<bool> gameData(String id, List<File> files) async => false;
+
   /// Opens the installed app [id]; false: it has no screen.
   Future<bool> openApp(String id) async => false;
 
@@ -1245,6 +1256,27 @@ class RealPlatformServices extends PlatformServices {
       asks: (r['asks'] as List).cast<String>(),
     );
   }
+
+  @override
+  Future<List<String>> abis() async =>
+      (await _call<List>('abis'))?.cast<String>() ?? await super.abis();
+
+  @override
+  Future<String> installParts(List<File> apks) => whileBusy(
+    () async =>
+        await _call<String>('installParts', {
+          'paths': [for (final f in apks) f.path],
+        }) ??
+        'не удалось',
+  );
+
+  @override
+  Future<bool> gameData(String id, List<File> files) async =>
+      await _call<bool>('gameData', {
+        'id': id,
+        'paths': [for (final f in files) f.path],
+      }) ??
+      false;
 
   @override
   Future<bool> openApp(String id) async =>

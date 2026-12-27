@@ -65,6 +65,16 @@ const _byMime = {
   'application/x-rar-compressed': 'rar',
   'application/x-7z-compressed': '7z',
   'application/x-fictionbook+xml': 'fb2',
+  'application/vnd.oasis.opendocument.text': 'odt',
+  'application/vnd.oasis.opendocument.spreadsheet': 'ods',
+  'application/vnd.oasis.opendocument.presentation': 'odp',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation':
+      'pptx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/x-mobipocket-ebook': 'mobi',
+  'application/vnd.amazon.ebook': 'azw3',
+  'application/vnd.amazon.mobi8-ebook': 'azw3',
+  'application/xapk-package-archive': 'xapk',
   'text/csv': 'csv',
   'text/html': 'html',
 };

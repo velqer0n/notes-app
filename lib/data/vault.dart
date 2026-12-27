@@ -15,6 +15,7 @@ import 'media_library.dart';
 import 'manga.dart';
 import 'day_log.dart';
 import 'models.dart';
+import 'odd_pictures.dart';
 import 'orgs.dart';
 import 'search_query.dart';
 import 'profile.dart';
@@ -2257,17 +2258,48 @@ class Vault extends ChangeNotifier {
 
   final Map<String, Uint8List> _imageCache = {};
 
+  /// The file [id] as the app shows it: a picture the phone cannot draw
+  /// comes as one it can. [exportAttachment] gives the file itself.
   Future<Uint8List> readAttachment(String id) async {
     final cached = _imageCache[id];
     if (cached != null) return cached;
     await flush(); // make sure a just-added file is fully written
-    final bytes = await cipher.decryptFileToBytes(store.attachmentFile(id));
+    var bytes = await cipher.decryptFileToBytes(store.attachmentFile(id));
+    if (isOddBytes(bytes)) bytes = await _drawn(id, bytes);
     if (bytes.length < 8 << 20) {
       if (_imageCache.length > 60) _imageCache.remove(_imageCache.keys.first);
       _imageCache[id] = bytes;
     }
     return bytes;
   }
+
+  final _drawing = <String, Future<Uint8List>>{};
+
+  /// Drawn once, and kept beside the previews of videos.
+  Future<Uint8List> _drawn(String id, Uint8List bytes) =>
+      _drawing[id] ??= () async {
+        try {
+          final f = store.shownFile(id);
+          final mark = utf8.encode('shown_${bytes.length}');
+          try {
+            if (await f.exists()) {
+              return await cipher.decrypt(await f.readAsBytes(), aad: mark);
+            }
+          } catch (_) {
+            // Of the file before an edit: made anew.
+          }
+          final made = await drawOdd(bytes);
+          try {
+            await store.stillsDir.create(recursive: true);
+            await f.writeAsBytes(await cipher.encrypt(made, aad: mark));
+          } on FileSystemException {
+            // No room: drawn again the next time.
+          }
+          return made;
+        } finally {
+          unawaited(Future(() => _drawing.remove(id)));
+        }
+      }();
 
   /// Stores a plain file as attachment blob [id] (folder import).
   Future<int> storePlainAttachment(File plain, String id) =>

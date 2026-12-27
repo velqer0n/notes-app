@@ -49,6 +49,7 @@ dependencies:
   google_mlkit_document_scanner: ^0.7.2
   image: ^4.14.0
   pointycastle: ^4.0.0
+  flutter_svg: ^2.6.0
 
 dev_dependencies:
   flutter_test:

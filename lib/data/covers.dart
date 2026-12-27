@@ -154,9 +154,7 @@ Future<Uint8List?> coverPicture(Vault v, Cover c) async {
       if (v.isDisposed) return done.complete(null);
       if (k.small[mark] case final b?) return done.complete(b);
       await v.flush();
-      final small = await _smaller(
-        await v.cipher.decryptFileToBytes(v.store.attachmentFile(c.id)),
-      );
+      final small = await _smaller(await v.readAttachment(c.id));
       if (small != null && !v.isDisposed) {
         await v.writeStill(c.id, 'cover_$mark', small);
         keep(small);

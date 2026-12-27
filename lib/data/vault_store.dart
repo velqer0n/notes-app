@@ -365,7 +365,7 @@ class VaultStore {
   }
 
   Future<void> deleteAttachment(String id) async {
-    for (final f in [attachmentFile(id), stillFile(id)]) {
+    for (final f in [attachmentFile(id), stillFile(id), shownFile(id)]) {
       if (await f.exists()) await f.delete();
     }
   }
@@ -375,6 +375,9 @@ class VaultStore {
   /// Made again when missing, so no backup carries them.
   Directory get stillsDir => Directory(p.join(root.path, 'stills'));
   File stillFile(String id) => File(p.join(stillsDir.path, '$id.bin'));
+
+  /// A picture the phone cannot draw, made into one it can.
+  File shownFile(String id) => File(p.join(stillsDir.path, '$id.shown.bin'));
 
   // ---------------- history ----------------
 

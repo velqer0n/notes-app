@@ -419,6 +419,15 @@ class FakeServices extends PlatformServices {
   final apps = <String>[];
   @override
   Future<ApkInfo?> apkInfo(File f) async => apk;
+
+  /// What was given to be installed in parts, as names and sizes.
+  final installed = <List<int>>[];
+  @override
+  Future<String> installParts(List<File> apks) async {
+    installed.add([for (final f in apks) f.lengthSync()]);
+    return 'ok';
+  }
+
   @override
   Future<bool> openApp(String id) async {
     apps.add(id);

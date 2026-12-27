@@ -41,7 +41,9 @@ Future<void> main() async {
   Cipher.files = PhoneCrypt();
   final app = AppState(services);
   WidgetsBinding.instance.addObserver(app);
+  final sw = Stopwatch()..start();
   await app.init();
+  app.entry = app.entry.copyWith(start: sw.elapsed);
   unawaited(startAudioService());
   runApp(NottyApp(app: app));
 }

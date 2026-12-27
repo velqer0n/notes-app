@@ -27,7 +27,7 @@ class TableError implements Exception {
   String toString() => message;
 }
 
-const _types = {'xlsx', 'xlsm', 'csv', 'tsv'};
+const _types = {'xlsx', 'xlsm', 'csv', 'tsv', 'ods'};
 bool looksLikeTable(String name) =>
     _types.contains(name.toLowerCase().split('.').last);
 
@@ -141,6 +141,14 @@ List<TableSheet> _xlsx(Uint8List bytes) {
   }
 
   final book = part('xl/workbook.xml');
+  if (book == null) {
+    if (part('content.xml') case final x?) {
+      if ((part('META-INF/manifest.xml') ?? '').contains('encryption-data')) {
+        throw const TableError('Таблица под паролем — здесь не откроется');
+      }
+      return _ods(x);
+    }
+  }
   if (book == null) throw const TableError('Это не таблица Excel');
   final links = <String, String>{};
   for (final e in _starts(part('xl/_rels/workbook.xml.rels') ?? '')) {
@@ -163,6 +171,95 @@ List<TableSheet> _xlsx(Uint8List bytes) {
     final x = part(links[_attr(e, 'id')] ?? 'xl/worksheets/sheet$no.xml');
     if (x == null || _attr(e, 'state') == 'veryHidden') continue;
     out.add(_sheet(_attr(e, 'name') ?? 'Лист $no', x, words, kinds, since1904));
+  }
+  if (out.isEmpty) throw const TableError('В таблице нет листов');
+  return out;
+}
+
+/// LibreOffice writes beside each number how it is shown.
+List<TableSheet> _ods(String xml) {
+  final out = <TableSheet>[];
+  var name = '';
+  var rows = <List<String>>[], row = <String>[];
+  final cell = StringBuffer();
+  var words = 0, notes = 0, tables = 0, times = 1, wide = 1;
+  var cut = false, lines = 0;
+  // «And so to the end of the sheet» is a million empty ones.
+  var gap = 0;
+  void endCell() {
+    final s = cell.toString().trim();
+    cell.clear();
+    for (var i = 0; i < wide && row.length < _maxColumns; i++) {
+      row.add(s);
+    }
+  }
+
+  void endRow() {
+    while (row.isNotEmpty && row.last.isEmpty) {
+      row.removeLast();
+    }
+    if (row.isEmpty) {
+      gap += times;
+      return;
+    }
+    for (; gap > 0 && rows.length < maxTableRows; gap--) {
+      rows.add([]);
+    }
+    for (var i = 0; i < times; i++) {
+      if (rows.length >= maxTableRows) {
+        cut = true;
+        break;
+      }
+      rows.add(i == 0 ? row : [...row]);
+    }
+  }
+
+  int many(XmlStartElementEvent e, String what) =>
+      int.tryParse(_attr(e, 'number-$what-repeated') ?? '') ?? 1;
+  for (final e in parseEvents(xml)) {
+    if (e is XmlStartElementEvent) {
+      switch (e.localName) {
+        case 'table' when e.name.startsWith('table:'):
+          if (!e.isSelfClosing) tables++;
+          if (tables > 1) break;
+          name = _attr(e, 'name') ?? 'Лист ${out.length + 1}';
+          rows = [];
+          gap = 0;
+          cut = false;
+        case 'table-row' when tables == 1:
+          row = [];
+          times = many(e, 'rows');
+          if (e.isSelfClosing) endRow();
+        case 'table-cell' || 'covered-table-cell' when tables == 1:
+          wide = many(e, 'columns');
+          lines = 0;
+          if (e.isSelfClosing) endCell();
+        case 'annotation':
+          if (!e.isSelfClosing) notes++;
+        case 'p' when notes == 0:
+          if (lines++ > 0) cell.write('\n');
+          if (!e.isSelfClosing) words++;
+        case 's' when words > 0:
+          cell.write(' ' * (int.tryParse(_attr(e, 'c') ?? '') ?? 1));
+        case 'line-break' when words > 0:
+          cell.write('\n');
+      }
+    } else if (e is XmlEndElementEvent) {
+      switch (e.localName) {
+        case 'table' when e.name.startsWith('table:'):
+          if (--tables == 0) out.add(TableSheet(name, rows, cut: cut));
+        case 'table-row' when tables == 1:
+          endRow();
+        case 'table-cell' || 'covered-table-cell' when tables == 1:
+          endCell();
+        case 'annotation':
+          notes--;
+        case 'p' when notes == 0:
+          words--;
+      }
+    } else if (words > 0 && notes == 0) {
+      cell.write(_text(e));
+    }
   }
   if (out.isEmpty) throw const TableError('В таблице нет листов');
   return out;

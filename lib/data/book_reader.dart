@@ -1,5 +1,5 @@
-/// Stories out of what people keep them in: .txt, .fb2, .epub, .docx, a
-/// saved or fetched web page. Everything becomes one text with `# Название`
+/// Stories out of what people keep them in: .txt, .fb2, .epub, .docx, .odt,
+/// Kindle books, slides, a saved or fetched web page. Everything becomes one text with `# Название`
 /// lines for its chapters ([findParts] cuts it) and single letters for its
 /// pictures ([PartText]).
 library;
@@ -12,7 +12,11 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
+import 'ole.dart';
 import 'story.dart';
+
+part 'book_mobi.dart';
+part 'book_office.dart';
 
 class Book {
   String title;
@@ -75,7 +79,10 @@ class BookError implements Exception {
   String toString() => message;
 }
 
-const bookExtensions = {'txt', 'fb2', 'epub', 'docx', 'html', 'htm', 'md'};
+const bookExtensions = {
+  'txt', 'fb2', 'epub', 'docx', 'html', 'htm', 'md', 'odt', 'odp', //
+  'mobi', 'azw3', 'azw', 'prc', 'pptx', 'ppsx', 'ppt', 'pps',
+};
 
 /// Whether a file of this [name] may be a story (a .zip: fb2 are kept so).
 bool looksLikeBook(String name) {
@@ -130,18 +137,39 @@ Book _read(Uint8List bytes, String name, String type) {
       bytes.length > sign.length &&
       [for (var i = 0; i < sign.length; i++) bytes[i] == sign[i]]
           .every((x) => x);
-  if (starts([0x50, 0x4B, 3, 4])) return _zip(bytes);
+  if (starts([0x50, 0x4B, 3, 4])) {
+    try {
+      return _zip(bytes);
+    } on BookError {
+      rethrow;
+    } catch (_) {
+      throw _spoiled;
+    }
+  }
   if (starts(utf8.encode('%PDF'))) {
     throw const BookError(
       'Из PDF текст не достать — нужен .txt, .fb2, .epub или .docx',
     );
   }
   if (starts([0xD0, 0xCF, 0x11, 0xE0])) {
+    var files = const <String, Uint8List>{};
+    try {
+      files = readOle(bytes);
+    } on OleError {
+      if (RegExp(r'\.pp[ts]$', caseSensitive: false).hasMatch(name)) {
+        throw _spoiled;
+      }
+    }
+    if (files.containsKey('PowerPoint Document')) return _ppt(files);
+    if (files.containsKey('EncryptedPackage')) {
+      throw const BookError('Файл под паролем — здесь не откроется');
+    }
     throw const BookError('Старый .doc не читается — сохраните его как .docx');
   }
   if (starts(utf8.encode(r'{\rtf'))) {
     throw const BookError('.rtf не читается — сохраните его как .docx');
   }
+  if (_looksMobi(bytes)) return _mobi(bytes);
   final wide =
       bytes.length > 1 &&
       (bytes[0] == 0xFF && bytes[1] == 0xFE ||
@@ -177,7 +205,7 @@ String fileTitle(String name) {
   var n = name.split(RegExp(r'[\\/]')).last;
   n = n.replaceFirst(
     RegExp(
-      r'(?:\.fb2)?\.(?:zip|txt|fb2|epub|docx|html?|md)$',
+      r'(?:\.fb2)?\.(?:zip|txt|fb2|epub|docx|html?|md|od[tp]|mobi|azw3?|prc|pp[ts]x?)$',
       caseSensitive: false,
     ),
     '',
@@ -550,7 +578,9 @@ Book _zip(Uint8List bytes) {
       if (f.isFile) f.name: f,
   };
   if (files.containsKey('word/document.xml')) return _docx(files);
+  if (files.containsKey('ppt/presentation.xml')) return _pptx(files);
   if (files.containsKey('META-INF/container.xml')) return _epub(files);
+  if (files.containsKey('content.xml')) return _odf(files);
   final inside = [
     for (final f in files.values)
       if (looksLikeBook(f.name)) f,
@@ -610,6 +640,26 @@ String _opened(String xhtml) => xhtml.replaceAllMapped(
       : '<${m[1]}${m[2]}></${m[1]}>',
 );
 
+final _contentsRe = RegExp(
+  r'^(?:table of contents|contents|содержание|оглавление)$',
+  caseSensitive: false,
+);
+
+/// A list of the chapters is not a chapter.
+bool _onlyLinks(dom.Element body) {
+  final links = body
+      .querySelectorAll('a')
+      .fold(0, (a, e) => a + _line(e.text).length);
+  // Not counting how the page is laid out: that may be longer than words.
+  final all = _line(body.text).length;
+  if (links > 40) return links > all * 0.7;
+  // A short one says what it is.
+  final head = _line(body.querySelector('h1,h2,h3')?.text ?? '');
+  return links > 0 &&
+      _contentsRe.hasMatch(head) &&
+      links > (all - head.length) * 0.7;
+}
+
 Book _epub(Map<String, ArchiveFile> files) {
   if (files.containsKey('META-INF/encryption.xml') &&
       files.containsKey('META-INF/rights.xml')) {
@@ -666,12 +716,7 @@ Book _epub(Map<String, ArchiveFile> files) {
     if (f == null) continue;
     final body = html.parse(_opened(_decode(_bytes(f), ''))).body;
     if (body == null) continue;
-    // A list of the chapters is not a chapter.
-    final links = body
-        .querySelectorAll('a')
-        .fold(0, (a, e) => a + _line(e.text).length);
-    // Not counting how the page is laid out: that may be longer than words.
-    if (links > 40 && links > _line(body.text).length * 0.7) continue;
+    if (_onlyLinks(body)) continue;
     if (body.querySelector('h1,h2,h3') == null) out.heading(names[p] ?? '');
     _html(
       body,

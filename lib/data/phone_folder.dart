@@ -14,6 +14,7 @@ import 'episodes.dart';
 import 'title_parts.dart';
 import 'manga.dart';
 import 'models.dart';
+import 'odd_pictures.dart' show isOddPicture;
 import 'page_zip.dart';
 import 'vault.dart';
 
@@ -72,12 +73,21 @@ const _papers = {
   '.xlsx',
   '.ppt',
   '.pptx',
+  '.pps',
+  '.ppsx',
+  '.odt',
+  '.ods',
+  '.odp',
+  '.azw',
+  '.prc',
 };
 const _pictures = {'.heic', '.heif'};
 
 AttachmentKind kindOfName(String name) {
   final e = p.extension(name).toLowerCase();
-  if (isPageName(name) || _pictures.contains(e)) return AttachmentKind.image;
+  if (isPageName(name) || _pictures.contains(e) || isOddPicture(name)) {
+    return AttachmentKind.image;
+  }
   if (_videos.contains(e)) return AttachmentKind.video;
   if (_sounds.contains(e)) return AttachmentKind.audio;
   return AttachmentKind.file;

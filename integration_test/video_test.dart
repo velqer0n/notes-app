@@ -499,4 +499,17 @@ void main() {
       expect(off, lessThan(10), reason: 'at $t');
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  // The last one: a screen of Android may stay over the app after it.
+  test('an app in parts: Android is asked, or asks to be allowed', () async {
+    // The app itself stands for one: nothing can be put on without a tap.
+    final own = File((await services.installedApk())!);
+    expect(await services.abis(), isNotEmpty);
+    final r = await services
+        .installParts([own])
+        .timeout(const Duration(seconds: 40), onTimeout: () => 'asked');
+    // ignore: avoid_print
+    print('app in parts: $r');
+    expect(r, anyOf('allow', 'asked', 'ok'));
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
