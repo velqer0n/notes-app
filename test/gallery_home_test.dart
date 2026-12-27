@@ -58,6 +58,65 @@ void main() {
     expect(DateSplit.year.title(DateTime(2025, 3), now), '2025');
   });
 
+  testWidgets('everything between two picked, and back', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final n = Node(id: 'n', type: NodeType.note);
+    final items = [
+      for (var i = 0; i < 12; i++)
+        (
+          n,
+          Attachment(
+            id: 'a$i',
+            name: 'Файл $i',
+            size: 1,
+            kind: AttachmentKind.file,
+          ),
+        ),
+    ];
+    final sel = MediaSelection();
+    unawaited(
+      Navigator.push(
+        t.element(find.byType(Scaffold).first),
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: MediaGrid(items: items, selection: sel),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(app.isUnlocked, isTrue);
+    final button = find.byKey(const Key('pickBetween'));
+    Future<void> tile(int i) async {
+      await t.tap(find.byKey(Key('gridTile_a$i')));
+      await t.pumpAndSettle();
+    }
+
+    await t.longPress(find.byKey(const Key('gridTile_a8')));
+    await t.pumpAndSettle();
+    expect(button, findsNothing);
+    await tile(2);
+    expect(find.text('Выбрать всё между · 5'), findsOneWidget);
+    await t.tap(button);
+    await t.pumpAndSettle();
+    // From the first ticked to the second, upwards here.
+    expect(sel.inOrder(items).map((it) => it.$2.id), [
+      for (var i = 8; i >= 2; i--) 'a$i',
+    ]);
+    expect(button, findsNothing);
+    await t.tap(find.text('ВЕРНУТЬ'));
+    await t.pumpAndSettle();
+    expect(sel.length, 2);
+    // Neighbours have nothing between them.
+    sel.clear();
+    sel.toggle(items[4].$2);
+    sel.toggle(items[5].$2);
+    await t.pumpAndSettle();
+    expect(button, findsNothing);
+    await t.pump(const Duration(seconds: 12));
+  });
+
   testWidgets('pick, add to an own album, trash and restore', (tester) async {
     final (app, _) = await startApp(tester);
     await setupVault(tester);

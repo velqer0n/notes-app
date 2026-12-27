@@ -31,6 +31,7 @@ import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SingleColorLut
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.inspector.FrameExtractor
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -122,14 +123,21 @@ class VideoTools(private val context: Context) {
         return b
     }
 
-    /** The same by the player alone. */
-    fun played(path: String, ms: Long): Bitmap? {
+    /** The same by the player alone: with the decoder that plays the video,
+     *  then with that of Android itself, which knows no ten bits and is the
+     *  one the extractor and the phone's own way would take first. */
+    fun played(path: String, ms: Long): Bitmap? =
+        played(path, ms, MediaCodecSelector.DEFAULT)
+            ?: played(path, ms, MediaCodecSelector.PREFER_SOFTWARE)
+
+    private fun played(path: String, ms: Long, by: MediaCodecSelector): Bitmap? {
         val got = CompletableFuture<Bitmap?>()
         val main = Handler(Looper.getMainLooper())
         var from: FrameExtractor? = null
         main.post {
             try {
-                val e = FrameExtractor.Builder(context, MediaItem.fromUri(Uri.fromFile(File(path)))).build()
+                val e = FrameExtractor.Builder(context, MediaItem.fromUri(Uri.fromFile(File(path))))
+                    .setMediaCodecSelector(by).build()
                 from = e
                 val f = e.getFrame(ms)
                 f.addListener({

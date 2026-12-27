@@ -10,6 +10,7 @@ import '../theme.dart';
 import 'attachments_view.dart';
 import 'pinch.dart';
 import 'note_media.dart' show AttachmentRow, iconOf;
+import 'toasts.dart';
 import 'video_view.dart';
 
 /// A photo, video or sound and the note it is in.
@@ -37,6 +38,32 @@ class MediaSelection extends ChangeNotifier {
   void clear() {
     if (_ids.isEmpty) return;
     _ids.clear();
+    notifyListeners();
+  }
+
+  /// What stands in [items] between the two picked last and is not picked
+  /// yet, from the earlier pick to the later one.
+  List<Attachment> between(List<MediaItem> items) {
+    if (_ids.length < 2) return const [];
+    final b = _ids.last, a = _ids.elementAt(_ids.length - 2);
+    final i = items.indexWhere((it) => it.$2.id == a);
+    final j = items.indexWhere((it) => it.$2.id == b);
+    if (i < 0 || j < 0) return const [];
+    final part = [
+      for (final it in items.sublist(i < j ? i : j, (i < j ? j : i) + 1))
+        if (!has(it.$2)) it.$2,
+    ];
+    return i < j ? part : part.reversed.toList();
+  }
+
+  /// Picks [list], got from [between]; the later pick stays the last, so
+  /// that the order is that of the row.
+  void fill(List<Attachment> list) {
+    final last = _ids.last;
+    _ids
+      ..remove(last)
+      ..addAll([for (final a in list) a.id])
+      ..add(last);
     notifyListeners();
   }
 
@@ -258,6 +285,17 @@ class _MediaGridState extends State<MediaGrid> {
     }
   }
 
+  void _fillGap(List<Attachment> gap) {
+    final sel = widget.selection;
+    sel.fill(gap);
+    Toasts.instance.show(
+      'Выбрано ещё ${{for (final a in gap) a.id}.length}',
+      action: ToastAction('ВЕРНУТЬ', () {
+        if (mounted) sel.set(gap, false);
+      }),
+    );
+  }
+
   Widget _tile(int i) {
     final it = widget.items[i];
     final a = it.$2;
@@ -431,59 +469,87 @@ class _MediaGridState extends State<MediaGrid> {
         builder: (context, _) {
           columns = c;
           _pinching = pinching;
-          return RawScrollbar(
-            controller: _scroll,
-            interactive: true,
-            thickness: 6,
-            minThumbLength: 48,
-            radius: const Radius.circular(3),
-            thumbColor: NColors.textDim.withValues(alpha: 0.6),
-            child: CustomScrollView(
-              key: _key,
-              controller: _scroll,
-              // Two fingers pinch the columns, not scroll.
-              physics: pinching ? const NeverScrollableScrollPhysics() : null,
-              slivers: [
-                for (final w in widget.header) SliverToBoxAdapter(child: w),
-                if (items.isEmpty && widget.empty != null)
-                  SliverToBoxAdapter(child: widget.empty),
-                for (final (title, from, to) in groups) ...[
-                  if (title != null)
-                    SliverToBoxAdapter(
-                      child: _Heading(
-                        title: title,
-                        count: to - from,
-                        selection: widget.selection,
-                        items: [
-                          for (final it in items.sublist(from, to)) it.$2,
-                        ],
+          final gap = widget.selection.between(items);
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: RawScrollbar(
+                  controller: _scroll,
+                  interactive: true,
+                  thickness: 6,
+                  minThumbLength: 48,
+                  radius: const Radius.circular(3),
+                  thumbColor: NColors.textDim.withValues(alpha: 0.6),
+                  child: CustomScrollView(
+                    key: _key,
+                    controller: _scroll,
+                    // Two fingers pinch the columns, not scroll.
+                    physics: pinching
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
+                    slivers: [
+                      for (final w in widget.header)
+                        SliverToBoxAdapter(child: w),
+                      if (items.isEmpty && widget.empty != null)
+                        SliverToBoxAdapter(child: widget.empty),
+                      for (final (title, from, to) in groups) ...[
+                        if (title != null)
+                          SliverToBoxAdapter(
+                            child: _Heading(
+                              title: title,
+                              count: to - from,
+                              selection: widget.selection,
+                              items: [
+                                for (final it in items.sublist(from, to)) it.$2,
+                              ],
+                            ),
+                          ),
+                        if (widget.list)
+                          SliverList.builder(
+                            itemCount: to - from,
+                            itemBuilder: (_, k) => _tile(from + k),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            sliver: SliverGrid.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: c,
+                                    mainAxisSpacing: 3,
+                                    crossAxisSpacing: 3,
+                                    // Frames are wide: few a row show them whole-ish,
+                                    // many a row become squares like a phone gallery.
+                                    childAspectRatio: c <= 2 ? 16 / 9 : 1,
+                                  ),
+                              itemCount: to - from,
+                              itemBuilder: (_, k) => _tile(from + k),
+                            ),
+                          ),
+                      ],
+                      const SliverToBoxAdapter(child: SizedBox(height: 80)),
+                    ],
+                  ),
+                ),
+              ),
+              if (gap.isNotEmpty)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 16,
+                  child: Center(
+                    child: FilledButton.icon(
+                      key: const Key('pickBetween'),
+                      icon: const Icon(Icons.unfold_more),
+                      label: Text(
+                        'Выбрать всё между · '
+                        '${{for (final a in gap) a.id}.length}',
                       ),
+                      onPressed: () => _fillGap(gap),
                     ),
-                  if (widget.list)
-                    SliverList.builder(
-                      itemCount: to - from,
-                      itemBuilder: (_, k) => _tile(from + k),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      sliver: SliverGrid.builder(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: c,
-                          mainAxisSpacing: 3,
-                          crossAxisSpacing: 3,
-                          // Frames are wide: few a row show them whole-ish,
-                          // many a row become squares like a phone gallery.
-                          childAspectRatio: c <= 2 ? 16 / 9 : 1,
-                        ),
-                        itemCount: to - from,
-                        itemBuilder: (_, k) => _tile(from + k),
-                      ),
-                    ),
-                ],
-                const SliverToBoxAdapter(child: SizedBox(height: 80)),
-              ],
-            ),
+                  ),
+                ),
+            ],
           );
         },
       ),
