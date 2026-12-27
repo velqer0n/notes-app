@@ -221,7 +221,7 @@ class _SoundsTabState extends State<SoundsTab> {
   (List<MediaItem>, String? Function(MediaItem)?) _sorted(
     List<MediaItem> items,
   ) {
-    final (l, groupOf) = sortMedia(items, widget.sort);
+    final (l, groupOf) = sortMedia(items, widget.sort, DateSplit.of(context));
     if (widget.sort != GallerySort.added) return (l, groupOf);
     final at = {for (final (i, it) in items.indexed) it: i};
     int day(MediaItem it) {

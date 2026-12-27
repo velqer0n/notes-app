@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/ui/drawer_items.dart';
@@ -43,6 +44,20 @@ void main() {
     expect(allMedia(v), hasLength(1));
   });
 
+  test('headings by day, month and year', () async {
+    await initializeDateFormatting('ru');
+    final now = DateTime(2026, 12, 27, 0, 30);
+    String day(DateTime d) => DateSplit.day.title(d, now);
+    expect(day(DateTime(2026, 12, 27)), 'Сегодня');
+    // An hour ago, and yet yesterday.
+    expect(day(DateTime(2026, 12, 26, 23, 50)), 'Вчера');
+    expect(day(DateTime(2026, 12, 25, 1)), 'Позавчера');
+    expect(day(DateTime(2026, 12, 24)), '24 декабря, чт');
+    expect(day(DateTime(2025, 12, 24)), startsWith('24 декабря 2025'));
+    expect(DateSplit.month.title(DateTime(2026, 12, 1), now), 'Декабрь 2026');
+    expect(DateSplit.year.title(DateTime(2025, 3), now), '2025');
+  });
+
   testWidgets('pick, add to an own album, trash and restore', (tester) async {
     final (app, _) = await startApp(tester);
     await setupVault(tester);
@@ -72,6 +87,17 @@ void main() {
     for (final id in ids) {
       expect(find.byKey(Key('gridTile_$id')), findsOneWidget);
     }
+
+    // By day until told otherwise.
+    Finder heading(String s) => find.text(s, findRichText: true);
+    expect(heading('Сегодня  3'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('galleryMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dateSplit_year')));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    expect(heading('${DateTime.now().year}  3'), findsOneWidget);
+    expect(app.settings.views['dateSplit'], 'year');
 
     // By episode: headings in episode order.
     await tester.tap(find.byKey(const Key('galleryMenu')));

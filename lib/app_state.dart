@@ -742,10 +742,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// [AppSettings.views]
-  void keepView(String key, Object value) {
+  void keepView(String key, Object value) => keepViews({key: value});
+
+  void keepViews(Map<String, Object> changed) {
     if (!isUnlocked) return;
     unawaited(
-      updateSettings(settings.copyWith(views: {...settings.views, key: value})),
+      updateSettings(settings.copyWith(views: {...settings.views, ...changed})),
     );
   }
 

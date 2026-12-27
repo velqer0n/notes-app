@@ -71,6 +71,71 @@ enum GallerySort {
   const GallerySort(this.label);
 }
 
+/// What the headings of a gallery by date stand for.
+enum DateSplit {
+  day('По дням'),
+  month('По месяцам'),
+  year('По годам');
+
+  final String label;
+  const DateSplit(this.label);
+
+  /// The one chosen, for every gallery and list of sounds.
+  static DateSplit of(BuildContext context) =>
+      values.asNameMap()[context.app.settings.views['dateSplit']] ?? day;
+
+  /// «Сегодня», «Вчера», «Позавчера», «24 декабря, чт»; «Декабрь 2026»; «2026».
+  String title(DateTime at, DateTime now) {
+    final d = at.toLocal(), n = now.toLocal();
+    switch (this) {
+      case year:
+        return '${d.year}';
+      case month:
+        return _cap(DateFormat('LLLL y', 'ru').format(d));
+      case day:
+        // By the calendar: a day of a clock change has other than 24 hours.
+        final ago = DateTime.utc(
+          n.year,
+          n.month,
+          n.day,
+        ).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+        return switch (ago) {
+          0 => 'Сегодня',
+          1 => 'Вчера',
+          2 => 'Позавчера',
+          _ => DateFormat(
+            d.year == n.year ? 'd MMMM, EE' : 'd MMMM y',
+            'ru',
+          ).format(d),
+        };
+    }
+  }
+}
+
+/// The choice of [DateSplit] at the end of a menu of orders.
+List<PopupMenuEntry<T>> dateSplitItems<T>(
+  BuildContext context,
+  T Function(DateSplit s) value, {
+  required bool byDate,
+}) => [
+  const PopupMenuDivider(),
+  PopupMenuItem(
+    enabled: false,
+    height: 32,
+    child: Text(
+      'Заголовки по дате',
+      style: TextStyle(color: NColors.textDim, fontSize: 12),
+    ),
+  ),
+  for (final s in DateSplit.values)
+    CheckedPopupMenuItem(
+      key: Key('dateSplit_${s.name}'),
+      value: value(s),
+      checked: byDate && DateSplit.of(context) == s,
+      child: Text(s.label),
+    ),
+];
+
 String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// «1,8 ГБ»: all of [items] together, each file once.
@@ -99,14 +164,15 @@ String _sizeGroup(int bytes) {
 /// Sorts [items] and says the heading of each, as [sort] wants.
 (List<MediaItem>, String? Function(MediaItem)?) sortMedia(
   List<MediaItem> items,
-  GallerySort sort,
-) {
+  GallerySort sort, [
+  DateSplit split = DateSplit.month,
+]) {
   final l = [...items];
   switch (sort) {
     case GallerySort.added:
       l.sort((a, b) => b.$2.createdAt.compareTo(a.$2.createdAt));
-      final f = DateFormat('LLLL y', 'ru');
-      return (l, (it) => _cap(f.format(it.$2.createdAt)));
+      final now = DateTime.now();
+      return (l, (it) => split.title(it.$2.createdAt, now));
     case GallerySort.note:
       // The place of each, kept inside its note.
       final at = {for (final (i, it) in items.indexed) it: i};
@@ -477,6 +543,13 @@ class _GalleryHomeState extends State<GalleryHome>
           onSelected: (v) {
             if (v is GallerySort) {
               setState(() => context.app.keepView('gallery', v.name));
+            } else if (v is DateSplit) {
+              // Headings by date go with the order by date.
+              context.app.keepViews({
+                'gallery': GallerySort.added.name,
+                'dateSplit': v.name,
+              });
+              setState(() {});
             }
           },
           itemBuilder: (c) => [
@@ -487,6 +560,11 @@ class _GalleryHomeState extends State<GalleryHome>
                 checked: _sort == s,
                 child: Text(s.label),
               ),
+            ...dateSplitItems<Object>(
+              context,
+              (s) => s,
+              byDate: _sort == GallerySort.added,
+            ),
           ],
         ),
       IconButton(
@@ -520,6 +598,7 @@ class _GalleryHomeState extends State<GalleryHome>
         final (items, groupOf) = sortMedia(
           _sort == GallerySort.note ? found : eachOnce(found),
           _sort,
+          DateSplit.of(context),
         );
         return PopScope(
           canPop: !_sel.active,
@@ -1460,7 +1539,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
         ];
         final (inOrder, groupOf) = sort == null
             ? (shown, null)
-            : sortMedia(shown, sort);
+            : sortMedia(shown, sort, DateSplit.of(context));
         final items = back ? inOrder.reversed.toList() : inOrder;
         final bar = _sel.active
             ? mediaSelectionBar(
@@ -1504,6 +1583,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       tooltip: 'Порядок',
                       onSelected: (s) => s == 'back'
                           ? context.app.keepView('${_sortKey}Back', !back)
+                          : s.startsWith('split_')
+                          ? context.app.keepViews({
+                              _sortKey: GallerySort.added.name,
+                              'dateSplit': s.substring(6),
+                            })
                           : context.app.keepView(_sortKey, s),
                       itemBuilder: (_) => [
                         if (widget.sort == null)
@@ -1523,6 +1607,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
                             checked: sort == s,
                             child: Text(s.label),
                           ),
+                        ...dateSplitItems<String>(
+                          context,
+                          (s) => 'split_${s.name}',
+                          byDate: sort == GallerySort.added,
+                        ),
                         const PopupMenuDivider(),
                         CheckedPopupMenuItem(
                           key: const Key('lovedSort_back'),
