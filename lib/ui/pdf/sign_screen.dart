@@ -120,9 +120,8 @@ class Paper {
         a,
         password: () async {
           if (!context.mounted) return null;
-          if (asked) showSnack(context, 'Пароль не подошёл');
+          word = await askPdfPassword(context, again: asked);
           asked = true;
-          word = await askPdfPassword(context);
           gaveUp = word == null;
           return word;
         },

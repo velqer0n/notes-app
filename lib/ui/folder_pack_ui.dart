@@ -54,27 +54,14 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   final vault = context.vault;
   final services = context.services;
   final count = packContents(vault, folder).length - 1;
-  final pw = await promptText(
+  final pw = await askNewPassword(
     context,
     'Пароль для файла',
     hint: 'его спросят при загрузке ($count зап.)',
-    obscure: true,
-    required: true,
-    ok: 'ДАЛЕЕ',
-  );
-  if (pw == null || !context.mounted) return;
-  final again = await promptText(
-    context,
-    'Повторите пароль',
-    obscure: true,
-    required: true,
+    again: 'Повторите пароль',
     ok: 'ВЫГРУЗИТЬ',
   );
-  if (again == null || !context.mounted) return;
-  if (again != pw) {
-    showSnack(context, 'Пароли не совпали');
-    return;
-  }
+  if (pw == null || !context.mounted) return;
   try {
     final dir = await services.tempDir();
     if (!context.mounted) return;
@@ -173,6 +160,8 @@ Future<void> importFolderFlow(
       obscure: true,
       required: true,
       ok: 'ЗАГРУЗИТЬ',
+      check: (s) async =>
+          await packOpens(f, s, dir) ? null : 'Неверный пароль от файла',
     );
     if (pw == null || !context.mounted) return;
     final work = BackgroundWork.instance;

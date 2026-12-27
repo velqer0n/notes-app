@@ -79,8 +79,13 @@ class _PdfPagesScreenState extends State<PdfPagesScreen> {
     super.dispose();
   }
 
-  Future<String?> _password() async =>
-      mounted ? await askPdfPassword(context) : null;
+  bool _asked = false;
+  Future<String?> _password() async {
+    if (!mounted) return null;
+    final again = _asked;
+    _asked = true;
+    return askPdfPassword(context, again: again);
+  }
 
   /// Keeps [d] for as long as the screen is there.
   bool _keep(PdfDocument d) {

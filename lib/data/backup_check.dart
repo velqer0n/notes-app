@@ -32,6 +32,29 @@ class BackupReport {
   bool get ok => badNotes == 0 && badFiles.isEmpty && lost.isEmpty;
 }
 
+/// Whether [password] opens the copy: only its key is looked at. A copy
+/// broken in another way passes, the restoring says what is wrong with it.
+Future<bool> backupOpens(File backup, String password) async {
+  final input = InputFileStream(backup.path);
+  try {
+    final e = ZipDecoder()
+        .decodeStream(input)
+        .files
+        .firstWhere((e) => e.name == 'meta.json');
+    await VaultStore.unwrap(
+      jsonDecode(utf8.decode(e.readBytes()!)) as Map<String, dynamic>,
+      password,
+    );
+    return true;
+  } on WrongPasswordException {
+    return false;
+  } catch (_) {
+    return true;
+  } finally {
+    await input.close();
+  }
+}
+
 /// Opens every note of the copy [backup] and, when [deep], every file in it
 /// to the last byte: nothing is unpacked to the disk and nothing changes.
 /// Needs its data [key] or its [password]; with another one it throws

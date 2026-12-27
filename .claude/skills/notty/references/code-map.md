@@ -53,6 +53,10 @@
 | `widgets/item_tile.dart` | плитка в списке, `nodeSummary` |
 | `widgets/continue_strip.dart` | «Продолжить» на главной; `homeOff` в `data` — убрано вручную (`all` или место, на котором убрали) |
 | `widgets/toasts.dart` | сообщения внизу с «ОТМЕНИТЬ» |
+| `widgets/selection_bar.dart` | панель выделенных записей: папка и списки меню |
+| `widgets/keep_typed.dart` | `KeepTyped` вокруг окна с полями: спросить перед потерей; `texts` — вернуть после блокировки (`dialogs/unsaved.dart`) |
+| `widgets/month_pager.dart` | `MonthPager`, `DaySwipe` — месяцы пальцем и год, для обоих календарей |
+| `widgets/look_pages.dart` | `LookPages`: ещё не взятые фото во весь экран, с увеличением и галочкой |
 | `theme.dart` | цвета `NColors`, `context.accent` |
 | `app_scope.dart` | `context.vault`, `context.app`, `context.services` |
 
@@ -127,3 +131,4 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - «Разобрать» — `lib/data/tidy.dart` + `tidy_screen`; одинаковые файлы — `similar_media.dart` + `Vault.putBestInstead`; разные комиксы до загрузки — `comicsApart` в `manga_split.dart`. Тесты `tidy_test`, `tidy_widget_test`.
 - Главная по блокам — `lib/ui/home_blocks.dart` (`views['homeBlocks']`; «Продолжить» и «Сегодня выходит» держатся ещё и своих старых переключателей), `NodeGrid.before/after`. Меню с «Ещё» — `lib/ui/menus.dart` (`splitMenu`; новая строка меню добавляется и туда), в тестах `tapInMenu`. Автопрокрутка — `_tick` в `manga_reader`, миниатюры — `page_thumbs.dart` + `OpenChapter.thumb`. Тест `menus_home_test`.
 - Обложки в списках — `lib/data/covers.dart` (`coverOf`, `folderCovers`, `data['cover']`, `views['noteCovers'|'folderCovers']`; большие фото уменьшаются один раз в `stills`), рисует `CoverIcon`. Тест `covers_test`. Ввод времени цифрами — `lib/editor/time_pad.dart`. Полоска плеера прячется, только пока плеер или плитка звука правда на экране (`TickerMode`).
+- Окно ввода: `promptText(check:)` — ошибка в самом окне, оно не закрывается; новый пароль дважды — `askNewPassword`. Имена сравнивать `naturalCompare` («2» раньше «10»).

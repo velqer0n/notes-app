@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -18,7 +19,7 @@ import '../loved.dart';
 List<Node> openNotesWith(Vault v, Attachment a) => [
   for (final n in v.notesWith(a.id))
     if (!v.isHidden(n) && !v.isBehindLock(n)) n,
-]..sort((x, y) => x.displayTitle.compareTo(y.displayTitle));
+]..sort((x, y) => naturalCompare(x.displayTitle, y.displayTitle));
 
 /// Puts [items] into the notes the user picks: the same files, not copies.
 Future<bool> addMediaToNotes(

@@ -1,11 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/covers.dart';
 import '../../data/episodes.dart';
 import '../../data/title_parts.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../widgets/attachments_view.dart' show EncryptedImage;
+import '../widgets/month_pager.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/episode_grid.dart' show episodeLabel;
 import '../../data/models.dart';
@@ -22,8 +27,36 @@ class WatchCalendarScreen extends StatefulWidget {
 }
 
 class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
-  late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  late String _day = dayKey(episodeClock());
+  late DateTime _at = DateUtils.dateOnly(episodeClock());
+  String get _day => dayKey(_at);
+  DateTime get _month => DateTime(_at.year, _at.month);
+
+  void _pick(DateTime d) => setState(() => _at = d);
+
+  static const _plainKey = 'watchCalendarPlain';
+
+  /// «12 серий · глав 3 · 5 ч · дней 4».
+  static String _sum(Map<String, WatchDay> days, String none) {
+    var eps = 0, chapters = 0, minutes = 0, unknown = 0;
+    for (final d in days.values) {
+      eps += d.episodes;
+      chapters += d.chapters;
+      minutes += d.minutes;
+      unknown += d.unknown;
+    }
+    return days.isEmpty
+        ? none
+        : [
+            if (eps > 0) '$eps ${episodesWord(eps)}',
+            if (chapters > 0) 'глав $chapters',
+            if (minutes > 0) minutesText(minutes),
+            if (unknown > 0) 'без длительности $unknown',
+            'дней ${days.length}',
+          ].join(' · ');
+  }
+
+  static int _most(Map<String, WatchDay> days) =>
+      days.values.fold(0, (a, d) => math.max(a, d.episodes + d.chapters));
 
   @override
   Widget build(BuildContext context) {
@@ -31,134 +64,144 @@ class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
     return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
-        final from = dayKey(_month);
-        final to = dayKey(DateTime(_month.year, _month.month + 1));
-        final days = watchDays(vault.allNotes(), from, to);
-        var eps = 0, chapters = 0, minutes = 0, unknown = 0;
-        for (final d in days.values) {
-          eps += d.episodes;
-          chapters += d.chapters;
-          minutes += d.minutes;
-          unknown += d.unknown;
-        }
-        final most = days.values.fold(
-          0,
-          (a, d) => d.episodes > a ? d.episodes : a,
+        final notes = vault.allNotes();
+        final m = _month;
+        // The months beside it are seen while it is turned.
+        final around = watchDays(
+          notes,
+          dayKey(DateTime(m.year, m.month - 1)),
+          dayKey(DateTime(m.year, m.month + 2)),
         );
+        final prefix = dayKey(m).substring(0, 7);
+        final days = {
+          for (final MapEntry(:key, :value) in around.entries)
+            if (key.startsWith(prefix)) key: value,
+        };
+        final most = _most(days);
+        final plain = context.app.settings.views[_plainKey] == true;
+        Map<String, WatchDay> ofYear(int y) =>
+            watchDays(notes, dayKey(DateTime(y)), dayKey(DateTime(y + 1)));
         final day = days[_day];
         final dim = TextStyle(color: NColors.textDim, fontSize: 13);
         return Scaffold(
-          appBar: AppBar(title: const Text('Календарь просмотров')),
+          appBar: AppBar(
+            title: const Text('Календарь просмотров'),
+            actions: [
+              IconButton(
+                key: const Key('watchCovers'),
+                tooltip: plain ? 'С обложками' : 'Без обложек',
+                icon: Icon(plain ? Icons.image_outlined : Icons.grid_on),
+                onPressed: () => context.app.keepView(_plainKey, !plain),
+              ),
+            ],
+          ),
           body: ListView(
             key: const Key('watchCalendar'),
             padding: const EdgeInsets.only(bottom: 24),
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    key: const Key('watchPrevMonth'),
-                    icon: const Icon(Icons.chevron_left),
-                    onPressed: () => setState(
-                      () => _month = DateTime(_month.year, _month.month - 1),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      toBeginningOfSentenceCase(
-                        DateFormat('LLLL yyyy', 'ru').format(_month),
-                      ),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 18),
-                    ),
-                  ),
-                  IconButton(
-                    key: const Key('watchNextMonth'),
-                    icon: const Icon(Icons.chevron_right),
-                    onPressed: () => setState(
-                      () => _month = DateTime(_month.year, _month.month + 1),
-                    ),
-                  ),
-                ],
-              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                 child: Text(
+                  _sum(days, 'В этом месяце ничего не отмечено'),
                   key: const Key('watchMonthTotal'),
-                  days.isEmpty
-                      ? 'В этом месяце ничего не отмечено'
-                      : [
-                          if (eps > 0) '$eps ${episodesWord(eps)}',
-                          if (chapters > 0) 'глав $chapters',
-                          if (minutes > 0) minutesText(minutes),
-                          if (unknown > 0) 'без длительности $unknown',
-                          'дней ${days.length}',
-                        ].join(' · '),
                   textAlign: TextAlign.center,
                   style: dim,
                 ),
               ),
-              _Grid(
+              MonthPager(
+                prevKey: 'watchPrevMonth',
+                nextKey: 'watchNextMonth',
+                dayKeys: 'watchDay_',
+                cellHeight: 66,
                 month: _month,
-                days: days,
-                most: most,
-                selected: _day,
-                onPick: (d) => setState(() => _day = d),
+                today: DateUtils.dateOnly(episodeClock()),
+                selected: _at,
+                onPick: _pick,
+                marks: (y) {
+                  final d = ofYear(y);
+                  final top = _most(d);
+                  return {
+                    for (final MapEntry(:key, :value) in d.entries)
+                      DateTime.parse(key):
+                          (value.episodes + value.chapters) / top,
+                  };
+                },
+                yearText: (y) => _sum(ofYear(y), 'Ничего не отмечено'),
+                cell: (context, d) => _Cell(
+                  day: d,
+                  watched: around[dayKey(d)],
+                  most: most,
+                  covers: !plain,
+                ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
-                child: Row(
+              DaySwipe(
+                day: _at,
+                onPick: _pick,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(
-                        DateFormat(
-                          'd MMMM, EEEE',
-                          'ru',
-                        ).format(DateTime.parse(_day)),
-                        style: TextStyle(color: NColors.textDim),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              DateFormat('d MMMM, EEEE', 'ru').format(_at),
+                              key: const Key('watchDayName'),
+                              style: TextStyle(color: NColors.textDim),
+                            ),
+                          ),
+                          TextButton(
+                            key: const Key('watchOpenDay'),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => DayScreen(day: _day),
+                              ),
+                            ),
+                            child: const Text('Править день'),
+                          ),
+                        ],
                       ),
                     ),
-                    TextButton(
-                      key: const Key('watchOpenDay'),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => DayScreen(day: _day)),
+                    if (day == null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          'В этот день ничего не отмечено',
+                          style: dim,
+                        ),
+                      )
+                    else ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          [
+                            if (day.episodes > 0)
+                              '${day.episodes} ${episodesWord(day.episodes)}',
+                            if (day.chapters > 0) 'глав ${day.chapters}',
+                            if (day.minutes > 0) minutesText(day.minutes),
+                            if (day.unknown > 0)
+                              'без длительности ${day.unknown}',
+                          ].join(' · '),
+                          key: const Key('watchDayTotal'),
+                        ),
                       ),
-                      child: const Text('Править день'),
-                    ),
+                      for (final (t, e) in day.lines)
+                        ListTile(
+                          key: Key('watchLine_${t.id}_${e.from}'),
+                          leading: CoverIcon(node: t, vault: vault, size: 40),
+                          title: Text(t.displayTitle),
+                          subtitle: Text(_range(t, e)),
+                          onTap: () => openNode(context, t),
+                        ),
+                    ],
                   ],
                 ),
               ),
-              if (day == null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  child: Text('В этот день ничего не отмечено', style: dim),
-                )
-              else ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    [
-                      if (day.episodes > 0)
-                        '${day.episodes} ${episodesWord(day.episodes)}',
-                      if (day.chapters > 0) 'глав ${day.chapters}',
-                      if (day.minutes > 0) minutesText(day.minutes),
-                      if (day.unknown > 0) 'без длительности ${day.unknown}',
-                    ].join(' · '),
-                    key: const Key('watchDayTotal'),
-                  ),
-                ),
-                for (final (t, e) in day.lines)
-                  ListTile(
-                    key: Key('watchLine_${t.id}_${e.from}'),
-                    leading: CoverIcon(node: t, vault: vault, size: 40),
-                    title: Text(t.displayTitle),
-                    subtitle: Text(_range(t, e)),
-                    onTap: () => openNode(context, t),
-                  ),
-              ],
             ],
           ),
         );
@@ -192,116 +235,99 @@ String episodesWord(int n) {
   return 'серий';
 }
 
-class _Grid extends StatelessWidget {
-  final DateTime month;
-  final Map<String, WatchDay> days;
+/// A day: how much there was, over the cover of what was watched most.
+class _Cell extends StatelessWidget {
+  final DateTime day;
+  final WatchDay? watched;
   final int most;
-  final String selected;
-  final ValueChanged<String> onPick;
-  const _Grid({
-    required this.month,
-    required this.days,
+  final bool covers;
+  const _Cell({
+    required this.day,
+    required this.watched,
     required this.most,
-    required this.selected,
-    required this.onPick,
+    required this.covers,
   });
 
   @override
   Widget build(BuildContext context) {
-    final first = DateTime(month.year, month.month);
-    final lead = first.weekday - 1; // Monday first
-    final count = DateTime(month.year, month.month + 1, 0).day;
-    final today = dayKey(episodeClock());
-    const names = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-    final accent = context.accent;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Column(
-        children: [
-          Row(
+    final d = watched;
+    final n = (d?.episodes ?? 0) + (d?.chapters ?? 0);
+    if (d == null || n == 0) {
+      return Center(
+        child: Text('${day.day}', style: TextStyle(color: NColors.textDim)),
+      );
+    }
+    final vault = context.vault;
+    Cover? cover;
+    if (covers) {
+      final by = <Node, int>{};
+      for (final (t, e) in d.lines) {
+        by[t] = (by[t] ?? 0) + e.count;
+      }
+      final titles = by.keys.toList()..sort((a, b) => by[b]!.compareTo(by[a]!));
+      cover = titles
+          .map((t) => coverOf(vault, t))
+          .nonNulls
+          .where((c) => c.att?.kind != AttachmentKind.video)
+          .firstOrNull;
+    }
+    // Darker for a bigger day, as a heat map.
+    final heat = most == 0 ? 0.3 : 0.18 + 0.5 * (n / most).clamp(0, 1);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: context.accent.withValues(alpha: heat)),
+        if (cover != null) ...[
+          EncryptedImage(attachmentId: cover.id, cacheWidth: 160),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.black38, Colors.black12, Colors.black87],
+              ),
+            ),
+          ),
+        ],
+        Positioned(
+          left: 5,
+          top: 3,
+          child: Text(
+            '${day.day}',
+            style: TextStyle(
+              fontSize: 11,
+              color: cover == null ? NColors.textDim : Colors.white,
+            ),
+          ),
+        ),
+        Positioned(
+          left: 2,
+          right: 2,
+          bottom: 3,
+          child: Column(
             children: [
-              for (final n in names)
-                Expanded(
-                  child: Text(
-                    n,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: NColors.textDim),
+              Text(
+                '$n',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                  color: cover == null ? null : Colors.white,
+                ),
+              ),
+              if (d.minutes > 0)
+                Text(
+                  _short(d.minutes),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 10,
+                    height: 1.1,
+                    color: cover == null ? null : Colors.white,
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 4),
-          for (var week = 0; week * 7 < lead + count; week++)
-            Row(
-              children: [
-                for (var wd = 0; wd < 7; wd++)
-                  Expanded(
-                    child: Builder(
-                      builder: (c) {
-                        final no = week * 7 + wd - lead + 1;
-                        if (no < 1 || no > count) {
-                          return const SizedBox(height: 58);
-                        }
-                        final key = dayKey(
-                          DateTime(month.year, month.month, no),
-                        );
-                        final d = days[key];
-                        final n = (d?.episodes ?? 0) + (d?.chapters ?? 0);
-                        // Darker for a bigger day, as a heat map.
-                        final heat = n == 0 || most == 0
-                            ? 0.0
-                            : 0.18 + 0.5 * (d!.episodes / most).clamp(0, 1);
-                        return InkWell(
-                          key: Key('watchDay_$no'),
-                          onTap: () => onPick(key),
-                          borderRadius: BorderRadius.circular(6),
-                          child: Container(
-                            height: 58,
-                            margin: const EdgeInsets.all(1),
-                            decoration: BoxDecoration(
-                              color: n > 0
-                                  ? accent.withValues(alpha: heat)
-                                  : null,
-                              borderRadius: BorderRadius.circular(6),
-                              border: key == selected
-                                  ? Border.all(color: Colors.white70, width: 2)
-                                  : key == today
-                                  ? Border.all(color: accent)
-                                  : null,
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  '$no',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: NColors.textDim,
-                                  ),
-                                ),
-                                if (n > 0)
-                                  Text(
-                                    '$n',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                if ((d?.minutes ?? 0) > 0)
-                                  Text(
-                                    _short(d!.minutes),
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

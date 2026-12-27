@@ -133,9 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Неверный пароль'), findsOneWidget);
     expect(find.byKey(const Key('path_root')), findsNothing);
-
-    await tester.tap(find.text('Money'));
-    await tester.pumpAndSettle();
+    // The window stays for another try.
     await tester.enterText(find.byType(TextField).last, '1234');
     await tester.pump();
     await tester.tap(find.text('ОТКРЫТЬ'));

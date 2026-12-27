@@ -1,0 +1,217 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/suggest.dart';
+import '../../data/templates.dart';
+import '../../services/read_aloud.dart' show storiesToHear;
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart' show showSnack;
+import '../dialogs/mass_edit.dart';
+import '../dialogs/selection_info.dart';
+import '../dialogs/to_universe.dart';
+import '../loved.dart';
+import '../navigation.dart';
+import '../story/say_bar.dart' show listenInRow;
+import 'attachments_view.dart' show NotePickerDialog;
+import 'relations_view.dart' show addToGroup;
+
+/// What can be done with several notes at once: the bar of a folder and of
+/// the lists of the side menu while something is chosen.
+class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
+  /// Everything on the screen, in its order.
+  final List<Node> items;
+
+  /// The screen's own set: changed here, then [onChanged].
+  final Set<String> selected;
+  final String? folderId;
+
+  /// Only a part is shown (a filter, a search).
+  final bool filtered;
+  final VoidCallback onChanged;
+  const SelectionBar({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onChanged,
+    this.folderId,
+    this.filtered = false,
+  });
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight + 40);
+
+  void _clear() {
+    selected.clear();
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vault = context.vault;
+    return AppBar(
+      leading: IconButton(icon: const Icon(Icons.close), onPressed: _clear),
+      // Everything shown on screen: with a filter — only what it found.
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(40),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16, right: 4, bottom: 4),
+          child: Row(
+            children: [
+              // Six buttons above leave no room for it there.
+              Expanded(
+                child: Text(
+                  '${selected.length} из ${items.length}',
+                  key: const Key('selectedCount'),
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('selectAll'),
+                icon: Icon(
+                  selected.length == items.length
+                      ? Icons.deselect
+                      : Icons.select_all,
+                ),
+                label: Text(
+                  selected.length == items.length
+                      ? 'СНЯТЬ ВСЁ'
+                      : filtered
+                      ? 'ВСЁ НАЙДЕННОЕ (${items.length})'
+                      : 'ВСЁ НА ЭКРАНЕ (${items.length})',
+                ),
+                onPressed: () {
+                  final loved = lovedHolders(vault);
+                  final r = pickNext(
+                    items,
+                    (n) => selected.contains(n.id),
+                    (n) => loved.contains(n.id),
+                  );
+                  if (r.clear) selected.clear();
+                  selected.addAll(r.pick.map((n) => n.id));
+                  tellLeft(r.left.length, () {
+                    if (selected.isEmpty) return;
+                    selected.addAll(r.left.map((n) => n.id));
+                    onChanged();
+                  });
+                  onChanged();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        PopupMenuButton<String>(
+          key: const Key('selMore'),
+          onSelected: (v) async {
+            final ids = selected.toList();
+            switch (v) {
+              case 'info':
+                await showSelectionInfo(context, ids);
+              case 'listen':
+                // In the order of the screen, not of the choosing.
+                final l = storiesToHear([
+                  for (final n in items)
+                    if (selected.contains(n.id)) n,
+                ]);
+                if (l.isEmpty) {
+                  showSnack(context, 'Среди выбранного нет рассказов');
+                  return;
+                }
+                await listenInRow(context, l);
+                _clear();
+              case 'star':
+                final allStarred = ids.every(
+                  (id) => vault.get(id)?.starred ?? false,
+                );
+                for (final id in ids) {
+                  final n = vault.get(id);
+                  if (n != null && n.starred == allStarred) {
+                    await vault.toggleStar(id);
+                  }
+                }
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              key: Key('selInfo'),
+              value: 'info',
+              child: Text('Сведения'),
+            ),
+            PopupMenuItem(
+              key: Key('selStar'),
+              value: 'star',
+              child: Text('В избранное / убрать'),
+            ),
+            PopupMenuItem(
+              key: Key('selListen'),
+              value: 'listen',
+              child: Text('Слушать рассказы подряд'),
+            ),
+          ],
+        ),
+        IconButton(
+          key: const Key('massEdit'),
+          tooltip: 'Изменить',
+          icon: const Icon(Icons.edit_note),
+          onPressed: () =>
+              massEdit(context, [for (final id in selected) ?vault.get(id)]),
+        ),
+        IconButton(
+          key: const Key('toGroup'),
+          tooltip: 'В организацию / клан',
+          icon: const Icon(Icons.groups),
+          onPressed: () async {
+            final nodes = [
+              for (final id in selected)
+                if (vault.get(id) case final n? when !n.isFolder) n,
+            ];
+            if (nodes.isEmpty) return;
+            final g = await showDialog<Node>(
+              context: context,
+              builder: (_) => NotePickerDialog(
+                vault: vault,
+                exclude: '',
+                hint: 'В какую организацию или клан?',
+                filter: (n) => n.template?.id == 'group',
+                rank: (n) => suggestScore(vault, nodes.first, n),
+                allowCreate: true,
+                createTemplate: 'group',
+                createIn: folderId,
+              ),
+            );
+            if (g == null || !context.mounted) return;
+            final saved = vault.remember([g.id, for (final n in nodes) n.id]);
+            await addToGroup(context, g, nodes, undo: saved);
+            _clear();
+          },
+        ),
+        IconButton(
+          key: const Key('toUniverse'),
+          tooltip: 'Во вселенную / к тайтлу',
+          icon: const Icon(Icons.public),
+          onPressed: () async {
+            await toUniverse(context, selected.toList());
+            _clear();
+          },
+        ),
+        IconButton(
+          tooltip: 'Переместить',
+          icon: const Icon(Icons.drive_file_move),
+          onPressed: () async {
+            await moveItems(context, selected.toList());
+            _clear();
+          },
+        ),
+        IconButton(
+          tooltip: 'Удалить',
+          icon: const Icon(Icons.delete),
+          onPressed: () async {
+            await deleteItems(context, selected.toList());
+            _clear();
+          },
+        ),
+      ],
+    );
+  }
+}

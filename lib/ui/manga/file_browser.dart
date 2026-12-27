@@ -19,6 +19,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart' show showSnack;
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
+import '../widgets/look_pages.dart';
 
 class BrowseEntry {
   /// Of the disk, or made up: only '/' between folders matters.
@@ -399,8 +400,20 @@ class FileBrowserState extends State<FileBrowser> {
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              _Look(all: all, from: all.indexOf(e), on: _on, tick: _tick),
+          builder: (_) => LookPages(
+            count: all.length,
+            from: all.indexOf(e),
+            on: (i) => _on(all[i]),
+            tick: (i) => _tick(all[i]),
+            picture: (i) => Image.file(
+              all[i].file!,
+              cacheWidth: 2160,
+              errorBuilder: (_, _, _) => const Text(
+                'Не открывается',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ),
         ),
       );
       return;
@@ -827,74 +840,6 @@ class _FileThumbState extends State<FileThumb> {
         ),
         _ => sign,
       },
-    );
-  }
-}
-
-/// The pictures of a folder on the whole screen, ticked right there.
-class _Look extends StatefulWidget {
-  final List<BrowseEntry> all;
-  final int from;
-  final bool Function(BrowseEntry) on;
-  final Future<void> Function(BrowseEntry) tick;
-  const _Look({
-    required this.all,
-    required this.from,
-    required this.on,
-    required this.tick,
-  });
-
-  @override
-  State<_Look> createState() => _LookState();
-}
-
-class _LookState extends State<_Look> {
-  late int _i = widget.from;
-  late final _pages = PageController(initialPage: widget.from);
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final e = widget.all[_i];
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: Text('${_i + 1} из ${widget.all.length}'),
-        actions: [
-          Checkbox(
-            key: const Key('lookTick'),
-            value: widget.on(e),
-            onChanged: (_) async {
-              await widget.tick(e);
-              if (mounted) setState(() {});
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: PageView.builder(
-        controller: _pages,
-        itemCount: widget.all.length,
-        onPageChanged: (i) => setState(() => _i = i),
-        itemBuilder: (_, i) => InteractiveViewer(
-          maxScale: 6,
-          child: Center(
-            child: Image.file(
-              widget.all[i].file!,
-              cacheWidth: 2160,
-              errorBuilder: (_, _, _) => const Text(
-                'Не открывается',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

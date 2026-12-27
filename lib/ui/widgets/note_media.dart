@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +21,7 @@ import '../media_add.dart';
 import '../theme.dart';
 import '../story/story_add.dart' show bookFilesToStory, isBookFile;
 import 'attachments_view.dart';
+import 'gallery_home.dart' show GallerySort, sortMedia;
 import 'media_gallery.dart';
 import 'media_grid.dart';
 import 'media_notes.dart';
@@ -269,6 +272,27 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
     super.dispose();
   }
 
+  /// All of one kind in an order at once, with a way back.
+  Future<void> _arrange(List<Attachment> shown, GallerySort by) async {
+    final vault = context.vault;
+    final was = [for (final a in shown) a.id];
+    final (l, _) = sortMedia([for (final a in shown) (node, a)], by);
+    await vault.orderAttachments(node, [for (final (_, a) in l) a.id]);
+    Toasts.instance.show(
+      'Порядок изменён',
+      action: ToastAction('ВЕРНУТЬ', () {
+        // Those deleted or added meanwhile are left as they are.
+        final now = {for (final a in node.attachments) a.id};
+        unawaited(
+          vault.orderAttachments(node, [
+            for (final id in was)
+              if (now.contains(id)) id,
+          ]),
+        );
+      }),
+    );
+  }
+
   void _open(List<MediaItem> items, MediaItem it) =>
       openAnyMedia(context, items, it);
 
@@ -334,6 +358,25 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 title: Text(_order ? 'Порядок' : node.displayTitle),
                 actions: _order
                     ? [
+                        PopupMenuButton<GallerySort>(
+                          key: const Key('mediaArrange'),
+                          tooltip: 'Расставить сразу',
+                          icon: const Icon(Icons.sort),
+                          onSelected: (s) => _arrange(shown, s),
+                          itemBuilder: (_) => [
+                            for (final (s, t) in [
+                              (GallerySort.name, 'По названию'),
+                              if (episodes) (GallerySort.episode, 'По сериям'),
+                              (GallerySort.added, 'Сначала новые'),
+                              (GallerySort.size, 'Сначала большие'),
+                            ])
+                              PopupMenuItem(
+                                key: Key('mediaArrange_${s.name}'),
+                                value: s,
+                                child: Text(t),
+                              ),
+                          ],
+                        ),
                         TextButton(
                           key: const Key('mediaOrderDone'),
                           onPressed: () => setState(() => _order = false),

@@ -31,7 +31,10 @@ void main() {
       ),
     );
     services.ocrText = 'Молоко 2 л\nХлеб';
-    await tester.tap(find.byKey(const Key('bar_ocr')));
+    await tester.tap(find.byKey(const Key('bar_more')));
+    await pumpIo(tester, rounds: 10);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('addOcr')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ocrGallery')));
     await pumpUntil(tester, find.byKey(const Key('ocrText')));

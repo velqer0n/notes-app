@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
+import 'keep_typed.dart';
 import '../../data/lifestyle.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
@@ -572,89 +573,96 @@ class LogView extends StatelessWidget {
     final r = await showDialog<String>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          title: const Text('Запись'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  key: const Key('logText'),
-                  controller: text,
-                  autofocus: e.text.isEmpty,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Что сделано',
-                    hintText: 'Замена масла и фильтров',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.event),
-                  label: Text(showDay(day)),
-                  onPressed: () async {
-                    final d = await showDatePicker(
-                      context: c,
-                      initialDate: day,
-                      firstDate: DateTime(1990),
-                      lastDate: DateTime(2100),
-                    );
-                    if (d != null) set(() => day = d);
-                  },
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const Key('logKm'),
-                        controller: km,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: const InputDecoration(labelText: 'Пробег'),
-                      ),
+        builder: (c, set) => KeepTyped(
+          entered: () => '${text.text}|${km.text}|${cost.text}|$day',
+          onSave: () => Navigator.pop(c, 'save'),
+          texts: () => [text.text, km.text, cost.text],
+          child: AlertDialog(
+            title: const Text('Запись'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    key: const Key('logText'),
+                    controller: text,
+                    autofocus: e.text.isEmpty,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Что сделано',
+                      hintText: 'Замена масла и фильтров',
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        key: const Key('logCost'),
-                        controller: cost,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: const InputDecoration(
-                          labelText: 'Стоимость',
-                          suffixText: '₸',
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.event),
+                    label: Text(showDay(day)),
+                    onPressed: () async {
+                      final d = await showDatePicker(
+                        context: c,
+                        initialDate: day,
+                        firstDate: DateTime(1990),
+                        lastDate: DateTime(2100),
+                      );
+                      if (d != null) set(() => day = d);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('logKm'),
+                          controller: km,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          decoration: const InputDecoration(
+                            labelText: 'Пробег',
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            if (e.text.isNotEmpty)
-              TextButton(
-                onPressed: () => Navigator.pop(c, _delete),
-                child: const Text(
-                  'УДАЛИТЬ',
-                  style: TextStyle(color: NColors.danger),
-                ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('logCost'),
+                          controller: cost,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          decoration: const InputDecoration(
+                            labelText: 'Стоимость',
+                            suffixText: '₸',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('ОТМЕНА'),
             ),
-            TextButton(
-              key: const Key('logSave'),
-              onPressed: () => Navigator.pop(c, 'save'),
-              child: const Text('ГОТОВО'),
-            ),
-          ],
+            actions: [
+              if (e.text.isNotEmpty)
+                TextButton(
+                  onPressed: () => Navigator.pop(c, _delete),
+                  child: const Text(
+                    'УДАЛИТЬ',
+                    style: TextStyle(color: NColors.danger),
+                  ),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('ОТМЕНА'),
+              ),
+              TextButton(
+                key: const Key('logSave'),
+                onPressed: () => Navigator.pop(c, 'save'),
+                child: const Text('ГОТОВО'),
+              ),
+            ],
+          ),
         ),
       ),
     );

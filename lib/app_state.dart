@@ -774,6 +774,24 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return true;
   }
 
+  static Future<bool> _opens(VaultStore s, String password) async {
+    try {
+      await s.unlock(password);
+      return true;
+    } on WrongPasswordException {
+      return false;
+    }
+  }
+
+  /// Whether [password] opens the notebook that is open now.
+  Future<bool> isPassword(String password) => _opens(store, password);
+
+  /// Whether it is the decoy's; inside the decoy nothing is told of it.
+  Future<bool> isDecoyPassword(String password) async =>
+      !_decoy &&
+      await decoyStore.exists() &&
+      await _opens(decoyStore, password);
+
   Future<void> changePassword(String oldPassword, String newPassword) async {
     await vault.flush();
     if (!_decoy && await decoyStore.exists()) {
@@ -839,6 +857,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.detached:
         break;
     }
+  }
+
+  /// Typed in windows the locking closed, till the next entry; in memory
+  /// only, and only for the notebook it was typed in.
+  final _unsaved = <String>[];
+  bool _unsavedDecoy = false;
+
+  void leaveUnsaved(List<String> texts) {
+    if (_unsavedDecoy != _decoy) _unsaved.clear();
+    _unsavedDecoy = _decoy;
+    _unsaved.addAll(texts);
+  }
+
+  /// Given once; the other notebook gets nothing.
+  String takeUnsaved() {
+    if (!isUnlocked || _unsavedDecoy != _decoy) return '';
+    final t = _unsaved.join('\n\n');
+    _unsaved.clear();
+    return t;
   }
 
   void _flushEditors() {

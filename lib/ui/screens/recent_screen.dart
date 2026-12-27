@@ -9,6 +9,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import '../widgets/note_media.dart';
+import '../widgets/toasts.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/video_view.dart' show VideoStill;
 import 'day_log_screen.dart';
@@ -75,9 +76,8 @@ class RecentScreen extends StatelessWidget {
             tooltip: 'Очистить список',
             icon: const Icon(Icons.playlist_remove),
             onPressed: () {
-              v.log.recent = [];
-              v.saveLog();
-              v.notifyListeners();
+              if (v.log.recent.isEmpty) return;
+              _put(v, [], 'Список очищен');
             },
           ),
         ],
@@ -103,6 +103,29 @@ class RecentScreen extends StatelessWidget {
     );
   }
 
+  /// Another list, with a way back; what was opened meanwhile stays.
+  void _put(Vault v, List<RecentItem> list, String done) {
+    final was = v.log.recent;
+    void set(List<RecentItem> l) {
+      v.log.recent = l;
+      v.saveLog();
+      v.notifyListeners();
+    }
+
+    set(list);
+    Toasts.instance.show(
+      done,
+      action: ToastAction(
+        'ВЕРНУТЬ',
+        () => set([
+          for (final x in v.log.recent)
+            if (!was.contains(x)) x,
+          ...was,
+        ]),
+      ),
+    );
+  }
+
   Widget _row(BuildContext context, Vault v, RecentShown r, int i) => ListTile(
     key: Key('recent_$i'),
     leading: RecentPicture(r),
@@ -120,5 +143,14 @@ class RecentScreen extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
     ),
     onTap: () => openRecent(context, r),
+    trailing: IconButton(
+      key: Key('recentDrop_$i'),
+      tooltip: 'Убрать из списка',
+      icon: Icon(Icons.close, size: 18, color: NColors.textDim),
+      onPressed: () => _put(v, [
+        for (final x in v.log.recent)
+          if (x != r.item) x,
+      ], 'Убрано из «Недавнего»'),
+    ),
   );
 }

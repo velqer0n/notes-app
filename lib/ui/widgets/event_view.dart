@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'keep_typed.dart';
 import '../../data/events.dart';
 import '../../data/models.dart';
 import '../../data/relations.dart';
@@ -824,63 +825,73 @@ class _MilestoneDialogState extends State<_MilestoneDialog> {
     super.dispose();
   }
 
+  void _save() => Navigator.pop(
+    context,
+    Milestone(when: _when.text.trim(), text: _text.text.trim()),
+  );
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Веха'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            key: const Key('milestoneWhen'),
-            controller: _when,
-            decoration: const InputDecoration(
-              labelText: 'Когда',
-              hintText: '12 лет, серия 30, после войны',
+  Widget build(BuildContext context) => KeepTyped(
+    entered: () => '${_when.text}|${_text.text}',
+    onSave: _save,
+    texts: () => [_when.text, _text.text],
+    child: AlertDialog(
+      title: const Text('Веха'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const Key('milestoneWhen'),
+              controller: _when,
+              decoration: const InputDecoration(
+                labelText: 'Когда',
+                hintText: '12 лет, серия 30, после войны',
+              ),
             ),
-          ),
-          TextField(
-            key: const Key('milestoneText'),
-            controller: _text,
-            decoration: const InputDecoration(
-              labelText: 'Что случилось',
-              hintText: 'стал чунином',
+            TextField(
+              key: const Key('milestoneText'),
+              controller: _text,
+              decoration: const InputDecoration(
+                labelText: 'Что случилось',
+                hintText: 'стал чунином',
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final s in milestoneSuggestions)
-                ActionChip(
-                  label: Text(s),
-                  onPressed: () => setState(() => _text.text = s),
-                ),
-            ],
-          ),
-        ],
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final s in milestoneSuggestions)
+                  ActionChip(
+                    label: Text(s),
+                    onPressed: () => setState(() => _text.text = s),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-    actions: [
-      if (widget.canDelete)
+      actions: [
+        if (widget.canDelete)
+          TextButton(
+            key: const Key('milestoneDelete'),
+            onPressed: () => Navigator.pop(context, Milestone()),
+            child: const Text(
+              'УДАЛИТЬ',
+              style: TextStyle(color: NColors.danger),
+            ),
+          ),
         TextButton(
-          key: const Key('milestoneDelete'),
-          onPressed: () => Navigator.pop(context, Milestone()),
-          child: const Text('УДАЛИТЬ', style: TextStyle(color: NColors.danger)),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ОТМЕНА'),
         ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('ОТМЕНА'),
-      ),
-      TextButton(
-        key: const Key('milestoneSave'),
-        onPressed: () => Navigator.pop(
-          context,
-          Milestone(when: _when.text.trim(), text: _text.text.trim()),
+        TextButton(
+          key: const Key('milestoneSave'),
+          onPressed: _save,
+          child: const Text('СОХРАНИТЬ'),
         ),
-        child: const Text('СОХРАНИТЬ'),
-      ),
-    ],
+      ],
+    ),
   );
 }

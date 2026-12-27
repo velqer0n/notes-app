@@ -1,11 +1,16 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/models.dart';
 import '../../data/vault.dart' show CalendarEvent, CalendarEventKind;
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../dialogs/dialogs.dart' show showSnack;
+import '../widgets/attachments_view.dart' show NotePickerDialog;
 import '../widgets/item_icon.dart';
+import '../widgets/month_pager.dart';
+import '../widgets/reminder_dialog.dart';
 import '../widgets/quiet_builder.dart';
 
 const _birthdayColor = Color(0xFFF48FB1);
@@ -21,8 +26,48 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
-  late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   late DateTime _day = DateUtils.dateOnly(DateTime.now());
+
+  void _pick(DateTime d) => setState(() => _day = d);
+
+  static const _kinds = [
+    (CalendarEventKind.reminder, 'Напоминания', _reminderColor),
+    (CalendarEventKind.birthday, 'Дни рождения', _birthdayColor),
+    (CalendarEventKind.deadline, 'Сроки', _deadlineColor),
+  ];
+
+  static const _offKey = 'calendarOff';
+  Set<String> get _off => {
+    ...?(context.app.settings.views[_offKey] as List?)?.whereType<String>(),
+  };
+
+  /// A reminder for the chosen day: of a note there is, or a new one.
+  Future<void> _add() async {
+    final vault = context.vault, services = context.services;
+    final n = await showDialog<Node>(
+      context: context,
+      builder: (_) => NotePickerDialog(
+        vault: vault,
+        exclude: '',
+        hint: 'О чём напомнить: новое название или заметка',
+        allowCreate: true,
+        filter: (n) => !n.isFolder,
+      ),
+    );
+    if (n == null || !mounted) return;
+    final r = await editReminder(context, n, day: _day);
+    if (r == null || !mounted) return;
+    n.reminder = r.reminder;
+    await vault.save(n);
+    if (r.reminder == null) return;
+    if (mounted) _pick(DateUtils.dateOnly(r.reminder!.at));
+    if (!await services.requestNotificationPermission() && mounted) {
+      showSnack(
+        context,
+        'Уведомления запрещены: разрешите их для Notty в настройках телефона',
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,17 +75,24 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return QuietBuilder(
       listenable: vault,
       builder: (context, _) {
-        final from = DateTime(_month.year, _month.month);
-        final to = DateTime(_month.year, _month.month + 1);
-        final events = vault.events(from, to);
+        final off = _off;
+        List<CalendarEvent> events(DateTime from, DateTime to) => [
+          for (final e in vault.events(from, to))
+            if (!off.contains(e.kind.name)) e,
+        ];
+        final month = DateTime(_day.year, _day.month);
+        // The months beside it are seen while it is turned.
         final byDay = <DateTime, List<CalendarEvent>>{};
-        for (final e in events) {
+        for (final e in events(
+          DateTime(month.year, month.month - 1),
+          DateTime(month.year, month.month + 2),
+        )) {
           byDay.putIfAbsent(DateUtils.dateOnly(e.at), () => []).add(e);
         }
-        final dayEvents = vault.events(_day, _day.add(const Duration(days: 1)));
         final now = DateTime.now();
-        final soon = vault
-            .events(now, now.add(const Duration(days: 30)))
+        final today = DateUtils.dateOnly(now);
+        final dayEvents = byDay[_day] ?? const [];
+        final soon = events(now, now.add(const Duration(days: 30)))
             .where(
               (e) =>
                   !e.at.isBefore(now) || e.kind != CalendarEventKind.reminder,
@@ -49,61 +101,90 @@ class _CalendarScreenState extends State<CalendarScreen> {
             .toList();
         return Scaffold(
           appBar: AppBar(title: const Text('Календарь')),
+          floatingActionButton: FloatingActionButton(
+            key: const Key('calendarAdd'),
+            tooltip: 'Напоминание на этот день',
+            onPressed: _add,
+            child: const Icon(Icons.add_alarm),
+          ),
           body: ListView(
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: const EdgeInsets.only(bottom: 96),
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    key: const Key('prevMonth'),
-                    icon: const Icon(Icons.chevron_left),
-                    onPressed: () => setState(
-                      () => _month = DateTime(_month.year, _month.month - 1),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      toBeginningOfSentenceCase(
-                        DateFormat('LLLL yyyy', 'ru').format(_month),
-                      ),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 18),
-                    ),
-                  ),
-                  IconButton(
-                    key: const Key('nextMonth'),
-                    icon: const Icon(Icons.chevron_right),
-                    onPressed: () => setState(
-                      () => _month = DateTime(_month.year, _month.month + 1),
-                    ),
-                  ),
-                ],
-              ),
-              _MonthGrid(
-                month: _month,
+              MonthPager(
+                month: month,
+                today: today,
                 selected: _day,
-                byDay: byDay,
-                onPick: (d) => setState(() => _day = d),
+                onPick: _pick,
+                marks: (year) => {
+                  for (final e in events(DateTime(year), DateTime(year + 1)))
+                    DateUtils.dateOnly(e.at): 1,
+                },
+                cell: (context, d) => _Cell(d, byDay[d] ?? const []),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text(
-                  DateFormat('d MMMM, EEEE', 'ru').format(_day),
-                  style: TextStyle(color: NColors.textDim),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
+                  children: [
+                    for (final (k, label, color) in _kinds)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilterChip(
+                          key: Key('calendarKind_${k.name}'),
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          labelPadding: const EdgeInsets.only(right: 6),
+                          avatar: Icon(
+                            off.contains(k.name)
+                                ? Icons.circle_outlined
+                                : Icons.circle,
+                            size: 12,
+                            color: color,
+                          ),
+                          label: Text(label),
+                          selected: !off.contains(k.name),
+                          onSelected: (on) => context.app.keepView(_offKey, [
+                            for (final x in {...off, k.name})
+                              if (!on || x != k.name) x,
+                          ]),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (dayEvents.isEmpty)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text(
-                    'Ничего. Напоминание ставится в меню ⋮ любой заметки.',
-                    style: TextStyle(color: NColors.textDim, fontSize: 13),
-                  ),
+              DaySwipe(
+                day: _day,
+                onPick: _pick,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Text(
+                        DateFormat('d MMMM, EEEE', 'ru').format(_day),
+                        key: const Key('calendarDay'),
+                        style: TextStyle(color: NColors.textDim),
+                      ),
+                    ),
+                    if (dayEvents.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                        child: Text(
+                          'На этот день ничего нет',
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    for (final e in dayEvents) _EventTile(e),
+                  ],
                 ),
-              for (final e in dayEvents) _EventTile(e),
+              ),
               if (soon.isNotEmpty) ...[
                 Padding(
-                  padding: EdgeInsets.fromLTRB(16, 20, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
                   child: Text(
                     'Ближайшие 30 дней',
                     style: TextStyle(color: NColors.textDim),
@@ -119,114 +200,31 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 }
 
-class _MonthGrid extends StatelessWidget {
-  final DateTime month;
-  final DateTime selected;
-  final Map<DateTime, List<CalendarEvent>> byDay;
-  final ValueChanged<DateTime> onPick;
-  const _MonthGrid({
-    required this.month,
-    required this.selected,
-    required this.byDay,
-    required this.onPick,
-  });
+class _Cell extends StatelessWidget {
+  final DateTime day;
+  final List<CalendarEvent> events;
+  const _Cell(this.day, this.events);
 
   @override
-  Widget build(BuildContext context) {
-    final first = DateTime(month.year, month.month);
-    final lead = first.weekday - 1; // Monday first
-    final days = DateTime(month.year, month.month + 1, 0).day;
-    final today = DateUtils.dateOnly(DateTime.now());
-    const names = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Column(
+  Widget build(BuildContext context) => Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Text('${day.day}'),
+      const SizedBox(height: 3),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              for (final n in names)
-                Expanded(
-                  child: Text(
-                    n,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: NColors.textDim),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          for (var week = 0; week * 7 < lead + days; week++)
-            Row(
-              children: [
-                for (var wd = 0; wd < 7; wd++)
-                  Expanded(
-                    child: Builder(
-                      builder: (c) {
-                        final dayNo = week * 7 + wd - lead + 1;
-                        if (dayNo < 1 || dayNo > days) {
-                          return const SizedBox(height: 46);
-                        }
-                        final d = DateTime(month.year, month.month, dayNo);
-                        final ev = byDay[d] ?? const [];
-                        final isSel = d == selected;
-                        return InkWell(
-                          key: Key('day_$dayNo'),
-                          onTap: () => onPick(d),
-                          borderRadius: BorderRadius.circular(6),
-                          child: Container(
-                            height: 46,
-                            margin: const EdgeInsets.all(1),
-                            decoration: BoxDecoration(
-                              color: isSel ? NColors.panelLight : null,
-                              borderRadius: BorderRadius.circular(6),
-                              border: d == today
-                                  ? Border.all(color: context.accent)
-                                  : null,
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text('$dayNo'),
-                                const SizedBox(height: 3),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    if (ev.any(
-                                      (e) =>
-                                          e.kind == CalendarEventKind.reminder,
-                                    ))
-                                      _dot(_reminderColor),
-                                    if (ev.any(
-                                      (e) =>
-                                          e.kind == CalendarEventKind.birthday,
-                                    ))
-                                      _dot(_birthdayColor),
-                                    if (ev.any(
-                                      (e) =>
-                                          e.kind == CalendarEventKind.deadline,
-                                    ))
-                                      _dot(_deadlineColor),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
+          for (final (k, _, color) in _CalendarScreenState._kinds)
+            if (events.any((e) => e.kind == k))
+              Container(
+                width: 6,
+                height: 6,
+                margin: const EdgeInsets.symmetric(horizontal: 1),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
         ],
       ),
-    );
-  }
-
-  Widget _dot(Color c) => Container(
-    width: 6,
-    height: 6,
-    margin: const EdgeInsets.symmetric(horizontal: 1),
-    decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+    ],
   );
 }
 

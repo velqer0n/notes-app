@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
@@ -83,7 +84,7 @@ Future<SelectionStats> selectionStats(Vault v, Iterable<String> ids) async {
   }
   s.heavy.sort((a, b) => b.$2.compareTo(a.$2));
   if (s.heavy.length > 5) s.heavy.removeRange(5, s.heavy.length);
-  s.noPoster.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+  s.noPoster.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   return s;
 }
 

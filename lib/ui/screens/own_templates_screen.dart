@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/keep_typed.dart';
 import '../../data/custom_templates.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
@@ -251,117 +252,137 @@ class _OwnTemplateEditorState extends State<OwnTemplateEditor> {
   @override
   Widget build(BuildContext context) {
     final color = Color(_color);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.template == null ? 'Новый шаблон' : 'Шаблон'),
-        actions: [
-          if (widget.template != null)
-            IconButton(
-              key: const Key('ownTplDelete'),
-              tooltip: 'Удалить',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _delete,
-            ),
-          TextButton(
-            key: const Key('ownTplSave'),
-            onPressed: _save,
-            child: const Text('ГОТОВО'),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-        children: [
-          Row(
-            children: [
-              Icon(
-                emblemById(_emblem)?.icon ?? Icons.description,
-                color: color,
-                size: 40,
+    return KeepTyped(
+      entered: () => [
+        _name.text,
+        _emblem,
+        _color,
+        _sections.text,
+        for (final f in _fields)
+          '${f.key}${f.kind}${f.label.text}|${f.options.text}',
+      ].join('|'),
+      onSave: _save,
+      texts: () => [
+        _name.text,
+        _sections.text,
+        for (final f in _fields) f.label.text,
+      ],
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.template == null ? 'Новый шаблон' : 'Шаблон'),
+          actions: [
+            if (widget.template != null)
+              IconButton(
+                key: const Key('ownTplDelete'),
+                tooltip: 'Удалить',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _delete,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  key: const Key('ownTplName'),
-                  controller: _name,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Название',
-                    hintText: 'Покемон, растение, вино…',
+            TextButton(
+              key: const Key('ownTplSave'),
+              onPressed: _save,
+              child: const Text('ГОТОВО'),
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+          children: [
+            Row(
+              children: [
+                Icon(
+                  emblemById(_emblem)?.icon ?? Icons.description,
+                  color: color,
+                  size: 40,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    key: const Key('ownTplName'),
+                    controller: _name,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Название',
+                      hintText: 'Покемон, растение, вино…',
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final e in emblems)
-                  IconButton(
-                    key: Key('ownTplIcon_${e.id}'),
-                    tooltip: e.label,
-                    isSelected: e.id == _emblem,
-                    icon: Icon(
-                      e.icon,
-                      color: e.id == _emblem ? color : NColors.textDim,
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final e in emblems)
+                    IconButton(
+                      key: Key('ownTplIcon_${e.id}'),
+                      tooltip: e.label,
+                      isSelected: e.id == _emblem,
+                      icon: Icon(
+                        e.icon,
+                        color: e.id == _emblem ? color : NColors.textDim,
+                      ),
+                      onPressed: () => setState(() => _emblem = e.id),
                     ),
-                    onPressed: () => setState(() => _emblem = e.id),
+                ],
+              ),
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final c in NColors.folderColors)
+                  GestureDetector(
+                    key: Key('ownTplColor_${c.toARGB32()}'),
+                    onTap: () => setState(() => _color = c.toARGB32()),
+                    child: CircleAvatar(
+                      radius: 14,
+                      backgroundColor: c,
+                      child: c.toARGB32() == _color
+                          ? const Icon(
+                              Icons.check,
+                              size: 16,
+                              color: Colors.white,
+                            )
+                          : null,
+                    ),
                   ),
               ],
             ),
-          ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final c in NColors.folderColors)
-                GestureDetector(
-                  key: Key('ownTplColor_${c.toARGB32()}'),
-                  onTap: () => setState(() => _color = c.toARGB32()),
-                  child: CircleAvatar(
-                    radius: 14,
-                    backgroundColor: c,
-                    child: c.toARGB32() == _color
-                        ? const Icon(Icons.check, size: 16, color: Colors.white)
-                        : null,
-                  ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Поля', style: TextStyle(fontSize: 16)),
                 ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              const Expanded(
-                child: Text('Поля', style: TextStyle(fontSize: 16)),
-              ),
-              TextButton.icon(
-                key: const Key('ownTplCopy'),
-                onPressed: _copyFrom,
-                icon: const Icon(Icons.content_copy, size: 18),
-                label: const Text('Взять из…'),
-              ),
-            ],
-          ),
-          for (var i = 0; i < _fields.length; i++) _fieldCard(i),
-          OutlinedButton.icon(
-            key: const Key('ownTplAddField'),
-            onPressed: _addField,
-            icon: const Icon(Icons.add),
-            label: const Text('Добавить поле'),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            key: const Key('ownTplSections'),
-            controller: _sections,
-            decoration: const InputDecoration(
-              labelText: 'Разделы в новой карточке (через запятую)',
-              hintText: 'Внешность, История',
+                TextButton.icon(
+                  key: const Key('ownTplCopy'),
+                  onPressed: _copyFrom,
+                  icon: const Icon(Icons.content_copy, size: 18),
+                  label: const Text('Взять из…'),
+                ),
+              ],
             ),
-          ),
-        ],
+            for (var i = 0; i < _fields.length; i++) _fieldCard(i),
+            OutlinedButton.icon(
+              key: const Key('ownTplAddField'),
+              onPressed: _addField,
+              icon: const Icon(Icons.add),
+              label: const Text('Добавить поле'),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              key: const Key('ownTplSections'),
+              controller: _sections,
+              decoration: const InputDecoration(
+                labelText: 'Разделы в новой карточке (через запятую)',
+                hintText: 'Внешность, История',
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

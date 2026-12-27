@@ -1,3 +1,4 @@
+import '../core/natural_sort.dart';
 import 'criteria.dart';
 import 'episodes.dart';
 import 'models.dart';
@@ -76,7 +77,7 @@ List<Node> favouritesLike(Iterable<Node> all, Node n) {
   ];
   out.sort((a, b) {
     final c = b.rating.compareTo(a.rating);
-    return c != 0 ? c : a.displayTitle.compareTo(b.displayTitle);
+    return c != 0 ? c : naturalCompare(a.displayTitle, b.displayTitle);
   });
   return out;
 }

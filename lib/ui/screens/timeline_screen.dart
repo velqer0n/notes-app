@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/events.dart';
+import '../../data/search_query.dart' show normSearch;
 import '../../data/models.dart';
 import '../../data/templates.dart' show eventKinds;
 import '../app_scope.dart';
@@ -27,56 +28,120 @@ class TimelineScreen extends StatefulWidget {
 
 class _TimelineScreenState extends State<TimelineScreen> {
   String? _kind;
+  final _query = TextEditingController();
+  bool _searching = false;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _search(bool on) => setState(() {
+    _searching = on;
+    _query.clear();
+  });
 
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.folder == null
-              ? 'Хронология'
-              : 'Хронология · ${widget.folder!.displayTitle}',
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        key: const Key('timelineAdd'),
-        tooltip: 'Событие',
-        onPressed: () => createAndOpen(
-          context,
-          NodeType.note,
-          widget.folder?.id,
-          template: 'event',
-        ),
-        child: const Icon(Icons.flash_on),
-      ),
-      body: QuietBuilder(
-        listenable: vault,
-        builder: (context, _) {
-          final all = timeline(vault, widget.folder?.id);
-          final kinds = {for (final e in all) e.event.eventKind};
-          final list = _kind == null
-              ? all
-              : all.where((e) => e.event.eventKind == _kind).toList();
-          final top = topFighters(vault, widget.folder?.id).take(5).toList();
-          if (all.isEmpty) {
-            return Center(
-              key: const Key('timelineEmpty'),
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text(
-                  'Событий пока нет.\nСоздай «Событие / бой» — битву, '
-                  'экзамен, смерть или арку — и оно встанет на хронологию.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: NColors.textDim),
+    final back = context.app.settings.views['timelineBack'] == true;
+    return PopScope(
+      canPop: !_searching,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) _search(false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: _searching
+              ? TextField(
+                  key: const Key('timelineQuery'),
+                  controller: _query,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    hintText: 'Событие или участник',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                )
+              : Text(
+                  widget.folder == null
+                      ? 'Хронология'
+                      : 'Хронология · ${widget.folder!.displayTitle}',
                 ),
+          actions: [
+            IconButton(
+              key: const Key('timelineSearch'),
+              tooltip: _searching ? 'Закрыть поиск' : 'Найти',
+              icon: Icon(_searching ? Icons.close : Icons.search),
+              onPressed: () => _search(!_searching),
+            ),
+            if (!_searching)
+              IconButton(
+                key: const Key('timelineBack'),
+                tooltip: back ? 'Сначала ранние' : 'Сначала поздние',
+                icon: const Icon(Icons.swap_vert),
+                onPressed: () {
+                  context.app.keepView('timelineBack', !back);
+                  setState(() {});
+                },
               ),
-            );
-          }
-          return ListView(
-            key: const Key('timelineList'),
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 90),
-            children: [
+          ],
+        ),
+        floatingActionButton: FloatingActionButton(
+          key: const Key('timelineAdd'),
+          tooltip: 'Событие',
+          onPressed: () => createAndOpen(
+            context,
+            NodeType.note,
+            widget.folder?.id,
+            template: 'event',
+          ),
+          child: const Icon(Icons.flash_on),
+        ),
+        body: QuietBuilder(
+          listenable: vault,
+          builder: (context, _) {
+            final all = timeline(vault, widget.folder?.id);
+            final kinds = {for (final e in all) e.event.eventKind};
+            final words = normSearch(_query.text)
+                .split(RegExp(r'\s+'))
+                .where((w) => w.isNotEmpty)
+                .toList();
+            bool fits(Node n) {
+              if (words.isEmpty) return true;
+              final hay = normSearch(
+                [
+                  n.searchText,
+                  for (final r in vault.relationsOf(n)) r.other.displayTitle,
+                ].join(' '),
+              );
+              return words.every(hay.contains);
+            }
+
+            final found = [
+              for (final e in all)
+                if ((_kind == null || e.event.eventKind == _kind) &&
+                    fits(e.event))
+                  e,
+            ];
+            final list = back ? found.reversed.toList() : found;
+            final top = topFighters(vault, widget.folder?.id).take(5).toList();
+            if (all.isEmpty) {
+              return Center(
+                key: const Key('timelineEmpty'),
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Text(
+                    'Событий пока нет.\nСоздай «Событие / бой» — битву, '
+                    'экзамен, смерть или арку — и оно встанет на хронологию.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: NColors.textDim),
+                  ),
+                ),
+              );
+            }
+            final head = <Widget>[
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -105,17 +170,26 @@ class _TimelineScreenState extends State<TimelineScreen> {
                   ],
                 ),
               ),
-              if (top.isNotEmpty) _TopFighters(top: top),
+              if (top.isNotEmpty && !_searching) _TopFighters(top: top),
               const SizedBox(height: 8),
-              for (final (i, e) in list.indexed)
-                _TimelineItem(
-                  entry: e,
+              if (list.isEmpty) const Center(child: Text('Ничего не нашлось')),
+            ];
+            return ListView.builder(
+              key: const Key('timelineList'),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 90),
+              itemCount: head.length + list.length,
+              itemBuilder: (_, at) {
+                if (at < head.length) return head[at];
+                final i = at - head.length;
+                return _TimelineItem(
+                  entry: list[i],
                   first: i == 0,
                   last: i == list.length - 1,
-                ),
-            ],
-          );
-        },
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

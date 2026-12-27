@@ -9,12 +9,16 @@ import '../widgets/item_icon.dart';
 /// most of the screen opens it, the same as on the folder screens.
 class WithDrawer extends StatelessWidget {
   final Widget child;
-  const WithDrawer({super.key, required this.child});
+
+  /// A swipe right from anywhere; off where the screen itself is turned
+  /// with a finger (the edge and «☰» are left).
+  final bool swipe;
+  const WithDrawer({super.key, required this.child, this.swipe = true});
 
   @override
   Widget build(BuildContext context) => Scaffold(
     drawer: const AppDrawer(),
-    drawerEdgeDragWidth: drawerSwipeWidth(context),
+    drawerEdgeDragWidth: swipe ? drawerSwipeWidth(context) : null,
     body: child,
   );
 }

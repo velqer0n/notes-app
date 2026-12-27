@@ -138,6 +138,25 @@ void main() {
     expect(find.text('Выбрано 3'), findsOneWidget);
   });
 
+  testWidgets('looked at whole: turned with a finger and ticked there', (
+    t,
+  ) async {
+    await open(t);
+    await t.tap(find.byKey(const Key('phoneLook_0')));
+    await t.pumpAndSettle();
+    expect(find.text('1 из 40'), findsOneWidget);
+    await t.fling(find.byType(PageView), const Offset(-400, 0), 1500);
+    await t.pumpAndSettle();
+    expect(find.text('2 из 40'), findsOneWidget);
+    await t.tap(find.byKey(const Key('lookTick')));
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('phoneTake')));
+    await t.pumpAndSettle();
+    expect((await got).single.path, 'f1');
+  });
+
   testWidgets('one photo is taken by a tap; no videos where none fit', (
     t,
   ) async {

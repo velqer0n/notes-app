@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -26,6 +27,72 @@ class TrashScreen extends StatefulWidget {
 class _TrashScreenState extends State<TrashScreen> {
   TrashFilter _filter = TrashFilter();
   static const _kinds = {'note', 'folder'};
+  final _selected = <String>{};
+
+  void _toggle(Node n) => setState(() {
+    if (!_selected.remove(n.id)) _selected.add(n.id);
+  });
+
+  List<Node> _picked(List<Node> items) => [
+    for (final n in items)
+      if (_selected.contains(n.id)) n,
+  ];
+
+  AppBar _pickBar(BuildContext context, List<Node> items) => AppBar(
+    leading: IconButton(
+      key: const Key('trashPickOff'),
+      icon: const Icon(Icons.close),
+      onPressed: () => setState(_selected.clear),
+    ),
+    title: Text('${_selected.length} из ${items.length}'),
+    actions: [
+      IconButton(
+        key: const Key('trashPickAll'),
+        tooltip: 'Выбрать всё',
+        icon: const Icon(Icons.select_all),
+        onPressed: () => setState(
+          () => _selected.length == items.length
+              ? _selected.clear()
+              : _selected.addAll(items.map((n) => n.id)),
+        ),
+      ),
+      IconButton(
+        key: const Key('trashPickRestore'),
+        tooltip: 'Восстановить',
+        icon: const Icon(Icons.restore, color: NColors.ok),
+        onPressed: () async {
+          final l = _picked(items);
+          for (final n in l) {
+            await context.vault.restore(n.id);
+          }
+          if (!context.mounted) return;
+          setState(_selected.clear);
+          showSnack(context, 'Восстановлено: ${l.length}');
+        },
+      ),
+      IconButton(
+        key: const Key('trashPickDelete'),
+        tooltip: 'Удалить навсегда',
+        icon: const Icon(Icons.delete_forever, color: NColors.danger),
+        onPressed: () async {
+          final vault = context.vault;
+          final l = _picked(items);
+          if (!await confirmLoved(
+            context,
+            'Удалить навсегда: ${l.length}?',
+            loved: lovedIn(vault, l, trashed: true),
+            message: 'Вместе с фото и файлами, вернуть будет нельзя.',
+          )) {
+            return;
+          }
+          for (final n in l) {
+            await vault.purge(n.id);
+          }
+          if (mounted) setState(_selected.clear);
+        },
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -42,152 +109,188 @@ class _TrashScreenState extends State<TrashScreen> {
         final items = [for (final t in found) t.node!];
         final files = vault.media.trash.length;
         final asList = vault.settings.trashList;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Корзина'),
-            actions: [
-              if (any)
-                IconButton(
-                  key: const Key('trashFilter'),
-                  tooltip: 'Фильтр',
-                  icon: Icon(
-                    Icons.filter_alt,
-                    color: _filter.isEmpty ? null : NColors.yellow,
-                  ),
-                  onPressed: () async {
-                    final r = await editTrashFilter(
-                      context,
-                      _filter,
-                      kinds: _kinds,
-                    );
-                    if (r != null && mounted) setState(() => _filter = r.$1);
-                  },
-                ),
-              if (items.isNotEmpty)
-                IconButton(
-                  key: const Key('trashView'),
-                  tooltip: asList ? 'Сеткой' : 'Списком',
-                  icon: Icon(asList ? Icons.grid_view : Icons.view_list),
-                  onPressed: () => vault.saveSettings(
-                    vault.settings.copyWith(trashList: !asList),
-                  ),
-                ),
-              if (any && _filter.isEmpty)
-                TextButton(
-                  onPressed: () async {
-                    if (await confirmLoved(
-                      context,
-                      'Очистить корзину?',
-                      loved: lovedIn(vault, vault.trashed(), trashed: true),
-                      message: 'Всё будет удалено навсегда, вместе с фото и файлами.',
-                    )) {
-                      await vault.emptyTrash();
-                    }
-                  },
-                  child: const Text('ОЧИСТИТЬ'),
-                ),
-            ],
-          ),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (files > 0)
-                ListTile(
-                  key: const Key('trashFiles'),
-                  dense: true,
-                  leading: const Icon(Icons.photo_library_outlined),
-                  title: Text('Удалённые фото, видео и звуки · $files'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(builder: (_) => const MediaTrashScreen()),
-                  ),
-                ),
-              if (!_filter.isEmpty)
-                TrashFilterLine(
-                  filter: _filter,
-                  found: found,
-                  kinds: _kinds,
-                  onChanged: (f) => setState(() => _filter = f),
-                  onPurge: () => purgeFound(context, found),
-                ),
-              Expanded(
-                child: items.isEmpty
-                    ? Center(
-                        child: Text(
-                          any
-                              ? 'Под фильтр ничего не подошло'
-                              : 'Корзина пуста.\nУдалённое хранится '
-                                    '${vault.settings.trashDays} дней.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: NColors.textDim),
+        final here = {for (final n in items) n.id};
+        _selected.removeWhere((id) => !here.contains(id));
+        final picking = _selected.isNotEmpty;
+        return PopScope(
+          canPop: !picking,
+          onPopInvokedWithResult: (did, _) {
+            if (!did) setState(_selected.clear);
+          },
+          child: Scaffold(
+            appBar: picking
+                ? _pickBar(context, items)
+                : AppBar(
+                    title: const Text('Корзина'),
+                    actions: [
+                      if (any)
+                        IconButton(
+                          key: const Key('trashFilter'),
+                          tooltip: 'Фильтр',
+                          icon: Icon(
+                            Icons.filter_alt,
+                            color: _filter.isEmpty ? null : NColors.yellow,
+                          ),
+                          onPressed: () async {
+                            final r = await editTrashFilter(
+                              context,
+                              _filter,
+                              kinds: _kinds,
+                            );
+                            if (r != null && mounted) {
+                              setState(() => _filter = r.$1);
+                            }
+                          },
                         ),
-                      )
-                    : !asList
-                    ? NodeGrid(
-                        nodes: items,
-                        onTap: (n) => _actions(context, n),
-                        onLongPress: (n) => _actions(context, n),
-                      )
-                    : ListView.builder(
-                        itemCount: items.length,
-                        itemBuilder: (c, i) {
-                          final n = items[i];
-                          final inside = n.isFolder
-                              ? vault.childCount(n.id)
-                              : 0;
-                          return ListTile(
-                            leading: SizedBox(
-                              width: 40,
-                              child: ItemIcon(node: n, size: 34),
-                            ),
-                            title: Text(n.displayTitle),
-                            subtitle: Text(
-                              [
-                                'Удалено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(n.deletedAt!)}',
-                                if (inside > 0) 'внутри: $inside',
-                              ].join(' · '),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Восстановить',
-                                  icon: const Icon(
-                                    Icons.restore,
-                                    color: NColors.ok,
-                                  ),
-                                  onPressed: () async {
-                                    await vault.restore(n.id);
-                                    if (context.mounted) {
-                                      showSnack(context, 'Восстановлено');
-                                    }
-                                  },
-                                ),
-                                IconButton(
-                                  tooltip: 'Удалить навсегда',
-                                  icon: const Icon(
-                                    Icons.delete_forever,
-                                    color: NColors.danger,
-                                  ),
-                                  onPressed: () async {
-                                    if (await confirmLoved(
-                                      context,
-                                      'Удалить навсегда?',
-                                      loved: lovedIn(vault, [n], trashed: true),
-                                      message: n.displayTitle,
-                                    )) {
-                                      await vault.purge(n.id);
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                      if (items.isNotEmpty)
+                        IconButton(
+                          key: const Key('trashView'),
+                          tooltip: asList ? 'Сеткой' : 'Списком',
+                          icon: Icon(
+                            asList ? Icons.grid_view : Icons.view_list,
+                          ),
+                          onPressed: () => vault.saveSettings(
+                            vault.settings.copyWith(trashList: !asList),
+                          ),
+                        ),
+                      if (any && _filter.isEmpty)
+                        TextButton(
+                          onPressed: () async {
+                            if (await confirmLoved(
+                              context,
+                              'Очистить корзину?',
+                              loved: lovedIn(
+                                vault,
+                                vault.trashed(),
+                                trashed: true,
+                              ),
+                              message: 'Всё будет удалено навсегда, вместе с фото и файлами.',
+                            )) {
+                              await vault.emptyTrash();
+                            }
+                          },
+                          child: const Text('ОЧИСТИТЬ'),
+                        ),
+                    ],
+                  ),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (files > 0)
+                  ListTile(
+                    key: const Key('trashFiles'),
+                    dense: true,
+                    leading: const Icon(Icons.photo_library_outlined),
+                    title: Text('Удалённые фото, видео и звуки · $files'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MediaTrashScreen(),
                       ),
-              ),
-            ],
+                    ),
+                  ),
+                if (!_filter.isEmpty)
+                  TrashFilterLine(
+                    filter: _filter,
+                    found: found,
+                    kinds: _kinds,
+                    onChanged: (f) => setState(() => _filter = f),
+                    onPurge: () => purgeFound(context, found),
+                  ),
+                Expanded(
+                  child: items.isEmpty
+                      ? Center(
+                          child: Text(
+                            any
+                                ? 'Под фильтр ничего не подошло'
+                                : 'Корзина пуста.\nУдалённое хранится '
+                                      '${vault.settings.trashDays} дней.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: NColors.textDim),
+                          ),
+                        )
+                      : !asList
+                      ? NodeGrid(
+                          nodes: items,
+                          selected: _selected,
+                          onTap: (n) =>
+                              picking ? _toggle(n) : _actions(context, n),
+                          onLongPress: _toggle,
+                        )
+                      : ListView.builder(
+                          itemCount: items.length,
+                          itemBuilder: (c, i) {
+                            final n = items[i];
+                            final inside = n.isFolder
+                                ? vault.childCount(n.id)
+                                : 0;
+                            return ListTile(
+                              selected: _selected.contains(n.id),
+                              onTap: () =>
+                                  picking ? _toggle(n) : _actions(context, n),
+                              onLongPress: () => _toggle(n),
+                              leading: picking
+                                  ? Icon(
+                                      _selected.contains(n.id)
+                                          ? Icons.check_circle
+                                          : Icons.circle_outlined,
+                                      color: NColors.yellow,
+                                    )
+                                  : SizedBox(
+                                      width: 40,
+                                      child: ItemIcon(node: n, size: 34),
+                                    ),
+                              title: Text(n.displayTitle),
+                              subtitle: Text(
+                                [
+                                  'Удалено ${DateFormat('d MMM yyyy, HH:mm', 'ru').format(n.deletedAt!)}',
+                                  if (inside > 0) 'внутри: $inside',
+                                ].join(' · '),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Восстановить',
+                                    icon: const Icon(
+                                      Icons.restore,
+                                      color: NColors.ok,
+                                    ),
+                                    onPressed: () async {
+                                      await vault.restore(n.id);
+                                      if (context.mounted) {
+                                        showSnack(context, 'Восстановлено');
+                                      }
+                                    },
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Удалить навсегда',
+                                    icon: const Icon(
+                                      Icons.delete_forever,
+                                      color: NColors.danger,
+                                    ),
+                                    onPressed: () async {
+                                      if (await confirmLoved(
+                                        context,
+                                        'Удалить навсегда?',
+                                        loved: lovedIn(vault, [
+                                          n,
+                                        ], trashed: true),
+                                        message: n.displayTitle,
+                                      )) {
+                                        await vault.purge(n.id);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -292,7 +395,7 @@ class TrashPeekScreen extends StatelessWidget {
     final kids = vault.children(folder.id).toList()
       ..sort((a, b) {
         final f = (a.isFolder ? 0 : 1).compareTo(b.isFolder ? 0 : 1);
-        return f != 0 ? f : a.displayTitle.compareTo(b.displayTitle);
+        return f != 0 ? f : naturalCompare(a.displayTitle, b.displayTitle);
       });
     return Scaffold(
       appBar: AppBar(title: Text(folder.displayTitle)),

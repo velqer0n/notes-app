@@ -2109,7 +2109,8 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
   }
 }
 
-/// Bottom bar of the editor: photos and videos, camera, voice, file, link.
+/// Bottom bar of the editor: what is added most. The rest is under «Ещё»,
+/// and nothing stands in both.
 class AttachmentBar extends StatelessWidget {
   final Node node;
   const AttachmentBar({super.key, required this.node});
@@ -2120,28 +2121,39 @@ class AttachmentBar extends StatelessWidget {
       String key,
       IconData icon,
       Color color,
-      String tip,
+      String label,
       VoidCallback onTap,
     ) => Expanded(
-      child: IconButton(
+      child: InkWell(
         key: Key(key),
-        tooltip: tip,
-        icon: Icon(icon, color: color, size: 28),
-        onPressed: onTap,
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 26),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: NColors.textDim, fontSize: 11.5),
+            ),
+          ],
+        ),
       ),
     );
     return Material(
       color: NColors.bar,
       child: SafeArea(
         child: SizedBox(
-          height: 56,
+          height: 60,
           child: Row(
             children: [
               btn(
                 'bar_image',
                 Icons.photo_library,
                 const Color(0xFF81C784),
-                'Фото и видео',
+                'Галерея',
                 () => addFromPhone(context, node),
               ),
               btn(
@@ -2155,8 +2167,8 @@ class AttachmentBar extends StatelessWidget {
                 'bar_audio',
                 Icons.mic,
                 const Color(0xFFFFB74D),
-                'Записать голос',
-                () => _record(context),
+                'Голос',
+                () => recordVoice(context, node),
               ),
               btn(
                 'bar_file',
@@ -2166,25 +2178,11 @@ class AttachmentBar extends StatelessWidget {
                 () => addFromFiles(context, node),
               ),
               btn(
-                'bar_link',
-                Icons.link,
-                const Color(0xFF64B5F6),
-                'Ссылка',
-                () => _link(context),
-              ),
-              btn(
-                'bar_ocr',
-                Icons.document_scanner,
-                const Color(0xFFBA68C8),
-                'Текст с фото',
-                () => ocrNewPhoto(context, node),
-              ),
-              btn(
                 'bar_more',
                 Icons.add_circle_outline,
-                NColors.textDim,
-                'Ещё: из Notty, вставить',
-                () => showAddSheet(context, node),
+                const Color(0xFF64B5F6),
+                'Ещё',
+                () => showAddSheet(context, node, rest: true),
               ),
             ],
           ),
@@ -2192,121 +2190,91 @@ class AttachmentBar extends StatelessWidget {
       ),
     );
   }
+}
 
-  Future<void> _record(BuildContext context) async {
-    final vault = context.vault;
-    final services = context.services;
-    final dir = await services.tempDir();
-    final path = '${dir.path}/rec_${DateTime.now().millisecondsSinceEpoch}.m4a';
-    if (!context.mounted) return;
-    if (!await services.startRecording(path)) {
-      if (context.mounted) showSnack(context, 'Нет доступа к микрофону');
-      return;
-    }
-    if (!context.mounted) return;
-    final save = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      isDismissible: false,
-      enableDrag: false,
-      builder: (_) => const _RecordingSheet(),
-    );
-    if (save == null) {
-      await services.cancelRecording();
-      return;
-    }
-    final out = await services.stopRecording();
-    if (out == null) return;
-    final f = File(out);
-    final name =
-        'Запись ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.now())}.m4a';
-    await vault.addFileAttachment(
-      node,
-      f,
-      kind: AttachmentKind.audio,
-      name: name,
-    );
-    try {
-      // The record is kept first: whatever goes wrong with the words, what
-      // was said is not lost.
-      if (save == 'text' && context.mounted && await speechReady(context)) {
-        if (context.mounted) await recordToNote(context, node, f);
-      }
-    } finally {
-      if (await f.exists()) await f.delete();
-    }
+/// The voice, kept as a sound of [node], with its words if asked for.
+Future<void> recordVoice(BuildContext context, Node node) async {
+  final vault = context.vault;
+  final services = context.services;
+  final dir = await services.tempDir();
+  final path = '${dir.path}/rec_${DateTime.now().millisecondsSinceEpoch}.m4a';
+  if (!context.mounted) return;
+  if (!await services.startRecording(path)) {
+    if (context.mounted) showSnack(context, 'Нет доступа к микрофону');
+    return;
   }
-
-  Future<void> _link(BuildContext context) async {
-    final vault = context.vault;
-    final kind = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (c) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                key: const Key('link_web'),
-                leading: const Icon(Icons.public),
-                title: const Text('ВЕБ ССЫЛКА'),
-                onTap: () => Navigator.pop(c, 'web'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.place),
-                title: const Text('ТОЧКА НА КАРТЕ'),
-                onTap: () => Navigator.pop(c, 'geo'),
-              ),
-              ListTile(
-                key: const Key('link_note'),
-                leading: const Icon(Icons.description),
-                title: const Text('ССЫЛКА НА ЗАМЕТКУ'),
-                onTap: () => Navigator.pop(c, 'note'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (kind == null || !context.mounted) return;
-    switch (kind) {
-      case 'web':
-        final url = await promptText(
-          context,
-          'Веб ссылка',
-          hint: 'https://…',
-          keyboard: TextInputType.url,
-        );
-        if (url == null || url.trim().isEmpty || !context.mounted) return;
-        final name = await promptText(
-          context,
-          'Имя ссылки',
-          hint: 'необязательно',
-        );
-        await vault.addLink(node, url, name: name);
-      case 'geo':
-        final place = await promptText(
-          context,
-          'Адрес или координаты',
-          hint: 'Алматы, Абая 10  или  43.2389, 76.8897',
-        );
-        if (place == null || place.trim().isEmpty) return;
-        final coords = RegExp(r'^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$')
-            .firstMatch(place);
-        final url = coords != null
-            ? 'geo:${coords.group(1)},${coords.group(3)}'
-            : 'geo:0,0?q=${Uri.encodeComponent(place.trim())}';
-        await vault.addLink(node, url, name: place.trim());
-      case 'note':
-        final target = await showDialog<Node>(
-          context: context,
-          builder: (_) => NotePickerDialog(vault: vault, exclude: node.id),
-        );
-        if (target != null) await vault.addNoteLink(node, target);
+  if (!context.mounted) return;
+  final save = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    isDismissible: false,
+    enableDrag: false,
+    builder: (_) => const _RecordingSheet(),
+  );
+  if (save == null) {
+    await services.cancelRecording();
+    return;
+  }
+  final out = await services.stopRecording();
+  if (out == null) return;
+  final f = File(out);
+  final name =
+      'Запись ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.now())}.m4a';
+  await vault.addFileAttachment(
+    node,
+    f,
+    kind: AttachmentKind.audio,
+    name: name,
+  );
+  try {
+    // The record is kept first: whatever goes wrong with the words, what
+    // was said is not lost.
+    if (save == 'text' && context.mounted && await speechReady(context)) {
+      if (context.mounted) await recordToNote(context, node, f);
     }
+  } finally {
+    if (await f.exists()) await f.delete();
+  }
+}
+
+/// A link in [node]: to a site ('web'), a place ('geo') or a note ('note').
+Future<void> addLinkTo(BuildContext context, Node node, String kind) async {
+  final vault = context.vault;
+  switch (kind) {
+    case 'web':
+      final url = await promptText(
+        context,
+        'Веб ссылка',
+        hint: 'https://…',
+        keyboard: TextInputType.url,
+      );
+      if (url == null || url.trim().isEmpty || !context.mounted) return;
+      final name = await promptText(
+        context,
+        'Имя ссылки',
+        hint: 'необязательно',
+      );
+      await vault.addLink(node, url, name: name);
+    case 'geo':
+      final place = await promptText(
+        context,
+        'Адрес или координаты',
+        hint: 'Алматы, Абая 10  или  43.2389, 76.8897',
+      );
+      if (place == null || place.trim().isEmpty) return;
+      final coords = RegExp(r'^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$')
+          .firstMatch(place);
+      final url = coords != null
+          ? 'geo:${coords.group(1)},${coords.group(3)}'
+          : 'geo:0,0?q=${Uri.encodeComponent(place.trim())}';
+      await vault.addLink(node, url, name: place.trim());
+    case 'note':
+      final target = await showDialog<Node>(
+        context: context,
+        builder: (_) => NotePickerDialog(vault: vault, exclude: node.id),
+      );
+      if (target != null) await vault.addNoteLink(node, target);
   }
 }
 

@@ -766,6 +766,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   final _sel = MediaSelection();
   MediaAlbum? get _album => widget.album;
   bool get _own => _album != null || widget.favorites;
+  final _query = TextEditingController();
+  bool _searching = false;
 
   @override
   void initState() {
@@ -779,9 +781,15 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   @override
   void dispose() {
+    _query.dispose();
     _sel.dispose();
     super.dispose();
   }
+
+  void _search(bool on) => setState(() {
+    _searching = on;
+    _query.clear();
+  });
 
   List<MediaItem> _items() => _album == null
       ? widget.ready!(context)
@@ -823,17 +831,43 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     listenable: Listenable.merge([context.vault, _sel]),
     builder: (context, _) {
       final al = _album;
-      final list = _items();
+      final whole = _items();
+      final q = _searching ? _query.text.trim().toLowerCase() : '';
+      final list = q.isEmpty
+          ? whole
+          : [
+              for (final it in whole)
+                if (mediaMatches(it, q)) it,
+            ];
       final picking = _sel.active;
       return PopScope(
-        canPop: !picking,
+        canPop: !picking && !_searching,
         onPopInvokedWithResult: (did, _) {
-          if (!did) _sel.clear();
+          if (did) return;
+          picking ? _sel.clear() : _search(false);
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(al?.name ?? widget.title),
+            title: _searching
+                ? TextField(
+                    key: const Key('playlistQuery'),
+                    controller: _query,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Найти звук',
+                      border: InputBorder.none,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  )
+                : Text(al?.name ?? widget.title),
             actions: [
+              if (_searching || whole.length > 1)
+                IconButton(
+                  key: const Key('playlistSearch'),
+                  tooltip: _searching ? 'Закрыть поиск' : 'Найти',
+                  icon: Icon(_searching ? Icons.close : Icons.search),
+                  onPressed: () => _search(!_searching),
+                ),
               if (_own)
                 IconButton(
                   key: const Key('playlistAdd'),
@@ -846,6 +880,21 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                   key: const Key('playlistMenu'),
                   onSelected: (k) => _menu(context, k),
                   itemBuilder: (c) => const [
+                    PopupMenuItem(
+                      value: 'name',
+                      key: Key('playlistSort_name'),
+                      child: Text('Расставить по названию'),
+                    ),
+                    PopupMenuItem(
+                      value: 'note',
+                      key: Key('playlistSort_note'),
+                      child: Text('Расставить по заметкам'),
+                    ),
+                    PopupMenuItem(
+                      value: 'added',
+                      key: Key('playlistSort_added'),
+                      child: Text('Сначала новые'),
+                    ),
                     PopupMenuItem(
                       value: 'rename',
                       key: Key('playlistRename'),
@@ -871,7 +920,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 )
               else if (list.isNotEmpty)
                 _PlayButtons(list, 'playlist'),
-              if (al != null && list.length > 1 && !picking)
+              if (al != null && list.length > 1 && !picking && q.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                   child: Text(
@@ -881,11 +930,13 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 ),
               Expanded(
                 child: list.isEmpty
-                    ? _empty()
+                    ? q.isNotEmpty
+                          ? const Center(child: Text('Ничего не нашлось'))
+                          : _empty()
                     : ReorderableListView.builder(
                         padding: const EdgeInsets.only(bottom: 24),
                         buildDefaultDragHandles: false,
-                        itemCount: list.length + (_own ? 1 : 0),
+                        itemCount: list.length + (_own && q.isEmpty ? 1 : 0),
                         onReorderItem: (from, to) =>
                             _move(list, from, to.clamp(0, list.length - 1)),
                         itemBuilder: (c, i) {
@@ -905,7 +956,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                             key: ValueKey(it.$2.id),
                             item: it,
                             selected: _sel.has(it.$2),
-                            leading: al == null || picking
+                            leading: al == null || picking || q.isNotEmpty
                                 ? null
                                 : ReorderableDragStartListener(
                                     index: i,
@@ -964,6 +1015,12 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     final v = context.vault;
     final al = _album!;
     switch (k) {
+      case 'name' || 'note' || 'added':
+        final (l, _) = sortMedia(
+          albumItems(v, al),
+          GallerySort.values.byName(k),
+        );
+        await orderAlbum(v, al, l, 'Порядок изменён');
       case 'rename':
         final t = await promptText(context, 'Название', initial: al.name);
         if (t != null && t.trim().isNotEmpty) {

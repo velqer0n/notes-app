@@ -273,6 +273,7 @@ Future<bool> takeBackFiles(
     for (final (_, a) in found) {
       var pw = '${vault.settings.manga['pw'] ?? ''}';
       var asked = pw.isEmpty && a.locked;
+      var wrong = false;
       while (true) {
         if (asked) {
           if (!context.mounted) return true;
@@ -283,6 +284,7 @@ Future<bool> takeBackFiles(
             obscure: true,
             required: true,
             ok: 'ВЕРНУТЬ',
+            error: wrong ? 'Пароль не подошёл' : null,
           );
           if (t == null) {
             work.finish(task, result: 'Без пароля не открыть', failed: true);
@@ -311,8 +313,7 @@ Future<bool> takeBackFiles(
           }
           break;
         } on WrongPasswordException {
-          asked = true;
-          Toasts.instance.show('Пароль не подошёл');
+          asked = wrong = true;
         }
       }
       if (stop) break;

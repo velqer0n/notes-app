@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/media_library.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
@@ -107,9 +109,7 @@ String _sizeGroup(int bytes) {
       // The place of each, kept inside its note.
       final at = {for (final (i, it) in items.indexed) it: i};
       l.sort((a, b) {
-        final t = a.$1.displayTitle.toLowerCase().compareTo(
-          b.$1.displayTitle.toLowerCase(),
-        );
+        final t = naturalCompare(a.$1.displayTitle, b.$1.displayTitle);
         if (t != 0) return t;
         // Two notes of one name stay apart.
         final n = a.$1.id.compareTo(b.$1.id);
@@ -120,7 +120,7 @@ String _sizeGroup(int bytes) {
       int ep(MediaItem it) => episodeOf(it.$2) ?? 1 << 20;
       l.sort((a, b) {
         final e = ep(a).compareTo(ep(b));
-        return e != 0 ? e : a.$2.name.compareTo(b.$2.name);
+        return e != 0 ? e : naturalCompare(a.$2.name, b.$2.name);
       });
       return (
         l,
@@ -131,8 +131,7 @@ String _sizeGroup(int bytes) {
       l.sort((a, b) => b.$2.size.compareTo(a.$2.size));
       return (l, (it) => _sizeGroup(it.$2.size));
     case GallerySort.name:
-      final names = {for (final it in l) it: it.$2.name.toLowerCase()};
-      l.sort((a, b) => names[a]!.compareTo(names[b]!));
+      l.sort((a, b) => naturalCompare(a.$2.name, b.$2.name));
       return (l, null);
   }
 }
@@ -845,6 +844,37 @@ List<MediaItem> albumItems(Vault v, MediaAlbum al) => [
   for (final r in al.items) ?v.resolveMedia(r),
 ];
 
+/// A new order of an own album or playlist, with a way back. What is not
+/// shown now (locked, in the trash) stays in it, at the end.
+Future<void> orderAlbum(
+  Vault v,
+  MediaAlbum al,
+  List<MediaItem> order,
+  String done,
+) async {
+  final was = [...al.items];
+  void put(List<MediaRef> first) {
+    final now = {for (final r in al.items) r.att};
+    final given = {for (final r in first) r.att};
+    al.items = [
+      for (final r in first)
+        if (now.contains(r.att)) r,
+      for (final r in al.items)
+        if (!given.contains(r.att)) r,
+    ];
+  }
+
+  put([for (final (n, a) in order) MediaRef(n.id, a.id)]);
+  await v.saveMedia();
+  Toasts.instance.show(
+    done,
+    action: ToastAction('ВЕРНУТЬ', () {
+      put(was);
+      unawaited(v.saveMedia());
+    }),
+  );
+}
+
 class _SectionTitle extends StatelessWidget {
   final String text;
   const _SectionTitle(this.text);
@@ -1060,13 +1090,11 @@ Future<void> _openSet(BuildContext context, _Set set) async {
       context,
       'Пароль альбома',
       obscure: true,
+      required: true,
       ok: 'ОТКРЫТЬ',
+      check: (s) async => await v.unlockAlbum(al, s) ? null : 'Неверный пароль',
     );
     if (pw == null) return;
-    if (!await v.unlockAlbum(al, pw)) {
-      Toasts.instance.show('Неверный пароль');
-      return;
-    }
   }
   if (!context.mounted) return;
   if (set.folderId case final id?) return openFolderAlbum(context, id);
@@ -1210,14 +1238,16 @@ class _AlbumScreenState extends State<AlbumScreen> {
       case 'order':
         setState(() => _order = true);
       case 'shuffle':
-        al.items.shuffle(math.Random());
-        await vault.saveMedia();
-        Toasts.instance.show('Перемешано');
+        await orderAlbum(
+          vault,
+          al,
+          albumItems(vault, al)..shuffle(math.Random()),
+          'Перемешано',
+        );
       case 'episode' || 'added' || 'note' || 'size' || 'name':
         final sort = GallerySort.values.byName(v);
         final (sorted, _) = sortMedia(albumItems(vault, al), sort);
-        al.items = [for (final (n, a) in sorted) MediaRef(n.id, a.id)];
-        await vault.saveMedia();
+        await orderAlbum(vault, al, sorted, 'Порядок изменён');
       case 'rename':
         final t = await promptText(context, 'Название', initial: al.name);
         if (t != null && t.trim().isNotEmpty) {
@@ -1775,9 +1805,7 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
             trash.sort(newest);
           case _TrashSort.note:
             trash.sort((a, b) {
-              final c = title(a)
-                  .toLowerCase()
-                  .compareTo(title(b).toLowerCase());
+              final c = naturalCompare(title(a), title(b));
               if (c != 0) return c;
               // Two notes of one title are not mixed.
               final k = a.nodeId.compareTo(b.nodeId);

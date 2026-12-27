@@ -26,6 +26,7 @@ class PickedScreen extends StatelessWidget {
               if (vault.get(id) case final n? when !vault.isHidden(n)) n,
           ],
           onTap: (n) => openNode(context, n),
+          onLongPress: (n) => showItemActions(context, n),
           empty: 'Пусто',
         ),
       ),

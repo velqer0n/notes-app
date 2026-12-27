@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'keep_typed.dart';
 import '../../data/character.dart';
 import '../../data/episodes.dart';
 import '../../data/events.dart';
@@ -512,44 +513,56 @@ class _QuoteDialogState extends State<_QuoteDialog> {
     super.dispose();
   }
 
+  void _save() => Navigator.pop(
+    context,
+    Quote(text: _text.text.trim(), when: _when.text.trim()),
+  );
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Цитата'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextField(
-          key: const Key('quoteText'),
-          controller: _text,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 5,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Что сказал(а)'),
-        ),
-        TextField(
-          key: const Key('quoteWhen'),
-          controller: _when,
-          decoration: const InputDecoration(hintText: 'Где: 1 сезон, 3 серия'),
+  Widget build(BuildContext context) => KeepTyped(
+    entered: () => '${_text.text}|${_when.text}',
+    onSave: _save,
+    texts: () => [_text.text, _when.text],
+    child: AlertDialog(
+      title: const Text('Цитата'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const Key('quoteText'),
+            controller: _text,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 5,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(hintText: 'Что сказал(а)'),
+          ),
+          TextField(
+            key: const Key('quoteWhen'),
+            controller: _when,
+            decoration: const InputDecoration(
+              hintText: 'Где: 1 сезон, 3 серия',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        if (widget.canDelete)
+          TextButton(
+            key: const Key('quoteDelete'),
+            onPressed: () => Navigator.pop(context, Quote()),
+            child: const Text(
+              'УДАЛИТЬ',
+              style: TextStyle(color: NColors.danger),
+            ),
+          ),
+        TextButton(
+          key: const Key('quoteSave'),
+          onPressed: _save,
+          child: const Text('ГОТОВО'),
         ),
       ],
     ),
-    actions: [
-      if (widget.canDelete)
-        TextButton(
-          key: const Key('quoteDelete'),
-          onPressed: () => Navigator.pop(context, Quote()),
-          child: const Text('УДАЛИТЬ', style: TextStyle(color: NColors.danger)),
-        ),
-      TextButton(
-        key: const Key('quoteSave'),
-        onPressed: () => Navigator.pop(
-          context,
-          Quote(text: _text.text.trim(), when: _when.text.trim()),
-        ),
-        child: const Text('ГОТОВО'),
-      ),
-    ],
   );
 }
 

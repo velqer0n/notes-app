@@ -31,14 +31,17 @@ Future<void> openPdf(BuildContext context, Node node, Attachment a) {
   );
 }
 
-/// The password of a file that has one.
-Future<String?> askPdfPassword(BuildContext context) => promptText(
-  context,
-  'Файл под паролем',
-  hint: 'Пароль этого PDF',
-  obscure: true,
-  ok: 'ОТКРЫТЬ',
-);
+/// The password of a file that has one; [again] when the last did not fit.
+Future<String?> askPdfPassword(BuildContext context, {bool again = false}) =>
+    promptText(
+      context,
+      'Файл под паролем',
+      hint: 'Пароль этого PDF',
+      obscure: true,
+      required: true,
+      ok: 'ОТКРЫТЬ',
+      error: again ? 'Пароль не подошёл' : null,
+    );
 
 class PdfReader extends StatefulWidget {
   final String nodeId, attachmentId;
@@ -93,9 +96,8 @@ class PdfReaderState extends State<PdfReader> {
         a,
         password: () async {
           if (!mounted) return null;
-          if (_asked) showSnack(context, 'Пароль не подошёл');
+          final p = await askPdfPassword(context, again: _asked);
           _asked = true;
-          final p = await askPdfPassword(context);
           _gaveUp = p == null;
           return p;
         },

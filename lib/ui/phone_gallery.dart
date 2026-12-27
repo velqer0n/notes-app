@@ -14,6 +14,7 @@ import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show showSnack;
 import 'theme.dart';
+import 'widgets/look_pages.dart';
 import 'widgets/toasts.dart';
 
 /// Lets the user choose and gives copies of what was chosen, in that order.
@@ -240,13 +241,15 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     });
   }
 
-  void _look(PhoneMedia m) => showDialog<void>(
-    context: context,
-    builder: (c) => GestureDetector(
-      onTap: () => Navigator.pop(c),
-      child: InteractiveViewer(
-        maxScale: 6,
-        child: Center(child: PhoneThumb(m, side: 1600, fit: BoxFit.contain)),
+  void _look(List<PhoneMedia> shown, int at) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => LookPages(
+        count: shown.length,
+        from: at,
+        on: widget.many ? (i) => _chosen.containsKey(shown[i].key) : null,
+        tick: (i) async => _tap(shown[i]),
+        picture: (i) => PhoneThumb(shown[i], side: 1600, fit: BoxFit.contain),
       ),
     ),
   );
@@ -290,7 +293,7 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
           crossAxisSpacing: _gap,
         ),
         itemCount: shown.length,
-        itemBuilder: (_, i) => _tile(shown[i], i),
+        itemBuilder: (_, i) => _tile(shown, i),
       );
       if (!widget.many) return Scrollbar(controller: _scroll, child: grid);
       return GestureDetector(
@@ -317,7 +320,8 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     },
   );
 
-  Widget _tile(PhoneMedia m, int i) {
+  Widget _tile(List<PhoneMedia> shown, int i) {
+    final m = shown[i];
     final n = _chosen.containsKey(m.key)
         ? _chosen.keys.toList().indexOf(m.key) + 1
         : 0;
@@ -368,7 +372,7 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
             child: GestureDetector(
               key: Key('phoneLook_$i'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => _look(m),
+              onTap: () => _look(shown, i),
               child: const Padding(
                 padding: EdgeInsets.fromLTRB(10, 10, 5, 5),
                 child: _Label(icon: Icons.open_in_full),

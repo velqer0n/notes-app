@@ -1265,33 +1265,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       obscure: true,
       required: true,
       ok: 'ДАЛЕЕ',
+      check: (s) async =>
+          await app.isPassword(s) ? null : 'Текущий пароль неверный',
     );
     if (old == null || !mounted) return;
-    final n1 = await promptText(
+    final now = await askNewPassword(
       context,
       'Новый мастер-пароль',
-      obscure: true,
-      required: true,
-      ok: 'ДАЛЕЕ',
+      again: 'Повторите новый пароль',
+      check: (s) async =>
+          shortPassword(s) ??
+          (await app.isDecoyPassword(s)
+              ? 'Этот пароль уже стоит как ложный — выберите другой'
+              : null),
     );
-    if (n1 == null || !mounted) return;
-    if (n1.length < 4) {
-      showSnack(context, 'Минимум 4 символа');
-      return;
-    }
-    final n2 = await promptText(
-      context,
-      'Повторите новый пароль',
-      obscure: true,
-      required: true,
-    );
-    if (n2 == null || !mounted) return;
-    if (n1 != n2) {
-      showSnack(context, 'Пароли не совпадают');
-      return;
-    }
+    if (now == null || !mounted) return;
     try {
-      await app.changePassword(old, n1);
+      await app.changePassword(old, now);
       if (mounted) showSnack(context, 'Мастер-пароль изменён');
     } on WrongPasswordException {
       if (mounted) showSnack(context, 'Текущий пароль неверный');
@@ -1685,31 +1675,18 @@ class _DecoyTileState extends State<_DecoyTile> {
       }
     }
     if (!mounted) return;
-    final p1 = await promptText(
+    final p1 = await askNewPassword(
       context,
       'Ложный пароль',
       hint: 'не такой, как настоящий',
-      obscure: true,
-      required: true,
-      ok: 'ДАЛЕЕ',
+      again: 'Повторите ложный пароль',
+      check: (s) async =>
+          shortPassword(s) ??
+          (await app.isPassword(s)
+              ? 'Это пароль от настоящего блокнота'
+              : null),
     );
     if (p1 == null || !mounted) return;
-    if (p1.length < 4) {
-      showSnack(context, 'Минимум 4 символа');
-      return;
-    }
-    final p2 = await promptText(
-      context,
-      'Повторите ложный пароль',
-      obscure: true,
-      required: true,
-      ok: 'СОХРАНИТЬ',
-    );
-    if (p2 == null || !mounted) return;
-    if (p1 != p2) {
-      showSnack(context, 'Пароли не совпадают');
-      return;
-    }
     try {
       await app.setDecoy(p1);
       await _refresh();

@@ -20,7 +20,8 @@ import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'manga/phone_folder_screen.dart' show pickFromPhone;
 import 'theme.dart';
-import 'widgets/attachments_view.dart' show formatSize;
+import 'ocr.dart' show ocrNewPhoto;
+import 'widgets/attachments_view.dart' show addLinkTo, formatSize, recordVoice;
 import 'widgets/photo_gallery.dart' show allPhotoIds;
 import 'widgets/video_view.dart' show VideoStills;
 
@@ -715,14 +716,14 @@ Future<AddBatch?> addFromFiles(
   return addFilesTo(context, node, files, gallery: gallery);
 }
 
-/// The camera: a photo or a video.
+/// The camera: a photo, a video or a paper.
 Future<AddBatch?> addFromCamera(
   BuildContext context,
   Node node, {
   bool gallery = false,
 }) async {
   final services = context.services;
-  final video = await showModalBottomSheet<bool>(
+  final what = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -735,21 +736,32 @@ Future<AddBatch?> addFromCamera(
               key: const Key('takePhoto'),
               leading: const Icon(Icons.photo_camera),
               title: const Text('Сделать фото'),
-              onTap: () => Navigator.pop(c, false),
+              onTap: () => Navigator.pop(c, 'photo'),
             ),
             ListTile(
               key: const Key('takeVideo'),
               leading: const Icon(Icons.videocam),
               title: const Text('Снять видео'),
-              onTap: () => Navigator.pop(c, true),
+              onTap: () => Navigator.pop(c, 'video'),
+            ),
+            ListTile(
+              key: const Key('takeScan'),
+              leading: const Icon(Icons.document_scanner),
+              title: const Text('Снять документ'),
+              subtitle: const Text('Листы в PDF, ровные фото или только текст'),
+              onTap: () => Navigator.pop(c, 'scan'),
             ),
           ],
         ),
       ),
     ),
   );
-  if (video == null) return null;
-  final f = video
+  if (what == null || !context.mounted) return null;
+  if (what == 'scan') {
+    await scanInto(context, node: node, gallery: gallery);
+    return null;
+  }
+  final f = what == 'video'
       ? await services.takeVideo()
       : await services.pickImage(camera: true, compress: false);
   if (f == null || !context.mounted) return null;
@@ -799,11 +811,13 @@ Future<void> pasteInto(
   await vault.addLink(node, link);
 }
 
-/// «Добавить»: every way at once.
+/// «Добавить»: every way at once; [rest]: only those the bar under the note
+/// has no button for.
 Future<void> showAddSheet(
   BuildContext context,
   Node node, {
   bool gallery = false,
+  bool rest = false,
 }) async {
   final clip = await context.services.clipKind();
   if (!context.mounted) return;
@@ -841,26 +855,36 @@ Future<void> showAddSheet(
                         : 'Вставить ссылку из буфера',
                     () => pasteInto(context, node, clip, gallery: gallery),
                   ),
-                row(
-                  'addPhone',
-                  Icons.photo_library,
-                  'Фото и видео',
-                  () => addFromPhone(context, node, gallery: gallery),
-                  'Из галереи телефона, сразу до 100',
-                ),
-                row(
-                  'addCamera',
-                  Icons.photo_camera,
-                  'Камера',
-                  () => addFromCamera(context, node, gallery: gallery),
-                ),
-                row(
-                  'addScan',
-                  Icons.document_scanner,
-                  'Снять документ',
-                  () => scanInto(context, node: node, gallery: gallery),
-                  'Бумагу в PDF, ровное фото или текст',
-                ),
+                if (!rest) ...[
+                  row(
+                    'addPhone',
+                    Icons.photo_library,
+                    'Фото и видео',
+                    () => addFromPhone(context, node, gallery: gallery),
+                    'Из галереи телефона, сразу до 100',
+                  ),
+                  row(
+                    'addCamera',
+                    Icons.photo_camera,
+                    'Камера',
+                    () => addFromCamera(context, node, gallery: gallery),
+                    'Фото, видео или документ',
+                  ),
+                  if (!gallery)
+                    row(
+                      'addVoice',
+                      Icons.mic,
+                      'Записать голос',
+                      () => recordVoice(context, node),
+                    ),
+                  row(
+                    'addFile',
+                    Icons.attach_file,
+                    'Файлы телефона',
+                    () => addFromFiles(context, node, gallery: gallery),
+                    'Любые: по папкам, с поиском, сразу много',
+                  ),
+                ],
                 row(
                   'addNotty',
                   Icons.collections_bookmark,
@@ -868,13 +892,33 @@ Future<void> showAddSheet(
                   () => addFromNotty(context, node, gallery: gallery),
                   'Из других заметок, без второй копии',
                 ),
-                row(
-                  'addFile',
-                  Icons.attach_file,
-                  'Файлы телефона',
-                  () => addFromFiles(context, node, gallery: gallery),
-                  'Любые: по папкам, с поиском, сразу много',
-                ),
+                if (!gallery) ...[
+                  row(
+                    'addOcr',
+                    Icons.text_fields,
+                    'Текст с фото',
+                    () => ocrNewPhoto(context, node),
+                    'Прочитает буквы и допишет в заметку',
+                  ),
+                  row(
+                    'link_web',
+                    Icons.link,
+                    'Ссылка на сайт',
+                    () => addLinkTo(context, node, 'web'),
+                  ),
+                  row(
+                    'link_note',
+                    Icons.description_outlined,
+                    'Ссылка на заметку',
+                    () => addLinkTo(context, node, 'note'),
+                  ),
+                  row(
+                    'link_geo',
+                    Icons.place_outlined,
+                    'Место на карте',
+                    () => addLinkTo(context, node, 'geo'),
+                  ),
+                ],
                 const Divider(height: 1),
                 SwitchListTile(
                   key: const Key('pickCompress'),

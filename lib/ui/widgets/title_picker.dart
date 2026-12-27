@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart';
@@ -39,11 +40,7 @@ class _TitlePickerState extends State<TitlePickerDialog> {
                   !v.path(n.parentId).any(v.needsUnlock),
             )
             .toList()
-          ..sort(
-            (a, b) => a.displayTitle.toLowerCase().compareTo(
-              b.displayTitle.toLowerCase(),
-            ),
-          );
+          ..sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
     final counts = <String, int>{};
     for (final t in titles) {
       final g = titleGroup(t);

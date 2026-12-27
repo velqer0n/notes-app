@@ -91,7 +91,7 @@ Future<void> readPdfAsComic(
   // Asked once for each file, before the work goes to the background.
   final passwords = <String, String>{};
   Future<PdfDocument> open(Attachment x) {
-    var tried = false;
+    var tried = false, asked = false;
     return openVaultPdf(
       vault,
       x,
@@ -101,7 +101,8 @@ Future<void> readPdfAsComic(
           return passwords[x.id];
         }
         if (!context.mounted) return null;
-        final s = await askPdfPassword(context);
+        final s = await askPdfPassword(context, again: asked);
+        asked = true;
         if (s != null) passwords[x.id] = s;
         return s;
       },

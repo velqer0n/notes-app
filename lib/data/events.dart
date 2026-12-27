@@ -1,3 +1,4 @@
+import '../core/natural_sort.dart';
 import 'fights.dart';
 import 'models.dart';
 import 'relations.dart';
@@ -199,7 +200,7 @@ int compareEvents(Node a, Node b) {
   if (oa != null && ob != null && oa != ob) return oa.compareTo(ob);
   if ((oa == null) != (ob == null)) return oa == null ? 1 : -1;
   final w = a.str('when').compareTo(b.str('when'));
-  return w != 0 ? w : a.displayTitle.compareTo(b.displayTitle);
+  return w != 0 ? w : naturalCompare(a.displayTitle, b.displayTitle);
 }
 
 // ------------------------------------------------------------- milestones

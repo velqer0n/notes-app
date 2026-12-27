@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app_state.dart';
 import '../../data/vault.dart' show Vault, jsonClone;
 import '../../data/episodes.dart';
 import '../../data/mentions.dart';
@@ -1432,6 +1436,8 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final r = await showModalBottomSheet<(EpisodeMark, bool?)>(
       context: context,
       isScrollControlled: true,
+      // A slip of the finger must not take the words along.
+      enableDrag: false,
       builder: (_) => EpisodeSheet(
         title: episodeLabel(t, i),
         node: t,
@@ -1439,6 +1445,11 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         watched: isWatched(t, i),
         readOnly: widget.viewMode,
         added: added,
+        onLock: (m) {
+          m.seen = t.episode(i).seen;
+          t.setEpisode(i, m);
+          unawaited(vault.save(t));
+        },
       ),
     );
     if (r == null) {
@@ -1691,7 +1702,11 @@ class EpisodeSheet extends StatefulWidget {
 
   /// Photos added while the sheet is open (removed again if not kept).
   final List<String> added;
+
+  /// Keeps what is entered when the app locks with the sheet open.
+  final void Function(EpisodeMark)? onLock;
   const EpisodeSheet({
+    this.onLock,
     super.key,
     required this.title,
     required this.node,
@@ -1726,8 +1741,36 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
       widget.mark.photos.isNotEmpty ||
       widget.mark.people.isNotEmpty;
 
+  late final _was = jsonEncode(_mark.toJson());
+  bool get _changed => !widget.readOnly && jsonEncode(_mark.toJson()) != _was;
+
+  late final AppState _app;
+  bool _listens = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_listens) return;
+    _listens = true;
+    _was;
+    _app = context.app..beforeLock.add(_locking);
+  }
+
+  void _locking() {
+    if (_changed) widget.onLock?.call(_mark);
+  }
+
+  /// Back or a tap beside the sheet with something changed.
+  Future<void> _leave() async {
+    if (!_changed) return Navigator.pop(context);
+    final keep = await askKeep(context);
+    if (keep == null || !mounted) return;
+    Navigator.pop(context, keep ? (_mark, null) : null);
+  }
+
   @override
   void dispose() {
+    _app.beforeLock.remove(_locking);
     _note.dispose();
     _minutes.dispose();
     _events.dispose();
@@ -1813,6 +1856,16 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
     final ro = widget.readOnly;
     final vault = context.vault;
     final dim = TextStyle(color: NColors.textDim, fontSize: 12);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) unawaited(_leave());
+      },
+      child: _body(context, ro, vault, dim),
+    );
+  }
+
+  Widget _body(BuildContext context, bool ro, Vault vault, TextStyle dim) {
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(

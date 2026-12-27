@@ -4,30 +4,23 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/kind_groups.dart';
 import '../../data/orgs.dart' show OrgIndex;
-import '../../data/suggest.dart';
 import '../widgets/universe_hub.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
-import '../dialogs/selection_info.dart';
-import '../dialogs/mass_edit.dart';
-import '../dialogs/to_universe.dart';
 import '../home_blocks.dart';
 import '../navigation.dart';
-import '../dialogs/dialogs.dart' show showSnack;
 import '../../services/read_aloud.dart' show storiesToHear, shareCast;
 import '../story/cast_screen.dart';
 import '../story/say_bar.dart' show listenInRow;
 import '../theme.dart';
 import '../widgets/drag_drop.dart';
 import '../widgets/node_grid.dart';
+import '../widgets/selection_bar.dart';
 import '../widgets/continue_strip.dart';
 import '../widgets/release_banner.dart';
-import '../widgets/attachments_view.dart' show NotePickerDialog;
-import '../widgets/relations_view.dart' show addToGroup;
 import 'app_drawer.dart';
 import 'search_screen.dart';
 import '../widgets/quiet_builder.dart';
-import '../loved.dart';
 
 /// The main screen: a grid of folders and notes. `folderId == null` is home.
 class FolderScreen extends StatefulWidget {
@@ -220,7 +213,15 @@ class _FolderScreenState extends State<FolderScreen> {
               drawer: const AppDrawer(),
               drawerEdgeDragWidth: drawerSwipeWidth(context),
               appBar: _selecting
-                  ? _selectionBar(items)
+                  ? SelectionBar(
+                      items: items,
+                      selected: _selected,
+                      folderId: widget.folderId,
+                      filtered: _filters.isNotEmpty,
+                      onChanged: () {
+                        if (mounted) setState(() {});
+                      },
+                    )
                   : _normalBar(
                       folder?.displayTitle ?? 'Главная',
                       isRoot,
@@ -660,176 +661,28 @@ class _FolderScreenState extends State<FolderScreen> {
       );
     },
   );
-
-  PreferredSizeWidget _selectionBar(List<Node> items) {
-    final vault = context.vault;
-    return AppBar(
-      leading: IconButton(
-        icon: const Icon(Icons.close),
-        onPressed: () => setState(_selected.clear),
-      ),
-      title: Text(
-        '${_selected.length} из ${items.length}',
-        key: const Key('selectedCount'),
-      ),
-      // Everything shown on screen: with a filter — only what it found.
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(40),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 8, bottom: 4),
-            child: TextButton.icon(
-              key: const Key('selectAll'),
-              icon: Icon(
-                _selected.length == items.length
-                    ? Icons.deselect
-                    : Icons.select_all,
-              ),
-              label: Text(
-                _selected.length == items.length
-                    ? 'СНЯТЬ ВСЁ'
-                    : _filters.isNotEmpty
-                    ? 'ВЫБРАТЬ ВСЁ НАЙДЕННОЕ (${items.length})'
-                    : 'ВЫБРАТЬ ВСЁ НА ЭКРАНЕ (${items.length})',
-              ),
-              onPressed: () => setState(() {
-                final loved = lovedHolders(vault);
-                final r = pickNext(
-                  items,
-                  (n) => _selected.contains(n.id),
-                  (n) => loved.contains(n.id),
-                );
-                if (r.clear) _selected.clear();
-                _selected.addAll(r.pick.map((n) => n.id));
-                tellLeft(r.left.length, () {
-                  if (!mounted || _selected.isEmpty) return;
-                  setState(() => _selected.addAll(r.left.map((n) => n.id)));
-                });
-              }),
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        PopupMenuButton<String>(
-          key: const Key('selMore'),
-          onSelected: (v) async {
-            final ids = _selected.toList();
-            switch (v) {
-              case 'info':
-                await showSelectionInfo(context, ids);
-              case 'listen':
-                // In the order of the screen, not of the choosing.
-                final l = storiesToHear([
-                  for (final n in items)
-                    if (_selected.contains(n.id)) n,
-                ]);
-                if (l.isEmpty) {
-                  showSnack(context, 'Среди выбранного нет рассказов');
-                  return;
-                }
-                await listenInRow(context, l);
-                if (mounted) setState(_selected.clear);
-              case 'star':
-                final allStarred = ids.every(
-                  (id) => vault.get(id)?.starred ?? false,
-                );
-                for (final id in ids) {
-                  final n = vault.get(id);
-                  if (n != null && n.starred == allStarred) {
-                    await vault.toggleStar(id);
-                  }
-                }
-            }
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(
-              key: Key('selInfo'),
-              value: 'info',
-              child: Text('Сведения'),
-            ),
-            PopupMenuItem(
-              key: Key('selStar'),
-              value: 'star',
-              child: Text('В избранное / убрать'),
-            ),
-            PopupMenuItem(
-              key: Key('selListen'),
-              value: 'listen',
-              child: Text('Слушать рассказы подряд'),
-            ),
-          ],
-        ),
-        IconButton(
-          key: const Key('massEdit'),
-          tooltip: 'Изменить',
-          icon: const Icon(Icons.edit_note),
-          onPressed: () =>
-              massEdit(context, [for (final id in _selected) ?vault.get(id)]),
-        ),
-        IconButton(
-          key: const Key('toGroup'),
-          tooltip: 'В организацию / клан',
-          icon: const Icon(Icons.groups),
-          onPressed: () async {
-            final nodes = [
-              for (final id in _selected)
-                if (vault.get(id) case final n? when !n.isFolder) n,
-            ];
-            if (nodes.isEmpty) return;
-            final g = await showDialog<Node>(
-              context: context,
-              builder: (_) => NotePickerDialog(
-                vault: vault,
-                exclude: '',
-                hint: 'В какую организацию или клан?',
-                filter: (n) => n.template?.id == 'group',
-                rank: (n) => suggestScore(vault, nodes.first, n),
-                allowCreate: true,
-                createTemplate: 'group',
-                createIn: widget.folderId,
-              ),
-            );
-            if (g == null || !mounted) return;
-            final saved = vault.remember([g.id, for (final n in nodes) n.id]);
-            await addToGroup(context, g, nodes, undo: saved);
-            if (mounted) setState(_selected.clear);
-          },
-        ),
-        IconButton(
-          key: const Key('toUniverse'),
-          tooltip: 'Во вселенную / к тайтлу',
-          icon: const Icon(Icons.public),
-          onPressed: () async {
-            await toUniverse(context, _selected.toList());
-            if (mounted) setState(_selected.clear);
-          },
-        ),
-        IconButton(
-          tooltip: 'Переместить',
-          icon: const Icon(Icons.drive_file_move),
-          onPressed: () async {
-            await moveItems(context, _selected.toList());
-            if (mounted) setState(_selected.clear);
-          },
-        ),
-        IconButton(
-          tooltip: 'Удалить',
-          icon: const Icon(Icons.delete),
-          onPressed: () async {
-            await deleteItems(context, _selected.toList());
-            if (mounted) setState(_selected.clear);
-          },
-        ),
-      ],
-    );
-  }
 }
 
-Future<void> showSortSheet(BuildContext context, String? folderId) async {
+Future<void> showSortSheet(BuildContext context, String? folderId) {
   final vault = context.vault;
-  var spec = vault.sortFor(folderId);
+  return pickSort(
+    context,
+    spec: vault.sortFor(folderId),
+    asList: vault.listViewFor(folderId),
+    onSpec: (s) => vault.setSort(folderId, s),
+    onList: (v) => vault.setListView(folderId, v),
+  );
+}
+
+/// The order and the look of a folder or a list.
+Future<void> pickSort(
+  BuildContext context, {
+  required SortSpec spec,
+  required bool asList,
+  required Future<void> Function(SortSpec) onSpec,
+  required Future<void> Function(bool) onList,
+  String title = 'Сортировка в этой папке',
+}) async {
   const labels = {
     SortMode.name: 'По имени',
     SortMode.created: 'По дате создания',
@@ -845,7 +698,7 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
       builder: (c, set) {
         Future<void> apply(SortSpec s) async {
           set(() => spec = s);
-          await vault.setSort(folderId, s);
+          await onSpec(s);
         }
 
         return SafeArea(
@@ -857,15 +710,15 @@ Future<void> showSortSheet(BuildContext context, String? folderId) async {
                   key: const Key('listView'),
                   secondary: const Icon(Icons.view_list),
                   title: const Text('Списком (с подробностями)'),
-                  value: vault.listViewFor(folderId),
+                  value: asList,
                   onChanged: (v) async {
-                    await vault.setListView(folderId, v);
-                    set(() {});
+                    set(() => asList = v);
+                    await onList(v);
                   },
                 ),
-                const ListTile(
-                  title: Text('Сортировка в этой папке'),
-                  subtitle: Text(
+                ListTile(
+                  title: Text(title),
+                  subtitle: const Text(
                     'Сверху закреплённые, затем избранное, затем папки',
                   ),
                 ),

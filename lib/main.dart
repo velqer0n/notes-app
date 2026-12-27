@@ -11,6 +11,7 @@ import 'services/background_work.dart';
 import 'services/phone_crypt.dart';
 import 'services/platform_services.dart';
 import 'services/read_aloud.dart';
+import 'ui/dialogs/unsaved.dart';
 import 'ui/widgets/audio_player.dart';
 import 'ui/widgets/drawer_swipe.dart';
 import 'ui/widgets/now_playing.dart';
@@ -132,6 +133,15 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
     openNode(ctx, n);
   }
 
+  void _giveUnsaved() {
+    final text = widget.app.takeUnsaved();
+    if (text.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _navigator.currentContext;
+      if (c != null && c.mounted) unawaited(showUnsaved(c, text));
+    });
+  }
+
   void _openPending() {
     final app = widget.app;
     final id = app.pendingOpenId;
@@ -208,6 +218,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
           _openPlace();
           _openPending();
           _sharePending();
+          _giveUnsaved();
           final s = app.settings;
           _applyPalette(s);
           return MaterialApp(

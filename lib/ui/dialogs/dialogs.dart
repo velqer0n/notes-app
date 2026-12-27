@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
+import '../widgets/keep_typed.dart';
 import '../../core/password_generator.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
@@ -49,6 +51,30 @@ Future<bool> confirm(
   return r ?? false;
 }
 
+/// Something entered is about to be lost: true to keep it, false to drop
+/// it, null to stay.
+Future<bool?> askKeep(BuildContext context) => showDialog<bool>(
+  context: context,
+  builder: (c) => AlertDialog(
+    title: const Text('Сохранить изменения?'),
+    actions: [
+      TextButton(
+        key: const Key('keepNo'),
+        onPressed: () => Navigator.pop(c, false),
+        child: const Text(
+          'НЕ СОХРАНЯТЬ',
+          style: TextStyle(color: NColors.danger),
+        ),
+      ),
+      TextButton(
+        key: const Key('keepYes'),
+        onPressed: () => Navigator.pop(c, true),
+        child: const Text('СОХРАНИТЬ'),
+      ),
+    ],
+  ),
+);
+
 Future<String?> promptText(
   BuildContext context,
   String title, {
@@ -59,6 +85,10 @@ Future<String?> promptText(
   TextInputType? keyboard,
   bool required = false,
   bool multiline = false,
+  // What is wrong with the text, null when it may go: said in this very
+  // window, which stays open with what was typed.
+  FutureOr<String?> Function(String)? check,
+  String? error,
 }) {
   return showDialog<String>(
     context: context,
@@ -71,7 +101,44 @@ Future<String?> promptText(
       keyboard: keyboard,
       required: required,
       multiline: multiline,
+      check: check,
+      error: error,
     ),
+  );
+}
+
+/// The shortest master and decoy password.
+const minPassword = 4;
+
+String? shortPassword(String s) =>
+    s.length < minPassword ? 'Минимум $minPassword символа' : null;
+
+/// A new password typed twice; null when left.
+Future<String?> askNewPassword(
+  BuildContext context,
+  String title, {
+  required String again,
+  String hint = '',
+  String ok = 'СОХРАНИТЬ',
+  FutureOr<String?> Function(String)? check,
+}) async {
+  final first = await promptText(
+    context,
+    title,
+    hint: hint,
+    obscure: true,
+    required: true,
+    ok: 'ДАЛЕЕ',
+    check: check,
+  );
+  if (first == null || !context.mounted) return null;
+  return promptText(
+    context,
+    again,
+    obscure: true,
+    required: true,
+    ok: ok,
+    check: (s) => s == first ? null : 'Пароли не совпадают',
   );
 }
 
@@ -84,6 +151,8 @@ class _TextPrompt extends StatefulWidget {
   /// otherwise close the dialog like «Отмена».
   final bool required;
   final bool multiline;
+  final FutureOr<String?> Function(String)? check;
+  final String? error;
   const _TextPrompt({
     required this.title,
     required this.initial,
@@ -93,6 +162,8 @@ class _TextPrompt extends StatefulWidget {
     this.keyboard,
     this.required = false,
     this.multiline = false,
+    this.check,
+    this.error,
   });
 
   @override
@@ -102,6 +173,33 @@ class _TextPrompt extends StatefulWidget {
 class _TextPromptState extends State<_TextPrompt> {
   late final _c = TextEditingController(text: widget.initial);
   late bool _hidden = widget.obscure;
+  late String? _error = widget.error;
+  bool _busy = false;
+
+  Future<void> _done() async {
+    if (_empty || _busy) return;
+    final text = _c.text;
+    if (widget.check case final check?) {
+      setState(() => _busy = true);
+      String? wrong;
+      try {
+        wrong = await check(text);
+      } catch (e) {
+        wrong = 'Не удалось: $e';
+      }
+      // Left meanwhile.
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      setState(() {
+        _busy = false;
+        _error = wrong;
+      });
+      if (wrong != null) return;
+    }
+    Navigator.pop(context, text);
+  }
+
+  /// Worth asking about before it is lost; a short name is not.
+  bool get _long => widget.multiline || _c.text.length >= 20;
 
   bool get _empty => widget.required && _c.text.isEmpty;
 
@@ -113,41 +211,51 @@ class _TextPromptState extends State<_TextPrompt> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
-        controller: _c,
-        autofocus: true,
-        obscureText: _hidden,
-        maxLines: widget.multiline ? null : 1,
-        keyboardType: widget.multiline
-            ? TextInputType.multiline
-            : widget.keyboard,
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          suffixIcon: widget.obscure
-              ? IconButton(
-                  icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
-                  onPressed: () => setState(() => _hidden = !_hidden),
-                )
+    return KeepTyped(
+      entered: () => !widget.obscure && _long ? _c.text : widget.initial,
+      onSave: _done,
+      texts: () => [_c.text],
+      child: AlertDialog(
+        title: Text(widget.title),
+        content: TextField(
+          controller: _c,
+          autofocus: true,
+          obscureText: _hidden,
+          maxLines: widget.multiline ? null : 1,
+          keyboardType: widget.multiline
+              ? TextInputType.multiline
+              : widget.keyboard,
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            errorText: _error,
+            errorMaxLines: 4,
+            suffixIcon: widget.obscure
+                ? IconButton(
+                    icon: Icon(
+                      _hidden ? Icons.visibility : Icons.visibility_off,
+                    ),
+                    onPressed: () => setState(() => _hidden = !_hidden),
+                  )
+                : null,
+          ),
+          onChanged: widget.required || widget.check != null || _error != null
+              ? (_) => setState(() => _error = null)
               : null,
+          // The keyboard stays for another try.
+          onEditingComplete: _done,
         ),
-        onChanged: widget.required ? (_) => setState(() {}) : null,
-        onSubmitted: (v) {
-          if (!_empty) Navigator.pop(context, v);
-        },
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ОТМЕНА'),
+          ),
+          TextButton(
+            key: const Key('promptOk'),
+            onPressed: _empty || _busy ? null : _done,
+            child: Text(widget.ok),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('ОТМЕНА'),
-        ),
-        TextButton(
-          key: const Key('promptOk'),
-          onPressed: _empty ? null : () => Navigator.pop(context, _c.text),
-          child: Text(widget.ok),
-        ),
-      ],
     );
   }
 }
@@ -168,12 +276,10 @@ Future<bool> ensureFolderOpen(
       obscure: true,
       required: true,
       ok: 'ОТКРЫТЬ',
+      check: (s) async =>
+          await vault.unlockFolder(f.id, s) ? null : 'Неверный пароль',
     );
     if (pw == null) return false;
-    if (!await vault.unlockFolder(f.id, pw)) {
-      if (context.mounted) showSnack(context, 'Неверный пароль');
-      return false;
-    }
   }
   return true;
 }
@@ -479,7 +585,7 @@ class _FolderPickerState extends State<_FolderPicker> {
       if (!f.displayTitle.toLowerCase().contains(needle)) return false;
       return !v.path(f.parentId).any(v.needsUnlock);
     }).toList();
-    out.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+    out.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
     return out;
   }
 

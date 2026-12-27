@@ -1,3 +1,4 @@
+import '../core/natural_sort.dart';
 import 'criteria.dart';
 import 'models.dart';
 import 'settings.dart';
@@ -129,14 +130,14 @@ List<Node> smartResults(Vault v, Node smart) {
   final out = pool.where((n) => r.matches(n, v.settings)).toList();
   switch (r.sort) {
     case 'title':
-      out.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+      out.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
     case 'updated':
       out.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     default:
       double s(Node n) => scoreOf(n, ScoreKind.personal, v.settings);
       out.sort((a, b) {
         final c = s(b).compareTo(s(a));
-        return c != 0 ? c : a.displayTitle.compareTo(b.displayTitle);
+        return c != 0 ? c : naturalCompare(a.displayTitle, b.displayTitle);
       });
   }
   return out;

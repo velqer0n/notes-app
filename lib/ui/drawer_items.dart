@@ -39,10 +39,13 @@ class DrawerItem {
   });
 }
 
-void _push(BuildContext context, Widget screen) => Navigator.push(
-  context,
-  MaterialPageRoute(builder: (_) => WithDrawer(child: screen)),
-);
+void _push(BuildContext context, Widget screen, {bool swipe = true}) =>
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WithDrawer(swipe: swipe, child: screen),
+      ),
+    );
 
 void _list(BuildContext context, String template) =>
     _push(context, ListScreen(kind: ListKind.template, template: template));
@@ -126,7 +129,7 @@ final drawerItems = <DrawerItem>[
     Icons.calendar_month,
     const Color(0xFF80CBC4),
     'Календарь',
-    (c) => _push(c, const CalendarScreen()),
+    (c) => _push(c, const CalendarScreen(), swipe: false),
   ),
   DrawerItem(
     'graph',
@@ -219,7 +222,7 @@ final drawerItems = <DrawerItem>[
     Icons.calendar_month,
     const Color(0xFF81C784),
     'Календарь просмотров',
-    (c) => _push(c, const WatchCalendarScreen()),
+    (c) => _push(c, const WatchCalendarScreen(), swipe: false),
   ),
   DrawerItem(
     'waiting',

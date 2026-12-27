@@ -352,6 +352,34 @@ Future<PackInfo> readPackInfo(File pack, Directory temp) async {
   }
 }
 
+/// Whether [password] opens the pack: told before the loading starts. A pack
+/// broken in another way passes, the loading says what is wrong with it.
+Future<bool> packOpens(File pack, String password, Directory temp) async {
+  Directory? dir;
+  try {
+    dir = await _unpack(pack, temp, only: 'pack.json');
+    await _unpack(pack, temp, only: 'nodes.bin', into: dir);
+    final m = await _meta(dir);
+    final cipher = await Cipher.fromBytes(
+      await Cipher.deriveKey(
+        password,
+        base64Decode('${m['salt']}'),
+        (m['iterations'] as num).toInt(),
+      ),
+    );
+    await cipher.decrypt(
+      await File(p.join(dir.path, 'nodes.bin')).readAsBytes(),
+    );
+    return true;
+  } on WrongPasswordException {
+    return false;
+  } catch (_) {
+    return true;
+  } finally {
+    if (dir != null && await dir.exists()) await dir.delete(recursive: true);
+  }
+}
+
 /// Puts the packed folder into [parentId] as new notes (new ids, so the
 /// same pack can be imported twice). Links between the packed notes are
 /// kept; links to notes that were not in the pack are dropped.

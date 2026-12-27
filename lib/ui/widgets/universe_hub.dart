@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/family.dart';
 import '../../data/kind_groups.dart' show isTurncoat;
 import '../../data/relations.dart';
@@ -61,7 +62,7 @@ List<(String, List<Node>)> universeTitles(Vault v, Node folder) {
       final yb = int.tryParse(b.str('year')) ?? 9999;
       return ya != yb
           ? ya.compareTo(yb)
-          : a.displayTitle.compareTo(b.displayTitle);
+          : naturalCompare(a.displayTitle, b.displayTitle);
     });
   }
   return [
@@ -366,7 +367,7 @@ Future<void> showOrgTree(BuildContext context, List<Node> groups) {
     kids.putIfAbsent(p, () => []).add(g);
   }
   for (final l in kids.values) {
-    l.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+    l.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   }
   Iterable<Widget> rows(BuildContext c, String? parent, int depth) sync* {
     for (final g in kids[parent] ?? const <Node>[]) {
@@ -439,7 +440,7 @@ Future<void> showBestiary(BuildContext context, List<Node> notes) {
   }
   final keys = groups.keys.toList()..sort();
   for (final l in groups.values) {
-    l.sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+    l.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   }
   return showModalBottomSheet<void>(
     context: context,
@@ -510,7 +511,9 @@ List<CounterPick> counterPicks(Vault v, List<Node> notes) {
       }
     }
   }
-  out.sort((a, b) => a.victim.displayTitle.compareTo(b.victim.displayTitle));
+  out.sort(
+    (a, b) => naturalCompare(a.victim.displayTitle, b.victim.displayTitle),
+  );
   return out;
 }
 

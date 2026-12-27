@@ -26,7 +26,17 @@ int naturalCompare(String a, String b) {
   return a.compareTo(b);
 }
 
+/// A sort asks for the same names over and over: thousands of files would
+/// take a second without this.
+final _known = <String, List<Object>>{};
+
 List<Object> _tokens(String s) {
+  if (_known[s] case final t?) return t;
+  if (_known.length > 20000) _known.clear();
+  return _known[s] = _split(s);
+}
+
+List<Object> _split(String s) {
   final out = <Object>[];
   final norm = s.trim().toLowerCase().replaceAll('ё', 'е');
   final re = RegExp(r'\d+|\D+');

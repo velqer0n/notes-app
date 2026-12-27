@@ -197,13 +197,13 @@ Future<void> checkCopy(BuildContext context, File f) async {
     if (dialog.isActive) nav.removeRoute(dialog);
     if (!context.mounted || error is FileStoppedException) return;
     if (error is WrongPasswordException) {
-      if (password != null) showSnack(context, 'Неверный пароль');
       password = await promptText(
         context,
         'Пароль от этой копии',
         obscure: true,
         required: true,
         ok: 'ПРОВЕРИТЬ',
+        check: (s) async => await backupOpens(f, s) ? null : 'Неверный пароль',
       );
       if (password == null || !context.mounted) return;
       continue;
@@ -277,6 +277,7 @@ Future<void> restoreCopy(BuildContext context, File f) async {
     obscure: true,
     required: true,
     ok: 'ВОССТАНОВИТЬ',
+    check: (s) async => await backupOpens(f, s) ? null : 'Неверный пароль',
   );
   if (pw == null || !context.mounted) return;
   String? said;

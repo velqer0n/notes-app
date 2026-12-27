@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'keep_typed.dart';
 import '../../data/episodes.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
@@ -171,78 +172,89 @@ class _FormDialogState extends State<_FormDialog> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Форма'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const Key('formName'),
-            controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Название',
-              hintText: 'База, вторая форма, банкай…',
-            ),
-          ),
-          TextField(
-            key: const Key('formWhen'),
-            controller: _when,
-            decoration: const InputDecoration(
-              labelText: 'Когда появилась',
-              hintText: 'серия 120, после тренировки',
-            ),
-          ),
-          TextField(
-            key: const Key('formNote'),
-            controller: _note,
-            decoration: const InputDecoration(labelText: 'Что даёт'),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            _level == 0 ? 'Сила: не указана' : 'Сила: $_level из 10',
-            style: TextStyle(color: NColors.textDim),
-          ),
-          Slider(
-            key: const Key('formLevel'),
-            value: _level.toDouble(),
-            max: 10,
-            divisions: 10,
-            label: '$_level',
-            onChanged: (v) => setState(() => _level = v.round()),
-          ),
-        ],
-      ),
+  void _save() => Navigator.pop(
+    context,
+    PowerForm(
+      name: _name.text.trim(),
+      when: _when.text.trim(),
+      note: _note.text.trim(),
+      level: _level,
     ),
-    actions: [
-      if (widget.canMoveUp)
-        IconButton(
-          key: const Key('formUp'),
-          tooltip: 'Выше',
-          icon: const Icon(Icons.arrow_upward),
-          onPressed: () => Navigator.pop(context, PowerForm(name: '\u0000up')),
+  );
+
+  @override
+  Widget build(BuildContext context) => KeepTyped(
+    entered: () => '${_name.text}|${_when.text}|${_note.text}|$_level',
+    onSave: _save,
+    texts: () => [_name.text, _when.text, _note.text],
+    child: AlertDialog(
+      title: const Text('Форма'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const Key('formName'),
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: 'Название',
+                hintText: 'База, вторая форма, банкай…',
+              ),
+            ),
+            TextField(
+              key: const Key('formWhen'),
+              controller: _when,
+              decoration: const InputDecoration(
+                labelText: 'Когда появилась',
+                hintText: 'серия 120, после тренировки',
+              ),
+            ),
+            TextField(
+              key: const Key('formNote'),
+              controller: _note,
+              decoration: const InputDecoration(labelText: 'Что даёт'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _level == 0 ? 'Сила: не указана' : 'Сила: $_level из 10',
+              style: TextStyle(color: NColors.textDim),
+            ),
+            Slider(
+              key: const Key('formLevel'),
+              value: _level.toDouble(),
+              max: 10,
+              divisions: 10,
+              label: '$_level',
+              onChanged: (v) => setState(() => _level = v.round()),
+            ),
+          ],
         ),
-      if (widget.canDelete)
-        TextButton(
-          key: const Key('formDelete'),
-          onPressed: () => Navigator.pop(context, PowerForm()),
-          child: const Text('УДАЛИТЬ', style: TextStyle(color: NColors.danger)),
-        ),
-      TextButton(
-        key: const Key('formSave'),
-        onPressed: () => Navigator.pop(
-          context,
-          PowerForm(
-            name: _name.text.trim(),
-            when: _when.text.trim(),
-            note: _note.text.trim(),
-            level: _level,
-          ),
-        ),
-        child: const Text('СОХРАНИТЬ'),
       ),
-    ],
+      actions: [
+        if (widget.canMoveUp)
+          IconButton(
+            key: const Key('formUp'),
+            tooltip: 'Выше',
+            icon: const Icon(Icons.arrow_upward),
+            onPressed: () =>
+                Navigator.pop(context, PowerForm(name: '\u0000up')),
+          ),
+        if (widget.canDelete)
+          TextButton(
+            key: const Key('formDelete'),
+            onPressed: () => Navigator.pop(context, PowerForm()),
+            child: const Text(
+              'УДАЛИТЬ',
+              style: TextStyle(color: NColors.danger),
+            ),
+          ),
+        TextButton(
+          key: const Key('formSave'),
+          onPressed: _save,
+          child: const Text('СОХРАНИТЬ'),
+        ),
+      ],
+    ),
   );
 }

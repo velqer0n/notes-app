@@ -32,6 +32,7 @@ import '../widgets/note_multi_picker.dart';
 import '../widgets/profile_view.dart';
 import '../widgets/title_parts_view.dart';
 import '../theme.dart';
+import '../media_add.dart' show showAddSheet;
 import '../widgets/attachments_view.dart';
 import '../widgets/photo_gallery.dart';
 import '../dialogs/note_info.dart';
@@ -1140,12 +1141,7 @@ class _EditorScreenState extends State<EditorScreen> {
         FocusScope.of(context).unfocus();
         setState(() => _plain = true);
       case 'attach':
-        await showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          builder: (_) => AttachmentBar(node: node),
-        );
+        await showAddSheet(context, node);
       case 'graph':
         await openGraph(context, node);
       case 'icon':

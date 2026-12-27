@@ -8,13 +8,18 @@ import '../theme.dart';
 /// `reminder: null` when the reminder was removed.
 Future<({Reminder? reminder})?> editReminder(
   BuildContext context,
-  Node node,
-) async {
+  Node node, {
+  DateTime? day,
+}) async {
   final cur = node.reminder;
   final now = DateTime.now();
+  // Tomorrow at 10; of today, the next hour.
+  final on = day ?? DateTime(now.year, now.month, now.day + 1);
   var at =
       cur?.at ??
-      DateTime(now.year, now.month, now.day + 1, 10); // tomorrow 10:00
+      (DateUtils.isSameDay(on, now) && now.hour >= 10
+          ? DateTime(now.year, now.month, now.day, now.hour + 1)
+          : DateTime(on.year, on.month, on.day, 10));
   var repeat = cur?.repeat ?? Repeat.none;
   final text = TextEditingController(text: cur?.text ?? '');
   final r = await showDialog<String>(

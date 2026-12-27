@@ -239,10 +239,10 @@ void main() {
       s.sheets = [_photo(await s.tempDir(), '1.jpg', 200, 300)];
     });
     Future<void> scan() async {
-      await tester.ensureVisible(find.byKey(const Key('bar_more')));
-      await tester.tap(find.byKey(const Key('bar_more')));
+      await tester.ensureVisible(find.byKey(const Key('bar_camera')));
+      await tester.tap(find.byKey(const Key('bar_camera')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('addScan')));
+      await tester.tap(find.byKey(const Key('takeScan')));
       await tester.pumpAndSettle();
     }
 

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/vault.dart' show VaultException;
@@ -21,7 +22,7 @@ Future<void> toUniverse(BuildContext context, List<String> ids) async {
   if (nodes.isEmpty) return;
   final universes =
       vault.all.where((n) => n.isUniverse && !n.isTrashed).toList()
-        ..sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+        ..sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   final r = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,

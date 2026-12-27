@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'keep_typed.dart';
 import '../../data/events.dart';
 import '../../data/fights.dart';
 import '../../data/models.dart';
@@ -326,6 +327,11 @@ class _PhaseDialogState extends State<_PhaseDialog> {
   late int _lead = widget.phase.lead;
   late final _media = {...widget.phase.media};
 
+  List<Attachment> get _pics => [
+    for (final a in widget.event.attachments)
+      if (a.kind == AttachmentKind.image || a.kind == AttachmentKind.video) a,
+  ];
+
   @override
   void dispose() {
     _title.dispose();
@@ -334,120 +340,125 @@ class _PhaseDialogState extends State<_PhaseDialog> {
     super.dispose();
   }
 
+  void _save() => Navigator.pop(
+    context,
+    FightPhase(
+      title: _title.text.trim(),
+      when: _when.text.trim(),
+      lead: _lead,
+      text: _text.text.trim(),
+      media: [
+        for (final a in _pics)
+          if (_media.contains(a.id)) a.id,
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final (n1, n2) = sideNames(widget.event);
-    final pics = [
-      for (final a in widget.event.attachments)
-        if (a.kind == AttachmentKind.image || a.kind == AttachmentKind.video) a,
-    ];
-    return AlertDialog(
-      title: const Text('Этап боя'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('phaseTitle'),
-              controller: _title,
-              autofocus: widget.phase.title.isEmpty,
-              decoration: const InputDecoration(
-                labelText: 'Что произошло',
-                hintText: 'Банкай, вторая форма, подмога…',
+    final pics = _pics;
+    return KeepTyped(
+      entered: () =>
+          '${_title.text}|${_when.text}|${_text.text}|$_lead|${_media.join(',')}',
+      onSave: _save,
+      texts: () => [_title.text, _when.text, _text.text],
+      child: AlertDialog(
+        title: const Text('Этап боя'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('phaseTitle'),
+                controller: _title,
+                autofocus: widget.phase.title.isEmpty,
+                decoration: const InputDecoration(
+                  labelText: 'Что произошло',
+                  hintText: 'Банкай, вторая форма, подмога…',
+                ),
               ),
-            ),
-            TextField(
-              key: const Key('phaseWhen'),
-              controller: _when,
-              decoration: const InputDecoration(
-                labelText: 'Когда',
-                hintText: 'серия 26, 12:20',
+              TextField(
+                key: const Key('phaseWhen'),
+                controller: _when,
+                decoration: const InputDecoration(
+                  labelText: 'Когда',
+                  hintText: 'серия 26, 12:20',
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text('Кто ведёт', style: TextStyle(color: NColors.textDim)),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final (v, l) in [(1, n1), (0, 'Равно'), (2, n2)])
-                  ChoiceChip(
-                    key: Key('phaseLead_$v'),
-                    label: Text(l),
-                    selected: _lead == v,
-                    onSelected: (_) => setState(() => _lead = v),
-                  ),
-              ],
-            ),
-            TextField(
-              key: const Key('phaseText'),
-              controller: _text,
-              maxLines: null,
-              decoration: const InputDecoration(labelText: 'Подробнее'),
-            ),
-            if (pics.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(
-                'Фото и видео этапа',
-                style: TextStyle(color: NColors.textDim),
-              ),
-              const SizedBox(height: 4),
+              Text('Кто ведёт', style: TextStyle(color: NColors.textDim)),
               Wrap(
                 spacing: 6,
-                runSpacing: 6,
                 children: [
-                  for (final a in pics)
-                    FilterChip(
-                      key: Key('phaseMedia_${a.id}'),
-                      showCheckmark: false,
-                      avatar: Icon(
-                        a.kind == AttachmentKind.video
-                            ? Icons.movie_outlined
-                            : Icons.photo_outlined,
-                        size: 16,
-                      ),
-                      label: Text(a.name),
-                      selected: _media.contains(a.id),
-                      onSelected: (on) => setState(
-                        () => on ? _media.add(a.id) : _media.remove(a.id),
-                      ),
+                  for (final (v, l) in [(1, n1), (0, 'Равно'), (2, n2)])
+                    ChoiceChip(
+                      key: Key('phaseLead_$v'),
+                      label: Text(l),
+                      selected: _lead == v,
+                      onSelected: (_) => setState(() => _lead = v),
                     ),
                 ],
               ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        if (widget.canDelete)
-          TextButton(
-            key: const Key('phaseDelete'),
-            onPressed: () =>
-                Navigator.pop(context, FightPhase(title: _deleted)),
-            child: Text('УДАЛИТЬ', style: TextStyle(color: lossColor)),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('ОТМЕНА'),
-        ),
-        TextButton(
-          key: const Key('phaseSave'),
-          onPressed: () => Navigator.pop(
-            context,
-            FightPhase(
-              title: _title.text.trim(),
-              when: _when.text.trim(),
-              lead: _lead,
-              text: _text.text.trim(),
-              media: [
-                for (final a in pics)
-                  if (_media.contains(a.id)) a.id,
+              TextField(
+                key: const Key('phaseText'),
+                controller: _text,
+                maxLines: null,
+                decoration: const InputDecoration(labelText: 'Подробнее'),
+              ),
+              if (pics.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Фото и видео этапа',
+                  style: TextStyle(color: NColors.textDim),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final a in pics)
+                      FilterChip(
+                        key: Key('phaseMedia_${a.id}'),
+                        showCheckmark: false,
+                        avatar: Icon(
+                          a.kind == AttachmentKind.video
+                              ? Icons.movie_outlined
+                              : Icons.photo_outlined,
+                          size: 16,
+                        ),
+                        label: Text(a.name),
+                        selected: _media.contains(a.id),
+                        onSelected: (on) => setState(
+                          () => on ? _media.add(a.id) : _media.remove(a.id),
+                        ),
+                      ),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
-          child: const Text('СОХРАНИТЬ'),
         ),
-      ],
+        actions: [
+          if (widget.canDelete)
+            TextButton(
+              key: const Key('phaseDelete'),
+              onPressed: () =>
+                  Navigator.pop(context, FightPhase(title: _deleted)),
+              child: Text('УДАЛИТЬ', style: TextStyle(color: lossColor)),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ОТМЕНА'),
+          ),
+          TextButton(
+            key: const Key('phaseSave'),
+            onPressed: _save,
+            child: const Text('СОХРАНИТЬ'),
+          ),
+        ],
+      ),
     );
   }
 }

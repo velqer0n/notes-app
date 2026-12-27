@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
+import 'keep_typed.dart';
 import '../../data/models.dart';
 import '../../data/relations.dart';
 import '../../data/suggest.dart';
@@ -96,7 +98,9 @@ class RelationsView extends StatelessWidget {
       final c = relTypes
           .indexWhere((t) => t.id == a.kind.id)
           .compareTo(relTypes.indexWhere((t) => t.id == b.kind.id));
-      return c != 0 ? c : a.other.displayTitle.compareTo(b.other.displayTitle);
+      return c != 0
+          ? c
+          : naturalCompare(a.other.displayTitle, b.other.displayTitle);
     });
     for (final r in rels) {
       groups.putIfAbsent(r.header, () => []).add(r);
@@ -512,6 +516,23 @@ class _RelDetailsDialogState extends State<_RelDetailsDialog> {
     super.dispose();
   }
 
+  void _save() {
+    final until = spoiler.text.trim();
+    Navigator.pop(
+      context,
+      Relation(
+        type: view.kind.id,
+        targetId: view.other.id,
+        former: former,
+        role: role,
+        source: source,
+        spoiler: isSpoiler ? (until.isEmpty ? '!' : until) : '',
+        period: period.text.trim(),
+        loyalty: orgRelTypes.contains(view.kind.id) ? loyalty : '',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final roles = switch (view.kind.id) {
@@ -520,141 +541,132 @@ class _RelDetailsDialogState extends State<_RelDetailsDialog> {
       'parent' || 'child' => const ['приёмный', 'родной', 'опекун'],
       _ => const <String>[],
     };
-    return AlertDialog(
-      title: Text('${view.other.displayTitle} — ${view.label}'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SwitchListTile(
-              key: const Key('relFormer'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(switch (view.kind.id) {
-                'spouse' => 'Бывшие супруги (развод, смерть…)',
-                'partner' => 'Расстались',
-                'mentor' || 'student' => 'Было в прошлом',
-                _ => 'В прошлом (бывший)',
-              }),
-              subtitle: const Text('На древе — пунктиром'),
-              value: former,
-              onChanged: (v) => setState(() => former = v),
-            ),
-            if (roles.isNotEmpty) ...[
-              Text('Какой', style: TextStyle(color: NColors.textDim)),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final x in roles)
-                    ChoiceChip(
-                      key: Key('relRole_$x'),
-                      label: Text(x),
-                      selected: role == x,
-                      onSelected: (_) =>
-                          setState(() => role = role == x ? '' : x),
-                    ),
-                ],
+    return KeepTyped(
+      entered: () =>
+          '$former|$role|$source|$isSpoiler|${spoiler.text}|${period.text}|$loyalty',
+      onSave: _save,
+      texts: () => [spoiler.text, period.text],
+      child: AlertDialog(
+        title: Text('${view.other.displayTitle} — ${view.label}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                key: const Key('relFormer'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(switch (view.kind.id) {
+                  'spouse' => 'Бывшие супруги (развод, смерть…)',
+                  'partner' => 'Расстались',
+                  'mentor' || 'student' => 'Было в прошлом',
+                  _ => 'В прошлом (бывший)',
+                }),
+                subtitle: const Text('На древе — пунктиром'),
+                value: former,
+                onChanged: (v) => setState(() => former = v),
               ),
-              const SizedBox(height: 10),
-            ],
-            TextField(
-              key: const Key('relPeriod'),
-              controller: period,
-              decoration: const InputDecoration(
-                labelText: 'Когда',
-                hintText: 'серии 1–20, до войны…',
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (orgRelTypes.contains(view.kind.id)) ...[
-              Text('Верность', style: TextStyle(color: NColors.textDim)),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  for (final (k, l) in [
-                    ('', 'верен'),
-                    for (final e in loyaltyLabels.entries) (e.key, e.value),
-                  ])
-                    ChoiceChip(
-                      key: Key('relLoyalty_$k'),
-                      label: Text(l),
-                      selected: loyalty == k,
-                      onSelected: (_) => setState(() => loyalty = k),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-            ],
-            Text('Откуда', style: TextStyle(color: NColors.textDim)),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                ChoiceChip(
-                  key: const Key('relSource_'),
-                  label: const Text('канон'),
-                  selected: source.isEmpty,
-                  onSelected: (_) => setState(() => source = ''),
+              if (roles.isNotEmpty) ...[
+                Text('Какой', style: TextStyle(color: NColors.textDim)),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final x in roles)
+                      ChoiceChip(
+                        key: Key('relRole_$x'),
+                        label: Text(x),
+                        selected: role == x,
+                        onSelected: (_) =>
+                            setState(() => role = role == x ? '' : x),
+                      ),
+                  ],
                 ),
-                for (final x in relSources)
-                  ChoiceChip(
-                    key: Key('relSource_$x'),
-                    label: Text(x),
-                    selected: source == x,
-                    onSelected: (_) => setState(() => source = x),
-                  ),
+                const SizedBox(height: 10),
               ],
-            ),
-            SwitchListTile(
-              key: const Key('relSpoiler'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Спойлер'),
-              subtitle: const Text('Скрыто, пока не нажмёте'),
-              value: isSpoiler,
-              onChanged: (v) => setState(() => isSpoiler = v),
-            ),
-            if (isSpoiler)
               TextField(
-                key: const Key('relSpoilerUntil'),
-                controller: spoiler,
+                key: const Key('relPeriod'),
+                controller: period,
                 decoration: const InputDecoration(
-                  hintText: 'до какой арки / серии (необязательно)',
+                  labelText: 'Когда',
+                  hintText: 'серии 1–20, до войны…',
                 ),
               ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('ОТМЕНА'),
-        ),
-        TextButton(
-          key: const Key('relSave'),
-          onPressed: () {
-            final until = spoiler.text.trim();
-            Navigator.pop(
-              context,
-              Relation(
-                type: view.kind.id,
-                targetId: view.other.id,
-                former: former,
-                role: role,
-                source: source,
-                spoiler: isSpoiler ? (until.isEmpty ? '!' : until) : '',
-                period: period.text.trim(),
-                loyalty: orgRelTypes.contains(view.kind.id) ? loyalty : '',
+              const SizedBox(height: 10),
+              if (orgRelTypes.contains(view.kind.id)) ...[
+                Text('Верность', style: TextStyle(color: NColors.textDim)),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final (k, l) in [
+                      ('', 'верен'),
+                      for (final e in loyaltyLabels.entries) (e.key, e.value),
+                    ])
+                      ChoiceChip(
+                        key: Key('relLoyalty_$k'),
+                        label: Text(l),
+                        selected: loyalty == k,
+                        onSelected: (_) => setState(() => loyalty = k),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              Text('Откуда', style: TextStyle(color: NColors.textDim)),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  ChoiceChip(
+                    key: const Key('relSource_'),
+                    label: const Text('канон'),
+                    selected: source.isEmpty,
+                    onSelected: (_) => setState(() => source = ''),
+                  ),
+                  for (final x in relSources)
+                    ChoiceChip(
+                      key: Key('relSource_$x'),
+                      label: Text(x),
+                      selected: source == x,
+                      onSelected: (_) => setState(() => source = x),
+                    ),
+                ],
               ),
-            );
-          },
-          child: const Text('СОХРАНИТЬ'),
+              SwitchListTile(
+                key: const Key('relSpoiler'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Спойлер'),
+                subtitle: const Text('Скрыто, пока не нажмёте'),
+                value: isSpoiler,
+                onChanged: (v) => setState(() => isSpoiler = v),
+              ),
+              if (isSpoiler)
+                TextField(
+                  key: const Key('relSpoilerUntil'),
+                  controller: spoiler,
+                  decoration: const InputDecoration(
+                    hintText: 'до какой арки / серии (необязательно)',
+                  ),
+                ),
+            ],
+          ),
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ОТМЕНА'),
+          ),
+          TextButton(
+            key: const Key('relSave'),
+            onPressed: _save,
+            child: const Text('СОХРАНИТЬ'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -914,9 +926,7 @@ class GroupHub extends StatelessWidget {
       final d = rankOfRole(memberRel[a.id]?.role ?? '')
           .compareTo(rankOfRole(memberRel[b.id]?.role ?? ''));
       if (d != 0) return d;
-      return a.displayTitle.toLowerCase().compareTo(
-        b.displayTitle.toLowerCase(),
-      );
+      return naturalCompare(a.displayTitle, b.displayTitle);
     });
     final former = [
       for (final m in members)

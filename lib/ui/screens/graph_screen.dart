@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/natural_sort.dart';
 import '../../data/graph.dart';
 import '../../data/models.dart';
 import '../../data/relations.dart';
@@ -628,7 +629,7 @@ class _GraphFilterDialogState extends State<GraphFilterDialog> {
                   !v.isBehindLock(n),
             )
             .toList()
-          ..sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
+          ..sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
     final groups = <String, List<Node>>{};
     for (final t in titles) {
       final g = titleGroup(t);

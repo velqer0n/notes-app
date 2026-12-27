@@ -114,7 +114,7 @@ void main() {
     await tester.tap(find.byKey(const Key('action_select')));
     await tester.pumpAndSettle();
     expect(find.text('1 из 2'), findsOneWidget);
-    expect(find.text('ВЫБРАТЬ ВСЁ НА ЭКРАНЕ (2)'), findsOneWidget);
+    expect(find.text('ВСЁ НА ЭКРАНЕ (2)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('selectAll')));
     await tester.pumpAndSettle();
     expect(find.text('2 из 2'), findsOneWidget);
