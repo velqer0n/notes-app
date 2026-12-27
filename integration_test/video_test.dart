@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:notty/data/vault.dart';
@@ -23,6 +25,59 @@ class _NoVault implements Vault {
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
+
+/// Two seconds, red at the left and blue at the right, H.265 Main 10.
+const _ten =
+    'AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAABcZtb292AAAAbG12aGQAAAAAAAAAAAAAAAAA'
+    'AAPoAAAH0AABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAA'
+    'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAE8HRyYWsAAABcdGtoZAAAAAMAAAAAAAAA'
+    'AAAAAAEAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAA'
+    'AAAAAEAAAAABQAAAALQAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAB9AAAAQAAAEAAAAABGht'
+    'ZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAADAAAABgAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAA'
+    'AAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAQTbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRp'
+    'bmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAD03N0YmwAAAELc3RzZAAAAAAAAAABAAAA'
+    '+2h2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAABQAC0AEgAAABIAAAAAAAAAAEVTGF2YzYwLjMx'
+    'LjEwMiBsaWJ4MjY1AAAAAAAAAAAAAAAY//8AAAB3aHZjQwECIAAAAJAAAAAAADzwAPz9+voAAA8D'
+    'oAABABhAAQwB//8CIAAAAwCQAAADAAADADyVmAmhAAEAKkIBAQIgAAADAJAAAAMAAAMAPKAKCAuf'
+    'bZZWaSTK8BaAgAAAAwCAAAAMBKIAAQAHRAHBcrRiQAAAAApmaWVsAQAAAAAQcGFzcAAAAAEAAAAB'
+    'AAAAFGJ0cnQAAAAAAAAUPAAAFDwAAAAYc3R0cwAAAAAAAAABAAAAMAAAAgAAAAAYc3RzcwAAAAAA'
+    'AAACAAAAAQAAABYAAAA8c2R0cAAAAAAgEBAYGBgQEBgYGBAQGBgYEBAYGBggEBgYEBAYGBgQEBgY'
+    'GBAQGBgYEBAYGBgQEBgAAAFQY3R0cwAAAAAAAAAoAAAAAQAABAAAAAABAAAMAAAAAAEAAAYAAAAA'
+    'AgAAAAAAAAABAAACAAAAAAEAAAwAAAAAAQAABgAAAAACAAAAAAAAAAEAAAIAAAAAAQAADAAAAAAB'
+    'AAAGAAAAAAIAAAAAAAAAAQAAAgAAAAABAAAMAAAAAAEAAAYAAAAAAgAAAAAAAAABAAACAAAAAAEA'
+    'AAoAAAAAAQAABAAAAAABAAAAAAAAAAEAAAIAAAAAAQAADAAAAAABAAAGAAAAAAIAAAAAAAAAAQAA'
+    'AgAAAAABAAAMAAAAAAEAAAYAAAAAAgAAAAAAAAABAAACAAAAAAEAAAwAAAAAAQAABgAAAAACAAAA'
+    'AAAAAAEAAAIAAAAAAQAADAAAAAABAAAGAAAAAAIAAAAAAAAAAQAAAgAAAAABAAAIAAAAAAEAAAQA'
+    'AAAAAQAAAAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAADAAAAABAAAA1HN0c3oAAAAAAAAAAAAAADAA'
+    'AABKAAAAGQAAABcAAAAYAAAAGAAAABcAAAAbAAAAGQAAABkAAAAZAAAAGAAAABsAAAAZAAAAGQAA'
+    'ABkAAAAYAAAAGwAAABkAAAAZAAAAGQAAABgAAABOAAAAGQAAABgAAAAYAAAAGQAAABcAAAAYAAAA'
+    'GAAAABcAAAAbAAAAGQAAABkAAAAZAAAAGAAAABsAAAAZAAAAGQAAABkAAAAYAAAAGwAAABkAAAAZ'
+    'AAAAGQAAABgAAAAbAAAAGQAAABgAAAAUc3RjbwAAAAAAAAABAAAF8gAAAGJ1ZHRhAAAAWm1ldGEA'
+    'AAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1k'
+    'YXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAAUXbWRhdAAAAEYoAa8JWaEm+fNAn/+w'
+    '13+uvh7Lo0rRIqAST3n/8IKb2lUfuVhlYEdEBKnmUzFQ9w5TYUCTAAADABkgABO2v2kAAAMAACrg'
+    'AAAAFQIB0ClL4QwgSNpw+pXm9Nktp5VYDwAAABMCAeBknXggUNlwiqWUN8k8AAMmAAAAFAAB4CT1'
+    'X6JAxbLghU2WPnPMAAREAAAAFAAB4ETXX6JAwbLghU2WPnPMAAREAAAAEwAB4Ia3/UIGLZeFTZY+'
+    'c8wABEQAAAAXAgHQUJLV/UQwIEjacPqV5vTZLaeVWA8AAAAVAgHhAidXX1CBQ2XAiqWUN8k8AAMm'
+    'AAAAFQAB4Mb1VfSJAxbLgIVNlj5zzAAERAAAABUAAeDm1XX0iQMGy4CFTZY+c8wABEQAAAAUAAHh'
+    'Ii3X9QgYtlyFTZY+c8wABEQAAAAXAgHQeLLV19RDAgSNp/qV5vTZLaeVWA8AAAAVAgHhoidS19Qg'
+    'UNlwiqWUN8k8AAMmAAAAFQAB4Wb1VfSJAxbLgIVNlj5zzAAERAAAABUAAeGG1XX0iQMGy4CFTZY+'
+    'c8wABEQAAAAUAAHhwi3X9QgYtlyFTZY+c8wABEQAAAAXAgHQoLLV19RDAgSNp/qV5vTZLaeVWA8A'
+    'AAAVAgHiQidS19QgUtlwiqWUN8k8AAMmAAAAFQAB4gb1VfSJAwbLgIVNlj5zzAAERAAAABUAAeIm'
+    '1XX0iQMWy4CFTZY+c8wABEQAAAAUAAHiYi3X9QgYtlyFTZY+c8wABEQAAABKKgGsYFkIycIWaEiA'
+    '+e7ZH/+2en+7FS8bdv5/K6lCL//3wkp7XUH9phGdAqheQKhm2AaHhuKLfpMAAAMANoAAOVXpaAAA'
+    'AwAAl4AAAAAVEgHiwiVS19QgUtlwiqWUN8k8AAMmAAAAFBAB4qb119IkDBsuhU2WPnPMAAREAAAA'
+    'FBAB4uItV/UIGDZchU2WPnPMAAREAAAAFQIB0OlL4QwgSNpw+pXm9Nktp5VYDwAAABMCAeNknXgg'
+    'UtlwiqWUN8k8AAMmAAAAFAAB4yT1X6JAxbLghU2WPnPMAAREAAAAFAAB40TXX6JAxbLghU2WPnPM'
+    'AAREAAAAEwAB44a3/UIGLZeFTZY+c8wABEQAAAAXAgHREJLV/UQwIEjacPqV5vTZLaeVWA8AAAAV'
+    'AgHkAidXX1CBS2XAiqWUN8k8AAMmAAAAFQAB48b1VfSJAxbLgIVNlj5zzAAERAAAABUAAePm1XX0'
+    'iQMWy4CFTZY+c8wABEQAAAAUAAHkIi3X9QgYNlyFTZY+c8wABEQAAAAXAgHROLLV19RDAgSNp/qV'
+    '5vTZLaeVWA8AAAAVAgHkoidS19QgUtlwiqWUN8k8AAMmAAAAFQAB5Gb1VfSJAxbLgIVNlj5zzAAE'
+    'RAAAABUAAeSG1XX0iQMGy4CFTZY+c8wABEQAAAAUAAHkwi3X9QgYNlyFTZY+c8wABEQAAAAXAgHR'
+    'YLLV19RDAgSNp/qV5vTZLaeVWA8AAAAVAgHlQidS19QgUtlwiqWUN8k8AAMmAAAAFQAB5Qb1VfSJ'
+    'AxbLgIVNlj5zzAAERAAAABUAAeUm1XX0iQMGy4CFTZY+c8wABEQAAAAUAAHlYi3X9QgYNlyFTZY+'
+    'c8wABEQAAAAXAgHReLdXX1EMCBI2nPqV5vTZLaeVWA8AAAAVAgHlwiVS/1CBQ2XAiqWUN8k8AAMm'
+    'AAAAFAAB5ab1/0iQMWy4hU2WPnPMAARE';
 
 /// A frame unlike any other: a colour, a light square at the top left, and a
 /// dark one at the bottom right.
@@ -375,6 +430,42 @@ void main() {
     m.stop();
     expect(await work, isFalse);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('a frame of H.265 of ten bits', () async {
+    final d = await store.dir();
+    final src = await File('${d.path}/ten.mp4')
+        .writeAsBytes(base64Decode(_ten));
+    Future<void> look(
+      String name,
+      Future<bool?> Function(File out) take,
+    ) async {
+      final out = File('${d.path}/$name.jpg');
+      expect(await take(out), isTrue, reason: name);
+      final p = await _parts(
+        await PhotoRenderer.decode(await out.readAsBytes()),
+      );
+      // ignore: avoid_print
+      print('ten bits, $name: ${p.take(3)} … ${p.skip(21).take(3)}');
+      // Red at the left, blue at the right.
+      expect(p[0], greaterThan(150), reason: name);
+      expect(p[2], lessThan(90), reason: name);
+      expect(p[21], lessThan(90), reason: name);
+      expect(p[23], greaterThan(150), reason: name);
+    }
+
+    // The way of the player alone, then whichever the phone takes.
+    await look(
+      'player',
+      (out) => const MethodChannel('notty/window').invokeMethod<bool>(
+        'videoFrame',
+        {'path': src.path, 'ms': 1000, 'out': out.path, 'player': true},
+      ),
+    );
+    await look(
+      'any',
+      (out) => services.videoFrame(src.path, const Duration(seconds: 1), out),
+    );
+  });
 
   test('a smaller copy: size, length, sound, picture', () async {
     final f = store.files['']!;

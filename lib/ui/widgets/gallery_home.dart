@@ -21,6 +21,7 @@ import 'attachments_view.dart';
 import 'media_gallery.dart';
 import 'media_grid.dart';
 import 'media_notes.dart';
+import 'pinch.dart';
 import 'similar_media.dart';
 import 'sounds_tab.dart';
 import 'video_view.dart';
@@ -529,53 +530,63 @@ class _GalleryHomeState extends State<GalleryHome>
             appBar: _sel.active
                 ? mediaSelectionBar(context, _sel, items)
                 : _bar(context),
-            body: TabBarView(
-              controller: _tab,
-              children: [
-                MediaGrid(
-                  items: items,
-                  selection: _sel,
-                  groupOf: groupOf,
-                  header: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                      child: Row(
-                        children: [
-                          _chip('Все', 'all'),
-                          _chip('Фото', 'photo'),
-                          _chip('Видео', 'video'),
-                          // With the others: only the videos one likes.
-                          FilterChip(
-                            key: const Key('galleryKind_fav'),
-                            avatar: _fav
-                                ? null
-                                : const Icon(Icons.favorite, size: 18),
-                            label: const Text('Избранное'),
-                            selected: _fav,
-                            onSelected: (x) => setState(() => _fav = x),
+            body: ListenableBuilder(
+              listenable: SwipeHold.instance,
+              builder: (context, _) => TabBarView(
+                controller: _tab,
+                // While picking or pinching the tabs stay where they are.
+                physics: _sel.active || SwipeHold.instance.on
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
+                children: [
+                  MediaGrid(
+                    items: items,
+                    selection: _sel,
+                    groupOf: groupOf,
+                    header: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                        child: Row(
+                          children: [
+                            _chip('Все', 'all'),
+                            _chip('Фото', 'photo'),
+                            _chip('Видео', 'video'),
+                            // With the others: only the videos one likes.
+                            FilterChip(
+                              key: const Key('galleryKind_fav'),
+                              avatar: _fav
+                                  ? null
+                                  : const Icon(Icons.favorite, size: 18),
+                              label: const Text('Избранное'),
+                              selected: _fav,
+                              onSelected: (x) => setState(() => _fav = x),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
+                        child: Text(
+                          'Щипок — крупнее или мельче · удержание — выбрать, '
+                          'ведите пальцем дальше',
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12,
                           ),
-                        ],
+                        ),
                       ),
+                    ],
+                    empty: _Empty(
+                      _query.text.isNotEmpty
+                          ? 'Ничего не нашлось'
+                          : 'Фото и видео из заметок появятся здесь',
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
-                      child: Text(
-                        'Щипок — крупнее или мельче · удержание — выбрать, '
-                        'ведите пальцем дальше',
-                        style: TextStyle(color: NColors.textDim, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                  empty: _Empty(
-                    _query.text.isNotEmpty
-                        ? 'Ничего не нашлось'
-                        : 'Фото и видео из заметок появятся здесь',
                   ),
-                ),
-                _AlbumsTab(query: _query.text),
-                SoundsTab(query: _query.text, sort: _sort),
-              ],
+                  _AlbumsTab(query: _query.text),
+                  SoundsTab(query: _query.text, sort: _sort),
+                ],
+              ),
             ),
           ),
         );
@@ -788,66 +799,75 @@ class _AlbumsTab extends StatelessWidget {
       }
     }
 
-    return ListView(
-      key: const Key('albumsList'),
-      padding: const EdgeInsets.only(bottom: 32),
-      children: [
-        if (q.isEmpty || own.isNotEmpty) _SectionTitle('Мои альбомы'),
-        if (q.isEmpty || own.isNotEmpty)
-          SizedBox(
-            height: 170,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              children: [
-                if (q.isEmpty) _NewAlbumCard(),
-                for (final s in own) _AlbumCard(s),
-              ],
-            ),
-          ),
-        if (q.isEmpty || picks.isNotEmpty) _SectionTitle('Подборки'),
-        if (q.isEmpty || picks.isNotEmpty)
-          SizedBox(
-            height: 170,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              children: [
-                // An empty pick says nothing; favourites show how to fill.
-                for (final s in picks)
-                  if (s.items.isNotEmpty || s.title == 'Избранное')
-                    _AlbumCard(s),
-                if (q.isEmpty && v.media.hidden.isNotEmpty)
-                  _AlbumCard(
-                    _Set(
-                      'Скрытые',
-                      Icons.visibility_off_outlined,
-                      allMedia(v, hiddenOnly: true),
-                      hiddenSet: true,
-                      note:
-                          'Есть в заметках, но не в галерее. Выберите и '
-                          '«⋮ › Вернуть в галерею»',
-                    ),
-                  ),
-                if (q.isEmpty) const _SimilarCard(),
-                if (q.isEmpty) _TrashCard(count: v.media.trash.length),
-              ],
-            ),
-          ),
-        for (final (title, sets) in rows)
-          if (sets.isNotEmpty) ...[
-            _SectionTitle('$title · ${sets.length}'),
+    return _PinchAlbums(
+      builder: (context, pinching) => ListView(
+        key: const Key('albumsList'),
+        padding: const EdgeInsets.only(bottom: 32),
+        physics: pinching ? const NeverScrollableScrollPhysics() : null,
+        children: [
+          if (q.isEmpty || own.isNotEmpty) _SectionTitle('Мои альбомы'),
+          if (q.isEmpty || own.isNotEmpty)
             SizedBox(
-              height: 170,
-              child: ListView.builder(
+              height: _AlbumSide.rowOf(context),
+              child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                itemCount: sets.length,
-                itemBuilder: (_, i) => _AlbumCard(sets[i]),
+                children: [
+                  if (q.isEmpty) _NewAlbumCard(),
+                  for (final s in own) _AlbumCard(s),
+                ],
               ),
             ),
-          ],
-      ],
+          if (q.isEmpty || picks.isNotEmpty) _SectionTitle('Подборки'),
+          if (q.isEmpty || picks.isNotEmpty)
+            SizedBox(
+              height: _AlbumSide.rowOf(context),
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                children: [
+                  // An empty pick says nothing; favourites show how to fill.
+                  for (final s in picks)
+                    if (s.items.isNotEmpty || s.title == 'Избранное')
+                      _AlbumCard(s),
+                  if (q.isEmpty && v.media.hidden.isNotEmpty)
+                    _AlbumCard(
+                      _Set(
+                        'Скрытые',
+                        Icons.visibility_off_outlined,
+                        allMedia(v, hiddenOnly: true),
+                        hiddenSet: true,
+                        note:
+                            'Есть в заметках, но не в галерее. Выберите и '
+                            '«⋮ › Вернуть в галерею»',
+                      ),
+                    ),
+                  if (q.isEmpty) const _SimilarCard(),
+                  if (q.isEmpty) _TrashCard(count: v.media.trash.length),
+                ],
+              ),
+            ),
+          for (final (title, sets) in rows)
+            if (sets.isNotEmpty) ...[
+              _SectionTitle(
+                '$title · ${sets.length}',
+                onAll: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => _AllSets(title, sets)),
+                ),
+              ),
+              SizedBox(
+                height: _AlbumSide.rowOf(context),
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  itemCount: sets.length,
+                  itemBuilder: (_, i) => _AlbumCard(sets[i]),
+                ),
+              ),
+            ],
+        ],
+      ),
     );
   }
 }
@@ -890,12 +910,101 @@ Future<void> orderAlbum(
 
 class _SectionTitle extends StatelessWidget {
   final String text;
-  const _SectionTitle(this.text);
+
+  /// Shows the whole row as a grid.
+  final VoidCallback? onAll;
+  const _SectionTitle(this.text, {this.onAll});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
-    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+  Widget build(BuildContext context) => InkWell(
+    onTap: onAll,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (onAll != null)
+            Text('Все', style: TextStyle(color: context.accent)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// How wide the album cards are: as many in a row as were pinched.
+class _AlbumSide extends InheritedWidget {
+  final int columns;
+  const _AlbumSide({required this.columns, required super.child});
+
+  static double of(BuildContext context) {
+    final n =
+        context.dependOnInheritedWidgetOfExactType<_AlbumSide>()?.columns ??
+        _keptColumns(context);
+    return (MediaQuery.sizeOf(context).width - 16) / n - 8;
+  }
+
+  /// A card with the two lines under it.
+  static double rowOf(BuildContext context) =>
+      of(context) + 6 + MediaQuery.textScalerOf(context).scale(44);
+
+  @override
+  bool updateShouldNotify(_AlbumSide old) => columns != old.columns;
+}
+
+int _keptColumns(BuildContext context) {
+  final n = context.app.settings.views['albumColumns'];
+  return n is num ? n.toInt().clamp(2, 6) : 3;
+}
+
+/// Two fingers make the album cards inside bigger or smaller.
+class _PinchAlbums extends StatelessWidget {
+  final Widget Function(BuildContext context, bool pinching) builder;
+  const _PinchAlbums({required this.builder});
+
+  @override
+  Widget build(BuildContext context) => PinchColumns(
+    columns: _keptColumns(context),
+    onSet: (n) => context.app.keepView('albumColumns', n),
+    builder: (context, n, pinching) => _AlbumSide(
+      columns: n,
+      child: DefaultTextStyle.merge(
+        style: n > 4 ? const TextStyle(fontSize: 11) : null,
+        child: Builder(builder: (context) => builder(context, pinching)),
+      ),
+    ),
+  );
+}
+
+/// One row of albums («Папки», «Персонажи») as a grid.
+class _AllSets extends StatelessWidget {
+  final String title;
+  final List<_Set> sets;
+  const _AllSets(this.title, this.sets);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('$title · ${sets.length}')),
+    body: _PinchAlbums(
+      builder: (context, pinching) => GridView.builder(
+        key: const Key('allSets'),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+        physics: pinching ? const NeverScrollableScrollPhysics() : null,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount:
+              ((MediaQuery.sizeOf(context).width - 16) /
+                      (_AlbumSide.of(context) + 8))
+                  .round(),
+          mainAxisExtent: _AlbumSide.rowOf(context),
+        ),
+        itemCount: sets.length,
+        itemBuilder: (_, i) => _AlbumCard(sets[i]),
+      ),
+    ),
   );
 }
 
@@ -916,7 +1025,7 @@ class _AlbumCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: SizedBox(
-        width: 124,
+        width: _AlbumSide.of(context),
         child: InkWell(
           key: Key('albumCard_${set.title}'),
           borderRadius: BorderRadius.circular(8),
@@ -961,7 +1070,7 @@ class _NewAlbumCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
     child: SizedBox(
-      width: 124,
+      width: _AlbumSide.of(context),
       child: InkWell(
         key: const Key('albumCreate'),
         borderRadius: BorderRadius.circular(8),
@@ -994,7 +1103,11 @@ class _NewAlbumCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            const Text('Новый альбом'),
+            const Text(
+              'Новый альбом',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       ),
@@ -1009,7 +1122,7 @@ class _SimilarCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
     child: SizedBox(
-      width: 124,
+      width: _AlbumSide.of(context),
       child: InkWell(
         key: const Key('albumSimilar'),
         borderRadius: BorderRadius.circular(8),
@@ -1035,7 +1148,7 @@ class _SimilarCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            const Text('Похожие'),
+            const Text('Похожие', maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(
               'одинаковые кадры',
               maxLines: 1,
@@ -1057,7 +1170,7 @@ class _TrashCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
     child: SizedBox(
-      width: 124,
+      width: _AlbumSide.of(context),
       child: InkWell(
         key: const Key('albumTrash'),
         borderRadius: BorderRadius.circular(8),
@@ -1083,7 +1196,7 @@ class _TrashCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            const Text('Корзина'),
+            const Text('Корзина', maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(
               '$count',
               style: TextStyle(color: NColors.textDim, fontSize: 12),
@@ -1611,7 +1724,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                         ),
                         SizedBox(
                           key: const Key('folderAlbumInner'),
-                          height: 170,
+                          height: _AlbumSide.rowOf(context),
                           child: ListView.builder(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 8),

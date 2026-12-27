@@ -228,7 +228,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                         try {
                             r.setDataSource(call.argument<String>("path")!!)
                             val us = (call.argument<Number>("ms") ?: 0).toLong() * 1000
-                            val bmp = r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)
+                            val bmp = if (call.argument<Boolean>("player") == true) video.played(call.argument<String>("path")!!, us / 1000)
+                                else video.frame(r, call.argument<String>("path")!!, us, true)
                             val out = File(call.argument<String>("out")!!)
                             if (bmp == null) {
                                 runOnUiThread { result.success(false) }
@@ -243,7 +244,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                                 }
                                 runOnUiThread { result.success(true) }
                             }
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
                             runOnUiThread { result.success(false) }
                         } finally {
                             r.release()

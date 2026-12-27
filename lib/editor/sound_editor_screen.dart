@@ -66,9 +66,11 @@ enum _Tool {
   const _Tool(this.icon, this.label);
 }
 
+int _hundredths(int samples) => (samples * 100 / soundRate).round();
+
 /// «1:02.35».
 String fineTime(int samples) {
-  final c = (samples * 100 / soundRate).round();
+  final c = _hundredths(samples);
   final m = c ~/ 6000, s = c ~/ 100 % 60;
   return '$m:${s.toString().padLeft(2, '0')}.'
       '${(c % 100).toString().padLeft(2, '0')}';
@@ -549,7 +551,7 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
     if (s != null && (at < s.$1 || at > s.$2)) _player.moveTo(s.$1);
   }
 
-  /// The start, the end or the length, typed.
+  /// The start, the end or the length, set on wheels.
   Future<void> _type(String what) async {
     final s = _sel;
     if (s == null) return;
@@ -566,11 +568,12 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
         'to' => 'Конец куска',
         _ => 'Длина куска',
       },
-      now: fineTime(switch (what) {
+      now: _hundredths(switch (what) {
         'from' => s.$1,
         'to' => s.$2,
         _ => s.$2 - s.$1,
       }),
+      most: _hundredths(_len),
       wrong: (h) {
         // The shown end is rounded: a hundredth over it is still the end.
         final over =
@@ -747,19 +750,21 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
         ),
       );
     }
-    void move(int da, int db) {
-      final a = (s.$1 + da).clamp(0, _len), b = (s.$2 + db).clamp(0, _len);
-      if (b - a < SoundEdit.least) return;
-      setState(() => _sel = (a, b));
-    }
+    // Held, it goes in big steps: up to the other end, not past it.
+    void move(int da, int db) => setState(
+      () => _sel = (
+        (s.$1 + da).clamp(0, s.$2 - SoundEdit.least),
+        (s.$2 + db).clamp(s.$1 + SoundEdit.least, _len),
+      ),
+    );
 
     Widget side(String key, int t, void Function(int by) go) => _fits(
       Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _Nudge(key: Key('${key}Less'), Icons.remove, () => go(-480)),
+          HoldButton(key: Key('${key}Less'), Icons.remove, (n) => go(-480 * n)),
           _typed(key == 'selFrom' ? 'from' : 'to', fineTime(t)),
-          _Nudge(key: Key('${key}More'), Icons.add, () => go(480)),
+          HoldButton(key: Key('${key}More'), Icons.add, (n) => go(480 * n)),
         ],
       ),
     );
@@ -1396,41 +1401,6 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
     );
     setState(() => _over = edit.over.length - 1);
   }
-}
-
-/// A small button that goes on while held.
-class _Nudge extends StatefulWidget {
-  final IconData icon;
-  final VoidCallback go;
-  const _Nudge(this.icon, this.go, {super.key});
-  @override
-  State<_Nudge> createState() => _NudgeState();
-}
-
-class _NudgeState extends State<_Nudge> {
-  Timer? _t;
-  void _end() => _t?.cancel();
-  @override
-  void dispose() {
-    _end();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: () => widget.go(),
-    onLongPressStart: (_) => _t = Timer.periodic(
-      const Duration(milliseconds: 60),
-      (_) => widget.go(),
-    ),
-    onLongPressEnd: (_) => _end(),
-    onLongPressCancel: _end,
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Icon(widget.icon, color: Colors.white70, size: 20),
-    ),
-  );
 }
 
 /// Draws the loudness of [p] in columns from [x0] to [x1].

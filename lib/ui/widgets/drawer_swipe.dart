@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pinch.dart' show SwipeHold;
+
 /// The side menu opens with a swipe right from most of the screen, and
 /// horizontal lists («Продолжить смотреть», chips, photos) are swiped the
 /// same way. A swipe that starts on such a list belongs to the list; when
@@ -84,6 +86,7 @@ class _HScrollMarkState extends State<_HScrollMark> {
                       _pointer = null; // scrolling the other way
                     } else if (d.dx > 28 && d.dx > d.dy.abs() * 1.5) {
                       _pointer = null;
+                      if (SwipeHold.instance.on) return;
                       _drawerScaffold(context)?.openDrawer();
                     }
                   },

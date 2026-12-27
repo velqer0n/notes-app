@@ -4,6 +4,7 @@ import '../app_scope.dart';
 import '../drawer_items.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
+import '../widgets/pinch.dart';
 
 /// A screen opened from the side menu keeps the menu: a swipe right from
 /// most of the screen opens it, the same as on the folder screens.
@@ -16,10 +17,15 @@ class WithDrawer extends StatelessWidget {
   const WithDrawer({super.key, required this.child, this.swipe = true});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    drawer: const AppDrawer(),
-    drawerEdgeDragWidth: swipe ? drawerSwipeWidth(context) : null,
-    body: child,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: SwipeHold.instance,
+    child: child,
+    builder: (context, child) => Scaffold(
+      drawer: const AppDrawer(),
+      drawerEnableOpenDragGesture: !SwipeHold.instance.on,
+      drawerEdgeDragWidth: swipe ? drawerSwipeWidth(context) : null,
+      body: child,
+    ),
   );
 }
 

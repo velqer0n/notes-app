@@ -274,8 +274,16 @@ class PhoneGallery(private val activity: Activity) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         fun pick() = Intent(Intent.ACTION_PICK).setDataAndType(base(!images), type).asked()
+        // Asked for one kind, Samsung's gallery shows that kind alone: for
+        // both the type is open, and the two are named beside it.
+        fun both(action: String) = Intent(action).setType("*/*").asked()
+            .putExtra("CONTENT_TYPE", arrayOf("image/*", "video/*"))
         // Galleries differ in which of the ways they answer to.
-        val ways = listOf(
+        val ways = (if (images && videos) listOf(
+            both(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE),
+            both(Intent.ACTION_GET_CONTENT),
+            both(Intent.ACTION_PICK),
+        ) else emptyList()) + listOf(
             pick(),
             Intent(Intent.ACTION_PICK).setType(type).asked(),
             Intent(Intent.ACTION_PICK).setType("vnd.android.cursor.dir/" + if (images) "image" else "video").asked(),

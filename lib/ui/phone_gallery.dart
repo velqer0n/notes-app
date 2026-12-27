@@ -15,6 +15,7 @@ import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show showSnack;
 import 'theme.dart';
 import 'widgets/look_pages.dart';
+import 'widgets/pinch.dart';
 import 'widgets/toasts.dart';
 
 /// Lets the user choose and gives copies of what was chosen, in that order.
@@ -311,44 +312,57 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     });
   }
 
-  Widget _grid(List<PhoneMedia> shown) => LayoutBuilder(
-    builder: (context, box) {
-      final columns = (box.maxWidth / 110).floor().clamp(3, 8);
-      final grid = GridView.builder(
-        key: PageStorageKey('phoneGrid_${_open?.id}'),
-        controller: _scroll,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: columns,
-          mainAxisSpacing: _gap,
-          crossAxisSpacing: _gap,
-        ),
-        itemCount: shown.length,
-        itemBuilder: (_, i) => _tile(shown, i),
-      );
-      if (!widget.many) return Scrollbar(controller: _scroll, child: grid);
-      return GestureDetector(
-        onLongPressStart: (d) {
-          final i = _indexAt(
-            d.localPosition,
-            box.maxWidth,
-            columns,
-            shown.length,
-          );
-          if (i == null) return;
-          _from = i;
-          _before = {..._chosen};
-          _on = !_chosen.containsKey(shown[i].key);
-          _slide(shown, i);
-        },
-        onLongPressMoveUpdate: (d) => _slide(
-          shown,
-          _indexAt(d.localPosition, box.maxWidth, columns, shown.length),
-        ),
-        onLongPressEnd: (_) => _from = null,
-        child: Scrollbar(controller: _scroll, child: grid),
-      );
+  Widget _grid(List<PhoneMedia> shown) => PinchColumns(
+    columns: switch (context.app.settings.views['phoneColumns']) {
+      final num n => n.toInt().clamp(2, 6),
+      _ => (MediaQuery.sizeOf(context).width / 110).floor().clamp(3, 6),
     },
+    onSet: (n) => context.app.keepView('phoneColumns', n),
+    builder: (context, columns, pinching) => _tiles(shown, columns, pinching),
   );
+
+  Widget _tiles(List<PhoneMedia> shown, int columns, bool pinching) =>
+      LayoutBuilder(
+        builder: (context, box) {
+          final grid = GridView.builder(
+            key: PageStorageKey('phoneGrid_${_open?.id}'),
+            controller: _scroll,
+            physics: pinching ? const NeverScrollableScrollPhysics() : null,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: _gap,
+              crossAxisSpacing: _gap,
+            ),
+            itemCount: shown.length,
+            itemBuilder: (_, i) => _tile(shown, i),
+          );
+          if (!widget.many) return Scrollbar(controller: _scroll, child: grid);
+          return GestureDetector(
+            onLongPressStart: (d) {
+              final i = _indexAt(
+                d.localPosition,
+                box.maxWidth,
+                columns,
+                shown.length,
+              );
+              if (i == null) return;
+              _from = i;
+              _before = {..._chosen};
+              _on = !_chosen.containsKey(shown[i].key);
+              _slide(shown, i);
+            },
+            onLongPressMoveUpdate: (d) {
+              if (pinching) return;
+              _slide(
+                shown,
+                _indexAt(d.localPosition, box.maxWidth, columns, shown.length),
+              );
+            },
+            onLongPressEnd: (_) => _from = null,
+            child: Scrollbar(controller: _scroll, child: grid),
+          );
+        },
+      );
 
   Widget _tile(List<PhoneMedia> shown, int i) {
     final m = shown[i];

@@ -128,67 +128,101 @@ void main() {
     }
   }
 
-  test('a time typed', () {
-    expect(parseFine('1:05.9'), 6590);
-    expect(parseFine('65,95'), 6595);
-    expect(parseFine('5'), 500);
-    expect(parseFine('.5'), 50);
-    expect(parseFine('1:75'), isNull);
-    expect(parseFine('.'), isNull);
-    expect(parseFine(''), isNull);
+  test('a held button goes faster and faster', () {
+    expect(HoldButton.stepsAt(0, 100), 1);
+    expect(HoldButton.stepsAt(10, 100), 5);
+    expect(HoldButton.stepsAt(40, 100), 100);
+    expect(HoldButton.stepsAt(40, 20), 20);
   });
 
-  testWidgets('what is chosen stays after a tap aside; digits are typed', (
-    tester,
-  ) async {
-    final (_, _, n, a) = await sound(tester);
-    await open(tester, n, a);
-    await choose(tester, 1, 3);
-    Text length() => tester.widget<Text>(find.byKey(const Key('selLength')));
-    final was = length().data;
-    final r = tester.getRect(find.byKey(const Key('soundWave')));
-    await tester.tapAt(Offset(r.right - 20, r.center.dy));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(length().data, was);
-    // Nor by a finger that slipped a little.
-    final g = await tester.startGesture(Offset(r.right - 60, r.center.dy));
-    await g.moveBy(const Offset(22, 0));
-    await g.moveBy(const Offset(10, 0));
-    await g.up();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(length().data, was);
+  testWidgets(
+    'what is chosen stays after a tap aside; the time is set on wheels',
+    (tester) async {
+      final (_, _, n, a) = await sound(tester);
+      await open(tester, n, a);
+      await choose(tester, 1, 3);
+      Text length() => tester.widget<Text>(find.byKey(const Key('selLength')));
+      final was = length().data;
+      final r = tester.getRect(find.byKey(const Key('soundWave')));
+      await tester.tapAt(Offset(r.right - 20, r.center.dy));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(length().data, was);
+      // Nor by a finger that slipped a little.
+      final g = await tester.startGesture(Offset(r.right - 60, r.center.dy));
+      await g.moveBy(const Offset(22, 0));
+      await g.moveBy(const Offset(10, 0));
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(length().data, was);
 
-    Future<void> type(String what, String digits) async {
-      await tap(tester, 'type_$what');
-      for (final c in digits.split('')) {
-        await tap(tester, 'pad_$c');
+      Text shown(String key) => tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(Key('type_$key')),
+          matching: find.byType(Text),
+        ),
+      );
+      Future<void> turn(String wheel, int rows) async {
+        for (var i = 0; i < rows.abs(); i++) {
+          // The number above the middle one, or below it, comes to the middle.
+          await tester.tapAt(
+            tester.getTopLeft(find.byKey(Key(wheel))) +
+                Offset(44, rows > 0 ? 130 : 26),
+          );
+          await settle(tester);
+        }
       }
-    }
 
-    await type('from', '0.5');
-    await tap(tester, 'padDone');
-    await type('to', '0:02.25');
-    await tap(tester, 'padDone');
-    expect(length().data, '0:01.75');
-    // Past the end it does not go, and says so.
-    await type('length', '99');
-    expect(
-      tester.widget<FilledButton>(find.byKey(const Key('padDone'))).onPressed,
-      isNull,
-    );
-    expect(find.textContaining('Весь звук'), findsOneWidget);
-    await tap(tester, 'pad_⌫');
-    await tap(tester, 'pad_⌫');
-    await tap(tester, 'pad_4');
-    await shot(tester, 'pad');
-    await tap(tester, 'padDone');
-    expect(length().data, '0:04.00');
-    await shot(tester, 'typed');
-    await tap(tester, 'selOff');
-    expect(find.byKey(const Key('selLength')), findsNothing);
-    await tester.tap(find.byIcon(Icons.close).first);
-    await settle(tester);
-  });
+      // The time there is stays, only one part of it changes.
+      final to = shown('to').data!;
+      await tap(tester, 'type_to');
+      await settle(tester);
+      expect(find.byKey(const Key('wheelMin')), findsNothing);
+      await turn('wheelSec', 1);
+      await shot(tester, 'wheels');
+      await tap(tester, 'padDone');
+      int hundredths(String s) =>
+          int.parse(s.split(':').last.replaceAll('.', ''));
+      expect(hundredths(shown('to').data!), hundredths(to) + 100);
+
+      // A number can be typed too; past the end it does not go and says so.
+      await tap(tester, 'type_length');
+      await settle(tester);
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(const Key('wheelSec'))) +
+            const Offset(44, 78),
+      );
+      await settle(tester);
+      await tester.enterText(find.byKey(const Key('typed_сек')), '59');
+      await settle(tester);
+      expect(
+        tester.widget<FilledButton>(find.byKey(const Key('padDone'))).onPressed,
+        isNull,
+      );
+      expect(find.textContaining('Весь звук'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('typed_сек')), '2');
+      await settle(tester);
+      await tap(tester, 'padDone');
+      expect(length().data, startsWith('0:02.'));
+
+      // Held, + runs: far more than a hundredth a beat.
+      final from = hundredths(shown('from').data!);
+      final h = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('selFromMore'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await h.up();
+      await settle(tester);
+      expect(hundredths(shown('from').data!), greaterThan(from + 30));
+      await shot(tester, 'typed');
+      await tap(tester, 'selOff');
+      expect(find.byKey(const Key('selLength')), findsNothing);
+      await tester.tap(find.byIcon(Icons.close).first);
+      await settle(tester);
+    },
+  );
 
   testWidgets('cut, undo, replace, open again, bring back', (tester) async {
     final (v, _, n, a) = await sound(tester);

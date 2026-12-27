@@ -138,6 +138,7 @@ class _VideoThumbState extends State<VideoThumb> {
                 )
               : VideoStill(
                   attachment: widget.attachment,
+                  named: false,
                   onLength: (d) {
                     if (d != _length) setState(() => _length = d);
                   },
@@ -498,7 +499,16 @@ class VideoStill extends StatefulWidget {
 
   /// Told once how long it plays.
   final ValueChanged<Duration>? onLength;
-  const VideoStill({super.key, required this.attachment, this.onLength});
+
+  /// Without a picture its name stands in its place; false where the name
+  /// and the button are drawn over it anyway.
+  final bool named;
+  const VideoStill({
+    super.key,
+    required this.attachment,
+    this.onLength,
+    this.named = true,
+  });
 
   @override
   State<VideoStill> createState() => _VideoStillState();
@@ -567,7 +577,7 @@ class _VideoStillState extends State<VideoStill> {
     _look();
     final s = _still;
     return s == null
-        ? _named()
+        ? (widget.named ? _named() : const SizedBox.expand())
         : Image.memory(s.jpg, fit: BoxFit.cover, gaplessPlayback: true);
   }
 }

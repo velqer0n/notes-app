@@ -439,7 +439,7 @@ class AppSettings {
         (j['graph'] as Map?)?.cast<String, dynamic>(),
       ),
       partsView: ((j['partsView'] as num?)?.toInt() ?? 0).clamp(0, 2),
-      galleryColumns: ((j['galleryColumns'] as num?)?.toInt() ?? 3).clamp(2, 5),
+      galleryColumns: ((j['galleryColumns'] as num?)?.toInt() ?? 3).clamp(2, 6),
       posterOrder: _posterOrder(j['posterOrder']),
       tmdbKey: (j['tmdbKey'] as String?) ?? '',
       reader: ((j['reader'] as Map?) ?? const {}).cast<String, dynamic>(),

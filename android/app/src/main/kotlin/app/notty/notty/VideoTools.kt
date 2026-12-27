@@ -11,6 +11,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Effect
@@ -28,6 +31,7 @@ import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SingleColorLut
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.inspector.FrameExtractor
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
@@ -40,6 +44,9 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /** What the video editor needs of the phone: what a file is, small frames
  *  for the strip, a clip turned backwards, and the edit made into a file. */
@@ -48,6 +55,9 @@ class VideoTools(private val context: Context) {
     private var transformer: Transformer? = null
     private var onStop: (() -> Unit)? = null
     @Volatile private var stopped = false
+
+    /** Files the phone's own way gives no frame of. */
+    private val hard: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Size as seen, length, frames a second, bits a second; null when there
      *  is no picture in it. */
@@ -91,13 +101,71 @@ class VideoTools(private val context: Context) {
         }
     }
 
+    /** The frame at [us]. The phone's own way first; it gives nothing for
+     *  some videos it plays well (H.265 of ten bits), and then the player's
+     *  decoder takes the picture. Not on the main thread. */
+    fun frame(r: MediaMetadataRetriever, path: String, us: Long, exact: Boolean): Bitmap? {
+        val ways = if (exact) listOf(MediaMetadataRetriever.OPTION_CLOSEST, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            else listOf(MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        if (!hard.contains(path)) {
+            for (w in ways) {
+                try {
+                    r.getFrameAtTime(us, w)?.let { return it }
+                } catch (e: Throwable) {
+                }
+            }
+        }
+        val b = played(path, us / 1000)
+        Log.i("notty", "frame of the player: ${if (b == null) "none" else "${b.width}x${b.height}"}")
+        // Its other frames are taken so at once.
+        if (b != null) hard.add(path)
+        return b
+    }
+
+    /** The same by the player alone. */
+    fun played(path: String, ms: Long): Bitmap? {
+        val got = CompletableFuture<Bitmap?>()
+        val main = Handler(Looper.getMainLooper())
+        var from: FrameExtractor? = null
+        main.post {
+            try {
+                val e = FrameExtractor.Builder(context, MediaItem.fromUri(Uri.fromFile(File(path)))).build()
+                from = e
+                val f = e.getFrame(ms)
+                f.addListener({
+                    try {
+                        got.complete(f.get().bitmap)
+                    } catch (x: Throwable) {
+                        Log.w("notty", "no frame", x)
+                        got.complete(null)
+                    }
+                }, { it.run() })
+            } catch (x: Throwable) {
+                Log.w("notty", "no frame", x)
+                got.complete(null)
+            }
+        }
+        return try {
+            got.get(20, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            null
+        } finally {
+            main.post {
+                try {
+                    from?.close()
+                } catch (e: Exception) {
+                }
+            }
+        }
+    }
+
     /** Small frames at [ms], [height] high, as JPEGs named by their time. */
     fun strip(path: String, ms: List<Int>, height: Int, dir: String): Boolean {
         val r = MediaMetadataRetriever()
         try {
             r.setDataSource(path)
             for (t in ms) {
-                val big = r.getFrameAtTime(t * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                val big = frame(r, path, t * 1000L, false) ?: continue
                 val w = maxOf(1, big.width * height / big.height)
                 val small = Bitmap.createScaledBitmap(big, w, height, true)
                 val part = File(dir, "$t.part")

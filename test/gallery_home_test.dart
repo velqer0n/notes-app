@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/ui/drawer_items.dart';
+import 'package:notty/ui/screens/app_drawer.dart';
 import 'package:notty/ui/widgets/gallery_home.dart';
 import 'package:notty/ui/widgets/media_grid.dart';
 
@@ -232,5 +233,127 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byType(AlbumScreen), findsNothing);
+  });
+
+  testWidgets('picking: no tabs, no side menu; pinched to six it scrolls', (
+    t,
+  ) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    // Pictures being read turn a wheel: nothing to wait the end of.
+    Future<void> calm() async {
+      await pumpIo(t, rounds: 4);
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 60));
+      }
+    }
+
+    await t.runAsync(() async {
+      final n = await v.createNode(NodeType.note, null, title: 'Бой');
+      final dir = await tempDir();
+      for (var i = 0; i < 90; i++) {
+        final f = File('${dir.path}/$i.png')..writeAsBytesSync(_png);
+        await v.addFileAttachment(
+          n,
+          f,
+          kind: AttachmentKind.image,
+          name: 'Кадр $i',
+        );
+      }
+      await v.createNode(NodeType.folder, null, title: 'Папка');
+    });
+    unawaited(
+      Navigator.of(t.element(find.byType(Scaffold).first)).push<void>(
+        MaterialPageRoute(
+          builder: (_) => const WithDrawer(child: GalleryHome()),
+        ),
+      ),
+    );
+    final grid = find.byType(MediaGrid);
+    // The tab is remembered from the test before.
+    final all = find.byKey(const Key('galleryTabAll'));
+    await pumpUntil(t, all);
+    await calm();
+    await t.tap(all);
+    await calm();
+    await pumpUntil(t, grid);
+    await calm();
+    final tiles = find.descendant(
+      of: grid,
+      matching: find.byWidgetPredicate((w) => '${w.key}'.contains('gridTile_')),
+    );
+    double side() => t.getSize(tiles.first).width;
+    final wide = t.getSize(grid).width;
+
+    Future<void> pinch(double from, double to) async {
+      final c = t.getCenter(grid);
+      final a = await t.startGesture(c - Offset(from / 2, 0), pointer: 11);
+      final b = await t.startGesture(c + Offset(from / 2, 0), pointer: 12);
+      await t.pump();
+      for (var i = 1; i <= 8; i++) {
+        final d = from + (to - from) * i / 8;
+        await a.moveTo(c - Offset(d / 2, 0));
+        await b.moveTo(c + Offset(d / 2, 0));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await a.up();
+      await b.up();
+      await calm();
+    }
+
+    await pinch(300, 60);
+    expect(side(), closeTo(wide / 6, 4));
+    expect(app.settings.galleryColumns, 6);
+    expect(find.byType(Drawer), findsNothing);
+    // Pinched again to where it is: it still scrolls after that.
+    await pinch(300, 60);
+    final scroll = t.state<ScrollableState>(
+      find.descendant(of: grid, matching: find.byType(Scrollable)).first,
+    );
+    await t.drag(grid, const Offset(0, -200));
+    await calm();
+    expect(scroll.position.pixels, greaterThan(50));
+
+    // A short hold picks; from then on fingers sideways only pick.
+    final first = Offset(wide / 12, t.getCenter(grid).dy);
+    final g = await t.startGesture(first);
+    await t.pump(const Duration(milliseconds: 320));
+    await g.up();
+    await calm();
+    expect(find.text('Выбрано 1'), findsOneWidget);
+    await t.flingFrom(first + const Offset(4, 110), Offset(wide * 0.6, 0), 900);
+    await calm();
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.text('Выбрано 1'), findsNothing);
+    expect(find.textContaining('Выбрано'), findsOneWidget);
+    await t.flingFrom(
+      Offset(wide - 20, first.dy - 120),
+      Offset(-wide * 0.6, 0),
+      900,
+    );
+    await calm();
+    expect(find.byKey(const Key('albumsList')), findsNothing);
+    expect(tiles, findsWidgets);
+    // Let go: the menu opens again.
+    await t.tap(find.byIcon(Icons.close).first);
+    await calm();
+    await t.tap(find.byKey(const Key('galleryTabAlbums')));
+    await calm();
+    final card = find.byKey(const Key('albumCard_Мои кадры'));
+    final was = t.getSize(card).width;
+    final list = find.byKey(const Key('albumsList'));
+    final c = t.getCenter(list);
+    final a = await t.startGesture(c - const Offset(150, 0), pointer: 21);
+    final b = await t.startGesture(c + const Offset(150, 0), pointer: 22);
+    await t.pump();
+    await a.moveTo(c - const Offset(40, 0));
+    await b.moveTo(c + const Offset(40, 0));
+    await t.pump();
+    await a.up();
+    await b.up();
+    await calm();
+    expect(t.getSize(card).width, lessThan(was * 0.7));
+    expect(t.takeException(), isNull);
   });
 }

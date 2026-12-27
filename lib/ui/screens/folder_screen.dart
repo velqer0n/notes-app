@@ -211,6 +211,8 @@ class _FolderScreenState extends State<FolderScreen> {
               // Swipe right from anywhere opens the side menu (the very
               // edge belongs to the phone's back gesture).
               drawer: const AppDrawer(),
+              // Not while notes are being picked.
+              drawerEnableOpenDragGesture: !_selecting,
               drawerEdgeDragWidth: drawerSwipeWidth(context),
               appBar: _selecting
                   ? SelectionBar(

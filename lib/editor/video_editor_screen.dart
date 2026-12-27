@@ -20,6 +20,7 @@ import 'sound_edit.dart';
 import 'sound_editor_screen.dart' show fineTime;
 import 'sound_engine.dart' show renderSound;
 import 'sound_store.dart';
+import 'time_pad.dart' show HoldButton;
 import 'video_edit.dart';
 import 'video_paint.dart';
 import 'video_pick.dart';
@@ -925,12 +926,14 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
             ),
           ),
         ),
-        IconButton(
+        HoldButton(
           key: const Key('frameBack'),
           tooltip: 'Кадр назад',
+          Icons.chevron_left,
+          (n) => _nudge(-n),
           color: Colors.white,
-          icon: const Icon(Icons.chevron_left),
-          onPressed: () => _nudge(-1),
+          size: 24,
+          most: 20,
         ),
         IconButton.filled(
           key: const Key('videoPlay'),
@@ -939,12 +942,14 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
           icon: Icon(_player.playing ? Icons.pause : Icons.play_arrow),
           onPressed: _player.playing ? _player.stop : _play,
         ),
-        IconButton(
+        HoldButton(
           key: const Key('frameNext'),
           tooltip: 'Кадр вперёд',
+          Icons.chevron_right,
+          _nudge,
           color: Colors.white,
-          icon: const Icon(Icons.chevron_right),
-          onPressed: () => _nudge(1),
+          size: 24,
+          most: 20,
         ),
         Expanded(
           child: Row(

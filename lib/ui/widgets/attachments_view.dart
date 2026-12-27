@@ -435,6 +435,19 @@ class AttachmentsView extends StatelessWidget {
                     onPressed: () => _openAll(context),
                     child: Text('Все ${all.length}'),
                   ),
+                // Straight into the phone's gallery where no bar below has
+                // a button for it.
+                if (!barShown)
+                  IconButton(
+                    key: const Key('attachPhone'),
+                    tooltip: 'Из галереи телефона',
+                    visualDensity: VisualDensity.compact,
+                    color: all.isEmpty ? NColors.textDim : context.accent,
+                    icon: const Icon(Icons.photo_library_outlined, size: 20),
+                    onPressed: () => unawaited(
+                      addFromPhone(context, node, gallery: noImages),
+                    ),
+                  ),
                 TextButton.icon(
                   key: const Key('attachAdd'),
                   style: all.isEmpty

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +8,7 @@ import '../../data/models.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import 'attachments_view.dart';
+import 'pinch.dart';
 import 'note_media.dart' show AttachmentRow, iconOf;
 import 'video_view.dart';
 
@@ -80,7 +84,7 @@ void openMediaItem(BuildContext context, List<MediaItem> items, MediaItem it) {
 String? frameTime(Attachment a) =>
     RegExp(r'^Серия \d+ · (\d+:\d\d)').firstMatch(a.name)?[1];
 
-/// Photos and videos as a grid like a phone's gallery: pinch to show 2–5
+/// Photos and videos as a grid like a phone's gallery: pinch to show 2–6
 /// a row (remembered), long press to pick and slide the finger on to pick
 /// more, headings between groups, a handle at the side to scroll fast.
 class MediaGrid extends StatefulWidget {
@@ -129,6 +133,11 @@ class _MediaGridState extends State<MediaGrid> {
   @override
   void didUpdateWidget(MediaGrid old) {
     super.didUpdateWidget(old);
+    if (old.selection != widget.selection) {
+      old.selection.removeListener(_hold);
+      widget.selection.addListener(_hold);
+      _hold();
+    }
     if (old.items.length != widget.items.length) _fill();
   }
 
@@ -138,11 +147,9 @@ class _MediaGridState extends State<MediaGrid> {
       if (a.kind == AttachmentKind.video) a,
   ], () => mounted);
 
-  /// Fingers on the grid: two of them pinch the number of columns.
-  final Map<int, Offset> _fingers = {};
-  double? _startSpan;
-  int? _startColumns;
-  int? _columns;
+  /// How many stand in a row now, and whether two fingers change it.
+  int columns = 3;
+  bool _pinching = false;
 
   /// Picking by sliding: where the slide started and what it set.
   int? _dragFrom;
@@ -150,47 +157,22 @@ class _MediaGridState extends State<MediaGrid> {
   Set<String> _before = {};
 
   @override
+  void initState() {
+    super.initState();
+    widget.selection.addListener(_hold);
+    _hold();
+  }
+
+  /// While some are picked a sideways finger picks more, nothing else.
+  void _hold() => SwipeHold.instance.set(this, widget.selection.active);
+
+  @override
   void dispose() {
+    _edge?.cancel();
+    widget.selection.removeListener(_hold);
+    SwipeHold.instance.set(this, false);
     _scroll.dispose();
     super.dispose();
-  }
-
-  int get columns => _columns ?? context.vault.settings.galleryColumns;
-
-  double _span() {
-    final p = _fingers.values.toList();
-    return (p[0] - p[1]).distance;
-  }
-
-  void _down(PointerDownEvent e) {
-    _fingers[e.pointer] = e.position;
-    if (_fingers.length == 2) {
-      _startSpan = _span();
-      _startColumns = columns;
-    }
-  }
-
-  void _move(PointerMoveEvent e) {
-    if (!_fingers.containsKey(e.pointer)) return;
-    _fingers[e.pointer] = e.position;
-    if (_fingers.length != 2 || _startSpan == null || _startSpan! < 1) return;
-    // Spread fingers: bigger tiles (fewer a row), pinch: more a row.
-    final k = _span() / _startSpan!;
-    final steps = (k >= 1 ? (k - 1) / 0.35 : -(1 / k - 1) / 0.35).truncate();
-    final c = (_startColumns! - steps).clamp(2, 5);
-    if (c != columns) setState(() => _columns = c);
-  }
-
-  void _up(PointerEvent e) {
-    _fingers.remove(e.pointer);
-    if (_fingers.length < 2 && _startSpan != null) {
-      _startSpan = null;
-      final c = _columns;
-      final app = context.app;
-      if (c != null && c != app.vault.settings.galleryColumns) {
-        app.updateSettings(app.vault.settings.copyWith(galleryColumns: c));
-      }
-    }
   }
 
   /// The tile under a point of the screen, from the index each carries.
@@ -217,7 +199,50 @@ class _MediaGridState extends State<MediaGrid> {
     sel.set([widget.items[i].$2], _dragOn);
   }
 
+  /// At the top or the bottom the grid goes on by itself while the finger
+  /// is held there.
+  Timer? _edge;
+  Offset _finger = Offset.zero;
+
+  void _follow(Offset global) {
+    _finger = global;
+    _slidePick(global);
+    final box = _key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || _dragFrom == null) return;
+    final y = box.globalToLocal(global).dy, h = box.size.height;
+    final by = y < 56
+        ? y - 56
+        : y > h - 56
+        ? y - (h - 56)
+        : 0.0;
+    if (by == 0) {
+      _edge?.cancel();
+      _edge = null;
+      return;
+    }
+    _edge ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!mounted || !_scroll.hasClients || _dragFrom == null) return;
+      final p = _scroll.position;
+      final y = box.attached ? box.globalToLocal(_finger).dy : 0.0;
+      final by = y < 56 ? y - 56 : y - (box.size.height - 56);
+      final to = (p.pixels + by.clamp(-56, 56) / 4).clamp(
+        p.minScrollExtent,
+        p.maxScrollExtent,
+      );
+      if (to == p.pixels) return;
+      p.jumpTo(to);
+      _slidePick(_finger);
+    });
+  }
+
+  void _endPick() {
+    _dragFrom = null;
+    _edge?.cancel();
+    _edge = null;
+  }
+
   void _slidePick(Offset global) {
+    if (_pinching) return;
     final from = _dragFrom;
     final to = _indexAt(global);
     if (from == null || to == null) return;
@@ -255,90 +280,102 @@ class _MediaGridState extends State<MediaGrid> {
             );
           }
         },
-        onLongPressStart: (_) => _startPick(i),
-        onLongPressMoveUpdate: (d) => _slidePick(d.globalPosition),
-        onLongPressEnd: (_) => _dragFrom = null,
-        child: widget.list
-            ? _line(a, picked)
-            : AnimatedPadding(
-                duration: const Duration(milliseconds: 120),
-                padding: EdgeInsets.all(picked ? 6 : 0),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(picked ? 10 : 4),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Container(
-                        color: NColors.panel,
-                        child: switch (a.kind) {
-                          AttachmentKind.video => VideoStill(attachment: a),
-                          AttachmentKind.image => EncryptedImage(
-                            attachmentId: a.id,
-                          ),
-                          // A sound or a file among them: what it is and its name.
-                          _ => Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(iconOf(a), color: context.accent),
-                                const SizedBox(height: 4),
-                                Flexible(
-                                  child: Text(
-                                    a.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 11),
+        // Some are picked already: sideways goes on picking, up and down
+        // still scrolls.
+        onHorizontalDragStart: sel.active ? (_) => _startPick(i) : null,
+        onHorizontalDragUpdate: sel.active
+            ? (d) => _follow(d.globalPosition)
+            : null,
+        onHorizontalDragEnd: sel.active ? (_) => _endPick() : null,
+        onHorizontalDragCancel: sel.active ? _endPick : null,
+        child: _Held(
+          onStart: () => _startPick(i),
+          onMove: _follow,
+          onEnd: _endPick,
+          child: widget.list
+              ? _line(a, picked)
+              : AnimatedPadding(
+                  duration: const Duration(milliseconds: 120),
+                  padding: EdgeInsets.all(picked ? 6 : 0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(picked ? 10 : 4),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Container(
+                          color: NColors.panel,
+                          child: switch (a.kind) {
+                            AttachmentKind.video => VideoStill(attachment: a),
+                            AttachmentKind.image => EncryptedImage(
+                              attachmentId: a.id,
+                            ),
+                            // A sound or a file among them: what it is and its name.
+                            _ => Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(iconOf(a), color: context.accent),
+                                  const SizedBox(height: 4),
+                                  Flexible(
+                                    child: Text(
+                                      a.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
+                            ),
+                          },
+                        ),
+                        if (a.kind == AttachmentKind.video)
+                          const Positioned(
+                            right: 4,
+                            top: 4,
+                            child: Icon(
+                              Icons.play_circle_fill,
+                              color: Colors.white,
+                              size: 20,
                             ),
                           ),
-                        },
-                      ),
-                      if (a.kind == AttachmentKind.video)
-                        const Positioned(
-                          right: 4,
-                          top: 4,
-                          child: Icon(
-                            Icons.play_circle_fill,
-                            color: Colors.white,
-                            size: 20,
+                        if (a.caption.isNotEmpty)
+                          const Positioned(
+                            right: 4,
+                            bottom: 4,
+                            child: CaptionMark(),
                           ),
-                        ),
-                      if (a.caption.isNotEmpty)
-                        const Positioned(
-                          right: 4,
-                          bottom: 4,
-                          child: CaptionMark(),
-                        ),
-                      if (fav)
-                        const Positioned(
-                          left: 4,
-                          bottom: 4,
-                          child: Icon(
-                            Icons.favorite,
-                            color: Colors.white,
-                            size: 16,
+                        if (fav)
+                          const Positioned(
+                            left: 4,
+                            bottom: 4,
+                            child: Icon(
+                              Icons.favorite,
+                              color: Colors.white,
+                              size: 16,
+                            ),
                           ),
-                        ),
-                      if (at != null && !small && !fav)
-                        Positioned(left: 4, bottom: 4, child: _badge(at)),
-                      if (sel.active)
-                        Positioned(
-                          left: 4,
-                          top: 4,
-                          child: Icon(
-                            picked ? Icons.check_circle : Icons.circle_outlined,
-                            color: picked ? context.accent : Colors.white,
-                            size: 22,
+                        if (at != null && !small && !fav)
+                          Positioned(left: 4, bottom: 4, child: _badge(at)),
+                        if (sel.active)
+                          Positioned(
+                            left: 4,
+                            top: 4,
+                            child: Icon(
+                              picked
+                                  ? Icons.check_circle
+                                  : Icons.circle_outlined,
+                              color: picked ? context.accent : Colors.white,
+                              size: 22,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }
@@ -384,71 +421,107 @@ class _MediaGridState extends State<MediaGrid> {
         groups.add((l.$1, l.$2, i + 1));
       }
     }
-    final c = columns;
-    return ListenableBuilder(
-      listenable: widget.selection,
-      builder: (context, _) => Listener(
-        onPointerDown: _down,
-        onPointerMove: _move,
-        onPointerUp: _up,
-        onPointerCancel: _up,
-        child: RawScrollbar(
-          controller: _scroll,
-          interactive: true,
-          thickness: 6,
-          minThumbLength: 48,
-          radius: const Radius.circular(3),
-          thumbColor: NColors.textDim.withValues(alpha: 0.6),
-          child: CustomScrollView(
-            key: _key,
+    final app = context.app;
+    return PinchColumns(
+      columns: app.vault.settings.galleryColumns,
+      onSet: (c) =>
+          app.updateSettings(app.vault.settings.copyWith(galleryColumns: c)),
+      builder: (context, c, pinching) => ListenableBuilder(
+        listenable: widget.selection,
+        builder: (context, _) {
+          columns = c;
+          _pinching = pinching;
+          return RawScrollbar(
             controller: _scroll,
-            // Two fingers pinch the columns, not scroll.
-            physics: _fingers.length >= 2
-                ? const NeverScrollableScrollPhysics()
-                : null,
-            slivers: [
-              for (final w in widget.header) SliverToBoxAdapter(child: w),
-              if (items.isEmpty && widget.empty != null)
-                SliverToBoxAdapter(child: widget.empty),
-              for (final (title, from, to) in groups) ...[
-                if (title != null)
-                  SliverToBoxAdapter(
-                    child: _Heading(
-                      title: title,
-                      count: to - from,
-                      selection: widget.selection,
-                      items: [for (final it in items.sublist(from, to)) it.$2],
-                    ),
-                  ),
-                if (widget.list)
-                  SliverList.builder(
-                    itemCount: to - from,
-                    itemBuilder: (_, k) => _tile(from + k),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    sliver: SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: c,
-                        mainAxisSpacing: 3,
-                        crossAxisSpacing: 3,
-                        // Frames are wide: few a row show them whole-ish,
-                        // many a row become squares like a phone gallery.
-                        childAspectRatio: c <= 2 ? 16 / 9 : 1,
+            interactive: true,
+            thickness: 6,
+            minThumbLength: 48,
+            radius: const Radius.circular(3),
+            thumbColor: NColors.textDim.withValues(alpha: 0.6),
+            child: CustomScrollView(
+              key: _key,
+              controller: _scroll,
+              // Two fingers pinch the columns, not scroll.
+              physics: pinching ? const NeverScrollableScrollPhysics() : null,
+              slivers: [
+                for (final w in widget.header) SliverToBoxAdapter(child: w),
+                if (items.isEmpty && widget.empty != null)
+                  SliverToBoxAdapter(child: widget.empty),
+                for (final (title, from, to) in groups) ...[
+                  if (title != null)
+                    SliverToBoxAdapter(
+                      child: _Heading(
+                        title: title,
+                        count: to - from,
+                        selection: widget.selection,
+                        items: [
+                          for (final it in items.sublist(from, to)) it.$2,
+                        ],
                       ),
+                    ),
+                  if (widget.list)
+                    SliverList.builder(
                       itemCount: to - from,
                       itemBuilder: (_, k) => _tile(from + k),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      sliver: SliverGrid.builder(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: c,
+                          mainAxisSpacing: 3,
+                          crossAxisSpacing: 3,
+                          // Frames are wide: few a row show them whole-ish,
+                          // many a row become squares like a phone gallery.
+                          childAspectRatio: c <= 2 ? 16 / 9 : 1,
+                        ),
+                        itemCount: to - from,
+                        itemBuilder: (_, k) => _tile(from + k),
+                      ),
                     ),
-                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 80)),
               ],
-              const SliverToBoxAdapter(child: SizedBox(height: 80)),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
+}
+
+/// Held for a moment, shorter than Android's own half a second: a hand that
+/// picks quickly is already sliding by then.
+class _Held extends StatelessWidget {
+  final VoidCallback onStart, onEnd;
+  final ValueChanged<Offset> onMove;
+  final Widget child;
+  const _Held({
+    required this.onStart,
+    required this.onMove,
+    required this.onEnd,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    behavior: HitTestBehavior.opaque,
+    gestures: {
+      LongPressGestureRecognizer:
+          GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+            () => LongPressGestureRecognizer(
+              duration: const Duration(milliseconds: 280),
+            ),
+            (r) => r
+              ..onLongPressStart = ((_) => onStart())
+              ..onLongPressMoveUpdate = ((d) => onMove(d.globalPosition))
+              ..onLongPressEnd = ((_) => onEnd())
+              ..onLongPressCancel = onEnd,
+          ),
+    },
+    child: child,
+  );
 }
 
 /// On a tile: there are words under this photo or video.

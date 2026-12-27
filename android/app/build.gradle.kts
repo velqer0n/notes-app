@@ -89,6 +89,8 @@ dependencies {
     implementation("androidx.media3:media3-common:$media3")
     implementation("androidx.media3:media3-effect:$media3")
     implementation("androidx.media3:media3-transformer:$media3")
+    // A frame of a video the phone gives none of.
+    implementation("androidx.media3:media3-inspector:$media3")
     // Looks into rar, 7z and tar.
     implementation("me.zhanghai.android.libarchive:library:1.1.6")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
