@@ -22,7 +22,8 @@ import '../../data/vault.dart';
 import '../../editor/photo_editor_screen.dart';
 import '../../editor/sound_editor_screen.dart';
 import '../../editor/video_editor_screen.dart';
-import '../../services/platform_services.dart' show PlatformServices, SavedFile;
+import '../../services/platform_services.dart'
+    show PlatformServices, SaveError, SavedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../files/archive_screen.dart';
@@ -675,6 +676,27 @@ Future<void> downloadAttachments(
   for (final a in files) {
     if (!context.mounted) return;
     try {
+      final free = await services.freeSpace();
+      if (free != null && free < a.size + (50 << 20)) {
+        throw SaveError(
+          'мало места: нужно ${formatSize(a.size)}, '
+          'свободно ${formatSize(free)}',
+        );
+      }
+      if (!context.mounted) return;
+      if (a.kind != AttachmentKind.image) {
+        final v = context.vault;
+        final s = await services.saveSealed(
+          v.store.attachmentFile(a.id),
+          v.rawKey,
+          a.name,
+        );
+        if (s != null) {
+          done.add(s);
+          continue;
+        }
+        if (!context.mounted) return;
+      }
       final f = await decryptToTemp(context, a);
       done.add(
         await services.saveToDevice(

@@ -99,14 +99,17 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (readShare(intent)) channel?.invokeMethod("sharedArrived", null)
+        readShare(intent)
     }
 
-    /** Copies shared text and files (into the cache) while access lasts. */
-    private fun readShare(intent: Intent?): Boolean {
-        if (intent == null) return false
+    /**
+     * Copies shared text and files (into the cache) while access lasts. In a
+     * thread of its own: a film on the UI thread froze the app.
+     */
+    private fun readShare(intent: Intent?) {
+        if (intent == null) return
         val action = intent.action
-        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return false
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
         val uris = mutableListOf<Uri>()
         @Suppress("DEPRECATION")
         if (action == Intent.ACTION_SEND) {
@@ -114,21 +117,50 @@ class MainActivity : AudioServiceFragmentActivity() {
         } else {
             intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
         }
-        val files = mutableListOf<Map<String, String>>()
-        for (uri in uris) {
-            try {
-                copyIn(this, uri, intent.type)?.let { files.add(it) }
-            } catch (e: Exception) {
-            }
-        }
+        val type = intent.type
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
-        if (files.isEmpty() && text.isNullOrBlank()) return false
-        pendingShare = mapOf("text" to (text ?: ""), "subject" to (subject ?: ""), "files" to files)
         // Handled: don't read it again when the activity is recreated.
         intent.action = null
-        return true
+        if (uris.isEmpty()) {
+            if (!text.isNullOrBlank()) shared(text, subject, emptyList())
+            return
+        }
+        val app = applicationContext
+        val main = android.os.Handler(mainLooper)
+        fun say(words: String) = android.widget.Toast.makeText(app, words, android.widget.Toast.LENGTH_LONG).show()
+        val slow = Runnable { say("Беру файлы, подождите…") }
+        main.postDelayed(slow, 1500)
+        Thread {
+            val files = mutableListOf<Map<String, String>>()
+            var lost = 0
+            var full = false
+            for (uri in uris) {
+                try {
+                    copyIn(app, uri, type)?.let { files.add(it) } ?: lost++
+                } catch (e: Exception) {
+                    lost++
+                    full = full || noRoom(e)
+                }
+            }
+            main.post {
+                main.removeCallbacks(slow)
+                if (lost > 0) {
+                    say(
+                        if (full) "Не хватает места: не взято файлов $lost. Большой файл добавьте из заметки: «Файл» → «Переместить»"
+                        else "Не удалось взять файлов: $lost"
+                    )
+                }
+                if (files.isNotEmpty() || !text.isNullOrBlank()) shared(text, subject, files)
+            }
+        }.start()
     }
+
+    private fun shared(text: String?, subject: String?, files: List<Map<String, String>>) =
+        arrived(mapOf("text" to (text ?: ""), "subject" to (subject ?: ""), "files" to files))
+
+    private fun noRoom(e: Throwable): Boolean =
+        generateSequence(e) { it.cause }.any { it.message?.contains("ENOSPC") == true }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -463,18 +495,22 @@ class MainActivity : AudioServiceFragmentActivity() {
                     result.success(pendingShare)
                     pendingShare = null
                 } else if (call.method == "saveToPublic") {
-                    try {
-                        result.success(
-                            saveToPublic(
+                    // A film takes its time: not on the UI thread.
+                    Thread {
+                        val answer: () -> Unit = try {
+                            val r = saveToPublic(
                                 call.argument<String>("path")!!,
                                 call.argument<String>("name")!!,
                                 call.argument<String>("mime")!!,
                                 call.argument<Boolean>("image") == true,
-                            )
-                        )
-                    } catch (e: Exception) {
-                        result.error("save", e.toString(), null)
-                    }
+                                call.argument<ByteArray>("key"),
+                            );
+                            { result.success(r) }
+                        } catch (e: Exception) {
+                            { result.error("save", if (noRoom(e)) "на телефоне не хватает места" else e.toString(), null) }
+                        }
+                        runOnUiThread(answer)
+                    }.start()
                 } else if (call.method == "compressImage") {
                     val path = call.argument<String>("path")!!
                     val maxSide = call.argument<Int>("maxSide") ?: 2048
@@ -589,13 +625,19 @@ class MainActivity : AudioServiceFragmentActivity() {
      * Copies a file into Pictures/Notty (pictures) or Download/Notty.
      * Returns "place\nuri\nmime\nname".
      */
-    private fun saveToPublic(path: String, name0: String, mime0: String, image0: Boolean): String {
+    private fun saveToPublic(
+        path: String, name0: String, mime0: String, image0: Boolean, key: ByteArray?,
+    ): String {
         val src = File(path)
+        val write: (java.io.OutputStream) -> Unit = { o ->
+            if (key != null) crypt.pour(src, key, o) else src.inputStream().use { it.copyTo(o) }
+        }
         if (!src.exists() || src.length() == 0L) throw IllegalStateException("файл пуст")
         var name = name0.ifBlank { "notty" }
         var mime = mime0
         var image = image0
-        if (image || mime.startsWith("image/") || mime == "application/octet-stream") {
+        // With a [key] it is one of the vault, and no picture.
+        if (key == null && (image || mime.startsWith("image/") || mime == "application/octet-stream")) {
             val sniffed = sniffImage(src)
             if (sniffed != null) {
                 mime = sniffed.first
@@ -610,10 +652,10 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         if (Build.VERSION.SDK_INT >= 29) {
             return try {
-                insertMedia(src, name, mime, image)
+                insertMedia(write, name, mime, image)
             } catch (e: Exception) {
                 if (!image) throw e
-                insertMedia(src, name, mime, false)
+                insertMedia(write, name, mime, false)
             }
         }
         val top = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
@@ -626,13 +668,18 @@ class MainActivity : AudioServiceFragmentActivity() {
             out = File(dir, "${File(name).nameWithoutExtension} ($i).${File(name).extension}")
             i++
         }
-        src.copyTo(out)
+        try {
+            out.outputStream().use(write)
+        } catch (e: Exception) {
+            out.delete()
+            throw e
+        }
         MediaScannerConnection.scanFile(this, arrayOf(out.path), arrayOf(mime), null)
         val place = if (image) "Галерея, альбом «Notty» (Pictures/Notty)" else "Файлы › Загрузки › Notty (Download/Notty)"
         return "$place\n${Uri.fromFile(out)}\n$mime\n${out.name}"
     }
 
-    private fun insertMedia(src: File, name: String, mime: String, image: Boolean): String {
+    private fun insertMedia(write: (java.io.OutputStream) -> Unit, name: String, mime: String, image: Boolean): String {
         val top = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -649,7 +696,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         try {
             val out = contentResolver.openOutputStream(uri)
                 ?: throw IllegalStateException("no output stream")
-            out.use { o -> src.inputStream().use { it.copyTo(o) } }
+            out.use(write)
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)

@@ -13,6 +13,7 @@ import 'pdf/scan.dart';
 import '../core/crypto.dart';
 import '../data/models.dart';
 import '../data/move_in.dart';
+import '../data/phone_folder.dart' show kindOfName;
 import '../data/vault.dart';
 import '../editor/video_pick.dart' show pickOwnMedia;
 import '../services/background_work.dart';
@@ -27,37 +28,7 @@ import 'widgets/photo_gallery.dart' show allPhotoIds;
 import 'widgets/video_view.dart' show VideoStills;
 
 /// What a file is, by its name.
-AttachmentKind kindOfFile(String path) {
-  final ext = path.split('.').last.toLowerCase();
-  return switch (ext) {
-    'jpg' ||
-    'jpeg' ||
-    'png' ||
-    'gif' ||
-    'webp' ||
-    'heic' ||
-    'heif' ||
-    'avif' ||
-    'bmp' => AttachmentKind.image,
-    'mp3' ||
-    'm4a' ||
-    'aac' ||
-    'wav' ||
-    'ogg' ||
-    'opus' ||
-    'flac' ||
-    'amr' => AttachmentKind.audio,
-    'mp4' ||
-    'm4v' ||
-    'mkv' ||
-    'webm' ||
-    'mov' ||
-    'avi' ||
-    'ts' ||
-    '3gp' => AttachmentKind.video,
-    _ => AttachmentKind.file,
-  };
-}
+AttachmentKind kindOfFile(String path) => kindOfName(path);
 
 // ----------------------------------------------------------- video quality
 

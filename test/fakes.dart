@@ -413,6 +413,22 @@ class FakeServices extends PlatformServices {
     );
   }
 
+  /// A phone that opens the vault's files itself on the way out.
+  bool opensSealed = false;
+  final savedSealed = <String>[];
+
+  @override
+  Future<SavedFile?> saveSealed(File sealed, List<int> key, String name) async {
+    if (!opensSealed) return null;
+    savedSealed.add(name);
+    return SavedFile(
+      place: 'Загрузки › Notty',
+      uri: 'content://media/$name',
+      mime: 'application/octet-stream',
+      name: name,
+    );
+  }
+
   /// Pretends to compress: a tiny picture named .webp.
   /// Files whose name contains "small" are left as they are.
   @override

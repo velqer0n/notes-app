@@ -29,7 +29,20 @@ class Unboxer {
   const Unboxer(this.names, this.toZip);
 }
 
-const _videos = {'.mp4', '.mkv', '.webm', '.mov', '.avi', '.3gp', '.m4v'};
+const _videos = {
+  '.mp4',
+  '.mkv',
+  '.webm',
+  '.mov',
+  '.avi',
+  '.3gp',
+  '.m4v',
+  '.ts',
+  '.mpg',
+  '.mpeg',
+  '.wmv',
+  '.flv',
+};
 const _sounds = {
   '.mp3',
   '.m4a',
@@ -39,6 +52,8 @@ const _sounds = {
   '.wav',
   '.aac',
   '.wma',
+  '.amr',
+  '.oga',
 };
 const _papers = {
   '.pdf',

@@ -365,6 +365,14 @@ abstract class PlatformServices {
   /// Throws [SaveError] with the reason when the phone refuses.
   Future<SavedFile> saveToDevice(File f, String name, {required bool image});
 
+  /// The same for a file of the vault, no picture, opened on the way: no
+  /// room is needed for a copy between. Null: the phone cannot.
+  Future<SavedFile?> saveSealed(
+    File sealed,
+    List<int> key,
+    String name,
+  ) async => null;
+
   /// Opens a file saved by [saveToDevice] in the phone's own viewer.
   Future<bool> openSaved(SavedFile f) async => false;
   Future<void> shareText(String text);
@@ -1132,6 +1140,13 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<SavedFile> saveToDevice(File f, String name, {required bool image}) =>
+      _save(f, name, image);
+
+  @override
+  Future<SavedFile?> saveSealed(File sealed, List<int> key, String name) =>
+      _save(sealed, name, false, Uint8List.fromList(key));
+
+  Future<SavedFile> _save(File f, String name, bool image, [Uint8List? key]) =>
       whileBusy(() async {
         try {
           final r = await _window.invokeMethod<String>('saveToPublic', {
@@ -1139,6 +1154,7 @@ class RealPlatformServices extends PlatformServices {
             'name': name,
             'mime': _mimeOf(name),
             'image': image,
+            'key': ?key,
           });
           final parts = (r ?? '').split('\n');
           return SavedFile(

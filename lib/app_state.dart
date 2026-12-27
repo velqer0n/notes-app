@@ -139,7 +139,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(services.clearPickerCache());
     await _cleanOldTemp();
     pendingOpenId = await services.initNotifications(_onNotificationTap);
-    pendingShare = await services.takeShared();
+    // Listened to first: big files may arrive at any moment.
     services.onSharedArrived = () async {
       final d = await services.takeShared();
       if (d == null) return;
@@ -147,6 +147,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       pendingShare = d;
       notifyListeners();
     };
+    if (await services.takeShared() case final d?) pendingShare = d;
     if (await store.exists()) {
       biometricsReady =
           settings.biometrics &&

@@ -211,6 +211,13 @@ class FileCrypt {
         }
     }
 
+    /** Straight into [out]: no unencrypted copy lies anywhere on the way. */
+    fun pour(source: File, key: ByteArray, out: java.io.OutputStream) =
+        pieces(source, SecretKeySpec(key, "AES"), null) { b, n ->
+            out.write(b, 0, n)
+            true
+        }
+
     private fun bytes(source: File, key: SecretKeySpec): ByteArray {
         val out = java.io.ByteArrayOutputStream(source.length().toInt())
         pieces(source, key, null) { b, n ->
