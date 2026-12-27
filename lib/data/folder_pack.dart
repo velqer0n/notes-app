@@ -427,13 +427,15 @@ Future<Node> importFolder(
     for (final j in raw) {
       ids['${j['id']}'] = match.existing['${j['id']}']?.id ?? newId();
       final inNote = <String>{};
+      // The same picture again, one file with the first: shown once.
+      final again = <Object?>[];
       for (final a in (j['attachments'] as List?) ?? const []) {
         if (a is! Map || a['id'] == null) continue;
         final old = '${a['id']}';
         final s = sha[old];
         if (s != null) a['sha'] = s;
         if (ids[old] case final id?) {
-          inNote.add(id);
+          if (!inNote.add(id)) again.add(a);
           continue;
         }
         final content = '${s ?? same[old] ?? old}';
@@ -451,6 +453,12 @@ Future<Node> importFolder(
           byContent.putIfAbsent(content, () => ids[old]!);
         }
       }
+      if (again.isNotEmpty) {
+        j['attachments'] = [
+          for (final a in j['attachments'] as List)
+            if (!again.any((x) => identical(x, a))) a,
+        ];
+      }
     }
     final nodeIds = {for (final j in raw) ids['${j['id']}']!};
     final mergedIds = {for (final n in match.existing.values) n.id};
@@ -466,6 +474,10 @@ Future<Node> importFolder(
       final r = (remap(j) as Map).cast<String, dynamic>();
       if (isRoot) r['parentId'] = parentId;
       final n = Node.fromJson(r);
+      final shown = n.gallery;
+      if (shown.toSet().length < shown.length) {
+        n.gallery = shown.toSet().toList();
+      }
       // Relations to notes that stayed behind are dropped.
       final rels = n.data['relations'];
       if (rels is List) {

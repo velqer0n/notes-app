@@ -173,6 +173,40 @@ void _standIns(Node into, Node incoming) {
       }
     }
   }
+  _swap(incoming, to);
+}
+
+/// The same picture twice in one note, under two names: whose id is whose
+/// was told by the content alone. The user's own one is found by its name,
+/// so that the other, thrown out, does not come back as this one.
+void _twins(Node into, Node incoming) {
+  final count = <String, int>{};
+  for (final a in incoming.attachments) {
+    if (a.sha case final s?) count[s] = (count[s] ?? 0) + 1;
+  }
+  final ids = {for (final a in incoming.attachments) a.id: a.id};
+  for (final m in into.attachments) {
+    if ((count[m.sha] ?? 0) < 2) continue;
+    for (final a in incoming.attachments) {
+      if (a.sha != m.sha || a.kind != m.kind || a.name != m.name) continue;
+      final now = ids[a.id]!;
+      if (now == m.id) break;
+      for (final e in ids.entries.toList()) {
+        if (e.value == m.id) ids[e.key] = now;
+      }
+      ids[a.id] = m.id;
+      break;
+    }
+  }
+  _swap(incoming, {
+    for (final a in incoming.attachments)
+      if (ids[a.id] != a.id)
+        a.id: Attachment.fromJson({...a.toJson(), 'id': ids[a.id]}),
+  });
+}
+
+/// Other files in the place of those of [incoming], wherever it names them.
+void _swap(Node incoming, Map<String, Attachment> to) {
   if (to.isEmpty) return;
   Object? swap(Object? x) => switch (x) {
     String s => to[s]?.id ?? s,
@@ -220,6 +254,7 @@ bool updateFromPack(
   required LidOf lidOf,
 }) {
   _standIns(into, incoming);
+  _twins(into, incoming);
   final touched = !packUntouched(into);
   final exact = into.data[packBaseKey] as Map?;
   // One with the names of files alone says nothing of the texts.

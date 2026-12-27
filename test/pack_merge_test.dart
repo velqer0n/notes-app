@@ -308,6 +308,7 @@ void main() {
       Map<String, dynamic>? base,
       List<String> tags = const ['bleach'],
       void Function(Vault)? look,
+      Future<void> Function(Vault, Node)? also,
     }) async {
       final (_, v) = await newVault();
       final root = await v.createNode(NodeType.folder, null, title: 'Блич');
@@ -350,6 +351,7 @@ void main() {
         await v.addRelation(renji, 'friend', n);
       }
       look?.call(v);
+      await also?.call(v, renji);
       final out = File('${tmp.path}/$name.notty');
       await exportFolder(
         v,
@@ -450,6 +452,80 @@ void main() {
       expect((r.removed, r.kept), (1, 1));
       // What the note was can be brought back.
       expect(await v.versions(renji.id), isNotEmpty);
+    });
+
+    test('of two same pictures the one I threw out stays out', () async {
+      for (final out in ['a.jpg', 'b.jpg']) {
+        final (_, v) = await newVault();
+        // The same content under two names, with two people.
+        final pack = await build(
+          'twins',
+          more: ['Рукия'],
+          photos: const {
+            'a.jpg': [1, 1],
+            'b.jpg': [1, 1],
+            'c.jpg': [3, 3],
+          },
+        );
+        await importFolder(v, pack, '1', null, tmp);
+        final renji = _named(v, 'Ренджи').single;
+        final rukia = _named(v, 'Рукия').single;
+        await v.removeAttachment(
+          renji,
+          renji.attachments.firstWhere((a) => a.name == out).id,
+        );
+        await v.removeAttachment(
+          rukia,
+          rukia.attachments
+              .firstWhere((a) => a.name != out && a.name != 'c.jpg')
+              .id,
+        );
+        final left = {
+          for (final n in [renji, rukia])
+            n.id: [for (final a in n.attachments) a.name],
+        };
+        for (var i = 0; i < 2; i++) {
+          await importFolder(v, pack, '1', null, tmp);
+          for (final n in [renji, rukia]) {
+            expect([for (final a in n.attachments) a.name], left[n.id]);
+            expect(n.gallery, [for (final a in n.attachments) a.id]);
+            for (final id in n.gallery) {
+              expect(await v.readAttachment(id), isNotEmpty);
+            }
+          }
+        }
+      }
+    });
+
+    test('a picture two others show under two names comes in once', () async {
+      final (_, v) = await newVault();
+      final pack = await build(
+        'shared',
+        photos: const {
+          'a.jpg': [1, 1],
+        },
+        more: ['Рукия', 'Бьякуя'],
+        also: (v, renji) async {
+          // Two files of the same content, each with its own person first.
+          final rukia = _named(v, 'Рукия').single;
+          final both = _named(v, 'Бьякуя').single;
+          both.attachments.clear();
+          final a = renji.attachments.single, b = rukia.attachments.single;
+          b.name = 'b.jpg';
+          await v.save(rukia);
+          await v.shareAttachmentTo(both, a);
+          await v.shareAttachmentTo(both, b);
+          both.gallery = [a.id, b.id];
+          await v.save(both);
+        },
+      );
+      for (var i = 0; i < 2; i++) {
+        await importFolder(v, pack, '1', null, tmp);
+        final n = _named(v, 'Бьякуя').single;
+        expect(n.attachments, hasLength(1));
+        expect(n.gallery, [n.attachments.single.id]);
+        expect(await v.readAttachment(n.gallery.single), isNotEmpty);
+      }
     });
 
     test('a heart follows to the photo cut anew, though the note is renamed '
