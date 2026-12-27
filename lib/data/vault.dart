@@ -117,9 +117,30 @@ class Vault extends ChangeNotifier {
   /// Waits until every pending write has reached the disk.
   Future<void> flush() => _enqueue(() async {});
 
+  /// Long notes waiting to be written: the next change of one joins it.
+  /// Else a book saved every few seconds, each time for longer than that,
+  /// lined up and held the app even after it was deleted.
+  final _waiting = <String, _Waiting>{};
+
   Future<void> _persist(Node n) {
+    final id = n.id;
     final snapshot = n.clone();
-    return _enqueue(() => store.writeNode(cipher, snapshot));
+    final parts = n.data['sections'];
+    if (!VaultStore.isLong(n)) {
+      return _enqueue(() => store.writeNode(cipher, snapshot));
+    }
+    if (_waiting[id] case final w?) {
+      w
+        ..node = snapshot
+        ..parts = parts;
+      return w.done;
+    }
+    final w = _waiting[id] = _Waiting(snapshot, parts);
+    return w.done = _enqueue(() async {
+      if (!identical(_waiting[id], w)) return; // deleted for good meanwhile
+      _waiting.remove(id);
+      await store.writeNode(cipher, w.node, parts: w.parts);
+    });
   }
 
   /// Own templates (Settings → Свои шаблоны), in menu order.
@@ -1027,6 +1048,7 @@ class Vault extends ChangeNotifier {
     if (orphans.isNotEmpty) await purgeMedia(orphans);
     for (final d in doomed) {
       _nodes.remove(d.id);
+      _waiting.remove(d.id);
       unlockedFolders.remove(d.id);
     }
     notifyListeners();
@@ -1181,6 +1203,8 @@ class Vault extends ChangeNotifier {
   /// more and was not shown yet. Null — nothing to tell.
   Future<NoteVersion?> unseenChange(Node n) async {
     if (!settings.showChanges || !settings.history) return null;
+    // Whole books are not compared word by word.
+    if (VaultStore.isLong(n)) return null;
     if (clock().difference(n.updatedAt) < const Duration(days: 1)) return null;
     final (raw, seen) = await _enqueue(
       () async => (
@@ -1216,20 +1240,16 @@ class Vault extends ChangeNotifier {
     Node before, {
     Duration minGap = const Duration(minutes: 10),
   }) async {
-    final v = NoteVersion.of(before, clock());
-    await _enqueue(() async {
-      final list = await store.readHistory(cipher, before.id);
-      if (list.isNotEmpty) {
-        final last = NoteVersion.fromJson(list.last);
-        if (last.sameContent(v)) return;
-        if (v.at.difference(last.at) < minGap) return;
-      }
-      list.add(v.toJson());
-      while (list.length > settings.historyKeep) {
-        list.removeAt(0);
-      }
-      await store.writeHistory(cipher, before.id, list);
-    });
+    final v = NoteVersion.of(before, clock()).toJson();
+    await _enqueue(
+      () => store.addVersion(
+        cipher,
+        before.id,
+        v,
+        minGap: minGap,
+        keep: settings.historyKeep,
+      ),
+    );
   }
 
   /// Puts an old version back. The current state becomes a version itself,
@@ -2136,6 +2156,13 @@ class CalendarEvent {
 }
 
 /// One saved earlier state of a note.
+class _Waiting {
+  Node node;
+  Object? parts;
+  late Future<void> done;
+  _Waiting(this.node, this.parts);
+}
+
 class NoteVersion {
   final DateTime at;
   final String title;
@@ -2144,7 +2171,7 @@ class NoteVersion {
   const NoteVersion(this.at, this.title, this.tags, this.data);
 
   factory NoteVersion.of(Node n, DateTime at) =>
-      NoteVersion(at, n.title, List.of(n.tags), jsonClone(n.data));
+      NoteVersion(at, n.title, List.of(n.tags), n.clone().data);
 
   factory NoteVersion.fromJson(Map<String, dynamic> j) => NoteVersion(
     DateTime.fromMillisecondsSinceEpoch((j['at'] as int?) ?? 0),

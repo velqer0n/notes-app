@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/settings.dart';
 import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/pdf_pages.dart';
@@ -346,6 +347,8 @@ void main() {
     await tester.tap(find.text('По названию'));
     await tester.pumpAndSettle();
     expect(y('file_б.txt') < y('file_а.mp3'), isTrue);
+    expect(app.settings.views['filesSort'], 'name');
+    expect(app.settings.views['filesDown'], isTrue);
 
     // Kinds, and the tick outlives them and another folder.
     await tester.tap(find.byKey(const Key('browseKind_sound')));
@@ -357,6 +360,16 @@ void main() {
 
     await tester.tap(find.byKey(const Key('crumb_0')));
     await _settle(tester);
+    // Folders follow the order too: the one with fewer things first.
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byKey(const Key('browseSort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('По размеру'));
+      await tester.pumpAndSettle();
+    }
+    expect(y('dir_Music') < y('dir_Download'), isTrue);
+    final kept = AppSettings.fromJson(app.settings.toJson()).views;
+    expect((kept['filesSort'], kept['filesDown']), ('size', false));
     await tester.tap(find.byKey(const Key('browseSearch')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('browseQuery')), 'письмо');

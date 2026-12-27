@@ -472,9 +472,15 @@ String _start(String s) {
 
 /// The story there already is: from the same page, of the same beginning,
 /// or of the same name and author.
-Node? sameStory(Vault vault, Book b, {String? title, Node? but}) {
+Node? sameStory(
+  Vault vault,
+  Book b, {
+  String? title,
+  Node? but,
+  List<FoundPart>? parts,
+}) {
   final name = plainName(title ?? b.title);
-  final parts = findParts(b.text);
+  parts ??= findParts(b.text);
   final begins = parts.isEmpty ? '' : _start(parts.first.text);
   for (final n in vault.allNotes()) {
     if (!isStory(n) || n.id == but?.id) continue;
@@ -699,6 +705,7 @@ class _KeepScreen extends StatefulWidget {
 class _KeepScreenState extends State<_KeepScreen> {
   Book get book => widget.book;
   late final _found = book.found;
+  late final _words = countWords(plainText(book.text));
   late final _keep = {for (var i = 0; i < _found.length; i++) i};
   late final _title = TextEditingController(
     text: widget.into == null ? nameFor(book) : _partTitle(),
@@ -729,7 +736,7 @@ class _KeepScreenState extends State<_KeepScreen> {
   }
 
   void _look() => _same = widget.into == null
-      ? sameStory(context.vault, book, title: _title.text)
+      ? sameStory(context.vault, book, title: _title.text, parts: _found)
       : null;
 
   @override
@@ -803,7 +810,7 @@ class _KeepScreenState extends State<_KeepScreen> {
   Widget build(BuildContext context) {
     final dim = TextStyle(color: NColors.textDim);
     final into = widget.into;
-    final words = countWords(plainText(book.text));
+    final words = _words;
     final many = _found.length > 1;
     return Scaffold(
       appBar: AppBar(

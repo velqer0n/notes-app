@@ -737,6 +737,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  /// [AppSettings.views]
+  void keepView(String key, Object value) {
+    if (!isUnlocked) return;
+    unawaited(
+      updateSettings(settings.copyWith(views: {...settings.views, key: value})),
+    );
+  }
+
   Future<void> updateSettings(AppSettings s) async {
     await vault.saveSettings(s);
     posterSources = s.posterSources;

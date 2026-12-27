@@ -20,6 +20,7 @@ import '../../data/relations.dart';
 import '../../data/templates.dart';
 import '../widgets/world_map.dart';
 import '../../data/vault.dart';
+import '../../data/vault_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../export_text.dart';
@@ -120,7 +121,7 @@ class _EditorScreenState extends State<EditorScreen> {
     super.didChangeDependencies();
     if (_beforeCopy == null) _app.enterPlace(node.id);
     _beforeCopy ??= node.clone();
-    _initialData ??= jsonEncode(node.data);
+    _initialData ??= widget.isNew ? jsonEncode(node.data) : '';
     _last ??= _state();
   }
 
@@ -134,14 +135,31 @@ class _EditorScreenState extends State<EditorScreen> {
   /// Rebuilds the body after an undo, so fields re-read the note.
   int _rev = 0;
 
-  String _state() => jsonEncode({
-    't': node.title,
-    'd': {
-      for (final e in node.data.entries)
-        if (e.key != 'viewMode') e.key: e.value,
-    },
-    'g': node.tags,
-  });
+  /// The parts of a long book, as they were at the steps: a step names
+  /// them by number instead of holding the whole text.
+  final _books = <Object?>[];
+  int _bookNow() {
+    final parts = node.data['sections'];
+    if (!VaultStore.hasLongParts(node)) return -1;
+    final i = _books.indexWhere((b) => identical(b, parts));
+    if (i >= 0) return i;
+    _books.add(parts);
+    return _books.length - 1;
+  }
+
+  String _state() {
+    final book = _bookNow();
+    return jsonEncode({
+      if (book >= 0) 'b': book,
+      't': node.title,
+      'd': {
+        for (final e in node.data.entries)
+          if (e.key != 'viewMode' && (book < 0 || e.key != 'sections'))
+            e.key: e.value,
+      },
+      'g': node.tags,
+    });
+  }
 
   void _commitHistory() {
     _histTimer?.cancel();
@@ -159,6 +177,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _histTimer?.cancel();
     _histPending = false;
     _history.clear();
+    _books.clear();
     _last = _state();
     if (mounted) setState(() {});
   }
@@ -172,6 +191,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final viewMode = node.data['viewMode'];
     node.title = prev['t'] as String;
     node.data = Map<String, dynamic>.from(prev['d'] as Map);
+    if (prev['b'] case final int b) node.data['sections'] = _books[b];
     if (viewMode != null) node.data['viewMode'] = viewMode;
     node.tags = List<String>.from(prev['g'] as List);
     _last = _state();

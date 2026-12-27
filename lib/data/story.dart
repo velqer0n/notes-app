@@ -57,8 +57,48 @@ bool hasText(Node n) => n.sections.any((s) => !s.isBlank);
 String partName(int index, Section s) =>
     s.title.trim().isEmpty ? 'Часть ${index + 1}' : s.title.trim();
 
-final _wordRe = RegExp(r"[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*", unicode: true);
-int countWords(String s) => _wordRe.allMatches(s).length;
+final _letterRe = RegExp(r'[\p{L}\p{N}]', unicode: true);
+final _letters = <int, bool>{};
+
+/// A letter or a digit of any alphabet; the usual ones without a pattern.
+bool _isLetter(int c) {
+  if (c < 0x80) {
+    return c >= 0x61 && c <= 0x7A ||
+        c >= 0x41 && c <= 0x5A ||
+        c >= 0x30 && c <= 0x39;
+  }
+  if (c >= 0x400 && c <= 0x481) return true;
+  if (c >= 0x2000 && c <= 0x206F) return false;
+  return _letters[c] ??= _letterRe.hasMatch(String.fromCharCode(c));
+}
+
+/// Words, «кто-то» and «it's» being one each. By letters, not by a pattern:
+/// that took seconds in a book of a thousand pages.
+int countWords(String s) {
+  var n = 0;
+  var inside = false;
+  // A hyphen or an apostrophe right after a word: may join the next one.
+  var joined = false;
+  for (var i = 0; i < s.length; i++) {
+    var c = s.codeUnitAt(i);
+    if (c >= 0xD800 && c < 0xDC00 && i + 1 < s.length) {
+      final d = s.codeUnitAt(i + 1);
+      if (d >= 0xDC00 && d < 0xE000) {
+        c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00);
+        i++;
+      }
+    }
+    if (_isLetter(c)) {
+      if (!inside && !joined) n++;
+      inside = true;
+      joined = false;
+    } else {
+      joined = inside && (c == 0x2D || c == 0x27 || c == 0x2019);
+      inside = false;
+    }
+  }
+  return n;
+}
 
 /// Words a minute, reading calmly.
 const readingSpeed = 180;
@@ -157,6 +197,10 @@ final _markup = RegExp(
 
 /// `*italic*`, `**bold**` and `[[links]]` of one line.
 List<Run> parseRuns(String line, {bool bold = false, bool italic = false}) {
+  // Most lines have no marks: looking for them took seconds in a big book.
+  if (!line.contains('*') && !line.contains('[[')) {
+    return [if (line.isNotEmpty) Run(line, bold: bold, italic: italic)];
+  }
   final out = <Run>[];
   var at = 0;
   void plain(int to) {

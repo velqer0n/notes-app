@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
@@ -13,6 +14,7 @@ import 'models.dart';
 /// meta.json            kdf params + data key encrypted with the master password
 /// settings.json        non-secret app settings
 /// nodes/<id>.bin       one encrypted JSON document per folder/note
+/// nodes/<id>.top       a long note without its parts, when only that changed
 /// files/<id>.bin       encrypted attachments (chunked)
 /// history/<id>.bin     encrypted earlier versions of a note
 /// ```
@@ -101,15 +103,128 @@ class VaultStore {
   File nodeFile(String id) => _nodeFile(id);
   File _nodeFile(String id) => File(p.join(nodesDir.path, '$id.bin'));
 
-  Future<void> writeNode(Cipher c, Node n) async {
-    final enc = await c.encryptString(jsonEncode(n.toJson()));
-    await writeAtomic(_nodeFile(n.id), enc);
+  File _topFile(String id) => File(p.join(nodesDir.path, '$id.top'));
+
+  /// From so many letters on a note is packed apart from the screen: a book
+  /// of a thousand pages takes seconds.
+  static const longNote = 200000;
+
+  /// Letters in [o], counted no further than [longNote].
+  static int _letters(Object? o, [int had = 0]) {
+    if (o is String) return had + o.length;
+    for (final x in switch (o) {
+      final Map m => m.values,
+      final List l => l,
+      _ => const [],
+    }) {
+      if (had >= longNote) return had;
+      had = _letters(x, had);
+    }
+    return had;
+  }
+
+  static bool isLong(Node n) => _letters(n.data) >= longNote;
+  static bool hasLongParts(Node n) => _letters(n.data['sections']) >= longNote;
+
+  /// Of the long notes: which writing of the parts lies in the .bin, and
+  /// the very list that was written ([Node.sections] sets a new one).
+  final _parts = <String, (String, Object?)>{};
+
+  /// [parts]: the list of parts in the live note [n] was copied from. The
+  /// same one as last time is not written again: the place in a book, a
+  /// star or the trash cost a few lines, not the whole book.
+  Future<void> writeNode(Cipher c, Node n, {Object? parts}) async {
+    if (!isLong(n)) {
+      await writeAtomic(
+        _nodeFile(n.id),
+        await c.encryptString(jsonEncode(n.toJson())),
+      );
+      if (_parts.remove(n.id) != null) await _drop(_topFile(n.id));
+      return;
+    }
+    final json = n.toJson();
+    if (_parts[n.id] case (final rev, final was)
+        when parts != null && identical(was, parts) && hasLongParts(n)) {
+      final top = {
+        ...json,
+        'rev': rev,
+        'data': {...n.data}..remove('sections'),
+      };
+      await writeAtomic(_topFile(n.id), await c.encryptString(jsonEncode(top)));
+      return;
+    }
+    final rev = newId();
+    _parts.remove(n.id);
+    await _writeApart(await c.key.extractBytes(), _nodeFile(n.id).path, {
+      ...json,
+      'rev': rev,
+    });
+    // One left by a crash right here is of another rev: not read.
+    await _drop(_topFile(n.id));
+    if (parts != null) _parts[n.id] = (rev, parts);
+  }
+
+  // Static: what goes to an isolate must not hold the store.
+  static Future<void> _writeApart(List<int> key, String path, Object json) =>
+      Isolate.run(() async {
+        Cipher.alone();
+        final c = await Cipher.fromBytes(key);
+        await writeAtomic(File(path), await c.encryptString(jsonEncode(json)));
+      });
+
+  static Future<void> _drop(File f) async {
+    if (await f.exists()) await f.delete();
   }
 
   Future<void> deleteNode(String id) async {
-    final f = _nodeFile(id);
-    if (await f.exists()) await f.delete();
+    _parts.remove(id);
+    await _drop(_nodeFile(id));
+    await _drop(_topFile(id));
   }
+
+  /// A note as stored, with what its [top] says when that belongs to it.
+  static Map<String, dynamic> joinTop(Map<String, dynamic> full, Object? top) {
+    if (top is! Map || top['rev'] == null || top['rev'] != full['rev']) {
+      return full;
+    }
+    return {
+      ...top.cast<String, dynamic>(),
+      'data': {
+        ...top['data'] as Map,
+        'sections': ?(full['data'] as Map)['sections'],
+      },
+    };
+  }
+
+  static Future<(Node, String?)> _read(Cipher c, String path, bool top) async {
+    var j = jsonDecode(
+      await c.decryptString(await File(path).readAsBytes()),
+    ) as Map<String, dynamic>;
+    if (top) {
+      try {
+        final f = File(p.setExtension(path, '.top'));
+        j = joinTop(
+          j,
+          jsonDecode(await c.decryptString(await f.readAsBytes())),
+        );
+      } catch (_) {
+        // Spoiled: the note as it was before.
+      }
+    }
+    return (Node.fromJson(j), j['rev'] as String?);
+  }
+
+  static Future<(Node, String?)> _readApart(
+    List<int> key,
+    String path,
+    bool top,
+  ) => Isolate.run(() async {
+    Cipher.alone();
+    return _read(await Cipher.fromBytes(key), path, top);
+  });
+
+  /// Files from this size on are opened apart from the screen.
+  static const _longFile = 400 << 10;
 
   /// Loads every node. Unreadable files are reported, not fatal, so one
   /// damaged note never locks the user out of everything else.
@@ -117,16 +232,24 @@ class VaultStore {
     final nodes = <Node>[];
     final broken = <String>[];
     if (!await nodesDir.exists()) return (nodes: nodes, broken: broken);
-    final files = [
-      await for (final e in nodesDir.list())
-        if (e is File && e.path.endsWith('.bin')) e,
-    ];
+    final files = <File>[];
+    final tops = <String>{};
+    await for (final e in nodesDir.list()) {
+      if (e is! File) continue;
+      if (e.path.endsWith('.bin')) files.add(e);
+      if (e.path.endsWith('.top')) tops.add(p.basenameWithoutExtension(e.path));
+    }
+    final key = await c.key.extractBytes();
     // Many at once: one by one, a big vault (a whole universe pack) waited
     // on each file and each decryption in turn, which made opening slow.
     Future<void> one(File e) async {
       try {
-        final json = await c.decryptString(await e.readAsBytes());
-        nodes.add(Node.fromJson(jsonDecode(json) as Map<String, dynamic>));
+        final top = tops.contains(p.basenameWithoutExtension(e.path));
+        final (n, rev) = await e.length() < _longFile
+            ? await _read(c, e.path, top)
+            : await _readApart(key, e.path, top);
+        nodes.add(n);
+        if (rev != null) _parts[n.id] = (rev, n.data['sections']);
       } catch (_) {
         broken.add(p.basename(e.path));
       }
@@ -172,6 +295,12 @@ class VaultStore {
   Future<List<Map<String, dynamic>>> readHistory(Cipher c, String id) async {
     final f = _historyFile(id);
     if (!await f.exists()) return [];
+    return await f.length() < _longFile
+        ? _versions(c, f)
+        : _versionsApart(await c.key.extractBytes(), f.path);
+  }
+
+  static Future<List<Map<String, dynamic>>> _versions(Cipher c, File f) async {
     try {
       final j = jsonDecode(await c.decryptString(await f.readAsBytes()));
       return ((j as Map)['versions'] as List)
@@ -181,6 +310,77 @@ class VaultStore {
     } catch (_) {
       return [];
     }
+  }
+
+  static Future<List<Map<String, dynamic>>> _versionsApart(
+    List<int> key,
+    String path,
+  ) => Isolate.run(() async {
+    Cipher.alone();
+    return _versions(await Cipher.fromBytes(key), File(path));
+  });
+
+  /// Versions of a long note are whole books: so many are kept.
+  static const longVersions = 3;
+
+  /// Puts version [v] after the others, unless the newest one says the same
+  /// or is younger than [minGap]; no more than [keep] stay.
+  Future<void> addVersion(
+    Cipher c,
+    String id,
+    Map<String, dynamic> v, {
+    required Duration minGap,
+    required int keep,
+  }) async {
+    final f = _historyFile(id);
+    final long = _letters(v) >= longNote;
+    if (!long && (!await f.exists() || await f.length() < _longFile)) {
+      return _addVersion(c, f, v, minGap, keep);
+    }
+    return _addVersionApart(
+      await c.key.extractBytes(),
+      f.path,
+      v,
+      minGap,
+      long && keep > longVersions ? longVersions : keep,
+    );
+  }
+
+  static Future<void> _addVersionApart(
+    List<int> key,
+    String path,
+    Map<String, dynamic> v,
+    Duration minGap,
+    int keep,
+  ) => Isolate.run(() async {
+    Cipher.alone();
+    await _addVersion(await Cipher.fromBytes(key), File(path), v, minGap, keep);
+  });
+
+  static Future<void> _addVersion(
+    Cipher c,
+    File f,
+    Map<String, dynamic> v,
+    Duration minGap,
+    int keep,
+  ) async {
+    final list = await f.exists()
+        ? await _versions(c, f)
+        : <Map<String, dynamic>>[];
+    if (list.isNotEmpty) {
+      final last = list.last;
+      String words(Map m) => jsonEncode([m['title'], m['tags'], m['data']]);
+      if (words(last) == words(v)) return;
+      if ((v['at'] as int) - ((last['at'] as int?) ?? 0) <
+          minGap.inMilliseconds) {
+        return;
+      }
+    }
+    list.add(v);
+    while (list.length > keep) {
+      list.removeAt(0);
+    }
+    await writeAtomic(f, await c.encryptString(jsonEncode({'versions': list})));
   }
 
   /// The change of the note (by its date) already shown to the reader;
@@ -279,6 +479,9 @@ class VaultStore {
 
   // ---------------- backup ----------------
 
+  static bool _ours(File f) =>
+      f.path.endsWith('.bin') || f.path.endsWith('.top');
+
   /// In a copy made without videos: says so, `{"noVideo": true}`.
   static const copyInfo = 'copy.json';
 
@@ -288,7 +491,7 @@ class VaultStore {
     for (final dir in [nodesDir, filesDir, historyDir]) {
       if (!await dir.exists()) continue;
       await for (final e in dir.list()) {
-        if (e is! File || !e.path.endsWith('.bin')) continue;
+        if (e is! File || !_ours(e)) continue;
         if (without.contains(p.basenameWithoutExtension(e.path))) continue;
         try {
           sum += await e.length();
@@ -329,7 +532,7 @@ class VaultStore {
     for (final dir in [nodesDir, filesDir, historyDir]) {
       if (!await dir.exists()) continue;
       await for (final e in dir.list()) {
-        if (e is File && e.path.endsWith('.bin')) {
+        if (e is File && _ours(e)) {
           if (dir.path == filesDir.path &&
               without.contains(p.basenameWithoutExtension(e.path))) {
             continue;

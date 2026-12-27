@@ -53,6 +53,9 @@ class AppSettings {
   final SortSpec rootSort;
   final bool compressImages;
 
+  /// Photos are chosen in the window of this app, not in the phone's gallery.
+  final bool ownPicker;
+
   /// The last choice for big videos: the shorter side, 0 — as they are.
   final int videoSide;
 
@@ -154,6 +157,9 @@ class AppSettings {
   /// How stories are read: size, font, background… (see ReaderLook).
   final Map<String, dynamic> reader;
 
+  /// The order and the look last chosen in lists that are not folders.
+  final Map<String, dynamic> views;
+
   /// Reading aloud: 'rate', 'fine' (slower, cleaner), 'words' (how to say
   /// a word), 'author' (the voice new stories begin with).
   final Map<String, dynamic> speech;
@@ -177,6 +183,7 @@ class AppSettings {
     this.gridColumns = 4,
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = false,
+    this.ownPicker = false,
     this.videoSide = 0,
     this.rootList = false,
     this.trashList = false,
@@ -208,6 +215,7 @@ class AppSettings {
     this.posterOff = const {},
     this.tmdbKey = '',
     this.reader = const {},
+    this.views = const {},
     this.speech = const {},
     this.manga = const {},
   });
@@ -228,6 +236,7 @@ class AppSettings {
     int? gridColumns,
     SortSpec? rootSort,
     bool? compressImages,
+    bool? ownPicker,
     int? videoSide,
     bool? rootList,
     bool? trashList,
@@ -261,6 +270,7 @@ class AppSettings {
     String? tmdbKey,
     int? galleryColumns,
     Map<String, dynamic>? reader,
+    Map<String, dynamic>? views,
     Map<String, dynamic>? speech,
     Map<String, dynamic>? manga,
   }) => AppSettings(
@@ -277,6 +287,7 @@ class AppSettings {
     gridColumns: gridColumns ?? this.gridColumns,
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
+    ownPicker: ownPicker ?? this.ownPicker,
     videoSide: videoSide ?? this.videoSide,
     rootList: rootList ?? this.rootList,
     trashList: trashList ?? this.trashList,
@@ -308,6 +319,7 @@ class AppSettings {
     posterOff: posterOff ?? this.posterOff,
     tmdbKey: tmdbKey ?? this.tmdbKey,
     reader: reader ?? this.reader,
+    views: views ?? this.views,
     speech: speech ?? this.speech,
     manga: manga ?? this.manga,
   );
@@ -326,6 +338,7 @@ class AppSettings {
     'gridColumns': gridColumns,
     'rootSort': rootSort.toJson(),
     'shrinkPhotos': compressImages,
+    'ownPicker': ownPicker,
     if (videoSide > 0) 'videoSide': videoSide,
     'rootList': rootList,
     'trashList': trashList,
@@ -357,6 +370,7 @@ class AppSettings {
     if (posterOff.isNotEmpty) 'posterOff': [for (final p in posterOff) p.name],
     if (tmdbKey.isNotEmpty) 'tmdbKey': tmdbKey,
     if (reader.isNotEmpty) 'reader': reader,
+    if (views.isNotEmpty) 'views': views,
     if (speech.isNotEmpty) 'speech': speech,
     if (manga.isNotEmpty) 'manga': manga,
   };
@@ -386,6 +400,7 @@ class AppSettings {
       // Not the old «compressImages»: with every save it was written down as
       // true by itself, so it says nothing of what was chosen.
       compressImages: (j['shrinkPhotos'] as bool?) ?? d.compressImages,
+      ownPicker: (j['ownPicker'] as bool?) ?? d.ownPicker,
       videoSide: (j['videoSide'] as num?)?.toInt() ?? 0,
       rootList: (j['rootList'] as bool?) ?? d.rootList,
       trashList: (j['trashList'] as bool?) ?? d.trashList,
@@ -428,6 +443,7 @@ class AppSettings {
       posterOrder: _posterOrder(j['posterOrder']),
       tmdbKey: (j['tmdbKey'] as String?) ?? '',
       reader: ((j['reader'] as Map?) ?? const {}).cast<String, dynamic>(),
+      views: ((j['views'] as Map?) ?? const {}).cast<String, dynamic>(),
       speech: ((j['speech'] as Map?) ?? const {}).cast<String, dynamic>(),
       manga: ((j['manga'] as Map?) ?? const {}).cast<String, dynamic>(),
       posterOff: {

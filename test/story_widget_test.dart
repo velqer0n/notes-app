@@ -74,6 +74,48 @@ Future<void> toggleBars(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a long book is read without being written anew', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final n = await make(t, app, [
+      for (var i = 0; i < 60; i++) part('Глава $i', body('г$i', 40)),
+    ]);
+    final bin = app.vault.store.nodeFile(n.id);
+    final before = bin.readAsBytesSync();
+    await read(t, n);
+    await toggleBars(t);
+    for (var i = 0; i < 3; i++) {
+      await t.drag(find.byKey(const Key('readerText')), const Offset(0, -500));
+      await t.pumpAndSettle();
+    }
+    await t.pump(const Duration(seconds: 5));
+    await settle(t);
+    expect(placeOf(n)!.index, greaterThan(0));
+    expect(bin.readAsBytesSync(), before);
+    expect(File(bin.path.replaceFirst('.bin', '.top')).existsSync(), isTrue);
+    await finish(t);
+  });
+
+  testWidgets('undo in the card of a long book keeps its parts', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final n = await make(t, app, [
+      for (var i = 0; i < 60; i++) part('Глава $i', body('г$i', 40)),
+    ]);
+    final was = n.sections.map((s) => s.text).toList();
+    await open(t, n);
+    await t.enterText(find.byKey(const Key('titleField')), 'Другое');
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    expect(n.title, 'Другое');
+    await t.tap(find.byTooltip('Отменить'));
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    expect(n.title, 'Клинок');
+    expect(n.sections.map((s) => s.text).toList(), was);
+    await finish(t);
+  });
+
   testWidgets('written part by part, then read; the place is kept', (
     tester,
   ) async {

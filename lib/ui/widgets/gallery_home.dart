@@ -337,7 +337,9 @@ class _GalleryHomeState extends State<GalleryHome>
     with SingleTickerProviderStateMixin {
   // Kept while the app runs, like a phone's gallery.
   static int _tabIndex = 0;
-  static GallerySort _sort = GallerySort.added;
+  GallerySort get _sort =>
+      GallerySort.values.asNameMap()[context.app.settings.views['gallery']] ??
+      GallerySort.added;
   static String _kind = 'all';
   static bool _fav = false;
 
@@ -423,7 +425,9 @@ class _GalleryHomeState extends State<GalleryHome>
           icon: const Icon(Icons.sort),
           tooltip: 'Порядок',
           onSelected: (v) {
-            if (v is GallerySort) setState(() => _sort = v);
+            if (v is GallerySort) {
+              setState(() => context.app.keepView('gallery', v.name));
+            }
           },
           itemBuilder: (c) => [
             for (final s in GallerySort.values)
@@ -1492,7 +1496,9 @@ enum _TrashSort {
 
 class _MediaTrashScreenState extends State<MediaTrashScreen> {
   // Kept while the app is open, like the gallery's.
-  static _TrashSort _sort = _TrashSort.date;
+  _TrashSort get _sort =>
+      _TrashSort.values.asNameMap()[context.app.settings.views['trash']] ??
+      _TrashSort.date;
   TrashFilter _filter = TrashFilter();
   static const _kinds = {'image', 'video', 'audio', 'file'};
 
@@ -1656,7 +1662,9 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
                         key: const Key('trashSort'),
                         icon: const Icon(Icons.sort),
                         tooltip: 'Порядок',
-                        onSelected: (s) => setState(() => _sort = s),
+                        onSelected: (s) => setState(
+                          () => context.app.keepView('trash', s.name),
+                        ),
                         itemBuilder: (c) => [
                           for (final s in _TrashSort.values)
                             CheckedPopupMenuItem(

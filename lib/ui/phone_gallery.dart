@@ -25,6 +25,16 @@ Future<List<File>> pickFromPhoneGallery(
   void Function()? onCopy,
 }) async {
   final services = nav.context.services;
+  // The phone's own gallery first: there the albums lie as the user put them.
+  if (!nav.context.app.settings.ownPicker) {
+    final files = await services.pickInGalleryApp(
+      images: images,
+      videos: videos,
+      many: many,
+    );
+    if (files != null) return files;
+    if (!nav.mounted) return const [];
+  }
   final got = await nav.push<(List<PhoneMedia>, List<File>)>(
     MaterialPageRoute(
       builder: (_) =>

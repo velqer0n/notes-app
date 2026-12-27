@@ -165,9 +165,23 @@ void main() {
     expect(find.byKey(const Key('phoneSome')), findsNothing);
   });
 
-  testWidgets('the gallery app of the phone gives its files too', (t) async {
+  testWidgets('the gallery app of the phone opens at once', (t) async {
     s.app = [File('x')];
     await open(t);
+    expect(find.byType(PhoneGalleryScreen), findsNothing);
+    expect((await got).single.path, 'x');
+  });
+
+  testWidgets('left without a choice, no second window comes', (t) async {
+    s.app = [];
+    await open(t);
+    expect(find.byType(PhoneGalleryScreen), findsNothing);
+    expect(await got, isEmpty);
+  });
+
+  testWidgets('the own window has the way to the gallery app', (t) async {
+    await open(t);
+    s.app = [File('x')];
     await t.tap(find.byKey(const Key('phoneMore')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('phoneApp')));

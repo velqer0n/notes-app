@@ -721,6 +721,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.storage,
+      SwitchListTile(
+        key: const Key('ownPicker'),
+        title: const Text('Выбирать фото в окне Notty'),
+        subtitle: const Text(
+          'Выключено: сразу открывается галерея телефона с вашими альбомами '
+          'и группами',
+        ),
+        value: s.ownPicker,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(ownPicker: v)),
+      ),
+    ),
+    _I(
+      _Sec.storage,
       ListTile(
         key: const Key('compressExisting'),
         leading: const Icon(Icons.compress),

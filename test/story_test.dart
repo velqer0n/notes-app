@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -288,6 +289,18 @@ void main() {
 
   test('words, times and their Russian endings', () {
     expect(countWords("кто-то сказал: «да» — 5 раз"), 5);
+    // The same as by the pattern it was counted with before.
+    final re = RegExp(r"[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*", unicode: true);
+    const some = ['а', 'Ё', 'z', '7', '-', "'", '’', ' ', '\n', '«', '…'];
+    const rare = ['қ', 'é', '漢', '𝒜', '😀', '\u0301', '\uE000', '—', '́', '٣'];
+    final r = Random(1);
+    for (var i = 0; i < 3000; i++) {
+      final s = [
+        for (var k = 0; k < 14; k++)
+          (r.nextInt(4) == 0 ? rare : some)[r.nextInt(10)],
+      ].join();
+      expect(countWords(s), re.allMatches(s).length, reason: s);
+    }
     expect(wordsLabel(1), '1 слово');
     expect(wordsLabel(12), '12 слов');
     expect(wordsLabel(1202), '1\u00a0202 слова');

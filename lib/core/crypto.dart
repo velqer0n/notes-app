@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
 
 /// Thrown when a password (or key) does not open the vault.
 class WrongPasswordException implements Exception {
@@ -70,6 +71,11 @@ class Cipher {
 
   static Future<Cipher> fromBytes(List<int> keyBytes) async =>
       Cipher(SecretKey(List<int>.unmodifiable(keyBytes)));
+
+  /// Called first in an isolate: the phone's own ciphers answer only the
+  /// main one.
+  static void alone() =>
+      Cryptography.instance = DartCryptography.defaultInstance;
 
   static Future<List<int>> deriveKey(
     String password,

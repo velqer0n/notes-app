@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -261,10 +263,15 @@ class _SearchScreenState extends State<SearchScreen> {
 
   String _snippet(Node n, String q) {
     final word = q.trim().split(RegExp(r'\s+')).first.toLowerCase();
-    final text = n.searchText
-        .replaceAll('\n', ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    var text = n.searchText;
+    // Only what stands around the word is tidied, not a whole book.
+    final at = text.toLowerCase().indexOf(word);
+    if (at < 0) return '';
+    text = text.substring(
+      math.max(0, at - 300),
+      math.min(text.length, at + 300),
+    );
+    text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     final i = text.toLowerCase().indexOf(word);
     if (i < 0) return '';
     final start = (i - 30).clamp(0, text.length);

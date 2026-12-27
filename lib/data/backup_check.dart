@@ -79,9 +79,18 @@ Future<BackupReport> checkBackup(
 
     final nodes = <Node>[];
     for (final e in all.values.where((e) => e.name.startsWith('nodes/'))) {
+      if (e.name.endsWith('.top')) continue;
       try {
-        final j = jsonDecode(await c.decryptString(e.readBytes()!));
-        nodes.add(Node.fromJson(j as Map<String, dynamic>));
+        final j = jsonDecode(await c.decryptString(e.readBytes()!)) as Map;
+        final top = bytes(e.name.replaceFirst('.bin', '.top'));
+        nodes.add(
+          Node.fromJson(
+            VaultStore.joinTop(
+              j.cast<String, dynamic>(),
+              top == null ? null : jsonDecode(await c.decryptString(top)),
+            ),
+          ),
+        );
         r.notes++;
       } catch (_) {
         r.badNotes++;

@@ -108,7 +108,8 @@ class PhoneSource extends BrowseSource {
                 .list(followLinks: false)
                 .where((x) => !p.basename(x.path).startsWith('.'))
                 .length;
-            out.add(BrowseEntry(e.path, count: n));
+            final s = await e.stat();
+            out.add(BrowseEntry(e.path, count: n, time: s.modified));
           } on FileSystemException {
             continue;
           }
@@ -183,10 +184,11 @@ class FileBrowser extends StatefulWidget {
 }
 
 class FileBrowserState extends State<FileBrowser> {
-  // While the app is open the order and the look stay.
-  static BrowseSort _sort = BrowseSort.name;
-  static bool _down = false;
-  static bool _tiles = false;
+  // The order and the look stay as chosen last.
+  BrowseSort _sort = BrowseSort.name;
+  bool _down = false;
+  bool _tiles = false;
+  bool _ready = false;
   static const _most = 1000;
 
   BrowseKind _kind = BrowseKind.all;
@@ -205,6 +207,22 @@ class FileBrowserState extends State<FileBrowser> {
     super.initState();
     unawaited(load());
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ready) return;
+    _ready = true;
+    final v = context.app.settings.views;
+    _sort = BrowseSort.values.asNameMap()[v['filesSort']] ?? _sort;
+    _down = v['filesDown'] == true;
+    _tiles = v['filesTiles'] == true;
+  }
+
+  void _keep() => context.app
+    ..keepView('filesSort', _sort.name)
+    ..keepView('filesDown', _down)
+    ..keepView('filesTiles', _tiles);
 
   @override
   void dispose() {
@@ -294,7 +312,16 @@ class FileBrowserState extends State<FileBrowser> {
         final e = (a.count == 0 ? 1 : 0) - (b.count == 0 ? 1 : 0);
         if (e != 0) return e;
         final n = naturalCompare(_from.titleOf(a.path), _from.titleOf(b.path));
-        return _sort == BrowseSort.name && _down ? -n : n;
+        // A folder's size is how much it holds, as said under it.
+        final r = switch (_sort) {
+          BrowseSort.name => n,
+          BrowseSort.time => (a.time ?? DateTime(0)).compareTo(
+            b.time ?? DateTime(0),
+          ),
+          BrowseSort.size => a.count.compareTo(b.count),
+        };
+        if (r == 0) return n;
+        return _down ? -r : r;
       }
       final r = switch (_sort) {
         BrowseSort.name => naturalCompare(a.name, b.name),
@@ -452,17 +479,23 @@ class FileBrowserState extends State<FileBrowser> {
               key: const Key('browseTiles'),
               tooltip: _tiles ? 'Списком' : 'Плиткой',
               icon: Icon(_tiles ? Icons.view_list : Icons.grid_view),
-              onPressed: () => setState(() => _tiles = !_tiles),
+              onPressed: () {
+                setState(() => _tiles = !_tiles);
+                _keep();
+              },
             ),
             PopupMenuButton<BrowseSort>(
               key: const Key('browseSort'),
               tooltip: 'Порядок',
               icon: const Icon(Icons.sort),
-              onSelected: (v) => setState(() {
-                // Again: the other way round. New and big ones come first.
-                _down = v == _sort ? !_down : v != BrowseSort.name;
-                _sort = v;
-              }),
+              onSelected: (v) {
+                setState(() {
+                  // Again: the other way round. New and big ones come first.
+                  _down = v == _sort ? !_down : v != BrowseSort.name;
+                  _sort = v;
+                });
+                _keep();
+              },
               itemBuilder: (_) => [
                 for (final (v, t) in const [
                   (BrowseSort.name, 'По названию'),

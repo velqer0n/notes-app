@@ -9,6 +9,7 @@
 |---|---|
 | `models.dart` (780) | `Node` (папка или заметка), `data` — поля шаблона, `str()`, `rating`, `searchText`, `titleParts`, `partRanges`, `hasParts`, `hasEpisodes` |
 | `vault.dart` (1390) | открытое хранилище: `createNode`, `save`, `move`, `search`, `allNotes()` (только доступное, без закрытых папок!), `isDescendantOrSelf`, `jsonClone` |
+| `vault_store.dart` | файлы хранилища; длинная заметка (`isLong`) пишется в изоляте, а без перемен в `sections` — только `nodes/<id>.top` (список частей менять через `n.sections = …`, не на месте) |
 | `templates.dart` (1490) | шаблоны (title, character, group, event, technique, location, recipe…), их поля `TemplateField`, `templateSearchText`, `splitTitleNames` |
 | `title_parts.dart` (700) | части тайтла `TitlePart` (сезон/фильм/OVA/том), `applyParts` (перенумерует просмотренное!), `partLabel`, `settleExtras`, `extraParts`, `partsToStop`/`finishHere`/`unfinish`, `stoppedWhere`, `isRead` |
 | `episodes.dart` (920) | просмотр: `markWatched`/`unmarkWatched`/`setProgress`/`advanceProgress`, `nextEpisode`, `watchedTotal`, `refreshDone` (статус), `allDone`, `optionalEpisodes` (пропуски ∪ допы), пересмотры `startRewatch`, дневник, онгоинг `setAiring`, филлеры |
