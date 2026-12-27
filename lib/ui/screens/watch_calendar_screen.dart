@@ -37,8 +37,9 @@ class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
 
   /// «12 серий · глав 3 · 5 ч · дней 4».
   static String _sum(Map<String, WatchDay> days, String none) {
-    var eps = 0, chapters = 0, minutes = 0, unknown = 0;
-    for (final d in days.values) {
+    var eps = 0, chapters = 0, minutes = 0, unknown = 0, rough = 0;
+    for (final MapEntry(:key, value: d) in days.entries) {
+      if (!_exact(key)) rough += d.episodes + d.chapters;
       eps += d.episodes;
       chapters += d.chapters;
       minutes += d.minutes;
@@ -51,12 +52,19 @@ class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
             if (chapters > 0) 'глав $chapters',
             if (minutes > 0) minutesText(minutes),
             if (unknown > 0) 'без длительности $unknown',
-            'дней ${days.length}',
+            if (days.keys.any(_exact)) 'дней ${days.keys.where(_exact).length}',
+            if (rough > 0) 'без точного дня $rough',
           ].join(' · ');
   }
 
-  static int _most(Map<String, WatchDay> days) =>
-      days.values.fold(0, (a, d) => math.max(a, d.episodes + d.chapters));
+  /// Not «примерно месяц» («2025-03») or «только год» («2025»).
+  static bool _exact(String day) => day.length == 10;
+
+  static int _most(Map<String, WatchDay> days) => days.entries.fold(
+    0,
+    (a, e) =>
+        _exact(e.key) ? math.max(a, e.value.episodes + e.value.chapters) : a,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +77,8 @@ class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
         // The months beside it are seen while it is turned.
         final around = watchDays(
           notes,
-          dayKey(DateTime(m.year, m.month - 1)),
+          // «2025-03», without a day, comes before «2025-03-01».
+          dayKey(DateTime(m.year, m.month - 1)).substring(0, 7),
           dayKey(DateTime(m.year, m.month + 2)),
         );
         final prefix = dayKey(m).substring(0, 7);
@@ -80,7 +89,7 @@ class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
         final most = _most(days);
         final plain = context.app.settings.views[_plainKey] == true;
         Map<String, WatchDay> ofYear(int y) =>
-            watchDays(notes, dayKey(DateTime(y)), dayKey(DateTime(y + 1)));
+            watchDays(notes, '$y', '${y + 1}');
         final day = days[_day];
         final dim = TextStyle(color: NColors.textDim, fontSize: 13);
         return Scaffold(
@@ -122,8 +131,10 @@ class _WatchCalendarScreenState extends State<WatchCalendarScreen> {
                   final top = _most(d);
                   return {
                     for (final MapEntry(:key, :value) in d.entries)
-                      DateTime.parse(key):
-                          (value.episodes + value.chapters) / top,
+                      if (_exact(key))
+                        DateTime.parse(
+                          key,
+                        ): (value.episodes + value.chapters) / math.max(1, top),
                   };
                 },
                 yearText: (y) => _sum(ofYear(y), 'Ничего не отмечено'),

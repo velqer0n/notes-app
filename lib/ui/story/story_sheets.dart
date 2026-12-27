@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/story.dart';
+import '../app_scope.dart';
+import 'mark_kinds.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show ImageViewer;
 
@@ -19,8 +21,10 @@ class StoryContents extends StatefulWidget {
 
   /// Changes a mark's note or takes it out (null note = take out).
   final void Function(StoryMark mark, {required bool remove})? onEditMark;
+  final void Function(StoryMark mark, int color)? onRecolor;
   final VoidCallback? onAdd;
   const StoryContents({
+    this.onRecolor,
     super.key,
     required this.node,
     required this.current,
@@ -37,6 +41,9 @@ class StoryContents extends StatefulWidget {
 class _StoryContentsState extends State<StoryContents> {
   final _here = GlobalKey();
   final _scroll = ScrollController();
+
+  /// Only marks of this colour, 0 = bookmarks.
+  int? _only;
 
   @override
   void dispose() {
@@ -178,6 +185,15 @@ class _StoryContentsState extends State<StoryContents> {
     final n = widget.node;
     final parts = storyParts(n);
     final list = marksOf(n);
+    final kinds = markKindsOf(context.app.settings.views[markKindsKey]);
+    String nameOf(int color) =>
+        kinds.where((k) => k.color == color).firstOrNull?.name ?? '';
+    // What is there: bookmarks (0) and every colour used.
+    final counts = <int, int>{};
+    for (final m in list) {
+      counts[m.color ?? 0] = (counts[m.color ?? 0] ?? 0) + 1;
+    }
+    if (!counts.containsKey(_only)) _only = null;
     int order(StoryMark m) => parts.indexWhere((s) => s.id == m.part);
     list.sort((a, b) {
       final c = order(a).compareTo(order(b));
@@ -198,45 +214,96 @@ class _StoryContentsState extends State<StoryContents> {
     }
     return ListView(
       children: [
+        if (counts.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Wrap(
+              spacing: 6,
+              children: [
+                for (final e in counts.entries)
+                  FilterChip(
+                    key: Key('marksOnly_${e.key}'),
+                    showCheckmark: false,
+                    avatar: e.key == 0
+                        ? const Icon(Icons.bookmark, color: Color(0xFFE57373))
+                        : Icon(Icons.circle, color: Color(e.key)),
+                    label: Text(
+                      e.key == 0
+                          ? 'Закладки ${e.value}'
+                          : '${nameOf(e.key)} ${e.value}'.trim(),
+                    ),
+                    selected: _only == e.key,
+                    onSelected: (on) =>
+                        setState(() => _only = on ? e.key : null),
+                  ),
+              ],
+            ),
+          ),
         for (final m in list)
-          () {
-            final i = order(m);
-            final gone = i < 0 || m.find(storyItems(parts[i], i)) == null;
-            return ListTile(
-              key: Key('mark_${m.id}'),
-              dense: true,
-              leading: m.isBookmark
-                  ? const Icon(Icons.bookmark, color: Color(0xFFE57373))
-                  : CircleAvatar(radius: 9, backgroundColor: Color(m.color!)),
-              title: Text(
-                m.quote.isEmpty ? 'Картинка' : m.quote,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                [
-                  if (m.note.isNotEmpty) m.note,
-                  if (i < 0)
-                    'части уже нет'
-                  else if (gone)
-                    '${partName(i, parts[i])} · текст изменён'
-                  else
-                    partName(i, parts[i]),
-                ].join('\n'),
-              ),
-              trailing: PopupMenuButton<bool>(
-                onSelected: (remove) async {
-                  widget.onEditMark?.call(m, remove: remove);
-                  if (remove) setState(() {});
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: false, child: Text('Заметка')),
-                  PopupMenuItem(value: true, child: Text('Убрать')),
-                ],
-              ),
-              onTap: i < 0 ? null : () => widget.onMark?.call(m),
-            );
-          }(),
+          if (_only == null || _only == (m.color ?? 0))
+            () {
+              final i = order(m);
+              final gone = i < 0 || m.find(storyItems(parts[i], i)) == null;
+              return ListTile(
+                key: Key('mark_${m.id}'),
+                dense: true,
+                leading: m.isBookmark
+                    ? const Icon(Icons.bookmark, color: Color(0xFFE57373))
+                    : CircleAvatar(radius: 9, backgroundColor: Color(m.color!)),
+                title: Text(
+                  m.quote.isEmpty ? 'Картинка' : m.quote,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  [
+                    if (!m.isBookmark && nameOf(m.color!).isNotEmpty)
+                      nameOf(m.color!),
+                    if (m.note.isNotEmpty) m.note,
+                    if (i < 0)
+                      'части уже нет'
+                    else if (gone)
+                      '${partName(i, parts[i])} · текст изменён'
+                    else
+                      partName(i, parts[i]),
+                  ].join('\n'),
+                ),
+                trailing: PopupMenuButton<Object>(
+                  key: Key('markMenu_${m.id}'),
+                  onSelected: (v) {
+                    if (v is int) {
+                      widget.onRecolor?.call(m, v);
+                    } else {
+                      widget.onEditMark?.call(m, remove: v == true);
+                    }
+                    if (v != false) setState(() {});
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: false, child: Text('Заметка')),
+                    if (!m.isBookmark)
+                      for (final k in kinds)
+                        if (k.color != m.color)
+                          PopupMenuItem(
+                            key: Key('markTo_${k.color}'),
+                            value: k.color,
+                            child: Row(
+                              children: [
+                                Icon(Icons.circle, color: Color(k.color)),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    k.name.isEmpty ? 'Этим цветом' : k.name,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                    const PopupMenuItem(value: true, child: Text('Убрать')),
+                  ],
+                ),
+                onTap: i < 0 ? null : () => widget.onMark?.call(m),
+              );
+            }(),
       ],
     );
   }
@@ -502,6 +569,45 @@ class _HoldState extends State<_Hold> {
     super.dispose();
   }
 
+  List<MarkKind> get _kinds =>
+      markKindsOf(context.app.settings.views[markKindsKey]);
+
+  Future<void> _editKind(int? at) async {
+    await editMarkKind(context, at);
+    if (mounted) setState(() {});
+  }
+
+  Widget _dot({
+    required Key key,
+    required Widget icon,
+    required String name,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+  }) => InkWell(
+    key: key,
+    borderRadius: BorderRadius.circular(10),
+    onTap: onTap,
+    onLongPress: onLongPress,
+    child: SizedBox(
+      width: 74,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          children: [
+            icon,
+            if (name.isNotEmpty)
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   String get _chosen {
     final s = _text.selection;
     final t = s.isValid && !s.isCollapsed
@@ -541,20 +647,39 @@ class _HoldState extends State<_Hold> {
                 decoration: const InputDecoration(hintText: 'Заметка к фразе'),
               ),
               const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              Wrap(
+                alignment: WrapAlignment.center,
                 children: [
-                  for (final (i, c) in markColors.indexed)
-                    IconButton(
+                  for (final (i, k) in _kinds.indexed)
+                    _dot(
                       key: Key('holdColor_$i'),
-                      tooltip: 'Выделить',
-                      icon: Icon(Icons.circle, color: Color(c), size: 34),
-                      onPressed: () => Navigator.pop(
+                      icon: Icon(Icons.circle, color: Color(k.color), size: 34),
+                      name: k.name,
+                      onTap: () => Navigator.pop(
                         context,
-                        HoldMark(_chosen, c, _note.text.trim()),
+                        HoldMark(_chosen, k.color, _note.text.trim()),
                       ),
+                      onLongPress: () => _editKind(i),
                     ),
+                  _dot(
+                    key: const Key('holdColorAdd'),
+                    icon: Icon(
+                      Icons.add_circle_outline,
+                      color: NColors.textDim,
+                      size: 34,
+                    ),
+                    name: 'свой',
+                    onTap: () => _editKind(null),
+                  ),
                 ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Удержите цвет, чтобы назвать его или убрать',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
               ),
               Wrap(
                 alignment: WrapAlignment.spaceEvenly,

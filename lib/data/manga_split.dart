@@ -125,6 +125,49 @@ String _plain(String s) => s
     .replaceAll('&#39;', "'")
     .replaceAll('&amp;', '&');
 
+/// [name], or with a number after it when it is [taken]; it is taken then.
+String freeName(String name, Set<String> taken) {
+  var t = name;
+  for (var i = 2; !taken.add(t.toLowerCase()); i++) {
+    t = '$name $i';
+  }
+  return t;
+}
+
+/// The title that a chapter taken out got by itself once («Кит · Глава 21»)
+/// without that tail; null when [n] is not such a note.
+String? nameBeforeTail(Node n) {
+  final list = chaptersOf(n);
+  if (list.length != 1) return null;
+  final tail = ' · ${list.single.label}';
+  return n.title.endsWith(tail) && n.title.length > tail.length
+      ? n.title.substring(0, n.title.length - tail.length)
+      : null;
+}
+
+/// The notes taken out of the same comic as [n] (itself first), still named
+/// and counted as they were there.
+List<Node> takenOutWith(Vault v, Node n) {
+  final name = nameBeforeTail(n);
+  return [
+    n,
+    if (name != null)
+      ...[
+        for (final x in v.allNotes())
+          if (x.id != n.id &&
+              x.parentId == n.parentId &&
+              nameBeforeTail(x) == name)
+            x,
+      ]..sort((a, b) => naturalCompare(a.title, b.title)),
+  ];
+}
+
+/// What the archive of the first chapter of [n] calls itself, '' = nothing.
+Future<String> comicNameOf(Vault v, Node n) async {
+  final c = chaptersOf(n).where((c) => !c.away).firstOrNull;
+  return c == null ? '' : comicNameIn(sealed(v, c.att));
+}
+
 /// Puts everything back as it was; false when the notes changed since.
 typedef UndoMove = Future<bool> Function();
 
@@ -135,8 +178,9 @@ Future<UndoMove> moveChapters(
   Vault v,
   Node from,
   Node to,
-  Set<String> ids,
-) async {
+  Set<String> ids, {
+  bool fromOne = false,
+}) async {
   final before = [(from, _Kept(from)), (to, _Kept(to))];
   final list = chaptersOf(from);
   final moving = [
@@ -147,6 +191,7 @@ Future<UndoMove> moveChapters(
     for (final c in list)
       if (!ids.contains(c.id)) c,
   ];
+  final days = chapterDays(from);
   final place = mangaPlace(from);
   final there = chaptersOf(to);
   final keys = {for (final c in there) c.key};
@@ -173,7 +218,8 @@ Future<UndoMove> moveChapters(
     a.name = names[a.id]!;
   }
   setChapters(to, there);
-  markChapters(to, read, true);
+  markChapters(to, read, true, days: days);
+  if (fromOne) countFromOne(to);
   // A tick «глава 16» came from what is gone now.
   if (isRead(from)) {
     final numbers = {for (final c in left) c.number};

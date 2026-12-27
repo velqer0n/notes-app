@@ -118,6 +118,9 @@ void main() {
       n.diary = [
         DiaryEntry(dayKey(today), 4, 5),
         DiaryEntry(dayKey(before), 1, 3),
+        // Seen about then: only the month, only the year.
+        DiaryEntry(dayKey(today).substring(0, 7), 6, 7),
+        DiaryEntry('${today.year}', 8, 8),
       ];
       await v.save(n);
     });
@@ -137,8 +140,10 @@ void main() {
     await t.pumpAndSettle();
     expect(
       t.widget<Text>(find.byKey(const Key('yearText'))).data,
-      contains('сери'),
+      allOf(contains('сери'), contains('без точного дня 3')),
     );
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const Key('pickMonth_3')), findsOneWidget);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('watchCovers')));

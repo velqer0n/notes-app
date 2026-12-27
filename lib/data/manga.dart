@@ -204,9 +204,85 @@ bool renameChapters(Node n, List<Chapter> changed) {
   return true;
 }
 
+/// How the chapters would be counted from 1, in the order they stand in:
+/// «21, 21.5, 23» → «1, 1.5, 2». Empty: they are so already, or have no
+/// numbers.
+List<Chapter> countedFromOne(List<Chapter> list) {
+  final out = <Chapter>[];
+  var last = '';
+  var no = 0;
+  for (final c in [...list]..sort(compareChapters)) {
+    if (c.number.isEmpty) continue;
+    final [whole, ...rest] = c.number.split('.');
+    if ('${c.volume}:$whole' != last || no == 0) no++;
+    last = '${c.volume}:$whole';
+    final to = [no, ...rest].join('.');
+    if (to != c.number) out.add(c.renamed(volume: '', number: to));
+  }
+  // «Том 2, глава 1» alone is chapter 1 as it is.
+  return out;
+}
+
+/// When the read chapters of [n] were read, by the diary; '' = not said.
+Map<String, String> chapterDays(Node n) {
+  final diary = n.diary;
+  return {
+    for (final c in chaptersOf(n))
+      if (c.read)
+        c.id: switch (int.tryParse(c.number)) {
+          final no? =>
+            diary
+                    .where(
+                      (e) => e.view == n.viewNo && e.from <= no && no <= e.to,
+                    )
+                    .lastOrNull
+                    ?.day ??
+                '',
+          _ => '',
+        },
+  };
+}
+
+/// Makes the chapters of [n] count from 1; what is read stays read, and the
+/// title's own count goes along. False: nothing to do.
+bool countFromOne(Node n) {
+  final list = chaptersOf(n);
+  final to = countedFromOne(list);
+  if (to.isEmpty) return false;
+  final days = chapterDays(n);
+  final was = n.data['mangaBefore'];
+  final read = {
+    for (final c in list)
+      if (c.read) c.id,
+  };
+  final first = [for (final c in list) ?int.tryParse(c.number)]
+      .fold<int>(0, (a, b) => a == 0 || b < a ? b : a);
+  markChapters(n, read, false);
+  // «1–20 прочитаны» was said of chapters that are not of this one.
+  if (was == true && first > 1) unmarkWatched(n, 1, first - 1);
+  final by = {for (final c in to) c.id: c};
+  // All at once, or none: a volume left out would make two of one number.
+  final ok = renameChapters(n, [
+    for (final c in chaptersOf(n))
+      c.renamed(volume: '', number: by[c.id]?.number ?? c.number),
+  ]);
+  if (ok) n.data.remove('mangaBefore');
+  if (!ok && was == true && first > 1) markWatched(n, 1, first - 1, day: '');
+  markChapters(n, read, true, days: days);
+  return ok;
+}
+
 /// Marks the chapters [ids] read or not; whole numbers go into the title's
 /// own count too («прочитано 80 из 201»), as if ticked there.
-void markChapters(Node n, Set<String> ids, bool read) {
+/// [day] as in [markWatched]: null = today, '' = not remembered; [days] says
+/// it for single chapters.
+void markChapters(
+  Node n,
+  Set<String> ids,
+  bool read, {
+  String? day,
+  Map<String, String> days = const {},
+}) {
   final list = chaptersOf(n);
   final counts = isRead(n) && _plainNumbers(list);
   for (final c in list) {
@@ -217,7 +293,9 @@ void markChapters(Node n, Set<String> ids, bool read) {
     final total = int.tryParse('${n.data['count'] ?? ''}') ?? 0;
     if (total > 0 && no > total) continue;
     if (isWatched(n, no) == read) continue;
-    read ? markWatched(n, no, no) : unmarkWatched(n, no, no);
+    read
+        ? markWatched(n, no, no, day: days[c.id] ?? day)
+        : unmarkWatched(n, no, no);
   }
   setChapters(n, list);
 }
@@ -268,10 +346,10 @@ int chaptersBefore(Node n) {
   return first > 1 && watchedIn(n, 1, first - 1) == 0 ? first - 1 : 0;
 }
 
-/// The answer to it.
-void setChaptersBefore(Node n, int before, bool read) {
+/// The answer to it; [day] as in [markWatched].
+void setChaptersBefore(Node n, int before, bool read, {String day = ''}) {
   n.data['mangaBefore'] = read;
-  if (read) markWatched(n, 1, before);
+  if (read) markWatched(n, 1, before, day: day);
 }
 
 /// Every volume beginning with chapter 1 again says nothing of the whole.

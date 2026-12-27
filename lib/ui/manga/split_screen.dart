@@ -13,6 +13,7 @@ import '../../data/manga_split.dart';
 import '../../data/models.dart';
 import '../../data/day_log.dart';
 import '../../data/page_zip.dart';
+import '../../data/vault.dart';
 import '../../data/phone_folder.dart' show firstPageCover, sealed;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -28,6 +29,9 @@ class Pile {
   final Node? node;
   String name;
   final Set<String> ids;
+
+  /// A new note: its chapters are counted from 1.
+  bool fromOne = true;
   Pile(this.name, this.ids, {this.node});
 }
 
@@ -111,15 +115,19 @@ Future<List<Pile>?> askPiles(
   String titleOf(Set<String> l) =>
       groups.where((g) => g.ids.containsAll(l)).firstOrNull?.title ?? '';
   if (where == 'each') {
+    final taken = {
+      from.displayTitle.toLowerCase(),
+      for (final x in there) x.name.toLowerCase(),
+    };
     return [
       for (final c in chaptersOf(from))
         if (ids.contains(c.id))
           Pile(
-            switch (titleOf({c.id})) {
+            freeName(switch (titleOf({c.id})) {
               '' when c.shownName.isNotEmpty => c.shownName,
-              '' => '${from.displayTitle} · ${c.label}',
+              '' => from.displayTitle,
               final t => t,
-            },
+            }, taken),
             {c.id},
           ),
     ];
@@ -168,7 +176,15 @@ Future<bool> carryOut(BuildContext context, Node from, List<Pile> piles) async {
         to.data['kind'] = from.str('kind').isEmpty ? 'Манга' : from.str('kind');
         made.add(to);
       }
-      undo.add(await moveChapters(vault, from, to, x.ids));
+      undo.add(
+        await moveChapters(
+          vault,
+          from,
+          to,
+          x.ids,
+          fromOne: x.node == null && x.fromOne,
+        ),
+      );
       if (x.node == null) await firstPageCover(vault, to, temp);
     }
   } catch (_) {
@@ -208,6 +224,85 @@ Future<bool> carryOut(BuildContext context, Node from, List<Pile> piles) async {
   return true;
 }
 
+/// Whether the numbers of a new note would change, counted from 1.
+bool _counts(Pile x, List<Chapter> all) =>
+    x.node == null &&
+    countedFromOne([
+      for (final c in all)
+        if (x.ids.contains(c.id)) c,
+    ]).isNotEmpty;
+
+/// [n] was taken out of another comic by an earlier version: its chapters
+/// are counted from 1, and names of such notes are looked over together.
+Future<void> makeOwnComic(BuildContext context, Node n) async {
+  final vault = context.vault;
+  final all = takenOutWith(vault, n);
+  final base = nameBeforeTail(n);
+  if (base != null) {
+    final taken = {
+      for (final x in vault.allNotes())
+        if (x.parentId == n.parentId && !all.contains(x))
+          x.displayTitle.toLowerCase(),
+    };
+    final piles = <Pile>[];
+    for (final x in all) {
+      final own = await comicNameOf(vault, x);
+      piles.add(
+        Pile(freeName(own.isEmpty ? base : own, taken), {
+          for (final c in chaptersOf(x)) c.id,
+        }),
+      );
+    }
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _LookOver(
+        piles: piles,
+        chapters: {
+          for (final x in all)
+            for (final c in chaptersOf(x)) c.id: c,
+        },
+        title: all.length == 1
+            ? 'Отдельный комикс'
+            : 'Отдельные комиксы: ${all.length}',
+        go: 'ИСПРАВИТЬ',
+      ),
+    );
+    if (ok != true) return;
+    final saved = vault.remember([for (final x in all) x.id]);
+    for (final (i, x) in all.indexed) {
+      x.title = piles[i].name;
+      if (piles[i].fromOne) countFromOne(x);
+      await vault.save(x);
+    }
+    _told(
+      vault,
+      all.length == 1 ? 'Исправлено' : 'Исправлено заметок: ${all.length}',
+      saved,
+    );
+    return;
+  }
+  final saved = vault.remember([n.id]);
+  if (!countFromOne(n)) {
+    Toasts.instance.show('Номера тут совпали бы, оставил как есть');
+    return;
+  }
+  await vault.save(n);
+  _told(vault, 'Главы считаются с 1', saved);
+}
+
+void _told(Vault v, String text, Map<String, Map<String, dynamic>> saved) {
+  final entry = logChange(v, text, saved);
+  Toasts.instance.show(
+    text,
+    duration: const Duration(seconds: 10),
+    action: ToastAction('ВЕРНУТЬ', () async {
+      await v.putBack(saved);
+      forgetChange(v, entry);
+    }),
+  );
+}
+
 /// The names of the new notes, looked over before anything moves.
 Future<bool> lookOver(BuildContext context, Node from, List<Pile> piles) async {
   final by = {for (final c in chaptersOf(from)) c.id: c};
@@ -224,9 +319,14 @@ Future<bool> takeChaptersOut(
   Node from,
   Set<String> ids,
 ) async {
-  final piles = await askPiles(context, from, ids);
+  final groups = await comicsIn(context.vault, from);
+  if (!context.mounted) return false;
+  final piles = await askPiles(context, from, ids, groups: groups);
   if (piles == null || !context.mounted) return false;
-  if (piles.length > 1 && !await lookOver(context, from, piles)) return false;
+  final counted = piles.any((x) => _counts(x, chaptersOf(from)));
+  if ((piles.length > 1 || counted) && !await lookOver(context, from, piles)) {
+    return false;
+  }
   if (!context.mounted) return false;
   return carryOut(context, from, piles);
 }
@@ -234,13 +334,24 @@ Future<bool> takeChaptersOut(
 class _LookOver extends StatefulWidget {
   final List<Pile> piles;
   final Map<String, Chapter> chapters;
-  const _LookOver({required this.piles, required this.chapters});
+  final String? title;
+  final String go;
+  const _LookOver({
+    required this.piles,
+    required this.chapters,
+    this.title,
+    this.go = 'РАЗЛОЖИТЬ',
+  });
 
   @override
   State<_LookOver> createState() => _LookOverState();
 }
 
 class _LookOverState extends State<_LookOver> {
+  late final _some = widget.piles.any(
+    (x) => _counts(x, [...widget.chapters.values]),
+  );
+  bool _fromOne = true;
   late final _names = [
     for (final x in widget.piles) TextEditingController(text: x.name),
   ];
@@ -256,13 +367,26 @@ class _LookOverState extends State<_LookOver> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const Key('splitLook'),
-    title: Text('Разложить по заметкам: ${widget.piles.length}'),
+    title: Text(
+      widget.title ?? 'Разложить по заметкам: ${widget.piles.length}',
+    ),
     content: SizedBox(
       width: 420,
       child: ListView.builder(
         shrinkWrap: true,
-        itemCount: widget.piles.length,
-        itemBuilder: (_, i) {
+        itemCount: widget.piles.length + (_some ? 1 : 0),
+        itemBuilder: (_, at) {
+          if (_some && at == 0) {
+            return SwitchListTile(
+              key: const Key('splitFromOne'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Считать главы с 1'),
+              subtitle: const Text('выключите, если это тот же комикс'),
+              value: _fromOne,
+              onChanged: (v) => setState(() => _fromOne = v),
+            );
+          }
+          final i = at - (_some ? 1 : 0);
           final x = widget.piles[i];
           final first = [
             for (final e in widget.chapters.entries)
@@ -297,6 +421,10 @@ class _LookOverState extends State<_LookOver> {
                       : TextField(
                           key: Key('splitName_$i'),
                           controller: _names[i],
+                          // The first tap picks all: a new name goes over.
+                          selectAllOnFocus: true,
+                          maxLines: null,
+                          textInputAction: TextInputAction.done,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(labelText: what),
                           onChanged: (_) => setState(() {}),
@@ -319,11 +447,14 @@ class _LookOverState extends State<_LookOver> {
             ? null
             : () {
                 for (final (i, x) in widget.piles.indexed) {
-                  if (x.node == null) x.name = _names[i].text.trim();
+                  if (x.node != null) continue;
+                  x
+                    ..name = _names[i].text.trim()
+                    ..fromOne = _fromOne;
                 }
                 Navigator.pop(context, true);
               },
-        child: const Text('РАЗЛОЖИТЬ'),
+        child: Text(widget.go),
       ),
     ],
   );

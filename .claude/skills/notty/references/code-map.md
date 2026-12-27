@@ -35,6 +35,8 @@
 | `data/shelf.dart`, `screens/shelf_screen.dart` | «Чтение» в меню: разделы Манга…Рассказы (по «Что это»/типу), состояние, порядок |
 | `data/reading_log.dart`, `screens/reading_stats_screen.dart`, `widgets/reading_line.dart` | время чтения (`v.log.read`: день → заметка → секунды), «Сколько прочитано»; часы и заряд, кнопки громкости, `ReadClock` |
 | `story/story_recall.dart`, `data/story_names.dart`, `story/quote_card.dart` | «Что было перед этим», «Все картинки», «Кто это» (только до места чтения), цитата картинкой |
+| `data/manga_split.dart`, `manga/split_screen.dart` | вынос глав в свои заметки: `countFromOne`, `makeOwnComic`; дни глав — `chapterDays` |
+| `story/mark_kinds.dart` | цвета выделения с названиями (`views['mark.kinds']`) |
 | `story/book_pictures.dart`, `story/story_header.dart` | замена картинок книги на лучшие с возвратом; шапка рассказа. Свой вид книги — `data['look']` |
 | `data/page_fix.dart`, `manga/better_pages_screen.dart`, `pages_screen.dart`, `page_info.dart` | проверка и замена страниц комикса, сведения о странице. `MangaLook.shown` — что рисовать («Оригинал» = `plain`) |
 | `story/story_add.dart`, `data/book_reader.dart` | рассказ из файла, ссылки, «Поделиться», повторы; разбор fb2/epub/docx/html и чистка |

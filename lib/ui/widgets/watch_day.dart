@@ -8,8 +8,9 @@ import '../../data/episodes.dart';
 /// diary), or null when cancelled.
 Future<String?> askWatchDay(
   BuildContext context, {
-  String title = 'Когда смотрел?',
+  String? title,
   String? subtitle,
+  bool read = false,
 }) async {
   final now = episodeClock();
   final r = await showModalBottomSheet<String>(
@@ -24,7 +25,7 @@ Future<String?> askWatchDay(
           children: [
             ListTile(
               title: Text(
-                title,
+                title ?? (read ? 'Когда прочитано?' : 'Когда смотрел?'),
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: subtitle == null ? null : Text(subtitle),
@@ -67,7 +68,9 @@ Future<String?> askWatchDay(
               key: const Key('watchLongAgo'),
               leading: const Icon(Icons.blur_on),
               title: const Text('Давно, не помню'),
-              subtitle: const Text('отмечу просмотренным, без дневника'),
+              subtitle: Text(
+                'отмечу ${read ? 'прочитанным' : 'просмотренным'}, без дневника',
+              ),
               onTap: () => Navigator.pop(c, ''),
             ),
           ],

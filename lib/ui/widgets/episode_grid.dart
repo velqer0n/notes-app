@@ -305,16 +305,25 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final b = sel.$1 < sel.$2 ? sel.$2 : sel.$1;
     final saved = jsonClone(t.data);
     final all = watchedIn(t, a, b) == b - a + 1;
+    String? day;
+    if (!all && isRead(t)) {
+      day = await askWatchDay(context, read: true, subtitle: 'Главы $a–$b');
+      if (day == null || !mounted) return;
+    }
     if (all) {
       unmarkWatched(t, a, b);
       t.data['ratedSeen'] = true;
     } else {
-      markWatched(t, a, b);
+      markWatched(t, a, b, day: day);
     }
     await _save();
     Toasts.instance.show(
       '${episodesText(t, [for (var i = a; i <= b; i++) i])} '
-      '${all ? '— не ${watchWords(t).done}' : '✓ · сегодня'}',
+      '${all
+          ? '— не ${watchWords(t).done}'
+          : day == null || day == dayKey(episodeClock())
+          ? '✓ · сегодня'
+          : '✓'}',
       action: ToastAction('ОТМЕНИТЬ', () async {
         t.data = jsonClone(saved);
         await _save();

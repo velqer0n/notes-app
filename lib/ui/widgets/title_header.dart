@@ -1,7 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/manga.dart' show nextChapter;
+import '../../data/manga.dart' show chaptersOf, markChapters, nextChapter;
 import '../../data/story.dart' show manyWord;
 import '../../data/releases.dart';
 import 'release_banner.dart' show addReleaseToCalendar;
@@ -295,16 +295,28 @@ class TitleHeader extends StatelessWidget {
     } else {
       final total = progressOf(node).total;
       final left = total - watchedTotal(node);
-      if (r == 'Завершено' && total > 0 && left > 0) {
+      final book = isRead(node);
+      // Chapters that are here are read then too.
+      final here = {
+        if (r == 'Завершено' && book)
+          for (final c in chaptersOf(node))
+            if (!c.read) c.id,
+      };
+      if (r == 'Завершено' && (total > 0 && left > 0 || here.isNotEmpty)) {
         String? day;
-        if (left >= 3) {
+        if (left >= 3 || book) {
           day = await askWatchDay(
             context,
-            subtitle: 'Осталось $left — отмечу всё просмотренным',
+            read: book,
+            subtitle: left <= 0
+                ? null
+                : 'Осталось $left — отмечу всё '
+                      '${book ? 'прочитанным' : 'просмотренным'}',
           );
           if (day == null) return;
         }
-        markWatched(node, 1, total, day: day);
+        if (total > 0 && left > 0) markWatched(node, 1, total, day: day);
+        if (here.isNotEmpty) markChapters(node, here, true, day: day);
       }
       node.data['status'] = r;
       if (r == 'Брошено') {
@@ -930,10 +942,13 @@ class ContinueCard extends StatelessWidget {
                     onPressed: () async {
                       final left = total - seen;
                       String? day;
-                      if (left >= 3) {
+                      if (left >= 3 || read) {
                         day = await askWatchDay(
                           context,
-                          subtitle: 'Отмечу $left просмотренными',
+                          read: read,
+                          subtitle:
+                              'Отмечу $left '
+                              '${read ? 'прочитанными' : 'просмотренными'}',
                         );
                         if (day == null || !context.mounted) return;
                       }

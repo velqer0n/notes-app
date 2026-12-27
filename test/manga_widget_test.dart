@@ -578,7 +578,12 @@ void main() {
         all[4].id,
       ]);
       expect(chaptersOf(named('Ёж')!).single.id, all[2].id);
-      expect(chaptersOf(named('Кит · Глава 4')!).single.id, all[3].id);
+      // No name in the file: the comic's own with a number, not «Глава 4».
+      expect(chaptersOf(named('Кит 3')!).single.id, all[3].id);
+      for (final t in ['Лис', 'Ёж', 'Кит 3']) {
+        expect(chaptersOf(named(t)!).first.number, '1');
+        expect(chaptersBefore(named(t)!), 0);
+      }
       // All of it back at once.
       await tester.tap(find.text('ВЕРНУТЬ'));
       await _until(tester, () => chaptersOf(n).length == 6);

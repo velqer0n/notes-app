@@ -7,7 +7,9 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/manga.dart';
+import 'package:notty/data/manga_split.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/episodes.dart';
 import 'package:notty/data/page_fix.dart';
 import 'package:notty/data/page_zip.dart';
 import 'package:notty/data/phone_folder.dart';
@@ -15,6 +17,7 @@ import 'package:notty/data/reading_log.dart';
 import 'package:notty/data/shelf.dart';
 import 'package:notty/data/story.dart';
 import 'package:notty/data/story_names.dart';
+import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/manga/chapters_screen.dart';
 import 'package:notty/ui/manga/manga_look.dart';
 import 'package:notty/ui/manga/manga_reader.dart';
@@ -366,6 +369,196 @@ void main() {
     await finish(t);
   });
 
+  test('chapters are counted from one, what is read stays read', () {
+    Node make(List<(String, String, bool)> l) {
+      final n = Node(
+        id: 'n',
+        type: NodeType.note,
+        title: 'Кит · Глава 21',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      )..data = {'template': 'title', 'kind': 'Манга'};
+      setChapters(n, [
+        for (final (i, (vol, no, _)) in l.indexed)
+          Chapter(id: 'c$i', volume: vol, number: no),
+      ]);
+      markChapters(n, {
+        for (final (i, x) in l.indexed)
+          if (x.$3) 'c$i',
+      }, true);
+      return n;
+    }
+
+    final one = make([('', '21', true)]);
+    expect(nameBeforeTail(one), 'Кит');
+    setChaptersBefore(one, 20, true);
+    expect(countFromOne(one), isTrue);
+    expect(chaptersOf(one).single.label, 'Глава 1');
+    expect(chaptersOf(one).single.read, isTrue);
+    expect(
+      [for (var i = 1; i <= 21; i++) isWatched(one, i)],
+      [true, ...List.filled(20, false)],
+    );
+    expect(countFromOne(one), isFalse);
+    final more = make([
+      ('', '21', false),
+      ('', '21.5', false),
+      ('', '30', true),
+    ]);
+    expect(countFromOne(more), isTrue);
+    expect(chaptersOf(more).map((c) => c.number), ['1', '1.5', '2']);
+    expect(chaptersOf(more).last.read, isTrue);
+    final vols = make([('1', '1', false), ('2', '1', true)]);
+    expect(countFromOne(vols), isTrue);
+    expect(chaptersOf(vols).map((c) => c.label), ['Глава 1', 'Глава 2']);
+  });
+
+  testWidgets('chapters marked by hand: the day is asked for', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node n;
+    await io(t, () async {
+      n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Кит',
+        template: 'title',
+      );
+      n.data['kind'] = 'Манга';
+      setChapters(n, [
+        for (final no in ['4', '5']) Chapter(id: 'c$no', number: no),
+      ]);
+      await v.save(n);
+    });
+    unawaited(openNode(top(t), n, card: true));
+    await settle(t);
+    await t.ensureVisible(find.byKey(const Key('beforeYes')));
+    await t.tap(find.byKey(const Key('beforeYes')));
+    await settle(t);
+    expect(find.text('Когда прочитано?'), findsOneWidget);
+    expect(isWatched(n, 1), isFalse);
+    await t.tap(find.byKey(const Key('watchLongAgo')));
+    await settle(t);
+    expect(isWatched(n, 3), isTrue);
+    expect(n.diary, isEmpty);
+    unawaited(openChapters(top(t), n));
+    await settle(t);
+    await t.longPress(find.byKey(const Key('chapter_c4')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('chMark')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('watchYesterday')));
+    await settle(t);
+    final yesterday = dayKey(episodeClock().subtract(const Duration(days: 1)));
+    expect(n.diary.single.day, yesterday);
+    // Counted anew: the day goes with the chapter.
+    unmarkWatched(n, 1, 3);
+    expect(countFromOne(n), isTrue);
+    expect((n.diary.single.day, n.diary.single.from), (yesterday, 1));
+    await finish(t);
+  });
+
+  testWidgets('notes split earlier are put right together', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    final made = <Node>[];
+    await io(t, () async {
+      for (final no in ['21', '22']) {
+        final n = await v.createNode(
+          NodeType.note,
+          null,
+          title: 'Кит · Глава $no',
+          template: 'title',
+        );
+        n.data['kind'] = 'Манга';
+        setChapters(n, [Chapter(id: 'c$no', number: no)]);
+        await v.save(n);
+        made.add(n);
+      }
+    });
+    unawaited(openNode(top(t), made.first, card: true));
+    await settle(t);
+    await t.ensureVisible(find.byKey(const Key('ownComic')));
+    await t.tap(find.byKey(const Key('ownComic')));
+    await settle(t);
+    expect(find.byKey(const Key('splitFromOne')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('splitName_1')), 'Лис');
+    await settle(t);
+    await t.tap(find.byKey(const Key('splitGo')));
+    await settle(t);
+    expect(made.map((n) => n.title), ['Кит', 'Лис']);
+    expect(made.map((n) => chaptersOf(n).single.number), ['1', '1']);
+    expect(find.byKey(const Key('beforeYes')), findsNothing);
+    await t.tap(find.text('ВЕРНУТЬ'));
+    await settle(t);
+    expect(made.last.title, 'Кит · Глава 22');
+    expect(chaptersOf(made.last).single.number, '22');
+    await finish(t);
+  });
+
+  testWidgets('colours of highlighting: own, named, picked out', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node n;
+    await io(t, () async {
+      n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Книга',
+        template: 'story',
+      );
+      n.sections = [part('1', '$_long\n$_long')];
+      setMarks(n, [
+        StoryMark(
+          part: n.sections.first.id,
+          index: 1,
+          quote: '',
+          at: DateTime(2026),
+        ),
+      ]);
+      await v.save(n);
+      setPlace(n, Place(n.sections.first.id, 0));
+      await v.save(n);
+    });
+    unawaited(openReader(top(t), n));
+    await settle(t);
+    await t.longPress(find.textContaining('Утром', findRichText: true).first);
+    await settle(t);
+    await t.tap(find.byKey(const Key('holdColorAdd')));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('kindName')), 'смешное');
+    await t.tap(find.byKey(const Key('kindKeep')));
+    await settle(t);
+    expect(find.text('смешное'), findsOneWidget);
+    await t.tap(find.byKey(const Key('holdColor_4')));
+    await settle(t);
+    final m = marksOf(n).last;
+    expect(markColors.contains(m.color), isFalse);
+    final kinds = markKindsOf(app.settings.views[markKindsKey]);
+    expect((kinds.length, kinds.last.name), (5, 'смешное'));
+    await t.tapAt(t.getCenter(find.byKey(const Key('readerText'))));
+    await settle(t);
+    t.state<ScaffoldState>(find.byType(Scaffold).last).openDrawer();
+    await settle(t);
+    await t.tap(find.text('Закладки'));
+    await settle(t);
+    expect(find.byKey(Key('markMenu_${m.id}')), findsOneWidget);
+    await t.tap(find.byKey(const Key('marksOnly_0')));
+    await settle(t);
+    expect(find.byKey(Key('markMenu_${m.id}')), findsNothing);
+    await t.tap(find.byKey(Key('marksOnly_${m.color}')));
+    await settle(t);
+    await t.tap(find.byKey(Key('markMenu_${m.id}')));
+    await settle(t);
+    await t.tap(find.byKey(Key('markTo_${markColors.first}')));
+    await settle(t);
+    expect(marksOf(n).last.color, markColors.first);
+    await finish(t);
+  });
+
   testWidgets('a comic: wide pages by halves, chapters not read yet', (
     t,
   ) async {
@@ -423,6 +616,8 @@ void main() {
     await t.longPress(find.byKey(Key('chapter_${all[2].id}')));
     await settle(t);
     await t.tap(find.byKey(const Key('chaptersBefore')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('watchToday')));
     await settle(t);
     expect([for (final c in chaptersOf(n)) c.read], [true, true, false]);
     await finish(t);

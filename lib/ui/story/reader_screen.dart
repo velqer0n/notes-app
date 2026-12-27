@@ -736,6 +736,14 @@ class _ReaderScreenState extends State<ReaderScreen>
     if (mounted) showSnack(context, 'Запомнил');
   }
 
+  void _recolor(StoryMark m, int color) {
+    final marks = marksOf(node);
+    for (final x in marks) {
+      if (x.id == m.id) x.color = color;
+    }
+    _keepMarks(marks);
+  }
+
   Future<void> _editMark(StoryMark m, {required bool remove}) async {
     if (remove) {
       _keepMarks([...marksOf(node)]..removeWhere((x) => x.id == m.id));
@@ -1316,6 +1324,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                       );
                     },
                     onEditMark: _editMark,
+                    onRecolor: _recolor,
                   ),
             body: _parts.isEmpty
                 ? Center(

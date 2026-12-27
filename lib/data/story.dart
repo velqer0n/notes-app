@@ -448,6 +448,24 @@ int? _nearest(List<StoryItem> items, int from, bool Function(String) ok) {
 
 const markColors = [0xFFFFD54F, 0xFF81C784, 0xFF64B5F6, 0xFFF48FB1];
 
+/// A colour of highlighting and what it is for («смешное»), '' = not said.
+typedef MarkKind = ({int color, String name});
+
+const markKindsKey = 'mark.kinds';
+
+/// The colours offered, for all books: the first four until changed.
+List<MarkKind> markKindsOf(Object? kept) => [
+  if (kept is! List)
+    for (final c in markColors) (color: c, name: '')
+  else
+    for (final k in kept)
+      if (k is Map && k['c'] is int)
+        (color: k['c'] as int, name: '${k['n'] ?? ''}'),
+];
+Object markKindsJson(List<MarkKind> list) => [
+  for (final k in list) {'c': k.color, if (k.name.isNotEmpty) 'n': k.name},
+];
+
 /// A bookmark, or a highlighted phrase with a note.
 class StoryMark {
   final String id;

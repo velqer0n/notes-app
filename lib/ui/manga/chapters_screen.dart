@@ -22,6 +22,8 @@ import 'pages_screen.dart';
 import 'phone_folder_screen.dart';
 import 'split_screen.dart';
 import '../widgets/quiet_builder.dart';
+import '../widgets/watch_day.dart';
+import '../../data/title_parts.dart' show isRead;
 
 String chaptersWord(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
 
@@ -73,9 +75,18 @@ class ChaptersCard extends StatelessWidget {
     final read = list.where((c) => c.read).length;
     final away = list.where((c) => c.away).length;
     final before = chaptersBefore(node);
-    void answer(bool read) {
-      setChaptersBefore(node, before, read);
-      unawaited(context.vault.save(node));
+    Future<void> answer(bool read) async {
+      final vault = context.vault;
+      final day = read
+          ? await askWatchDay(
+              context,
+              read: true,
+              subtitle: before == 1 ? 'Глава 1' : 'Главы 1–$before',
+            )
+          : '';
+      if (day == null) return;
+      setChaptersBefore(node, before, read, day: day);
+      await vault.save(node);
     }
 
     final all = list.first.number.isEmpty || list.length == 1
@@ -179,15 +190,24 @@ class ChaptersCard extends StatelessWidget {
                   ),
                   TextButton(
                     key: const Key('beforeNo'),
-                    onPressed: () => answer(false),
+                    onPressed: () => unawaited(answer(false)),
                     child: const Text('НЕТ'),
                   ),
                   TextButton(
                     key: const Key('beforeYes'),
-                    onPressed: () => answer(true),
+                    onPressed: () => unawaited(answer(true)),
                     child: const Text('ДА'),
                   ),
                 ],
+              ),
+            ),
+          if (before > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('ownComic'),
+                onPressed: () => unawaited(makeOwnComic(context, node)),
+                child: const Text('Это отдельный комикс: считать с главы 1'),
               ),
             ),
         ],
@@ -240,9 +260,18 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   );
 
   Future<void> _mark(Node n, bool read) async {
-    markChapters(n, {..._chosen}, read);
+    final vault = context.vault;
+    final ids = {..._chosen};
+    final fresh = chaptersOf(n)
+        .where((c) => ids.contains(c.id) && !c.read)
+        .length;
+    final day = read && fresh > 0 && isRead(n)
+        ? await askWatchDay(context, read: true, subtitle: chaptersWord(fresh))
+        : '';
+    if (day == null || !mounted) return;
+    markChapters(n, ids, read, day: day);
     setState(_chosen.clear);
-    await context.vault.save(n);
+    await vault.save(n);
   }
 
   Future<void> _rename(Node n, List<Chapter> picked) async {
@@ -393,6 +422,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           'free' => freeSpaceOf(context, n!),
                           'back' => takeBackFromFile(context),
                           'split' => openSplit(context, n!),
+                          'one' => makeOwnComic(context, n!),
                           'check' => checkComic(context, n!),
                           'old' => askDropOldPages(context, n!, {
                             ...oldPagesOf(n).keys,
@@ -431,6 +461,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             value: 'folder',
                             child: Text('Добавить главы с телефона'),
                           ),
+                          if (countedFromOne(all).isNotEmpty)
+                            const PopupMenuItem(
+                              key: Key('chaptersOne'),
+                              value: 'one',
+                              child: Text('Считать главы с 1'),
+                            ),
                           if (all.length > 1)
                             const PopupMenuItem(
                               key: Key('chaptersSplit'),
