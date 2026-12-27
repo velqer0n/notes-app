@@ -48,6 +48,9 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
+    // Moved away, the chosen are no longer here and this bar goes before the
+    // work is over: what it asks and says then is the screen's.
+    final screen = Scaffold.of(context).context;
     return AppBar(
       leading: IconButton(icon: const Icon(Icons.close), onPressed: _clear),
       // Everything shown on screen: with a filter — only what it found.
@@ -107,7 +110,7 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
             final ids = selected.toList();
             switch (v) {
               case 'info':
-                await showSelectionInfo(context, ids);
+                await showSelectionInfo(screen, ids);
               case 'listen':
                 // In the order of the screen, not of the choosing.
                 final l = storiesToHear([
@@ -115,10 +118,10 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                     if (selected.contains(n.id)) n,
                 ]);
                 if (l.isEmpty) {
-                  showSnack(context, 'Среди выбранного нет рассказов');
+                  showSnack(screen, 'Среди выбранного нет рассказов');
                   return;
                 }
-                await listenInRow(context, l);
+                await listenInRow(screen, l);
                 _clear();
               case 'star':
                 final allStarred = ids.every(
@@ -155,7 +158,7 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
           tooltip: 'Изменить',
           icon: const Icon(Icons.edit_note),
           onPressed: () =>
-              massEdit(context, [for (final id in selected) ?vault.get(id)]),
+              massEdit(screen, [for (final id in selected) ?vault.get(id)]),
         ),
         IconButton(
           key: const Key('toGroup'),
@@ -168,7 +171,7 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
             ];
             if (nodes.isEmpty) return;
             final g = await showDialog<Node>(
-              context: context,
+              context: screen,
               builder: (_) => NotePickerDialog(
                 vault: vault,
                 exclude: '',
@@ -180,9 +183,9 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                 createIn: folderId,
               ),
             );
-            if (g == null || !context.mounted) return;
+            if (g == null || !screen.mounted) return;
             final saved = vault.remember([g.id, for (final n in nodes) n.id]);
-            await addToGroup(context, g, nodes, undo: saved);
+            await addToGroup(screen, g, nodes, undo: saved);
             _clear();
           },
         ),
@@ -191,7 +194,7 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
           tooltip: 'Во вселенную / к тайтлу',
           icon: const Icon(Icons.public),
           onPressed: () async {
-            await toUniverse(context, selected.toList());
+            await toUniverse(screen, selected.toList());
             _clear();
           },
         ),
@@ -199,7 +202,7 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
           tooltip: 'Переместить',
           icon: const Icon(Icons.drive_file_move),
           onPressed: () async {
-            await moveItems(context, selected.toList());
+            await moveItems(screen, selected.toList());
             _clear();
           },
         ),
@@ -207,7 +210,7 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
           tooltip: 'Удалить',
           icon: const Icon(Icons.delete),
           onPressed: () async {
-            await deleteItems(context, selected.toList());
+            await deleteItems(screen, selected.toList());
             _clear();
           },
         ),
