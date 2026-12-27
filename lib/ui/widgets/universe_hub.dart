@@ -342,6 +342,9 @@ class _TitleChip extends StatelessWidget {
   }
 }
 
+/// Unfolded in [showOrgTree], while the app runs.
+final _orgsOpen = <String>{};
+
 /// Organisations nested by "входит в": Коноха ⊃ АНБУ, Корень…
 Future<void> showOrgTree(BuildContext context, List<Node> groups) {
   final vault = context.vault;
@@ -369,7 +372,12 @@ Future<void> showOrgTree(BuildContext context, List<Node> groups) {
   for (final l in kids.values) {
     l.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   }
-  Iterable<Widget> rows(BuildContext c, String? parent, int depth) sync* {
+  Iterable<Widget> rows(
+    BuildContext c,
+    StateSetter set,
+    String? parent,
+    int depth,
+  ) sync* {
     for (final g in kids[parent] ?? const <Node>[]) {
       final members = vault.membersOf(g).length;
       var inside = 0;
@@ -396,12 +404,25 @@ Future<void> showOrgTree(BuildContext context, List<Node> groups) {
             if (inside > 0) 'в подразделениях: $inside',
           ].join(' · '),
         ),
+        trailing: kids[g.id] == null
+            ? null
+            : IconButton(
+                key: Key('orgFold_${g.id}'),
+                tooltip: _orgsOpen.contains(g.id) ? 'Свернуть' : 'Развернуть',
+                icon: Icon(
+                  _orgsOpen.contains(g.id)
+                      ? Icons.expand_less
+                      : Icons.expand_more,
+                ),
+                onPressed: () =>
+                    set(() => _orgsOpen.remove(g.id) || _orgsOpen.add(g.id)),
+              ),
         onTap: () {
           Navigator.pop(c);
           openNode(context, g);
         },
       );
-      yield* rows(c, g.id, depth + 1);
+      if (_orgsOpen.contains(g.id)) yield* rows(c, set, g.id, depth + 1);
     }
   }
 
@@ -414,15 +435,17 @@ Future<void> showOrgTree(BuildContext context, List<Node> groups) {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(c).height * 0.75,
         ),
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(
-              title: Text('Организации'),
-              subtitle: Text('Вложенные — через «Входит в…» у организации'),
-            ),
-            ...rows(c, null, 0),
-          ],
+        child: StatefulBuilder(
+          builder: (c, set) => ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(
+                title: Text('Организации'),
+                subtitle: Text('Вложенные — через «Входит в…» у организации'),
+              ),
+              ...rows(c, set, null, 0),
+            ],
+          ),
         ),
       ),
     ),
@@ -439,6 +462,7 @@ Future<void> showBestiary(BuildContext context, List<Node> notes) {
     groups.putIfAbsent(kind.isEmpty ? head : '$head · $kind', () => []).add(n);
   }
   final keys = groups.keys.toList()..sort();
+  final shut = <String>{};
   for (final l in groups.values) {
     l.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   }
@@ -451,39 +475,58 @@ Future<void> showBestiary(BuildContext context, List<Node> notes) {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(c).height * 0.75,
         ),
-        child: ListView(
-          key: const Key('bestiary'),
-          shrinkWrap: true,
-          children: [
-            const ListTile(title: Text('Бестиарий и предметы')),
-            for (final k in keys) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-                child: Text(
-                  '$k (${groups[k]!.length})',
-                  style: TextStyle(color: c.accent, fontSize: 13),
-                ),
-              ),
-              for (final n in groups[k]!)
-                ListTile(
-                  key: Key('best_${n.id}'),
-                  leading: CoverIcon(node: n, vault: vault, size: 40),
-                  title: Text(n.displayTitle),
-                  subtitle: Text(
-                    [
-                      n.str('danger'),
-                      n.str('rarity'),
-                      for (final r in vault.relationsOf(n))
-                        if (r.kind.id == 'ownedBy') r.other.displayTitle,
-                    ].where((x) => x.isNotEmpty).join(' · '),
+        child: StatefulBuilder(
+          builder: (c, set) => ListView(
+            key: const Key('bestiary'),
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('Бестиарий и предметы')),
+              for (final k in keys) ...[
+                InkWell(
+                  key: Key('bestFold_$k'),
+                  onTap: () => set(() => shut.remove(k) || shut.add(k)),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$k (${groups[k]!.length})',
+                            style: TextStyle(color: c.accent, fontSize: 13),
+                          ),
+                        ),
+                        Icon(
+                          shut.contains(k)
+                              ? Icons.expand_more
+                              : Icons.expand_less,
+                          color: NColors.textDim,
+                        ),
+                      ],
+                    ),
                   ),
-                  onTap: () {
-                    Navigator.pop(c);
-                    openNode(context, n);
-                  },
                 ),
+                if (!shut.contains(k))
+                  for (final n in groups[k]!)
+                    ListTile(
+                      key: Key('best_${n.id}'),
+                      leading: CoverIcon(node: n, vault: vault, size: 40),
+                      title: Text(n.displayTitle),
+                      subtitle: Text(
+                        [
+                          n.str('danger'),
+                          n.str('rarity'),
+                          for (final r in vault.relationsOf(n))
+                            if (r.kind.id == 'ownedBy') r.other.displayTitle,
+                        ].where((x) => x.isNotEmpty).join(' · '),
+                      ),
+                      onTap: () {
+                        Navigator.pop(c);
+                        openNode(context, n);
+                      },
+                    ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),

@@ -109,7 +109,7 @@ class ChaptersCard extends StatelessWidget {
                         Text(
                           [
                             read == 0
-                                ? 'не начато'
+                                ? (going ? 'начато' : 'не начато')
                                 : 'прочитано $read из ${list.length}',
                             if (away > 0) 'в архиве $away',
                           ].join(' · '),

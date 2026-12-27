@@ -63,6 +63,9 @@ class FileCrypt {
                     chunkAt(it, call.argument<Int>("index")!!, key)
                 }
             }
+            "cryptMany" -> run(short, call, result) { key, _ ->
+                SmallBlobs.open(call.argument<List<String>>("paths")!!, key)
+            }
             "cryptSame" -> run(long, call, result) { key, _ ->
                 same(File(call.argument<String>("plain")!!), File(call.argument<String>("path")!!), key)
             }
@@ -253,6 +256,24 @@ class FileCrypt {
                 equal
             }
             return equal && at == length
+        }
+    }
+}
+
+/** Notes: `nonce(12) | ciphertext | mac(16)`, each a file of its own. */
+internal object SmallBlobs {
+    /** Opened in one go: asked one by one, thousands of notes took seconds. */
+    fun open(paths: List<String>, key: SecretKeySpec): List<ByteArray?> {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        return paths.map { path ->
+            try {
+                val b = File(path).readBytes()
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, b, 0, 12))
+                cipher.doFinal(b, 12, b.size - 12)
+            } catch (e: Exception) {
+                // Spoiled: the app looks at it itself and says so.
+                null
+            }
         }
     }
 }

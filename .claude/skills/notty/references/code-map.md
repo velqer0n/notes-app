@@ -103,6 +103,8 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 ## Манга и папка с телефона
 
 - `lib/data/page_zip.dart` — zip/cbz без распаковки, читается прямо из зашифрованного вложения; `lib/data/manga.dart` — главы тайтла (`data['chapters']`, место `mangaAt`), счёт прочитанного идёт в общий прогресс через `markChapters`.
+- `lib/data/move_in.dart` — перенос файла по частям (`MoveIn.run/pending/done`, запись в `moving/`), `dropEmptied`; очередь — `MediaAdder.resume`, `AddJob.move`
+- Вход: `VaultStore.readAll` открывает заметки пачками через `FileCrypt.many` (Kotlin `SmallBlobs`)
 - `lib/data/phone_folder.dart` — просмотр папки телефона и копирование (`scanFolder` → `takeIn`); что уже взято — `data['phone']` у папки. Названия и серии — `seriesOf`, `splitSeries`, `nameChapters`. Обозреватель с галочками — `lib/ui/manga/file_browser.dart` (`BrowseSource`: телефон и папка «С компьютера» — `lib/ui/pc_files_screen.dart`). PDF-комикс: `lookAtPdf`, `pdfToPages`, `lib/ui/pdf/pdf_comic.dart`.
   Догрузка в готовую заметку — `takeIn(title:)`, экран `PhoneFolderScreen(titleId:)`, вход `addChapters`; переименование — `renameChapters`. Файл главы, у которой номер выдуман, узнаёт `_madeUp`.
 - `lib/ui/loved.dart` — защита избранного: `lovedIn` / `lovedFiles` (что пропадёт), `confirmLoved` (вопрос со списком), `pickAllBut` / `pickNext` («выбрать все» без него). Новое место удаления спрашивает через `confirmLoved`.

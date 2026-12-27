@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'data/move_in.dart';
+import 'ui/media_add.dart' show MediaAdder;
 import 'data/lifestyle.dart';
 
 import 'dart:io';
@@ -277,6 +279,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _syncSessionKey();
     await _applySecure();
     await rescheduleReminders();
+    unawaited(MediaAdder.instance.resume(v, services).catchError((_) {}));
     unawaited(maybeAutoBackup());
     // Folder files exported over a day ago go.
     unawaited(services.appDir().then(purgeExports).catchError((_) {}));
@@ -811,6 +814,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Replaces the vault with a backup; the app locks afterwards and the
   /// backup's own master password must be used.
   Future<void> restoreBackup(File backup, String password) async {
+    if ((await MoveIn.pending(vault)).isNotEmpty) {
+      // Half of such a file lies in this very notebook.
+      throw const VaultException(
+        'Сначала дождитесь, пока файл с телефона перенесётся до конца',
+      );
+    }
     await vault.flush();
     await store.importBackup(backup, password, mine: vault.rawKey);
     if (!_decoy) {

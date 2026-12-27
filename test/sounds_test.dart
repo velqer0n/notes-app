@@ -392,4 +392,10 @@ class _NoPhone implements FileCrypt {
     asked++;
     return null;
   }
+
+  @override
+  Future<List<Uint8List?>?> many(List<String> paths, List<int> key) async {
+    asked++;
+    return null;
+  }
 }

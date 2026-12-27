@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
@@ -28,6 +29,9 @@ class VaultStore {
   File get _metaFile => File(p.join(root.path, 'meta.json'));
   File get settingsFile => File(p.join(root.path, 'settings.json'));
   Directory get nodesDir => Directory(p.join(root.path, 'nodes'));
+
+  /// Files on their way in from the phone, piece by piece (see MoveIn).
+  Directory get movingDir => Directory(p.join(root.path, 'moving'));
   Directory get filesDir => Directory(p.join(root.path, 'files'));
   Directory get historyDir => Directory(p.join(root.path, 'history'));
 
@@ -197,22 +201,36 @@ class VaultStore {
   }
 
   static Future<(Node, String?)> _read(Cipher c, String path, bool top) async {
-    var j = jsonDecode(
-      await c.decryptString(await File(path).readAsBytes()),
-    ) as Map<String, dynamic>;
+    final full = await c.decrypt(await File(path).readAsBytes());
+    Uint8List? part;
     if (top) {
       try {
         final f = File(p.setExtension(path, '.top'));
-        j = joinTop(
-          j,
-          jsonDecode(await c.decryptString(await f.readAsBytes())),
-        );
+        part = await c.decrypt(await f.readAsBytes());
+      } catch (_) {
+        // Spoiled: the note as it was before.
+      }
+    }
+    return _parse(full, part);
+  }
+
+  static final _json = utf8.decoder.fuse(json.decoder);
+
+  static (Node, String?) _parse(Uint8List full, Uint8List? top) {
+    var j = _json.convert(full) as Map<String, dynamic>;
+    if (top != null) {
+      try {
+        j = joinTop(j, _json.convert(top));
       } catch (_) {
         // Spoiled: the note as it was before.
       }
     }
     return (Node.fromJson(j), j['rev'] as String?);
   }
+
+  // Static: what goes to an isolate must not hold the store.
+  static Future<(Node, String?)> _parseApart(Uint8List full, Uint8List? top) =>
+      Isolate.run(() => _parse(full, top));
 
   static Future<(Node, String?)> _readApart(
     List<int> key,
@@ -225,6 +243,9 @@ class VaultStore {
 
   /// Files from this size on are opened apart from the screen.
   static const _longFile = 400 << 10;
+
+  /// Asked of the phone in one go.
+  static const _batchBytes = 4 << 20;
 
   /// Loads every node. Unreadable files are reported, not fatal, so one
   /// damaged note never locks the user out of everything else.
@@ -240,23 +261,91 @@ class VaultStore {
       if (e.path.endsWith('.top')) tops.add(p.basenameWithoutExtension(e.path));
     }
     final key = await c.key.extractBytes();
+    void take((Node, String?) r) {
+      final (n, rev) = r;
+      nodes.add(n);
+      if (rev != null) _parts[n.id] = (rev, n.data['sections']);
+    }
+
     // Many at once: one by one, a big vault (a whole universe pack) waited
     // on each file and each decryption in turn, which made opening slow.
     Future<void> one(File e) async {
       try {
         final top = tops.contains(p.basenameWithoutExtension(e.path));
-        final (n, rev) = await e.length() < _longFile
-            ? await _read(c, e.path, top)
-            : await _readApart(key, e.path, top);
-        nodes.add(n);
-        if (rev != null) _parts[n.id] = (rev, n.data['sections']);
+        take(
+          await e.length() < _longFile
+              ? await _read(c, e.path, top)
+              : await _readApart(key, e.path, top),
+        );
       } catch (_) {
         broken.add(p.basename(e.path));
       }
     }
 
-    for (var i = 0; i < files.length; i += 32) {
-      await Future.wait(files.skip(i).take(32).map(one));
+    Future<void> each(List<File> l) async {
+      for (var i = 0; i < l.length; i += 32) {
+        await Future.wait(l.skip(i).take(32).map(one));
+      }
+    }
+
+    // The phone opens them in its own threads, hundreds in one go: each asked
+    // for apart costs more than the opening itself.
+    Future<void> batch(List<File> l) async {
+      final withTop = [
+        for (final f in l)
+          if (tops.contains(p.basenameWithoutExtension(f.path))) f,
+      ];
+      final got = await Cipher.files?.many([
+        for (final f in l) f.path,
+        for (final f in withTop) p.setExtension(f.path, '.top'),
+      ], key);
+      if (got == null) return each(l);
+      final topOf = {
+        for (final (i, f) in withTop.indexed) f.path: got[l.length + i],
+      };
+      final again = <File>[];
+      for (final (i, f) in l.indexed) {
+        final full = got[i];
+        if (full == null) {
+          again.add(f);
+          continue;
+        }
+        try {
+          final top = topOf[f.path];
+          take(
+            full.length < _longFile
+                ? _parse(full, top)
+                : await _parseApart(full, top),
+          );
+        } catch (_) {
+          again.add(f);
+        }
+      }
+      if (again.isNotEmpty) await each(again);
+    }
+
+    if (Cipher.files == null) {
+      await each(files);
+    } else {
+      final batches = <List<File>>[];
+      var size = _batchBytes;
+      for (final f in files) {
+        final n = await f.length();
+        if (size + n > _batchBytes || batches.last.length >= 400) {
+          batches.add([]);
+          size = 0;
+        }
+        batches.last.add(f);
+        size += n;
+      }
+      var next = 0;
+      Future<void> worker() async {
+        while (next < batches.length) {
+          await batch(batches[next++]);
+        }
+      }
+
+      await Future.wait([for (var i = 0; i < 3; i++) worker()]);
     }
     return (nodes: nodes, broken: broken);
   }

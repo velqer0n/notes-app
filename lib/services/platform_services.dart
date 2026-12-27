@@ -144,6 +144,9 @@ class PhoneMedia {
   final String albumId;
   final String album;
   final bool favorite;
+
+  /// Where it lies, when the phone says so.
+  final String path;
   const PhoneMedia({
     required this.id,
     required this.date,
@@ -154,6 +157,7 @@ class PhoneMedia {
     this.albumId = '',
     this.album = '',
     this.favorite = false,
+    this.path = '',
   });
 
   String get key => '${video ? 'v' : 'i'}$id';
@@ -164,6 +168,7 @@ typedef GalleryPicker = Future<List<File>> Function({
   required bool images,
   required bool videos,
   required bool many,
+  bool direct,
   void Function()? onCopy,
 });
 
@@ -236,10 +241,12 @@ abstract class PlatformServices {
   Future<File?> galleryCopy(PhoneMedia m) async => null;
 
   /// Photos chosen in the phone's own gallery app; null when there is none.
+  /// [direct]: files that can be read where they lie are not copied.
   Future<List<File>?> pickInGalleryApp({
     required bool images,
     required bool videos,
     required bool many,
+    bool direct = false,
   }) async => null;
 
   /// Sheets of paper shot one after another, cut out of the picture and
@@ -319,6 +326,12 @@ abstract class PlatformServices {
       await shareFile(f);
     }
   }
+
+  /// Whether [f] is a file of the user's own in the phone, not a copy made
+  /// for us.
+  Future<bool> isOriginal(File f) async =>
+      f.path.startsWith('${phoneRoot.path}/') ||
+      (f.path.startsWith('/storage/') && !f.path.contains('/Android/data/'));
 
   /// The same, telling whether an app was chosen to take them.
   Future<bool> handOver(List<File> files) async {
@@ -665,12 +678,14 @@ class RealPlatformServices extends PlatformServices {
   Future<List<File>> _fromGallery({
     bool videos = false,
     bool many = true,
+    bool direct = false,
     void Function()? onCopy,
   }) async =>
       await galleryPicker?.call(
         images: true,
         videos: videos,
         many: many,
+        direct: direct,
         onCopy: onCopy,
       ) ??
       const [];
@@ -708,6 +723,7 @@ class RealPlatformServices extends PlatformServices {
                 final String albumId,
                 final String album,
                 final bool favorite,
+                final String path,
               ])
                 PhoneMedia(
                   id: id,
@@ -719,6 +735,7 @@ class RealPlatformServices extends PlatformServices {
                   albumId: albumId,
                   album: album,
                   favorite: favorite,
+                  path: path,
                 ),
           ];
   }
@@ -746,11 +763,13 @@ class RealPlatformServices extends PlatformServices {
     required bool images,
     required bool videos,
     required bool many,
+    bool direct = false,
   }) => whileBusy(() async {
     final list = await _call<List<Object?>>('galleryApp', {
       'images': images,
       'videos': videos,
       'many': many,
+      'direct': direct,
     });
     return list == null ? null : [for (final p in list) File('$p')];
   });
@@ -980,7 +999,7 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<List<File>> pickMedia({void Function()? onCopy}) =>
-      _fromGallery(videos: true, onCopy: onCopy);
+      _fromGallery(videos: true, direct: true, onCopy: onCopy);
 
   @override
   Future<File?> takeVideo() => whileBusy(() async {

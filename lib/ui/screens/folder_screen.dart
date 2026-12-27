@@ -617,50 +617,171 @@ class _FolderScreenState extends State<FolderScreen> {
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (ctx) {
-      final sections = <String>[];
-      for (final s in subs) {
-        if (!sections.contains(s.section)) sections.add(s.section);
-      }
-      return DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        maxChildSize: 0.92,
-        builder: (ctx, scroll) => ListView(
-          key: const Key('kindSubs'),
-          controller: scroll,
-          children: [
-            ListTile(
-              key: const Key('kindSub_all'),
-              title: Text('Все: ${g.toLowerCase()}'),
-              trailing: Text('$total'),
-              selected: current == null,
-              onTap: () => Navigator.pop(ctx, ''),
-            ),
-            for (final sec in sections) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text(sec, style: Theme.of(ctx).textTheme.labelLarge),
-              ),
-              for (final s in subs.where((s) => s.section == sec))
-                ListTile(
-                  key: Key('kindSub_${s.label}'),
-                  dense: true,
-                  contentPadding: EdgeInsets.only(
-                    left: 16.0 + 18 * s.depth,
-                    right: 16,
-                  ),
-                  title: Text(s.label),
-                  trailing: Text('${s.count}'),
-                  selected: s.id == current,
-                  onTap: () => Navigator.pop(ctx, s.id),
-                ),
-            ],
-          ],
-        ),
-      );
-    },
+    builder: (_) =>
+        _KindSubs(kind: g, total: total, subs: subs, current: current),
   );
+}
+
+/// The lines of a kind: headings and organisations with others inside fold.
+class _KindSubs extends StatefulWidget {
+  final String kind;
+  final int total;
+  final List<KindSub> subs;
+  final String? current;
+  const _KindSubs({
+    required this.kind,
+    required this.total,
+    required this.subs,
+    required this.current,
+  });
+
+  @override
+  State<_KindSubs> createState() => _KindSubsState();
+}
+
+class _KindSubsState extends State<_KindSubs> {
+  /// Unfolded organisations and folded headings, kept for the next time.
+  static const _openKey = 'kindOpen', _shutKey = 'kindShut';
+  Set<String>? _was;
+  late Set<String> _shut;
+  Set<String> get _open => _was!;
+  late final _tree = subTree(widget.subs);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_was != null) return;
+    final views = context.app.settings.views;
+    Set<String> kept(String k) => {
+      for (final x in (views[k] as List?) ?? const []) '$x',
+    };
+    _was = kept(_openKey);
+    _shut = kept(_shutKey);
+    // The chosen line is seen at once.
+    for (
+      var up = _tree.parent[widget.current];
+      up != null;
+      up = _tree.parent[up]
+    ) {
+      _open.add(up);
+    }
+  }
+
+  void _flip(Set<String> set, String id, String key) {
+    setState(() => set.remove(id) || set.add(id));
+    context.app.keepView(key, [...set]);
+  }
+
+  bool _seen(KindSub s) {
+    for (var up = _tree.parent[s.id]; up != null; up = _tree.parent[up]) {
+      if (!_open.contains(up)) return false;
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = {for (final s in widget.subs) s.section};
+    final folds = _tree.parents;
+    final all = folds.every(_open.contains);
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      maxChildSize: 0.92,
+      builder: (ctx, scroll) => ListView(
+        key: const Key('kindSubs'),
+        controller: scroll,
+        children: [
+          ListTile(
+            key: const Key('kindSub_all'),
+            title: Text('Все: ${widget.kind.toLowerCase()}'),
+            trailing: Text('${widget.total}'),
+            selected: widget.current == null,
+            onTap: () => Navigator.pop(ctx, ''),
+          ),
+          for (final sec in sections) ...[
+            InkWell(
+              key: Key('kindSection_$sec'),
+              onTap: () => _flip(_shut, '${widget.kind}|$sec', _shutKey),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        sec,
+                        style: Theme.of(ctx).textTheme.labelLarge,
+                      ),
+                    ),
+                    if (sec == 'Организации' &&
+                        folds.length > 1 &&
+                        !_shut.contains('${widget.kind}|$sec'))
+                      TextButton(
+                        key: const Key('kindFoldAll'),
+                        onPressed: () {
+                          setState(
+                            () => all
+                                ? _open.removeAll(folds)
+                                : _open.addAll(folds),
+                          );
+                          context.app.keepView(_openKey, [..._open]);
+                        },
+                        child: Text(all ? 'Свернуть все' : 'Развернуть все'),
+                      ),
+                    SizedBox(
+                      width: 48,
+                      height: 40,
+                      child: Icon(
+                        _shut.contains('${widget.kind}|$sec')
+                            ? Icons.expand_more
+                            : Icons.expand_less,
+                        color: NColors.textDim,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (!_shut.contains('${widget.kind}|$sec'))
+              for (final s in widget.subs)
+                if (s.section == sec && _seen(s))
+                  ListTile(
+                    key: Key('kindSub_${s.label}'),
+                    dense: true,
+                    contentPadding: EdgeInsets.only(
+                      left: 16.0 + 18 * s.depth,
+                      right: 4,
+                    ),
+                    title: Text(s.label),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${s.count}'),
+                        if (folds.contains(s.id))
+                          IconButton(
+                            key: Key('kindFold_${s.label}'),
+                            tooltip: _open.contains(s.id)
+                                ? 'Свернуть'
+                                : 'Развернуть',
+                            icon: Icon(
+                              _open.contains(s.id)
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                            ),
+                            onPressed: () => _flip(_open, s.id, _openKey),
+                          )
+                        else
+                          const SizedBox(width: 48),
+                      ],
+                    ),
+                    selected: s.id == widget.current,
+                    onTap: () => Navigator.pop(ctx, s.id),
+                  ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 Future<void> showSortSheet(BuildContext context, String? folderId) {

@@ -8,6 +8,8 @@ import '../../app_state.dart';
 import '../../data/vault.dart' show Vault, jsonClone;
 import '../../data/episodes.dart';
 import '../../data/mentions.dart';
+import '../../data/manga.dart'
+    show followTicks, lastChapterNumber, mangaPlace, tickedChapters;
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
@@ -126,6 +128,8 @@ class _EpisodeGridState extends State<EpisodeGrid> {
 
   Future<void> _save() async {
     if (_vault.isDisposed || _vault.get(t.id) == null) return;
+    followTicks(t, _ticked);
+    _ticked = tickedChapters(t);
     await _vault.save(t);
     if (mounted) setState(() {});
   }
@@ -328,6 +332,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   Set<int> _skippedNow = const {};
   Set<int> _extras = const {};
 
+  /// Ticked as last shown: the chapters themselves follow a change.
+  Set<int> _ticked = const {};
+
+  /// How many there are is not known: the circles only give room.
+  bool _guess = false;
+
   @override
   Widget build(BuildContext context) {
     final p = progressOf(t);
@@ -335,9 +345,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     _skippedNow = skippedEpisodes(t);
     _extras = extraEpisodes(t);
     final maxMarked = marks.keys.fold(0, (a, b) => b > a ? b : a);
+    _ticked = tickedChapters(t);
+    final known = [p.done, maxMarked].reduce((a, b) => a > b ? a : b);
+    // The chapters lying here say it themselves.
+    final here = lastChapterNumber(t);
+    _guess = p.total == 0 && here == 0;
     final count = p.total > 0
         ? p.total
-        : [p.done, maxMarked].reduce((a, b) => a > b ? a : b) + 12;
+        : here > 0
+        ? (here > known ? here : known)
+        : known + 12;
     final diary = t.diary;
     if (widget.viewMode && p.done == 0 && marks.isEmpty && diary.isEmpty) {
       return const SizedBox.shrink();
@@ -389,7 +406,8 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     await _save();
                   },
                 ),
-              if (!widget.viewMode)
+              // Of chapters nobody speaks so.
+              if (!widget.viewMode && (!isRead(t) || s.fillers > 0))
                 IconButton(
                   key: const Key('markFillers'),
                   tooltip: 'Отметить филлеры',
@@ -478,7 +496,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               children: [
                 if (s.rated > 0)
                   Text(
-                    'по сериям ${s.avg.toStringAsFixed(1)} · оценено ${s.rated}',
+                    'по ${isRead(t) ? 'главам' : 'сериям'} ${s.avg.toStringAsFixed(1)} · оценено ${s.rated}',
                     key: const Key('episodeAvg'),
                   ),
                 if (ext.best case (final r, final eps))
@@ -530,7 +548,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     key: const Key('episodeFilter'),
                     onTap: () => _filterSheet([for (final e in emotions) e.$1]),
                     child: Text(
-                      'подборка серий',
+                      isRead(t) ? 'подборка глав' : 'подборка серий',
                       style: TextStyle(
                         color: context.accent,
                         fontSize: 12,
@@ -651,7 +669,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                           if (n > 0 && w >= n)
                             'всё ${watchWords(t).done}'
                           else if (w > 0)
-                            'смотрю, $w из $n',
+                            '${isRead(t) ? 'читаю' : 'смотрю'}, $w из $n',
                         ].join(' · '),
                         style: TextStyle(color: NColors.textDim, fontSize: 12),
                       ),
@@ -722,18 +740,30 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         : [
             if (part != null && part.year.isNotEmpty) part.year,
             if (part != null && part.kind != 'Сезон') part.kind,
-            if (n > 1) '$n ${progressUnits(t.str('kind')).itemsShort}',
-            if (n <= 0) 'сколько серий — не указано',
+            if (n > 1 && (part != null || !_guess))
+              '$n ${progressUnits(t.str('kind')).itemsShort}',
+            if (n <= 0 || (part == null && _guess))
+              isRead(t)
+                  ? 'сколько глав — не указано'
+                  : 'сколько серий — не указано',
             if ((part != null && part.skip) || (n > 0 && sk >= n))
               'не смотрю'
             else if (all)
               single ? watchWords(t).done : 'всё ${watchWords(t).done}'
             else if (w > 0)
-              '${isRead(t) ? 'читаю' : 'смотрю'}, $w из ${n - sk}'
+              part == null && _guess
+                  ? '${watchWords(t).done} $w'
+                  : '${isRead(t) ? 'читаю' : 'смотрю'}, $w из ${n - sk}'
             else if (n > 0 && part != null && _extras.contains(g.from))
               'доп · можно потом'
             else if (n > 0)
-              'не начат',
+              isRead(t)
+                  ? ((mangaPlace(t)?.page ?? 0) > 0 &&
+                            nextEpisode(t) >= g.from &&
+                            nextEpisode(t) <= g.to
+                        ? 'начато'
+                        : 'не начато')
+                  : 'не начат',
             if (sk > 0 && sk < n) 'не смотрю $sk',
             if (part != null && part.rewatches.isNotEmpty)
               '${_whenWord.toLowerCase()} ${part.rewatches.length + 1} раза',
@@ -768,7 +798,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                   Icon(partIcon(part?.kind ?? 'Сезон'), size: 18)
                 else
                   Text(
-                    '$w/$n',
+                    part == null && _guess ? '$w' : '$w/$n',
                     style: TextStyle(
                       fontSize: n >= 100 ? 9 : 11,
                       fontWeight: FontWeight.w700,
@@ -968,7 +998,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                   else if (n > 0 && !soon)
                     IconButton(
                       key: Key('seasonOpen_$b'),
-                      tooltip: open ? 'Свернуть серии' : 'Серии',
+                      tooltip: open
+                          ? 'Свернуть'
+                          : progressUnits(t.str('kind')).items,
                       onPressed: () =>
                           setState(() => open ? _open.remove(b) : _open.add(b)),
                       icon: Icon(open ? Icons.expand_less : Icons.expand_more),
@@ -1033,7 +1065,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     // How it works, until something here is marked.
                     if (w == 0)
                       Text(
-                        'Касание — просмотрено · удержание — оценка и заметка · '
+                        'Касание — ${watchWords(t).done} · удержание — оценка и заметка · '
                         'удержать и провести — несколько сразу',
                         key: const Key('gridHint'),
                         style: TextStyle(color: NColors.textDim, fontSize: 12),
@@ -1080,7 +1112,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                               all
                                   ? 'Снять отметки'
                                   : part == null
-                                  ? 'Отметить все'
+                                  // Only this block, or a guess: say which.
+                                  ? (_guess || g.label.contains('–')
+                                        ? 'Отметить ${g.from}–${g.to}'
+                                        : 'Отметить все')
                                   : 'Весь сезон',
                             ),
                             onPressed: () async {
@@ -1163,7 +1198,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final v = await pickRating(
       context,
       title: g.label,
-      subtitle: eps > 0 ? 'по сериям — ${_one(eps)}' : null,
+      subtitle: eps > 0
+          ? 'по ${isRead(t) ? 'главам' : 'сериям'} — ${_one(eps)}'
+          : null,
       value: part.rating,
     );
     if (v == null || !mounted) return;
@@ -1228,7 +1265,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    eps.isEmpty ? 'Таких серий нет' : 'Серий: ${eps.length}',
+                    eps.isEmpty
+                        ? (isRead(t) ? 'Таких глав нет' : 'Таких серий нет')
+                        : '${isRead(t) ? 'Глав' : 'Серий'}: ${eps.length}',
                     style: TextStyle(color: NColors.textDim),
                   ),
                 ),
@@ -1518,14 +1557,20 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                 key: const Key('diaryDelete'),
                 leading: const Icon(Icons.delete_outline),
                 title: const Text('Убрать только дату'),
-                subtitle: const Text('серии останутся просмотренными'),
+                subtitle: Text(
+                  isRead(t)
+                      ? 'главы останутся прочитанными'
+                      : 'серии останутся просмотренными',
+                ),
                 onTap: () => Navigator.pop(c, 'delete'),
               ),
               ListTile(
                 key: const Key('diaryUnwatch'),
                 leading: const Icon(Icons.remove_done),
                 title: Text(watchWords(t).didNot),
-                subtitle: const Text('убрать и снять отметки с этих серий'),
+                subtitle: Text(
+                  'убрать и снять отметки с этих ${isRead(t) ? 'глав' : 'серий'}',
+                ),
                 onTap: () => Navigator.pop(c, 'unwatch'),
               ),
             ],
@@ -1886,7 +1931,7 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
                   key: const Key('epRating'),
                   value: _rating,
                   size: 36,
-                  empty: 'Оценка серии',
+                  empty: isRead(widget.node) ? 'Оценка главы' : 'Оценка серии',
                 ),
               ),
               StarBar(
@@ -1991,7 +2036,7 @@ class _EpisodeSheetState extends State<EpisodeSheet> {
                 _text(
                   'epEvents',
                   _events,
-                  'Главное в серии',
+                  isRead(widget.node) ? 'Главное в главе' : 'Главное в серии',
                   'что произошло: признание, [[Кагуя]] проиграла…',
                   lines: 2,
                 ),

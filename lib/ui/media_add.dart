@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'pdf/scan.dart';
 import '../core/crypto.dart';
 import '../data/models.dart';
+import '../data/move_in.dart';
 import '../data/vault.dart';
 import '../editor/video_pick.dart' show pickOwnMedia;
 import '../services/background_work.dart';
@@ -104,6 +105,9 @@ class AddJob {
   final int side;
   final VideoInfo? info;
 
+  /// Set when it is moved piece by piece: from then on it can only be paused.
+  MoveRecord? move;
+
   AddState state = AddState.waiting;
   double progress = 0;
   String? error;
@@ -116,6 +120,7 @@ class AddJob {
     this.name, {
     this.side = 0,
     this.info,
+    this.move,
   });
 }
 
@@ -141,6 +146,14 @@ class AddBatch {
   /// The files came with names worth keeping.
   bool named = false;
 
+  /// The files leave the phone once they are safe here.
+  final bool move;
+  int moved = 0, stuck = 0;
+
+  /// The phone's own files kept here byte for byte, with the attachment each
+  /// became: they can be deleted from the phone after.
+  final exact = <(File, FileStat, String)>[];
+
   final repeats = <AddJob>[];
   int shared = 0;
 
@@ -160,6 +173,7 @@ class AddBatch {
     this.node, {
     this.gallery = false,
     this.compress = false,
+    this.move = false,
   });
 }
 
@@ -191,6 +205,7 @@ class MediaAdder extends ChangeNotifier {
     bool? compress,
     int side = 0,
     bool again = false,
+    bool move = false,
   }) async {
     final b =
         AddBatch(
@@ -198,7 +213,9 @@ class MediaAdder extends ChangeNotifier {
             services,
             vault.get(node.id) ?? node,
             gallery: gallery,
-            compress: compress ?? vault.settings.compressImages,
+            // Moved: as it is, there is no other to go back to.
+            compress: !move && (compress ?? vault.settings.compressImages),
+            move: move,
           )
           ..again = again
           ..named = names != null;
@@ -228,9 +245,48 @@ class MediaAdder extends ChangeNotifier {
     return b;
   }
 
+  /// Goes on with files whose move was broken off (a lock, a phone switched
+  /// off).
+  Future<void> resume(Vault vault, PlatformServices services) async {
+    final list = <AddJob>[];
+    for (final r in await MoveIn.pending(vault)) {
+      if (jobs.any((j) => j.move?.id == r.id)) continue;
+      final node =
+          vault.get(r.nodeId) ?? Node(id: r.nodeId, type: NodeType.note);
+      list.add(
+        AddJob(
+          AddBatch(vault, services, node, gallery: r.gallery, move: true)
+            ..named = true,
+          File(r.path),
+          r.kind,
+          r.name,
+          move: r,
+        ),
+      );
+    }
+    if (list.isEmpty || vault.isDisposed) return;
+    vault.beforeClose.add(stopAll);
+    jobs.addAll(list);
+    notifyListeners();
+    unawaited(_work());
+  }
+
   void cancel(AddJob j) {
     if (j.cancelled) return;
     j.cancelled = true;
+    if (j.move != null && !_closing) {
+      final b = j.batch;
+      Toasts.instance.show(
+        '«${j.name}» перенесён не до конца. Продолжится при следующем входе',
+        action: ToastAction('ПРОДОЛЖИТЬ', () async {
+          // The one stopped has to let go of the file first.
+          while (jobs.contains(j)) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          if (!b.vault.isDisposed) await resume(b.vault, b.services);
+        }),
+      );
+    }
     if (j.state == AddState.shrinking) {
       unawaited(j.batch.services.videoSmallStop());
     }
@@ -238,17 +294,24 @@ class MediaAdder extends ChangeNotifier {
     if (j.state == AddState.waiting || j.state == AddState.failed) _drop(j);
   }
 
+  bool _closing = false;
+
   /// The vault is being locked: nothing more can be saved into it.
   Future<void> stopAll() async {
-    final n = jobs.length;
-    if (n == 0) return;
+    // A move by pieces goes on by itself after the next unlocking.
+    final n = jobs.where((j) => j.move == null).length;
+    if (jobs.isEmpty) return;
+    _closing = true;
     for (final j in List.of(jobs)) {
       cancel(j);
     }
     while (_working) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    Toasts.instance.show('Приложение закрыто: не успело сохраниться $n');
+    _closing = false;
+    if (n > 0) {
+      Toasts.instance.show('Приложение закрыто: не успело сохраниться $n');
+    }
   }
 
   void retry(AddJob j) {
@@ -318,6 +381,32 @@ class MediaAdder extends ChangeNotifier {
       Toasts.instance.show(
         'Не сохранилось: $failed. Нажмите на карточку, чтобы повторить',
       );
+    } else if (b.stuck > 0) {
+      Toasts.instance.show('Сохранено, но с телефона не удалилось: ${b.stuck}');
+    } else if (b.moved > 0) {
+      Toasts.instance.show(
+        b.moved == 1
+            ? 'Перемещено: в телефоне файла больше нет'
+            : 'Перемещено: ${b.moved}. В телефоне их больше нет',
+      );
+    } else if (b.exact.isNotEmpty) {
+      final list = List.of(b.exact);
+      final n = list.length;
+      Toasts.instance.show(
+        n == 1
+            ? 'Добавлено. На телефоне файл остался'
+            : 'Добавлено: $n. На телефоне они остались',
+        action: ToastAction('УДАЛИТЬ С ТЕЛЕФОНА', () async {
+          var gone = 0;
+          for (final (f, was, id) in list) {
+            if (await _dropOriginal(b.vault, f, was, id)) gone++;
+          }
+          Toasts.instance.show(
+            'Удалено с телефона: $gone'
+            '${gone < n ? ', не вышло или изменились: ${n - gone}' : ''}',
+          );
+        }),
+      );
     } else if (b.shared > 0) {
       Toasts.instance.show(
         b.shared == 1
@@ -325,6 +414,62 @@ class MediaAdder extends ChangeNotifier {
             : 'Уже были в Notty: ${b.shared} — места не заняли',
       );
     }
+  }
+
+  /// Deletes a file of the phone, if the same bytes really lie here.
+  static Future<bool> _dropOriginal(
+    Vault v,
+    File f,
+    FileStat was,
+    String id,
+  ) async {
+    try {
+      final now = await f.stat();
+      if (v.isDisposed ||
+          now.size != was.size ||
+          now.modified != was.modified ||
+          !await v.sameContent(f, id)) {
+        return false;
+      }
+      await f.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Through its pieces: there is no room for a whole copy.
+  Future<void> _byPieces(AddJob j) async {
+    final b = j.batch, v = b.vault, rec = j.move!;
+    j.state = AddState.saving;
+    notifyListeners();
+    final m = MoveIn(v, rec);
+    await m.run(
+      onPart: (done, all) {
+        _step(j, all == 0 ? 1 : done / all);
+        return !j.cancelled;
+      },
+    );
+    var n = v.get(b.node.id);
+    if (n == null) {
+      // The note is gone, the file is not to be lost with it.
+      n = await v.createNode(NodeType.note, null, title: rec.name);
+      Toasts.instance.show('Заметки уже нет: «${rec.name}» лежит на Главной');
+    }
+    if (!n.attachments.any((a) => a.id == rec.id)) {
+      final a = Attachment(
+        id: rec.id,
+        kind: rec.kind,
+        name: rec.name,
+        size: rec.size,
+        createdAt: v.clock(),
+      );
+      await v.attachAll(n, [a], gallery: rec.gallery);
+      b.added.add(a);
+    }
+    await v.flush();
+    await m.done();
+    b.moved++;
   }
 
   Future<void> _work() async {
@@ -414,6 +559,7 @@ class MediaAdder extends ChangeNotifier {
 
   Future<void> _one(AddJob j) async {
     final b = j.batch, v = b.vault, s = b.services;
+    if (j.move != null) return _byPieces(j);
     if (!await j.file.exists()) throw const _Why('Файл пропал из памяти');
     var file = j.file;
     var name = j.name;
@@ -450,6 +596,15 @@ class MediaAdder extends ChangeNotifier {
         notifyListeners();
       }
       if (j.cancelled) throw const FileStoppedException();
+      final was = await j.file.stat();
+      // What is kept is the very file, not one made smaller.
+      final own = file.path == j.file.path && await s.isOriginal(j.file);
+      Future<void> kept(String id) async {
+        if (!own) return;
+        if (!b.move) return b.exact.add((j.file, was, id));
+        await _dropOriginal(v, j.file, was, id) ? b.moved++ : b.stuck++;
+      }
+
       final same = await v.sameFile(file, b.node);
       if (same != null && same.$1.id == b.node.id && !b.again) {
         b.repeats.add(j);
@@ -460,11 +615,45 @@ class MediaAdder extends ChangeNotifier {
         final a = Attachment.fromJson(same.$2.toJson());
         await _put(b, a);
         b.shared++;
+        await kept(a.id);
         return;
       }
       final size = await file.length();
       final free = await s.freeSpace();
       if (free != null && free < size + 100 * 1024 * 1024) {
+        if (b.move &&
+            own &&
+            size > 0 &&
+            free > moveRoom &&
+            sharesRoom(file.path)) {
+          final id = newId();
+          final rec = MoveRecord(
+            id: id,
+            path: file.path,
+            nodeId: b.node.id,
+            name: name,
+            size: size,
+            kind: j.kind,
+            gallery: b.gallery,
+          );
+          if (j.kind == AttachmentKind.video) {
+            try {
+              // While it is whole.
+              final a = Attachment(
+                id: id,
+                kind: j.kind,
+                name: name,
+                size: size,
+                createdAt: v.clock(),
+              );
+              await VideoStills.take(v, s, a, file);
+            } catch (_) {
+              // Made when it is first shown.
+            }
+          }
+          j.move = rec;
+          return await _byPieces(j);
+        }
         throw _Why(
           'Мало места: нужно ${formatSize(size)}, '
           'свободно ${formatSize(free)}',
@@ -493,6 +682,7 @@ class MediaAdder extends ChangeNotifier {
         }
       }
       await _put(b, a);
+      await kept(a.id);
     } finally {
       for (final f in made) {
         try {
@@ -553,6 +743,7 @@ class MediaAdder extends ChangeNotifier {
   @visibleForTesting
   void reset() {
     jobs.clear();
+    _closing = false;
     _working = false;
     _task = null;
     _showTask?.cancel();
@@ -588,24 +779,50 @@ Future<AddBatch?> addFilesTo(
           : null,
   ];
   final sizes = [for (final f in files) await f.length()];
-  var side = 0;
+  var side = 0, move = false;
   final can = {
     for (final s in const [1080, 720])
       if (infos.indexed.any((e) => sideFor(e.$2, sizes[e.$1], s) > 0)) s,
   };
-  if (can.isNotEmpty) {
+  var own = false;
+  for (final f in files) {
+    own = own || await services.isOriginal(f);
+  }
+  final total = sizes.fold(0, (a, b) => a + b);
+  final free = await services.freeSpace();
+  // Small things go without a question; after them it is offered to delete
+  // them from the phone.
+  final ask =
+      own &&
+      (total >= 50 << 20 || (free != null && free < total + 100 * 1024 * 1024));
+  if (can.isNotEmpty || ask) {
     if (!context.mounted) return null;
-    final free = await services.freeSpace();
-    if (!context.mounted) return null;
-    final got = await _askQuality(context, infos, sizes, can, free);
+    final got = await _askQuality(
+      context,
+      infos,
+      sizes,
+      can,
+      free,
+      move: ask,
+      photos: kinds.contains(AttachmentKind.image),
+    );
     if (got == null) {
       for (final f in files) {
         await services.discardPicked(f);
       }
       return null;
     }
-    side = got;
-    if (side != vault.settings.videoSide) {
+    move = got == _moveIt;
+    if (move && !await services.canReadPhone()) {
+      Toasts.instance.show(
+        'Включите «Доступ ко всем файлам» и добавьте ещё раз: без него '
+        'Android не даёт убирать файлы',
+      );
+      await services.askReadPhone();
+      return null;
+    }
+    side = move ? 0 : got;
+    if (!move && can.isNotEmpty && side != vault.settings.videoSide) {
       app.updateSettings(vault.settings.copyWith(videoSide: side));
     }
   }
@@ -619,21 +836,30 @@ Future<AddBatch?> addFilesTo(
     names: names,
     side: side,
     gallery: gallery,
+    move: move,
   );
 }
+
+/// The answer of [_askQuality]: moved, not copied.
+const _moveIt = -1;
 
 Future<int?> _askQuality(
   BuildContext context,
   List<VideoInfo?> infos,
   List<int> sizes,
   Set<int> can,
-  int? free,
-) {
+  int? free, {
+  required bool move,
+  required bool photos,
+}) {
   final last = context.vault.settings.videoSide;
   int total(int side) {
     var sum = 0;
     for (final (i, v) in infos.indexed) {
-      if (v == null) continue;
+      if (v == null) {
+        if (move) sum += sizes[i];
+        continue;
+      }
       final s = sideFor(v, sizes[i], side);
       sum += s == 0 ? sizes[i] : smallSize(v, s);
     }
@@ -641,6 +867,7 @@ Future<int?> _askQuality(
   }
 
   final videos = infos.whereType<VideoInfo>().length;
+  final fits = !move || free == null || free >= total(0) + (100 << 20);
   int short(VideoInfo i) => i.width < i.height ? i.width : i.height;
   final stay = infos.indexed
       .where(
@@ -660,31 +887,64 @@ Future<int?> _askQuality(
           children: [
             ListTile(
               title: Text(
-                videos == 1
+                move && videos != sizes.length
+                    ? (sizes.length == 1 ? 'Файл' : 'Файлы: ${sizes.length}')
+                    : videos == 1
                     ? 'Видео ${short(infos.whereType<VideoInfo>().first)}p'
                     : 'Видео: $videos',
               ),
               subtitle: Text(
                 [
                   if (free != null) 'Свободно на телефоне ${formatSize(free)}',
-                  if (stay > 0) 'Небольшие останутся как есть: $stay',
+                  if (stay > 0 && can.isNotEmpty)
+                    'Небольшие останутся как есть: $stay',
                 ].join('\n'),
               ),
             ),
             for (final s in [0, ...can])
               ListTile(
                 key: Key('videoSide_$s'),
+                enabled: s > 0 || fits,
                 leading: Icon(
-                  last == s || (s == 0 && !can.contains(last))
+                  (s > 0 || fits) &&
+                          (last == s || (s == 0 && !can.contains(last)))
                       ? Icons.radio_button_checked
                       : Icons.radio_button_off,
                   color: c.accent,
                 ),
-                title: Text(s == 0 ? 'Как есть' : 'Сжать до ${s}p'),
+                title: Text(
+                  s > 0
+                      ? 'Сжать до ${s}p'
+                      : move
+                      ? 'Скопировать'
+                      : 'Как есть',
+                ),
+                subtitle: !move
+                    ? null
+                    : Text(
+                        s > 0
+                            ? 'видео станет меньше, на телефоне останется прежнее'
+                            : !fits
+                            ? 'не поместится: мало места'
+                            : 'на телефоне тоже останется',
+                      ),
                 trailing: Text(
                   s == 0 ? formatSize(total(0)) : '≈ ${formatSize(total(s))}',
                 ),
                 onTap: () => Navigator.pop(c, s),
+              ),
+            if (move)
+              ListTile(
+                key: const Key('addMove'),
+                leading: Icon(Icons.drive_file_move, color: c.accent),
+                title: const Text('Переместить'),
+                subtitle: Text(
+                  'с телефона удалится, останется только здесь. Хватит и '
+                  'почти полной памяти'
+                  '${photos ? '. Фото без сжатия' : ''}',
+                ),
+                trailing: Text(formatSize(sizes.fold(0, (a, b) => a + b))),
+                onTap: () => Navigator.pop(c, _moveIt),
               ),
           ],
         ),
@@ -1063,7 +1323,7 @@ class _PendingCard extends StatelessWidget {
                     AddState.shrinking =>
                       'Сжимаю ${(job.progress * 100).round()}%',
                     AddState.saving =>
-                      'Сохраняю ${(job.progress * 100).round()}%',
+                      '${job.batch.move ? 'Переношу' : 'Сохраняю'} ${(job.progress * 100).round()}%',
                     AddState.failed => job.error ?? 'Не вышло',
                   },
                   maxLines: failed ? 3 : 1,
@@ -1077,7 +1337,11 @@ class _PendingCard extends StatelessWidget {
                 top: 0,
                 child: IconButton(
                   key: Key('pendingCancel_${job.name}'),
-                  tooltip: failed ? 'Убрать' : 'Не добавлять',
+                  tooltip: job.move != null
+                      ? 'Остановить'
+                      : failed
+                      ? 'Убрать'
+                      : 'Не добавлять',
                   visualDensity: VisualDensity.compact,
                   iconSize: 18,
                   icon: const Icon(Icons.close, color: Colors.white),

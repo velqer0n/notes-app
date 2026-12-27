@@ -741,6 +741,7 @@ Future<TakenIn> takeIn(
   PdfToZip? draw,
   Future<File> Function(File photo)? small,
   Future<void> Function(FoundFile f)? onTaken,
+  Future<void> Function(FoundFile f)? onExact,
   Node? title,
   Unboxer? boxes,
 }) async {
@@ -759,6 +760,14 @@ Future<TakenIn> takeIn(
   Future<void> tell(Iterable<FoundFile> l) async {
     for (final f in l) {
       if (told.add(f.path)) await onTaken?.call(f);
+    }
+  }
+
+  // Kept here byte for byte: the original may go ([onExact]).
+  final exact = <String>{};
+  Future<void> tellExact(Iterable<FoundFile> l) async {
+    for (final f in l) {
+      if (exact.add(f.path)) await onExact?.call(f);
     }
   }
 
@@ -884,7 +893,10 @@ Future<TakenIn> takeIn(
           r.repeats++;
           if (await _same(v, i, had)) {
             r.sources.addAll(i.files);
-            if (i.dir == null) await tell(i.files);
+            if (i.dir == null) {
+              await tell(i.files);
+              if (!i.isPdf && !i.isForeign) await tellExact(i.files);
+            }
           }
           done += i.bytes;
           continue;
@@ -924,7 +936,10 @@ Future<TakenIn> takeIn(
           );
           r.chapters++;
           (i.isPdf || i.isForeign ? r.changed : r.sources).addAll(i.files);
-          if (i.dir == null) await tell(i.files);
+          if (i.dir == null) {
+            await tell(i.files);
+            if (!i.isPdf && !i.isForeign) await tellExact(i.files);
+          }
         } on FileStoppedException {
           r.stopped = true;
         } catch (_) {
@@ -944,6 +959,7 @@ Future<TakenIn> takeIn(
         gallery: true,
         small: small,
         tell: tell,
+        tellExact: tellExact,
       );
       if (t.data['photoId'] == null && t.gallery.isEmpty) {
         await firstPageCover(v, t, temp);
@@ -965,6 +981,7 @@ Future<TakenIn> takeIn(
         stop: stop,
         small: small,
         tell: tell,
+        tellExact: tellExact,
         after: (f) => done += f.size,
       );
       if (r.stopped) break;
@@ -992,6 +1009,7 @@ Future<TakenIn> takeIn(
         !once.add(f.path),
   );
   await tell(r.sources);
+  await tellExact(r.sources);
   return r;
 }
 
@@ -1127,6 +1145,7 @@ Future<void> _takeFiles(
   TakenIn r, {
   required bool gallery,
   required Future<void> Function(Iterable<FoundFile>) tell,
+  required Future<void> Function(Iterable<FoundFile>) tellExact,
   Future<File> Function(File photo)? small,
   bool Function()? stop,
   void Function(FoundFile f)? after,
@@ -1164,6 +1183,7 @@ Future<void> _takeFiles(
       }
       (made == null ? r.sources : r.changed).add(f);
       await tell([f]);
+      if (made == null) await tellExact([f]);
     } on FileStoppedException {
       r.stopped = true;
       return;

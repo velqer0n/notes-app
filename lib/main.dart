@@ -74,17 +74,23 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
     widget.app.onOpenRequest = _openById;
     if (widget.app.services case final RealPlatformServices real) {
       real.galleryPicker =
-          ({required images, required videos, required many, onCopy}) async =>
-              switch (_navigator.currentState) {
-                final nav? => await pickFromPhoneGallery(
-                  nav,
-                  images: images,
-                  videos: videos,
-                  many: many,
-                  onCopy: onCopy,
-                ),
-                _ => const [],
-              };
+          ({
+            required images,
+            required videos,
+            required many,
+            direct = false,
+            onCopy,
+          }) async => switch (_navigator.currentState) {
+            final nav? => await pickFromPhoneGallery(
+              nav,
+              images: images,
+              videos: videos,
+              many: many,
+              direct: direct,
+              onCopy: onCopy,
+            ),
+            _ => const [],
+          };
     }
     WidgetsBinding.instance.addObserver(this);
   }

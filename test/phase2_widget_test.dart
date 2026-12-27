@@ -255,6 +255,9 @@ void main() {
 
     await tester.tap(find.byKey(const Key('universeOrgs')));
     await tester.pumpAndSettle();
+    expect(find.byKey(Key('orgTree_${anbu.id}')), findsNothing);
+    await tester.tap(find.byKey(Key('orgFold_${konoha.id}')));
+    await tester.pumpAndSettle();
     final top = tester.getTopLeft(
       find.descendant(
         of: find.byKey(Key('orgTree_${konoha.id}')),

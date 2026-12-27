@@ -105,4 +105,15 @@ class PhoneCrypt implements FileCrypt {
     'cryptSame',
     {'plain': plain.path, 'path': sealed.path, 'key': key},
   );
+
+  @override
+  Future<List<Uint8List?>?> many(List<String> paths, List<int> key) async {
+    final l = await _call<List<Object?>>('cryptMany', {
+      'paths': paths,
+      'key': key,
+    });
+    return l == null || l.length != paths.length
+        ? null
+        : [for (final b in l) b as Uint8List?];
+  }
 }

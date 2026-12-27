@@ -23,6 +23,7 @@ Future<List<File>> pickFromPhoneGallery(
   required bool images,
   required bool videos,
   required bool many,
+  bool direct = false,
   void Function()? onCopy,
 }) async {
   final services = nav.context.services;
@@ -32,27 +33,54 @@ Future<List<File>> pickFromPhoneGallery(
       images: images,
       videos: videos,
       many: many,
+      direct: direct,
     );
     if (files != null) return files;
     if (!nav.mounted) return const [];
   }
   final got = await nav.push<(List<PhoneMedia>, List<File>)>(
     MaterialPageRoute(
-      builder: (_) =>
-          PhoneGalleryScreen(images: images, videos: videos, many: many),
+      builder: (_) => PhoneGalleryScreen(
+        images: images,
+        videos: videos,
+        many: many,
+        direct: direct,
+      ),
     ),
   );
   if (got == null) return const [];
   final (chosen, files) = got;
   if (chosen.isEmpty) return files;
-  onCopy?.call();
+  var told = false;
   final out = <File>[];
   for (final m in chosen) {
+    if (direct && await _readable(m)) {
+      out.add(File(m.path));
+      continue;
+    }
+    if (!told) onCopy?.call();
+    told = true;
     if (await services.galleryCopy(m) case final f?) out.add(f);
   }
   final lost = chosen.length - out.length;
   if (lost > 0) Toasts.instance.show('Не удалось взять файлов: $lost');
   return out;
+}
+
+/// Can be read where it lies: a big video is not copied just to be read.
+Future<bool> _readable(PhoneMedia m) async {
+  if (m.path.isEmpty) return false;
+  try {
+    final f = await File(m.path).open();
+    try {
+      await f.read(1);
+      return await f.length() > 0;
+    } finally {
+      await f.close();
+    }
+  } on FileSystemException {
+    return false;
+  }
 }
 
 /// An album made of the items themselves.
@@ -106,12 +134,13 @@ List<PhoneAlbum> albumsOf(List<PhoneMedia> items) {
 }
 
 class PhoneGalleryScreen extends StatefulWidget {
-  final bool images, videos, many;
+  final bool images, videos, many, direct;
   const PhoneGalleryScreen({
     super.key,
     required this.images,
     required this.videos,
     required this.many,
+    this.direct = false,
   });
 
   @override
@@ -215,6 +244,7 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
       images: widget.images,
       videos: widget.videos,
       many: widget.many,
+      direct: widget.direct,
     );
     if (!mounted) return;
     if (files == null) {

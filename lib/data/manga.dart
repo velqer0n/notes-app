@@ -222,6 +222,40 @@ void markChapters(Node n, Set<String> ids, bool read) {
   setChapters(n, list);
 }
 
+/// The last whole number among the chapters here: so many there are at
+/// least; 0 when their numbers say nothing of the whole.
+int lastChapterNumber(Node n) {
+  if (n.data['chapters'] == null || !isRead(n)) return 0;
+  final list = chaptersOf(n);
+  if (!_plainNumbers(list)) return 0;
+  return [for (final c in list) ?double.tryParse(c.number)?.floor()]
+      .fold<int>(0, (a, b) => b > a ? b : a);
+}
+
+/// The numbers ticked in the title's own count, before a change there.
+Set<int> tickedChapters(Node n) => {
+  if (lastChapterNumber(n) > 0)
+    for (final c in chaptersOf(n))
+      if (int.tryParse(c.number) case final no? when isWatched(n, no)) no,
+};
+
+/// What was ticked or unticked there since [before] is so for the chapters
+/// here too; the others are left as they are.
+void followTicks(Node n, Set<int> before) {
+  if (lastChapterNumber(n) == 0) return;
+  final now = tickedChapters(n);
+  final list = chaptersOf(n);
+  var changed = false;
+  for (final c in list) {
+    final no = int.tryParse(c.number);
+    if (no == null || before.contains(no) == now.contains(no)) continue;
+    if (c.read == now.contains(no)) continue;
+    c.read = now.contains(no);
+    changed = true;
+  }
+  if (changed) setChapters(n, list);
+}
+
 /// How many chapters come before the first one here, when nothing says
 /// whether they were read («с 79-й»: 78); 0: nothing to ask.
 int chaptersBefore(Node n) {

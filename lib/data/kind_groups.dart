@@ -144,3 +144,20 @@ bool fitsKindSub(Node n, String sub, OrgIndex orgs) {
 /// Went over to the other side, or was never loyal (Базз-Би, Исида).
 bool isTurncoat(Node n, OrgIndex orgs) =>
     orgs.groupsOf(n).any((m) => m.turncoat);
+
+/// Which of [subs] are under another one, and which have some under them.
+({Map<String, String> parent, Set<String> parents}) subTree(
+  List<KindSub> subs,
+) {
+  final parent = <String, String>{};
+  final way = <KindSub>[];
+  for (final s in subs) {
+    while (way.isNotEmpty &&
+        (way.last.depth >= s.depth || way.last.section != s.section)) {
+      way.removeLast();
+    }
+    if (way.isNotEmpty) parent[s.id] = way.last.id;
+    way.add(s);
+  }
+  return (parent: parent, parents: parent.values.toSet());
+}

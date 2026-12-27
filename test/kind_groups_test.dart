@@ -120,4 +120,78 @@ void main() {
     await _settle(tester);
     expect(find.byType(ItemTile), findsNWidgets(3));
   });
+
+  testWidgets('organisations in the list fold, and stay as left', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    await io(tester, () async {
+      final u = await v.createFolder(null, 'Вселенная');
+      Future<Node> org(String title, [Node? up]) async {
+        final g = await v.createNode(
+          NodeType.note,
+          u.id,
+          title: title,
+          template: 'group',
+        );
+        if (up != null) await v.addRelation(g, 'partOf', up);
+        return g;
+      }
+
+      final a = await org('Готэй'), b = await org('Рейх');
+      final squads = [
+        await org('1-й отряд', a),
+        await org('2-й отряд', a),
+        await org('Рыцари', b),
+      ];
+      for (final (i, g) in squads.indexed) {
+        final c = await v.createNode(
+          NodeType.note,
+          u.id,
+          title: 'Герой $i',
+          template: 'character',
+        );
+        await v.addRelation(c, 'member', g);
+      }
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Вселенная'));
+    await _settle(tester);
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await _settle(tester);
+    }
+
+    final squad = find.byKey(const Key('kindSub_1-й отряд'));
+    final knights = find.byKey(const Key('kindSub_Рыцари'));
+    await tap('kind_Персонажи');
+    expect(find.byKey(const Key('kindSub_Готэй')), findsOneWidget);
+    expect(squad, findsNothing);
+    await tap('kindFold_Готэй');
+    expect(squad, findsOneWidget);
+    expect(knights, findsNothing);
+    await tap('kindFoldAll');
+    expect(knights, findsOneWidget);
+    await tap('kindFoldAll');
+    expect(squad, findsNothing);
+    await tap('kindFold_Готэй');
+    // Closed and opened again: as it was left.
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    await tap('kind_Персонажи');
+    expect(squad, findsOneWidget);
+    expect(knights, findsNothing);
+    await tester.tap(find.text('Организации'));
+    await _settle(tester);
+    expect(find.byKey(const Key('kindSub_Готэй')), findsNothing);
+    await tester.tap(find.text('Организации'));
+    await _settle(tester);
+    // The chosen one is seen though its organisation is folded.
+    await tap('kindSub_1-й отряд');
+    expect(find.text('Персонажи: 1-й отряд 1'), findsOneWidget);
+  });
 }

@@ -44,6 +44,10 @@ abstract class FileCrypt {
   Future<Uint8List?> bytes(File source, List<int> key);
   Future<Uint8List?> chunk(File source, int index, List<int> key);
   Future<bool?> same(File plain, File sealed, List<int> key);
+
+  /// Small blobs (notes) read and opened many at a time, in the order of
+  /// [paths]; null for one that does not open.
+  Future<List<Uint8List?>?> many(List<String> paths, List<int> key);
 }
 
 /// Key derivation + authenticated encryption used by the whole app.
@@ -279,14 +283,14 @@ class Cipher {
   }
 
   /// Bytes of a chunk on disk beside its content: length, nonce, mac.
-  static const _chunkExtra = 4 + nonceLength + macLength;
+  static const chunkExtra = 4 + nonceLength + macLength;
 
   /// How long the content of [source] is, without decrypting it.
   static Future<int> plainLength(File source) async {
     final body = await source.length() - 4;
-    final full = chunkSize + _chunkExtra;
+    final full = chunkSize + chunkExtra;
     final chunks = (body / full).ceil();
-    return body - chunks * _chunkExtra;
+    return body - chunks * chunkExtra;
   }
 
   /// One chunk of a file made by [encryptFile], alone: [index] of 1 MiB
@@ -299,8 +303,8 @@ class Cipher {
     final f = await source.open();
     try {
       final length = await f.length();
-      final at = 4 + index * (chunkSize + _chunkExtra);
-      if (at + _chunkExtra > length) {
+      final at = 4 + index * (chunkSize + chunkExtra);
+      if (at + chunkExtra > length) {
         throw const CorruptDataException('файл обрезан');
       }
       if (index == 0 && !_listEq(await f.read(4), _attachmentMagic)) {
@@ -320,6 +324,31 @@ class Cipher {
       }
     } finally {
       await f.close();
+    }
+  }
+
+  static List<int> get magic => _attachmentMagic;
+
+  /// Where the piece [index] of a file made by [encryptFile] lies in it.
+  static int chunkOffset(int index) => 4 + index * (chunkSize + chunkExtra);
+
+  /// One piece as [encryptFile] writes it, its length before it.
+  Future<Uint8List> sealChunk(Uint8List plain, int index, bool last) async {
+    final enc = await encrypt(plain, aad: _chunkAad(index, last));
+    return (BytesBuilder(copy: false)
+          ..add(_u32(enc.length))
+          ..add(enc))
+        .takeBytes();
+  }
+
+  Future<Uint8List> openChunk(Uint8List sealed, int index, bool last) async {
+    try {
+      return await decrypt(
+        Uint8List.sublistView(sealed, 4),
+        aad: _chunkAad(index, last),
+      );
+    } on WrongPasswordException {
+      throw const CorruptDataException('вложение повреждено');
     }
   }
 

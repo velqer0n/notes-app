@@ -37,6 +37,7 @@ class PhoneGallery(private val activity: Activity) {
     private val copies = Executors.newSingleThreadExecutor()
     private var asked: MethodChannel.Result? = null
     private var chosen: MethodChannel.Result? = null
+    private var inPlace = false
 
     /** Why the gallery app did not open. */
     private var why = ""
@@ -82,6 +83,7 @@ class PhoneGallery(private val activity: Activity) {
                 call.argument<Boolean>("images") == true,
                 call.argument<Boolean>("videos") == true,
                 call.argument<Boolean>("many") == true,
+                call.argument<Boolean>("direct") == true,
                 result,
             )
             else -> return false
@@ -171,6 +173,7 @@ class PhoneGallery(private val activity: Activity) {
             "datetaken",
             "bucket_id",
             "bucket_display_name",
+            "_data",
         )
         if (video) columns.add("duration")
         if (Build.VERSION.SDK_INT >= 30) columns.add(MediaStore.MediaColumns.IS_FAVORITE)
@@ -185,6 +188,7 @@ class PhoneGallery(private val activity: Activity) {
             val album = at("bucket_display_name")
             val length = at("duration")
             val favorite = at("is_favorite")
+            val path = at("_data")
             while (c.moveToNext()) {
                 val shot = long(c, taken)
                 out.add(
@@ -198,6 +202,7 @@ class PhoneGallery(private val activity: Activity) {
                         text(c, bucket),
                         text(c, album),
                         long(c, favorite) == 1L,
+                        text(c, path),
                     )
                 )
             }
@@ -226,6 +231,18 @@ class PhoneGallery(private val activity: Activity) {
     }
 
     /** A copy to take into the notebook, under the file's own name. */
+    /** Where the file itself lies, if it can be read there: no copy is needed. */
+    private fun lying(uri: Uri): String? = try {
+        resolver.query(uri, arrayOf("_data"), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }?.takeIf {
+            val f = File(it)
+            it.startsWith("/storage/") && f.length() > 0 && f.inputStream().use { i -> i.read() } >= 0
+        }
+    } catch (e: Exception) {
+        null
+    }
+
     private fun copy(uri: Uri, name: String): String? {
         val top = File(activity.cacheDir, "gallery_pick")
         // Only empty ones go: files still waiting stay.
@@ -244,9 +261,12 @@ class PhoneGallery(private val activity: Activity) {
     }
 
     /** The gallery app; null in the answer: there is none that can. */
-    private fun openApp(images: Boolean, videos: Boolean, many: Boolean, result: MethodChannel.Result) {
+    private fun openApp(
+        images: Boolean, videos: Boolean, many: Boolean, direct: Boolean, result: MethodChannel.Result,
+    ) {
         chosen?.success(emptyList<String>())
         chosen = result
+        inPlace = direct
         val type = if (images) "image/*" else "video/*"
         fun Intent.asked() = apply {
             if (images && videos) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
@@ -287,6 +307,7 @@ class PhoneGallery(private val activity: Activity) {
             data.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { uris.add(it) } }
             if (uris.isEmpty()) data.data?.let { uris.add(it) }
         }
+        val direct = inPlace
         run(copies, result) {
             uris.mapNotNull { uri ->
                 var name = ""
@@ -296,7 +317,7 @@ class PhoneGallery(private val activity: Activity) {
                     }
                 } catch (e: Exception) {
                 }
-                copy(uri, name.ifBlank { "file" })
+                (if (direct) lying(uri) else null) ?: copy(uri, name.ifBlank { "file" })
             }
         }
         return true

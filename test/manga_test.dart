@@ -534,4 +534,32 @@ void main() {
     expect(nextChapter(n)!.id, 'c10');
     expect(chaptersOf(n)[1].read, isFalse);
   });
+
+  test('the count of the title and the chapters here agree', () async {
+    final (_, v) = await newVault();
+    final n = await v.createNode(
+      NodeType.note,
+      null,
+      title: 'Кит',
+      template: 'title',
+    );
+    n.data['kind'] = 'Манга';
+    expect(lastChapterNumber(n), 0);
+    setChapters(n, [
+      for (final no in ['1', '2', '2.5', '10'])
+        Chapter(id: 'c$no', att: 'a$no', number: no),
+    ]);
+    expect(lastChapterNumber(n), 10);
+    // Read here without the count knowing: ticks elsewhere leave it alone.
+    final l = chaptersOf(n)..last.read = true;
+    setChapters(n, l);
+    var was = tickedChapters(n);
+    markWatched(n, 1, 2);
+    followTicks(n, was);
+    expect(chaptersOf(n).map((c) => c.read), [true, true, false, true]);
+    was = tickedChapters(n);
+    unmarkWatched(n, 2, 2);
+    followTicks(n, was);
+    expect(chaptersOf(n).map((c) => c.read), [true, false, false, true]);
+  });
 }

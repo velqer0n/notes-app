@@ -12,6 +12,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/phone_folder.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/platform_services.dart';
+import 'package:notty/ui/manga/phone_folder_screen.dart';
 import 'package:notty/ui/manga/chapters_screen.dart';
 import 'package:notty/ui/manga/manga_look.dart';
 import 'package:notty/ui/manga/manga_reader.dart';
@@ -77,6 +78,51 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a folder is moved: what is safe here leaves the phone', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    services.phoneOpen = true;
+    final top = '${services.phoneRoot.path}/Download/Кит';
+    await io(tester, () async {
+      await Directory('$top/Музыка').create(recursive: true);
+      for (final i in [1, 2]) {
+        File('$top/Кит $i.zip').writeAsBytesSync(await _zip(3, 30, 45, i));
+      }
+      File('$top/Музыка/песня.mp3').writeAsBytesSync([1, 2, 3, 4]);
+    });
+    unawaited(
+      addPhoneFolder(
+        tester.element(find.byType(Scaffold).last),
+        null,
+        path: top,
+      ),
+    );
+    await _until(
+      tester,
+      () => find.byKey(const Key('phoneMove')).evaluate().isNotEmpty,
+    );
+    await tester.tap(find.byKey(const Key('phoneMove')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Переместить · '), findsOneWidget);
+    await tester.tap(find.byKey(const Key('phoneGo')));
+    await _until(
+      tester,
+      () => BackgroundWork.instance.tasks.any((t) => !t.running),
+    );
+    final task = BackgroundWork.instance.tasks.single;
+    expect(task.result, contains('с телефона убрано 3'));
+    // The folder went with its files, the main one stays.
+    expect(Directory(top).existsSync(), isFalse);
+    expect(Directory('${services.phoneRoot.path}/Download').existsSync(), true);
+    expect(
+      app.vault.allNotes().expand((n) => n.attachments).map((a) => a.name),
+      contains('песня.mp3'),
+    );
+    await _close(tester);
+  });
+
   testWidgets('a folder of the phone is allowed, chosen, taken, read', (
     tester,
   ) async {

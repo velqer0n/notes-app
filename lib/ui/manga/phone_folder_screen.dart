@@ -15,6 +15,7 @@ import '../../data/manga_split.dart' show comicsApart;
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart';
 import '../../data/boxes.dart';
+import '../../data/move_in.dart';
 import '../../data/phone_folder.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/vault.dart';
@@ -209,6 +210,9 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     super.dispose();
   }
 
+  /// What is safe here goes from the phone at once.
+  bool _move = false;
+
   bool _handed = false;
   Future<void> _dropPicked() async {
     final d = _picked;
@@ -332,7 +336,8 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
   Future<void> _go() async {
     final found = _found!;
     // Given files go one by one as they are taken: room for the biggest.
-    final bytes = widget.onTaken == null
+    // Moved: likewise, each gives its room to the next.
+    final bytes = widget.onTaken == null && !(_move && sharesRoom(found.path))
         ? found.chosenBytes
         : [
             for (final g in found.groups)
@@ -343,8 +348,14 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     if (free != null && free < bytes + (300 << 20)) {
       showSnack(
         context,
-        'Не хватает места: нужно ${packSize(bytes + (300 << 20))}, свободно '
-        '${packSize(free)}. Снимите часть галочек',
+        _move && sharesRoom(found.path)
+            ? 'Самый большой файл (${packSize(bytes)}) не поместится: свободно '
+                  '${packSize(free)}. Снимите с него галочку и добавьте его '
+                  'прямо в заметку через «Файл» → «Переместить»: там он '
+                  'перенесётся по частям'
+            : 'Не хватает места: нужно ${packSize(bytes + (300 << 20))}, свободно '
+                  '${packSize(free)}. Снимите часть галочек'
+                  '${_picked == null && widget.given == null ? ' или включите «Переместить»' : ''}',
       );
       return;
     }
@@ -380,9 +391,12 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
           : 'Файлы с телефона',
       onStop: () => stop = true,
     );
-    final light = _vault.settings.compressImages;
+    final move = _move;
+    final light = !move && _vault.settings.compressImages;
     final onTaken = widget.onTaken;
     final mine = own && widget.given == null;
+    final moved = <FoundFile>[];
+    var stuck = 0;
     Navigator.pop(context);
     try {
       final temp = await services.tempDir();
@@ -400,6 +414,12 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         ),
         small: light ? services.compressImage : null,
         onTaken: onTaken == null ? null : (f) => onTaken(f.file),
+        onExact: !move
+            ? null
+            : (f) async {
+                final (gone, _) = await deleteOriginals([f]);
+                gone > 0 ? moved.add(f) : stuck++;
+              },
         title: title,
         boxes: unboxer(services, temp),
         progress: (l, s) => work.update(task, line: l, progress: s),
@@ -409,9 +429,19 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         rememberPhoneFolder(target, path, [...r.sources, ...r.changed]);
         await vault.save(target, touch: false);
       }
+      if (moved.isNotEmpty) {
+        r.sources.removeWhere(moved.contains);
+        await dropEmptied(
+          [for (final f in moved) f.file.path],
+          path,
+          services.phoneRoot.path,
+        );
+      }
       if (mine && (r.sources.isNotEmpty || r.changed.isNotEmpty)) {
         task.actionLabel = 'УДАЛИТЬ С ТЕЛЕФОНА';
-        task.action = (c) => unawaited(_askDelete(c, r.sources, r.changed));
+        task.action = (c) => unawaited(
+          _askDelete(c, r.sources, r.changed, path, services.phoneRoot.path),
+        );
       } else if (r.firstNode case final id?) {
         task.actionLabel = 'ОТКРЫТЬ';
         task.action = (c) {
@@ -425,6 +455,8 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
           if (r.stopped) 'Остановлено',
           if (r.chapters > 0 || r.files > 0)
             'добавлено: ${[if (r.chapters > 0) chaptersWord(r.chapters), if (r.files > 0) _files(r.files)].join(', ')}',
+          if (moved.isNotEmpty) 'с телефона убрано ${moved.length}',
+          if (stuck > 0) 'с телефона не удалилось $stuck',
           if (r.repeats > 0) 'уже было ${r.repeats}',
           if (r.failed.isNotEmpty)
             'не прочиталось ${r.failed.length}: '
@@ -716,7 +748,22 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
             ],
           ),
         ),
-        if (photos)
+        if (_picked == null && widget.given == null)
+          SwitchListTile(
+            key: const Key('phoneMove'),
+            dense: true,
+            secondary: const Icon(Icons.drive_file_move),
+            title: const Text('Переместить, а не скопировать'),
+            subtitle: Text(
+              _move
+                  ? 'Сохранённое сразу удаляется с телефона, место нужно '
+                        'только под самый большой файл'
+                  : 'Сейчас файлы останутся и на телефоне',
+            ),
+            value: _move,
+            onChanged: (v) => setState(() => _move = v),
+          ),
+        if (photos && !_move)
           SwitchListTile(
             key: const Key('phoneCompress'),
             dense: true,
@@ -745,7 +792,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
               child: Text(
                 count == 0
                     ? 'Ничего не отмечено'
-                    : 'Добавить · ${packSize(f.chosenBytes)}',
+                    : '${_move ? 'Переместить' : 'Добавить'} · ${packSize(f.chosenBytes)}',
               ),
             ),
           ),
@@ -1051,6 +1098,8 @@ Future<void> _askDelete(
   BuildContext context,
   List<FoundFile> exact,
   List<FoundFile> changed,
+  String top,
+  String root,
 ) async {
   var also = false;
   final ok = await showDialog<bool>(
@@ -1105,7 +1154,9 @@ Future<void> _askDelete(
     ),
   );
   if (ok != true) return;
-  final (gone, left) = await deleteOriginals([...exact, if (also) ...changed]);
+  final all = [...exact, if (also) ...changed];
+  final (gone, left) = await deleteOriginals(all);
+  await dropEmptied([for (final f in all) f.file.path], top, root);
   Toasts.instance.show(
     'Удалено с телефона: $gone'
     '${left > 0 ? ', не вышло или изменились: $left' : ''}',

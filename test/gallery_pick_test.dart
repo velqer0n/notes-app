@@ -58,6 +58,7 @@ class GalleryServices extends FakeServices {
     required bool images,
     required bool videos,
     required bool many,
+    bool direct = false,
   }) async => app;
 }
 
