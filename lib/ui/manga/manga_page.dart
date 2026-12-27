@@ -243,11 +243,12 @@ class PageImage extends ImageProvider<PageImage> {
   @override
   bool operator ==(Object other) =>
       other is PageImage &&
-      other.chapter.chapter.att == chapter.chapter.att &&
+      // Opened anew after its pages were changed, it is another one.
+      identical(other.chapter, chapter) &&
       other.page == page &&
       other.piece == piece;
   @override
-  int get hashCode => Object.hash(chapter.chapter.att, page, piece);
+  int get hashCode => Object.hash(identityHashCode(chapter), page, piece);
 }
 
 /// One page or a piece of it on the screen.
@@ -260,11 +261,15 @@ class PagePicture extends StatefulWidget {
 
   /// A piece of a strip fills its place exactly.
   final bool fill;
+
+  /// Offered on a page that does not open.
+  final VoidCallback? onReplace;
   const PagePicture(
     this.image, {
     super.key,
     this.crop = false,
     this.fill = false,
+    this.onReplace,
     this.alignment = Alignment.center,
   });
 
@@ -332,11 +337,34 @@ class _PagePictureState extends State<PagePicture> {
   Widget build(BuildContext context) {
     if (_bad) {
       return Center(
-        child: TextButton.icon(
-          key: Key('pageBad_${widget.image.page}'),
-          icon: const Icon(Icons.broken_image_outlined),
-          label: Text('Страница ${widget.image.page + 1} не читается'),
-          onPressed: () => setState(_ask),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.broken_image_outlined,
+                color: Colors.white54,
+                size: 40,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Страница ${widget.image.page + 1} не открывается',
+                style: const TextStyle(color: Colors.white70),
+              ),
+              TextButton(
+                key: Key('pageBad_${widget.image.page}'),
+                onPressed: () => setState(_ask),
+                child: const Text('ЕЩЁ РАЗ'),
+              ),
+              if (widget.onReplace != null)
+                FilledButton(
+                  key: Key('pageSwap_${widget.image.page}'),
+                  onPressed: widget.onReplace,
+                  child: const Text('Заменить'),
+                ),
+            ],
+          ),
         ),
       );
     }

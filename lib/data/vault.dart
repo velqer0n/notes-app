@@ -1830,6 +1830,26 @@ class Vault extends ChangeNotifier {
     return now;
   }
 
+  /// The untouched file beside the edited [a] goes for good.
+  Future<void> dropOriginal(Attachment a) async {
+    final orig = a.orig;
+    if (orig == null) return;
+    final now = Attachment(
+      id: a.id,
+      kind: a.kind,
+      name: a.name,
+      size: a.size,
+      createdAt: a.createdAt,
+      caption: a.caption,
+      was: a.was,
+      still: a.still,
+    );
+    for (final x in notesWith(a.id)) {
+      await _putInstead(x, a.id, now);
+    }
+    await _deleteFiles({orig}.difference(usedFiles()));
+  }
+
   static String _editId(String id, bool draft) =>
       '${draft ? 'draft' : 'edit'}_$id';
 

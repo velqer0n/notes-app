@@ -16,6 +16,7 @@ import '../../services/background_work.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/day_log.dart';
+import '../../data/page_fix.dart' show PageSource, lookAtPage;
 import '../../data/page_zip.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -28,7 +29,9 @@ import '../widgets/toasts.dart';
 import 'chapters_screen.dart';
 import 'manga_look.dart';
 import 'manga_page.dart';
+import 'page_info.dart';
 import 'page_thumbs.dart';
+import 'pages_screen.dart';
 import '../widgets/phone_buttons.dart';
 
 /// Opens [chapter] of [n] (null: where it was left).
@@ -82,6 +85,7 @@ class MangaReaderState extends State<MangaReader>
   final _run = <OpenChapter>[];
   bool _loading = false;
   String? _error;
+  Chapter? _failed;
 
   /// Where the reader is.
   int _chapter = 0;
@@ -206,6 +210,7 @@ class MangaReaderState extends State<MangaReader>
       setState(() {
         _loading = false;
         _error = 'Глава не открылась: $e';
+        _failed = c;
       });
     }
   }
@@ -535,6 +540,7 @@ class MangaReaderState extends State<MangaReader>
                       child: PagePicture(
                         PageImage(o, p),
                         crop: _look.crop,
+                        onReplace: () => unawaited(_fix(o, replace: p)),
                         // Two of them meet in the middle.
                         alignment: list.length == 1
                             ? Alignment.center
@@ -731,6 +737,9 @@ class MangaReaderState extends State<MangaReader>
               PageImage(o, c.pages.first, c.piece),
               key: Key('strip_${o.chapter.id}_${c.pages.first}_${c.piece}'),
               fill: true,
+              onReplace: c.piece > 0
+                  ? null
+                  : () => unawaited(_fix(o, replace: c.pages.first)),
             );
           },
         ),
@@ -861,6 +870,21 @@ class MangaReaderState extends State<MangaReader>
 
   // --------------------------------------------------------------- one page
 
+  /// The pages of [o] put right; read on from the same place.
+  Future<void> _fix(OpenChapter o, {int? replace}) async {
+    _stopAuto();
+    _flush();
+    await _fixPages(o.chapter, replace: replace);
+  }
+
+  Future<void> _fixPages(Chapter c, {int? replace}) async {
+    final done = await openPages(context, node, c, replace: replace);
+    if (!done || !mounted) return;
+    final at = mangaPlace(node);
+    final here = at?.chapter == c.id ? at : null;
+    await _openAt(c.id, here?.page ?? 0, into: here?.into ?? 0);
+  }
+
   Future<void> _pageMenu(_Cell cell) async {
     final o = _run[cell.chapter];
     var page = cell.pages.first;
@@ -886,6 +910,9 @@ class MangaReaderState extends State<MangaReader>
                 ('cover', Icons.image_outlined, 'Сделать обложкой тайтла'),
                 ('save', Icons.download, 'Скачать на телефон'),
                 ('share', Icons.share, 'Поделиться'),
+                ('info', Icons.info_outline, 'Сведения'),
+                ('swap', Icons.find_replace, 'Заменить страницу'),
+                ('pages', Icons.auto_stories_outlined, 'Все страницы главы'),
               ])
                 ListTile(
                   key: Key('mangaPage_$k'),
@@ -899,6 +926,21 @@ class MangaReaderState extends State<MangaReader>
       ),
     );
     if (v == null || !mounted) return;
+    switch (v) {
+      case 'info':
+        final e = o.pages[page];
+        return showPageInfo(
+          context,
+          title: 'Страница ${page + 1} из ${o.pages.length}',
+          name: e.name.split('/').last,
+          facts: lookAtPage(PageSource.of(o.zip, e)),
+          more: chapterInfo(node, o.chapter),
+        );
+      case 'swap':
+        return _fix(o, replace: page);
+      case 'pages':
+        return _fix(o);
+    }
     final Attachment a;
     Node owner = node;
     try {
@@ -1208,10 +1250,23 @@ class MangaReaderState extends State<MangaReader>
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: NColors.danger),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: NColors.danger),
+                  ),
+                  if (_failed case final c?) ...[
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      key: const Key('mangaRepair'),
+                      onPressed: () => unawaited(_fixPages(c)),
+                      child: const Text('Взять страницы из другого файла'),
+                    ),
+                  ],
+                ],
               ),
             ),
           );

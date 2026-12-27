@@ -11,7 +11,10 @@ import '../pdf/pdf_reader.dart';
 import '../pdf/sign_screen.dart';
 import '../../data/episodes.dart';
 import '../../data/lyrics.dart';
+import '../../core/image_size.dart';
 import '../../data/manga.dart' show chapterFiles;
+import '../../data/page_fix.dart' show pictureFormat;
+import '../manga/page_info.dart' show megapixels;
 import '../../data/models.dart';
 import '../../data/day_log.dart';
 import '../../data/story.dart' show isStory, manyWord, removedParts;
@@ -48,6 +51,23 @@ import 'video_view.dart';
 import 'audio_player.dart';
 import 'now_playing.dart';
 import 'quiet_builder.dart';
+
+/// One line of «Сведения».
+Widget infoRow(IconData icon, String label, String value) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 4),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, size: 18, color: NColors.textDim),
+      const SizedBox(width: 10),
+      SizedBox(
+        width: 96,
+        child: Text(label, style: TextStyle(color: NColors.textDim)),
+      ),
+      Expanded(child: Text(value)),
+    ],
+  ),
+);
 
 String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes Б';
@@ -1486,6 +1506,21 @@ class _ImageViewerState extends State<ImageViewer> {
     if (mounted) setState(() {});
   }
 
+  /// «1600 × 2400 · 3,8 Мп · JPEG».
+  Future<String?> _measure(Attachment a) async {
+    if (a.kind != AttachmentKind.image) return null;
+    try {
+      final b = await context.vault.readAttachment(a.id);
+      final s = imageSize(b);
+      return [
+        if (s != null) ...['${s.$1} × ${s.$2}', megapixels(s.$1, s.$2)],
+        if (pictureFormat(b) case final f when f.isNotEmpty) f,
+      ].join(' · ');
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _info() async {
     final a = _images[_index];
     final n = _owner(_index);
@@ -1512,7 +1547,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   Text(a.caption),
                 ],
                 const SizedBox(height: 8),
-                _infoRow(
+                infoRow(
                   Icons.description,
                   'Заметки',
                   openNotesWith(vault, a).length < 2
@@ -1522,14 +1557,24 @@ class _ImageViewerState extends State<ImageViewer> {
                           a,
                         ).map((n) => n.displayTitle).join(', '),
                 ),
-                _infoRow(
+                infoRow(
                   Icons.event,
                   'Добавлено',
                   DateFormat('d MMM y, HH:mm', 'ru').format(a.createdAt),
                 ),
-                _infoRow(Icons.sd_storage, 'Размер', _size(a.size)),
+                infoRow(Icons.sd_storage, 'Весит', formatSize(a.size)),
+                FutureBuilder(
+                  future: _measure(a),
+                  builder: (_, s) => s.data == null
+                      ? const SizedBox.shrink()
+                      : infoRow(
+                          Icons.photo_size_select_large,
+                          'Размер',
+                          s.data!,
+                        ),
+                ),
                 if (albums.isNotEmpty)
-                  _infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
+                  infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
                 const SizedBox(height: 8),
                 FilledButton.icon(
                   key: const Key('viewerOpenNote'),
@@ -1547,26 +1592,6 @@ class _ImageViewerState extends State<ImageViewer> {
     await openNode(context, n);
     _dropGone();
   }
-
-  Widget _infoRow(IconData icon, String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: NColors.textDim),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 96,
-          child: Text(label, style: TextStyle(color: NColors.textDim)),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
-  );
-
-  static String _size(int b) => b >= 1 << 20
-      ? '${(b / (1 << 20)).toStringAsFixed(1).replaceAll('.', ',')} МБ'
-      : '${(b / 1024).ceil()} КБ';
 
   Future<void> _wallpaper() async {
     final a = _images[_index];

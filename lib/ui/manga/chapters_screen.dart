@@ -14,8 +14,11 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../folder_pack_ui.dart' show packSize;
 import '../theme.dart';
+import '../../data/page_fix.dart' show oldPagesOf;
+import 'comic_check_screen.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
+import 'pages_screen.dart';
 import 'phone_folder_screen.dart';
 import 'split_screen.dart';
 import '../widgets/quiet_builder.dart';
@@ -301,6 +304,16 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                       '${packSize(here.fold(0, (a, c) => a + c.size))}',
                     ),
                     actions: [
+                      if (here.length == 1 && picked.length == 1)
+                        IconButton(
+                          key: const Key('chapterPages'),
+                          tooltip: 'Страницы: заменить, добавить, удалить',
+                          icon: const Icon(Icons.auto_stories_outlined),
+                          onPressed: () {
+                            setState(_chosen.clear);
+                            unawaited(openPages(context, n!, here.single));
+                          },
+                        ),
                       IconButton(
                         key: const Key('chaptersAll'),
                         tooltip: 'Выбрать все',
@@ -324,9 +337,25 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           'free' => freeSpaceOf(context, n!),
                           'back' => takeBackFromFile(context),
                           'split' => openSplit(context, n!),
+                          'check' => checkComic(context, n!),
+                          'old' => askDropOldPages(context, n!, {
+                            ...oldPagesOf(n).keys,
+                          }),
                           _ => addChapters(context, n!),
                         }),
                         itemBuilder: (_) => [
+                          if (list.any((c) => !c.away))
+                            const PopupMenuItem(
+                              key: Key('chaptersCheck'),
+                              value: 'check',
+                              child: Text('Проверить и заменить страницы'),
+                            ),
+                          if (n != null && oldPagesOf(n).isNotEmpty)
+                            const PopupMenuItem(
+                              key: Key('chaptersOld'),
+                              value: 'old',
+                              child: Text('Убрать прежние страницы'),
+                            ),
                           const PopupMenuItem(
                             key: Key('chaptersSend'),
                             value: 'send',
