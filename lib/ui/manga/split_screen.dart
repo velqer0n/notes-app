@@ -21,17 +21,24 @@ import '../widgets/quiet_builder.dart';
 import 'chapters_screen.dart' show chaptersWord;
 import 'manga_page.dart';
 
-/// Asks where the chapters [ids] of [from] go, and takes them there.
-/// [name] is offered for a new note. False: nothing was done.
-Future<bool> takeChaptersOut(
+/// Chapters that go to one note: one that is here ([node]) or a new one.
+class Pile {
+  final Node? node;
+  String name;
+  final Set<String> ids;
+  Pile(this.name, this.ids, {this.node});
+}
+
+/// Where the chapters [ids] of [from] go: to a pile of [there], a new one, or
+/// each to its own. Null: not said.
+Future<List<Pile>?> askPiles(
   BuildContext context,
   Node from,
   Set<String> ids, {
-  String name = '',
+  List<Pile> there = const [],
+  List<ComicGroup> groups = const [],
 }) async {
-  final vault = context.vault;
-  final services = context.services;
-  final where = await showModalBottomSheet<String>(
+  final where = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -40,22 +47,37 @@ Future<bool> takeChaptersOut(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              title: Text('${chaptersWord(ids.length)}: куда перенести?'),
-              subtitle: const Text(
-                'Страницы, отметки и место чтения уйдут вместе с ними',
+            ListTile(title: Text('${chaptersWord(ids.length)}: куда?')),
+            for (final (i, x) in there.indexed)
+              ListTile(
+                key: Key('splitPile_$i'),
+                leading: const Icon(Icons.folder_copy_outlined),
+                title: Text('К «${x.name}»'),
+                subtitle: Text('там уже ${chaptersWord(x.ids.length)}'),
+                onTap: () => Navigator.pop(c, x),
               ),
-            ),
             ListTile(
               key: const Key('splitNew'),
               leading: const Icon(Icons.note_add_outlined),
-              title: const Text('В новую заметку'),
+              title: Text(
+                ids.length == 1
+                    ? 'В новую заметку'
+                    : 'Все вместе в новую заметку',
+              ),
               onTap: () => Navigator.pop(c, 'new'),
             ),
+            if (ids.length > 1)
+              ListTile(
+                key: const Key('splitEach'),
+                leading: const Icon(Icons.call_split),
+                title: const Text('Каждую в свою новую заметку'),
+                subtitle: const Text('названия можно поправить'),
+                onTap: () => Navigator.pop(c, 'each'),
+              ),
             ListTile(
               key: const Key('splitThere'),
               leading: const Icon(Icons.drive_file_move_outline),
-              title: const Text('В другую заметку'),
+              title: const Text('В заметку, которая уже есть'),
               onTap: () => Navigator.pop(c, 'there'),
             ),
           ],
@@ -63,55 +85,229 @@ Future<bool> takeChaptersOut(
       ),
     ),
   );
-  if (where == null || !context.mounted) return false;
-  Node? to;
+  if (where == null || !context.mounted) return null;
+  if (where is Pile) return [where..ids.addAll(ids)];
   if (where == 'there') {
-    final got = await pickNotes(context, vault, exclude: from.id, near: from);
-    if (got == null || got.isEmpty) return false;
+    final got = await pickNotes(
+      context,
+      context.vault,
+      exclude: from.id,
+      near: from,
+    );
+    if (got == null || got.isEmpty) return null;
     if (got.length > 1) {
       Toasts.instance.show('Выберите одну заметку');
-      return false;
+      return null;
     }
-    to = got.single;
-  } else {
-    final t = await promptText(
-      context,
-      'Как называется комикс?',
-      initial: name,
-      ok: 'ПЕРЕНЕСТИ',
-      required: true,
-    );
-    if (t == null || t.trim().isEmpty) return false;
-    to = await vault.createNode(
-      NodeType.note,
-      from.parentId,
-      title: t.trim(),
-      template: 'title',
-    );
-    to.data['kind'] = from.str('kind').isEmpty ? 'Манга' : from.str('kind');
+    final to = got.single;
+    final had = there.where((x) => x.node?.id == to.id).firstOrNull;
+    if (had != null) return [had..ids.addAll(ids)];
+    return [
+      Pile(to.displayTitle, {...ids}, node: to),
+    ];
   }
-  final UndoMove undo;
+  String titleOf(Set<String> l) =>
+      groups.where((g) => g.ids.containsAll(l)).firstOrNull?.title ?? '';
+  if (where == 'each') {
+    return [
+      for (final c in chaptersOf(from))
+        if (ids.contains(c.id))
+          Pile(
+            switch (titleOf({c.id})) {
+              '' when c.shownName.isNotEmpty => c.shownName,
+              '' => '${from.displayTitle} · ${c.label}',
+              final t => t,
+            },
+            {c.id},
+          ),
+    ];
+  }
+  final t = await promptText(
+    context,
+    'Как называется комикс?',
+    initial: titleOf(ids),
+    ok: 'ДАЛЬШЕ',
+    required: true,
+  );
+  if (t == null || t.trim().isEmpty) return null;
+  return [
+    Pile(t.trim(), {...ids}),
+  ];
+}
+
+/// Takes every pile out of [from] at once, with one way back for all.
+Future<bool> carryOut(BuildContext context, Node from, List<Pile> piles) async {
+  final vault = context.vault;
+  final temp = await context.services.tempDir();
+  final undo = <UndoMove>[];
+  final made = <Node>[];
+  Future<bool> back() async {
+    for (final u in undo.reversed) {
+      if (!await u()) return false;
+    }
+    for (final n in made) {
+      await vault.trash(n.id);
+    }
+    return true;
+  }
+
   try {
-    undo = await moveChapters(vault, from, to, ids);
+    for (final x in piles) {
+      if (x.ids.isEmpty) continue;
+      var to = x.node;
+      if (to == null) {
+        to = await vault.createNode(
+          NodeType.note,
+          from.parentId,
+          title: x.name.trim(),
+          template: 'title',
+        );
+        to.data['kind'] = from.str('kind').isEmpty ? 'Манга' : from.str('kind');
+        made.add(to);
+      }
+      undo.add(await moveChapters(vault, from, to, x.ids));
+      if (x.node == null) await firstPageCover(vault, to, temp);
+    }
   } catch (_) {
-    Toasts.instance.show('Не получилось перенести');
+    await back();
+    Toasts.instance.show('Не получилось, всё осталось как было');
     return false;
   }
-  if (where == 'new') {
-    await firstPageCover(vault, to, await services.tempDir());
-  }
-  final target = to;
+  final count = piles.fold(0, (a, x) => a + x.ids.length);
+  final live = piles.where((x) => x.ids.isNotEmpty).toList();
   Toasts.instance.show(
-    '${chaptersWord(ids.length)} → «${target.displayTitle}»',
+    live.length == 1
+        ? '${chaptersWord(count)} → «${live.single.name}»'
+        : '${chaptersWord(count)} → заметок: ${live.length}',
+    duration: const Duration(seconds: 10),
     action: ToastAction('ВЕРНУТЬ', () async {
-      if (!await undo()) {
+      if (!await back()) {
         Toasts.instance.show('Главы с тех пор менялись, верните их вручную');
-      } else if (where == 'new') {
-        await vault.trash(target.id);
       }
     }),
   );
   return true;
+}
+
+/// The names of the new notes, looked over before anything moves.
+Future<bool> lookOver(BuildContext context, Node from, List<Pile> piles) async {
+  final by = {for (final c in chaptersOf(from)) c.id: c};
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (_) => _LookOver(piles: piles, chapters: by),
+  );
+  return ok ?? false;
+}
+
+/// From the list of chapters: asks and carries out at once.
+Future<bool> takeChaptersOut(
+  BuildContext context,
+  Node from,
+  Set<String> ids,
+) async {
+  final piles = await askPiles(context, from, ids);
+  if (piles == null || !context.mounted) return false;
+  if (piles.length > 1 && !await lookOver(context, from, piles)) return false;
+  if (!context.mounted) return false;
+  return carryOut(context, from, piles);
+}
+
+class _LookOver extends StatefulWidget {
+  final List<Pile> piles;
+  final Map<String, Chapter> chapters;
+  const _LookOver({required this.piles, required this.chapters});
+
+  @override
+  State<_LookOver> createState() => _LookOverState();
+}
+
+class _LookOverState extends State<_LookOver> {
+  late final _names = [
+    for (final x in widget.piles) TextEditingController(text: x.name),
+  ];
+
+  @override
+  void dispose() {
+    for (final c in _names) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    key: const Key('splitLook'),
+    title: Text('Разложить по заметкам: ${widget.piles.length}'),
+    content: SizedBox(
+      width: 420,
+      child: ListView.builder(
+        shrinkWrap: true,
+        itemCount: widget.piles.length,
+        itemBuilder: (_, i) {
+          final x = widget.piles[i];
+          final first = [
+            for (final e in widget.chapters.entries)
+              if (x.ids.contains(e.key)) e.value,
+          ];
+          final what = x.ids.length == 1
+              ? first.first.label
+              : chaptersWord(x.ids.length);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: Container(
+                    width: 44,
+                    height: 62,
+                    color: NColors.panel,
+                    child: first.first.away
+                        ? Icon(Icons.cloud_outlined, color: NColors.textDim)
+                        : _FirstPage(first.first),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: x.node != null
+                      ? ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(x.name),
+                          subtitle: Text('$what · заметка уже есть'),
+                        )
+                      : TextField(
+                          key: Key('splitName_$i'),
+                          controller: _names[i],
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: InputDecoration(labelText: what),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('ОТМЕНА'),
+      ),
+      TextButton(
+        key: const Key('splitGo'),
+        onPressed: _names.any((c) => c.text.trim().isEmpty)
+            ? null
+            : () {
+                for (final (i, x) in widget.piles.indexed) {
+                  if (x.node == null) x.name = _names[i].text.trim();
+                }
+                Navigator.pop(context, true);
+              },
+        child: const Text('РАЗЛОЖИТЬ'),
+      ),
+    ],
+  );
 }
 
 Future<void> openSplit(BuildContext context, Node n) => Navigator.push<void>(
@@ -149,16 +345,59 @@ class _SplitScreenState extends State<SplitScreen> {
     if (mounted) setState(() => _groups = l);
   }
 
-  Future<void> _move(Node n) async {
+  /// Said where they go, not moved yet.
+  final _piles = <Pile>[];
+
+  Pile? _pileOf(String id) =>
+      _piles.where((x) => x.ids.contains(id)).firstOrNull;
+
+  void _free(Iterable<String> ids) {
+    for (final x in _piles) {
+      x.ids.removeAll(ids);
+    }
+    _piles.removeWhere((x) => x.ids.isEmpty);
+  }
+
+  Future<void> _assign(Node n) async {
     final ids = {..._chosen};
-    final name = [
-      for (final g in _groups ?? const <ComicGroup>[])
-        if (g.ids.containsAll(ids)) g.title,
-    ].firstOrNull;
-    if (!await takeChaptersOut(context, n, ids, name: name ?? '')) return;
-    if (!mounted) return;
-    setState(_chosen.clear);
+    final got = await askPiles(
+      context,
+      n,
+      ids,
+      there: _piles,
+      groups: _groups ?? const [],
+    );
+    if (got == null || !mounted) return;
+    setState(() {
+      // Out of where they were before, but for the ones just named.
+      for (final x in _piles) {
+        if (!got.contains(x)) x.ids.removeAll(ids);
+      }
+      _piles.removeWhere((x) => x.ids.isEmpty);
+      for (final x in got) {
+        if (!_piles.contains(x)) _piles.add(x);
+      }
+      _chosen.clear();
+    });
+  }
+
+  Future<void> _carry(Node n) async {
+    if (!await lookOver(context, n, _piles) || !mounted) return;
+    if (!await carryOut(context, n, [..._piles]) || !mounted) return;
+    setState(_piles.clear);
     if (chaptersOf(n).isEmpty) Navigator.pop(context);
+  }
+
+  Future<void> _leave() async {
+    final ok = await confirm(
+      context,
+      'Выйти?',
+      message: 'Главы ещё не разложены: ничего не перенесётся.',
+      ok: 'ВЫЙТИ',
+    );
+    if (!ok || !mounted) return;
+    setState(_piles.clear);
+    Navigator.pop(context);
   }
 
   Future<void> _peek(Chapter c) => showDialog<void>(
@@ -176,6 +415,8 @@ class _SplitScreenState extends State<SplitScreen> {
         final list = n == null ? const <Chapter>[] : chaptersOf(n);
         final here = {for (final c in list) c.id};
         _chosen.removeWhere((id) => !here.contains(id));
+        _free({for (final x in _piles) ...x.ids}.difference(here));
+        final set = _piles.fold(0, (a, x) => a + x.ids.length);
         final groups = [
           for (final g in _groups ?? const <ComicGroup>[])
             if (g.ids.intersection(here) case final ids when ids.isNotEmpty)
@@ -184,9 +425,11 @@ class _SplitScreenState extends State<SplitScreen> {
         // One title over all of them says nothing new.
         final tell = groups.any((g) => g.ids.length < list.length);
         return PopScope(
-          canPop: _chosen.isEmpty,
+          canPop: _chosen.isEmpty && _piles.isEmpty,
           onPopInvokedWithResult: (did, _) {
-            if (!did) setState(_chosen.clear);
+            if (did) return;
+            if (_chosen.isNotEmpty) return setState(_chosen.clear);
+            unawaited(_leave());
           },
           child: Scaffold(
             appBar: AppBar(
@@ -212,8 +455,9 @@ class _SplitScreenState extends State<SplitScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Отметьте главы одного комикса и перенесите их. '
-                          'Удержание — посмотреть страницы.',
+                          'Отмечайте главы и говорите, куда их: в «А», в «Б», '
+                          'каждую отдельно. Перенесётся всё разом, кнопкой '
+                          '«Разложить». Удержание — посмотреть страницы.',
                           style: TextStyle(
                             color: NColors.textDim,
                             fontSize: 13,
@@ -262,19 +506,49 @@ class _SplitScreenState extends State<SplitScreen> {
                 ),
               ],
             ),
-            bottomNavigationBar: _chosen.isEmpty
+            bottomNavigationBar: _chosen.isEmpty && _piles.isEmpty
                 ? null
                 : SafeArea(
                     child: Padding(
                       padding: const EdgeInsets.all(10),
-                      child: FilledButton.icon(
-                        key: const Key('splitMove'),
-                        icon: const Icon(Icons.drive_file_move_outline),
-                        label: Text(
-                          'Перенести ${chaptersWord(_chosen.length)}',
-                        ),
-                        onPressed: () => unawaited(_move(n!)),
-                      ),
+                      child: _chosen.isNotEmpty
+                          ? Row(
+                              children: [
+                                if (_chosen.any((id) => _pileOf(id) != null))
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: OutlinedButton(
+                                      key: const Key('splitStay'),
+                                      onPressed: () => setState(() {
+                                        _free({..._chosen});
+                                        _chosen.clear();
+                                      }),
+                                      child: const Text('Оставить'),
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    key: const Key('splitMove'),
+                                    icon: const Icon(
+                                      Icons.drive_file_move_outline,
+                                    ),
+                                    label: Text(
+                                      'Куда ${chaptersWord(_chosen.length)}?',
+                                    ),
+                                    onPressed: () => unawaited(_assign(n!)),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : FilledButton.icon(
+                              key: const Key('splitCarry'),
+                              icon: const Icon(Icons.call_split),
+                              label: Text(
+                                'Разложить ${chaptersWord(set)} · '
+                                'заметок: ${_piles.length}',
+                              ),
+                              onPressed: () => unawaited(_carry(n!)),
+                            ),
                     ),
                   ),
           ),
@@ -285,6 +559,7 @@ class _SplitScreenState extends State<SplitScreen> {
 
   Widget _tile(Chapter c) {
     final on = _chosen.contains(c.id);
+    final pile = _pileOf(c.id);
     return InkWell(
       key: Key('split_${c.id}'),
       borderRadius: BorderRadius.circular(8),
@@ -319,6 +594,28 @@ class _SplitScreenState extends State<SplitScreen> {
                     top: 6,
                     left: 6,
                     child: Icon(Icons.check_circle, color: context.accent),
+                  ),
+                if (pile != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      key: Key('splitTo_${c.id}'),
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.78),
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        '→ ${pile.name}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: context.accent, fontSize: 11.5),
+                      ),
+                    ),
                   ),
               ],
             ),

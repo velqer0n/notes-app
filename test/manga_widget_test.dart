@@ -390,7 +390,7 @@ void main() {
     (tester) async {
       final (app, s) = await startApp(tester);
       await setupVault(tester);
-      final n = await _title(tester, app);
+      final n = await _title(tester, app, count: 6);
       final all = chaptersOf(n);
       unawaited(openChapters(tester.element(find.byType(Scaffold).last), n));
       await _settle(tester);
@@ -412,30 +412,96 @@ void main() {
       expect(find.byKey(const Key('splitPeek')), findsOneWidget);
       await tester.tap(find.byTooltip('Закрыть'));
       await _settle(tester);
-      for (final c in all.skip(1)) {
-        await tester.tap(find.byKey(Key('split_${c.id}')));
+      Future<void> send(List<Chapter> l, String how, [String? name]) async {
+        for (final c in l) {
+          await tester.ensureVisible(find.byKey(Key('split_${c.id}')));
+          await tester.tap(find.byKey(Key('split_${c.id}')));
+        }
+        await _settle(tester);
+        await tester.tap(find.byKey(const Key('splitMove')));
+        await _settle(tester);
+        await tester.tap(find.byKey(Key(how)));
+        await _settle(tester);
+        if (name == null) return;
+        await tester.enterText(find.byType(TextField).last, name);
+        await _settle(tester);
+        await tester.tap(find.text('ДАЛЬШЕ'));
+        await _settle(tester);
       }
+
+      // One to «Лис», two apart, one more to «Лис»; nothing moves before.
+      await send([all[1]], 'splitNew', 'Лис');
+      await send([all[2], all[3]], 'splitEach');
+      await send([all[4]], 'splitPile_0');
+      expect(chaptersOf(n), hasLength(6));
+      expect(find.byKey(Key('splitTo_${all[4].id}')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('splitCarry')));
       await _settle(tester);
-      await tester.tap(find.byKey(const Key('splitMove')));
+      await tester.enterText(find.byKey(const Key('splitName_1')), 'Ёж');
       await _settle(tester);
-      await tester.tap(find.byKey(const Key('splitNew')));
-      await _settle(tester);
-      await tester.enterText(find.byType(TextField).last, 'Лис');
-      await _settle(tester);
-      await tester.tap(find.text('ПЕРЕНЕСТИ'));
-      await _until(
-        tester,
-        () => app.vault.allNotes().any(
-          (x) => x.title == 'Лис' && chaptersOf(x).length == 2,
-        ),
-      );
-      expect(chaptersOf(n).single.id, all.first.id);
+      await tester.tap(find.byKey(const Key('splitGo')));
+      Node? named(String t) =>
+          app.vault.all.where((x) => x.title == t).firstOrNull;
       await _until(tester, () => find.text('ВЕРНУТЬ').evaluate().isNotEmpty);
+      expect(chaptersOf(n).map((c) => c.id), [all[0].id, all[5].id]);
+      expect(chaptersOf(named('Лис')!).map((c) => c.id), [
+        all[1].id,
+        all[4].id,
+      ]);
+      expect(chaptersOf(named('Ёж')!).single.id, all[2].id);
+      expect(chaptersOf(named('Кит · Глава 4')!).single.id, all[3].id);
+      // All of it back at once.
       await tester.tap(find.text('ВЕРНУТЬ'));
-      await _until(tester, () => chaptersOf(n).length == 3);
+      await _until(tester, () => chaptersOf(n).length == 6);
+      await _until(tester, () => named('Лис')!.isTrashed);
       await _close(tester);
     },
   );
+
+  testWidgets('a page looked at closely turns when pulled past its side', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    int at() => tester
+        .widget<PageView>(find.byType(PageView))
+        .controller!
+        .page!
+        .round();
+    final mid = tester.getCenter(find.byType(MangaReader));
+    Future<void> zoom() async {
+      await tester.tapAt(mid);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(mid);
+      await _settle(tester);
+    }
+
+    await zoom();
+    // To the left side of it, not further: the same page.
+    await tester.dragFrom(mid - const Offset(150, 0), const Offset(700, 0));
+    await _settle(tester);
+    expect(at(), 0);
+    // Right to left: the next one is on the left.
+    await tester.dragFrom(mid - const Offset(150, 0), const Offset(300, 0));
+    await _settle(tester);
+    expect(at(), 1);
+    // The new page is whole: it turns by an ordinary swipe.
+    await tester.dragFrom(mid - const Offset(150, 0), const Offset(500, 0));
+    await _settle(tester);
+    expect(at(), 2);
+    // And back, close up.
+    await zoom();
+    await tester.dragFrom(mid + const Offset(150, 0), const Offset(-700, 0));
+    await _settle(tester);
+    expect(at(), 2);
+    await tester.dragFrom(mid + const Offset(150, 0), const Offset(-300, 0));
+    await _settle(tester);
+    expect(at(), 1);
+    await _close(tester);
+  });
 
   testWidgets('the window lies still while a chapter is read', (tester) async {
     final (app, s) = await startApp(tester);

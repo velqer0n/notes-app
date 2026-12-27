@@ -513,6 +513,12 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
               // At the edges the pages were turned already.
               onDoubleTapAt: (x) => x <= _edge || x >= 1 - _edge,
               onTap: () => _middleTap(size),
+              // Close up too: at the side, and pulled on past it.
+              onPast: (side) {
+                final on = (side > 0) != _rtl;
+                setState(() => _zoomed = false);
+                _turn(on);
+              },
               onHoldStart: () => unawaited(_pageMenu(c)),
               child: Row(
                 children: [
