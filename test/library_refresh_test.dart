@@ -628,15 +628,14 @@ void main() {
     // A folder without anime from Shikimori does not offer it.
     await tester.longPress(find.text('Пусто'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('actionMore')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('action_shikiRefresh')), findsNothing);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('Сёнен'));
     await tester.pumpAndSettle();
-    final item = find.byKey(const Key('action_shikiRefresh'));
-    await tester.ensureVisible(item);
-    await tester.pumpAndSettle();
-    await tester.tap(item);
+    await tapInMenu(tester, 'action_shikiRefresh');
     await tester.pump();
     // In the background: the bar shows it, its «ИТОГ» opens the report.
     expect(find.byKey(const Key('workBar')), findsOneWidget);

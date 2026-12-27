@@ -1,3 +1,5 @@
+import '../home_blocks.dart';
+import '../menus.dart';
 import '../../data/recipe.dart';
 
 import 'dart:io';
@@ -454,6 +456,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     ),
+    _I(
+      _Sec.menus,
+      ListTile(
+        key: const Key('homeBlocks'),
+        title: const Text('Блоки Главной'),
+        subtitle: Text(
+          [
+            for (final (b, on) in homeBlocks(s))
+              if (on) b.label,
+          ].join(', '),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const HomeBlocksScreen()),
+        ),
+      ),
+      words: 'главная порядок продолжить сегодня выходит напоминания недавнее',
+    ),
+    for (final m in OwnMenu.values)
+      _I(
+        _Sec.menus,
+        ListTile(
+          key: Key(m.key),
+          title: Text(m.title),
+          subtitle: const Text('Что видно сразу, а что под «Ещё»'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => openMenuOrder(context, m),
+        ),
+        words: 'меню пункты порядок ещё',
+      ),
     _I(
       _Sec.menus,
       ListTile(

@@ -242,8 +242,7 @@ void main() {
     // Marked from the folder's menu.
     await tester.longPress(find.text('Наруто'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('action_universe')));
-    await tester.tap(find.byKey(const Key('action_universe')));
+    await tapInMenu(tester, 'action_universe');
     await _settle(tester);
     expect(v.get(folder.id)!.data['universe'], isTrue);
     await tester.tap(find.text('Наруто'));

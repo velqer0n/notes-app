@@ -291,6 +291,89 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('a strip goes by itself until it is touched', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app, count: 1, pages: 2, w: 10, h: 5000);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    ScrollPosition pos() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(CustomScrollView).last,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    Future<double> second() async {
+      final was = pos().pixels;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      return pos().pixels - was;
+    }
+
+    await tester.tap(find.byKey(const Key('mangaFaster')));
+    await _settle(tester);
+    expect(MangaLook.fromJson(app.vault.settings.manga).speed, 5);
+    await tester.tap(find.byKey(const Key('mangaAuto')));
+    await tester.pump();
+    expect(find.byKey(const Key('mangaAuto')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 50));
+    final by = const MangaLook(speed: 5).perSecond;
+    expect(await second(), moreOrLessEquals(by, epsilon: 6));
+    // A finger lying on it holds it.
+    final mid = tester.getCenter(find.byType(MangaReader));
+    final g = await tester.startGesture(mid);
+    expect(await second(), moreOrLessEquals(0, epsilon: 6));
+    await g.cancel();
+    await tester.pump();
+    expect(await second(), greaterThan(by / 2));
+    await tester.tapAt(mid);
+    await _settle(tester);
+    expect(find.byKey(const Key('mangaAuto')), findsOneWidget);
+    expect(await second(), 0);
+    // The end of all: it stops and says so with the bars.
+    await tester.tap(find.byKey(const Key('mangaAuto')));
+    await tester.pump();
+    pos().jumpTo(pos().maxScrollExtent - 5);
+    await second();
+    await _settle(tester);
+    expect(find.byKey(const Key('mangaAuto')), findsOneWidget);
+    await tester.tap(find.byType(BackButton).last);
+    await _close(tester);
+  });
+
+  testWidgets('a page is jumped to by its small picture', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app, count: 1, pages: 9);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    expect(find.byKey(const Key('mangaAuto')), findsNothing);
+    await tester.tap(find.byKey(const Key('mangaPages')));
+    await _settle(tester);
+    await _settle(tester);
+    expect(
+      tester
+          .widget<RawImage>(
+            find.descendant(
+              of: find.byKey(const Key('mangaThumb_6')),
+              matching: find.byType(RawImage),
+            ),
+          )
+          .image,
+      isNotNull,
+    );
+    await tester.tap(find.byKey(const Key('mangaThumb_6')));
+    await _settle(tester);
+    expect(find.text('7 из 9'), findsOneWidget);
+    await tester.tap(find.byType(BackButton).last);
+    await _close(tester);
+  });
+
   testWidgets('a strip is pinched smaller than the screen, and back', (
     tester,
   ) async {

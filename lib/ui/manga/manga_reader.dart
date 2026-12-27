@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,7 @@ import '../widgets/toasts.dart';
 import 'chapters_screen.dart';
 import 'manga_look.dart';
 import 'manga_page.dart';
+import 'page_thumbs.dart';
 import '../widgets/phone_buttons.dart';
 
 /// Opens [chapter] of [n] (null: where it was left).
@@ -67,7 +69,8 @@ class _Cell {
   const _Cell(this.chapter, this.pages, {this.piece = 0, this.height = 0});
 }
 
-class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
+class MangaReaderState extends State<MangaReader>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final Vault _vault = context.vault;
   late final _app = context.app;
   late final _services = context.services;
@@ -120,6 +123,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _going?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_flush);
     _saveTimer?.cancel();
@@ -148,7 +152,9 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _flush();
+    if (state == AppLifecycleState.resumed) return;
+    _stopAuto();
+    _flush();
   }
 
   // --------------------------------------------------------------- chapters
@@ -621,6 +627,39 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     return a;
   }
 
+  // The strip goes by itself; a finger on it holds it for that time.
+  Ticker? _going;
+  Duration _tickAt = Duration.zero;
+  bool get _auto => _going?.isActive ?? false;
+
+  void _startAuto() {
+    _setBars(false);
+    _tickAt = Duration.zero;
+    (_going ??= createTicker(_tick)).start();
+  }
+
+  void _stopAuto() {
+    if (!_auto) return;
+    _going!.stop();
+    _setBars(true);
+  }
+
+  void _tick(Duration at) {
+    final passed = (at - _tickAt).inMicroseconds / 1e6;
+    _tickAt = at;
+    final s = _scroll;
+    if (_loading || s == null || !s.hasClients) return;
+    if (_touch.isNotEmpty || s.position.isScrollingNotifier.value) return;
+    final max = s.position.maxScrollExtent;
+    if (s.offset >= max) {
+      // The next chapter may still be opening.
+      if (!_more) _stopAuto();
+      return;
+    }
+    // A long hitch must not throw the page away.
+    s.jumpTo(math.min(max, s.offset + _look.perSecond * math.min(passed, 0.1)));
+  }
+
   double _placeTop() {
     final i = _cellHere();
     final c = _cells![i];
@@ -726,6 +765,7 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
         onDoubleTap: () => _zoomTo(_zoom != 1 ? 1 : 2, _focus, size),
         onTapUp: (d) {
           // Up and down by a tap near the edges, bars in the middle.
+          if (_auto) return _stopAuto();
           final y = d.localPosition.dy / size.height;
           if (!_bars && y < 0.2) return _turn(false);
           if (!_bars && y > 0.8) return _turn(true);
@@ -733,6 +773,8 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
         },
         onLongPress: () {
           if (_touch.length > 1) return;
+          // Held in its way by itself: only that, no menu.
+          if (_auto) return;
           final (i, _) = _lineTops(ctrl.offset + size.height / 2);
           if (cells[i].pages.isNotEmpty) unawaited(_pageMenu(cells[i]));
         },
@@ -1046,6 +1088,44 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
     ),
   );
 
+  List<Widget> _autoButtons() {
+    Widget by(int d) => IconButton(
+      key: Key(d < 0 ? 'mangaSlower' : 'mangaFaster'),
+      tooltip: d < 0 ? 'Медленнее' : 'Быстрее',
+      color: Colors.white,
+      disabledColor: Colors.white24,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(d < 0 ? Icons.remove : Icons.add),
+      onPressed: (d < 0 ? _look.speed <= 1 : _look.speed >= MangaLook.fastest)
+          ? null
+          : () => _setLook(_look.copyWith(speed: _look.speed + d)),
+    );
+    return [
+      by(-1),
+      Text(
+        key: const Key('mangaSpeed'),
+        '${_look.speed}',
+        style: const TextStyle(color: Colors.white),
+      ),
+      by(1),
+      IconButton(
+        key: const Key('mangaAuto'),
+        tooltip: 'Прокручивать самому (касание — пауза)',
+        color: Colors.white,
+        icon: const Icon(Icons.play_circle_outline),
+        onPressed: _startAuto,
+      ),
+    ];
+  }
+
+  Future<void> _pickPage(OpenChapter c) async {
+    final to = await pickPage(context, c, now: _page, rtl: _rtl && !_strip);
+    // The chapter under the sheet is still the same one.
+    if (to != null && mounted && _run.isNotEmpty && _run[_chapter] == c) {
+      _goPage(to);
+    }
+  }
+
   double? _drag;
   Widget _bottom(OpenChapter c) {
     final last = _last(c);
@@ -1066,11 +1146,25 @@ class MangaReaderState extends State<MangaReader> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: 6),
-            Text(
-              key: const Key('mangaCount'),
-              '${at.round() + 1} из ${last + 1}',
-              style: const TextStyle(color: Colors.white),
+            Row(
+              children: [
+                IconButton(
+                  key: const Key('mangaPages'),
+                  tooltip: 'Все страницы',
+                  color: Colors.white,
+                  icon: const Icon(Icons.grid_view),
+                  onPressed: () => _pickPage(c),
+                ),
+                Expanded(
+                  child: Text(
+                    key: const Key('mangaCount'),
+                    '${at.round() + 1} из ${last + 1}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+                if (_strip) ..._autoButtons() else const SizedBox(width: 48),
+              ],
             ),
             Row(
               children: [

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
@@ -49,7 +51,15 @@ class MangaLook {
 
   /// Pages go from left to right, as in western comics.
   final bool ltr;
+
+  /// How fast a strip goes by itself, 1–[fastest].
+  final int speed;
+  static const fastest = 10;
+
+  /// The same in dots a second.
+  double get perSecond => 20 * math.pow(1.3, speed - 1).toDouble();
   const MangaLook({
+    this.speed = 4,
     this.crop = false,
     this.night = MangaNight.none,
     this.light,
@@ -65,6 +75,7 @@ class MangaLook {
     light: (j['light'] as num?)?.toDouble().clamp(0.01, 1),
     spread: j['spread'] != false,
     ltr: j['ltr'] == true,
+    speed: ((j['speed'] as num?)?.toInt() ?? 4).clamp(1, fastest),
   );
 
   Map<String, dynamic> toJson() => {
@@ -73,6 +84,7 @@ class MangaLook {
     'light': ?light,
     if (!spread) 'spread': false,
     if (ltr) 'ltr': true,
+    if (speed != 4) 'speed': speed,
   };
 
   MangaLook copyWith({
@@ -82,7 +94,9 @@ class MangaLook {
     bool ownLight = false,
     bool? spread,
     bool? ltr,
+    int? speed,
   }) => MangaLook(
+    speed: speed ?? this.speed,
     crop: crop ?? this.crop,
     night: night ?? this.night,
     light: ownLight ? null : light ?? this.light,

@@ -100,6 +100,46 @@ class OpenChapter {
     return rec.endRecording().toImage(size.width.ceil(), size.height.ceil());
   }
 
+  static const _thumbWide = 180;
+  final _thumbs = <int, ui.Image>{};
+  Future<void> _thumbTurn = Future.value();
+
+  /// A small picture of the page, the top of a tall one. Made one by one,
+  /// and only while [wanted] still says so.
+  Future<ui.Image?> thumb(int page, bool Function() wanted) {
+    if (_thumbs[page] case final i?) return Future.value(i);
+    final done = _thumbTurn.then((_) async {
+      if (_thumbs[page] case final i?) return i;
+      if (!wanted()) return null;
+      final bytes = await zip.read(pages[page]);
+      final (w, h) = sizes[page];
+      if (h > w * 3) {
+        final got = await services.imagePart(bytes, 0, (w * 1.6).round());
+        if (got != null) {
+          final part = Completer<ui.Image>();
+          ui.decodeImageFromPixels(
+            got.rgba,
+            got.width,
+            got.height,
+            ui.PixelFormat.rgba8888,
+            part.complete,
+            targetWidth: math.min(_thumbWide, got.width),
+          );
+          return _thumbs[page] = await part.future;
+        }
+      }
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: math.min(_thumbWide, w),
+      );
+      final f = await codec.getNextFrame();
+      codec.dispose();
+      return _thumbs[page] = f.image;
+    });
+    _thumbTurn = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
   /// The page without its empty margins, as shares of it; found once.
   final _crops = <int, Rect>{};
   Rect? cropOf(int page) => _crops[page];

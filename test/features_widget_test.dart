@@ -49,6 +49,11 @@ Future<void> scrollTo(WidgetTester tester, Key key) async {
 Future<void> menu(WidgetTester tester, String item) async {
   await tester.tap(find.byKey(const Key('editorMenu')));
   await tester.pumpAndSettle();
+  if (find.text(item).evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('menuMore')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(item));
+  }
   await tester.tap(find.text(item));
   await settle(tester);
 }
@@ -165,7 +170,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('editorMenu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('plainToggle')));
+    await tapInMenu(tester, 'menu_plain');
     await tester.pumpAndSettle();
     final text = tester
         .widget<SelectableText>(find.byKey(const Key('plainText')))
@@ -455,7 +460,7 @@ void main() {
     await autosave(tester);
     await tester.tap(find.byKey(const Key('editorMenu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('История версий'));
+    await tapInMenu(tester, 'menu_history');
     // The list is read from files while a spinner turns: on a slow CI that
     // outlasts pumpAndSettle, so wait for the list itself.
     for (
@@ -818,7 +823,7 @@ void main() {
     for (final name in ['Простая', 'Наруто']) {
       await tester.longPress(find.text(name));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('action_icon')));
+      await tapInMenu(tester, 'action_icon');
       await tester.pumpAndSettle();
       if (name == 'Простая') {
         await tester.tap(find.byKey(const Key('icon_heart')));
@@ -1413,7 +1418,7 @@ void main() {
     // Facts about the note, with its size on the phone.
     await tester.tap(find.byKey(const Key('editorMenu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Сведения'));
+    await tapInMenu(tester, 'menu_info');
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('noteInfo')), findsOneWidget);

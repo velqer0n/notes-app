@@ -5,6 +5,7 @@ import '../data/phone_folder.dart' show phoneFoldersOf;
 import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
 import '../data/models.dart';
+import 'menus.dart';
 import '../data/day_log.dart';
 import '../data/story.dart';
 import '../data/smart.dart';
@@ -716,133 +717,171 @@ Future<void> showItemActions(
   final kept = node.isFolder
       ? services.appDir().then((d) => exportOf(d, node.id))
       : null;
+  Map<String, Widget> lines(BuildContext c) => {
+    // A title being watched: the next episode right from the list.
+    if (node.data['template'] == 'title' &&
+        node.hasEpisodes &&
+        !allDone(node) &&
+        node.str('status') != 'Может быть')
+      'plusOne': _action(
+        c,
+        'plusOne',
+        Icons.add_circle_outline,
+        '+1: ${episodeLabel(node, nextEpisode(node))}',
+      ),
+    'open': _action(c, 'open', Icons.open_in_new, 'Открыть'),
+    'rename': _action(
+      c,
+      'rename',
+      Icons.edit,
+      node.isFolder ? 'Изменить папку' : 'Переименовать',
+    ),
+    if (!node.isFolder)
+      'icon': _action(c, 'icon', Icons.palette, 'Значок и цвет'),
+    'info': _action(c, 'info', Icons.info_outline, 'Сведения'),
+    if (node.isFolder && hasShikiAnime(vault, node.id))
+      'shikiRefresh': _action(
+        c,
+        'shikiRefresh',
+        Icons.sync,
+        'Обновить из Shikimori',
+      ),
+    'star': _action(
+      c,
+      'star',
+      node.starred ? Icons.star_border : Icons.star,
+      node.starred ? 'Убрать из избранного' : 'В избранное',
+    ),
+    'pin': _action(
+      c,
+      'pin',
+      Icons.push_pin,
+      node.pinned ? 'Открепить' : 'Закрепить сверху',
+    ),
+    if (node.isFolder)
+      'universe': _action(
+        c,
+        'universe',
+        Icons.public,
+        node.data['universe'] == true
+            ? 'Обычная папка (не вселенная)'
+            : 'Сделать вселенной (тайтлы, древа…)',
+      ),
+    if (node.isFolder)
+      'packOut': _action(
+        c,
+        'packOut',
+        Icons.ios_share,
+        'Выгрузить в файл (с паролем)',
+      ),
+    if (kept != null)
+      'packLast': FutureBuilder<ExportedPack?>(
+        future: kept,
+        builder: (c2, snap) {
+          final p = snap.data;
+          if (p == null) return const SizedBox.shrink();
+          return _action(
+            c,
+            'packLast',
+            Icons.folder_zip,
+            'Выгруженный файл (хранится ещё '
+                '${p.expires.difference(DateTime.now()).inHours} ч)',
+          );
+        },
+      ),
+    if (node.isFolder)
+      'pdf': _action(c, 'pdf', Icons.picture_as_pdf, 'Сохранить всё в PDF'),
+    if (node.isFolder)
+      'packIn': _action(
+        c,
+        'packIn',
+        Icons.download,
+        'Загрузить папку из файла сюда',
+      ),
+    if (node.isFolder)
+      'phoneIn': _action(
+        c,
+        'phoneIn',
+        Icons.phone_android,
+        'Добавить папку с телефона',
+      ),
+    if (node.isFolder && phoneFoldersOf(node).isNotEmpty)
+      'phoneNew': _action(
+        c,
+        'phoneNew',
+        Icons.sync,
+        'Проверить новое в папке телефона',
+      ),
+    if (!node.isFolder && !node.isSmart && node.template != null)
+      'compare': _action(c, 'compare', Icons.compare_arrows, 'Сравнить с…'),
+    'move': _action(c, 'move', Icons.drive_file_move, 'Переместить'),
+    'copy': _action(c, 'copy', Icons.copy, 'Создать копию'),
+    if (onSelect != null)
+      'select': _action(c, 'select', Icons.checklist_rtl, 'Выбрать несколько'),
+    'delete': _action(
+      c,
+      'delete',
+      Icons.delete,
+      'Удалить',
+      color: NColors.danger,
+    ),
+  };
+  var open = false;
   final action = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (c) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                node.displayTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(_pathLabel(vault, node)),
+    builder: (_) => StatefulBuilder(
+      builder: (c, set) {
+        final all = lines(c);
+        final (now, more) = splitMenu(OwnMenu.hold, vault.settings, {
+          ...all.keys,
+        });
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: Text(
+                    node.displayTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(_pathLabel(vault, node)),
+                ),
+                const Divider(height: 1),
+                for (final id in now) all[id]!,
+                if (open)
+                  for (final id in more) all[id]!,
+                ListTile(
+                  key: const Key('actionMore'),
+                  leading: Icon(
+                    open ? Icons.expand_less : Icons.expand_more,
+                    color: NColors.textDim,
+                  ),
+                  title: Text(
+                    open ? 'Свернуть' : 'Ещё',
+                    style: TextStyle(color: NColors.textDim),
+                  ),
+                  trailing: TextButton(
+                    key: const Key('actionOrder'),
+                    onPressed: () => Navigator.pop(c, '#order'),
+                    child: const Text('Настроить'),
+                  ),
+                  onTap: () => set(() => open = !open),
+                ),
+              ],
             ),
-            const Divider(height: 1),
-            // A title being watched: the next episode right from the list.
-            if (node.data['template'] == 'title' &&
-                node.hasEpisodes &&
-                !allDone(node) &&
-                node.str('status') != 'Может быть')
-              _action(
-                c,
-                'plusOne',
-                Icons.add_circle_outline,
-                '+1: ${episodeLabel(node, nextEpisode(node))}',
-              ),
-            _action(c, 'open', Icons.open_in_new, 'Открыть'),
-            _action(
-              c,
-              'rename',
-              Icons.edit,
-              node.isFolder ? 'Изменить папку' : 'Переименовать',
-            ),
-            if (!node.isFolder)
-              _action(c, 'icon', Icons.palette, 'Значок и цвет'),
-            _action(c, 'info', Icons.info_outline, 'Сведения'),
-            if (node.isFolder && hasShikiAnime(vault, node.id))
-              _action(c, 'shikiRefresh', Icons.sync, 'Обновить из Shikimori'),
-            _action(
-              c,
-              'star',
-              node.starred ? Icons.star_border : Icons.star,
-              node.starred ? 'Убрать из избранного' : 'В избранное',
-            ),
-            _action(
-              c,
-              'pin',
-              Icons.push_pin,
-              node.pinned ? 'Открепить' : 'Закрепить сверху',
-            ),
-            if (node.isFolder)
-              _action(
-                c,
-                'universe',
-                Icons.public,
-                node.data['universe'] == true
-                    ? 'Обычная папка (не вселенная)'
-                    : 'Сделать вселенной (тайтлы, древа…)',
-              ),
-            if (node.isFolder)
-              _action(
-                c,
-                'packOut',
-                Icons.ios_share,
-                'Выгрузить в файл (с паролем)',
-              ),
-            if (kept != null)
-              FutureBuilder<ExportedPack?>(
-                future: kept,
-                builder: (c2, snap) {
-                  final p = snap.data;
-                  if (p == null) return const SizedBox.shrink();
-                  return _action(
-                    c,
-                    'packLast',
-                    Icons.folder_zip,
-                    'Выгруженный файл (хранится ещё '
-                        '${p.expires.difference(DateTime.now()).inHours} ч)',
-                  );
-                },
-              ),
-            if (node.isFolder)
-              _action(c, 'pdf', Icons.picture_as_pdf, 'Сохранить всё в PDF'),
-            if (node.isFolder)
-              _action(
-                c,
-                'packIn',
-                Icons.download,
-                'Загрузить папку из файла сюда',
-              ),
-            if (node.isFolder)
-              _action(
-                c,
-                'phoneIn',
-                Icons.phone_android,
-                'Добавить папку с телефона',
-              ),
-            if (node.isFolder && phoneFoldersOf(node).isNotEmpty)
-              _action(
-                c,
-                'phoneNew',
-                Icons.sync,
-                'Проверить новое в папке телефона',
-              ),
-            if (!node.isFolder && !node.isSmart && node.template != null)
-              _action(c, 'compare', Icons.compare_arrows, 'Сравнить с…'),
-            _action(c, 'move', Icons.drive_file_move, 'Переместить'),
-            _action(c, 'copy', Icons.copy, 'Создать копию'),
-            if (onSelect != null)
-              _action(c, 'select', Icons.checklist_rtl, 'Выбрать несколько'),
-            _action(
-              c,
-              'delete',
-              Icons.delete,
-              'Удалить',
-              color: NColors.danger,
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
   );
   if (action == null || !context.mounted) return;
   switch (action) {
+    case '#order':
+      openMenuOrder(context, OwnMenu.hold);
     case 'phoneIn':
       await addPhoneFolder(context, node.id);
     case 'phoneNew':

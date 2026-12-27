@@ -434,7 +434,7 @@ void main() {
     await open(tester, long);
     await tester.tap(find.byKey(const Key('editorMenu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('menuStory')));
+    await tapInMenu(tester, 'menu_story');
     await settle(tester);
     await tester.tap(find.byKey(const Key('foundOk')));
     await settle(tester);

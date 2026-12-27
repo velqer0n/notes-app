@@ -883,3 +883,19 @@ class FakeVideo extends VideoPlayerPlatform {
   @override
   Future<void> setMixWithOthers(bool mixWithOthers) async {}
 }
+
+/// A line of a menu by its key, under «Ещё» if it is not seen at once.
+Future<void> tapInMenu(WidgetTester tester, String key) async {
+  final line = find.byKey(Key(key));
+  if (line.evaluate().isEmpty) {
+    final more = key.startsWith('action_') ? 'actionMore' : 'menuMore';
+    await tester.ensureVisible(find.byKey(Key(more)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(more)));
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+  }
+  await tester.ensureVisible(line);
+  await tester.pumpAndSettle();
+  await tester.tap(line);
+}

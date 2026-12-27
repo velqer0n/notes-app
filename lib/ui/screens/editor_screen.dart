@@ -26,6 +26,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../export_text.dart';
 import '../pdf_export.dart';
+import '../menus.dart';
 import '../navigation.dart';
 import '../widgets/note_multi_picker.dart';
 import '../widgets/profile_view.dart';
@@ -1076,232 +1077,245 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Future<void> _act(String v) async {
+    switch (v) {
+      case 'keepWatched':
+        await _saveNow();
+        if (!mounted) return;
+        await keepWatched(context, node);
+        if (mounted) setState(() {});
+      case 'pin':
+        await _vault.togglePin(node.id);
+      case 'tags':
+        // Tags already used elsewhere are offered: no near-duplicates.
+        final used = {for (final n in _vault.all) ...n.tags};
+        final picked = await tagDialog(
+          context,
+          title: 'Теги',
+          options: used,
+          current: node.tags,
+        );
+        if (picked != null) {
+          node.tags
+            ..clear()
+            ..addAll(picked);
+          changed();
+        }
+      case 'rating':
+        setState(() => _showRating = !_showRating);
+        if (!_showRating && node.rating != 0) {
+          node.data.remove('rating');
+          changed();
+        }
+      case 'copyText':
+        await context.services.copy(exportText(node, vault: _vault));
+        if (mounted) showSnack(context, 'Текст скопирован');
+      case 'share':
+        await context.services.shareText(exportText(node, vault: _vault));
+      case 'shiki':
+        await _shikimori();
+      case 'web':
+        await _webFill();
+      case 'pdf':
+        await _saveNow();
+        if (mounted) await sharePdf(context, node);
+      case 'reminder':
+        await _editReminder();
+      case 'relation':
+        await addRelationFlow(context, node);
+      case 'story':
+        _dirty = true;
+        await _saveNow();
+        if (!mounted) return;
+        final story = await noteToStory(context, node);
+        if (story == null || !mounted) return;
+        showSnack(context, 'Рассказ создан рядом, заметка осталась');
+        await openNode(context, story);
+      case 'storyTxt':
+        await _saveNow();
+        if (mounted) await shareStoryText(context, node);
+      case 'section':
+        await _sectionsKey.currentState?.add();
+      case 'plain':
+        FocusScope.of(context).unfocus();
+        setState(() => _plain = true);
+      case 'attach':
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          builder: (_) => AttachmentBar(node: node),
+        );
+      case 'graph':
+        await openGraph(context, node);
+      case 'icon':
+        if (await pickNoteIcon(context, node)) changed();
+      case 'history':
+        await _saveNow();
+        if (!mounted) return;
+        final restored = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(builder: (_) => HistoryScreen(nodeId: node.id)),
+        );
+        // Fields on this screen still hold the old text: reopen it.
+        if (restored == true && mounted) {
+          _dirty = false;
+          await Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => EditorScreen(nodeId: node.id)),
+          );
+        }
+      case 'image':
+        await _saveNow();
+        if (!mounted) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => ShareCardScreen(nodeId: node.id)),
+        );
+      case 'info':
+        await _saveNow();
+        if (mounted) await showNoteInfo(context, node);
+      case 'move':
+        await moveItems(context, [node.id]);
+      case 'duplicate':
+        await _saveNow();
+        final copy = await _vault.duplicate(node.id);
+        if (mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => EditorScreen(nodeId: copy.id)),
+          );
+        }
+      case 'delete':
+        await _saveNow();
+        if (!mounted) return;
+        final nav = Navigator.of(context);
+        final route = ModalRoute.of(context);
+        await deleteItems(context, [node.id]);
+        // Deleted (not cancelled): this screen goes, once.
+        final gone = _vault.get(node.id) == null || _vault.isHidden(node);
+        if (gone && !_left && route != null && route.isCurrent) {
+          _left = true;
+          nav.pop();
+        }
+    }
+  }
+
+  /// The lines of the menu that suit this note, as they read now.
+  Map<String, String> _lines() => {
+    if (canUseShikimori(node) || canUseShikimoriChar(node))
+      'shiki': canUseShikimori(node) && node.data['shiki'] != null
+          ? 'Проверить новое на Shikimori'
+          : 'Заполнить из Shikimori',
+    if (canFillOnline(node)) 'web': 'Заполнить ${onlineSourceName(node)}',
+    if (node.template?.id == 'title' && canKeepWatched(node))
+      'keepWatched': 'Оставить только просмотренное',
+    'pin': node.pinned ? 'Открепить' : 'Закрепить сверху',
+    'tags': 'Теги',
+    if (node.type == NodeType.note && node.template == null)
+      'rating': _showRating ? 'Убрать оценку' : 'Поставить оценку',
+    'reminder': node.reminder == null ? 'Напоминание' : 'Изменить напоминание',
+    if (_rich && !_viewMode) 'attach': 'Прикрепить (фото, файл, голос…)',
+    // Only where there is something to cut: the menu is long as it is.
+    if (_bare &&
+        (node.text.length > 3000 ||
+            node.sections.length > 1 ||
+            findParts(node.text).length > 1))
+      'story': 'Сделать рассказом',
+    if (isStory(node)) 'storyTxt': 'Сохранить в .txt',
+    if (_bare && !_viewMode) 'section': 'Добавить раздел',
+    if (!_plain) 'plain': 'Всё одним текстом',
+    if (node.type != NodeType.account && node.template?.id != 'card') ...{
+      'relation': 'Добавить связь',
+      'graph': 'Граф связей',
+    },
+    if (const {'top', 'tier'}.contains(node.template?.id))
+      'image': 'Поделиться картинкой',
+    'icon': 'Значок и цвет',
+    'history': 'История версий',
+    'info': 'Сведения',
+    'copyText': 'Скопировать как текст',
+    'share': 'Поделиться текстом',
+    'pdf': 'Сохранить в PDF',
+    'move': 'Переместить',
+    'duplicate': 'Создать копию',
+    'delete': 'Удалить',
+  };
+
+  Future<void> _moreMenu(Map<String, String> lines, List<String> ids) async {
+    final icons = {for (final l in OwnMenu.note.lines) l.id: l.icon};
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final id in ids)
+                ListTile(
+                  key: Key('menu_$id'),
+                  leading: Icon(icons[id]),
+                  title: Text(lines[id]!),
+                  onTap: () => Navigator.pop(c, id),
+                ),
+              const Divider(height: 1),
+              ListTile(
+                key: const Key('menuOrder'),
+                leading: Icon(Icons.tune, color: NColors.textDim),
+                title: const Text('Настроить это меню'),
+                subtitle: const Text('что видно сразу, а что здесь'),
+                onTap: () => Navigator.pop(c, '#order'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (v == null || !mounted) return;
+    if (v == '#order') return openMenuOrder(context, OwnMenu.note);
+    await _act(v);
+  }
+
   Widget _menu() {
     return PopupMenuButton<String>(
       key: const Key('editorMenu'),
       onSelected: (v) async {
-        switch (v) {
-          case 'keepWatched':
-            await _saveNow();
-            if (!mounted) return;
-            await keepWatched(context, node);
-            if (mounted) setState(() {});
-          case 'pin':
-            await _vault.togglePin(node.id);
-          case 'tags':
-            // Tags already used elsewhere are offered: no near-duplicates.
-            final used = {for (final n in _vault.all) ...n.tags};
-            final picked = await tagDialog(
-              context,
-              title: 'Теги',
-              options: used,
-              current: node.tags,
-            );
-            if (picked != null) {
-              node.tags
-                ..clear()
-                ..addAll(picked);
-              changed();
-            }
-          case 'rating':
-            setState(() => _showRating = !_showRating);
-            if (!_showRating && node.rating != 0) {
-              node.data.remove('rating');
-              changed();
-            }
-          case 'copyText':
-            await context.services.copy(exportText(node, vault: _vault));
-            if (mounted) showSnack(context, 'Текст скопирован');
-          case 'share':
-            await context.services.shareText(exportText(node, vault: _vault));
-          case 'shiki':
-            await _shikimori();
-          case 'web':
-            await _webFill();
-          case 'pdf':
-            await _saveNow();
-            if (mounted) await sharePdf(context, node);
-          case 'reminder':
-            await _editReminder();
-          case 'relation':
-            await addRelationFlow(context, node);
-          case 'story':
-            _dirty = true;
-            await _saveNow();
-            if (!mounted) return;
-            final story = await noteToStory(context, node);
-            if (story == null || !mounted) return;
-            showSnack(context, 'Рассказ создан рядом, заметка осталась');
-            await openNode(context, story);
-          case 'storyTxt':
-            await _saveNow();
-            if (mounted) await shareStoryText(context, node);
-          case 'section':
-            await _sectionsKey.currentState?.add();
-          case 'plain':
-            FocusScope.of(context).unfocus();
-            setState(() => _plain = true);
-          case 'attach':
-            await showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              useSafeArea: true,
-              builder: (_) => AttachmentBar(node: node),
-            );
-          case 'graph':
-            await openGraph(context, node);
-          case 'icon':
-            if (await pickNoteIcon(context, node)) changed();
-          case 'history':
-            await _saveNow();
-            if (!mounted) return;
-            final restored = await Navigator.push<bool>(
-              context,
-              MaterialPageRoute(builder: (_) => HistoryScreen(nodeId: node.id)),
-            );
-            // Fields on this screen still hold the old text: reopen it.
-            if (restored == true && mounted) {
-              _dirty = false;
-              await Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => EditorScreen(nodeId: node.id),
-                ),
-              );
-            }
-          case 'image':
-            await _saveNow();
-            if (!mounted) return;
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ShareCardScreen(nodeId: node.id),
-              ),
-            );
-          case 'info':
-            await _saveNow();
-            if (mounted) await showNoteInfo(context, node);
-          case 'move':
-            await moveItems(context, [node.id]);
-          case 'duplicate':
-            await _saveNow();
-            final copy = await _vault.duplicate(node.id);
-            if (mounted) {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => EditorScreen(nodeId: copy.id),
-                ),
-              );
-            }
-          case 'delete':
-            await _saveNow();
-            if (!mounted) return;
-            final nav = Navigator.of(context);
-            final route = ModalRoute.of(context);
-            await deleteItems(context, [node.id]);
-            // Deleted (not cancelled): this screen goes, once.
-            final gone = _vault.get(node.id) == null || _vault.isHidden(node);
-            if (gone && !_left && route != null && route.isCurrent) {
-              _left = true;
-              nav.pop();
-            }
-        }
+        if (v != '#more') return _act(v);
+        final lines = _lines();
+        await _moreMenu(
+          lines,
+          splitMenu(OwnMenu.note, _vault.settings, {...lines.keys}).$2,
+        );
       },
-      itemBuilder: (c) => [
-        if (canUseShikimori(node) || canUseShikimoriChar(node))
-          PopupMenuItem(
-            value: 'shiki',
-            child: Text(
-              canUseShikimori(node) && node.data['shiki'] != null
-                  ? 'Проверить новое на Shikimori'
-                  : 'Заполнить из Shikimori',
+      itemBuilder: (c) {
+        final lines = _lines();
+        final (now, _) = splitMenu(OwnMenu.note, _vault.settings, {
+          ...lines.keys,
+        });
+        return [
+          for (final id in now)
+            PopupMenuItem(
+              key: Key('menu_$id'),
+              value: id,
+              child: Text(
+                lines[id]!,
+                style: id == 'delete' ? TextStyle(color: NColors.danger) : null,
+              ),
+            ),
+          const PopupMenuItem(
+            key: Key('menuMore'),
+            value: '#more',
+            child: Row(
+              children: [
+                Expanded(child: Text('Ещё')),
+                Icon(Icons.chevron_right, size: 20),
+              ],
             ),
           ),
-        if (canFillOnline(node))
-          PopupMenuItem(
-            value: 'web',
-            child: Text('Заполнить ${onlineSourceName(node)}'),
-          ),
-        if (node.template?.id == 'title' && canKeepWatched(node))
-          const PopupMenuItem(
-            value: 'keepWatched',
-            child: Text('Оставить только просмотренное'),
-          ),
-        PopupMenuItem(
-          value: 'pin',
-          child: Text(node.pinned ? 'Открепить' : 'Закрепить сверху'),
-        ),
-        const PopupMenuItem(value: 'tags', child: Text('Теги')),
-        if (node.type == NodeType.note && node.template == null)
-          PopupMenuItem(
-            value: 'rating',
-            child: Text(_showRating ? 'Убрать оценку' : 'Поставить оценку'),
-          ),
-        PopupMenuItem(
-          value: 'reminder',
-          child: Text(
-            node.reminder == null ? 'Напоминание' : 'Изменить напоминание',
-          ),
-        ),
-        if (_rich && !_viewMode)
-          const PopupMenuItem(
-            key: Key('menuAttach'),
-            value: 'attach',
-            child: Text('Прикрепить (фото, файл, голос…)'),
-          ),
-        // Only where there is something to cut: the menu is long as it is.
-        if (_bare &&
-            (node.text.length > 3000 ||
-                node.sections.length > 1 ||
-                findParts(node.text).length > 1))
-          const PopupMenuItem(
-            key: Key('menuStory'),
-            value: 'story',
-            child: Text('Сделать рассказом'),
-          ),
-        if (isStory(node))
-          const PopupMenuItem(
-            value: 'storyTxt',
-            child: Text('Сохранить в .txt'),
-          ),
-        if (_bare && !_viewMode)
-          const PopupMenuItem(
-            key: Key('menuSection'),
-            value: 'section',
-            child: Text('Добавить раздел'),
-          ),
-        if (!_plain)
-          const PopupMenuItem(
-            key: Key('plainToggle'),
-            value: 'plain',
-            child: Text('Всё одним текстом'),
-          ),
-        if (node.type != NodeType.account && node.template?.id != 'card') ...[
-          const PopupMenuItem(value: 'relation', child: Text('Добавить связь')),
-          const PopupMenuItem(value: 'graph', child: Text('Граф связей')),
-        ],
-        if (const {'top', 'tier'}.contains(node.template?.id))
-          const PopupMenuItem(
-            value: 'image',
-            child: Text('Поделиться картинкой'),
-          ),
-        const PopupMenuItem(value: 'icon', child: Text('Значок и цвет')),
-        const PopupMenuItem(value: 'history', child: Text('История версий')),
-        const PopupMenuItem(value: 'info', child: Text('Сведения')),
-        const PopupMenuItem(
-          value: 'copyText',
-          child: Text('Скопировать как текст'),
-        ),
-        const PopupMenuItem(value: 'share', child: Text('Поделиться текстом')),
-        const PopupMenuItem(value: 'pdf', child: Text('Сохранить в PDF')),
-        const PopupMenuItem(value: 'move', child: Text('Переместить')),
-        const PopupMenuItem(value: 'duplicate', child: Text('Создать копию')),
-        const PopupMenuItem(
-          value: 'delete',
-          child: Text('Удалить', style: TextStyle(color: NColors.danger)),
-        ),
-      ],
+        ];
+      },
     );
   }
 }

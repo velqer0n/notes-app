@@ -93,7 +93,7 @@ void main() {
 
     await tester.longPress(find.text('Аниме'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('action_info')));
+    await tapInMenu(tester, 'action_info');
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('selectionInfo')), findsOneWidget);

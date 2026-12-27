@@ -11,6 +11,7 @@ import '../app_scope.dart';
 import '../dialogs/selection_info.dart';
 import '../dialogs/mass_edit.dart';
 import '../dialogs/to_universe.dart';
+import '../home_blocks.dart';
 import '../navigation.dart';
 import '../dialogs/dialogs.dart' show showSnack;
 import '../../services/read_aloud.dart' show storiesToHear, shareCast;
@@ -165,6 +166,47 @@ class _FolderScreenState extends State<FolderScreen> {
         _selected.removeWhere((id) => !items.any((n) => n.id == id));
         final isRoot = widget.folderId == null;
         final asList = vault.listViewFor(widget.folderId);
+        final kinds = !showKinds || _selecting
+            ? null
+            : SizedBox(
+                height: 44,
+                child: ListView(
+                  key: const Key('kindChips'),
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        key: const Key('kind_all'),
+                        label: Text('Все ${unfiltered.length}'),
+                        selected: kind == null,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _kind = null),
+                      ),
+                    ),
+                    for (final g in kindGroups)
+                      if (byKind.containsKey(g))
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: _kindChip(
+                            g,
+                            byKind[g]!,
+                            orgs,
+                            kind == g ? sub : null,
+                            selected: kind == g,
+                          ),
+                        ),
+                  ],
+                ),
+              );
+        final blocks = !isRoot || _selecting || _filters.isNotEmpty
+            ? const <HomeBlock>[]
+            : [
+                for (final (b, on) in homeBlocks(vault.settings))
+                  if (on) b,
+              ];
+        final here = blocks.indexOf(HomeBlock.folders);
         return SecureZone(
           active: vault.path(widget.folderId).any((f) => f.isLocked),
           child: PopScope(
@@ -186,10 +228,6 @@ class _FolderScreenState extends State<FolderScreen> {
                     ),
               body: Column(
                 children: [
-                  if (isRoot) const _BirthdayBanner(),
-                  if (isRoot && !_selecting) const ReleaseBanner(),
-                  if (isRoot && !_selecting && _filters.isEmpty)
-                    const ContinueStrip(),
                   if (!isRoot)
                     FolderPathBar(
                       folderId: widget.folderId!,
@@ -228,39 +266,7 @@ class _FolderScreenState extends State<FolderScreen> {
                           ),
                         ),
                       ),
-                  if (showKinds && !_selecting)
-                    SizedBox(
-                      height: 44,
-                      child: ListView(
-                        key: const Key('kindChips'),
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              key: const Key('kind_all'),
-                              label: Text('Все ${unfiltered.length}'),
-                              selected: kind == null,
-                              visualDensity: VisualDensity.compact,
-                              onSelected: (_) => setState(() => _kind = null),
-                            ),
-                          ),
-                          for (final g in kindGroups)
-                            if (byKind.containsKey(g))
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: _kindChip(
-                                  g,
-                                  byKind[g]!,
-                                  orgs,
-                                  kind == g ? sub : null,
-                                  selected: kind == g,
-                                ),
-                              ),
-                        ],
-                      ),
-                    ),
+                  if (!isRoot) ?kinds,
                   if (_filters.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -283,6 +289,15 @@ class _FolderScreenState extends State<FolderScreen> {
                     child: NodeGrid(
                       nodes: items,
                       asList: asList,
+                      before: [
+                        if (blocks.isNotEmpty)
+                          for (final b in blocks.take(here)) _block(b),
+                        if (isRoot) ?kinds,
+                      ],
+                      after: [
+                        if (blocks.isNotEmpty)
+                          for (final b in blocks.skip(here + 1)) _block(b),
+                      ],
                       onDropInto: _drop,
                       onDropOnNote: (ids, note) async {
                         await dropOnNote(context, ids, note);
@@ -329,6 +344,15 @@ class _FolderScreenState extends State<FolderScreen> {
       },
     );
   }
+
+  Widget _block(HomeBlock b) => switch (b) {
+    HomeBlock.birthdays => const _BirthdayBanner(),
+    HomeBlock.releases => const ReleaseBanner(),
+    HomeBlock.reminders => const RemindersBlock(),
+    HomeBlock.next => const ContinueStrip(),
+    HomeBlock.recent => const RecentBlock(),
+    HomeBlock.folders => const SizedBox.shrink(),
+  };
 
   /// Stories here or, when there are only folders of them, deeper.
   List<Node> _stories(List<Node> items) {
@@ -903,7 +927,12 @@ class _BirthdayBanner extends StatelessWidget {
   const _BirthdayBanner();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => QuietBuilder(
+    listenable: context.vault,
+    builder: (context, _) => _build(context),
+  );
+
+  Widget _build(BuildContext context) {
     final vault = context.vault;
     final up = vault.upcomingBirthdays(days: 7);
     if (up.isEmpty) return const SizedBox.shrink();
