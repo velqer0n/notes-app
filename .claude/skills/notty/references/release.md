@@ -16,3 +16,7 @@ gh api "repos/velqer0n/notes-app/actions/runs?branch=<ветка>&per_page=1" \
   `https://github.com/velqer0n/notty-releases/releases/download/v1.0.N/notty-1.0.N-arm64-v8a.apk`
 - Новый пуш до конца сборки — старое ожидание остановить, ждать новое.
 - Пользователю — ссылку на APK и коротко, что в сборке.
+- **Не пушить правки `.github/workflows/`, пока идёт сборка**: GitHub не даст
+  выпустить коммит, у которого файлы сборок другие, чем в конце ветки (403
+  «Resource not accessible by integration» на шаге release; повтор не поможет,
+  нужен новый пуш).
