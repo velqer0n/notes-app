@@ -51,7 +51,7 @@
 | `screens/folder_screen.dart` | главная и папки (`folderId == null` — главная), фильтры |
 | `screens/search_screen.dart` | поиск + жанры/метки (несколько сразу, AND) |
 | `widgets/item_tile.dart` | плитка в списке, `nodeSummary` |
-| `widgets/continue_strip.dart` | «Продолжить» на главной |
+| `widgets/continue_strip.dart` | «Продолжить» на главной; `homeOff` в `data` — убрано вручную (`all` или место, на котором убрали) |
 | `widgets/toasts.dart` | сообщения внизу с «ОТМЕНИТЬ» |
 | `theme.dart` | цвета `NColors`, `context.accent` |
 | `app_scope.dart` | `context.vault`, `context.app`, `context.services` |

@@ -17,6 +17,7 @@ import '../navigation.dart' show arrangeCreateOptions;
 import '../drawer_items.dart';
 import 'criteria_settings_screen.dart';
 import 'drawer_settings_screen.dart';
+import '../widgets/continue_strip.dart';
 import '../widgets/update_section.dart';
 import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
@@ -692,6 +693,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       words: 'ключ TMDB api постеры',
     ),
+    _I(
+      _Sec.anime,
+      SwitchListTile(
+        key: const Key('homeNext'),
+        title: const Text('«Продолжить» на главной'),
+        subtitle: const Text(
+          'Что сейчас смотрите и читаете. Один тайтл убирает ✕ на карточке',
+        ),
+        value: stripShown(context),
+        onChanged: (v) => app.keepView('homeNext', v),
+      ),
+      words: 'продолжить смотреть читать главная убрать',
+    ),
+    if (offHomeForGood(vault.allNotes()) case final off when off.isNotEmpty)
+      _I(
+        _Sec.anime,
+        ListTile(
+          key: const Key('homeBack'),
+          title: Text('Вернуть в «Продолжить»: ${off.length}'),
+          subtitle: Text(
+            off.map((n) => n.displayTitle).join(', '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: () => backOnHome(context, off),
+        ),
+        words: 'продолжить убранные главная',
+      ),
     _I(
       _Sec.anime,
       SwitchListTile(
