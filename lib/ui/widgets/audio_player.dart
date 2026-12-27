@@ -43,15 +43,24 @@ class AudioPlayerScreen extends StatefulWidget {
 class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
   final _np = NowPlaying.instance;
 
+  /// Under another screen it is not in sight: the bar at the bottom shows
+  /// what plays then.
+  bool _seen = false;
+  void _see(bool on) {
+    if (on == _seen) return;
+    _seen = on;
+    on ? _np.show(NowPlaying.bigPlayer) : _np.hide(NowPlaying.bigPlayer);
+  }
+
   @override
-  void initState() {
-    super.initState();
-    _np.show(NowPlaying.bigPlayer);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _see(TickerMode.valuesOf(context).enabled);
   }
 
   @override
   void dispose() {
-    _np.hide(NowPlaying.bigPlayer);
+    _see(false);
     super.dispose();
   }
 

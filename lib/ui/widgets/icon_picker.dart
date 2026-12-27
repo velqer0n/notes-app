@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/covers.dart';
 import '../../data/models.dart';
+import '../app_scope.dart';
+import 'attachments_view.dart' show EncryptedImage;
+import 'item_tile.dart' show CoverIcon;
+import 'photo_gallery.dart' show hasGallery;
 import '../theme.dart';
 import 'item_icon.dart';
 
@@ -9,6 +14,14 @@ import 'item_icon.dart';
 Future<bool> pickNoteIcon(BuildContext context, Node node) async {
   String? emblem = node.emblem;
   int? color = node.color;
+  final vault = context.vault;
+  // Those with a gallery of their own choose the main photo there.
+  final (images, films) = node.isFolder || hasGallery(node)
+      ? (const <Attachment>[], const <Attachment>[])
+      : picturesOf(vault, node);
+  final hasCover = images.isNotEmpty || films.isNotEmpty;
+  String? cover = node.data[coverKey] as String?;
+  String? photo = cover == null ? node.data['photoId'] as String? : null;
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -24,10 +37,30 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
         } else {
           preview.data['color'] = color;
         }
+        cover == null
+            ? preview.data.remove(coverKey)
+            : preview.data[coverKey] = cover;
+        if (hasCover) {
+          photo == null
+              ? preview.data.remove('photoId')
+              : preview.data['photoId'] = photo;
+        }
+        Widget kind(String? to, String label) => ChoiceChip(
+          key: Key('cover_${to ?? 'auto'}'),
+          label: Text(label),
+          selected: photo == null && cover == to,
+          onSelected: (_) => set(() {
+            cover = to;
+            photo = null;
+          }),
+        );
         return AlertDialog(
           title: Row(
             children: [
-              SizedBox(width: 48, child: ItemIcon(node: preview, size: 44)),
+              SizedBox(
+                width: 52,
+                child: CoverIcon(node: preview, vault: vault, size: 44),
+              ),
               const SizedBox(width: 12),
               const Expanded(child: Text('Значок и цвет')),
             ],
@@ -37,7 +70,58 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (hasCover) ...[
+                    const Text('Обложка'),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        kind(null, 'Как у всех'),
+                        kind('first', 'Первое'),
+                        kind('last', 'Последнее'),
+                        kind('none', 'Без фото'),
+                      ],
+                    ),
+                    if (images.length > 1)
+                      SizedBox(
+                        height: 72,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: images.length,
+                          itemBuilder: (_, i) {
+                            final a = images[i];
+                            return GestureDetector(
+                              key: Key('coverPhoto_$i'),
+                              onTap: () => set(() {
+                                photo = a.id;
+                                cover = null;
+                              }),
+                              child: Container(
+                                width: 54,
+                                margin: const EdgeInsets.only(right: 6, top: 6),
+                                foregroundDecoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: photo == a.id
+                                        ? context.accent
+                                        : Colors.transparent,
+                                    width: 3,
+                                  ),
+                                ),
+                                child: EncryptedImage(
+                                  attachmentId: a.id,
+                                  cacheWidth: 160,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    const Divider(),
+                    const Text('Или значок'),
+                    const SizedBox(height: 6),
+                  ],
                   Wrap(
                     spacing: 4,
                     runSpacing: 4,
@@ -51,7 +135,14 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
                         _choice(
                           key: Key('icon_${e.id}'),
                           selected: emblem == e.id,
-                          onTap: () => set(() => emblem = e.id),
+                          onTap: () => set(() {
+                            emblem = e.id;
+                            // Chosen to be seen: no photo over it.
+                            if (hasCover) {
+                              cover = 'none';
+                              photo = null;
+                            }
+                          }),
                           child: Icon(e.icon, color: e.color),
                         ),
                     ],
@@ -98,6 +189,10 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
     ),
   );
   if (ok != true) return false;
+  if (hasCover) {
+    cover == null ? node.data.remove(coverKey) : node.data[coverKey] = cover;
+    photo == null ? node.data.remove('photoId') : node.data['photoId'] = photo;
+  }
   if (emblem == null) {
     node.data.remove('emblem');
   } else {

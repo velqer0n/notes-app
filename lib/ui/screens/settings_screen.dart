@@ -1,5 +1,6 @@
 import '../home_blocks.dart';
 import '../menus.dart';
+import '../../data/covers.dart';
 import '../../data/recipe.dart';
 
 import 'dart:io';
@@ -388,6 +389,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) =>
             app.updateSettings(vault.settings.copyWith(rootList: v)),
       ),
+    ),
+    _I(
+      _Sec.look,
+      ListTile(
+        key: const Key('noteCovers'),
+        title: const Text('Обложка заметок'),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'first', label: Text('Первое фото')),
+              ButtonSegment(value: 'last', label: Text('Последнее')),
+              ButtonSegment(value: 'none', label: Text('Нет')),
+            ],
+            selected: {s.views[noteCoversKey] as String? ?? 'first'},
+            onSelectionChanged: (v) => app.keepView(noteCoversKey, v.first),
+          ),
+        ),
+      ),
+      words: 'обложка фото значок листок превью',
+    ),
+    _I(
+      _Sec.look,
+      SwitchListTile(
+        key: const Key('folderCovers'),
+        title: const Text('Картинки на папках'),
+        subtitle: const Text(
+          'До трёх обложек того, что внутри. На папках с паролем — никогда',
+        ),
+        value: s.views[folderCoversKey] != false,
+        onChanged: (v) => app.keepView(folderCoversKey, v),
+      ),
+      words: 'обложка папка превью',
     ),
     _I(
       _Sec.look,

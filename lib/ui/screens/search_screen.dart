@@ -11,7 +11,7 @@ import '../../data/search_query.dart';
 import '../app_scope.dart';
 import '../navigation.dart';
 import '../theme.dart';
-import '../widgets/item_icon.dart';
+import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/quiet_builder.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -212,7 +212,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 return ListTile(
                   leading: SizedBox(
                     width: 40,
-                    child: ItemIcon(node: n, size: 34),
+                    child: CoverIcon(node: n, vault: context.vault, size: 34),
                   ),
                   title: Text(
                     n.displayTitle,

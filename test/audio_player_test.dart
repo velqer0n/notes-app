@@ -109,6 +109,18 @@ void main() {
     expect(find.text('1 из 3'), findsOneWidget);
     // No bar under the big player.
     expect(find.byKey(const Key('nowPlayingBar')), findsNothing);
+    // Another screen over the player: the bar says what plays.
+    final over = MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('поверх')),
+    );
+    unawaited(
+      Navigator.push(tester.element(find.byKey(const Key('audioTitle'))), over),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nowPlayingBar')), findsOneWidget);
+    Navigator.pop(tester.element(find.text('поверх')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nowPlayingBar')), findsNothing);
 
     await tester.tap(find.byKey(const Key('audioNext')));
     await pumpIo(tester);

@@ -5,7 +5,8 @@ import '../../data/templates.dart';
 import '../../data/suggest.dart';
 import '../../data/vault.dart';
 import '../theme.dart';
-import 'item_icon.dart';
+import '../app_scope.dart';
+import 'item_tile.dart' show CoverIcon;
 
 /// Secret or personal notes never offered for a top.
 const _private = {'card', 'doc', 'ecp', 'wifi', 'med', 'car'};
@@ -287,7 +288,11 @@ class _MultiPickerState extends State<_MultiPicker> {
                           enabled: !added,
                           leading: SizedBox(
                             width: 36,
-                            child: ItemIcon(node: n, size: 30),
+                            child: CoverIcon(
+                              node: n,
+                              vault: context.vault,
+                              size: 30,
+                            ),
                           ),
                           title: Text(
                             n.displayTitle,

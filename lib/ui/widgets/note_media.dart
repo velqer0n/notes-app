@@ -9,6 +9,7 @@ import '../pdf/scan.dart';
 import '../speech.dart';
 import '../../data/lyrics.dart';
 import '../../data/day_log.dart';
+import '../../data/covers.dart';
 import '../../data/models.dart';
 import '../../data/story.dart' show isStory;
 import '../../editor/sound_editor_screen.dart' show revertFile;
@@ -78,6 +79,7 @@ Future<void> attachmentAction(
     case 'album':
       await pickAlbumFor(context, [(node, a)]);
     case 'cover':
+      node.data.remove(coverKey);
       if (node.data['photoId'] == a.id) {
         node.data.remove('photoId');
       } else {

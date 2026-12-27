@@ -12,6 +12,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/editor/sound_edit.dart';
 import 'package:notty/editor/sound_editor_screen.dart';
+import 'package:notty/editor/time_pad.dart';
 
 import 'fakes.dart';
 
@@ -126,6 +127,68 @@ void main() {
       await t.pump(const Duration(seconds: 1));
     }
   }
+
+  test('a time typed', () {
+    expect(parseFine('1:05.9'), 6590);
+    expect(parseFine('65,95'), 6595);
+    expect(parseFine('5'), 500);
+    expect(parseFine('.5'), 50);
+    expect(parseFine('1:75'), isNull);
+    expect(parseFine('.'), isNull);
+    expect(parseFine(''), isNull);
+  });
+
+  testWidgets('what is chosen stays after a tap aside; digits are typed', (
+    tester,
+  ) async {
+    final (_, _, n, a) = await sound(tester);
+    await open(tester, n, a);
+    await choose(tester, 1, 3);
+    Text length() => tester.widget<Text>(find.byKey(const Key('selLength')));
+    final was = length().data;
+    final r = tester.getRect(find.byKey(const Key('soundWave')));
+    await tester.tapAt(Offset(r.right - 20, r.center.dy));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(length().data, was);
+    // Nor by a finger that slipped a little.
+    final g = await tester.startGesture(Offset(r.right - 60, r.center.dy));
+    await g.moveBy(const Offset(22, 0));
+    await g.moveBy(const Offset(10, 0));
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(length().data, was);
+
+    Future<void> type(String what, String digits) async {
+      await tap(tester, 'type_$what');
+      for (final c in digits.split('')) {
+        await tap(tester, 'pad_$c');
+      }
+    }
+
+    await type('from', '0.5');
+    await tap(tester, 'padDone');
+    await type('to', '0:02.25');
+    await tap(tester, 'padDone');
+    expect(length().data, '0:01.75');
+    // Past the end it does not go, and says so.
+    await type('length', '99');
+    expect(
+      tester.widget<FilledButton>(find.byKey(const Key('padDone'))).onPressed,
+      isNull,
+    );
+    expect(find.textContaining('Весь звук'), findsOneWidget);
+    await tap(tester, 'pad_⌫');
+    await tap(tester, 'pad_⌫');
+    await tap(tester, 'pad_4');
+    await shot(tester, 'pad');
+    await tap(tester, 'padDone');
+    expect(length().data, '0:04.00');
+    await shot(tester, 'typed');
+    await tap(tester, 'selOff');
+    expect(find.byKey(const Key('selLength')), findsNothing);
+    await tester.tap(find.byIcon(Icons.close).first);
+    await settle(tester);
+  });
 
   testWidgets('cut, undo, replace, open again, bring back', (tester) async {
     final (v, _, n, a) = await sound(tester);

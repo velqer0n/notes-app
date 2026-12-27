@@ -941,15 +941,24 @@ class _AudioTileState extends State<AudioTile> {
   final _np = NowPlaying.instance;
   bool _loading = false;
 
+  /// Under another screen it is not in sight: the bar at the bottom shows
+  /// what plays then.
+  bool _seen = false;
+  void _see(bool on) {
+    if (on == _seen) return;
+    _seen = on;
+    on ? _np.show(widget.attachment.id) : _np.hide(widget.attachment.id);
+  }
+
   @override
-  void initState() {
-    super.initState();
-    _np.show(widget.attachment.id);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _see(TickerMode.valuesOf(context).enabled);
   }
 
   @override
   void dispose() {
-    _np.hide(widget.attachment.id);
+    _see(false);
     super.dispose();
   }
 

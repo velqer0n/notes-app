@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../data/lifestyle.dart';
 import '../../data/recipe.dart';
 
@@ -7,7 +9,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/card_utils.dart';
 import '../../data/criteria.dart';
+import '../../data/covers.dart';
 import '../../data/models.dart';
+import '../app_scope.dart';
+import 'video_view.dart' show VideoStills;
 import '../../data/story.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
@@ -93,14 +98,7 @@ class ItemTile extends StatelessWidget {
     );
   }
 
-  Widget _icon() {
-    final locked = node.isFolder && node.isLocked;
-    final photoId = node.data['photoId'] as String?;
-    if (!node.isFolder && photoId != null) {
-      return CoverIcon(node: node, vault: vault);
-    }
-    return ItemIcon(node: node, locked: locked);
-  }
+  Widget _icon() => CoverIcon(node: node, vault: vault);
 }
 
 class TileLabel extends StatelessWidget {
@@ -111,6 +109,8 @@ class TileLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
+      // Two lines always: icons of a row stand level, however long the names.
+      height: MediaQuery.textScalerOf(context).scale(12) * 1.15 * 2 + 3,
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
       child: Text(
         text,
@@ -139,43 +139,63 @@ class CoverIcon extends StatefulWidget {
 }
 
 class _CoverIconState extends State<CoverIcon> {
-  String? get _photoId =>
-      widget.node.isFolder ? null : widget.node.data['photoId'] as String?;
-  late String? _loaded = _photoId;
-  late Future<Uint8List?> _f = _load();
+  String? _marks;
+  List<Uint8List> _got = const [];
 
-  Future<Uint8List?> _load() async {
-    final id = _loaded;
-    if (id == null) return null;
-    try {
-      return await widget.vault.readAttachment(id);
-    } catch (_) {
-      return null;
+  /// What to show now; read when it is another than before.
+  void _look(List<Cover> l) {
+    final marks = l.map(coverMark).join(' ');
+    if (marks == _marks) return;
+    _marks = marks;
+    final v = widget.vault;
+    final ready = [for (final c in l) coverReady(v, c)];
+    if (!ready.contains(null)) {
+      _got = ready.cast();
+      return;
     }
+    // The old picture stays until the new one is here, unless it is gone.
+    if (l.isEmpty) _got = const [];
+    unawaited(() async {
+      final got = await Future.wait([for (final c in l) _read(c)]);
+      if (mounted && _marks == marks) {
+        setState(() => _got = [...got.nonNulls]);
+      }
+    }());
+  }
+
+  Future<Uint8List?> _read(Cover c) async {
+    final a = c.att;
+    if (a?.kind == AttachmentKind.video) {
+      return (await VideoStills.of(
+        widget.vault,
+        context.services,
+        a!,
+        wanted: () => mounted,
+      ))?.jpg;
+    }
+    return coverPicture(widget.vault, c);
   }
 
   @override
   void didUpdateWidget(CoverIcon old) {
     super.didUpdateWidget(old);
-    if (_loaded != _photoId) {
-      _loaded = _photoId;
-      _f = _load();
-    }
+    if (old.node.id != widget.node.id) _got = const [];
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loaded == null) {
-      return ItemIcon(
-        node: widget.node,
-        size: widget.size,
-        locked: widget.node.isFolder && widget.node.isLocked,
-      );
-    }
-    return FutureBuilder<Uint8List?>(
-      future: _f,
-      builder: (_, s) =>
-          ItemIcon(node: widget.node, size: widget.size, photo: s.data),
+    final n = widget.node, v = widget.vault;
+    final cover = coverOf(v, n);
+    _look(n.isFolder ? folderCovers(v, n) : [?cover]);
+    return ItemIcon(
+      node: n,
+      size: widget.size,
+      locked: n.isFolder && n.isLocked,
+      photo: n.isFolder ? null : _got.firstOrNull,
+      inside: n.isFolder ? _got : const [],
+      photos: n.type == NodeType.note && n.template == null && cover != null
+          ? picturesOf(v, n).$1.length
+          : 0,
     );
   }
 }

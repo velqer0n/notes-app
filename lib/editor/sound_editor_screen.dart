@@ -17,6 +17,7 @@ import 'editor_widgets.dart';
 import 'sound_edit.dart';
 import 'sound_engine.dart';
 import 'sound_store.dart';
+import 'time_pad.dart';
 
 /// Opens the sound [a] of [node] in the editor; null: nothing was saved.
 Future<EditedFile?> editSound(
@@ -196,8 +197,9 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
     var from = math.min(_player.at, e.length);
     int? to;
     final s = _original ? null : _sel;
-    if (s != null) {
-      if (from < s.$1 || from >= s.$2 - 480) from = s.$1;
+    // Put outside of what is chosen by a tap: it is heard from there.
+    if (s != null && from >= s.$1 && from <= s.$2) {
+      if (from >= s.$2 - 480) from = s.$1;
       to = s.$2;
     } else if (from >= e.length - 480) {
       from = 0;
@@ -448,6 +450,10 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
   int _grip = 0;
   bool _moved = false;
 
+  /// Chosen before this touch: kept until a new piece is plainly drawn.
+  (int, int)? _was;
+  static const _plain = 40;
+
   /// Where the finger came down: a drag is known only a little later.
   double _down = 0;
 
@@ -465,6 +471,7 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
       _per0 = _per;
       _t0 = _left + x * _per;
       _moved = false;
+      _was = s;
       _grip = 0;
       if (s != null) {
         final a = (_x(s.$1) - x).abs(), b = (_x(s.$2) - x).abs();
@@ -490,6 +497,9 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
       }
       // A finger left from a pinch chooses nothing.
       if (_fingers > 1 || _original) return;
+      if (!_moved && _grip == 0 && _was != null && (x - _down).abs() < _plain) {
+        return;
+      }
       _moved = true;
       final t = _snap(_at(x));
       setState(() => _sel = (math.min(_anchor, t), math.max(_anchor, t)));
@@ -503,8 +513,9 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
       _fingers = 0;
       final s = _sel;
       if (s != null && s.$2 - s.$1 < SoundEdit.least) {
-        setState(() => _sel = null);
+        setState(() => _sel = _was);
       }
+      if (_moved) _listenHere();
       if (_moved && _player.playing) unawaited(_play());
     },
     onTapUp: (d) {
@@ -512,11 +523,7 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
       final t = _original
           ? (d.localPosition.dx * _heard.length / _width).round()
           : _at(d.localPosition.dx);
-      setState(() {
-        final s = _sel;
-        if (s != null && (t < s.$1 || t > s.$2)) _sel = null;
-        _over = null;
-      });
+      setState(() => _over = null);
       _player.moveTo(t);
       if (_player.playing) unawaited(_play());
     },
@@ -535,6 +542,73 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
       ),
     ),
   );
+
+  /// What was just chosen is what is heard next.
+  void _listenHere() {
+    final s = _sel, at = _player.at;
+    if (s != null && (at < s.$1 || at > s.$2)) _player.moveTo(s.$1);
+  }
+
+  /// The start, the end or the length, typed.
+  Future<void> _type(String what) async {
+    final s = _sel;
+    if (s == null) return;
+    int t(int hundredths) => hundredths * soundRate ~/ 100;
+    (int, int) with_(int h) => switch (what) {
+      'from' => (t(h), s.$2),
+      'to' => (s.$1, math.min(t(h), _len)),
+      _ => (s.$1, math.min(s.$1 + t(h), _len)),
+    };
+    final h = await askTime(
+      context,
+      title: switch (what) {
+        'from' => 'Начало куска',
+        'to' => 'Конец куска',
+        _ => 'Длина куска',
+      },
+      now: fineTime(switch (what) {
+        'from' => s.$1,
+        'to' => s.$2,
+        _ => s.$2 - s.$1,
+      }),
+      wrong: (h) {
+        // The shown end is rounded: a hundredth over it is still the end.
+        final over =
+            (what == 'length' ? s.$1 + t(h) : t(h)) > _len + soundRate ~/ 100;
+        if (over) return 'Весь звук — ${fineTime(_len)}';
+        final (a, b) = with_(h);
+        if (b - a >= SoundEdit.least) return null;
+        return switch (what) {
+          'from' => 'Начало должно быть раньше конца: ${fineTime(s.$2)}',
+          'to' => 'Конец должен быть позже начала: ${fineTime(s.$1)}',
+          _ => 'Слишком коротко',
+        };
+      },
+    );
+    if (h == null || !mounted || _sel != s) return;
+    setState(() => _sel = with_(h));
+    _listenHere();
+    if (_player.playing) unawaited(_play());
+  }
+
+  Widget _typed(String what, String shown, {Key? key, TextStyle? style}) =>
+      InkWell(
+        key: Key('type_$what'),
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => _type(what),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.white12,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            shown,
+            key: key,
+            style: style ?? const TextStyle(color: Colors.white),
+          ),
+        ),
+      );
 
   /// To a joint nearby or to where it plays.
   int _snap(int t) {
@@ -684,7 +758,7 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           _Nudge(key: Key('${key}Less'), Icons.remove, () => go(-480)),
-          Text(fineTime(t), style: const TextStyle(color: Colors.white)),
+          _typed(key == 'selFrom' ? 'from' : 'to', fineTime(t)),
           _Nudge(key: Key('${key}More'), Icons.add, () => go(480)),
         ],
       ),
@@ -696,13 +770,27 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
         children: [
           side('selFrom', s.$1, (d) => move(d, 0)),
           _fits(
-            Text(
-              fineTime(s.$2 - s.$1),
-              key: const Key('selLength'),
-              style: TextStyle(
-                color: context.accent,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _typed(
+                  'length',
+                  fineTime(s.$2 - s.$1),
+                  key: const Key('selLength'),
+                  style: TextStyle(
+                    color: context.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('selOff'),
+                  tooltip: 'Снять выделение',
+                  color: Colors.white70,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: () => setState(() => _sel = null),
+                ),
+              ],
             ),
           ),
           side('selTo', s.$2, (d) => move(0, d)),

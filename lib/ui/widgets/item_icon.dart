@@ -73,7 +73,15 @@ class ItemIcon extends StatelessWidget {
   final bool locked;
   final Uint8List? photo;
 
+  /// Of a folder: pictures of what is in it, looking out.
+  final List<Uint8List> inside;
+
+  /// How many photos there are, when more than the one on the cover.
+  final int photos;
+
   const ItemIcon({
+    this.inside = const [],
+    this.photos = 0,
     super.key,
     required this.node,
     this.size = 56,
@@ -104,6 +112,7 @@ class ItemIcon extends StatelessWidget {
           size: size,
           color: Color(node.color ?? NColors.yellow.toARGB32()),
           emblem: emblemById(node.emblem),
+          pictures: node.emblem == null ? inside : const [],
         );
       default:
         base = _sheet();
@@ -193,6 +202,27 @@ class ItemIcon extends StatelessWidget {
                 ),
               ),
             ),
+          if (photos > 1 && node.rating <= 0)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                key: Key('photos_${node.id}'),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '$photos',
+                  style: TextStyle(
+                    fontSize: size * 0.2,
+                    color: Colors.white,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ),
           if (!node.isFolder && node.reminder != null)
             Positioned(
               left: 0,
@@ -224,7 +254,9 @@ class FolderGlyph extends StatelessWidget {
   final double size;
   final Color color;
   final Emblem? emblem;
+  final List<Uint8List> pictures;
   const FolderGlyph({
+    this.pictures = const [],
     super.key,
     required this.size,
     required this.color,
@@ -237,8 +269,13 @@ class FolderGlyph extends StatelessWidget {
       width: size * 1.1,
       height: size,
       child: CustomPaint(
-        painter: _FolderPainter(color),
-        child: emblem == null
+        painter: _FolderPainter(color, back: true, front: pictures.isEmpty),
+        foregroundPainter: pictures.isEmpty
+            ? null
+            : _FolderPainter(color, low: true),
+        child: pictures.isNotEmpty
+            ? _pictures()
+            : emblem == null
             ? null
             : Padding(
                 padding: EdgeInsets.only(top: size * 0.3),
@@ -255,9 +292,50 @@ class FolderGlyph extends StatelessWidget {
   }
 }
 
+/// Where the pictures stand: side by side, the front of the folder over them.
+extension on FolderGlyph {
+  Widget _pictures() => Padding(
+    key: const Key('folderPictures'),
+    padding: EdgeInsets.fromLTRB(size * 0.1, size * 0.08, size * 0.1, 0),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final p in pictures)
+          Expanded(
+            child: Container(
+              height: size * 0.76,
+              margin: EdgeInsets.symmetric(horizontal: size * 0.012),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(color: NColors.paper, width: 1),
+                image: DecorationImage(
+                  image: ResizeImage(
+                    MemoryImage(p),
+                    width: 256,
+                    policy: ResizeImagePolicy.fit,
+                  ),
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
 class _FolderPainter extends CustomPainter {
   final Color color;
-  _FolderPainter(this.color);
+
+  /// What is drawn of it; [low]: the front leaves room for pictures.
+  final bool back, front, low;
+  _FolderPainter(
+    this.color, {
+    this.back = false,
+    this.front = true,
+    this.low = false,
+  });
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -282,17 +360,22 @@ class _FolderPainter extends CustomPainter {
       ..lineTo(w * 0.94, h * 0.9)
       ..lineTo(w * 0.04, h * 0.9)
       ..close();
-    canvas.drawPath(back, Paint()..color = dark);
-    canvas.drawPath(back, outline);
-    // paper sticking out
-    canvas.drawRect(
-      Rect.fromLTWH(w * 0.12, h * 0.3, w * 0.72, h * 0.3),
-      Paint()..color = NColors.paper,
-    );
-    // front
+    if (this.back) {
+      canvas.drawPath(back, Paint()..color = dark);
+      canvas.drawPath(back, outline);
+      // paper sticking out
+      if (this.front) {
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.12, h * 0.3, w * 0.72, h * 0.3),
+          Paint()..color = NColors.paper,
+        );
+      }
+    }
+    if (!this.front) return;
+    final top = low ? 0.68 : 0.4;
     final front = Path()
-      ..moveTo(w * 0.04, h * 0.4)
-      ..lineTo(w * 0.96, h * 0.4)
+      ..moveTo(w * 0.04, h * top)
+      ..lineTo(w * 0.96, h * top)
       ..lineTo(w * 0.94, h * 0.9)
       ..lineTo(w * 0.04, h * 0.9)
       ..close();
@@ -303,13 +386,17 @@ class _FolderPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [light, color],
-        ).createShader(Rect.fromLTWH(0, h * 0.4, w, h * 0.5)),
+        ).createShader(Rect.fromLTWH(0, h * top, w, h * (0.9 - top))),
     );
     canvas.drawPath(front, outline);
   }
 
   @override
-  bool shouldRepaint(_FolderPainter old) => old.color != color;
+  bool shouldRepaint(_FolderPainter old) =>
+      old.color != color ||
+      old.back != back ||
+      old.front != front ||
+      old.low != low;
 }
 
 class SheetGlyph extends StatelessWidget {
