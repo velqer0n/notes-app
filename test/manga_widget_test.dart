@@ -188,6 +188,8 @@ void main() {
     expect(find.text('Главы 1–6 уже прочитаны?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('beforeYes')));
     await _settle(tester);
+    await tester.tap(find.byKey(const Key('watchLongAgo')));
+    await _settle(tester);
     expect(find.byKey(const Key('beforeYes')), findsNothing);
     expect(app.vault.get(n.id)!.data['progress'], 6);
     await tester.ensureVisible(find.byKey(const Key('chaptersRead')));
