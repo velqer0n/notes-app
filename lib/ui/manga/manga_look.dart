@@ -106,113 +106,117 @@ Future<void> showMangaLook(
   required MangaLook look,
   required ValueChanged<MangaLook> onLook,
   required VoidCallback onTitle,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  barrierColor: Colors.transparent,
-  builder: (c) {
-    var l = look;
-    var isStrip = strip;
-    return SafeArea(
-      child: StatefulBuilder(
-        builder: (c, set) {
-          void put(MangaLook v) {
-            set(() => l = v);
-            onLook(v);
-          }
+}) {
+  // Out here: a kept setting builds the whole app anew, this sheet with it,
+  // and what was moved would jump back to where it stood at the opening.
+  var l = look;
+  var isStrip = strip;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    barrierColor: Colors.transparent,
+    builder: (c) {
+      return SafeArea(
+        child: StatefulBuilder(
+          builder: (c, set) {
+            void put(MangaLook v) {
+              set(() => l = v);
+              onLook(v);
+            }
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _label('Как листать «${node.displayTitle}»'),
-                SegmentedButton<int>(
-                  key: const Key('mangaMode'),
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 0, label: Text('Лентой')),
-                    ButtonSegment(value: 1, label: Text('Справа налево')),
-                    ButtonSegment(value: 2, label: Text('Слева направо')),
-                  ],
-                  selected: {
-                    isStrip
-                        ? 0
-                        : l.ltr
-                        ? 2
-                        : 1,
-                  },
-                  onSelectionChanged: (s) {
-                    set(() => isStrip = s.first == 0);
-                    node.data['mangaMode'] = isStrip ? 'strip' : 'pages';
-                    if (!isStrip) {
-                      // Chosen once, for every title.
-                      put(l.copyWith(ltr: s.first == 2));
-                    }
-                    onTitle();
-                  },
-                ),
-                const SizedBox(height: 14),
-                _label('Цвет страниц'),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final n in MangaNight.values)
-                      ChoiceChip(
-                        key: Key('mangaNight_${n.name}'),
-                        label: Text(n.label),
-                        selected: l.night == n,
-                        onSelected: (_) => put(l.copyWith(night: n)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Icon(Icons.brightness_6, color: NColors.textDim),
-                    Expanded(
-                      child: Slider(
-                        key: const Key('mangaLight'),
-                        value: l.light ?? 0.5,
-                        min: 0.01,
-                        onChanged: (v) => put(l.copyWith(light: v)),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: l.light == null
-                          ? null
-                          : () => put(l.copyWith(ownLight: true)),
-                      child: const Text('Как у телефона'),
-                    ),
-                  ],
-                ),
-                if (!isStrip) ...[
-                  SwitchListTile(
-                    key: const Key('mangaCrop'),
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Обрезать пустые поля'),
-                    value: l.crop,
-                    onChanged: (v) => put(l.copyWith(crop: v)),
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Как листать «${node.displayTitle}»'),
+                  SegmentedButton<int>(
+                    key: const Key('mangaMode'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('Лентой')),
+                      ButtonSegment(value: 1, label: Text('Справа налево')),
+                      ButtonSegment(value: 2, label: Text('Слева направо')),
+                    ],
+                    selected: {
+                      isStrip
+                          ? 0
+                          : l.ltr
+                          ? 2
+                          : 1,
+                    },
+                    onSelectionChanged: (s) {
+                      set(() => isStrip = s.first == 0);
+                      node.data['mangaMode'] = isStrip ? 'strip' : 'pages';
+                      if (!isStrip) {
+                        // Chosen once, for every title.
+                        put(l.copyWith(ltr: s.first == 2));
+                      }
+                      onTitle();
+                    },
                   ),
-                  SwitchListTile(
-                    key: const Key('mangaSpread'),
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Разворот из двух страниц'),
-                    subtitle: const Text('когда телефон лежит боком'),
-                    value: l.spread,
-                    onChanged: (v) => put(l.copyWith(spread: v)),
+                  const SizedBox(height: 14),
+                  _label('Цвет страниц'),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final n in MangaNight.values)
+                        ChoiceChip(
+                          key: Key('mangaNight_${n.name}'),
+                          label: Text(n.label),
+                          selected: l.night == n,
+                          onSelected: (_) => put(l.copyWith(night: n)),
+                        ),
+                    ],
                   ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(Icons.brightness_6, color: NColors.textDim),
+                      Expanded(
+                        child: Slider(
+                          key: const Key('mangaLight'),
+                          value: l.light ?? 0.5,
+                          min: 0.01,
+                          onChanged: (v) => put(l.copyWith(light: v)),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: l.light == null
+                            ? null
+                            : () => put(l.copyWith(ownLight: true)),
+                        child: const Text('Как у телефона'),
+                      ),
+                    ],
+                  ),
+                  if (!isStrip) ...[
+                    SwitchListTile(
+                      key: const Key('mangaCrop'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Обрезать пустые поля'),
+                      value: l.crop,
+                      onChanged: (v) => put(l.copyWith(crop: v)),
+                    ),
+                    SwitchListTile(
+                      key: const Key('mangaSpread'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Разворот из двух страниц'),
+                      subtitle: const Text('когда телефон лежит боком'),
+                      value: l.spread,
+                      onChanged: (v) => put(l.copyWith(spread: v)),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  },
-);
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+}
 
 Widget _label(String s) => Padding(
   padding: const EdgeInsets.only(bottom: 8),

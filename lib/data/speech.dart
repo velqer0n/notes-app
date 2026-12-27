@@ -1585,18 +1585,20 @@ String _marked(StoryItem i) {
   return '$b';
 }
 
-List<StoryLine> storyLines(Node n) => [
+/// The lines of [n], or of its part [only].
+List<StoryLine> storyLines(Node n, {String? only}) => [
   for (final (p, s) in storyParts(n).indexed)
-    for (final i in storyItems(s, p))
-      if (i.kind == ItemKind.text || i.kind == ItemKind.scene)
-        (
-          part: p,
-          item: i.index,
-          id: s.id,
-          text: i.text,
-          marked: i.kind == ItemKind.text ? _marked(i) : i.text,
-          scene: i.kind == ItemKind.scene,
-        ),
+    if (only == null || s.id == only)
+      for (final i in storyItems(s, p))
+        if (i.kind == ItemKind.text || i.kind == ItemKind.scene)
+          (
+            part: p,
+            item: i.index,
+            id: s.id,
+            text: i.text,
+            marked: i.kind == ItemKind.text ? _marked(i) : i.text,
+            scene: i.kind == ItemKind.scene,
+          ),
 ];
 
 /// The whole story by lines: who speaks. [people] are those known of

@@ -97,6 +97,14 @@ void main() {
     await tester.tap(find.byKey(const Key('nowPlayingOpen')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('audioTitle')), findsOneWidget);
+    // The note it is in, as with a photo.
+    await tester.tap(find.byKey(const Key('audioNotes')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('mediaNoteAdd')), findsOneWidget);
+    Navigator.pop(tester.element(find.byKey(const Key('mediaNoteAdd'))));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Number One'), findsWidgets);
     expect(find.text('1 из 3'), findsOneWidget);
     // No bar under the big player.

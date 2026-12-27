@@ -11,6 +11,7 @@ import 'dialogs/dialogs.dart';
 import 'theme.dart';
 import 'widgets/attachments_view.dart' show formatSize;
 import 'widgets/quiet_builder.dart';
+import 'loved.dart';
 
 String keepLabel(int days) => days == 0
     ? 'не удалять само'
@@ -424,12 +425,14 @@ class TrashRulesScreen extends StatelessWidget {
 /// What was found by the filter goes for good, after a question.
 Future<void> purgeFound(BuildContext context, List<Trashed> found) async {
   final vault = context.vault;
-  if (!await confirm(
+  if (!await confirmLoved(
     context,
     'Удалить навсегда: ${found.length}?',
     message: formatSize(found.fold(0, (a, t) => a + t.bytes)),
-    ok: 'УДАЛИТЬ',
-    danger: true,
+    loved: [
+      ...lovedIn(vault, [for (final t in found) ?t.node], trashed: true),
+      ...lovedTrash(vault, [for (final t in found) ?t.media]),
+    ],
   )) {
     return;
   }

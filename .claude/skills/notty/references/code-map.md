@@ -100,6 +100,8 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 
 - `lib/data/page_zip.dart` — zip/cbz без распаковки, читается прямо из зашифрованного вложения; `lib/data/manga.dart` — главы тайтла (`data['chapters']`, место `mangaAt`), счёт прочитанного идёт в общий прогресс через `markChapters`.
 - `lib/data/phone_folder.dart` — просмотр папки телефона и копирование (`scanFolder` → `takeIn`); что уже взято — `data['phone']` у папки. Названия и серии — `seriesOf`, `splitSeries`, `nameChapters`. Обозреватель с галочками — `lib/ui/manga/file_browser.dart` (`BrowseSource`: телефон и папка «С компьютера» — `lib/ui/pc_files_screen.dart`). PDF-комикс: `lookAtPdf`, `pdfToPages`, `lib/ui/pdf/pdf_comic.dart`.
+  Догрузка в готовую заметку — `takeIn(title:)`, экран `PhoneFolderScreen(titleId:)`, вход `addChapters`; переименование — `renameChapters`. Файл главы, у которой номер выдуман, узнаёт `_madeUp`.
+- `lib/ui/loved.dart` — защита избранного: `lovedIn` / `lovedFiles` (что пропадёт), `confirmLoved` (вопрос со списком), `pickAllBut` / `pickNext` («выбрать все» без него). Новое место удаления спрашивает через `confirmLoved`.
 - `lib/data/manga_archive.dart` — главы в файл и обратно.
 - `lib/ui/manga/` — читалка, список глав, вид, архив, экран папки. Файлы глав лежат во вложениях заметки, но из списков вложений скрыты (`chapterFiles`).
 - `lib/data/pdf_pages.dart` — PDF из зашифрованного файла, сборка из фото и страниц, место чтения (`data['pdf'][id вложения]`); `lib/ui/pdf/` — читалка, страницы, сканер.

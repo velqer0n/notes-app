@@ -569,10 +569,7 @@ class ReadAloud extends ChangeNotifier {
   }) async {
     score ??= scoreOf(node);
     final quotes = scoreQuotes(score);
-    final lines = [
-      for (final l in storyLines(node))
-        if (only == null || l.id == only) l,
-    ];
+    final lines = storyLines(node, only: only);
     final parts = storyParts(node);
     final names = partNamesOf(node);
     final ids = [for (final (i, s) in parts.indexed) (s.id, names[i])];
@@ -1373,7 +1370,11 @@ Future<Cast> gatherCast(Vault vault, Node node) async {
   if (node.isFolder && node.data['cast'] is! Map) shareCast(vault, node);
   final home = castHome(vault, node);
   final cast = Cast.of(node, home);
-  String now() => jsonEncode([home.data['cast'], node.data['castFixes']]);
+  String now() => jsonEncode([
+    home.data['cast'],
+    node.data['castFixes'],
+    node.data['castSeen'],
+  ]);
   final before = now();
   if (cast.author.voice.isEmpty) {
     cast.author.voice = vault.settings.speech['author'] as String? ?? '';
@@ -1439,6 +1440,7 @@ Future<Cast> gatherCast(Vault vault, Node node) async {
     ..here = {for (final p in found) p.id: p.lines}
     ..meet(found, hers: of(true), his: of(false), some: home != node)
     ..keep(node);
+  if (!node.isFolder) node.data['castSeen'] = storyParts(node).length;
   if (now() != before && !vault.isDisposed) await saveCast(vault, node, cast);
   return cast;
 }
@@ -1449,9 +1451,21 @@ Future<void> saveCast(Vault vault, Node node, Cast cast) async {
   if (cast.home case final h? when h != node) await vault.save(h, touch: false);
 }
 
-/// The phrases of [node] with its voices as they are now.
-Future<(List<Phrase>, Cast)> phrasesOfNode(Vault v, Node node) async {
-  final b = await ReadAloud._cut(v, node, castOf(v, node));
+/// The voices of [node] as they were found before; the whole book is gone
+/// through ([gatherCast]) only when it was not yet, or has other parts now.
+Future<Cast> knownCast(Vault vault, Node node) async =>
+    node.data['castSeen'] == storyParts(node).length
+    ? castOf(vault, node)
+    : await gatherCast(vault, node);
+
+/// The phrases of [node], or of its part [only], with its voices as they are
+/// now.
+Future<(List<Phrase>, Cast)> phrasesOfNode(
+  Vault v,
+  Node node, {
+  String? only,
+}) async {
+  final b = await ReadAloud._cut(v, node, castOf(v, node), only: only);
   return (b.phrases, b.cast);
 }
 
@@ -1472,9 +1486,9 @@ Future<Directed> tryScore(Vault v, Node node, String text) async {
   return b.directed!;
 }
 
-/// Every line of [node] with who says it.
-Future<List<Spoken>> linesOf(Node node, Cast cast) async {
-  final lines = storyLines(node);
+/// Every line of [node], or of its part [only], with who says it.
+Future<List<Spoken>> linesOf(Node node, Cast cast, {String? only}) async {
+  final lines = storyLines(node, only: only);
   final people = cast.people;
   final fixes = cast.fixes;
   final not = cast.not;

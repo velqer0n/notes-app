@@ -22,6 +22,7 @@ import 'similar_media.dart';
 import 'sounds_tab.dart';
 import 'video_view.dart';
 import 'quiet_builder.dart';
+import '../loved.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
 /// trash, locked folders and hidden albums that are not open.
@@ -181,9 +182,7 @@ PreferredSizeWidget mediaSelectionBar(
         key: const Key('pickAll'),
         tooltip: 'Выбрать все',
         icon: const Icon(Icons.select_all),
-        onPressed: () => sel.set([
-          for (final it in items) it.$2,
-        ], picked.length != eachOnce(items).length),
+        onPressed: () => pickAllBut(vault, sel, items),
       ),
       IconButton(
         key: const Key('pickFavorite'),
@@ -567,6 +566,9 @@ class _Set {
   /// A folder (or a note) whose media, its subfolders' included, make the
   /// album; it opens with the albums of what is inside.
   final String? folderId;
+
+  /// «Избранное»: kept up to date, with an order of its own.
+  final bool loved;
   const _Set(
     this.title,
     this.icon,
@@ -576,6 +578,7 @@ class _Set {
     this.note,
     this.hiddenSet = false,
     this.folderId,
+    this.loved = false,
   });
 }
 
@@ -615,6 +618,13 @@ List<_Set> _innerSets(Vault v, String id, List<MediaItem> items) {
   return sets;
 }
 
+/// Photos and videos with a heart, the newest mark first. Sounds have a
+/// list of their own (favoriteSounds).
+List<MediaItem> lovedMedia(Vault v) {
+  final by = {for (final it in allMedia(v).reversed) it.$2.id: it};
+  return [for (final id in v.media.favorites.toList().reversed) ?by[id]];
+}
+
 class _AlbumsTab extends StatelessWidget {
   final String query;
   const _AlbumsTab({this.query = ''});
@@ -637,17 +647,7 @@ class _AlbumsTab extends StatelessWidget {
     ];
     final heavy = eachOnce(all)..sort((a, b) => b.$2.size.compareTo(a.$2.size));
     final picks = [
-      _Set(
-        'Избранное',
-        Icons.favorite,
-        // Sounds too: they are marked the same way.
-        eachOnce(
-          allMedia(
-            v,
-            audio: true,
-          ).where((it) => v.media.favorites.contains(it.$2.id)),
-        ),
-      ),
+      _Set('Избранное', Icons.favorite, lovedMedia(v), loved: true),
       _Set(
         'Видео',
         Icons.movie,
@@ -1042,6 +1042,7 @@ Future<void> _openSet(BuildContext context, _Set set) async {
         sort: set.sort,
         note: set.note,
         hiddenSet: set.hiddenSet,
+        loved: set.loved,
       ),
     ),
   );
@@ -1076,6 +1077,9 @@ class AlbumScreen extends StatefulWidget {
 
   /// A folder's album: all under it, with the albums inside on top.
   final String? folderId;
+
+  /// «Избранное».
+  final bool loved;
   const AlbumScreen({
     super.key,
     required this.title,
@@ -1085,6 +1089,7 @@ class AlbumScreen extends StatefulWidget {
     this.note,
     this.hiddenSet = false,
     this.folderId,
+    this.loved = false,
   });
 
   @override
@@ -1202,6 +1207,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
             : widget.hiddenSet
             // Kept fresh: one put back leaves the list at once.
             ? allMedia(v, hiddenOnly: true)
+            : widget.loved
+            ? lovedMedia(v)
             : folder != null
             ? folderMedia(v, folder)
             : aliveMedia(v, widget.items!);
@@ -1212,14 +1219,24 @@ class _AlbumScreenState extends State<AlbumScreen> {
         final all = eachOnce(raw);
         final kinds = {for (final it in all) it.$2.kind};
         // The last video is gone: its button is gone as well.
-        final only = kinds.length > 1 && kinds.contains(_only) ? _only : null;
+        final views = context.app.settings.views;
+        final want = widget.loved
+            ? AttachmentKind.values.asNameMap()[views['lovedKind']]
+            : _only;
+        final only = kinds.length > 1 && kinds.contains(want) ? want : null;
+        int count(AttachmentKind? k) =>
+            all.where((it) => k == null || it.$2.kind == k).length;
+        final sounds = widget.loved ? favoriteSounds(context).length : 0;
+        final sort = widget.loved
+            ? GallerySort.values.asNameMap()[views['lovedSort']]
+            : widget.sort;
         final shown = [
           for (final it in all)
             if (only == null || it.$2.kind == only) it,
         ];
-        final (items, groupOf) = widget.sort == null
+        final (items, groupOf) = sort == null
             ? (shown, null)
-            : sortMedia(shown, widget.sort!);
+            : sortMedia(shown, sort);
         final bar = _sel.active
             ? mediaSelectionBar(
                 context,
@@ -1236,6 +1253,27 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       key: const Key('albumOrderDone'),
                       onPressed: () => setState(() => _order = false),
                       child: const Text('ГОТОВО'),
+                    ),
+                  if (widget.loved && all.length > 1)
+                    PopupMenuButton<String>(
+                      key: const Key('lovedSort'),
+                      icon: const Icon(Icons.sort),
+                      tooltip: 'Порядок',
+                      onSelected: (s) => context.app.keepView('lovedSort', s),
+                      itemBuilder: (_) => [
+                        CheckedPopupMenuItem(
+                          value: 'marked',
+                          checked: sort == null,
+                          child: const Text('Недавно отмеченные'),
+                        ),
+                        for (final s in GallerySort.values)
+                          CheckedPopupMenuItem(
+                            key: Key('lovedSort_${s.name}'),
+                            value: s.name,
+                            checked: sort == s,
+                            child: Text(s.label),
+                          ),
+                      ],
                     ),
                   if (al != null && !_order)
                     PopupMenuButton<String>(
@@ -1298,7 +1336,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     selection: _sel,
                     groupOf: groupOf,
                     header: [
-                      if (kinds.length > 1)
+                      if (kinds.length > 1 || sounds > 0)
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -1310,22 +1348,42 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                 ('Видео', AttachmentKind.video),
                                 ('Звуки', AttachmentKind.audio),
                               ])
-                                if (kind == null || kinds.contains(kind))
+                                if (kind == null
+                                    ? all.isNotEmpty
+                                    : kinds.contains(kind))
                                   Padding(
                                     padding: const EdgeInsets.only(right: 8),
                                     child: ChoiceChip(
                                       key: Key(
                                         'albumKind_${kind?.name ?? 'all'}',
                                       ),
-                                      label: Text(label),
+                                      label: Text(
+                                        widget.loved
+                                            ? '$label · ${count(kind)}'
+                                            : label,
+                                      ),
                                       selected: only == kind,
                                       onSelected: (_) => setState(() {
                                         // What is out of sight is not picked.
                                         _sel.clear();
                                         _only = kind;
+                                        if (widget.loved) {
+                                          context.app.keepView(
+                                            'lovedKind',
+                                            kind?.name ?? 'all',
+                                          );
+                                        }
                                       }),
                                     ),
                                   ),
+                              // Heard, not looked at: a list of their own.
+                              if (sounds > 0)
+                                ActionChip(
+                                  key: const Key('lovedSounds'),
+                                  avatar: const Icon(Icons.music_note),
+                                  label: Text('Звуки · $sounds'),
+                                  onPressed: () => openLovedSounds(context),
+                                ),
                             ],
                           ),
                         ),
@@ -1544,13 +1602,12 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
   }
 
   Future<void> _purge(List<TrashedMedia> list) async {
-    if (!await confirm(
+    if (!await confirmLoved(
       context,
       list.length == 1
           ? 'Удалить навсегда?'
           : 'Удалить навсегда: ${list.length}?',
-      ok: 'УДАЛИТЬ',
-      danger: true,
+      loved: lovedTrash(context.vault, list),
     )) {
       return;
     }

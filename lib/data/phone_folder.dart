@@ -680,7 +680,8 @@ class TakenIn {
   bool stopped = false;
 }
 
-/// Where [groups] go: [into] is the folder of the app, null = home.
+/// Where [groups] go: [into] is the folder of the app, null = home. With
+/// [title] all of it goes into that title, whatever the files are called.
 Future<TakenIn> takeIn(
   Vault v,
   FoundFolder found,
@@ -691,6 +692,7 @@ Future<TakenIn> takeIn(
   PdfToZip? draw,
   Future<File> Function(File photo)? small,
   Future<void> Function(FoundFile f)? onTaken,
+  Node? title,
 }) async {
   final r = TakenIn();
   // Told at once: files that came from a computer go one by one, so that
@@ -754,13 +756,18 @@ Future<TakenIn> takeIn(
 
   for (final g in live) {
     if (stop()) break;
-    final parent = await folderFor(
-      alone(g)
-          ? (p.posix.dirname(g.folder) == '.' ? '' : p.posix.dirname(g.folder))
-          : g.folder,
-    );
+    final parent = title != null
+        ? null
+        : await folderFor(
+            alone(g)
+                ? (p.posix.dirname(g.folder) == '.'
+                      ? ''
+                      : p.posix.dirname(g.folder))
+                : g.folder,
+          );
     if (g.kind == FoundKind.chapters) {
       final t =
+          title ??
           titleFor(v, g.title) ??
           await v.createNode(
             NodeType.note,
@@ -773,7 +780,10 @@ Future<TakenIn> takeIn(
       final used = <String, int>{};
       for (final i in g.chosen) {
         if (stop()) break;
-        final n = i.chapter!;
+        var n = i.chapter!;
+        if (title != null && _madeUp(found, i)) {
+          n = (title: '', volume: '', number: '', name: n.title);
+        }
         var c = Chapter(
           id: newId(),
           volume: n.volume,
@@ -792,7 +802,25 @@ Future<TakenIn> takeIn(
         }
         used[c.key] = i.bytes;
         final line = '${g.title} · ${c.label}';
-        final had = chaptersOf(t).where((o) => o.key == c.key).firstOrNull;
+        var had = chaptersOf(t).where((o) => o.key == c.key).firstOrNull;
+        if (title != null && (had == null || !had.away)) {
+          // The same file under another number: renamed here since.
+          for (final o in chaptersOf(t)) {
+            if (!o.away && await _same(v, i, o)) had = o;
+          }
+          // «Chapter 1» of another name is not the chapter 1 there is.
+          if (had != null &&
+              had.pages != i.pages &&
+              !titleKeys(t).contains(titleKey(g.title)) &&
+              !await _same(v, i, had)) {
+            c = Chapter(
+              id: c.id,
+              name: p.basenameWithoutExtension(i.files.first.name),
+              strip: g.strip,
+            );
+            had = chaptersOf(t).where((o) => o.key == c.key).firstOrNull;
+          }
+        }
         if (had != null && !had.away) {
           r.repeats++;
           if (await _same(v, i, had)) {
@@ -857,6 +885,7 @@ Future<TakenIn> takeIn(
     } else {
       final name = g.title;
       final n =
+          title ??
           _child(v, parent, name, (n) => n.type == NodeType.note) ??
           await v.createNode(NodeType.note, parent, title: name);
       r.firstNode ??= n.id;
@@ -866,7 +895,7 @@ Future<TakenIn> takeIn(
         [for (final i in g.chosen) ...i.files],
         copy,
         r,
-        gallery: g.kind == FoundKind.pictures,
+        gallery: title == null && g.kind == FoundKind.pictures,
         stop: stop,
         small: small,
         tell: tell,
@@ -917,6 +946,28 @@ Node? _child(Vault v, String? parent, String name, bool Function(Node) fits) =>
         )
         .firstOrNull;
 
+/// A comic without a number was called chapter 1, being a title by itself:
+/// among the chapters of another it is not that.
+bool _madeUp(FoundFolder found, FoundItem i) {
+  final n = i.chapter!;
+  if (n.number != '1' || n.title.isEmpty || i.dir != null) return false;
+  final at = p.posix.dirname(i.files.first.path);
+  final s = i.isArchive || i.isPdf
+      ? p.basenameWithoutExtension(i.files.single.name)
+      : p.posix.basename(at == '.' ? found.path : at);
+  return parseChapterName(s) == null && splitSeries(s) == null;
+}
+
+/// All the names of a title, as [titleKey] has them.
+Set<String> titleKeys(Node n) => {
+  for (final s in [
+    n.title,
+    ...n.title.split(RegExp(r'\s+/\s+')),
+    for (final a in (n.data['aliases'] as List?) ?? const []) '$a',
+  ])
+    titleKey(s),
+};
+
 /// The title [name] speaks of, if it is here: by its name or another one.
 Node? titleFor(Vault v, String name) {
   final key = titleKey(name);
@@ -926,11 +977,7 @@ Node? titleFor(Vault v, String name) {
       if (n.data['template'] == 'title' &&
           !v.isBehindLock(n) &&
           const {'', 'Манга', 'Манхва'}.contains(n.str('kind')) &&
-          [
-            n.title,
-            ...n.title.split(RegExp(r'\s+/\s+')),
-            for (final a in (n.data['aliases'] as List?) ?? const []) '$a',
-          ].any((s) => titleKey(s) == key))
+          titleKeys(n).contains(key))
         n,
   ];
   return all.where((n) => chaptersOf(n).isNotEmpty).firstOrNull ??

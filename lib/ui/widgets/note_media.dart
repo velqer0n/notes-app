@@ -23,6 +23,7 @@ import 'media_notes.dart';
 import 'photo_gallery.dart' show hasGallery;
 import 'video_view.dart' show VideoStill;
 import 'quiet_builder.dart';
+import '../loved.dart';
 
 bool isPicture(Attachment a) =>
     a.kind == AttachmentKind.image || a.kind == AttachmentKind.video;
@@ -118,18 +119,22 @@ Future<bool> deleteAttachments(
     for (final a in list)
       if (!kept(a)) a,
   ];
-  if (gone.isNotEmpty &&
-      !await confirm(
-        context,
-        gone.length == 1
-            ? 'Удалить вложение?'
-            : 'Удалить файлы и ссылки: ${gone.length}?',
-        message: gone.length == 1
-            ? gone.single.name
-            : 'В корзине их не будет, вернуть не выйдет.',
-        ok: 'УДАЛИТЬ',
-        danger: true,
-      )) {
+  final loved = lovedFiles(vault, [for (final a in list) (node, a)]);
+  if (!await confirmLoved(
+    context,
+    gone.isEmpty
+        ? (list.length == 1 ? 'Удалить?' : 'Удалить: ${list.length}?')
+        : gone.length == 1
+        ? 'Удалить вложение?'
+        : 'Удалить файлы и ссылки: ${gone.length}?',
+    loved: loved,
+    always: gone.isNotEmpty,
+    message: gone.isEmpty
+        ? null
+        : gone.length == 1
+        ? gone.single.name
+        : 'В корзине их не будет, вернуть не выйдет.',
+  )) {
     return false;
   }
   for (final a in gone) {
@@ -456,9 +461,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
           key: const Key('notePickAll'),
           tooltip: 'Выбрать все',
           icon: const Icon(Icons.select_all),
-          onPressed: () => _sel.set([
-            for (final it in items) it.$2,
-          ], picked.length != items.length),
+          onPressed: () => pickAllBut(context.vault, _sel, items),
         ),
         if (blobs.isNotEmpty)
           IconButton(

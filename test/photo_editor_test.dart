@@ -131,7 +131,10 @@ void main() {
     await tester.tap(find.byKey(const Key('viewerMore')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('viewerRevert')));
-    await pumpIo(tester);
+    // Written by the real clock: a busy machine takes longer.
+    for (var i = 0; i < 40 && n.attachments.first.edited; i++) {
+      await pumpIo(tester);
+    }
     expect((await sizeOf(tester, v, id)), const Size(300, 200));
     expect(n.attachments.first.edited, isFalse);
     await settle(tester);

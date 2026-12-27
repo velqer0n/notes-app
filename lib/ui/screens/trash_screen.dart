@@ -14,6 +14,7 @@ import '../widgets/item_icon.dart';
 import '../widgets/node_grid.dart';
 import '../widgets/note_media.dart' show iconOf;
 import '../widgets/quiet_builder.dart';
+import '../loved.dart';
 
 class TrashScreen extends StatefulWidget {
   const TrashScreen({super.key});
@@ -74,12 +75,11 @@ class _TrashScreenState extends State<TrashScreen> {
               if (any && _filter.isEmpty)
                 TextButton(
                   onPressed: () async {
-                    if (await confirm(
+                    if (await confirmLoved(
                       context,
                       'Очистить корзину?',
+                      loved: lovedIn(vault, vault.trashed(), trashed: true),
                       message: 'Всё будет удалено навсегда, вместе с фото и файлами.',
-                      ok: 'УДАЛИТЬ',
-                      danger: true,
                     )) {
                       await vault.emptyTrash();
                     }
@@ -171,12 +171,11 @@ class _TrashScreenState extends State<TrashScreen> {
                                     color: NColors.danger,
                                   ),
                                   onPressed: () async {
-                                    if (await confirm(
+                                    if (await confirmLoved(
                                       context,
                                       'Удалить навсегда?',
+                                      loved: lovedIn(vault, [n], trashed: true),
                                       message: n.displayTitle,
-                                      ok: 'УДАЛИТЬ',
-                                      danger: true,
                                     )) {
                                       await vault.purge(n.id);
                                     }
@@ -259,12 +258,11 @@ class _TrashScreenState extends State<TrashScreen> {
     if (r == 'restore') {
       await vault.restore(n.id);
       if (context.mounted) showSnack(context, 'Восстановлено');
-    } else if (await confirm(
+    } else if (await confirmLoved(
       context,
       'Удалить навсегда?',
+      loved: lovedIn(vault, [n], trashed: true),
       message: n.displayTitle,
-      ok: 'УДАЛИТЬ',
-      danger: true,
     )) {
       await vault.purge(n.id);
     }

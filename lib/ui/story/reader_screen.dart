@@ -599,13 +599,19 @@ class _ReaderScreenState extends State<ReaderScreen>
   /// «Это говорит…»: the one chosen is remembered, the lines after it are
   /// thought over again.
   Future<void> _who(StoryItem item) async {
-    final cast = await gatherCast(_vault, node);
-    final key = lineKey(_parts[item.part].id, item.text);
-    final now = (await linesOf(
-      node,
-      cast,
-    )).where((l) => l.key == key).firstOrNull;
-    if (!mounted) return;
+    final part = _parts[item.part].id;
+    final key = lineKey(part, item.text);
+    final got = await whileWaiting(
+      context,
+      'Читаю рассказ…',
+      knownCast(
+        _vault,
+        node,
+      ).then((c) async => (c, await linesOf(node, c, only: part))),
+    );
+    if (got == null || !mounted) return;
+    final (cast, lines) = got;
+    final now = lines.where((l) => l.key == key).firstOrNull;
     final who = await pickSpeaker(
       context,
       cast,

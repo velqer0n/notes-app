@@ -12,6 +12,7 @@ import 'media_grid.dart' show MediaItem;
 import 'note_multi_picker.dart';
 import '../navigation.dart';
 import 'quiet_builder.dart';
+import '../loved.dart';
 
 /// Notes that show [a], outside the trash and locked folders.
 List<Node> openNotesWith(Vault v, Attachment a) => [
@@ -180,12 +181,22 @@ Future<bool> trashFromGallery(
     if (r == null) return false;
     everywhere = r;
   }
-  await trashMedia(vault, [
+  final out = [
     for (final it in items)
       if (everywhere)
         for (final n in openNotesWith(vault, it.$2)) (n, it.$2)
       else
         it,
-  ]);
+  ];
+  if (!context.mounted ||
+      !await confirmLoved(
+        context,
+        items.length == 1 ? 'Удалить?' : 'Удалить: ${items.length}?',
+        loved: lovedFiles(vault, out),
+        always: false,
+      )) {
+    return false;
+  }
+  await trashMedia(vault, out);
   return true;
 }

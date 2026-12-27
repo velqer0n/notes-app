@@ -21,6 +21,10 @@ import '../widgets/quiet_builder.dart';
 
 String chaptersWord(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
 
+/// More chapters from the phone, right into [n].
+Future<void> addChapters(BuildContext context, Node n) =>
+    addPhoneFolder(context, n.parentId, titleId: n.id);
+
 /// Why a chapter does not open, and how it comes back.
 Future<void> explainAway(BuildContext context, Node n, Chapter c) =>
     showDialog<void>(
@@ -150,6 +154,12 @@ class ChaptersCard extends StatelessWidget {
               onPressed: () => unawaited(readManga(context, node)),
             ),
           ),
+          TextButton.icon(
+            key: const Key('chaptersAdd'),
+            icon: const Icon(Icons.add, size: 20),
+            label: const Text('Добавить главы'),
+            onPressed: () => unawaited(addChapters(context, node)),
+          ),
           if (before > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 4, 6),
@@ -227,6 +237,17 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     await context.vault.save(n);
   }
 
+  Future<void> _rename(Node n, List<Chapter> picked) async {
+    final vault = context.vault;
+    final done = await showDialog<bool>(
+      context: context,
+      builder: (_) => _RenameDialog(node: n, chapters: picked),
+    );
+    if (done != true || !mounted) return;
+    setState(_chosen.clear);
+    await vault.save(n);
+  }
+
   Future<void> _delete(Node n) async {
     final vault = context.vault;
     final ids = {..._chosen};
@@ -301,7 +322,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           }),
                           'free' => freeSpaceOf(context, n!),
                           'back' => takeBackFromFile(context),
-                          _ => addPhoneFolder(context, n!.parentId),
+                          _ => addChapters(context, n!),
                         }),
                         itemBuilder: (_) => [
                           const PopupMenuItem(
@@ -415,6 +436,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                 },
                         ),
                         _act(
+                          'chName',
+                          Icons.edit_outlined,
+                          'Название',
+                          () => _rename(n!, picked),
+                        ),
+                        _act(
                           'chDelete',
                           Icons.delete_outline,
                           'Удалить',
@@ -430,15 +457,163 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
   }
 
   Widget _act(String key, IconData icon, String label, VoidCallback? onTap) =>
-      TextButton(
-        key: Key(key),
-        onPressed: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 22),
-            Text(label, style: const TextStyle(fontSize: 12)),
-          ],
+      Expanded(
+        child: TextButton(
+          key: Key(key),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+          ),
+          onPressed: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 22),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, style: const TextStyle(fontSize: 12)),
+              ),
+            ],
+          ),
         ),
       );
+}
+
+/// The volume, the number and the name of one chapter; of several, their
+/// volume, the number of the first and whether they keep their names.
+class _RenameDialog extends StatefulWidget {
+  final Node node;
+  final List<Chapter> chapters;
+  const _RenameDialog({required this.node, required this.chapters});
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  List<Chapter> get _all => widget.chapters;
+  bool get _one => _all.length == 1;
+  late final _volume = TextEditingController(
+    text: _all.every((c) => c.volume == _all.first.volume)
+        ? _all.first.volume
+        : '',
+  );
+  late final _number = TextEditingController(
+    text: _one ? _all.first.number : '',
+  );
+  late final _name = TextEditingController(
+    text: _one ? _all.first.shownName : '',
+  );
+  late final String _volumeWas;
+  bool _noNames = false;
+  String? _wrong;
+
+  @override
+  void initState() {
+    super.initState();
+    _volumeWas = _volume.text;
+  }
+
+  @override
+  void dispose() {
+    _volume.dispose();
+    _number.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final vol = chapterNumber(_volume.text), no = chapterNumber(_number.text);
+    if (vol == null || no == null) {
+      return setState(
+        () => _wrong = 'Том и глава — числа, например 3 или 12.5',
+      );
+    }
+    final name = _name.text.trim();
+    if (_one && no.isEmpty && name.isEmpty) {
+      return setState(() => _wrong = 'Нужен номер или название');
+    }
+    final first = double.tryParse(no);
+    final list = [
+      for (final (i, c) in _all.indexed)
+        if (_one)
+          c.renamed(volume: vol, number: no, name: name)
+        else
+          c.renamed(
+            // Left alone, different volumes stay different.
+            volume: _volume.text.trim() == _volumeWas ? null : vol,
+            number: first == null ? null : chapterNumber('${first + i}'),
+            // Without a number the name is all there is.
+            name: _noNames && (first != null || c.number.isNotEmpty)
+                ? ''
+                : null,
+          ),
+    ];
+    if (!renameChapters(widget.node, list)) {
+      return setState(() => _wrong = 'Глава с таким номером уже есть');
+    }
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget number(String key, TextEditingController c, String label) =>
+        Expanded(
+          child: TextField(
+            key: Key(key),
+            controller: c,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: label),
+          ),
+        );
+    return AlertDialog(
+      title: Text(_one ? 'Название главы' : chaptersWord(_all.length)),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                number('renameVolume', _volume, 'Том'),
+                const SizedBox(width: 12),
+                number('renameNumber', _number, _one ? 'Глава' : 'С номера'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_one)
+              TextField(
+                key: const Key('renameName'),
+                controller: _name,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Название'),
+              )
+            else
+              CheckboxListTile(
+                key: const Key('renameNoNames'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Убрать названия, оставить номера'),
+                value: _noNames,
+                onChanged: (v) => setState(() => _noNames = v!),
+              ),
+            if (_wrong case final s?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(s, style: const TextStyle(color: NColors.danger)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ОТМЕНА'),
+        ),
+        TextButton(
+          key: const Key('renameSave'),
+          onPressed: _save,
+          child: const Text('СОХРАНИТЬ'),
+        ),
+      ],
+    );
+  }
 }

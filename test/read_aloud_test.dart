@@ -511,6 +511,63 @@ void main() {
     expect(ask, contains('#часть: Глава 2\n\nКонец.'));
   });
 
+  testWidgets('a long book: one phrase asks for its own chapter only', (
+    tester,
+  ) async {
+    final (app, s) = await startApp(tester);
+    await setupVault(tester);
+    await io(tester, () => giveVoices(s));
+    const talk =
+        '— Прости, — сказала Лена. — Я пойду.\n'
+        '— Иди, — ответил Рен.\n*Сам делал.*';
+    final n = await story(tester, app, 'Дорога', [talk, talk, talk]);
+    await io(tester, () => knownCast(app.vault, n));
+    final names = partNamesOf(n);
+    n.data['score'] =
+        '#разметка 1\n#часть: Глава 1\n«Иди» | манера=приказ\n'
+        '#часть: Глава 3\n«Прости» | пауза=2';
+    final id = storyParts(n)[1].id;
+    final (all, _) = await io(tester, () => phrasesOfNode(app.vault, n));
+    final (own, _) = await io(
+      tester,
+      () => phrasesOfNode(app.vault, n, only: id),
+    );
+    expect(own.map((p) => p.part).toSet(), {1});
+    expect(
+      [for (final p in own) (p.item, p.say, p.who, p.gap)],
+      [
+        for (final p in all)
+          if (p.part == 1) (p.item, p.say, p.who, p.gap),
+      ],
+    );
+    // What is told goes to the same place of the score either way.
+    String tell(List<Phrase> of) => tellPhrase(
+      scoreOf(n),
+      toldAt(of, scoreOf(n), names, 1, 1, 0)!,
+      names,
+      manner: 'шёпотом',
+    );
+    expect(tell(own), tell(all));
+    expect(tell(own), contains('#часть: Глава 2\n«Иди» | манера=шёпотом'));
+
+    // Known people are not looked for again, till there are other parts.
+    expect(n.data['castSeen'], 3);
+    n.sections = [
+      ...n.sections,
+      Section(title: 'Глава 4')..write([
+        Block(
+          text:
+              '— Стой, — сказала Мира.\n— Нет, — сказала Мира.\n'
+              '— Стой, — крикнула Мира.',
+        ),
+      ], DateTime.now()),
+    ];
+    final cast = await io(tester, () => knownCast(app.vault, n));
+    expect(cast.people.map((p) => p.name), contains('Мира'));
+    expect(n.data['castSeen'], 4);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('«Как сказать»: one phrase told from the text itself', (
     tester,
   ) async {

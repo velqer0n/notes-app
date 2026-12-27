@@ -251,6 +251,78 @@ void main() {
     expect(chaptersOf(v.allNotes().single), hasLength(r.chapters));
   });
 
+  test('labels lose stray marks and a number said twice', () {
+    String of(String name) =>
+        Chapter(id: 'a', volume: '1', number: '1', name: name).label;
+    expect(of('· 1'), 'Том 1, глава 1');
+    expect(of('1'), 'Том 1, глава 1');
+    expect(of('· Встреча'), 'Том 1, глава 1 · Встреча');
+    expect(parseChapterName('Кит Том 1 Глава 2 · Встреча')!.name, 'Встреча');
+  });
+
+  test('renamed: sorted anew, never two of the same', () async {
+    final n = Node(id: 'n', type: NodeType.note);
+    setChapters(n, [
+      for (var i = 1; i < 4; i++)
+        Chapter(id: 'c$i', number: '$i', read: i == 1),
+    ]);
+    final c = chaptersOf(n).first;
+    expect(renameChapters(n, [c.renamed(number: '3')]), isFalse);
+    expect(chaptersOf(n).first.number, '1');
+    expect(renameChapters(n, [c.renamed(number: '7', name: 'Дом')]), isTrue);
+    expect(chaptersOf(n).last.label, 'Глава 7 · Дом');
+    expect(chaptersOf(n).last.read, isTrue);
+    expect(chapterNumber('12,5'), '12.5');
+    expect(chapterNumber('три'), isNull);
+  });
+
+  test('more chapters later, right into the title', () async {
+    final (_, v) = await newVault();
+    // The same file each time: an archive made anew has another time in it.
+    final made = <int, List<int>>{};
+    Future<TakenIn> take(Map<String, int> files, {Node? into}) async {
+      final root = await tempDir();
+      files.forEach(
+        (name, seed) => File('${root.path}/$name.zip').writeAsBytesSync(
+          made[seed] ??= zipOf(pages(3 + seed % 2, seed: seed)),
+        ),
+      );
+      return takeIn(
+        v,
+        (await scanFolder(root))!,
+        null,
+        await tempDir(),
+        title: into,
+      );
+    }
+
+    await take({for (var i = 1; i < 4; i++) 'Кит $i': i});
+    final n = v.allNotes().single..title = 'Совсем другое имя';
+    await v.save(n);
+    markChapters(n, {chaptersOf(n).first.id}, true);
+    renameChapters(n, [chaptersOf(n)[1].renamed(number: '20')]);
+
+    // Two of them were here, one of these under another number by now.
+    final r = await take({
+      for (var i = 1; i < 6; i++)
+        if (i != 3) 'Кит $i': i,
+    }, into: n);
+    expect(r.chapters, 2);
+    expect(r.repeats, 2);
+    expect(v.allNotes(), hasLength(1));
+    expect(
+      [for (final c in chaptersOf(n)) c.number],
+      ['1', '3', '4', '5', '20'],
+    );
+    expect(chaptersOf(n).first.read, isTrue);
+
+    // Without a number: not chapter 1, and not lost.
+    final s = await take({'Спецвыпуск': 7}, into: n);
+    expect(s.chapters, 1);
+    expect(chaptersOf(n).last.label, 'Спецвыпуск');
+    expect(v.allNotes(), hasLength(1));
+  });
+
   test('to the archive and back', () async {
     final (_, v) = await newVault();
     packIterations = 1000;

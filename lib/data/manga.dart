@@ -46,8 +46,28 @@ class Chapter {
       : [
           if (volume.isNotEmpty) 'Том $volume,',
           volume.isEmpty ? 'Глава $number' : 'глава $number',
-          if (name.isNotEmpty) '· $name',
+          if (shownName.isNotEmpty) '· $shownName',
         ].join(' ');
+
+  /// The name without the marks its file had before it («· 3»), and not the
+  /// number once more.
+  String get shownName {
+    final s = _tidy(name);
+    return s == number ? '' : s;
+  }
+
+  Chapter renamed({String? volume, String? number, String? name}) => Chapter(
+    id: id,
+    att: att,
+    volume: volume ?? this.volume,
+    number: number ?? this.number,
+    name: name ?? this.name,
+    pages: pages,
+    size: size,
+    strip: strip,
+    read: read,
+    sent: sent,
+  );
 
   /// What is the same chapter, wherever it came from.
   String get key => number.isEmpty
@@ -154,6 +174,34 @@ Chapter? nextChapter(Node n) {
     if (!c.read) return c;
   }
   return null;
+}
+
+/// A number as typed: «3», «12,5» → «12.5»; null when it is not one.
+String? chapterNumber(String s) {
+  final t = s.trim();
+  if (t.isEmpty) return '';
+  return RegExp(r'^\d{1,4}(?:[.,]\d{1,2})?$').hasMatch(t) ? _num(t) : null;
+}
+
+/// Puts [changed] chapters in the place of those of the same id. False, and
+/// nothing is done, when two would be the same chapter then.
+bool renameChapters(Node n, List<Chapter> changed) {
+  final by = {for (final c in changed) c.id: c};
+  final list = [for (final c in chaptersOf(n)) by[c.id] ?? c];
+  final keys = <String, int>{};
+  for (final c in list) {
+    keys[c.key] = (keys[c.key] ?? 0) + 1;
+  }
+  if (changed.any((c) => keys[c.key]! > 1)) return false;
+  final names = {
+    for (final c in changed)
+      if (c.att.isNotEmpty) c.att: '${c.label}.cbz',
+  };
+  for (final a in n.attachments) {
+    if (names[a.id] case final s?) a.name = s;
+  }
+  setChapters(n, list);
+  return true;
 }
 
 /// Marks the chapters [ids] read or not; whole numbers go into the title's
@@ -278,8 +326,9 @@ String _num(String s) {
   return d == d.roundToDouble() ? '${d.round()}' : '$d';
 }
 
-String _tidy(String s) =>
-    s.replaceAll(RegExp(r'^[\s\-–—,.:#№(\[]+|[\s\-–—,.:#№(\[]+$'), '').trim();
+String _tidy(String s) => s
+    .replaceAll(RegExp(r'^[\s\-–—,.:·•|#№(\[]+|[\s\-–—,.:·•|#№(\[]+$'), '')
+    .trim();
 
 /// Titles spelled a little differently are one.
 String titleKey(String s) => s

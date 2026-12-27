@@ -51,10 +51,12 @@ Future<void> addPhoneFolder(
   BuildContext context,
   String? parentId, {
   String? path,
+  String? titleId,
 }) => Navigator.push<void>(
   context,
   MaterialPageRoute(
-    builder: (_) => PhoneFolderScreen(parentId: parentId, path: path),
+    builder: (_) =>
+        PhoneFolderScreen(parentId: parentId, path: path, titleId: titleId),
   ),
 );
 
@@ -105,6 +107,9 @@ class PhoneFolderScreen extends StatefulWidget {
   final String? givenName;
   final Future<void> Function(File f)? onTaken;
 
+  /// Chapters for this very title, whatever the files are called.
+  final String? titleId;
+
   /// Only chooses files: they are what the screen closes with.
   final bool pick;
   const PhoneFolderScreen({
@@ -115,6 +120,7 @@ class PhoneFolderScreen extends StatefulWidget {
     this.given,
     this.givenName,
     this.onTaken,
+    this.titleId,
     this.pick = false,
   });
 
@@ -145,6 +151,8 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
 
   /// Chosen one by one: copies of ours, there is nothing to delete after.
   Directory? _picked;
+
+  late final Node? _title = _vault.get(widget.titleId);
 
   /// Into a folder of its own, or right into the present one.
   bool _own = true;
@@ -222,8 +230,10 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     List<(File, String)>? given,
   }) async {
     setState(() {
-      _part = only != null || given != null;
-      if (_picked == null) _own = !_part && widget.path == null;
+      _part = only != null || given != null || _title != null;
+      if (_picked == null) {
+        _own = !_part && widget.path == null;
+      }
       _at = d;
       _scanning = true;
       _stop = false;
@@ -252,6 +262,15 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     setState(() {
       _scanning = false;
       _found = r;
+      if (_title != null && r != null) {
+        // Asked for chapters: pictures are pages, PDFs are comics.
+        for (final g in [...r.groups]) {
+          if (g.kind == FoundKind.pictures) g.asChapter();
+          if (!g.hasPdf) continue;
+          r.groups.insertAll(r.groups.indexOf(g), g.takePdfs());
+          if (g.items.isEmpty) r.groups.remove(g);
+        }
+      }
       // One title or two are shown opened.
       if (r != null && r.groups.length <= 2) _open.addAll(r.groups);
     });
@@ -321,6 +340,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     }
     if (!mounted) return;
     final target = into;
+    final title = _title;
     final picked = _picked;
     _handed = true;
     var stop = false;
@@ -354,6 +374,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         ),
         small: light ? services.compressImage : null,
         onTaken: onTaken == null ? null : (f) => onTaken(f.file),
+        title: title,
         progress: (l, s) => work.update(task, line: l, progress: s),
         stopped: () => stop || vault.isDisposed,
       );
@@ -422,6 +443,8 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                 ? folderTitle(_at.path)
                 : widget.pick
                 ? 'Файлы телефона'
+                : _title != null
+                ? 'Добавить главы'
                 : 'Папка с телефона',
           ),
         ),
@@ -581,7 +604,9 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
           child: ListView(
             padding: const EdgeInsets.only(bottom: 12),
             children: [
-              if (linked != null)
+              if (_title case final t?)
+                _note(Icons.auto_stories, 'Всё добавится в «${t.displayTitle}»')
+              else if (linked != null)
                 _note(
                   Icons.sync,
                   'Новое добавится в «${linked.displayTitle}»'
@@ -687,20 +712,20 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       FoundKind.pictures => (
         Icons.photo_library_outlined,
         'Фото',
-        '$all фото, в заметку «${g.title}»',
+        '$all фото, в заметку «${_title?.displayTitle ?? g.title}»',
       ),
       FoundKind.files => (
         Icons.description_outlined,
         'Видео, музыка, документы',
-        '${_files(all)}, в заметку «${g.title}»',
+        '${_files(all)}, в заметку «${_title?.displayTitle ?? g.title}»',
       ),
       FoundKind.other => (
         Icons.help_outline,
         'Прочее',
-        '${_files(all)}, в заметку «${g.title}»',
+        '${_files(all)}, в заметку «${_title?.displayTitle ?? g.title}»',
       ),
     };
-    final title = g.kind == FoundKind.chapters
+    final title = g.kind == FoundKind.chapters && _title == null
         ? titleFor(_vault, g.title)
         : null;
     final open = _open.contains(g);

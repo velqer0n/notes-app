@@ -11,7 +11,7 @@ import 'lyrics_view.dart';
 import 'media_grid.dart';
 import 'now_playing.dart';
 import 'quiet_builder.dart';
-import '../navigation.dart';
+import 'media_notes.dart';
 import 'gallery_home.dart';
 import 'media_gallery.dart';
 import 'sounds_tab.dart' show pickSounds;
@@ -146,7 +146,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                     value: 'edit',
                     child: Text('Изменить'),
                   ),
-                  PopupMenuItem(value: 'open', child: Text('Открыть заметку')),
+                  PopupMenuItem(
+                    value: 'open',
+                    child: Text('Заметки, где он есть'),
+                  ),
                 ],
               ),
           ],
@@ -173,6 +176,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (_note case final n?) _where(context, n, a),
                     if (_np.isQueue)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -210,7 +214,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
       case 'playlist':
         await pickAlbumFor(context, [(n, a)]);
       case 'open':
-        await openNode(context, n);
+        await showMediaNotes(context, a);
       case 'edit':
         final r = await editSound(context, n, a);
         // Another sound now: the player starts anew with it.
@@ -218,6 +222,21 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
           await Navigator.maybePop(context);
         }
     }
+  }
+
+  /// The note the sound is in: a tap shows them all, as with a photo.
+  Widget _where(BuildContext context, Node n, Attachment a) {
+    final more = openNotesWith(context.vault, a).length - 1;
+    return TextButton.icon(
+      key: const Key('audioNotes'),
+      icon: const Icon(Icons.description_outlined, size: 18),
+      label: Text(
+        '${n.displayTitle}${more > 0 ? ' и ещё $more' : ''}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onPressed: () => showMediaNotes(context, a),
+    );
   }
 
   Widget _cover(double height) {

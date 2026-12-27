@@ -8,6 +8,7 @@ import '../theme.dart';
 import 'attachments_view.dart';
 import 'blocks_view.dart';
 import 'media_gallery.dart' show trashMedia;
+import '../loved.dart';
 
 /// Titled blocks ("Характер", "История"…) each with text and photos.
 class SectionsView extends StatefulWidget {
@@ -119,7 +120,16 @@ class SectionsViewState extends State<SectionsView> {
   Future<void> _removePhoto(String id) async {
     final a = widget.node.attachments.where((a) => a.id == id).firstOrNull;
     if (a == null) return;
-    await trashMedia(context.vault, [(widget.node, a)]);
+    final vault = context.vault;
+    if (!await confirmLoved(
+      context,
+      'Удалить?',
+      loved: lovedFiles(vault, [(widget.node, a)]),
+      always: false,
+    )) {
+      return;
+    }
+    await trashMedia(vault, [(widget.node, a)]);
     _sections = widget.node.sections;
     if (mounted) setState(() {});
   }

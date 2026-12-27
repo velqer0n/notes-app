@@ -8,7 +8,6 @@ import '../../data/vault.dart';
 import '../../editor/sound_editor_screen.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
-import '../navigation.dart';
 import '../theme.dart';
 import 'attachments_view.dart'
     show downloadAttachments, formatSize, shareAttachment;
@@ -19,6 +18,7 @@ import 'media_grid.dart';
 import 'media_notes.dart';
 import 'now_playing.dart';
 import 'quiet_builder.dart';
+import '../loved.dart';
 
 /// Every sound of the notes, outside locked and hidden places.
 List<MediaItem> allSounds(BuildContext context) => eachOnce([
@@ -124,13 +124,6 @@ class _SoundsTabState extends State<SoundsTab> {
                             children: [
                               if (q.isEmpty) ...[
                                 _PlaylistCard(
-                                  key: const Key('playlistNew'),
-                                  title: 'Новый',
-                                  sub: 'плейлист',
-                                  icon: Icons.add,
-                                  onTap: () => _newPlaylist(context),
-                                ),
-                                _PlaylistCard(
                                   key: const Key('playlistFavorites'),
                                   title: 'Избранное',
                                   sub: soundsCount(
@@ -138,12 +131,14 @@ class _SoundsTabState extends State<SoundsTab> {
                                   ),
                                   icon: Icons.favorite,
                                   color: NColors.danger,
-                                  onTap: () => _open(
-                                    context,
-                                    'Избранное',
-                                    ready: favoriteSounds,
-                                    favorites: true,
-                                  ),
+                                  onTap: () => openLovedSounds(context),
+                                ),
+                                _PlaylistCard(
+                                  key: const Key('playlistNew'),
+                                  title: 'Новый',
+                                  sub: 'плейлист',
+                                  icon: Icons.add,
+                                  onTap: () => _newPlaylist(context),
                                 ),
                               ],
                               for (final al in lists)
@@ -271,18 +266,12 @@ class _SoundsTabState extends State<SoundsTab> {
     String title, {
     MediaAlbum? album,
     List<MediaItem> Function(BuildContext)? ready,
-    bool favorites = false,
     bool fill = false,
   }) => Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (_) => PlaylistScreen(
-        title: title,
-        album: album,
-        ready: ready,
-        favorites: favorites,
-        fill: fill,
-      ),
+      builder: (_) =>
+          PlaylistScreen(title: title, album: album, ready: ready, fill: fill),
     ),
   );
 }
@@ -418,6 +407,18 @@ class SoundRow extends StatelessWidget {
   }
 }
 
+/// «Избранное» of the sounds.
+Future<void> openLovedSounds(BuildContext context) => Navigator.push(
+  context,
+  MaterialPageRoute(
+    builder: (_) => const PlaylistScreen(
+      title: 'Избранное',
+      ready: favoriteSounds,
+      favorites: true,
+    ),
+  ),
+);
+
 /// The sounds marked with a heart, the newest mark first.
 List<MediaItem> favoriteSounds(BuildContext context) {
   final by = {for (final it in allSounds(context)) it.$2.id: it};
@@ -504,7 +505,7 @@ Future<bool> _soundAction(
     case 'out':
       await _takeOut(v, items, album: album);
     case 'open':
-      await openNode(context, n);
+      await showMediaNotes(context, a);
     case 'edit':
       await editSound(context, n, a);
     case 'note':
@@ -560,7 +561,7 @@ class SoundMenu extends StatelessWidget {
             favorites ? 'Убрать из избранного' : 'Убрать из плейлиста',
           ),
         ),
-      const PopupMenuItem(value: 'open', child: Text('Открыть заметку')),
+      const PopupMenuItem(value: 'open', child: Text('Заметки, где он есть')),
       const PopupMenuItem(value: 'edit', child: Text('Изменить')),
       const PopupMenuItem(value: 'download', child: Text('Скачать')),
       const PopupMenuItem(value: 'share', child: Text('Поделиться')),
@@ -648,7 +649,7 @@ class SoundsPickBar extends StatelessWidget {
             key: const Key('soundsPickMore'),
             onSelected: (k) {
               if (k == 'all') {
-                sel.set([for (final it in all) it.$2], true);
+                pickAllBut(context.vault, sel, all);
               } else {
                 act(k);
               }
@@ -671,7 +672,10 @@ class SoundsPickBar extends StatelessWidget {
                 child: Text('В конец очереди'),
               ),
               if (one) ...const [
-                PopupMenuItem(value: 'open', child: Text('Открыть заметку')),
+                PopupMenuItem(
+                  value: 'open',
+                  child: Text('Заметки, где он есть'),
+                ),
                 PopupMenuItem(
                   key: Key('soundsPickEdit'),
                   value: 'edit',

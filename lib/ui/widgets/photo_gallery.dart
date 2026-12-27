@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../media_add.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart' show openGalleryScreen, trashMedia;
+import '../loved.dart';
 
 /// Templates whose notes get a photo gallery at the top.
 const galleryTemplates = {
@@ -347,7 +348,17 @@ Future<void> photoMenu(
       node.gallery = ids;
     case 'delete':
       final a = node.attachments.where((a) => a.id == id).firstOrNull;
-      if (a != null) await trashMedia(vault, [(node, a)]);
+      if (a == null ||
+          !context.mounted ||
+          !await confirmLoved(
+            context,
+            'Удалить?',
+            loved: lovedFiles(vault, [(node, a)]),
+            always: false,
+          )) {
+        return;
+      }
+      await trashMedia(vault, [(node, a)]);
       onChanged();
       return;
   }

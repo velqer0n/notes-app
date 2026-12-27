@@ -320,6 +320,65 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('the brightness slider stays where it was moved', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app, count: 1);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('mangaLook')));
+    await _settle(tester);
+    final slider = find.byKey(const Key('mangaLight'));
+    final box = tester.getRect(slider);
+    await tester.tapAt(Offset(box.left + box.width * 0.9, box.center.dy));
+    await _settle(tester);
+    expect(tester.widget<Slider>(slider).value, greaterThan(0.8));
+    await _close(tester);
+  });
+
+  testWidgets('a chapter gets another name, several get numbers', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app);
+    unawaited(openChapters(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    final ids = [for (final c in chaptersOf(n)) c.id];
+    Future<void> tap(String key) async {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.longPress(find.byKey(Key('chapter_${ids[0]}')));
+    await tester.pumpAndSettle();
+    await tap('chName');
+    await tester.enterText(find.byKey(const Key('renameNumber')), '2');
+    await tap('renameSave');
+    expect(find.text('Глава с таким номером уже есть'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('renameNumber')), '1');
+    await tester.enterText(find.byKey(const Key('renameName')), 'Встреча');
+    await tap('renameSave');
+    await _settle(tester);
+    expect(find.text('Глава 1 · Встреча'), findsOneWidget);
+
+    await tester.longPress(find.byKey(Key('chapter_${ids[0]}')));
+    await tester.pumpAndSettle();
+    await tap('chapter_${ids[1]}');
+    await tap('chapter_${ids[2]}');
+    await tap('chName');
+    await tester.enterText(find.byKey(const Key('renameVolume')), '4');
+    await tester.enterText(find.byKey(const Key('renameNumber')), '11');
+    await tap('renameNoNames');
+    await tap('renameSave');
+    await _settle(tester);
+    expect(
+      [for (final c in chaptersOf(app.vault.get(n.id)!)) c.label],
+      ['Том 4, глава 11', 'Том 4, глава 12', 'Том 4, глава 13'],
+    );
+    await _close(tester);
+  });
+
   test('which way pages go is chosen once, for every title', () {
     expect(MangaLook.fromJson(const {}).ltr, isFalse);
     final l = const MangaLook().copyWith(ltr: true);

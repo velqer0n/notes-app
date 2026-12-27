@@ -26,6 +26,7 @@ import '../widgets/relations_view.dart' show addToGroup;
 import 'app_drawer.dart';
 import 'search_screen.dart';
 import '../widgets/quiet_builder.dart';
+import '../loved.dart';
 
 /// The main screen: a grid of folders and notes. `folderId == null` is home.
 class FolderScreen extends StatefulWidget {
@@ -669,11 +670,18 @@ class _FolderScreenState extends State<FolderScreen> {
                     : 'ВЫБРАТЬ ВСЁ НА ЭКРАНЕ (${items.length})',
               ),
               onPressed: () => setState(() {
-                if (_selected.length == items.length) {
-                  _selected.clear();
-                } else {
-                  _selected.addAll(items.map((n) => n.id));
-                }
+                final loved = lovedHolders(vault);
+                final r = pickNext(
+                  items,
+                  (n) => _selected.contains(n.id),
+                  (n) => loved.contains(n.id),
+                );
+                if (r.clear) _selected.clear();
+                _selected.addAll(r.pick.map((n) => n.id));
+                tellLeft(r.left.length, () {
+                  if (!mounted || _selected.isEmpty) return;
+                  setState(() => _selected.addAll(r.left.map((n) => n.id)));
+                });
               }),
             ),
           ),

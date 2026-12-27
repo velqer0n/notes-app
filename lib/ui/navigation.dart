@@ -31,6 +31,7 @@ import 'widgets/relations_view.dart' show addRelationFlow;
 import 'story/reader_screen.dart';
 import 'story/story_add.dart';
 import 'story/writer_screen.dart';
+import 'loved.dart';
 
 /// [around]: the notes shown next to [node] (a folder's list), in that
 /// order: a character's swipe goes through these.
@@ -975,17 +976,19 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
   final nodes = ids.map(vault.get).whereType<Node>().toList();
   if (nodes.isEmpty) return;
   final folders = nodes.where((n) => n.isFolder).toList();
-  if (folders.isNotEmpty) {
-    final ok = await confirm(
+  final loved = lovedIn(vault, nodes);
+  if (folders.isNotEmpty || loved.isNotEmpty) {
+    final ok = await confirmLoved(
       context,
-      nodes.length == 1
+      nodes.length > 1
+          ? 'Удалить ${nodes.length} шт.?'
+          : nodes.first.isFolder
           ? 'Удалить папку «${nodes.first.displayTitle}»?'
-          : 'Удалить ${nodes.length} шт.?',
+          : 'Удалить «${nodes.first.displayTitle}»?',
+      loved: loved,
       message:
-          'Всё содержимое тоже попадёт в корзину. Восстановить можно в течение '
-          '${vault.settings.trashDays} дней.',
-      ok: 'УДАЛИТЬ',
-      danger: true,
+          '${folders.isEmpty ? '' : 'Всё содержимое тоже попадёт в корзину. '}'
+          'Восстановить можно в течение ${vault.settings.trashDays} дней.',
     );
     if (!ok) return;
   }

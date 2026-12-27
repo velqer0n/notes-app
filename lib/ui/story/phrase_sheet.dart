@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/speech.dart';
+import '../../data/story.dart';
 import '../../services/directed.dart';
 import '../../services/read_aloud.dart';
 import '../../services/voice_store.dart';
@@ -21,8 +22,14 @@ Future<void> tellHow(
 ) async {
   final vault = context.vault;
   final names = partNamesOf(node);
-  await gatherCast(vault, node);
-  final (phrases, cast) = await phrasesOfNode(vault, node);
+  final id = storyParts(node)[part].id;
+  final got = await whileWaiting(
+    context,
+    'Читаю рассказ…',
+    knownCast(vault, node).then((_) => phrasesOfNode(vault, node, only: id)),
+  );
+  if (got == null) return;
+  final (phrases, cast) = got;
   final was = scoreOf(node);
   PhraseTold? at(int offset) => toldAt(phrases, was, names, part, item, offset);
   final told = at(offset);

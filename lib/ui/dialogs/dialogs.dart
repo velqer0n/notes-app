@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/password_generator.dart';
@@ -740,5 +742,41 @@ class _PwStrength extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// The result of [work]; when it takes time, a window says so at once. Null
+/// when the window was closed before the end.
+Future<T?> whileWaiting<T>(
+  BuildContext context,
+  String text,
+  Future<T> work,
+) async {
+  final nav = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<void>(
+    context: context,
+    builder: (_) => AlertDialog(
+      key: const Key('waiting'),
+      content: Row(
+        children: [
+          const CircularProgressIndicator(),
+          const SizedBox(width: 20),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    ),
+  );
+  var closed = false;
+  // A quick answer needs no window: it would only blink.
+  final soon = Timer(const Duration(milliseconds: 150), () {
+    if (!nav.mounted) return;
+    unawaited(nav.push(route).then((_) => closed = true));
+  });
+  try {
+    final r = await work;
+    return closed ? null : r;
+  } finally {
+    soon.cancel();
+    if (route.isActive) nav.removeRoute(route);
   }
 }
