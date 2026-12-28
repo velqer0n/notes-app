@@ -25,6 +25,7 @@ import 'theme.dart';
 import 'ocr.dart' show ocrNewPhoto;
 import 'widgets/attachments_view.dart' show addLinkTo, formatSize, recordVoice;
 import 'widgets/photo_gallery.dart' show allPhotoIds;
+import 'widgets/title_header.dart' show choosePicture;
 import 'widgets/video_view.dart' show VideoStills;
 import 'video_shrink.dart' show ShrinkTurn;
 
@@ -1036,6 +1037,19 @@ Future<bool> addFromNotty(
   return true;
 }
 
+/// One of the pictures [node] already holds becomes one of its photos.
+Future<void> addFromHere(
+  BuildContext context,
+  Node node,
+  List<String> ids,
+) async {
+  final vault = context.vault;
+  final id = await choosePicture(context, ids, null, title: 'Фото этой записи');
+  if (id == null || node.gallery.contains(id)) return;
+  node.gallery = [...node.gallery, id];
+  await vault.save(node);
+}
+
 /// A copied picture or link.
 Future<void> pasteInto(
   BuildContext context,
@@ -1074,6 +1088,13 @@ Future<void> showAddSheet(
   final clip = await context.services.clipKind();
   if (!context.mounted) return;
   final app = context.app;
+  // Attached to this very note, but not among its photos yet.
+  final here = [
+    if (gallery)
+      for (final a in node.attachments)
+        if (a.kind == AttachmentKind.image && !node.gallery.contains(a.id))
+          a.id,
+  ];
   final run = await showModalBottomSheet<Future<void> Function()>(
     context: context,
     isScrollControlled: true,
@@ -1137,6 +1158,14 @@ Future<void> showAddSheet(
                     'Любые: по папкам, с поиском, сразу много',
                   ),
                 ],
+                if (here.isNotEmpty)
+                  row(
+                    'addHere',
+                    Icons.photo_library_outlined,
+                    'Из фото этой записи',
+                    () => addFromHere(context, node, here),
+                    'Уже лежат в ней: ${here.length}',
+                  ),
                 row(
                   'addNotty',
                   Icons.collections_bookmark,

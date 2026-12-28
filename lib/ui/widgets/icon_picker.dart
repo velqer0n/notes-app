@@ -21,6 +21,9 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
       : picturesOf(vault, node);
   final hasCover = images.isNotEmpty || films.isNotEmpty;
   String? cover = node.data[coverKey] as String?;
+  // A folder: up to two pictures of what is in it.
+  final inside = node.isFolder ? picturesInside(vault, node) : const <Cover>[];
+  var own = node.isFolder ? folderPhotos(node) : const <String>[];
   String? photo = cover == null ? node.data['photoId'] as String? : null;
   final ok = await showDialog<bool>(
     context: context,
@@ -40,6 +43,7 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
         cover == null
             ? preview.data.remove(coverKey)
             : preview.data[coverKey] = cover;
+        if (node.isFolder) preview.data[folderPhotosKey] = own;
         if (hasCover) {
           photo == null
               ? preview.data.remove('photoId')
@@ -72,6 +76,53 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (inside.isNotEmpty) ...[
+                    const Text('Обложка: до двух фото из этой папки'),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        ChoiceChip(
+                          key: const Key('folderCover_auto'),
+                          label: const Text('Сама'),
+                          selected:
+                              emblem == null && cover == null && own.isEmpty,
+                          onSelected: (_) => set(() {
+                            cover = emblem = null;
+                            own = const [];
+                          }),
+                        ),
+                        ChoiceChip(
+                          key: const Key('folderCover_own'),
+                          label: Text(
+                            own.isEmpty ? 'Выбрать' : 'Свои: ${own.length}',
+                          ),
+                          selected: emblem == null && own.isNotEmpty,
+                          onSelected: (_) async {
+                            final got = await _chooseInside(c, inside, own);
+                            if (got == null || !c.mounted) return;
+                            set(() {
+                              own = got;
+                              cover = null;
+                              if (own.isNotEmpty) emblem = null;
+                            });
+                          },
+                        ),
+                        ChoiceChip(
+                          key: const Key('folderCover_none'),
+                          label: const Text('Без фото'),
+                          selected: cover == 'none',
+                          onSelected: (_) => set(() {
+                            cover = 'none';
+                            own = const [];
+                          }),
+                        ),
+                      ],
+                    ),
+                    const Divider(),
+                    const Text('Или значок'),
+                    const SizedBox(height: 6),
+                  ],
                   if (hasCover) ...[
                     const Text('Обложка'),
                     const SizedBox(height: 6),
@@ -137,6 +188,8 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
                           selected: emblem == e.id,
                           onTap: () => set(() {
                             emblem = e.id;
+                            own = const [];
+                            if (node.isFolder) cover = null;
                             // Chosen to be seen: no photo over it.
                             if (hasCover) {
                               cover = 'none';
@@ -189,6 +242,12 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
     ),
   );
   if (ok != true) return false;
+  if (node.isFolder) {
+    own.isEmpty
+        ? node.data.remove(folderPhotosKey)
+        : node.data[folderPhotosKey] = own;
+    cover == null ? node.data.remove(coverKey) : node.data[coverKey] = cover;
+  }
   if (hasCover) {
     cover == null ? node.data.remove(coverKey) : node.data[coverKey] = cover;
     photo == null ? node.data.remove('photoId') : node.data['photoId'] = photo;
@@ -204,6 +263,93 @@ Future<bool> pickNoteIcon(BuildContext context, Node node) async {
     node.data['color'] = color;
   }
   return true;
+}
+
+/// One or two of [all] for a folder; the third takes the place of the
+/// first.
+Future<List<String>?> _chooseInside(
+  BuildContext context,
+  List<Cover> all,
+  List<String> now,
+) {
+  final got = [...now.where((id) => all.any((c) => c.id == id))];
+  return showModalBottomSheet<List<String>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => SizedBox(
+        height: MediaQuery.sizeOf(c).height * 0.75,
+        child: Column(
+          children: [
+            ListTile(
+              title: const Text('Фото для папки'),
+              subtitle: const Text('Одно или два'),
+              trailing: TextButton(
+                key: const Key('folderPhotosOk'),
+                onPressed: () => Navigator.pop(c, got),
+                child: const Text('ГОТОВО'),
+              ),
+            ),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.all(8),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 110,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 0.75,
+                ),
+                itemCount: all.length,
+                itemBuilder: (c, i) {
+                  final id = all[i].id;
+                  final at = got.indexOf(id);
+                  return GestureDetector(
+                    key: Key('folderPhoto_$i'),
+                    onTap: () => set(() {
+                      if (got.remove(id)) return;
+                      if (got.length == folderPictures) got.removeAt(0);
+                      got.add(id);
+                    }),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        EncryptedImage(
+                          attachmentId: id,
+                          fit: BoxFit.cover,
+                          cacheWidth: 220,
+                        ),
+                        if (at >= 0)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: c.accent, width: 3),
+                            ),
+                            child: Align(
+                              alignment: Alignment.topRight,
+                              child: CircleAvatar(
+                                radius: 12,
+                                backgroundColor: c.accent,
+                                child: Text(
+                                  '${at + 1}',
+                                  style: const TextStyle(
+                                    color: Colors.black,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 Widget _choice({

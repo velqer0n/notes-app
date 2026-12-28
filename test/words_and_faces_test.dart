@@ -126,6 +126,50 @@ void main() {
     await t.pump(const Duration(seconds: 12));
   });
 
+  testWidgets('«+» at the strip: a photo of this very note', (t) async {
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    final (p, a, b) = (await t.runAsync(() async {
+      final p = await v.createNode(NodeType.person, null, title: 'Дядя');
+      Future<Attachment> put(String name) async => v.addFileAttachment(
+        p,
+        await writeImage('${s.root.path}/$name', 0x225588),
+        kind: AttachmentKind.image,
+      );
+      final a = await put('a.png'), b = await put('b.png');
+      p.gallery = [b.id];
+      await v.save(p);
+      return (p, a, b);
+    }))!;
+    unawaited(openNode(t.element(find.byType(Scaffold).last), p));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    final add = find.byKey(const Key('galleryMore'));
+    await t.ensureVisible(add);
+    await t.tap(add);
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('addHere')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(find.byKey(Key('posterOpt_${b.id}')), findsNothing);
+    await t.tap(find.byKey(Key('posterOpt_${a.id}')));
+    await t.pumpAndSettle();
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(p.gallery, [b.id, a.id]);
+    expect(p.attachments, hasLength(2), reason: 'no second copy');
+    // Nothing left to offer.
+    await t.ensureVisible(add);
+    await t.tap(add);
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('addNotty')), findsOneWidget);
+    expect(find.byKey(const Key('addHere')), findsNothing);
+    await t.pump(const Duration(seconds: 12));
+  });
+
   testWidgets('files of the notes looked through: whole, spoiled, gone', (
     t,
   ) async {

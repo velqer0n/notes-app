@@ -423,7 +423,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         key: const Key('folderCovers'),
         title: const Text('Картинки на папках'),
         subtitle: const Text(
-          'До трёх обложек того, что внутри. На папках с паролем — никогда',
+          'До двух обложек того, что внутри. Свои — в «Значок и цвет» папки. '
+          'На папках с паролем — никогда',
         ),
         value: s.views[folderCoversKey] != false,
         onChanged: (v) => app.keepView(folderCoversKey, v),

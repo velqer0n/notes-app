@@ -85,23 +85,73 @@ _Kept _of(Vault v) {
   return k;
 }
 
-const folderPictures = 3;
+/// More are too small to be made out.
+const folderPictures = 2;
+
+/// Ids of the pictures chosen for a folder, at most [folderPictures].
+const folderPhotosKey = 'folderPhotos';
+List<String> folderPhotos(Node f) => [
+  ...?(f.data[folderPhotosKey] as List?)?.whereType<String>(),
+];
+
+Map<String?, List<Node>> _insideOf(Vault v, _Kept k) {
+  if (k.inside case final m?) return m;
+  final m = k.inside = {};
+  for (final n in v.all) {
+    if (!n.isTrashed) (m[n.parentId] ??= []).add(n);
+  }
+  return m;
+}
+
+/// Every picture that may stand on folder [f]: of the notes in it and in
+/// its folders, but not of those with a password.
+List<Cover> picturesInside(Vault v, Node f) {
+  if (f.isLocked) return const [];
+  final m = _insideOf(v, _of(v));
+  final seen = <String>{}, been = <String>{};
+  final out = <Cover>[];
+  void look(Node at) {
+    if (at.isLocked || !been.add(at.id)) return;
+    final here = [...?m[at.id]];
+    final notes = [
+      for (final n in here)
+        if (!n.isFolder && !_private(n) && spoilerEpisode(v, n) == null) n,
+    ];
+    Vault.sortNodes(notes, v.sortFor(at.id), v.settings);
+    for (final n in notes) {
+      for (final a in picturesOf(v, n).$1) {
+        if (seen.add(a.id)) out.add((id: a.id, att: a));
+      }
+    }
+    here.where((n) => n.isFolder).forEach(look);
+  }
+
+  look(f);
+  return out;
+}
 
 /// Covers of what lies at the top of a folder (or of folders in it). Nothing
 /// comes out of a folder with a password, open or not.
 List<Cover> folderCovers(Vault v, Node f) {
   if (f.isLocked || v.settings.views[folderCoversKey] == false) return const [];
+  if (f.data[coverKey] == 'none') return const [];
   final k = _of(v);
-  if (k.folders[f.id] case final l?) return l;
-  if (k.inside == null) {
-    final m = k.inside = {};
-    for (final n in v.all) {
-      if (!n.isTrashed) (m[n.parentId] ??= []).add(n);
-    }
+  // Another folder than the kept one: how it would look, not yet saved.
+  final kept = identical(v.get(f.id), f);
+  if (kept) {
+    if (k.folders[f.id] case final l?) return l;
   }
+  final inside = _insideOf(v, k);
   final out = <Cover>[];
-  k.folders[f.id] = out;
-  final here = k.inside![f.id] ?? const <Node>[];
+  if (kept) k.folders[f.id] = out;
+  final own = folderPhotos(f);
+  if (own.isNotEmpty) {
+    final by = {for (final c in picturesInside(v, f)) c.id: c};
+    out.addAll([for (final id in own) ?by[id]].take(folderPictures));
+    // Those chosen were taken away: as by itself.
+    if (out.isNotEmpty) return out;
+  }
+  final here = inside[f.id] ?? const <Node>[];
   final notes = [
     for (final n in here)
       if (!n.isFolder && coverOf(v, n) != null) n,

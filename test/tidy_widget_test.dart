@@ -113,7 +113,7 @@ void main() {
     expect(a.attachments.single.id, kept);
     expect(b.attachments.map((x) => x.name), ['a.zip', 'b.zip']);
     expect(v.store.filesDir.listSync(), hasLength(2));
-    expect(find.text('Одинаковых нет'), findsOneWidget);
+    await pumpUntil(t, find.text('Одинаковых нет'));
     await t.pump(const Duration(seconds: 12));
   });
 
