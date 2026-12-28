@@ -1,12 +1,14 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/marks.dart';
 import '../../../data/models.dart';
 import '../../../data/relations.dart';
 import '../../app_scope.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/item_icon.dart';
+import '../../widgets/marked_field.dart';
 
 class NoteBody extends StatefulWidget {
   final Node node;
@@ -31,7 +33,10 @@ class NoteBody extends StatefulWidget {
 }
 
 class _NoteBodyState extends State<NoteBody> {
-  late final _c = TextEditingController(text: widget.node.text);
+  late final _c = MarksController(
+    text: widget.node.text,
+    on: () => widget.node.marked,
+  );
 
   @override
   void dispose() {
@@ -49,13 +54,17 @@ class _NoteBodyState extends State<NoteBody> {
       );
     }
     final plain = widget.hint == 'Содержимое';
+    // Blocks go on right under the words: no empty space between.
+    final short = plain && widget.node.flow != null;
     return Container(
-      constraints: BoxConstraints(minHeight: plain ? 220 : 0),
+      constraints: BoxConstraints(minHeight: plain && !short ? 220 : 0),
       decoration: BoxDecoration(
         color: NColors.panel,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: widget.viewMode
+      child: widget.viewMode && short && widget.node.text.trim().isEmpty
+          ? const SizedBox.shrink()
+          : widget.viewMode
           ? Padding(
               padding: const EdgeInsets.all(12),
               child: LinkifiedText(
@@ -69,16 +78,17 @@ class _NoteBodyState extends State<NoteBody> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
-                  key: const Key('contentField'),
+                MarkedField(
+                  fieldKey: const Key('contentField'),
                   controller: _c,
-                  undoController: widget.undo,
+                  node: widget.node,
+                  undo: widget.undo,
                   autofocus: widget.autofocus,
-                  maxLines: null,
-                  minLines: plain ? 10 : 4,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: const TextStyle(fontSize: 16, height: 1.35),
+                  minLines: !plain
+                      ? 4
+                      : short
+                      ? 2
+                      : 10,
                   decoration: InputDecoration(hintText: widget.hint),
                   onChanged: (v) {
                     widget.node.text = v;
@@ -110,10 +120,35 @@ class LinkifiedText extends StatelessWidget {
 
   /// The note the text belongs to: `[[links]]` prefer its folder.
   final Node? near;
-  const LinkifiedText({super.key, required this.text, this.style, this.near});
+
+  /// Whether bold, headings… are shown; null = as [near] says.
+  final bool? marks;
+  const LinkifiedText({
+    super.key,
+    required this.text,
+    this.style,
+    this.near,
+    this.marks,
+  });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectableText.rich(
+    TextSpan(
+      style: style,
+      children: marks ?? near?.marked ?? false
+          ? [
+              for (final p in piecesOf(text))
+                if (!p.sign)
+                  TextSpan(
+                    style: markStyle(p, style?.fontSize ?? 16),
+                    children: _spans(context, text.substring(p.start, p.end)),
+                  ),
+            ]
+          : _spans(context, text),
+    ),
+  );
+
+  List<InlineSpan> _spans(BuildContext context, String text) {
     final spans = <InlineSpan>[];
     var last = 0;
     for (final m in _linkRe.allMatches(text)) {
@@ -158,7 +193,7 @@ class LinkifiedText extends StatelessWidget {
       last = m.end;
     }
     if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
-    return SelectableText.rich(TextSpan(style: style, children: spans));
+    return spans;
   }
 }
 

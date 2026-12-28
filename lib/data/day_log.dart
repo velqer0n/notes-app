@@ -112,11 +112,17 @@ class DayLog {
 
   /// Day → note → seconds of reading (reading_log.dart).
   Map<String, Map<String, int>> read;
+
+  /// What was searched for, newest first, and what was pinned there. Here
+  /// and not among the settings: those are not sealed.
+  List<String> searches, searchPins;
   DayLog({
     List<DayEntry>? entries,
     List<RecentItem>? recent,
     this.fine = const {},
     Map<String, Map<String, int>>? read,
+    this.searches = const [],
+    this.searchPins = const [],
   }) : entries = entries ?? [],
        recent = recent ?? [],
        read = read ?? {} {
@@ -128,6 +134,8 @@ class DayLog {
     'recent': [for (final r in recent) r.toJson()],
     'fine': fine,
     if (read.isNotEmpty) 'read': read,
+    if (searches.isNotEmpty) 'searches': searches,
+    if (searchPins.isNotEmpty) 'pins': searchPins,
   };
   factory DayLog.fromJson(Map<String, dynamic> j) {
     try {
@@ -148,6 +156,8 @@ class DayLog {
           for (final e in (j['read'] as Map? ?? const {}).entries)
             '${e.key}': {...(e.value as Map).cast<String, int>()},
         },
+        searches: [...(j['searches'] as List? ?? const []).cast<String>()],
+        searchPins: [...(j['pins'] as List? ?? const []).cast<String>()],
       );
     } catch (_) {
       return DayLog();

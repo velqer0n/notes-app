@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/marks.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
@@ -31,7 +32,7 @@ Future<void> showNoteInfo(BuildContext context, Node node) async {
   if (!context.mounted) return;
   final fmt = DateFormat('d MMMM yyyy, HH:mm', 'ru');
   final path = vault.path(node.parentId).map((n) => n.displayTitle);
-  final text = node.text.trim();
+  final text = node.readText.trim();
   final words = text.isEmpty ? 0 : text.split(RegExp(r'\s+')).length;
   final photos = node.attachments
       .where((a) => a.kind == AttachmentKind.image)

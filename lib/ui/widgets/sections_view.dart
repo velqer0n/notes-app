@@ -32,16 +32,16 @@ class SectionsView extends StatefulWidget {
 }
 
 class SectionsViewState extends State<SectionsView> {
-  late List<Section> _sections = widget.node.sections;
+  late List<Section> _sections = widget.node.namedSections;
   final Set<String> _collapsed = {};
 
   /// Empty sections opened for writing (the others wait as chips).
   final Set<String> _opened = {};
 
-  bool _empty(Section s) => s.text.trim().isEmpty && s.images.isEmpty;
+  bool _empty(Section s) => s.isEmpty;
 
   void _commit() {
-    widget.node.sections = _sections;
+    widget.node.namedSections = _sections;
     widget.onChanged();
     setState(() {});
   }
@@ -108,7 +108,7 @@ class SectionsViewState extends State<SectionsView> {
       await services.discardPicked(f);
       ids.add(a.id);
     }
-    _sections = widget.node.sections; // addFileAttachment saved the node
+    _sections = widget.node.namedSections; // addFileAttachment saved the node
     final sec = _sections.firstWhere((x) => x.id == s.id);
     sec.blocks = [
       ...sec.blocks,
@@ -130,7 +130,7 @@ class SectionsViewState extends State<SectionsView> {
       return;
     }
     await trashMedia(vault, [(widget.node, a)]);
-    _sections = widget.node.sections;
+    _sections = widget.node.namedSections;
     if (mounted) setState(() {});
   }
 
@@ -194,7 +194,7 @@ class SectionsViewState extends State<SectionsView> {
         _sections.insert(i + 1, _sections.removeAt(i));
         _commit();
       case 'delete':
-        if (s.text.isNotEmpty || s.images.isNotEmpty) {
+        if (!s.isEmpty) {
           if (!await confirm(
             context,
             'Удалить раздел «${s.title}»?',
@@ -212,7 +212,7 @@ class SectionsViewState extends State<SectionsView> {
         for (final img in s.images) {
           await vault.removeAttachment(widget.node, img);
         }
-        _sections = widget.node.sections;
+        _sections = widget.node.namedSections;
         setState(() {});
     }
   }
@@ -339,12 +339,76 @@ class SectionsViewState extends State<SectionsView> {
               onRemovePhoto: (id) => _removePhoto(id),
               onChanged: (blocks, structural) {
                 s.blocks = blocks;
-                widget.node.sections = _sections;
+                widget.node.namedSections = _sections;
                 widget.onChanged();
                 if (structural) setState(() {});
               },
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Blocks right under the text of a plain note: they go on with it, with no
+/// heading of their own. Kept in [Node.flow].
+class FlowBlocks extends StatefulWidget {
+  final Node node;
+  final bool viewMode;
+  final VoidCallback onChanged;
+  final GlobalKey<SectionBlocksState> blocksKey;
+  const FlowBlocks({
+    super.key,
+    required this.node,
+    required this.viewMode,
+    required this.onChanged,
+    required this.blocksKey,
+  });
+
+  @override
+  State<FlowBlocks> createState() => _FlowBlocksState();
+}
+
+class _FlowBlocksState extends State<FlowBlocks> {
+  late Section _s = _read();
+  Section _read() =>
+      widget.node.flow ?? (Section(more: {'flow': true})..blocks = []);
+
+  Future<void> _removePhoto(String id) async {
+    final a = widget.node.attachments.where((a) => a.id == id).firstOrNull;
+    if (a == null) return;
+    final vault = context.vault;
+    if (!await confirmLoved(
+      context,
+      'Удалить?',
+      loved: lovedFiles(vault, [(widget.node, a)]),
+      always: false,
+    )) {
+      return;
+    }
+    await trashMedia(vault, [(widget.node, a)]);
+    if (mounted) setState(() => _s = _read());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A file of it may have been deleted elsewhere.
+    _s = widget.node.flow ?? (_s.blocks.isEmpty ? _s : _read());
+    return Container(
+      color: NColors.panel,
+      child: SectionBlocks(
+        key: widget.blocksKey,
+        node: widget.node,
+        section: _s,
+        viewMode: widget.viewMode,
+        onAddPhoto: () {},
+        onRemovePhoto: _removePhoto,
+        onChanged: (blocks, structural) {
+          _s.blocks = blocks;
+          widget.node.flow = _s;
+          widget.onChanged();
+          if (structural) setState(() {});
+        },
       ),
     );
   }

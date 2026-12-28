@@ -297,6 +297,12 @@ List<StoryItem> storyItems(Section s, int part) {
         lines(b.text);
       case BlockKind.toggle:
         lines('${b.ref}\n${b.text}');
+      case BlockKind.checks ||
+          BlockKind.table ||
+          BlockKind.quote ||
+          BlockKind.line ||
+          BlockKind.media:
+        lines(b.words);
       case BlockKind.image:
         out.add(
           StoryItem(ItemKind.image, part: part, index: out.length, image: b),
@@ -342,6 +348,7 @@ class PartText {
           BlockKind.text => b.text,
           BlockKind.toggle => '${b.ref}\n${b.text}',
           BlockKind.image => t.add(b),
+          _ => b.words,
         },
     ].join('\n');
     return t;
@@ -1078,7 +1085,14 @@ Node storyForExport(Node n, {String? only}) {
         if (b.kind == BlockKind.image)
           b
         else
-          Block(kind: b.kind, ref: b.ref, text: plainText(b.text)),
+          switch (b.kind) {
+            BlockKind.text || BlockKind.toggle => Block(
+              kind: b.kind,
+              ref: b.ref,
+              text: plainText(b.text),
+            ),
+            _ => Block(text: plainText(b.words)),
+          },
     ];
   }
   out.sections = [

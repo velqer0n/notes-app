@@ -58,10 +58,13 @@ import '../widgets/org_tree.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
 import 'bodies/template_body.dart';
+import 'replace_screen.dart';
 import '../shikimori_import.dart';
 import '../shikimori_character.dart';
 import '../title_fill.dart';
 import '../widgets/quiet_builder.dart';
+import '../widgets/blocks_view.dart' show SectionBlocksState;
+import '../widgets/marked_field.dart' show StyleBar;
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -115,6 +118,9 @@ class _EditorScreenState extends State<EditorScreen> {
   /// (a lazy value would only be read on close and always match).
   String? _initialData;
 
+  /// Tags it was made with (the folder's own).
+  late final String _initialTags;
+
   /// The note as it was when opened: kept as a version on the first edit.
   /// The note as it was when opened (the version saved on the first edit).
   Node? _beforeCopy;
@@ -124,6 +130,7 @@ class _EditorScreenState extends State<EditorScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_beforeCopy == null) {
+      _initialTags = widget.isNew ? node.tags.join('\n') : '';
       _app.enterPlace(node.id);
       addRecent(_vault, node);
     }
@@ -203,7 +210,7 @@ class _EditorScreenState extends State<EditorScreen> {
     node.tags = List<String>.from(prev['g'] as List);
     _last = _state();
     if (_title.text != node.title) _title.text = node.title;
-    _rev++;
+    _reread();
     _dirty = true;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), _saveNow);
@@ -363,12 +370,20 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _isEmpty() {
     if (node.title.trim().isNotEmpty ||
         node.attachments.isNotEmpty ||
-        node.tags.isNotEmpty) {
+        node.tags.join('\n') != _initialTags) {
       return false;
     }
     // A just-created note that still holds only what it was created with
     // (template, preset type) is considered empty.
-    return jsonEncode({...node.data}..remove('viewMode')) == _initialData;
+    // …or had a block added and left without a word.
+    final data = {...node.data}
+      ..remove('viewMode')
+      ..remove('marks');
+    if (node.namedSections.isEmpty && (node.flow?.isEmpty ?? false)) {
+      data.remove('sections');
+    }
+    if (node.text.isEmpty) data.remove('text');
+    return jsonEncode(data) == _initialData;
   }
 
   /// «Kaguya-sama / Госпожа Кагуя»: the first stays the name, the rest
@@ -500,7 +515,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
             body: _plain
                 ? _PlainView(node: node)
-                : _swipeable(
+                : _withStyles(
                     ListView(
                       padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
                       children: [
@@ -705,6 +720,14 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  /// The text, and the row of styles over the keyboard while it is written.
+  Widget _withStyles(Widget child) => Column(
+    children: [
+      Expanded(child: _swipeable(child)),
+      if (!_viewMode) StyleBar(node: node, onBlock: _bare ? _addBlock : null),
+    ],
+  );
+
   /// A quick sideways swipe on a character: the next / previous one.
   Widget _swipeable(Widget child) {
     if (!_isChar) return child;
@@ -726,7 +749,18 @@ class _EditorScreenState extends State<EditorScreen> {
   /// in its header, so no attach bar and no "edited" line.
   bool get _rich => _richCards.contains(node.template?.id);
 
-  final _sectionsKey = GlobalKey<SectionsViewState>();
+  /// New ones after an undo: the sections keep a copy of what they show.
+  var _sectionsKey = GlobalKey<SectionsViewState>();
+  var _flowKey = GlobalKey<SectionBlocksState>();
+
+  /// Everything on the screen is read from the note again.
+  void _reread() {
+    _rev++;
+    _sectionsKey = GlobalKey();
+    _flowKey = GlobalKey();
+  }
+
+  void _addBlock() => _flowKey.currentState?.addAny();
 
   bool get _isChar =>
       node.type == NodeType.note && node.template?.id == 'character';
@@ -863,7 +897,12 @@ class _EditorScreenState extends State<EditorScreen> {
               },
             ),
           ),
-        SectionsView(node: node, viewMode: _viewMode, onChanged: changed),
+        SectionsView(
+          key: ValueKey('sections$_rev'),
+          node: node,
+          viewMode: _viewMode,
+          onChanged: changed,
+        ),
         _Backlinks(node: node),
       ],
     };
@@ -899,7 +938,20 @@ class _EditorScreenState extends State<EditorScreen> {
           hint: t?.contentHint ?? 'Содержимое',
           onChanged: changed,
         );
-        if (t == null) return content;
+        if (t == null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              content,
+              FlowBlocks(
+                node: node,
+                viewMode: _viewMode,
+                blocksKey: _flowKey,
+                onChanged: changed,
+              ),
+            ],
+          );
+        }
         if (t.id == 'map') {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1152,6 +1204,19 @@ class _EditorScreenState extends State<EditorScreen> {
         if (mounted) await shareStoryText(context, node);
       case 'section':
         await _sectionsKey.currentState?.add();
+      case 'replace':
+        FocusScope.of(context).unfocus();
+        await _saveNow();
+        if (!mounted) return;
+        await openReplace(
+          context,
+          node,
+          reread: () {
+            if (!mounted) return;
+            _reread();
+            changed();
+          },
+        );
       case 'plain':
         FocusScope.of(context).unfocus();
         setState(() => _plain = true);
@@ -1230,12 +1295,14 @@ class _EditorScreenState extends State<EditorScreen> {
     // Only where there is something to cut: the menu is long as it is.
     if (_bare &&
         (node.text.length > 3000 ||
-            node.sections.length > 1 ||
+            node.namedSections.length > 1 ||
             findParts(node.text).length > 1))
       'story': 'Сделать рассказом',
     if (isStory(node)) 'storyTxt': 'Сохранить в .txt',
     if (_bare && !_viewMode) 'section': 'Добавить раздел',
     if (!_plain) 'plain': 'Всё одним текстом',
+    if (node.type == NodeType.note || node.type == NodeType.checklist)
+      'replace': 'Найти и заменить',
     if (node.type != NodeType.account && node.template?.id != 'card') ...{
       'relation': 'Добавить связь',
       'graph': 'Граф связей',

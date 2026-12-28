@@ -1,3 +1,4 @@
+import '../data/marks.dart';
 import '../data/lifestyle.dart';
 import '../data/recipe.dart';
 
@@ -201,7 +202,7 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
       }
       if (n.text.trim().isNotEmpty) {
         if (t != null) line();
-        line(n.text.trim());
+        line(n.readText.trim());
       }
     case NodeType.checklist:
       for (final i in n.items) {
@@ -262,10 +263,11 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
     }
   }
   for (final s in n.sections) {
-    if (s.text.trim().isEmpty) continue;
+    final words = n.wordsOf(s).trim();
+    if (words.isEmpty) continue;
     line();
-    line(s.title.toUpperCase());
-    line(s.text.trim());
+    if (s.title.trim().isNotEmpty) line(s.title.toUpperCase());
+    line(words);
   }
   final r = n.reminder;
   if (r != null) {

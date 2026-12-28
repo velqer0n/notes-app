@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../data/marks.dart';
 import '../data/models.dart';
 import '../data/story.dart';
 import '../data/relations.dart' show wikiLinkRe;
@@ -221,6 +222,8 @@ Future<List<pw.Widget>> _note(
   if (isStory(n)) n = storyForExport(n);
   // Everything but the sections, as the text export has it (secrets off).
   final core = n.clone()..sections = [];
+  // Styled words are set below, with their look.
+  if (n.marked) core.text = '';
   final lines = _glyphs(exportText(core, vault: v, secrets: false)).split('\n');
   if (lines.isNotEmpty && lines.first.trim() == n.title.trim()) {
     lines.removeAt(0);
@@ -326,15 +329,19 @@ Future<List<pw.Widget>> _note(
     out.addAll(rest);
   }
 
+  List<pw.Widget> say(String t) => n.marked
+      ? _styled(t.trim(), fonts)
+      : [pw.Paragraph(text: _plain(t.trim()))];
+  if (n.marked && n.text.trim().isNotEmpty) {
+    out.add(pw.SizedBox(height: 8));
+    out.addAll(_styled(n.text.trim(), fonts));
+  }
   for (final s in n.sections) {
     final blocks = s.blocks;
-    final hasText = blocks.any(
-      (b) => b.text.trim().isNotEmpty || b.kind == BlockKind.image,
-    );
-    if (!hasText) continue;
+    if (s.isEmpty) continue;
     out.add(pw.SizedBox(height: 10));
     // A story of one unnamed part is just the text.
-    if (s.title.isNotEmpty || !isStory(n)) {
+    if (s.title.isNotEmpty || !isStory(n) && !s.isFlow) {
       out.add(
         pw.Text(
           s.title.isEmpty ? 'Раздел' : s.title,
@@ -347,7 +354,7 @@ Future<List<pw.Widget>> _note(
       switch (b.kind) {
         case BlockKind.text:
           if (b.text.trim().isNotEmpty) {
-            out.add(pw.Paragraph(text: _plain(b.text.trim())));
+            out.addAll(say(b.text));
           }
         case BlockKind.toggle:
           if (b.ref.trim().isNotEmpty) {
@@ -359,10 +366,89 @@ Future<List<pw.Widget>> _note(
             out.add(
               pw.Padding(
                 padding: const pw.EdgeInsets.only(left: 12),
-                child: pw.Paragraph(text: _plain(b.text.trim())),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: say(b.text),
+                ),
               ),
             );
           }
+        case BlockKind.checks:
+          for (final (on, t) in checkLines(b.text)) {
+            if (t.trim().isEmpty) continue;
+            out.add(
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 2),
+                child: pw.Text(_plain('${on ? '☑' : '☐'} ${t.trim()}')),
+              ),
+            );
+          }
+          out.add(pw.SizedBox(height: 4));
+        case BlockKind.table:
+          if (b.isBlank) continue;
+          final cells = tableRows(b.text);
+          out.add(
+            pw.Table(
+              border: pw.TableBorder.all(color: _line, width: .7),
+              children: [
+                for (final (i, r) in cells.indexed)
+                  pw.TableRow(
+                    children: [
+                      for (final c in r)
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(4),
+                          child: pw.Text(
+                            _plain(c),
+                            style: i == 0 && b.ref != Block.plainTop
+                                ? pw.TextStyle(font: fonts.bold)
+                                : null,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          );
+          out.add(pw.SizedBox(height: 6));
+        case BlockKind.quote:
+          if (b.text.trim().isEmpty) continue;
+          out.add(
+            pw.Container(
+              margin: const pw.EdgeInsets.only(bottom: 6),
+              padding: const pw.EdgeInsets.only(left: 10),
+              decoration: pw.BoxDecoration(
+                border: pw.Border(left: pw.BorderSide(color: accent, width: 3)),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  ...say(b.text),
+                  if (b.ref.trim().isNotEmpty)
+                    pw.Text(
+                      '— ${b.ref.trim()}',
+                      style: const pw.TextStyle(color: _dim),
+                    ),
+                ],
+              ),
+            ),
+          );
+        case BlockKind.line:
+          out.add(pw.Divider(color: _line));
+        case BlockKind.media:
+          final a = n.attachments.where((a) => a.id == b.ref).firstOrNull;
+          if (a == null) continue;
+          out.add(
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 4),
+              child: pw.Text(
+                _glyphs(
+                  '[${a.kind == AttachmentKind.video ? 'видео' : 'файл'}: '
+                  '${a.name}] ${b.text}',
+                ).trim(),
+                style: const pw.TextStyle(color: _dim),
+              ),
+            ),
+          );
         case BlockKind.image:
           final img = await image(b.ref);
           if (img == null) continue;
@@ -403,6 +489,50 @@ String _glyphs(String s) => s
     .replaceAll('☐ ', '[  ] ')
     .replaceAll('₸', 'тг')
     .replaceAll('★', '*');
+
+const _highs = [
+  PdfColor.fromInt(0xFFFFF59D),
+  PdfColor.fromInt(0xFFC5E1A5),
+  PdfColor.fromInt(0xFFB3E5FC),
+  PdfColor.fromInt(0xFFFFCDD2),
+];
+
+/// Text with bold, italics, highlights and headings, a paragraph a line.
+List<pw.Widget> _styled(String text, PdfFonts fonts) => [
+  for (final line in text.split('\n'))
+    if (line.trim().isEmpty)
+      pw.SizedBox(height: 6)
+    else
+      pw.Padding(
+        padding: pw.EdgeInsets.only(top: headOf(line) > 0 ? 6 : 0, bottom: 3),
+        child: pw.RichText(
+          text: pw.TextSpan(
+            children: [
+              for (final p in piecesOf(line))
+                if (!p.sign)
+                  pw.TextSpan(
+                    text: _plain(line.substring(p.start, p.end)),
+                    style: pw.TextStyle(
+                      font: p.bold || p.head > 0
+                          ? fonts.bold
+                          : p.italic
+                          ? fonts.italic
+                          : fonts.regular,
+                      fontSize: switch (p.head) {
+                        1 => 17,
+                        2 => 14,
+                        _ => null,
+                      },
+                      background: p.high == null
+                          ? null
+                          : pw.BoxDecoration(color: _highs[p.high!]),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
+];
 
 String _plain(String s) =>
     _glyphs(s.replaceAllMapped(wikiLinkRe, (m) => m.group(1)!));

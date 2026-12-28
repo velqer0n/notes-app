@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../data/marks.dart';
 import '../../data/lifestyle.dart';
 import '../../data/recipe.dart';
 
@@ -404,6 +405,6 @@ String nodeSummary(Vault v, Node n) {
                 '',
           ]);
       }
-      return n.text.trim().split('\n').first;
+      return n.readText.trim().split('\n').first;
   }
 }

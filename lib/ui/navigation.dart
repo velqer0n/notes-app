@@ -4,6 +4,7 @@ import 'pdf/scan.dart';
 import '../data/phone_folder.dart' show phoneFoldersOf;
 import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
+import '../data/folder_rules.dart';
 import '../data/models.dart';
 import 'menus.dart';
 import '../data/day_log.dart';
@@ -581,6 +582,23 @@ bool _createMoreOpen = false;
 @visibleForTesting
 void resetCreateMenu() => _createMoreOpen = false;
 
+/// What the «+» of folder [id] makes at once; null = the menu.
+CreateOption? plusOf(Vault v, String? id) =>
+    createOptionByKey(rulesIn(v, id).plus ?? '');
+
+/// «+»: the folder's own kind of record at once, else the menu.
+Future<void> createIn(BuildContext context, String? parentId) async {
+  final o = plusOf(context.vault, parentId);
+  if (o == null) return showCreateSheet(context, parentId);
+  await createAndOpen(
+    context,
+    o.type,
+    parentId,
+    template: o.template,
+    preset: o.preset,
+  );
+}
+
 Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   final s = context.vault.settings;
   final (shown, more) = arrangeCreateOptions(s.createItems, s.createMore);
@@ -988,6 +1006,7 @@ Future<void> editFolder(BuildContext context, Node folder) async {
   } else {
     folder.data['emblem'] = r.emblem;
   }
+  r.rules?.writeTo(folder);
   await vault.save(folder);
   logChange(
     vault,

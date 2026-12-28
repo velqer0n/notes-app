@@ -45,6 +45,7 @@ final _note = [
   _l('story', Icons.auto_stories, 'Сделать рассказом', true),
   _l('storyTxt', Icons.save_alt, 'Сохранить в .txt', true),
   _l('plain', Icons.notes, 'Всё одним текстом', true),
+  _l('replace', Icons.find_replace, 'Найти и заменить', true),
   _l('graph', Icons.hub, 'Граф связей', true),
   _l('image', Icons.image_outlined, 'Поделиться картинкой', true),
   _l('icon', Icons.palette, 'Значок и цвет', true),

@@ -1,3 +1,5 @@
+import 'marks.dart';
+
 import 'package:uuid/uuid.dart';
 
 import 'templates.dart';
@@ -245,6 +247,18 @@ class Node {
     }
   }
 
+  /// Blocks standing right under the text of the note, with no heading.
+  Section? get flow => sections.where((s) => s.isFlow).firstOrNull;
+  set flow(Section? s) =>
+      sections = [if (s != null && s.blocks.isNotEmpty) s, ...namedSections];
+
+  /// The sections with names; [flow] is kept when they are put back.
+  List<Section> get namedSections => [
+    for (final s in sections)
+      if (!s.isFlow) s,
+  ];
+  set namedSections(List<Section> v) => sections = [?flow, ...v];
+
   /// Ids of other notes this one points to (links, "Откуда", places in a top).
   Set<String> get referencedIds {
     final out = <String>{};
@@ -300,7 +314,7 @@ class Node {
     final t = title.trim();
     if (t.isNotEmpty) return t;
     if (type == NodeType.note) {
-      final firstLine = text.trim().split('\n').first.trim();
+      final firstLine = readText.trim().split('\n').first.trim();
       if (firstLine.isNotEmpty) return firstLine;
     }
     if (type == NodeType.account) {
@@ -333,7 +347,7 @@ class Node {
       case NodeType.folder:
         break;
       case NodeType.note:
-        b.writeln(text);
+        b.writeln(readText);
         b.writeln(templateSearchText);
         for (final e in (data['profile'] as List?) ?? const []) {
           if (e is Map) b.writeln('${e['v'] ?? ''}');
@@ -375,7 +389,7 @@ class Node {
     for (final s in sections) {
       b
         ..writeln(s.title)
-        ..writeln(s.text);
+        ..writeln(wordsOf(s));
     }
     for (final a in attachments) {
       b.writeln(a.name);
@@ -588,7 +602,9 @@ class SortSpec {
   int get hashCode => Object.hash(mode, descending, score);
 }
 
-enum BlockKind { text, image, toggle }
+/// [checks]: lines «☐ …» and «☑ …»; [table]: rows are lines, cells stand
+/// between tabs; [media]: a video, a sound or a file of the note.
+enum BlockKind { text, image, toggle, checks, table, quote, line, media }
 
 /// One piece of a section: a paragraph, a photo (with its width as a part
 /// of the line and a caption), or a folded part with a title.
@@ -597,8 +613,10 @@ class Block {
   BlockKind kind;
   String text;
 
-  /// image: attachment id; toggle: its title.
+  /// image, media: attachment id; toggle: its title; quote: whose words;
+  /// table: [plainTop] when its first row is a row like the others.
   String ref;
+  static const plainTop = 'plain';
 
   /// image: share of the line, 0.25–1.
   double width;
@@ -613,6 +631,30 @@ class Block {
     this.width = 1,
     this.align = 'center',
   }) : id = id ?? newId();
+
+  /// Nothing is in it yet.
+  bool get isBlank => switch (kind) {
+    BlockKind.image || BlockKind.media || BlockKind.line => false,
+    BlockKind.checks => checkLines(text).every((c) => c.$2.trim().isEmpty),
+    BlockKind.toggle => text.trim().isEmpty && ref.trim().isEmpty,
+    _ => text.trim().isEmpty,
+  };
+
+  /// What it says, as plain words: for the search, a story, a file.
+  String get words => switch (kind) {
+    BlockKind.image || BlockKind.line => '',
+    BlockKind.toggle || BlockKind.quote => [
+      if (kind == BlockKind.toggle) ref,
+      text,
+      if (kind == BlockKind.quote && ref.trim().isNotEmpty) '— $ref',
+    ].where((x) => x.trim().isNotEmpty).join('\n'),
+    BlockKind.table => [
+      for (final r in tableRows(text))
+        if (r.any((c) => c.isNotEmpty)) r.join(' | '),
+    ].join('\n'),
+    BlockKind.checks => isBlank ? '' : text,
+    _ => text.trim().isEmpty ? '' : text,
+  };
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -635,6 +677,31 @@ class Block {
     align: (j['a'] as String?) ?? 'center',
   );
 }
+
+/// The lines of a [BlockKind.checks] block: done, and what.
+List<(bool, String)> checkLines(String text) => [
+  for (final l in text.split('\n'))
+    if (l.startsWith('☑'))
+      (true, l.substring(1).trimLeft())
+    else if (l.startsWith('☐'))
+      (false, l.substring(1).trimLeft())
+    else if (l.trim().isNotEmpty)
+      (false, l),
+];
+String checkText(Iterable<(bool, String)> lines) =>
+    [for (final (on, t) in lines) '${on ? '☑' : '☐'} $t'].join('\n');
+
+/// The cells of a [BlockKind.table] block, every row as long as the longest.
+List<List<String>> tableRows(String text) {
+  final rows = [for (final l in text.split('\n')) l.split('\t')];
+  final wide = rows.fold(0, (a, r) => r.length > a ? r.length : a);
+  return [
+    for (final r in rows) [...r, for (var i = r.length; i < wide; i++) ''],
+  ];
+}
+
+String tableText(List<List<String>> rows) =>
+    [for (final r in rows) r.join('\t')].join('\n');
 
 /// A titled block inside a note, with its own text and photos.
 ///
@@ -696,13 +763,9 @@ class Section {
   /// Takes [list] as the section's content; [text] and [images] follow.
   set blocks(List<Block> list) {
     _blocks = list;
-    text = [
-      for (final b in list)
-        if (b.kind == BlockKind.text && b.text.trim().isNotEmpty)
-          b.text
-        else if (b.kind == BlockKind.toggle)
-          [b.ref, b.text].where((x) => x.trim().isNotEmpty).join('\n'),
-    ].where((x) => x.isNotEmpty).join('\n\n');
+    text = [for (final b in list) b.words]
+        .where((x) => x.isNotEmpty)
+        .join('\n\n');
     images = [
       for (final b in list)
         if (b.kind == BlockKind.image) b.ref,
@@ -716,6 +779,24 @@ class Section {
       if (b.kind == BlockKind.image && b.ref == from) b.ref = to;
     }
   }
+
+  /// Videos, sounds and files standing among its text.
+  Set<String> get mediaIds => {
+    for (final b in _blocks ?? const <Block>[])
+      if (b.kind == BlockKind.media) b.ref,
+  };
+
+  /// Takes out the media blocks whose files are gone.
+  void dropMedia(bool Function(String id) gone) =>
+      _blocks?.removeWhere((b) => b.kind == BlockKind.media && gone(b.ref));
+
+  bool get isEmpty => _blocks == null
+      ? text.trim().isEmpty && images.isEmpty
+      : blocks.every((b) => b.isBlank || b.kind == BlockKind.line);
+
+  /// The nameless one right under the text of a plain note: its blocks go on
+  /// with the text (see [Node.flow]).
+  bool get isFlow => more['flow'] == true;
 
   static const _known = {'id', 'title', 'text', 'images', 'blocks'};
 

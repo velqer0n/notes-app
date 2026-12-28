@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/folder_rules.dart';
+import '../app_scope.dart';
+import 'folder_rules_sheet.dart';
 import '../../core/natural_sort.dart';
 import '../widgets/keep_typed.dart';
 import '../../core/password_generator.dart';
@@ -291,7 +294,16 @@ class FolderDialogResult {
 
   /// null = keep as is, '' = remove the password, otherwise new password.
   final String? password;
-  const FolderDialogResult(this.name, this.color, this.emblem, this.password);
+
+  /// What new records of it get, when that was changed.
+  final FolderRules? rules;
+  const FolderDialogResult(
+    this.name,
+    this.color,
+    this.emblem,
+    this.password, [
+    this.rules,
+  ]);
 }
 
 Future<FolderDialogResult?> showFolderDialog(
@@ -317,6 +329,7 @@ class _FolderDialogState extends State<_FolderDialog> {
   final _pw2 = TextEditingController();
   late int _color = widget.existing?.color ?? NColors.yellow.toARGB32();
   late String? _emblem = widget.existing?.emblem;
+  FolderRules? _rules;
   bool _removePassword = false;
   bool _hidden = true;
   String? _error;
@@ -356,7 +369,10 @@ class _FolderDialogState extends State<_FolderDialog> {
     } else if (_pw.text.isNotEmpty) {
       pw = _pw.text;
     }
-    Navigator.pop(context, FolderDialogResult(name, _color, _emblem, pw));
+    Navigator.pop(
+      context,
+      FolderDialogResult(name, _color, _emblem, pw, _rules),
+    );
   }
 
   @override
@@ -422,7 +438,11 @@ class _FolderDialogState extends State<_FolderDialog> {
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
+              if (widget.existing case final folder?) ...[
+                const SizedBox(height: 4),
+                _rulesLine(folder),
+              ],
+              const SizedBox(height: 8),
               if (_hasLock)
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -492,6 +512,27 @@ class _FolderDialogState extends State<_FolderDialog> {
         ),
         TextButton(onPressed: _save, child: const Text('СОХРАНИТЬ')),
       ],
+    );
+  }
+
+  Widget _rulesLine(Node folder) {
+    final now = _rules ?? FolderRules.of(folder);
+    final words = rulesWords(context.vault, now);
+    return ListTile(
+      key: const Key('folderRules'),
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.auto_fix_high),
+      title: const Text('Новые записи в папке'),
+      subtitle: Text(
+        words.isEmpty ? 'что создаёт «+», свои теги, тайтл' : words,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        final r = await askFolderRules(context, folder, now);
+        if (r != null && mounted) setState(() => _rules = r);
+      },
     );
   }
 

@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/day_log.dart' show DayLog, isSecret;
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../story/reader_screen.dart';
@@ -48,7 +49,11 @@ class _SearchScreenState extends State<SearchScreen> {
           controller: _q,
           autofocus: true,
           decoration: const InputDecoration(hintText: 'Поиск', filled: false),
+          textInputAction: TextInputAction.search,
           onChanged: (_) => setState(() {}),
+          onSubmitted: (q) {
+            if (vault.search(q).any((n) => !isSecret(vault, n))) _keep();
+          },
         ),
         actions: [
           if (_q.text.isNotEmpty)
@@ -173,21 +178,31 @@ class _SearchScreenState extends State<SearchScreen> {
                   ],
                 );
           if (_q.text.trim().isEmpty && _marks.isEmpty) {
+            final past = _past();
             return withScope(
-              Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Жанры и метки сверху можно выбрать сразу несколько — '
-                    'найдутся тайтлы, где есть все.\n'
-                    'Ищет в названиях (и других названиях), тексте, списках, логинах, записях о людях и тегах.\n'
-                    'Понимает и что ищете: «персонаж кагуя», «фильм 2019», '
-                    '«аниме оценка 9+», «брошено».\n'
-                    'Пароли и содержимое закрытых папок в поиск не попадают.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: NColors.textDim),
+              ListView(
+                padding: const EdgeInsets.only(top: 8, bottom: 24),
+                children: [
+                  ...past,
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      past.isEmpty ? 120 : 24,
+                      24,
+                      0,
+                    ),
+                    child: Text(
+                      'Жанры и метки сверху можно выбрать сразу несколько — '
+                      'найдутся тайтлы, где есть все.\n'
+                      'Ищет в названиях (и других названиях), тексте, списках, логинах, записях о людях и тегах.\n'
+                      'Понимает и что ищете: «персонаж кагуя», «фильм 2019», '
+                      '«аниме оценка 9+», «брошено».\n'
+                      'Пароли и содержимое закрытых папок в поиск не попадают.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: NColors.textDim),
+                    ),
                   ),
-                ),
+                ],
               ),
             );
           }
@@ -241,6 +256,109 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  static const _most = 12;
+
+  DayLog get _log => context.vault.log;
+  void _save({List<String>? recent, List<String>? pins}) {
+    _log
+      ..searches = recent ?? _log.searches
+      ..searchPins = pins ?? _log.searchPins;
+    unawaited(context.vault.saveLog());
+    setState(() {});
+  }
+
+  /// What was searched for and led somewhere stays at hand.
+  void _keep() {
+    final q = _q.text.trim();
+    final folder = context.vault.get(widget.folderId);
+    if (q.length < 2) return;
+    if (folder != null && isSecret(context.vault, folder)) return;
+    bool same(String x) => x.toLowerCase() == q.toLowerCase();
+    if (_log.searchPins.any(same)) return;
+    _save(
+      recent: [q, ..._log.searches.where((x) => !same(x))].take(_most).toList(),
+    );
+  }
+
+  /// Searches pinned and made before, to repeat with a tap.
+  List<Widget> _past() {
+    final pins = _log.searchPins, recent = _log.searches;
+    Widget line(String q, bool pinned) => ListTile(
+      key: Key('past_$q'),
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: Icon(
+        pinned ? Icons.push_pin : Icons.history,
+        size: 20,
+        color: pinned ? NColors.yellow : NColors.textDim,
+      ),
+      title: Text(
+        q,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 16),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: Key('pastPin_$q'),
+            tooltip: pinned ? 'Открепить' : 'Закрепить',
+            icon: Icon(
+              pinned ? Icons.push_pin : Icons.push_pin_outlined,
+              size: 20,
+              color: NColors.textDim,
+            ),
+            onPressed: () {
+              if (pinned) {
+                _save(pins: [...pins]..remove(q), recent: [q, ...recent]);
+              } else {
+                _save(pins: [...pins, q], recent: [...recent]..remove(q));
+              }
+            },
+          ),
+          IconButton(
+            key: Key('pastDrop_$q'),
+            tooltip: 'Убрать',
+            icon: Icon(Icons.close, size: 20, color: NColors.textDim),
+            onPressed: () => pinned
+                ? _save(pins: [...pins]..remove(q))
+                : _save(recent: [...recent]..remove(q)),
+          ),
+        ],
+      ),
+      onTap: () => setState(
+        () => _q.value = TextEditingValue(
+          text: q,
+          selection: TextSelection.collapsed(offset: q.length),
+        ),
+      ),
+    );
+    return [
+      for (final q in pins) line(q, true),
+      if (recent.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Недавно искали',
+                  style: TextStyle(color: NColors.textDim, fontSize: 13),
+                ),
+              ),
+              TextButton(
+                key: const Key('pastClear'),
+                onPressed: () => _save(recent: const []),
+                child: const Text('Очистить'),
+              ),
+            ],
+          ),
+        ),
+      for (final q in recent) line(q, false),
+    ];
+  }
+
   /// A note's genres and tags, as the chips show them.
   static Set<String> _marksOf(Node n) => {
     for (final g in (n.data['genres'] as List?) ?? const []) '$g',
@@ -249,6 +367,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// A story opens right at the found words.
   void _open(Node n) {
+    if (!isSecret(context.vault, n)) _keep();
     final q = _q.text.trim();
     final parts = isStory(n) && q.isNotEmpty ? storyParts(n) : <Section>[];
     final hit = findInStory(parts, q, limit: 1).firstOrNull;

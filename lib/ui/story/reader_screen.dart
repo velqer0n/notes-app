@@ -27,6 +27,7 @@ import 'phrase_sheet.dart';
 import 'story_sheets.dart';
 import 'words_screen.dart';
 import 'writer_screen.dart';
+import '../screens/replace_screen.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/reading_line.dart';
 
@@ -580,6 +581,26 @@ class _ReaderScreenState extends State<ReaderScreen>
     });
   }
 
+  Future<void> _replace() async {
+    _flush();
+    await openReplace(
+      context,
+      node,
+      find: _find,
+      reread: () {
+        if (!mounted || _vault.get(node.id) == null) return;
+        final here = _here;
+        setState(() {
+          _load();
+          if (_parts.isEmpty) return;
+          _part = _part.clamp(0, _parts.length - 1);
+          _aim(here);
+          _restart();
+        });
+      },
+    );
+  }
+
   Future<void> _edit([Place? at]) async {
     _flush();
     final here = at ?? _here;
@@ -1100,7 +1121,9 @@ class _ReaderScreenState extends State<ReaderScreen>
               key: const Key('readerMore'),
               enabled: _parts.isNotEmpty,
               onSelected: (v) => unawaited(
-                v == 'pics'
+                v == 'replace'
+                    ? _replace()
+                    : v == 'pics'
                     ? _pictures()
                     : showBefore(context, _parts, _part, _here.index),
               ),
@@ -1115,6 +1138,11 @@ class _ReaderScreenState extends State<ReaderScreen>
                   key: Key('readerBefore'),
                   value: 'before',
                   child: Text('Что было перед этим'),
+                ),
+                const PopupMenuItem(
+                  key: Key('readerReplace'),
+                  value: 'replace',
+                  child: Text('Найти и заменить'),
                 ),
               ],
             ),

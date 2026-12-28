@@ -371,7 +371,11 @@ class AttachmentsView extends StatelessWidget {
           if (p.poster.isNotEmpty) p.poster,
       },
     ];
-    final inSections = picturesInParts(node);
+    // What stands among the text is not repeated under it.
+    final inSections = {
+      ...picturesInParts(node),
+      for (final s in node.sections) ...s.mediaIds,
+    };
     final apart = _postersApart(node);
     // A sound's text goes with the sound, not as a file of its own.
     final texts = {...lyricsFiles(node), ...chapterFiles(node)};
@@ -568,7 +572,7 @@ class AttachmentsView extends StatelessWidget {
                 ],
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
               ),
-              _ => _OtherTile(
+              _ => OtherTile(
                 node: node,
                 attachment: a,
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
@@ -578,6 +582,10 @@ class AttachmentsView extends StatelessWidget {
       ),
     );
   }
+
+  /// What can be done with [a], wherever in the note it stands.
+  static Future<void> menuOf(BuildContext context, Node node, Attachment a) =>
+      AttachmentsView(node: node, readOnly: false)._attachmentMenu(context, a);
 
   Future<void> _attachmentMenu(BuildContext context, Attachment a) async {
     final fav = context.vault.media.favorites.contains(a.id);
@@ -1009,11 +1017,17 @@ Future<void> openOutside(BuildContext context, Attachment a) async {
   }
 }
 
-class _OtherTile extends StatelessWidget {
+/// A link, another note or a file in the app that knows it.
+class OtherTile extends StatelessWidget {
   final Node node;
   final Attachment attachment;
   final VoidCallback? onMenu;
-  const _OtherTile({required this.node, required this.attachment, this.onMenu});
+  const OtherTile({
+    super.key,
+    required this.node,
+    required this.attachment,
+    this.onMenu,
+  });
 
   @override
   Widget build(BuildContext context) {

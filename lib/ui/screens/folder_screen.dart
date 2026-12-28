@@ -335,18 +335,37 @@ class _FolderScreenState extends State<FolderScreen> {
                   ),
                 ],
               ),
-              floatingActionButton: _selecting
-                  ? null
-                  : FloatingActionButton(
-                      key: const Key('fab'),
-                      onPressed: () =>
-                          showCreateSheet(context, widget.folderId),
-                      child: const Icon(Icons.add, size: 32),
-                    ),
+              floatingActionButton: _selecting ? null : _plus(),
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _plus() {
+    final o = plusOf(context.vault, widget.folderId);
+    return GestureDetector(
+      onLongPress: o == null
+          ? null
+          : () => showCreateSheet(context, widget.folderId),
+      child: FloatingActionButton(
+        key: const Key('fab'),
+        onPressed: () => createIn(context, widget.folderId),
+        child: o == null
+            ? const Icon(Icons.add, size: 32)
+            : Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(o.icon, size: 28, semanticLabel: o.label),
+                  const Positioned(
+                    right: -10,
+                    top: -8,
+                    child: Icon(Icons.add, size: 18),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 

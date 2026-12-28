@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/marks.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../app_scope.dart';
@@ -123,7 +124,10 @@ Future<Node?> noteToStory(BuildContext context, Node node) async {
   final vault = context.vault;
   final found = node.text.trim().isEmpty
       ? const <FoundPart>[]
-      : await askParts(context, node.text);
+      : await askParts(
+          context,
+          node.marked ? marksForStory(node.text) : node.text,
+        );
   if (found == null) return null;
   final copy = await vault.duplicate(node.id, rename: false);
   final old = copy.sections;
@@ -132,6 +136,7 @@ Future<Node?> noteToStory(BuildContext context, Node node) async {
   copy.sections = [];
   copy.data
     ..remove('viewMode')
+    ..remove('marks')
     ..remove('reminder');
   final now = DateTime.now();
   addParts(copy, found, now);
@@ -139,7 +144,16 @@ Future<Node?> noteToStory(BuildContext context, Node node) async {
   copy.sections = [
     ...storyParts(copy),
     for (final s in old)
-      if (!s.isBlank) s..write(s.blocks, now),
+      if (!s.isBlank)
+        s
+          ..more.remove('flow')
+          ..write([
+            for (final b in s.blocks)
+              if (node.marked && b.kind == BlockKind.text)
+                b..text = marksForStory(b.text)
+              else
+                b,
+          ], now),
   ];
   await vault.save(copy);
   return copy;

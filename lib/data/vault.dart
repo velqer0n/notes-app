@@ -14,6 +14,7 @@ import 'criteria.dart';
 import 'custom_templates.dart';
 import 'media_library.dart';
 import 'day_log.dart';
+import 'folder_rules.dart';
 import 'models.dart';
 import 'odd_pictures.dart';
 import 'orgs.dart';
@@ -1022,6 +1023,7 @@ class Vault extends ChangeNotifier {
     if (defaults.isNotEmpty) {
       n.sections = [for (final t in defaults) Section(title: t)];
     }
+    applyRules(this, n);
     _nodes[n.id] = n;
     notifyListeners();
     await _persist(n);
@@ -1419,6 +1421,7 @@ class Vault extends ChangeNotifier {
     final secs = n.sections;
     for (final s in secs) {
       s.images = s.images.where(ids.contains).toList();
+      s.dropMedia((id) => !ids.contains(id));
     }
     n.sections = secs;
     await save(n);
@@ -2021,9 +2024,10 @@ class Vault extends ChangeNotifier {
       n.gallery = g..remove(a.id);
     }
     final secs = n.sections;
-    if (secs.any((s) => s.images.contains(a.id))) {
+    if (secs.any((s) => s.images.contains(a.id) || s.mediaIds.contains(a.id))) {
       for (final s in secs) {
         s.images.remove(a.id);
+        s.dropMedia((id) => id == a.id);
       }
       n.sections = secs;
     }
