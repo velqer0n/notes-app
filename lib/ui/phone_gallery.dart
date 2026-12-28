@@ -15,6 +15,7 @@ import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show showSnack;
 import 'theme.dart';
 import 'widgets/look_pages.dart';
+import 'widgets/phone_video.dart';
 import 'widgets/pinch.dart';
 import 'widgets/toasts.dart';
 
@@ -61,7 +62,7 @@ Future<List<File>> pickFromPhoneGallery(
   var told = false;
   final out = <File>[];
   for (final m in chosen) {
-    if (direct && await _readable(m)) {
+    if (direct && await readable(m)) {
       out.add(File(m.path));
       continue;
     }
@@ -75,7 +76,7 @@ Future<List<File>> pickFromPhoneGallery(
 }
 
 /// Can be read where it lies: a big video is not copied just to be read.
-Future<bool> _readable(PhoneMedia m) async {
+Future<bool> readable(PhoneMedia m) async {
   if (m.path.isEmpty) return false;
   try {
     final f = await File(m.path).open();
@@ -287,6 +288,9 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
         on: widget.many ? (i) => _chosen.containsKey(shown[i].key) : null,
         tick: (i) async => _tap(shown[i]),
         picture: (i) => PhoneThumb(shown[i], side: 1600, fit: BoxFit.contain),
+        player: (i) => shown[i].video
+            ? PhoneVideo(shown[i], key: ValueKey(shown[i].key))
+            : null,
       ),
     ),
   );
@@ -387,7 +391,19 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
             Positioned(
               left: 4,
               bottom: 4,
-              child: _Label(icon: Icons.play_arrow, text: _length(m.length)),
+              child: _Label(icon: Icons.play_arrow, text: lengthOf(m.length)),
+            ),
+          // The corner with the length plays it.
+          if (m.video)
+            Positioned(
+              left: 0,
+              bottom: 0,
+              child: GestureDetector(
+                key: Key('phonePlay_$i'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _look(shown, i),
+                child: const SizedBox(width: 48, height: 34),
+              ),
             ),
           if (widget.many)
             Positioned(
@@ -432,15 +448,6 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
         ],
       ),
     );
-  }
-
-  static String _length(Duration d) {
-    final s = d.inSeconds;
-    final tail = (s % 60).toString().padLeft(2, '0');
-    final h = s ~/ 3600;
-    return h > 0
-        ? '$h:${((s ~/ 60) % 60).toString().padLeft(2, '0')}:$tail'
-        : '${s ~/ 60}:$tail';
   }
 
   Widget _albumGrid() => GridView.builder(

@@ -18,6 +18,7 @@ import '../../data/page_zip.dart';
 import '../../data/pdf_pages.dart' show pdfToPages;
 import '../../data/phone_folder.dart' show sealed;
 import '../../data/vault.dart';
+import '../../editor/photo_editor_screen.dart' show editPage;
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -489,6 +490,23 @@ class _PagesScreenState extends State<PagesScreen> {
     );
   }
 
+  Future<void> _edit() async {
+    final x = _chosen.single;
+    await editPage(context, _node!, x.source, (f) async {
+      // The editor throws its own file away.
+      final own = await f.copy(
+        '${(await _services.tempDir()).path}/page_${newId()}'
+        '${p.extension(f.path)}',
+      );
+      _made.add(own);
+      if (!mounted) return;
+      _change(() {
+        _put(_pages.indexOf(x), PageSource.file(own));
+        _picked.clear();
+      });
+    });
+  }
+
   Future<void> _view() => Navigator.push<void>(
     context,
     MaterialPageRoute(
@@ -810,6 +828,7 @@ class _PagesScreenState extends State<PagesScreen> {
         children: [
           act('pgLook', Icons.zoom_in, 'Открыть', one ? _view : null),
           act('pgInfo', Icons.info_outline, 'Сведения', one ? _info : null),
+          act('pgEdit', Icons.edit_outlined, 'Изменить', one ? _edit : null),
           act('pgSwap', Icons.find_replace, 'Заменить', _replace),
           act('pgMove', Icons.low_priority, 'На место', _toPlace),
           act('pgDrop', Icons.delete_outline, 'Удалить', _drop),

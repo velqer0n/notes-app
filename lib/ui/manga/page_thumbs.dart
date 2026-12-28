@@ -98,11 +98,115 @@ class _ThumbsState extends State<_Thumbs> {
   );
 }
 
+/// The pages in one row under the line of the reader; the present one is
+/// kept in the middle.
+class PageStrip extends StatefulWidget {
+  final OpenChapter chapter;
+  final int now;
+  final bool rtl;
+  final ValueChanged<int> onPage;
+  const PageStrip(
+    this.chapter, {
+    super.key,
+    required this.now,
+    required this.rtl,
+    required this.onPage,
+  });
+
+  @override
+  State<PageStrip> createState() => _PageStripState();
+}
+
+class _PageStripState extends State<PageStrip> {
+  static const _wide = 66.0, _tall = 100.0, _gap = 5.0;
+  ScrollController? _scroll;
+
+  double _place(double width) =>
+      _gap + widget.now * (_wide + _gap) - (width - _wide) / 2;
+
+  @override
+  void didUpdateWidget(PageStrip old) {
+    super.didUpdateWidget(old);
+    if (old.now == widget.now) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final s = _scroll;
+      if (!mounted || s == null || !s.hasClients) return;
+      final at = s.position;
+      final to = _place(at.viewportDimension)
+          .clamp(at.minScrollExtent, at.maxScrollExtent);
+      // From afar at once: the pages between need not be drawn.
+      if ((to - at.pixels).abs() > at.viewportDimension) {
+        s.jumpTo(to);
+      } else {
+        unawaited(
+          s.animateTo(
+            to,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: _tall + _gap,
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final count = widget.chapter.pages.length;
+        final most = _gap + count * (_wide + _gap) - box.maxWidth;
+        _scroll ??= ScrollController(
+          initialScrollOffset: _place(box.maxWidth)
+              .clamp(0, most > 0 ? most : 0),
+        );
+        return Directionality(
+          textDirection: widget.rtl ? TextDirection.rtl : TextDirection.ltr,
+          child: ListView.builder(
+            key: const Key('mangaStrip'),
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsetsDirectional.only(
+              start: _gap,
+              bottom: _gap,
+            ),
+            itemExtent: _wide + _gap,
+            itemCount: count,
+            itemBuilder: (_, i) => Padding(
+              padding: const EdgeInsetsDirectional.only(end: _gap),
+              child: _Thumb(
+                widget.chapter,
+                i,
+                here: i == widget.now,
+                onTap: () => widget.onPage(i),
+                key: Key('mangaStrip_$i'),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
 class _Thumb extends StatefulWidget {
   final OpenChapter chapter;
   final int page;
   final bool here;
-  const _Thumb(this.chapter, this.page, {required this.here, super.key});
+  final VoidCallback? onTap;
+  const _Thumb(
+    this.chapter,
+    this.page, {
+    required this.here,
+    this.onTap,
+    super.key,
+  });
 
   @override
   State<_Thumb> createState() => _ThumbState();
@@ -130,7 +234,7 @@ class _ThumbState extends State<_Thumb> {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-    onTap: () => Navigator.pop(context, widget.page),
+    onTap: widget.onTap ?? () => Navigator.pop(context, widget.page),
     child: Container(
       clipBehavior: Clip.antiAlias,
       foregroundDecoration: BoxDecoration(

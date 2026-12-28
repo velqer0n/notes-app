@@ -49,7 +49,7 @@
 | `widgets/phone_buttons.dart` | весь экран над кнопками телефона (в корне, `main.dart`); экран, который прячет их касанием, — `AbovePhoneButtons.lieUnder` |
 | `widgets/quiet_builder.dart` | `QuietBuilder` вместо `ListenableBuilder` для хранилища: закрытый экран не перерисовывается; `PartBuilder` — строка следит только за своей частью |
 | `widgets/photo_gallery.dart` | лента фото карточки; `changeMainPhoto`, `makeMainPhoto` — главное фото из уже добавленных |
-| `phone_gallery.dart` | выбор фото и видео телефона со всеми альбомами (Android: `PhoneGallery.kt`); подключается в `main.dart` |
+| `phone_gallery.dart` | выбор фото и видео телефона со всеми альбомами (Android: `PhoneGallery.kt`); подключается в `main.dart`. Видео до добавления — `widgets/phone_video.dart` |
 | `media_add.dart` | добавление фото, видео, файлов: очередь в фоне (`MediaAdder`), повторы, качество видео, лист «Добавить», подпись |
 | `widgets/note_media.dart` | экран вложений заметки: вкладки, выделение, порядок, перенос |
 | `widgets/gallery_home.dart`, `media_grid.dart`, `media_gallery.dart`, `similar_media.dart` | «Галерея»: вкладки, альбомы, корзина, «Похожие» |
@@ -148,3 +148,4 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Окно ввода: `promptText(check:)` — ошибка в самом окне, оно не закрывается; новый пароль дважды — `askNewPassword`. Имена сравнивать `naturalCompare` («2» раньше «10»).
 - Щипок колонок и запрет взмахов при выборе — `lib/ui/widgets/pinch.dart` (`PinchColumns`, `SwipeHold`; его слушают `WithDrawer`, `drawer_swipe.dart`, вкладки галереи). Колёсики времени и кнопка с разгоном — `lib/editor/time_pad.dart` (`askTime`, `HoldButton`). Кадр видео — `VideoTools.frame` (телефон, затем Media3 `FrameExtractor`).
 - Форматы книг — части `book_reader.dart`: `book_mobi.dart` (MOBI/KF8, HUFF), `book_office.dart` (odt, odp, pptx, ppt; коробка старых файлов — `ole.dart`). Картинки, которых телефон не рисует, — `odd_pictures.dart` (`drawOdd`, внутри `Vault.readAttachment`, хранится в `shownFile`; сам файл — `exportAttachment`), точки TIFF/PSD — `plain_pixels.dart` (пакет `image` читает сжатые TIFF неверно). XAPK/APKS — `app_box.dart` ↔ `AppInstall.kt`. Проверочные файлы — `test/formats`, тесты `formats_test`, `formats_widget_test`. Время входа — `AppState.entry`.
+- Лента страниц — `PageStrip` в `manga/page_thumbs.dart` (`views['mangaStrip']`); страница в редакторе — `editPage` (`photo_editor_screen.dart`) + `replacePage` (`page_fix.dart`).

@@ -7,6 +7,9 @@ import 'attachments_view.dart' show PinchArea, ZoomablePhoto;
 class LookPages extends StatefulWidget {
   final int count, from;
   final Widget Function(int) picture;
+
+  /// What plays by itself instead of being zoomed; null: a picture.
+  final Widget? Function(int)? player;
   final bool Function(int)? on;
   final Future<void> Function(int)? tick;
   const LookPages({
@@ -14,6 +17,7 @@ class LookPages extends StatefulWidget {
     required this.count,
     required this.from,
     required this.picture,
+    this.player,
     this.on,
     this.tick,
   });
@@ -71,16 +75,18 @@ class _LookPagesState extends State<LookPages> {
           _i = i;
           _zoomed = false;
         }),
-        itemBuilder: (_, i) => ZoomablePhoto(
-          key: ValueKey(i),
-          attachmentId: 'look_$i',
-          onClose: () => Navigator.pop(context),
-          onZoom: (z) {
-            if (i == _i && z != _zoomed) setState(() => _zoomed = z);
-          },
-          onPast: _past,
-          child: Center(child: widget.picture(i)),
-        ),
+        itemBuilder: (_, i) =>
+            widget.player?.call(i) ??
+            ZoomablePhoto(
+              key: ValueKey(i),
+              attachmentId: 'look_$i',
+              onClose: () => Navigator.pop(context),
+              onZoom: (z) {
+                if (i == _i && z != _zoomed) setState(() => _zoomed = z);
+              },
+              onPast: _past,
+              child: Center(child: widget.picture(i)),
+            ),
       ),
     ),
   );

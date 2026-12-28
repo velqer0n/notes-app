@@ -16,9 +16,12 @@ import '../../services/background_work.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/day_log.dart';
-import '../../data/page_fix.dart' show PageSource, lookAtPage;
+import '../../data/page_fix.dart'
+    show PageSource, lookAtPage, oldPagesBack, replacePage;
 import '../../data/page_zip.dart';
 import '../../data/vault.dart';
+import '../../editor/photo_editor_screen.dart' show editPage;
+import '../../editor/photo_paint.dart' show PhotoRenderer;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
@@ -917,6 +920,42 @@ class MangaReaderState extends State<MangaReader>
     await _openAt(c.id, here?.page ?? 0, into: here?.into ?? 0);
   }
 
+  /// The page opened in the photo editor and put back into the chapter.
+  Future<void> _editPage(OpenChapter o, int page) async {
+    _stopAuto();
+    _flush();
+    final n = node, c = o.chapter, vault = _vault;
+    final (w, h) = o.sizes[page];
+    if (math.max(w, h) > PhotoRenderer.maxSide) {
+      final go = await confirm(
+        context,
+        'Страница очень длинная',
+        message:
+            'После правки она станет меньше: до ${PhotoRenderer.maxSide} '
+            'точек в высоту, мелкий текст может стать хуже. '
+            'Прежнюю можно будет вернуть.',
+        ok: 'ИЗМЕНИТЬ',
+      );
+      if (!go || !mounted) return;
+    }
+    final done = await editPage(
+      context,
+      n,
+      PageSource.of(o.zip, o.pages[page]),
+      (f) => replacePage(vault, _services, n, c, page, f),
+    );
+    if (!done || !mounted) return;
+    Toasts.instance.show(
+      'Страница изменена. Прежняя пока хранится',
+      action: ToastAction('ВЕРНУТЬ', () async {
+        if (vault.isDisposed) return;
+        await oldPagesBack(vault, n, c.id);
+        if (mounted) await _openAt(c.id, page);
+      }),
+    );
+    await _openAt(c.id, page);
+  }
+
   Future<void> _pageMenu(_Cell cell) async {
     final o = _run[cell.chapter];
     var page = cell.pages.first;
@@ -943,6 +982,7 @@ class MangaReaderState extends State<MangaReader>
                 ('save', Icons.download, 'Скачать на телефон'),
                 ('share', Icons.share, 'Поделиться'),
                 ('info', Icons.info_outline, 'Сведения'),
+                ('edit', Icons.edit_outlined, 'Изменить в редакторе'),
                 ('swap', Icons.find_replace, 'Заменить страницу'),
                 ('pages', Icons.auto_stories_outlined, 'Все страницы главы'),
               ])
@@ -968,6 +1008,8 @@ class MangaReaderState extends State<MangaReader>
           facts: lookAtPage(PageSource.of(o.zip, e)),
           more: chapterInfo(node, o.chapter),
         );
+      case 'edit':
+        return _editPage(o, page);
       case 'swap':
         return _fix(o, replace: page);
       case 'pages':
@@ -1206,11 +1248,16 @@ class MangaReaderState extends State<MangaReader>
     }
   }
 
+  /// The row of small pages under the line.
+  late bool _small = context.app.settings.views['mangaStrip'] != false;
+
   double? _drag;
   Widget _bottom(OpenChapter c) {
     final last = _last(c);
     final at = (_drag ?? _page.toDouble()).clamp(0.0, last.toDouble());
     final back = _rtl && !_strip;
+    // On a lying phone the row would cover half of the page.
+    final room = MediaQuery.sizeOf(context).height >= 500;
     Widget skip(int step) => IconButton(
       key: Key(step < 0 ? 'mangaBack' : 'mangaOn'),
       tooltip: step < 0 ? 'Предыдущая глава' : 'Следующая глава',
@@ -1243,7 +1290,20 @@ class MangaReaderState extends State<MangaReader>
                     style: const TextStyle(color: Colors.white),
                   ),
                 ),
-                if (_strip) ..._autoButtons() else const SizedBox(width: 48),
+                if (_strip) ..._autoButtons(),
+                if (!room)
+                  SizedBox(width: _strip ? 0 : 48)
+                else
+                  IconButton(
+                    key: const Key('mangaStripOn'),
+                    tooltip: _small ? 'Убрать картинки' : 'Показать картинки',
+                    color: Colors.white,
+                    icon: Icon(_small ? Icons.expand_more : Icons.expand_less),
+                    onPressed: () => setState(
+                      () =>
+                          context.app.keepView('mangaStrip', _small = !_small),
+                    ),
+                  ),
               ],
             ),
             Row(
@@ -1270,6 +1330,14 @@ class MangaReaderState extends State<MangaReader>
                 skip(back ? -1 : 1),
               ],
             ),
+            if (_small && room)
+              PageStrip(
+                key: ValueKey('strip_${c.chapter.id}_$back'),
+                c,
+                now: at.round(),
+                rtl: back,
+                onPage: _goPage,
+              ),
           ],
         ),
       ),

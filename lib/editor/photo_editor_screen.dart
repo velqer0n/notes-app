@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -8,6 +9,7 @@ import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/page_fix.dart' show PageSource;
 import '../data/vault.dart';
 import '../ui/app_scope.dart';
 import '../ui/dialogs/dialogs.dart' show showSnack;
@@ -36,6 +38,34 @@ Future<EditedPhoto?> editPhoto(BuildContext context, Node node, Attachment a) =>
       ),
     );
 
+/// Opens a page of a comic in the editor. It is no file of the note: what
+/// comes out is given to [save]. True: saved.
+Future<bool> editPage(
+  BuildContext context,
+  Node node,
+  PageSource page,
+  Future<void> Function(File f) save,
+) async =>
+    await Navigator.push<EditedPhoto>(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => PhotoEditorScreen(
+          node: node,
+          attachment: Attachment(
+            id: newId(),
+            kind: AttachmentKind.image,
+            name: page.name,
+            size: 0,
+            createdAt: DateTime.now(),
+          ),
+          read: page.read,
+          save: save,
+        ),
+      ),
+    ) !=
+    null;
+
 enum _Tool {
   crop(Icons.crop_rotate, 'Обрезка'),
   cut(Icons.gesture, 'Вырезать'),
@@ -59,10 +89,17 @@ enum _Cut { smart, hand, add, erase }
 class PhotoEditorScreen extends StatefulWidget {
   final Node node;
   final Attachment attachment;
+
+  /// Of a picture that is not a file of its own: where it comes from and
+  /// where it goes. There is no draft of such a one.
+  final Future<Uint8List> Function()? read;
+  final Future<void> Function(File f)? save;
   const PhotoEditorScreen({
     super.key,
     required this.node,
     required this.attachment,
+    this.read,
+    this.save,
   });
 
   /// Tests put their own here.
@@ -167,9 +204,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     try {
       // An edited photo opens as it was, with what was changed on top.
       var saved = _a.orig == null ? null : await _vault.readEdit(_a.id);
-      final bytes = await _vault.readAttachment(
-        saved == null ? _a.id : _a.orig!,
-      );
+      final bytes =
+          await (widget.read?.call() ??
+              _vault.readAttachment(saved == null ? _a.id : _a.orig!));
       final draft = await _vault.readEdit(_a.id, draft: true);
       final r = await PhotoRenderer.open(await PhotoRenderer.decode(bytes));
       if (!mounted) return r.dispose();
@@ -307,7 +344,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   Future<void> _saveDraft() async {
     _draftTimer?.cancel();
-    if (_closed || _r == null) return;
+    if (_closed || _r == null || widget.save != null) return;
     await _vault.writeEdit(
       _a.id,
       _changed ? _edit.toJson() : null,
@@ -325,7 +362,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       Navigator.pop(context);
       return;
     }
-    final drop = await askLeave(context);
+    final drop = await askLeave(context, later: widget.save == null);
     if (drop == null || !mounted) return;
     if (drop) {
       _closed = true;
@@ -339,6 +376,34 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _savePage(
+    PhotoRenderer r,
+    Future<void> Function(File f) save,
+  ) async {
+    final services = context.services;
+    setState(() => _busy = 'Сохраняю…');
+    try {
+      final img = await r.render(_edit);
+      try {
+        await withPhotoFile<void>(services, img, (f, _) => save(f));
+      } finally {
+        img.dispose();
+      }
+      _closed = true;
+      await _vault.dropEditPictures(_a.id);
+      if (mounted) Navigator.pop(context, (file: _a, fresh: false));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = null);
+      final full = '$e'.contains('No space') || '$e'.contains('errno = 28');
+      showSnack(
+        context,
+        full ? 'Не хватает места на телефоне' : 'Страница не сохранилась',
+        color: NColors.danger,
+      );
+    }
+  }
+
   Future<void> _save() async {
     final r = _r;
     if (r == null || _busy != null) return;
@@ -346,6 +411,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       Toasts.instance.show('Пока ничего не изменено');
       return;
     }
+    if (widget.save case final save?) return _savePage(r, save);
     final how = await askSave(
       context,
       notes: openNotesWith(_vault, _a).length,

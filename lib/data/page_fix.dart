@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/image_size.dart';
 import '../core/natural_sort.dart';
+import '../services/platform_services.dart' show PlatformServices;
 import 'manga.dart';
 import 'models.dart';
 import 'page_zip.dart';
@@ -395,6 +396,33 @@ Future<void> putPages(
     throw const FileSystemException('глава не записалась');
   }
   await _tell(v, n, id, now, placeOf);
+}
+
+/// [f] in place of page [page] of chapter [c]; the pages as they were are
+/// kept for [oldPagesBack].
+Future<void> replacePage(
+  Vault v,
+  PlatformServices s,
+  Node n,
+  Chapter c,
+  int page,
+  File f,
+) async {
+  final zip = await PageZip.open(sealed(v, c.att));
+  final free = await s.freeSpace();
+  if (free != null && free < c.size * 2 + (50 << 20)) {
+    throw const FileSystemException('No space');
+  }
+  final out = File('${(await s.tempDir()).path}/pages_${newId()}.zip');
+  try {
+    await writePages(out, [
+      for (final (i, e) in zip.pages().indexed)
+        i == page ? PageSource.file(f) : PageSource.of(zip, e),
+    ], rest: zip);
+    await putPages(v, n, c.id, out);
+  } finally {
+    if (await out.exists()) await out.delete();
+  }
 }
 
 Future<void> _tell(

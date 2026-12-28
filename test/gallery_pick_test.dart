@@ -7,6 +7,7 @@ import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/app_scope.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/ui/phone_gallery.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import 'fakes.dart';
 
@@ -126,6 +127,44 @@ void main() {
     await t.tap(find.byKey(const Key('phoneTake')));
     await t.pumpAndSettle();
     expect((await got).map((f) => f.path), ['f2', 'f0', 'f8']);
+  });
+
+  testWidgets('a video is played before it is taken', (t) async {
+    final video = VideoPlayerPlatform.instance = FakeVideo();
+    final dir = Directory.systemTemp.createTempSync('notty_test_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final f = File('${dir.path}/a.mp4')..writeAsBytesSync([1, 2, 3]);
+    s.media = [
+      PhoneMedia(
+        id: 1,
+        date: DateTime(2026),
+        name: 'a.mp4',
+        video: true,
+        length: const Duration(seconds: 65),
+        path: f.path,
+      ),
+      PhoneMedia(id: 2, date: DateTime(2025), name: 'b.jpg'),
+    ];
+    await open(t);
+    await t.tap(find.byKey(const Key('phonePlay_0')));
+    await t.pumpAndSettle();
+    expect(find.text('1 из 2'), findsOneWidget);
+    expect(video.plays, 0, reason: 'only when asked');
+    await t.tap(find.byKey(const Key('phoneVideo')));
+    await pumpIo(t);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(video.plays, 1);
+    expect(find.text('5:00'), findsOneWidget);
+    await t.tap(find.byKey(const Key('phoneVideo')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(video.pauses, greaterThan(0));
+    // Ticked right there, nothing copied for the look.
+    expect(s.taken, isEmpty);
+    await t.tap(find.byKey(const Key('lookTick')));
+    await t.pump();
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    expect(find.text('Добавить 1 файл'), findsOneWidget);
   });
 
   testWidgets('a held finger slid on ticks all it goes over', (t) async {

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/data/folder_pack.dart' show packIterations;
 import 'package:notty/data/manga.dart';
+import 'package:notty/data/page_zip.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/phone_folder.dart';
 import 'package:notty/services/background_work.dart';
@@ -418,6 +419,88 @@ void main() {
     await tester.tap(find.byKey(const Key('mangaThumb_6')));
     await _settle(tester);
     expect(find.text('7 из 9'), findsOneWidget);
+    await tester.tap(find.byType(BackButton).last);
+    await _close(tester);
+  });
+
+  testWidgets('small pages under the line: jumped to, put away', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app, count: 1, pages: 30);
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('mangaStrip_3')));
+    await _settle(tester);
+    expect(find.text('4 из 30'), findsOneWidget);
+    // The line leads the row along.
+    final line = tester.widget<Slider>(find.byKey(const Key('mangaSlider')));
+    line.onChanged!(25);
+    await _settle(tester);
+    expect(find.byKey(const Key('mangaStrip_25')), findsOneWidget);
+    expect(find.byKey(const Key('mangaStrip_3')), findsNothing);
+    line.onChangeEnd!(25);
+    await _settle(tester);
+    expect(find.text('26 из 30'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('mangaStripOn')));
+    await _settle(tester);
+    expect(find.byKey(const Key('mangaStrip')), findsNothing);
+    expect(app.settings.views['mangaStrip'], isFalse);
+    await tester.tap(find.byType(BackButton).last);
+    await _close(tester);
+  });
+
+  testWidgets('a page is changed in the editor, the old one can be back', (
+    tester,
+  ) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await _title(tester, app, count: 1, pages: 3);
+    final v = app.vault;
+    Future<List<(int, int)?>> sizes() async {
+      late List<(int, int)?> out;
+      await io(tester, () async {
+        final z = await PageZip.open(sealed(v, chaptersOf(n).single.att));
+        out = [for (final e in z.pages()) await z.sizeOf(e)];
+      });
+      return out;
+    }
+
+    final was = await sizes();
+    final files = n.attachments.length;
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('mangaStrip_1')));
+    await _settle(tester);
+    await tester.longPressAt(tester.getCenter(find.byType(MangaReader)));
+    await _settle(tester);
+    await tester.ensureVisible(find.byKey(const Key('mangaPage_edit')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mangaPage_edit')));
+    await _until(
+      tester,
+      () => find.byKey(const Key('ratio_square')).evaluate().isNotEmpty,
+    );
+    await tester.tap(find.byKey(const Key('ratio_square')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('editorSave')));
+    await _until(
+      tester,
+      () => find.byKey(const Key('editorSave')).evaluate().isEmpty,
+    );
+    await _settle(tester);
+    final now = await sizes();
+    expect(now[0], was[0]);
+    expect(now[2], was[2]);
+    expect(now[1]!.$1, now[1]!.$2, reason: 'square now');
+    expect(n.attachments, hasLength(files));
+    expect(find.text('2 из 3'), findsOneWidget);
+    await tester.tap(find.text('ВЕРНУТЬ'));
+    await _settle(tester);
+    await _settle(tester);
+    expect(await sizes(), was);
     await tester.tap(find.byType(BackButton).last);
     await _close(tester);
   });
