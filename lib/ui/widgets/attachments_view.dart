@@ -21,6 +21,7 @@ import '../../data/story.dart' show isStory, manyWord, removedParts;
 import '../story/story_add.dart' show bookFilesToStory, isBookFile;
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
+import '../../data/small_pictures.dart';
 import '../../data/vault.dart';
 import '../../editor/photo_editor_screen.dart';
 import '../../editor/sound_editor_screen.dart';
@@ -173,6 +174,9 @@ class EncryptedImage extends StatefulWidget {
 class _EncryptedImageState extends State<EncryptedImage> {
   Future<Uint8List>? _f;
 
+  /// What [_f] gave is a small copy, of this size.
+  (int, int)? _small;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -180,17 +184,45 @@ class _EncryptedImageState extends State<EncryptedImage> {
     if (v == _vault) return;
     _vault?.fileChanged.removeListener(_changed);
     _vault = v..fileChanged.addListener(_changed);
-    _f ??= v.readAttachment(widget.attachmentId);
+    _f ??= _read();
   }
 
   Vault? _vault;
 
+  /// Lists and grids take the small copy: a photo of three megabytes is not
+  /// unpacked for a tile of two centimetres.
+  Future<Uint8List> _read({bool whole = false}) {
+    final v = _vault!, id = widget.attachmentId;
+    _small = null;
+    final wide = widget.height == null ? widget.cacheWidth : 0;
+    if (whole || wide == null || wide > SmallPictures.side * 4 / 3) {
+      return v.readAttachment(id);
+    }
+    return SmallPictures.of(v).read(id, wanted: () => mounted).then((r) {
+      if (mounted && id == widget.attachmentId) _small = r.small;
+      return r.bytes;
+    });
+  }
+
+  /// The small copy is too small for the place it is shown in ([w] by [h]
+  /// points of the screen): the whole one takes its place when it is read.
+  void _grow(double w, double h) {
+    final s = _small;
+    if (s == null) return;
+    final by = widget.fit == BoxFit.contain
+        ? math.min(w / s.$1, h / s.$2)
+        : math.max(w.isFinite ? w / s.$1 : 0.0, h.isFinite ? h / s.$2 : 0.0);
+    if (!by.isFinite || by <= 1.2) return;
+    _small = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _f = _read(whole: true));
+    });
+  }
+
   /// The photo was edited: it is read again.
   void _changed() {
     if (_vault?.changedFile != widget.attachmentId || !mounted) return;
-    setState(() {
-      _f = _vault!.readAttachment(widget.attachmentId);
-    });
+    setState(() => _f = _read());
   }
 
   @override
@@ -202,9 +234,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
   @override
   void didUpdateWidget(EncryptedImage old) {
     super.didUpdateWidget(old);
-    if (old.attachmentId != widget.attachmentId) {
-      _f = context.vault.readAttachment(widget.attachmentId);
-    }
+    if (old.attachmentId != widget.attachmentId) _f = _read();
   }
 
   @override
@@ -231,6 +261,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
           return h == null ? wait : SizedBox(width: h * 0.75, child: wait);
         }
         if (h != null) {
+          _grow(double.infinity, h * MediaQuery.devicePixelRatioOf(c));
           return Image.memory(
             s.data!,
             height: h,
@@ -252,6 +283,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
         return LayoutBuilder(
           builder: (c, box) {
             final dpr = MediaQuery.maybeDevicePixelRatioOf(c) ?? 2;
+            _grow(box.maxWidth * dpr, box.maxHeight * dpr);
             double fin(double v) => v.isFinite ? v : 0;
             final need = math.max(
               fin(box.maxWidth),

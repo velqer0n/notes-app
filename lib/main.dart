@@ -10,6 +10,7 @@ import 'services/audio_handler.dart';
 import 'services/background_work.dart';
 import 'services/phone_crypt.dart';
 import 'services/platform_services.dart';
+import 'services/slow_log.dart';
 import 'services/read_aloud.dart';
 import 'ui/dialogs/unsaved.dart';
 import 'ui/widgets/audio_player.dart';
@@ -237,7 +238,11 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             debugShowCheckedModeBanner: false,
             scrollBehavior: const NottyScrollBehavior(),
             navigatorKey: _navigator,
-            navigatorObservers: [_toastsObserver, _focusObserver],
+            navigatorObservers: [
+              _toastsObserver,
+              _focusObserver,
+              SlowLog.instance,
+            ],
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(
               app.isUnlocked

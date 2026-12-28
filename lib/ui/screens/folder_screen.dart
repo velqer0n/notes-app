@@ -129,7 +129,9 @@ class _FolderScreenState extends State<FolderScreen> {
         // Kinds chips when a folder mixes several (a universe: titles,
         // characters, organisations, events…). A kind gathers its notes from
         // the subfolders too, without copies; folders stay this folder's own.
-        final deepPool = _filters.isEmpty
+        final deepPool = deep
+            ? scope
+            : _filters.isEmpty
             ? vault.notesUnder(widget.folderId)
             : scope.where((n) => !n.isFolder).toList();
         final byKind = <String, List<Node>>{};

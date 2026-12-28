@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'data/small_pictures.dart';
+import 'services/slow_log.dart';
 import 'data/move_in.dart';
 import 'ui/media_add.dart' show MediaAdder;
 import 'data/lifestyle.dart';
@@ -155,6 +157,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // Copies of picked files left in the cache (a pack picked earlier took
     // gigabytes there).
     unawaited(services.clearPickerCache());
+    if (autoBackupAllowed) {
+      unawaited(SlowLog.instance.start(base).catchError((_) {}));
+    }
     // Side by side: the phone takes its time over each, and the first screen
     // waits for them all.
     await Future.wait([
@@ -315,6 +320,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await rescheduleReminders();
     unawaited(MediaAdder.instance.resume(v, services).catchError((_) {}));
     unawaited(maybeAutoBackup());
+    SlowLog.instance.paused = _decoy;
+    unawaited(_smallPictures(v).catchError((_) {}));
     // Folder files exported over a day ago go.
     unawaited(services.appDir().then(purgeExports).catchError((_) {}));
     if (v.settings.historyDays > 0) {
@@ -887,10 +894,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
         _backgroundSince ??= clock();
+        SlowLog.instance.paused = true;
+        unawaited(SlowLog.instance.save());
         // Android may kill the app while it is in background: write what
         // open editors have not saved yet.
         _flushEditors();
       case AppLifecycleState.resumed:
+        SlowLog.instance.paused = _decoy;
         // The window may be a new one, made with screenshots blocked.
         _secureApplied = null;
         unawaited(_applySecure());
@@ -902,6 +912,39 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.detached:
         break;
     }
+  }
+
+  /// The phone is short of memory: what is only kept to be quick goes, or
+  /// Android ends the app.
+  @override
+  void didHaveMemoryPressure() => _vault?.freeMemory();
+
+  /// Small copies of the photos are made while nobody touches the phone, so
+  /// that they are there when the gallery is opened.
+  Future<void> _smallPictures(Vault v) async {
+    if (!autoBackupAllowed) return;
+    bool gone() => !identical(_vault, v);
+    await Future<void>.delayed(const Duration(seconds: 20));
+    if (gone()) return;
+    final free = await services.freeSpace();
+    if (free != null && free < 1 << 30) return;
+    await SmallPictures.of(v).fill(
+      {
+        for (final n in v.allNotes())
+          for (final a in n.attachments)
+            if (a.kind == AttachmentKind.image && a.hasBlob) a.id,
+      },
+      stopped: gone,
+      quiet: () async {
+        do {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        } while (!gone() &&
+            (_backgroundSince != null ||
+                backupRunning ||
+                BackgroundWork.instance.running ||
+                !SlowLog.instance.still(const Duration(seconds: 3))));
+      },
+    );
   }
 
   /// Typed in windows the locking closed, till the next entry; in memory

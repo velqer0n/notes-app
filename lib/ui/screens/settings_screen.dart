@@ -46,6 +46,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'bodies/account_body.dart' show clipboardLabel;
 import '../widgets/quiet_builder.dart';
+import 'slow_screen.dart';
 
 /// Settings, in sections: the first screen lists them (with what is set
 /// now) and finds any setting by its words; [section] shows one.
@@ -1142,6 +1143,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(t),
         ),
         words: 'Скорость входа запуск долго открывается секунды',
+      ),
+    // In the decoy it would tell of the real one.
+    if (!context.app.isDecoy)
+      _I(
+        _Sec.about,
+        ListTile(
+          key: const Key('slowLog'),
+          title: const Text('Где притормаживает'),
+          subtitle: const Text('Какие экраны замирали и насколько'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(builder: (_) => const SlowScreen()),
+          ),
+        ),
+        words: 'Тормозит лагает зависает медленно скорость задержки журнал',
       ),
     _I(
       _Sec.about,

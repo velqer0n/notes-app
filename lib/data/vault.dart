@@ -286,13 +286,24 @@ class Vault extends ChangeNotifier {
   }
 
   /// Trashed, or inside a trashed folder.
-  bool isHidden(Node n) => path(n.id).any((a) => a.isTrashed);
+  bool isHidden(Node n) => _anyAbove(n.id, (a) => a.isTrashed);
+
+  /// The same as asking [path], without a list of it: it is asked of every
+  /// note, and there are thousands.
+  bool _anyAbove(String? id, bool Function(Node) test) {
+    var cur = get(id);
+    // Folders lying in one another in a ring (a spoiled copy) end too.
+    for (var i = 0; cur != null && i <= _nodes.length; i++) {
+      if (test(cur)) return true;
+      cur = get(cur.parentId);
+    }
+    return false;
+  }
 
   /// Inside a folder with a password that was not entered this session.
   /// The locked folder itself is still visible (with a lock icon).
   bool isBehindLock(Node n) {
-    final ancestors = path(n.parentId);
-    return ancestors.any((a) => a.isLocked && !unlockedFolders.contains(a.id));
+    return _anyAbove(n.parentId, needsUnlock);
   }
 
   bool needsUnlock(Node folder) =>
@@ -348,7 +359,7 @@ class Vault extends ChangeNotifier {
   List<Node> notesUnder(String? folderId) {
     final list = _nodes.values.where((n) {
       if (n.isFolder || isHidden(n) || isBehindLock(n)) return false;
-      return folderId == null || path(n.parentId).any((a) => a.id == folderId);
+      return folderId == null || _anyAbove(n.parentId, (a) => a.id == folderId);
     }).toList();
     sortNodes(list, sortFor(folderId), settings);
     return list;
@@ -465,7 +476,7 @@ class Vault extends ChangeNotifier {
     final hits = <(Node, bool)>[];
     for (final n in _reachable()) {
       if (filter != null && (n.isFolder || !filter(n))) continue;
-      final hay = _norm(n.searchText);
+      final hay = _hayOf(n);
       if (words.every(hay.contains)) {
         final title = _norm(n.displayTitle);
         hits.add((n, words.every(title.contains)));
@@ -496,21 +507,62 @@ class Vault extends ChangeNotifier {
     return _orgs!;
   }
 
+  /// What the indexes need of a note, read out of it once: every save used
+  /// to look through the texts of all of them.
+  final _gists = <String, _Gist>{};
+  _Gist _gistOf(Node n) => _gists[n.id] ??= _Gist(n);
+
+  /// Texts as the search compares them, up to [_hayMax] letters in all.
+  final _hays = <String, String>{};
+  int _haySize = 0;
+  static const _hayMax = 24000000;
+  String _hayOf(Node n) {
+    if (_hays[n.id] case final h?) return h;
+    final h = _norm(n.searchText);
+    if (_haySize + h.length <= _hayMax) {
+      _haySize += h.length;
+      _hays[n.id] = h;
+    }
+    return h;
+  }
+
+  void _dropHays() {
+    _hays.clear();
+    _haySize = 0;
+  }
+
+  /// Gives back what is only kept to be quick.
+  void freeMemory() {
+    _dropHays();
+    _images.clear();
+    _smalls.clear();
+  }
+
+  /// [n] alone was changed.
+  void _notifyOf(Node n) {
+    _gists.remove(n.id);
+    if (_hays.remove(n.id) case final h?) _haySize -= h.length;
+    _version++;
+    if (!_disposed) super.notifyListeners();
+  }
+
   void _ensureIndex() {
     if (_indexVersion == _version) return;
     _indexVersion = _version;
     _byTitle = {};
     for (final n in _nodes.values) {
       if (n.isTrashed) continue;
-      final t = normTitle(n.title);
+      final t = _gistOf(n).title;
       if (t.isEmpty) continue;
       _byTitle.putIfAbsent(t, () => []).add(n);
     }
     _linksTo = {};
     for (final n in _nodes.values) {
       if (n.isTrashed) continue;
-      final targets = {...n.referencedIds};
-      for (final t in n.wikiTitles) {
+      final g = _gistOf(n);
+      if (g.refs.isEmpty && g.wiki.isEmpty) continue;
+      final targets = {...g.refs};
+      for (final t in g.wiki) {
         final r = _resolveIndexed(t, n);
         if (r != null) targets.add(r.id);
       }
@@ -613,10 +665,8 @@ class Vault extends ChangeNotifier {
     if (_inboundVersion == _version) return _inbound;
     _inbound.clear();
     for (final o in _nodes.values) {
-      final raw = o.data['relations'];
-      if (raw is! List || raw.isEmpty) continue;
-      for (final r in o.relations) {
-        (_inbound[r.targetId] ??= []).add(o);
+      for (final t in _gistOf(o).related) {
+        (_inbound[t] ??= []).add(o);
       }
     }
     // One owner can point at the same target twice; keep it once here and let
@@ -988,7 +1038,7 @@ class Vault extends ChangeNotifier {
       return; // locked / purged meanwhile
     }
     if (touch) n.updatedAt = clock();
-    notifyListeners();
+    _notifyOf(n);
     await _persist(n);
   }
 
@@ -1595,7 +1645,8 @@ class Vault extends ChangeNotifier {
   final fileChanged = ValueNotifier(0);
   String? changedFile;
   void _touchFile(String id) {
-    _imageCache.remove(id);
+    _images.remove(id);
+    _smalls.remove(id);
     // Pieces of the old content must not mix with the new.
     SealedSource.forget();
     media.hashes.remove(id);
@@ -2253,21 +2304,86 @@ class Vault extends ChangeNotifier {
     }
   }
 
-  final Map<String, Uint8List> _imageCache = {};
+  /// The pictures shown last, by what they weigh and not by their number:
+  /// sixty photos of a good camera are hundreds of megabytes.
+  final _images = WeighedCache(48 << 20);
 
   /// The file [id] as the app shows it: a picture the phone cannot draw
   /// comes as one it can. [exportAttachment] gives the file itself.
   Future<Uint8List> readAttachment(String id) async {
-    final cached = _imageCache[id];
+    final cached = _images[id];
     if (cached != null) return cached;
     await flush(); // make sure a just-added file is fully written
     var bytes = await cipher.decryptFileToBytes(store.attachmentFile(id));
     if (isOddBytes(bytes)) bytes = await _drawn(id, bytes);
-    if (bytes.length < 8 << 20) {
-      if (_imageCache.length > 60) _imageCache.remove(_imageCache.keys.first);
-      _imageCache[id] = bytes;
-    }
+    if (!_disposed) _images[id] = bytes;
     return bytes;
+  }
+
+  final _smalls = WeighedCache(24 << 20);
+
+  /// Tells a file from the same one edited or brought back from a copy; null
+  /// when there is no file (yet).
+  String? _smallMark(String id) {
+    final s = store.attachmentFile(id).statSync();
+    if (s.type != FileSystemEntityType.file) return null;
+    return 'small_${s.size}_${s.modified.millisecondsSinceEpoch}';
+  }
+
+  /// How much the file [id] takes, 0 when it is not written yet.
+  int fileLength(String id) {
+    final s = store.attachmentFile(id).statSync();
+    return s.type == FileSystemEntityType.file ? s.size : 0;
+  }
+
+  Uint8List? smallReady(String id) => _smalls[id];
+
+  bool hasSmall(String id) => store.smallFile(id).existsSync();
+
+  /// The small copy of a picture ([makeSmall]), null when there is none of
+  /// the file as it is now.
+  Future<Uint8List?> readSmall(String id) async {
+    if (_smalls[id] case final b?) return b;
+    final mark = _smallMark(id);
+    if (mark == null) return null;
+    try {
+      final b = await cipher.decrypt(
+        await store.smallFile(id).readAsBytes(),
+        aad: utf8.encode(mark),
+      );
+      if (!_disposed) _smalls[id] = b;
+      return b;
+    } catch (_) {
+      return null; // none, or of the file before an edit
+    }
+  }
+
+  /// Keeps what [make] gives as the small copy of [id].
+  Future<Uint8List?> makeSmall(
+    String id,
+    Future<Uint8List?> Function(Uint8List whole) make,
+  ) async {
+    await flush(); // just added: written to its end
+    final mark = _smallMark(id);
+    if (mark == null) return null;
+    var whole =
+        _images[id] ??
+        await cipher.decryptFileToBytes(store.attachmentFile(id));
+    if (isOddBytes(whole)) whole = await _drawn(id, whole);
+    final b = await make(whole);
+    // Edited or locked meanwhile: not of this file any more.
+    if (b == null || _disposed || _smallMark(id) != mark) return b;
+    _smalls[id] = b;
+    try {
+      await store.stillsDir.create(recursive: true);
+      await writeAtomic(
+        store.smallFile(id),
+        await cipher.encrypt(b, aad: utf8.encode(mark)),
+      );
+    } on FileSystemException {
+      // No room: made again the next time.
+    }
+    return b;
   }
 
   final _drawing = <String, Future<Uint8List>>{};
@@ -2344,6 +2460,8 @@ class Vault extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    _gists.clear();
+    _dropHays();
     _version++;
     if (!_disposed) super.notifyListeners();
   }
@@ -2351,10 +2469,60 @@ class Vault extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _imageCache.clear();
+    freeMemory();
+    _gists.clear();
     unlockedFolders.clear();
     customTemplates.clear();
     super.dispose();
+  }
+}
+
+/// See [Vault._gistOf].
+class _Gist {
+  final String title;
+  final Set<String> refs, wiki;
+  final List<String> related;
+  _Gist(Node n)
+    : title = normTitle(n.title),
+      refs = n.referencedIds,
+      wiki = n.wikiTitles,
+      related = switch (n.data['relations']) {
+        final List l when l.isNotEmpty => [
+          for (final r in n.relations) r.targetId,
+        ],
+        _ => const [],
+      };
+}
+
+/// Bytes by their ids, those used longest ago go first. One that would take
+/// a quarter of the room alone is not kept.
+class WeighedCache {
+  final int room;
+  WeighedCache(this.room);
+  final _all = <String, Uint8List>{};
+  int weight = 0;
+
+  Uint8List? operator [](String id) {
+    final b = _all.remove(id);
+    if (b != null) _all[id] = b;
+    return b;
+  }
+
+  void operator []=(String id, Uint8List b) {
+    remove(id);
+    if (b.length > room ~/ 4) return;
+    _all[id] = b;
+    weight += b.length;
+    while (weight > room) {
+      remove(_all.keys.first);
+    }
+  }
+
+  void remove(String id) => weight -= _all.remove(id)?.length ?? 0;
+
+  void clear() {
+    _all.clear();
+    weight = 0;
   }
 }
 

@@ -366,7 +366,12 @@ class VaultStore {
   }
 
   Future<void> deleteAttachment(String id) async {
-    for (final f in [attachmentFile(id), stillFile(id), shownFile(id)]) {
+    for (final f in [
+      attachmentFile(id),
+      stillFile(id),
+      shownFile(id),
+      smallFile(id),
+    ]) {
       if (await f.exists()) await f.delete();
     }
   }
@@ -379,6 +384,23 @@ class VaultStore {
 
   /// A picture the phone cannot draw, made into one it can.
   File shownFile(String id) => File(p.join(stillsDir.path, '$id.shown.bin'));
+
+  /// How much all that is made again when missing takes.
+  Future<int> stillsSize() async {
+    if (!await stillsDir.exists()) return 0;
+    var sum = 0;
+    await for (final e in stillsDir.list()) {
+      try {
+        if (e is File) sum += await e.length();
+      } on FileSystemException {
+        // Gone meanwhile.
+      }
+    }
+    return sum;
+  }
+
+  /// A photo as big as lists and grids show it.
+  File smallFile(String id) => File(p.join(stillsDir.path, '$id.small.bin'));
 
   // ---------------- history ----------------
 

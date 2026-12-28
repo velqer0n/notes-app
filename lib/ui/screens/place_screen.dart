@@ -47,6 +47,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
   int _history = 0, _histories = 0;
   int _voices = 0, _speech = 0, _copies = 0, _exports = 0, _fromPc = 0;
   List<PackResume> _halves = const [];
+  int _stills = 0;
   List<(String, int)> _voiced = const [];
   bool _ready = false;
 
@@ -90,6 +91,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
         ? 0
         : PcLink.instance.incoming.fold(0, (a, f) => a + f.have);
     final halves = await PackResume.all(vault);
+    final stills = await vault.store.stillsSize();
     if (!mounted) return;
     setState(() {
       _fromPc = fromPc;
@@ -100,6 +102,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
       _voices = voices;
       _speech = speech;
       _voiced = voiced;
+      _stills = stills;
       _copies = copies;
       _exports = exports;
       _ready = true;
@@ -165,6 +168,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
             _copies +
             _fromPc +
             _half +
+            _stills +
             _exports;
         return Scaffold(
           appBar: AppBar(title: const Text('Место')),
@@ -274,6 +278,18 @@ class _PlaceScreenState extends State<PlaceScreen> {
                               }
                             },
                           ),
+                        ),
+                      ),
+                    if (_stills > 0)
+                      ListTile(
+                        key: const Key('place_stills'),
+                        leading: const Icon(Icons.photo_size_select_small),
+                        title: Text(
+                          'Маленькие копии и превью · ${formatSize(_stills)}',
+                        ),
+                        subtitle: const Text(
+                          'С ними галерея листается быстро. Делаются сами, '
+                          'в резервные копии не входят',
                         ),
                       ),
                     if (_voices > 0)
