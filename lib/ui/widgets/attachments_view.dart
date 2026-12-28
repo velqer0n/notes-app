@@ -773,6 +773,13 @@ class AttachmentsView extends StatelessWidget {
                 ),
               if (a.hasBlob)
                 ListTile(
+                  key: const Key('attCompare'),
+                  leading: const Icon(Icons.compare),
+                  title: const Text('Сравнить с другим файлом'),
+                  onTap: () => Navigator.pop(c, 'compare'),
+                ),
+              if (a.hasBlob)
+                ListTile(
                   leading: const Icon(Icons.share),
                   title: const Text('Поделиться'),
                   onTap: () => Navigator.pop(c, 'share'),

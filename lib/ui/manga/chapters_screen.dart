@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../compare/compare_screen.dart';
 import '../../data/manga.dart';
 import '../../data/manga_archive.dart';
 import '../../data/models.dart';
@@ -349,6 +350,27 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           onPressed: () {
                             setState(_chosen.clear);
                             unawaited(openPages(context, n!, here.single));
+                          },
+                        ),
+                      if (picked.length <= 2 && here.length == picked.length)
+                        IconButton(
+                          key: const Key('chaptersCompare'),
+                          tooltip: picked.length == 2
+                              ? 'Сравнить эти две'
+                              : 'Сравнить с другой версией',
+                          icon: const Icon(Icons.compare),
+                          onPressed: () {
+                            final l = [
+                              for (final c in here)
+                                ?CompareSide.ofChapter(n!, c),
+                            ];
+                            if (l.length != picked.length) return;
+                            setState(_chosen.clear);
+                            unawaited(
+                              l.length == 2
+                                  ? openCompare(context, l[0], l[1])
+                                  : compareWith(context, l.single),
+                            );
                           },
                         ),
                       if (picked.length == 1 &&

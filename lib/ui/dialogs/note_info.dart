@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../theme.dart';
+import 'dialogs.dart';
 
 /// "1,2 МБ", "340 КБ", "56 Б".
 String humanSize(int bytes) {
@@ -23,6 +24,67 @@ String kindName(Node n) =>
       NodeType.account => 'Учётка',
       NodeType.person => 'Человек',
     };
+
+/// Files of [notes] that were changed (edited, a comic's pages replaced):
+/// what each was before still lies on the phone. Each once.
+Map<String, Attachment> formerOf(Iterable<Node> notes) => {
+  for (final n in notes)
+    for (final a in n.attachments)
+      if (a.hasBlob && a.orig != null) a.id: a,
+};
+
+int formerBytes(Map<String, Attachment> l) =>
+    l.values.fold(0, (s, a) => s + (a.origSize ?? 0));
+
+/// «Прежние файлы» with a way to let them go; [onGone]: they went.
+Widget formerRow(
+  BuildContext context,
+  Map<String, Attachment> former,
+  VoidCallback onGone,
+) {
+  final vault = context.vault;
+  final size = humanSize(formerBytes(former));
+  return Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Прежние файлы: $size', key: const Key('infoFormer')),
+            Text(
+              'какими они были до правки или замены страниц — '
+              'чтобы можно было вернуть',
+              style: TextStyle(color: NColors.textDim, fontSize: 12.5),
+            ),
+          ],
+        ),
+      ),
+      TextButton(
+        key: const Key('infoFormerDrop'),
+        onPressed: () async {
+          if (!await confirm(
+            context,
+            'Убрать прежние файлы?',
+            message:
+                'Освободится $size. Нынешние файлы останутся, '
+                'но вернуть прежние будет нельзя.',
+            ok: 'УБРАТЬ',
+            danger: true,
+          )) {
+            return;
+          }
+          for (final a in former.values) {
+            if (vault.isDisposed) return;
+            await vault.dropOriginal(a);
+          }
+          Toasts.instance.show('Освобождено $size');
+          onGone();
+        },
+        child: const Text('УБРАТЬ'),
+      ),
+    ],
+  );
+}
 
 /// Facts about a note: kind, place, dates, size on the phone and so on.
 Future<void> showNoteInfo(BuildContext context, Node node) async {
@@ -49,6 +111,8 @@ Future<void> showNoteInfo(BuildContext context, Node node) async {
   final links = node.attachments.length - photos - audio - files - videos;
   final relations = vault.relationsOf(node).length;
   final backlinks = vault.backlinks(node.id).length;
+  final former = formerOf([node]);
+  final was = formerBytes(former).clamp(0, sizes.files);
   final total = sizes.note + sizes.files + sizes.history;
 
   Widget row(String label, String value, {Key? key}) => Padding(
@@ -106,7 +170,13 @@ Future<void> showNoteInfo(BuildContext context, Node node) async {
             if (versions > 0) row('Версий', '$versions в истории'),
             header('Место на телефоне'),
             row('Заметка', humanSize(sizes.note)),
-            if (sizes.files > 0) row('Вложения', humanSize(sizes.files)),
+            if (sizes.files > 0) row('Вложения', humanSize(sizes.files - was)),
+            if (was > 0)
+              formerRow(c, former, () {
+                if (!c.mounted) return;
+                Navigator.pop(c);
+                if (context.mounted) showNoteInfo(context, node);
+              }),
             if (sizes.history > 0) row('История', humanSize(sizes.history)),
             row('Всего', humanSize(total), key: const Key('infoTotal')),
           ],

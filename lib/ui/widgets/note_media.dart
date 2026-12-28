@@ -1,3 +1,4 @@
+import '../compare/compare_screen.dart';
 import '../parts/split_screen.dart' show splitAttachment;
 import '../video_shrink.dart' show openShrink;
 
@@ -107,6 +108,8 @@ Future<void> attachmentAction(
       await openOutside(context, a);
     case 'shrink':
       await openShrink(context, [(node, a)]);
+    case 'compare':
+      await compareWith(context, CompareSide.of(node, a));
     case 'edit':
       await editMedia(context, node, a);
     case 'pages':
@@ -553,6 +556,8 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
             switch (v) {
               case 'download':
                 await downloadAttachments(context, blobs);
+              case 'compare' when blobs.length == 2:
+                await compareMedia(context, (node, blobs[0]), (node, blobs[1]));
               case 'books':
                 await bookFilesToStory(context, node, picked);
               case 'move':
@@ -603,6 +608,10 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 'books',
                 one == null ? 'Сделать рассказами' : 'Сделать рассказом',
               ),
+            if (blobs.length == 2 && picked.length == 2)
+              item('compare', 'Сравнить')
+            else if (one != null && one.hasBlob)
+              item('compare', 'Сравнить с другим файлом'),
             if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
             if (picked.every((a) => a.kind == AttachmentKind.image))
               item('pdf', 'Собрать в PDF'),

@@ -5,13 +5,17 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:video_player/video_player.dart';
 
+import '../core/image_size.dart';
+import '../data/ink_sheet.dart';
 import '../data/models.dart';
 import '../data/page_zip.dart';
+import '../data/shrink_plan.dart' show photoSideFor;
 import '../data/vault.dart';
 import '../services/background_work.dart';
 import '../services/mp4_info.dart';
@@ -65,14 +69,21 @@ class VideoShrinker {
     List<Attachment> videos, {
     required int side,
     required bool trash,
+    int photoSide = 0,
   }) async {
     if (_running || videos.isEmpty) return;
+    final photos = videos.any((a) => a.kind == AttachmentKind.image);
+    final only = !videos.any((a) => a.kind == AttachmentKind.video);
     _running = true;
     _stop = false;
     final work = BackgroundWork.instance;
     final t = work.start(
       s,
-      'Сжимаю видео',
+      only
+          ? 'Сжимаю фото'
+          : photos
+          ? 'Сжимаю фото и видео'
+          : 'Сжимаю видео',
       onStop: () {
         _stop = true;
         if (_making) unawaited(s.videoSmallStop());
@@ -91,7 +102,9 @@ class VideoShrinker {
         step('открываю «${a.name}»');
         Shrunk r;
         try {
-          final (what, less) = await _one(v, s, a, side, trash, step);
+          final (what, less) = a.kind == AttachmentKind.image
+              ? await _photo(v, s, a, photoSide, trash)
+              : await _one(v, s, a, side, trash, step);
           r = what;
           saved += less;
         } on _Stopped {
@@ -131,6 +144,59 @@ class VideoShrinker {
     }
   }
 
+  /// The note [a] stands in and what it is there; null when it is another
+  /// one by now (edited meanwhile): not ours to replace.
+  static (Node, Attachment)? _where(Vault v, Attachment a) {
+    if (v.isDisposed) return null;
+    for (final n in v.notesWith(a.id)) {
+      for (final x in n.attachments) {
+        if (x.id == a.id && x.size == a.size) return (n, x);
+      }
+    }
+    return null;
+  }
+
+  Future<(Shrunk, int)> _photo(
+    Vault v,
+    PlatformServices s,
+    Attachment a,
+    int side,
+    bool trash,
+  ) async {
+    if (side == 0) return (Shrunk.light, 0);
+    if (_where(v, a) == null) return (Shrunk.gone, 0);
+    final free = await s.freeSpace();
+    if (free != null && free < a.size * 2 + _spare) return (Shrunk.noRoom, 0);
+    final small = await smallerPhoto(v, s, a, side);
+    if (small == null) return (Shrunk.light, 0);
+    try {
+      if (_stop) throw const _Stopped();
+      final size = await small.length();
+      if (size > a.size * 0.95) return (Shrunk.light, 0);
+      if (imageSize(await small.readAsBytes()) == null) {
+        return (Shrunk.failed, 0);
+      }
+      final at = _where(v, a);
+      if (at == null) return (Shrunk.gone, 0);
+      final (note, was) = at;
+      final base = p.basenameWithoutExtension(a.name);
+      final name = '${base.isEmpty ? 'Фото' : base}${p.extension(small.path)}';
+      if (trash && was.orig == null) {
+        await v.replaceEdited(note, was, small, name: name, keep: false);
+      } else if (!await v.replaceAttachmentFile(
+        note,
+        a.id,
+        small,
+        name: name,
+      )) {
+        return (Shrunk.failed, 0);
+      }
+      return (Shrunk.done, a.size - size);
+    } finally {
+      await s.discardPicked(small);
+    }
+  }
+
   Future<(Shrunk, int)> _one(
     Vault v,
     PlatformServices s,
@@ -139,17 +205,7 @@ class VideoShrinker {
     bool trash,
     void Function(String what, [double? part]) step,
   ) async {
-    (Node, Attachment)? now() {
-      if (v.isDisposed) return null;
-      for (final n in v.notesWith(a.id)) {
-        for (final x in n.attachments) {
-          // Another one by now (edited meanwhile): not ours to replace.
-          if (x.id == a.id && x.size == a.size) return (n, x);
-        }
-      }
-      return null;
-    }
-
+    (Node, Attachment)? now() => _where(v, a);
     if (now() == null) return (Shrunk.gone, 0);
     final free = await s.freeSpace();
     if (free != null && free < a.size + _spare) return (Shrunk.noRoom, 0);
@@ -240,6 +296,64 @@ class VideoShrinker {
   }
 }
 
+/// [a] made lighter, a file of its own to be thrown away; null when it is
+/// better left alone.
+Future<File?> smallerPhoto(
+  Vault v,
+  PlatformServices s,
+  Attachment a,
+  int side,
+) async {
+  final dir = Directory('${(await s.tempDir()).path}/photo_${newId()}');
+  await dir.create(recursive: true);
+  try {
+    final src = await v.exportAttachment(
+      a.id,
+      File('${dir.path}/was${p.extension(a.name)}'),
+    );
+    final bytes = await src.readAsBytes();
+    // Lines written by hand, a moving picture: more than what is seen.
+    if (InkSheet.from(bytes) != null || moreThanPicture(bytes)) return null;
+    final (w, h) = imageSize(bytes) ?? (0, 0);
+    final made = await s.compressImage(src, maxSide: photoSideFor(w, h, side));
+    return made.path == src.path ? null : made;
+  } finally {
+    try {
+      await dir.delete(recursive: true);
+    } catch (_) {}
+  }
+}
+
+/// A moving picture, or a photo with a few seconds of video inside: made
+/// anew it would lose them.
+bool moreThanPicture(Uint8List b) {
+  final head = String.fromCharCodes(b.take(1 << 16));
+  if (head.startsWith('GIF')) return true;
+  if (head.startsWith('RIFF')) {
+    return head.length > 20 && head.startsWith('VP8X', 12)
+        ? b[20] & 2 != 0
+        : false;
+  }
+  return head.contains('acTL') && head.startsWith('PNG', 1) ||
+      head.contains('MotionPhoto="1"') ||
+      head.contains('MicroVideo="1"') ||
+      _has(b, 'MotionPhoto_Data'.codeUnits);
+}
+
+/// Samsung puts this mark before the video, after the picture.
+bool _has(Uint8List b, List<int> what) {
+  final last = b.length - what.length;
+  for (var i = b.indexOf(what[0]); i >= 0 && i <= last;) {
+    var k = 1;
+    while (k < what.length && b[i + k] == what[k]) {
+      k++;
+    }
+    if (k == what.length) return true;
+    i = b.indexOf(what[0], i + 1);
+  }
+  return false;
+}
+
 class _Stopped implements Exception {
   const _Stopped();
 }
@@ -255,7 +369,7 @@ bool sameLength(VideoInfo was, VideoInfo? now) {
 /// «Сжать видео» for the videos among [items].
 Future<void> openShrink(BuildContext context, List<MediaItem> items) async {
   if (VideoShrinker.instance.running) {
-    Toasts.instance.show('Видео уже сжимаются: дождитесь или нажмите «Стоп»');
+    Toasts.instance.show('Уже сжимаю: дождитесь или нажмите «Стоп»');
     return;
   }
   final videos = [

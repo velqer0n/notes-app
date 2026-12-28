@@ -20,6 +20,9 @@ class SelectionStats {
   final files = <AttachmentKind, ({int count, int bytes})>{};
   final heavy = <(Node, int)>[];
   final noPoster = <Node>[];
+
+  /// Edited files whose earlier ones are still kept.
+  Map<String, Attachment> former = {};
   int noteBytes = 0, fileBytes = 0, historyBytes = 0;
 
   int get notes => kinds.values.fold(0, (a, b) => a + b);
@@ -57,7 +60,9 @@ List<Node> selectionContents(Vault v, Iterable<String> ids) {
 Future<SelectionStats> selectionStats(Vault v, Iterable<String> ids) async {
   final s = SelectionStats();
   final counted = <String>{};
-  for (final n in selectionContents(v, ids)) {
+  final inside = selectionContents(v, ids);
+  s.former = formerOf(inside);
+  for (final n in inside) {
     var twice = 0;
     if (n.isFolder) {
       s.folders++;
@@ -103,6 +108,7 @@ Future<void> showSelectionInfo(
   final vault = context.vault;
   final s = await selectionStats(vault, ids);
   if (!context.mounted) return;
+  final was = formerBytes(s.former).clamp(0, s.fileBytes);
 
   Widget row(String label, String value, {Key? key}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
@@ -158,7 +164,16 @@ Future<void> showSelectionInfo(
             ],
             header('Место на телефоне'),
             row('Заметки', humanSize(s.noteBytes)),
-            if (s.fileBytes > 0) row('Вложения', humanSize(s.fileBytes)),
+            if (s.fileBytes > was)
+              row('Вложения', humanSize(s.fileBytes - was)),
+            if (was > 0)
+              formerRow(c, s.former, () {
+                if (!c.mounted) return;
+                Navigator.pop(c);
+                if (context.mounted) {
+                  showSelectionInfo(context, ids, title: title);
+                }
+              }),
             if (s.historyBytes > 0) row('История', humanSize(s.historyBytes)),
             row('Всего', humanSize(s.total), key: const Key('selTotal')),
             if (s.heavy.length > 1 && s.heavy.first.$2 > 0) ...[

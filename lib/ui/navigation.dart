@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'pdf/scan.dart';
+import '../data/shrink_plan.dart' show canShrink;
+import 'folder_shrink.dart';
 import '../data/phone_folder.dart' show phoneFoldersOf;
 import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
@@ -794,6 +796,13 @@ Future<void> showItemActions(
     if (!node.isFolder)
       'icon': _action(c, 'icon', Icons.palette, 'Значок и цвет'),
     'info': _action(c, 'info', Icons.info_outline, 'Сведения'),
+    if (node.isFolder || node.attachments.any(canShrink))
+      'shrink': _action(
+        c,
+        'shrink',
+        Icons.compress,
+        node.isFolder ? 'Сжать фото и видео внутри' : 'Сжать фото и видео',
+      ),
     if (node.isFolder && hasShikiAnime(vault, node.id))
       'shikiRefresh': _action(
         c,
@@ -970,6 +979,8 @@ Future<void> showItemActions(
       } else {
         await showNoteInfo(context, node);
       }
+    case 'shrink':
+      await openFolderShrink(context, [node.id]);
     case 'packLast':
       await openExports(context, folderId: node.id);
     case 'shikiRefresh':

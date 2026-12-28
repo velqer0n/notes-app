@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../compare/compare_screen.dart' show compareMedia;
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -442,6 +443,21 @@ class _SimilarScreenState extends State<SimilarScreen> {
                       top: 6,
                       left: 6,
                       child: Icon(Icons.check_circle, color: context.accent),
+                    ),
+                  if (!best)
+                    Positioned(
+                      left: 0,
+                      bottom: 0,
+                      child: IconButton(
+                        key: Key('sameCompare_${a.id}'),
+                        tooltip: 'Сравнить с отмеченным',
+                        icon: const Icon(
+                          Icons.compare,
+                          size: 20,
+                          shadows: [Shadow(blurRadius: 6)],
+                        ),
+                        onPressed: () => compareMedia(context, _bestOf(g), it),
+                      ),
                     ),
                   Positioned(
                     right: 0,

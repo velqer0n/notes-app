@@ -69,6 +69,7 @@ final _hold = [
   _l('select', Icons.checklist_rtl, 'Выбрать несколько'),
   _l('icon', Icons.palette, 'Значок и цвет', true),
   _l('info', Icons.info_outline, 'Сведения', true),
+  _l('shrink', Icons.compress, 'Сжать фото и видео', true),
   _l('shikiRefresh', Icons.sync, 'Обновить из Shikimori', true),
   _l('universe', Icons.public, 'Сделать вселенной', true),
   _l('phoneIn', Icons.phone_android, 'Добавить папку с телефона', true),

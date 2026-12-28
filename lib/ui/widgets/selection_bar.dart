@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../compare/compare_screen.dart';
+import '../folder_shrink.dart';
 import '../../data/models.dart';
 import '../../data/suggest.dart';
 import '../../data/templates.dart';
@@ -111,6 +113,12 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
             switch (v) {
               case 'info':
                 await showSelectionInfo(screen, ids);
+              case 'shrink':
+                await openFolderShrink(screen, ids);
+              case 'compare':
+                await compareNotes(screen, [
+                  for (final id in ids) ?vault.get(id),
+                ]);
               case 'listen':
                 // In the order of the screen, not of the choosing.
                 final l = storiesToHear([
@@ -135,18 +143,29 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                 }
             }
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(
+          itemBuilder: (_) => [
+            const PopupMenuItem(
               key: Key('selInfo'),
               value: 'info',
               child: Text('Сведения'),
             ),
-            PopupMenuItem(
+            const PopupMenuItem(
+              key: Key('selShrink'),
+              value: 'shrink',
+              child: Text('Сжать фото и видео'),
+            ),
+            if (selected.length == 2)
+              const PopupMenuItem(
+                key: Key('selCompare'),
+                value: 'compare',
+                child: Text('Сравнить файлы двух заметок'),
+              ),
+            const PopupMenuItem(
               key: Key('selStar'),
               value: 'star',
               child: Text('В избранное / убрать'),
             ),
-            PopupMenuItem(
+            const PopupMenuItem(
               key: Key('selListen'),
               value: 'listen',
               child: Text('Слушать рассказы подряд'),
