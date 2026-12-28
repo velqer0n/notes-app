@@ -568,6 +568,7 @@ Future<Node> importFolder(
       ...v.media.favorites,
       for (final al in v.media.albums)
         for (final r in al.items) r.att,
+      ...v.media.who.keys,
     };
     bool merge(Node into, Node n) {
       final base = before?[n.data['lid']] as Map?;

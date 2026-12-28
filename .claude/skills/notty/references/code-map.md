@@ -53,6 +53,7 @@
 | `media_add.dart` | добавление фото, видео, файлов: очередь в фоне (`MediaAdder`), повторы, качество видео, лист «Добавить», подпись |
 | `widgets/note_media.dart` | экран вложений заметки: вкладки, выделение, порядок, перенос |
 | `widgets/gallery_home.dart`, `media_grid.dart`, `media_gallery.dart`, `similar_media.dart` | «Галерея»: вкладки, альбомы, корзина, «Похожие» |
+| `who/who_screen.dart`, `who_pick.dart`, `photo_search.dart` | «Кто на фото»: список, проверка галочками, отметки, альбом из нескольких; поиск по фото. Данные: отметки в `data/media_library.dart` (`who`, `whoNot`, `whoNames`), виды лиц и кадров — `data/photo_index.dart` (photos.bin), счёт — `data/photo_look.dart`, сети — `services/drawn_net.dart` |
 | `widgets/now_playing.dart`, `sounds_tab.dart`, `audio_player.dart` | звук: очередь и воспроизведение (`NowPlaying`), «Звуки» и плейлисты, полный плеер; шторка — `services/audio_handler.dart` |
 | `widgets/title_parts_view.dart` (920) | список частей, редактор части |
 | `widgets/episode_grid.dart` (1890) | сетка серий, виды частей (по порядку/выходу/типу), `_storyLine` |

@@ -36,6 +36,14 @@ class MediaAlbum {
   Map<String, dynamic>? lock;
   final DateTime createdAt;
 
+  /// Gathers itself: the photos these are marked on ([MediaLibrary.who]) —
+  /// any of them, or all at once with [whoAll].
+  List<String> who;
+  bool whoAll;
+
+  /// Taken out of such an album by hand, and put into it by hand.
+  final Set<String> out, own;
+
   MediaAlbum({
     required this.id,
     required this.name,
@@ -44,11 +52,19 @@ class MediaAlbum {
     this.cover,
     this.lock,
     DateTime? createdAt,
+    List<String>? who,
+    this.whoAll = false,
+    Set<String>? out,
+    Set<String>? own,
   }) : items = items ?? [],
+       who = who ?? [],
+       out = out ?? {},
+       own = own ?? {},
        createdAt = createdAt ?? DateTime.now();
 
   bool get isPlaylist => kind == 'playlist';
   bool get isLocked => lock != null;
+  bool get gathers => who.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -57,6 +73,10 @@ class MediaAlbum {
     'items': [for (final r in items) r.toJson()],
     if (cover != null) 'cover': cover,
     if (lock != null) 'lock': lock,
+    if (who.isNotEmpty) 'who': who,
+    if (whoAll) 'whoAll': true,
+    if (out.isNotEmpty) 'out': out.toList(),
+    if (own.isNotEmpty) 'own': own.toList(),
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -70,6 +90,10 @@ class MediaAlbum {
     ],
     cover: j['cover'] as String?,
     lock: (j['lock'] as Map?)?.cast<String, dynamic>(),
+    who: [...((j['who'] as List?) ?? const []).whereType<String>()],
+    whoAll: j['whoAll'] == true,
+    out: {...((j['out'] as List?) ?? const []).whereType<String>()},
+    own: {...((j['own'] as List?) ?? const []).whereType<String>()},
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (j['createdAt'] as num?)?.toInt() ?? 0,
     ),
@@ -130,6 +154,41 @@ class MediaLibrary {
   /// Own looks of the photo editor: name and what it sets.
   final Map<String, Map<String, dynamic>> looks;
 
+  /// Who is on a photo, by the marks of the user: file id → ids of notes
+  /// (a character, a person) or of names kept in [whoNames] only.
+  final Map<String, Set<String>> who;
+
+  /// «Не он»: guesses the user said no to.
+  final Map<String, Set<String>> whoNot;
+
+  /// Names of all those marked: a note may be deleted, the marks stay.
+  final Map<String, String> whoNames;
+
+  /// Files marked with any of [ids], or with all of them.
+  Set<String> marked(List<String> ids, {bool all = false}) => {
+    if (ids.isNotEmpty)
+      for (final e in who.entries)
+        if (all ? ids.every(e.value.contains) : ids.any(e.value.contains))
+          e.key,
+  };
+
+  /// Every file of [a]: those in it, and those it gathers itself.
+  Set<String> filesOf(MediaAlbum a) {
+    if (!a.gathers) return {for (final r in a.items) r.att};
+    final m = marked(a.who, all: a.whoAll);
+    return {
+      for (final r in a.items)
+        if (m.contains(r.att) || a.own.contains(r.att)) r.att,
+      ...m,
+    }.difference(a.out);
+  }
+
+  /// The same marks on [to] as on [from] (a copy of a photo).
+  void copyWho(String from, String to) {
+    if (who[from] case final w?) who[to] = {...w};
+    if (whoNot[from] case final w?) whoNot[to] = {...w};
+  }
+
   /// «note title · file name» of every file referred to above: when a pack
   /// is put in again its files are new, and these names find them.
   final Map<String, String> names;
@@ -141,6 +200,7 @@ class MediaLibrary {
     ...resume.keys,
     ...marks.keys,
     ...hidden,
+    ...who.keys,
   };
 
   /// Moves everything from old file ids to new ones ([to]: old → (note,
@@ -153,8 +213,21 @@ class MediaLibrary {
           if (to[r.att] case (final n, final f)) MediaRef(n, f) else r,
       ];
       if (to[a.cover] case (_, final f)) a.cover = f;
+      for (final s in [a.out, a.own]) {
+        final l = [for (final x in s) to[x]?.$2 ?? x];
+        s
+          ..clear()
+          ..addAll(l);
+      }
     }
     String id(String x) => to[x]?.$2 ?? x;
+    for (final m in [who, whoNot]) {
+      final l = [for (final e in m.entries) (id(e.key), e.value)];
+      m.clear();
+      for (final (k, v) in l) {
+        (m[k] ??= {}).addAll(v);
+      }
+    }
     final fav = {for (final x in favorites) id(x)};
     favorites
       ..clear()
@@ -187,7 +260,13 @@ class MediaLibrary {
     Map<String, String>? names,
     Map<String, int>? hashes,
     Map<String, Map<String, dynamic>>? looks,
+    Map<String, Set<String>>? who,
+    Map<String, Set<String>>? whoNot,
+    Map<String, String>? whoNames,
   }) : looks = looks ?? {},
+       who = who ?? {},
+       whoNot = whoNot ?? {},
+       whoNames = whoNames ?? {},
        hidden = hidden ?? {},
        hashes = hashes ?? {},
        names = names ?? {},
@@ -207,6 +286,21 @@ class MediaLibrary {
     if (names.isNotEmpty) 'names': names,
     if (hashes.isNotEmpty) 'hash': hashes,
     if (looks.isNotEmpty) 'looks': looks,
+    if (who.isNotEmpty) 'who': _sets(who),
+    if (whoNot.isNotEmpty) 'whoNot': _sets(whoNot),
+    if (whoNames.isNotEmpty) 'whoNames': whoNames,
+  };
+
+  static Map<String, List<String>> _sets(Map<String, Set<String>> m) => {
+    for (final e in m.entries)
+      if (e.value.isNotEmpty) e.key: e.value.toList(),
+  };
+
+  static Map<String, Set<String>> _fromSets(Object? j) => {
+    if (j is Map)
+      for (final e in j.entries)
+        if (e.value is List)
+          e.key as String: {...(e.value as List).whereType<String>()},
   };
 
   factory MediaLibrary.fromJson(Map<String, dynamic> j) => MediaLibrary(
@@ -232,6 +326,12 @@ class MediaLibrary {
       for (final e in ((j['looks'] as Map?) ?? const {}).entries)
         if (e.value is Map)
           e.key as String: (e.value as Map).cast<String, dynamic>(),
+    },
+    who: _fromSets(j['who']),
+    whoNot: _fromSets(j['whoNot']),
+    whoNames: {
+      for (final e in ((j['whoNames'] as Map?) ?? const {}).entries)
+        if (e.value is String) e.key as String: e.value as String,
     },
     names: {
       for (final e in ((j['names'] as Map?) ?? const {}).entries)

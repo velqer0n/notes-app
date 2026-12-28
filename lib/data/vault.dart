@@ -1751,6 +1751,7 @@ class Vault extends ChangeNotifier {
         ];
       }
       if (media.favorites.contains(a.id)) media.favorites.add(id);
+      media.copyWho(a.id, id);
     }
     _touchFile(id);
     await saveMedia();
@@ -1871,6 +1872,7 @@ class Vault extends ChangeNotifier {
         ];
       }
       if (media.favorites.remove(a.id)) media.favorites.add(orig);
+      media.copyWho(a.id, orig);
       if (!usedFiles().contains(a.id)) {
         await _enqueue(() => store.deleteAttachment(a.id));
       }
@@ -2213,6 +2215,8 @@ class Vault extends ChangeNotifier {
       media.hashes.remove(id);
       media.resume.remove(id);
       media.marks.remove(id);
+      media.who.remove(id);
+      media.whoNot.remove(id);
     }
     for (final al in media.albums) {
       al.items.removeWhere((r) => ids.contains(r.att));
@@ -2248,8 +2252,14 @@ class Vault extends ChangeNotifier {
   /// Adds what the album lacks, at its end; returns how many were new.
   Future<int> addToAlbum(MediaAlbum a, Iterable<MediaRef> refs) async {
     // The same file shown in two notes is one file.
-    final have = {for (final r in a.items) r.att};
+    final have = media.filesOf(a);
     final add = refs.where((r) => have.add(r.att)).toList();
+    final ids = {for (final r in add) r.att};
+    if (a.gathers) {
+      a.own.addAll(ids);
+      a.out.removeAll(ids);
+      a.items.removeWhere((r) => ids.contains(r.att));
+    }
     a.items.addAll(add);
     await saveMedia();
     return add.length;
@@ -2287,8 +2297,141 @@ class Vault extends ChangeNotifier {
   /// common gallery.
   Set<String> get hiddenMedia => {
     for (final a in media.albums)
-      if (!albumOpen(a)) ...a.items.map((r) => r.att),
+      if (!albumOpen(a)) ...media.filesOf(a),
   };
+
+  /// What stands in [a] and can be shown: in its order, then what it
+  /// gathered itself, the oldest first.
+  List<(Node, Attachment)> albumMedia(MediaAlbum a) {
+    if (!a.gathers) return [for (final r in a.items) ?resolveMedia(r)];
+    final left = media.filesOf(a);
+    return [
+      for (final r in a.items)
+        if (left.remove(r.att)) ?resolveMedia(r),
+      ...filesShown(left),
+    ];
+  }
+
+  /// The files [ids] with a note each is seen in, the oldest first; what is
+  /// deleted, in a closed album or behind a password is left out.
+  List<(Node, Attachment)> filesShown(Set<String> ids) {
+    final seen = {...hiddenMedia};
+    return [
+      if (ids.isNotEmpty)
+        for (final n in all)
+          if (!n.isFolder && !isHidden(n) && !isBehindLock(n))
+            for (final a in n.attachments)
+              if (ids.contains(a.id) && seen.add(a.id)) (n, a),
+    ]..sort((x, y) => x.$2.createdAt.compareTo(y.$2.createdAt));
+  }
+
+  /// Takes [ids] out of the album; the notes keep them.
+  Future<void> takeFromAlbum(MediaAlbum a, Set<String> ids) async {
+    a.items.removeWhere((r) => ids.contains(r.att));
+    if (a.gathers) {
+      a.own.removeAll(ids);
+      a.out.addAll(media.marked(a.who, all: a.whoAll).intersection(ids));
+    }
+    await saveMedia();
+  }
+
+  // ------------------------------------------------- who is on a photo
+
+  /// The name of [id] (a note or a name of its own), or null when its note
+  /// is behind a password or in the trash.
+  String? whoName(String id) {
+    final n = get(id);
+    if (n == null) return media.whoNames[id];
+    return isHidden(n) || isBehindLock(n) ? null : n.displayTitle;
+  }
+
+  /// Everyone marked on something that can be seen now, by name, with
+  /// those photos and videos. Somebody marked only behind a password is not
+  /// here.
+  Map<String, List<(Node, Attachment)>> whoShown() {
+    final out = <String, List<(Node, Attachment)>>{};
+    for (final it in filesShown({...media.who.keys})) {
+      for (final id in media.who[it.$2.id]!) {
+        (out[id] ??= []).add(it);
+      }
+    }
+    final by = {for (final id in out.keys) id: ?whoName(id)?.toLowerCase()};
+    return {
+      for (final id
+          in by.keys.toList()..sort((a, b) => by[a]!.compareTo(by[b]!)))
+        id: out[id]!,
+    };
+  }
+
+  List<String> get everyoneMarked => whoShown().keys.toList();
+
+  /// A name for the marks without a note of its own; the same name is the
+  /// same one.
+  String nameForMarks(String name) {
+    final want = name.trim();
+    for (final e in media.whoNames.entries) {
+      if (get(e.key) == null && e.value.toLowerCase() == want.toLowerCase()) {
+        return e.key;
+      }
+    }
+    final id = newId();
+    media.whoNames[id] = want;
+    return id;
+  }
+
+  /// Marks [who] on the files, or takes the mark off.
+  Future<void> markWho(
+    Iterable<String> files,
+    String who, {
+    bool on = true,
+  }) async {
+    if (get(who) case final n?) media.whoNames[who] = n.displayTitle;
+    for (final f in files) {
+      if (on) {
+        (media.who[f] ??= {}).add(who);
+        media.whoNot[f]?.remove(who);
+      } else {
+        media.who[f]?.remove(who);
+        if (media.who[f]?.isEmpty ?? false) media.who.remove(f);
+      }
+    }
+    await saveMedia();
+  }
+
+  /// «Не он»: this guess is not made about these files again.
+  Future<void> notWho(Iterable<String> files, String who) async {
+    for (final f in files) {
+      (media.whoNot[f] ??= {}).add(who);
+    }
+    await saveMedia();
+  }
+
+  /// All marks of [who] become marks of [to] (a name got a note).
+  Future<void> moveWho(String who, String to) async {
+    for (final m in [media.who, media.whoNot]) {
+      for (final s in m.values) {
+        if (s.remove(who)) s.add(to);
+      }
+    }
+    for (final a in media.albums) {
+      a.who = {for (final x in a.who) x == who ? to : x}.toList();
+    }
+    media.whoNames.remove(who);
+    if (get(to) case final n?) media.whoNames[to] = n.displayTitle;
+    await saveMedia();
+  }
+
+  /// No marks of [who] any more.
+  Future<void> forgetWho(String who) async {
+    for (final m in [media.who, media.whoNot]) {
+      for (final s in m.values) {
+        s.remove(who);
+      }
+      m.removeWhere((_, s) => s.isEmpty);
+    }
+    media.whoNames.remove(who);
+    await saveMedia();
+  }
 
   /// Episode cards keep photos by id: follow a copy, or drop a deleted one.
   void _remapEpisodePhoto(Node n, String from, String? to) {

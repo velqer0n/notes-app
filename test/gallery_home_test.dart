@@ -271,6 +271,8 @@ void main() {
     await tester.tap(find.byKey(const Key('galleryTabAlbums')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('albumCard_Блич')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('albumCard_Блич')));
     await pumpIo(tester);
     await tester.pumpAndSettle();

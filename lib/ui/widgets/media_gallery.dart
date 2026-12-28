@@ -261,7 +261,9 @@ Future<bool> pickAlbumFor(BuildContext context, List<MediaItem> items) async {
                 title: Text(al.name),
                 trailing: Text(
                   // Seen before the tap: nothing would be added.
-                  items.every((it) => al.items.any((r) => r.att == it.$2.id))
+                  items.every(
+                        (it) => vault.media.filesOf(al).contains(it.$2.id),
+                      )
                       ? 'уже там'
                       : '${albumItems(vault, al).length}',
                 ),

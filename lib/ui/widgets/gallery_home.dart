@@ -27,6 +27,9 @@ import 'sounds_tab.dart';
 import 'video_view.dart';
 import 'quiet_builder.dart';
 import '../loved.dart';
+import '../who/photo_search.dart';
+import '../who/who_pick.dart';
+import '../who/who_screen.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
 /// trash, locked folders and hidden albums that are not open.
@@ -256,6 +259,7 @@ PreferredSizeWidget mediaSelectionBar(
   List<MediaItem> items, {
   MediaAlbum? album,
   bool hiddenSet = false,
+  String? who,
 }) {
   // By notes a file shows under each: it is still one picked.
   final picked = eachOnce(sel.of(items));
@@ -347,9 +351,22 @@ PreferredSizeWidget mediaSelectionBar(
               Toasts.instance.show('Снова в галерее: ${picked.length}');
             case 'out':
               final ids = {for (final it in picked) it.$2.id};
-              album!.items.removeWhere((r) => ids.contains(r.att));
-              await vault.saveMedia();
+              await vault.takeFromAlbum(album!, ids);
               Toasts.instance.show('Убрано из альбома: ${ids.length}');
+            case 'who':
+              if (!await markWhoFor(context, picked)) return;
+            case 'notWho':
+              final ids = {for (final it in picked) it.$2.id};
+              await vault.markWho(ids, who!, on: false);
+              // Not offered again right away.
+              await vault.notWho(ids, who);
+              Toasts.instance.show(
+                'Отметка снята: ${ids.length}',
+                action: ToastAction(
+                  'ОТМЕНИТЬ',
+                  () => unawaited(vault.markWho(ids, who)),
+                ),
+              );
             case 'look':
               if (!await lookForAll(context, picked)) return;
             case 'collage':
@@ -373,6 +390,17 @@ PreferredSizeWidget mediaSelectionBar(
             value: 'note',
             child: Text('Добавить в заметку'),
           ),
+          const PopupMenuItem(
+            key: Key('pickWho'),
+            value: 'who',
+            child: Text('Кто на фото'),
+          ),
+          if (who != null)
+            PopupMenuItem(
+              key: const Key('pickNotWho'),
+              value: 'notWho',
+              child: Text('Это не ${vault.whoName(who) ?? 'он'}'),
+            ),
           if (videos.isEmpty &&
               picked.length > 1 &&
               picked.length <= collageMost)
@@ -527,6 +555,13 @@ class _GalleryHomeState extends State<GalleryHome>
           )
         : const Text('Галерея'),
     actions: [
+      if (!_searching && _tab.index != 2)
+        IconButton(
+          key: const Key('galleryByPhoto'),
+          tooltip: 'Найти по фото',
+          icon: const Icon(Icons.image_search),
+          onPressed: () => searchByPhoto(context),
+        ),
       IconButton(
         tooltip: _searching ? 'Закрыть поиск' : 'Поиск',
         icon: Icon(_searching ? Icons.close : Icons.search),
@@ -709,6 +744,9 @@ class _Set {
 
   /// «Избранное»: kept up to date, with an order of its own.
   final bool loved;
+
+  /// Photos where this one is marked.
+  final String? who;
   const _Set(
     this.title,
     this.icon,
@@ -719,6 +757,7 @@ class _Set {
     this.hiddenSet = false,
     this.folderId,
     this.loved = false,
+    this.who,
   });
 }
 
@@ -865,15 +904,24 @@ class _AlbumsTab extends StatelessWidget {
       ('Техники', byTemplate('technique')),
     ];
 
+    final people = [
+      for (final e in v.whoShown().entries)
+        _Set(v.whoName(e.key)!, Icons.face, e.value, who: e.key),
+    ];
+
     final q = query.trim().toLowerCase();
     if (q.isNotEmpty) {
       bool fits(_Set s) => s.title.toLowerCase().contains(q);
       own.removeWhere((s) => !fits(s));
       picks.removeWhere((s) => !fits(s));
+      people.removeWhere((s) => !fits(s));
       for (final (_, sets) in rows) {
         sets.removeWhere((s) => !fits(s));
       }
-      if (own.isEmpty && picks.isEmpty && rows.every((r) => r.$2.isEmpty)) {
+      if (own.isEmpty &&
+          picks.isEmpty &&
+          people.isEmpty &&
+          rows.every((r) => r.$2.isEmpty)) {
         return const _Empty('Ничего не нашлось');
       }
     }
@@ -926,6 +974,21 @@ class _AlbumsTab extends StatelessWidget {
                 ],
               ),
             ),
+          if (q.isEmpty || people.isNotEmpty)
+            _SectionTitle('Кто на фото', onAll: () => openWho(context)),
+          if (q.isEmpty || people.isNotEmpty)
+            SizedBox(
+              height: _AlbumSide.rowOf(context),
+              child: ListView(
+                key: const Key('whoAlbums'),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                children: [
+                  if (q.isEmpty) const _WhoCard(),
+                  for (final s in people) _AlbumCard(s),
+                ],
+              ),
+            ),
           for (final (title, sets) in rows)
             if (sets.isNotEmpty) ...[
               _SectionTitle(
@@ -952,9 +1015,7 @@ class _AlbumsTab extends StatelessWidget {
 }
 
 /// What an own album points at that still exists, in its own order.
-List<MediaItem> albumItems(Vault v, MediaAlbum al) => [
-  for (final r in al.items) ?v.resolveMedia(r),
-];
+List<MediaItem> albumItems(Vault v, MediaAlbum al) => v.albumMedia(al);
 
 /// A new order of an own album or playlist, with a way back. What is not
 /// shown now (locked, in the trash) stays in it, at the end.
@@ -970,7 +1031,7 @@ Future<void> orderAlbum(
     final given = {for (final r in first) r.att};
     al.items = [
       for (final r in first)
-        if (now.contains(r.att)) r,
+        if (now.contains(r.att) || al.gathers) r,
       for (final r in al.items)
         if (!given.contains(r.att)) r,
     ];
@@ -1194,6 +1255,50 @@ class _NewAlbumCard extends StatelessWidget {
   );
 }
 
+class _WhoCard extends StatelessWidget {
+  const _WhoCard();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: SizedBox(
+      width: _AlbumSide.of(context),
+      child: InkWell(
+        key: const Key('albumWho'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => openWho(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: NColors.panel,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.person_search,
+                  color: NColors.textDim,
+                  size: 36,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text('Найти', maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              'и собрать альбом',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: NColors.textDim, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _SimilarCard extends StatelessWidget {
   const _SimilarCard();
 
@@ -1314,6 +1419,7 @@ Future<void> _openSet(BuildContext context, _Set set) async {
         note: set.note,
         hiddenSet: set.hiddenSet,
         loved: set.loved,
+        who: set.who,
       ),
     ),
   );
@@ -1351,6 +1457,9 @@ class AlbumScreen extends StatefulWidget {
 
   /// «Избранное».
   final bool loved;
+
+  /// Photos where this one is marked; kept up to date.
+  final String? who;
   const AlbumScreen({
     super.key,
     required this.title,
@@ -1361,6 +1470,7 @@ class AlbumScreen extends StatefulWidget {
     this.hiddenSet = false,
     this.folderId,
     this.loved = false,
+    this.who,
   });
 
   @override
@@ -1438,8 +1548,13 @@ class _AlbumScreenState extends State<AlbumScreen> {
       final on = context.app.settings.views['albumList'] == true;
       return context.app.keepView('albumList', !on);
     }
+    if (widget.who case final who? when v.startsWith('who_')) {
+      return whoAction(context, v.substring(4), who);
+    }
     final al = album!;
     switch (v) {
+      case 'gather':
+        await gatherAlbum(context, album: al);
       case 'order':
         setState(() => _order = true);
       case 'shuffle':
@@ -1508,6 +1623,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ? allMedia(v, hiddenOnly: true)
             : widget.loved
             ? lovedMedia(v)
+            : widget.who != null
+            ? whoMedia(v, widget.who!)
             : folder != null
             ? folderMedia(v, folder)
             : aliveMedia(v, widget.items!);
@@ -1548,6 +1665,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 items,
                 album: al,
                 hiddenSet: widget.hiddenSet,
+                who: widget.who,
               )
             : AppBar(
                 title: _searching
@@ -1561,7 +1679,12 @@ class _AlbumScreenState extends State<AlbumScreen> {
                         ),
                         onChanged: (_) => setState(() {}),
                       )
-                    : Text(al?.name ?? widget.title),
+                    : Text(
+                        al?.name ??
+                            (widget.who == null
+                                ? widget.title
+                                : v.whoName(widget.who!) ?? widget.title),
+                      ),
                 actions: [
                   if (!_order && (_searching || all.length > 1))
                     IconButton(
@@ -1642,8 +1765,44 @@ class _AlbumScreenState extends State<AlbumScreen> {
                           checked: asList,
                           child: const Text('Списком, с названиями'),
                         ),
+                        if (widget.who case final who?) ...[
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(
+                            key: Key('whoToAlbum'),
+                            value: 'who_gather',
+                            child: Text('Собрать альбом'),
+                          ),
+                          if (v.get(who) != null)
+                            const PopupMenuItem(
+                              value: 'who_open',
+                              child: Text('Открыть заметку'),
+                            )
+                          else ...[
+                            const PopupMenuItem(
+                              value: 'who_name',
+                              child: Text('Переименовать'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'who_link',
+                              child: Text('Связать с заметкой'),
+                            ),
+                          ],
+                          PopupMenuItem(
+                            value: 'who_forget',
+                            child: Text(
+                              'Снять все отметки',
+                              style: TextStyle(color: NColors.danger),
+                            ),
+                          ),
+                        ],
                         if (al != null) ...[
                           const PopupMenuDivider(),
+                          if (al.gathers)
+                            const PopupMenuItem(
+                              key: Key('albumGather'),
+                              value: 'gather',
+                              child: Text('Кого собирать'),
+                            ),
                           const PopupMenuItem(
                             value: 'order',
                             child: Text('Поменять порядок'),
@@ -1836,13 +1995,18 @@ class _AlbumScreenState extends State<AlbumScreen> {
                             ),
                           ),
                         ),
+                      if (widget.who case final who? when !_searching)
+                        MoreOfWho(who),
                       if (folder == null && items.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
                           child: Text(
                             [
                               '${items.length} · ${mediaSize(items)}',
-                              if (al != null)
+                              if (al != null && al.gathers)
+                                'собирается сам: '
+                                    '${gatherLabel(v, al.who, al.whoAll)}'
+                              else if (al != null)
                                 'ссылки на файлы заметок: порядок и удаление '
                                     'здесь заметки не меняют'
                               else

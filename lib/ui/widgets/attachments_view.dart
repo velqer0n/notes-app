@@ -39,6 +39,8 @@ import '../../data/odd_pictures.dart' show PictureError, isOddPicture;
 import '../../data/table_file.dart' show looksLikeTable;
 import '../navigation.dart';
 import '../theme.dart';
+import '../who/photo_search.dart' show searchLike;
+import '../who/who_pick.dart' show markWhoFor;
 import '../ocr.dart';
 import '../speech.dart';
 import '../poster_offers.dart' show posterOffers;
@@ -1646,7 +1648,11 @@ class _ImageViewerState extends State<ImageViewer> {
     final vault = context.vault;
     final albums = [
       for (final al in vault.media.albums)
-        if (al.items.any((r) => r.att == a.id)) al.name,
+        if (vault.media.filesOf(al).contains(a.id)) al.name,
+    ];
+    final marked = [
+      for (final id in vault.media.who[a.id] ?? const <String>{})
+        ?vault.whoName(id),
     ];
     final open = await showModalBottomSheet<bool>(
       context: context,
@@ -1692,6 +1698,8 @@ class _ImageViewerState extends State<ImageViewer> {
                           s.data!,
                         ),
                 ),
+                if (marked.isNotEmpty)
+                  infoRow(Icons.face, 'На фото', marked.join(', ')),
                 if (albums.isNotEmpty)
                   infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
                 const SizedBox(height: 8),
@@ -1782,6 +1790,8 @@ class _ImageViewerState extends State<ImageViewer> {
                   'share' => shareAttachment(context, a),
                   'show' => _slideshow(),
                   'album' => pickAlbumFor(context, [(_owner(_index), a)]),
+                  'who' => markWhoFor(context, [(_owner(_index), a)]),
+                  'like' => searchLike(context, a),
                   'wall' => _wallpaper(),
                   'ocr' => ocrAttachment(context, _owner(_index), a),
                   'sign' => signPaper(context, _owner(_index), a),
@@ -1817,6 +1827,16 @@ class _ImageViewerState extends State<ImageViewer> {
                   const PopupMenuItem(
                     value: 'album',
                     child: Text('Добавить в альбом'),
+                  ),
+                  const PopupMenuItem(
+                    key: Key('viewerWho'),
+                    value: 'who',
+                    child: Text('Кто на фото'),
+                  ),
+                  const PopupMenuItem(
+                    key: Key('viewerLike'),
+                    value: 'like',
+                    child: Text('Найти похожие'),
                   ),
                   const PopupMenuItem(
                     value: 'wall',
