@@ -35,6 +35,21 @@ class FileSource implements ByteSource {
       await f.close();
     }
   }
+
+  Stream<Uint8List> pieces(int from, int to) async* {
+    final f = await file.open();
+    try {
+      await f.setPosition(from);
+      for (var at = from; at < to;) {
+        final b = await f.read(to - at < 1 << 20 ? to - at : 1 << 20);
+        if (b.isEmpty) throw const CorruptDataException('файл обрезан');
+        yield b;
+        at += b.length;
+      }
+    } finally {
+      await f.close();
+    }
+  }
 }
 
 /// An encrypted file of the vault. The pieces read last are kept, a few for
@@ -103,14 +118,26 @@ class ZipEntry {
   final int size;
   final int at;
   final bool locked;
+  final int crc;
+
+  /// Kept as they are when it moves to another archive.
+  final int flags, stamp, attrs;
+  final Uint8List? extra;
   const ZipEntry(
     this.name,
     this.method,
     this.packed,
     this.size,
     this.at,
-    this.locked,
-  );
+    this.locked, {
+    this.crc = 0,
+    this.flags = 0,
+    this.stamp = 0x00210000,
+    this.attrs = 0,
+    this.extra,
+  });
+
+  bool get isDir => name.endsWith('/');
 }
 
 const _pageTypes = {
@@ -134,10 +161,13 @@ bool isPageName(String name) {
 class PageZip {
   final ByteSource source;
   final List<ZipEntry> entries;
-  PageZip._(this.source, this.entries);
+
+  /// The note at the end of the archive.
+  final String comment;
+  PageZip._(this.source, this.entries, this.comment);
 
   /// Only the names of an archive of another kind: nothing is read from it.
-  PageZip.listed(this.entries) : source = const _Nothing();
+  PageZip.listed(this.entries) : source = const _Nothing(), comment = '';
 
   /// A page is never this big; a spoiled archive must not ask for more.
   static const _most = 200 << 20;
@@ -153,10 +183,34 @@ class PageZip {
       e--;
     }
     if (e < 0) throw const NotAZipException();
-    final count = d.getUint16(e + 10, Endian.little);
-    final size = d.getUint32(e + 12, Endian.little);
-    final from = d.getUint32(e + 16, Endian.little);
-    if (from + size > length || size > 64 << 20) throw const NotAZipException();
+    var count = d.getUint16(e + 10, Endian.little);
+    var size = d.getUint32(e + 12, Endian.little);
+    var from = d.getUint32(e + 16, Endian.little);
+    final said = d.getUint16(e + 20, Endian.little);
+    var comment = '';
+    if (said > 0 && e + 22 + said <= end.length) {
+      comment = utf8.decode(
+        Uint8List.sublistView(end, e + 22, e + 22 + said),
+        allowMalformed: true,
+      );
+    }
+    // Past 4 GB (or 65535 files) the numbers stand in a record of their own.
+    if (count == 0xffff || size == 0xffffffff || from == 0xffffffff) {
+      final l = e - 20;
+      if (l >= 0 && d.getUint32(l, Endian.little) == 0x07064b50) {
+        final r = await s.read(d.getUint64(l + 8, Endian.little), 56);
+        final b = ByteData.sublistView(r);
+        if (r.length < 56 || b.getUint32(0, Endian.little) != 0x06064b50) {
+          throw const NotAZipException();
+        }
+        count = b.getUint64(32, Endian.little);
+        size = b.getUint64(40, Endian.little);
+        from = b.getUint64(48, Endian.little);
+      }
+    }
+    if (from + size > length || size > 256 << 20) {
+      throw const NotAZipException();
+    }
     final dir = await s.read(from, size);
     final b = ByteData.sublistView(dir);
     final list = <ZipEntry>[];
@@ -167,21 +221,51 @@ class PageZip {
       final n = b.getUint16(o + 28, Endian.little);
       final x = b.getUint16(o + 30, Endian.little);
       final c = b.getUint16(o + 32, Endian.little);
-      if (o + 46 + n > dir.length) break;
+      if (o + 46 + n + x > dir.length) break;
       final raw = Uint8List.sublistView(dir, o + 46, o + 46 + n);
+      var packed = b.getUint32(o + 20, Endian.little);
+      var whole = b.getUint32(o + 24, Endian.little);
+      var at = b.getUint32(o + 42, Endian.little);
+      final keep = BytesBuilder();
+      for (var q = o + 46 + n; q + 4 <= o + 46 + n + x;) {
+        final id = b.getUint16(q, Endian.little);
+        final len = b.getUint16(q + 2, Endian.little);
+        if (q + 4 + len > o + 46 + n + x) break;
+        if (id == 1) {
+          var w = q + 4;
+          int next(int was) {
+            if (was != 0xffffffff || w + 8 > q + 4 + len) return was;
+            w += 8;
+            return b.getUint64(w - 8, Endian.little);
+          }
+
+          whole = next(whole);
+          packed = next(packed);
+          at = next(at);
+        } else if (id == 0x9901) {
+          // How it is locked; the rest is of no use elsewhere.
+          keep.add(Uint8List.sublistView(dir, q, q + 4 + len));
+        }
+        q += 4 + len;
+      }
       list.add(
         ZipEntry(
           boxName(raw).replaceAll('\\', '/'),
           b.getUint16(o + 10, Endian.little),
-          b.getUint32(o + 20, Endian.little),
-          b.getUint32(o + 24, Endian.little),
-          b.getUint32(o + 42, Endian.little),
+          packed,
+          whole,
+          at,
           flags & 1 != 0,
+          crc: b.getUint32(o + 16, Endian.little),
+          flags: flags,
+          stamp: b.getUint32(o + 12, Endian.little),
+          attrs: b.getUint32(o + 38, Endian.little),
+          extra: keep.isEmpty ? null : keep.takeBytes(),
         ),
       );
       o += 46 + n + x + c;
     }
-    return PageZip._(s, list);
+    return PageZip._(s, list, comment);
   }
 
   /// The pages in reading order; only those of the folder [dir], if given.
@@ -210,6 +294,28 @@ class PageZip {
         d.getUint16(28, Endian.little);
   }
 
+  /// The bytes of [e] as they lie in the archive, [from]..[to] of them.
+  Stream<Uint8List> raw(ZipEntry e, {int from = 0, int? to}) async* {
+    final start = await _start(e);
+    final end = to ?? e.packed;
+    for (var at = from; at < end; at += 1 << 20) {
+      final n = end - at < 1 << 20 ? end - at : 1 << 20;
+      final b = await source.read(start + at, n);
+      if (b.length != n) throw const CorruptDataException('архив обрезан');
+      yield b;
+    }
+  }
+
+  /// The file itself, piece by piece, however big.
+  Stream<List<int>> plain(ZipEntry e) {
+    if (e.locked) throw const CorruptDataException('архив под паролем');
+    return switch (e.method) {
+      0 => raw(e),
+      8 => raw(e).cast<List<int>>().transform(ZLibDecoder(raw: true)),
+      _ => throw const CorruptDataException('способ сжатия не поддерживается'),
+    };
+  }
+
   Future<Uint8List> read(ZipEntry e) async {
     if (e.locked) throw const CorruptDataException('архив под паролем');
     if (e.size > _most || e.packed > _most) {
@@ -227,19 +333,11 @@ class PageZip {
     return out is Uint8List ? out : Uint8List.fromList(out);
   }
 
-  /// Takes a file stored as it is out into [target], piece by piece.
+  /// Takes a file out into [target], piece by piece.
   Future<void> copyTo(ZipEntry e, File target) async {
-    if (e.method != 0) {
-      await target.writeAsBytes(await read(e));
-      return;
-    }
     final out = await target.open(mode: FileMode.write);
     try {
-      final from = await _start(e);
-      for (var at = 0; at < e.packed; at += 1 << 20) {
-        final n = e.packed - at < 1 << 20 ? e.packed - at : 1 << 20;
-        final b = await source.read(from + at, n);
-        if (b.length != n) throw const CorruptDataException('архив обрезан');
+      await for (final b in plain(e)) {
         await out.writeFrom(b);
       }
     } finally {
@@ -287,98 +385,202 @@ class ZipOut {
 
   int get length => _at;
 
-  Future<void> addBytes(String name, Uint8List b) async {
-    await _head(name, _crc(b), b.length);
-    await _sink.writeFrom(b);
-    _at += b.length;
-  }
+  Future<void> addBytes(String name, Uint8List b) => addStream(
+    ZipEntry(name, 0, b.length, b.length, 0, false),
+    Stream.value(b),
+  );
 
   Future<void> addFile(String name, File f) async {
-    Stream<Uint8List> pieces() async* {
-      final r = await f.open();
-      try {
-        while (true) {
-          final b = await r.read(1 << 20);
-          if (b.isEmpty) break;
-          yield b;
-        }
-      } finally {
-        await r.close();
+    final size = await f.length();
+    await addStream(
+      ZipEntry(name, 0, size, size, 0, false),
+      FileSource(f).pieces(0, size),
+    );
+  }
+
+  /// [bytes] go in as they are: [about] says how they are packed. For a
+  /// file not packed its sum is counted on the way (0 in [about]) or
+  /// compared with what it says. Gives the sum of the bytes written.
+  Future<int> addStream(ZipEntry about, Stream<List<int>> bytes) async {
+    final n = utf8.encode(about.name);
+    final extra = about.extra ?? Uint8List(0);
+    final big = about.packed >= _far || about.size >= _far;
+    final far = _at >= _far;
+    // A lock made with the time of the file is checked by it only while
+    // this bit is set; the sums then follow the file.
+    final after = about.locked && about.flags & 8 != 0;
+    final flags = 0x800 | (about.locked ? 1 : 0) | (after ? 8 : 0);
+    ByteData head(int crc) => ByteData(26)
+      ..setUint16(0, big || far ? 45 : 20, Endian.little)
+      ..setUint16(2, flags, Endian.little)
+      ..setUint16(4, about.method, Endian.little)
+      ..setUint32(6, about.stamp, Endian.little)
+      ..setUint32(10, crc, Endian.little)
+      ..setUint32(14, big ? 0xffffffff : about.packed, Endian.little)
+      ..setUint32(18, big ? 0xffffffff : about.size, Endian.little)
+      ..setUint16(22, n.length, Endian.little);
+    final sizes = big ? _wide([about.size, about.packed]) : Uint8List(0);
+    final start = _at;
+    final local = head(about.crc)
+      ..setUint16(24, sizes.length + extra.length, Endian.little);
+    await _sink.writeFrom([
+      ...[0x50, 0x4b, 3, 4],
+      ...local.buffer.asUint8List(),
+      ...n,
+      ...sizes,
+      ...extra,
+    ]);
+    _at += 30 + n.length + sizes.length + extra.length;
+    var sum = 0;
+    var wrote = 0;
+    await for (final b in bytes) {
+      sum = crc32(b, sum);
+      await _sink.writeFrom(b);
+      wrote += b.length;
+    }
+    _at += wrote;
+    if (wrote != about.packed) {
+      throw CorruptDataException('«${about.name}» обрезан');
+    }
+    var crc = about.crc;
+    if (about.method == 0 && !about.locked) {
+      if (crc == 0 && sum != 0) {
+        crc = sum;
+        await _sink.setPosition(start + 14);
+        await _sink.writeFrom(_u32(crc));
+        await _sink.setPosition(_at);
+      } else if (crc != sum) {
+        throw CorruptDataException('«${about.name}» повреждён');
       }
     }
-
-    var crc = 0;
-    var size = 0;
-    await for (final b in pieces()) {
-      crc = _crc(b, crc);
-      size += b.length;
+    if (after) {
+      final d = ByteData(big ? 24 : 16)
+        ..setUint32(0, 0x08074b50, Endian.little)
+        ..setUint32(4, crc, Endian.little);
+      if (big) {
+        d
+          ..setUint64(8, about.packed, Endian.little)
+          ..setUint64(16, about.size, Endian.little);
+      } else {
+        d
+          ..setUint32(8, about.packed, Endian.little)
+          ..setUint32(12, about.size, Endian.little);
+      }
+      await _sink.writeFrom(d.buffer.asUint8List());
+      _at += d.lengthInBytes;
     }
-    await _head(name, crc, size);
-    await for (final b in pieces()) {
-      await _sink.writeFrom(b);
-      _at += b.length;
-    }
-  }
-
-  Future<void> _head(String name, int crc, int size) async {
-    // Without zip64 nothing past 4 GB can be pointed at.
-    if (_at + size > 0xfff00000) {
-      throw const FileSystemException('архив слишком большой');
-    }
-    final n = utf8.encode(name);
-    final about = ByteData(26)
-      ..setUint16(0, 20, Endian.little)
-      ..setUint16(2, 0x800, Endian.little)
-      ..setUint32(6, 0x00210000, Endian.little)
-      ..setUint32(10, crc, Endian.little)
-      ..setUint32(14, size, Endian.little)
-      ..setUint32(18, size, Endian.little)
-      ..setUint16(22, n.length, Endian.little);
-    final a = about.buffer.asUint8List();
-    final from = ByteData(4)..setUint32(0, _at, Endian.little);
+    final wide = big || far
+        ? _wide([
+            if (big) ...[about.size, about.packed],
+            if (far) start,
+          ])
+        : Uint8List(0);
+    final central = head(crc)
+      ..setUint16(24, wide.length + extra.length, Endian.little);
+    final rest = ByteData(14)
+      ..setUint32(6, about.attrs, Endian.little)
+      ..setUint32(10, far ? 0xffffffff : start, Endian.little);
     _dir
-      ..add([0x50, 0x4b, 1, 2, 20, 0])
-      ..add(a)
-      ..add(List.filled(10, 0))
-      ..add(from.buffer.asUint8List())
-      ..add(n);
-    await _sink.writeFrom([0x50, 0x4b, 3, 4, ...a, ...n]);
-    _at += 30 + n.length;
+      ..add([0x50, 0x4b, 1, 2, 45, 0])
+      ..add(central.buffer.asUint8List())
+      ..add(rest.buffer.asUint8List())
+      ..add(n)
+      ..add(wide)
+      ..add(extra);
     _count++;
+    return sum;
   }
 
-  Future<void> close({bool whole = true}) async {
+  static const _far = 0xffffffff;
+
+  static Uint8List _wide(List<int> l) {
+    final d = ByteData(4 + l.length * 8)
+      ..setUint16(0, 1, Endian.little)
+      ..setUint16(2, l.length * 8, Endian.little);
+    for (final (i, x) in l.indexed) {
+      d.setUint64(4 + i * 8, x, Endian.little);
+    }
+    return d.buffer.asUint8List();
+  }
+
+  static Uint8List _u32(int x) =>
+      (ByteData(4)..setUint32(0, x, Endian.little)).buffer.asUint8List();
+
+  Future<void> close({bool whole = true, String comment = ''}) async {
     if (whole) {
       final d = _dir.takeBytes();
+      final said = utf8.encode(comment);
       await _sink.writeFrom(d);
+      final far = _at >= _far || _count >= 0xffff || d.length >= _far;
+      if (far) {
+        final r = ByteData(76)
+          ..setUint32(0, 0x06064b50, Endian.little)
+          ..setUint64(4, 44, Endian.little)
+          ..setUint16(12, 45, Endian.little)
+          ..setUint16(14, 45, Endian.little)
+          ..setUint64(24, _count, Endian.little)
+          ..setUint64(32, _count, Endian.little)
+          ..setUint64(40, d.length, Endian.little)
+          ..setUint64(48, _at, Endian.little)
+          ..setUint32(56, 0x07064b50, Endian.little)
+          ..setUint64(64, _at + d.length, Endian.little)
+          ..setUint32(72, 1, Endian.little);
+        await _sink.writeFrom(r.buffer.asUint8List());
+      }
       final end = ByteData(22)
         ..setUint32(0, 0x06054b50, Endian.little)
-        ..setUint16(8, _count, Endian.little)
-        ..setUint16(10, _count, Endian.little)
-        ..setUint32(12, d.length, Endian.little)
-        ..setUint32(16, _at, Endian.little);
+        ..setUint16(8, far ? 0xffff : _count, Endian.little)
+        ..setUint16(10, far ? 0xffff : _count, Endian.little)
+        ..setUint32(12, far ? _far : d.length, Endian.little)
+        ..setUint32(16, far ? _far : _at, Endian.little)
+        ..setUint16(20, said.length, Endian.little);
       await _sink.writeFrom(end.buffer.asUint8List());
+      await _sink.writeFrom(said);
+      await _sink.flush();
     }
     await _sink.close();
   }
 }
 
-final _table = () {
-  final t = Uint32List(256);
+/// Eight tables: eight bytes at a time, for files of gigabytes.
+final _tables = () {
+  final t = [for (var i = 0; i < 8; i++) Uint32List(256)];
   for (var i = 0; i < 256; i++) {
     var c = i;
     for (var k = 0; k < 8; k++) {
       c = c & 1 != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
     }
-    t[i] = c;
+    t[0][i] = c;
+  }
+  for (var i = 0; i < 256; i++) {
+    for (var k = 1; k < 8; k++) {
+      final c = t[k - 1][i];
+      t[k][i] = t[0][c & 255] ^ (c >> 8);
+    }
   }
   return t;
 }();
 
-int _crc(List<int> b, [int from = 0]) {
+/// The usual sum of zip files; [from] = the sum of what came before.
+int crc32(List<int> bytes, [int from = 0]) {
+  final b = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+  final [t0, t1, t2, t3, t4, t5, t6, t7] = _tables;
   var c = from ^ 0xffffffff;
-  for (final x in b) {
-    c = _table[(c ^ x) & 255] ^ (c >> 8);
+  var i = 0;
+  for (final to = b.length - 7; i < to; i += 8) {
+    c ^= b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24;
+    c =
+        t7[c & 255] ^
+        t6[c >> 8 & 255] ^
+        t5[c >> 16 & 255] ^
+        t4[c >> 24] ^
+        t3[b[i + 4]] ^
+        t2[b[i + 5]] ^
+        t1[b[i + 6]] ^
+        t0[b[i + 7]];
+  }
+  for (; i < b.length; i++) {
+    c = t0[(c ^ b[i]) & 255] ^ (c >> 8);
   }
   return c ^ 0xffffffff;
 }

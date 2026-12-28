@@ -1,15 +1,20 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
-import 'package:archive/archive_io.dart';
+import 'package:archive/archive_io.dart' show Sha256;
+import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:path/path.dart' as p;
 
 import '../core/crypto.dart';
 import 'custom_templates.dart';
 import 'models.dart';
 import 'pack_merge.dart';
+import 'pack_parts.dart';
 import 'pack_resume.dart';
 import 'pack_update.dart';
+import 'page_zip.dart';
+import 'parts.dart';
 import 'templates.dart';
 import 'vault.dart';
 
@@ -42,6 +47,10 @@ class PackInfo {
 
   /// A small correction: only what differs from the pack it corrects.
   final bool fix;
+
+  /// What it is a part of, and the parts that are not here.
+  final PartMark? mark;
+  final List<int> missing;
   const PackInfo(
     this.title,
     this.notes,
@@ -50,6 +59,8 @@ class PackInfo {
     this.largest = 0,
     this.fix = false,
     this.meta = const {},
+    this.mark,
+    this.missing = const [],
   });
 
   /// Free space needed: the files as stored, one of them unpacked and
@@ -73,6 +84,13 @@ class PackReport {
   /// the user worked on them.
   int removed = 0;
   int kept = 0;
+
+  /// Files that came with a part to notes loaded before ([updated] and the
+  /// rest say nothing then).
+  int? filled;
+
+  /// Files still to come with other parts.
+  int waiting = 0;
 }
 
 /// The import was stopped; what it had stored is taken out again.
@@ -135,7 +153,7 @@ Future<File> exportFolder(
         final plain = File(p.join(work.path, 'plain.tmp'));
         try {
           await v.exportAttachment(a.id, plain);
-          final hash = base64Encode(Sha256.of(await plain.readAsBytes()));
+          final hash = await _shaOf(plain);
           sha[a.id] = hash;
           if (known.contains(hash)) {
             fix = true;
@@ -199,23 +217,45 @@ Future<File> exportFolder(
       }),
     );
     if (await target.exists()) await target.delete();
-    final enc = ZipFileEncoder();
-    enc.create(target.path, level: ZipFileEncoder.store);
-    await enc.addFile(File(p.join(work.path, 'pack.json')), 'pack.json');
-    await enc.addFile(File(p.join(work.path, 'nodes.bin')), 'nodes.bin');
-    // Each goes once it is in the zip: gigabytes are not kept twice.
-    for (final f in await Directory(
-      p.join(work.path, 'files'),
-    ).list().toList()) {
-      if (f is! File) continue;
-      await enc.addFile(f, 'files/${p.basename(f.path)}');
-      await f.delete();
+    final zip = await ZipOut.create(target);
+    var whole = false;
+    try {
+      for (final n in const ['pack.json', 'nodes.bin']) {
+        await zip.addFile(n, File(p.join(work.path, n)));
+      }
+      // Each goes once it is in the zip: gigabytes are not kept twice.
+      for (final f in await Directory(
+        p.join(work.path, 'files'),
+      ).list().toList()) {
+        if (f is! File) continue;
+        await zip.addFile('files/${p.basename(f.path)}', f);
+        await f.delete();
+      }
+      whole = true;
+    } finally {
+      await zip.close(whole: whole);
+      if (!whole && await target.exists()) await target.delete();
     }
-    await enc.close();
     return target;
   } finally {
     await work.delete(recursive: true);
   }
+}
+
+/// Not read whole: a film of gigabytes does not fit into memory.
+Future<String> _shaOf(File f) async {
+  if (await f.length() < 4 << 20) {
+    return base64Encode(Sha256.of(await f.readAsBytes()));
+  }
+  final path = f.path;
+  return Isolate.run(() async {
+    final sink = const DartSha256().newHashSink();
+    await for (final b in File(path).openRead()) {
+      sink.add(b);
+    }
+    sink.close();
+    return base64Encode((await sink.hash()).bytes);
+  });
 }
 
 class NotAPackException implements Exception {
@@ -231,152 +271,67 @@ class PackBusyException implements Exception {
   String toString() => 'Этот файл уже загружается';
 }
 
-/// Unpacks [pack] into a new folder under [temp], file by file from disk:
-/// a pack with videos can be larger than the phone's memory. With [only],
-/// just that entry (the pack's description).
-Future<Directory> _unpack(
-  File pack,
-  Directory temp, {
-  String? only,
-  Directory? into,
-}) async {
-  final dir =
-      into ??
-      Directory(
-        p.join(temp.path, 'unpack_${DateTime.now().microsecondsSinceEpoch}'),
-      );
-  await dir.create(recursive: true);
-  InputFileStream? input;
+Future<PackFiles> _open(List<File> given) async {
   try {
-    input = InputFileStream(pack.path);
-    final zip = ZipDecoder().decodeStream(input);
-    for (final f in zip.files) {
-      if (!f.isFile) continue;
-      final name = p.normalize(f.name);
-      if (name.startsWith('..') || p.isAbsolute(name)) continue;
-      if (only != null && name != only) continue;
-      final out = File(p.join(dir.path, name));
-      await out.parent.create(recursive: true);
-      final sink = OutputFileStream(out.path);
-      f.writeContent(sink);
-      await sink.close();
-    }
+    return await PackFiles.open(given);
+  } on PartsException {
+    rethrow;
   } catch (_) {
-    await input?.close();
-    input = null;
-    if (into == null) await dir.delete(recursive: true);
     throw const NotAPackException();
-  } finally {
-    await input?.close();
   }
-  return dir;
 }
 
-/// Copies a stored (not compressed) entry of the zip to [out] in pieces:
-/// a clip of a gigabyte never sits in memory whole. False when the entry
-/// is compressed or its header looks wrong (then it is read the usual way).
-Future<bool> _copyStored(
-  RandomAccessFile raf,
-  ZipFileHeader h,
-  File out,
-) async {
-  if (h.compressionMethod != 0 || h.generalPurposeBitFlag & 1 != 0) {
-    return false;
-  }
-  await raf.setPosition(h.localHeaderOffset);
-  final local = await raf.read(30);
-  if (local.length < 30 ||
-      local[0] != 0x50 ||
-      local[1] != 0x4b ||
-      local[2] != 0x03 ||
-      local[3] != 0x04) {
-    return false;
-  }
-  final nameLen = local[26] | local[27] << 8;
-  final extraLen = local[28] | local[29] << 8;
-  await raf.setPosition(h.localHeaderOffset + 30 + nameLen + extraLen);
-  final sink = out.openWrite();
+Future<Map<String, dynamic>> _meta(PackFiles pack) async {
   try {
-    var left = h.compressedSize;
-    while (left > 0) {
-      final chunk = await raf.read(left < 1 << 20 ? left : 1 << 20);
-      if (chunk.isEmpty) throw const NotAPackException();
-      sink.add(chunk);
-      left -= chunk.length;
-    }
-  } finally {
-    await sink.close();
-  }
-  return true;
-}
-
-Future<Map<String, dynamic>> _meta(Directory dir) async {
-  try {
-    final m = jsonDecode(
-      await File(p.join(dir.path, 'pack.json')).readAsString(),
-    );
+    final m = jsonDecode(utf8.decode((await pack.head('pack.json'))!));
     if (m is Map<String, dynamic> && m['format'] == _format) return m;
   } catch (_) {}
   throw const NotAPackException();
 }
 
-/// Title and counts, without the password (for the confirmation).
-Future<PackInfo> readPackInfo(File pack, Directory temp) async {
-  var bytes = 0, largest = 0;
-  final input = InputFileStream(pack.path);
-  try {
-    for (final f in ZipDecoder().decodeStream(input).files) {
-      if (!f.isFile || !f.name.startsWith('files/')) continue;
-      bytes += f.size;
-      if (f.size > largest) largest = f.size;
-    }
-  } catch (_) {
-    throw const NotAPackException();
-  } finally {
-    await input.close();
-  }
-  final dir = await _unpack(pack, temp, only: 'pack.json');
-  try {
-    final m = await _meta(dir);
-    return PackInfo(
-      '${m['title'] ?? ''}',
-      (m['notes'] as num?)?.toInt() ?? 0,
-      (m['files'] as num?)?.toInt() ?? 0,
-      bytes: bytes,
-      largest: largest,
-      fix: m['fix'] == true,
-      meta: m,
-    );
-  } finally {
-    await dir.delete(recursive: true);
-  }
+/// Title and counts, without the password (for the confirmation). [more] =
+/// other parts of the same pack.
+Future<PackInfo> readPackInfo(
+  File pack,
+  Directory temp, {
+  List<File> more = const [],
+}) async {
+  final f = await _open([pack, ...more]);
+  final m = await _meta(f);
+  return PackInfo(
+    '${m['title'] ?? ''}',
+    (m['notes'] as num?)?.toInt() ?? 0,
+    (m['files'] as num?)?.toInt() ?? 0,
+    bytes: f.bytes,
+    largest: f.largest,
+    fix: m['fix'] == true,
+    meta: m,
+    mark: f.mark,
+    missing: f.missing,
+  );
 }
 
-/// Whether [password] opens the pack: told before the loading starts. A pack
-/// broken in another way passes, the loading says what is wrong with it.
-Future<bool> packOpens(File pack, String password, Directory temp) async {
-  Directory? dir;
-  try {
-    dir = await _unpack(pack, temp, only: 'pack.json');
-    await _unpack(pack, temp, only: 'nodes.bin', into: dir);
-    final m = await _meta(dir);
-    final cipher = await Cipher.fromBytes(
+Future<Cipher> _cipher(Map<String, dynamic> m, String password) async =>
+    Cipher.fromBytes(
       await Cipher.deriveKey(
         password,
         base64Decode('${m['salt']}'),
         (m['iterations'] as num).toInt(),
       ),
     );
-    await cipher.decrypt(
-      await File(p.join(dir.path, 'nodes.bin')).readAsBytes(),
-    );
+
+/// Whether [password] opens the pack: told before the loading starts. A pack
+/// broken in another way passes, the loading says what is wrong with it.
+Future<bool> packOpens(File pack, String password, Directory temp) async {
+  try {
+    final f = await _open([pack]);
+    final cipher = await _cipher(await _meta(f), password);
+    await cipher.decrypt((await f.head('nodes.bin'))!);
     return true;
   } on WrongPasswordException {
     return false;
   } catch (_) {
     return true;
-  } finally {
-    if (dir != null && await dir.exists()) await dir.delete(recursive: true);
   }
 }
 
@@ -396,27 +351,25 @@ Future<Node> importFolder(
   bool Function()? stopped,
   // Each new file while it lies unpacked.
   Future<void> Function(Attachment a, File plain)? onFile,
+  // Other parts of the same pack. Those not given may come later: their
+  // files take the places kept for them ([PackWaiting]).
+  List<File> more = const [],
 }) async {
-  // Only the notes are unpacked at once; each file comes out of the zip
-  // when its turn comes, so a pack of gigabytes needs no second copy.
-  final dir = await _unpack(pack, temp, only: 'pack.json');
-  await _unpack(pack, temp, only: 'nodes.bin', into: dir);
+  // Each file comes out of the zip when its turn comes, so a pack of
+  // gigabytes needs no second copy.
+  final src = await _open([pack, ...more]);
+  final m = await _meta(src);
+  final dir = Directory(
+    p.join(temp.path, 'unpack_${DateTime.now().microsecondsSinceEpoch}'),
+  );
+  await dir.create(recursive: true);
   PackResume? resume;
-  InputFileStream? input;
   try {
-    final m = await _meta(dir);
-    final cipher = await Cipher.fromBytes(
-      await Cipher.deriveKey(
-        password,
-        base64Decode('${m['salt']}'),
-        (m['iterations'] as num).toInt(),
-      ),
-    );
-    final body = jsonDecode(
-      await cipher.decryptString(
-        await File(p.join(dir.path, 'nodes.bin')).readAsBytes(),
-      ),
-    ) as Map<String, dynamic>;
+    final cipher = await _cipher(m, password);
+    final head = await src.head('nodes.bin');
+    if (head == null) throw const NotAPackException();
+    final body =
+        jsonDecode(await cipher.decryptString(head)) as Map<String, dynamic>;
     final raw = [
       for (final n in body['nodes'] as List) (n as Map).cast<String, dynamic>(),
     ];
@@ -429,6 +382,26 @@ Future<Node> importFolder(
     if (!PackResume.running.add(log.file.path)) {
       resume = null;
       throw const PackBusyException();
+    }
+    // The notes are here since another part: only its files are taken.
+    if (await PackWaiting.find(v, m) case final wait?) {
+      final n = await wait.fill(
+        v,
+        src,
+        cipher,
+        dir,
+        progress: progress,
+        stopped: stopped,
+        onFile: onFile,
+      );
+      if (stopped?.call() ?? false) throw const PackStoppedException();
+      await v.relinkMedia();
+      report?.call(
+        PackReport()
+          ..filled = n
+          ..waiting = wait.files.length,
+      );
+      return v.get(wait.root)!;
     }
     // New ids for every node and attachment.
     final ids = <String, String>{};
@@ -601,29 +574,23 @@ Future<Node> importFolder(
     for (final e in ids.entries) {
       newOf.putIfAbsent(e.value, () => e.key);
     }
-    final entries = <String, ArchiveFile>{};
-    input = InputFileStream(pack.path);
-    final decoder = ZipDecoder();
-    for (final f in decoder.decodeStream(input).files) {
-      if (f.isFile && f.name.startsWith('files/')) {
-        entries[p.basenameWithoutExtension(f.name)] = f;
-      }
-    }
-    final headers = <String, ZipFileHeader>{
-      for (final h in decoder.directory.fileHeaders)
-        if (h.filename.startsWith('files/'))
-          p.basenameWithoutExtension(h.filename): h,
-    };
     final files = {
       for (final n in nodes)
         for (final a in n.attachments) a.id: a,
     };
-    final raf = await pack.open();
-    final jobs = [
-      for (final id in wanted)
-        if (newOf[id] case final old?)
-          if (entries[same[old] ?? old] case final f?) (id, f),
-    ];
+    final absent = src.absent;
+    final later = <String, String>{};
+    final jobs = <(String, String)>[];
+    for (final id in wanted) {
+      final o = newOf[id];
+      if (o == null) continue;
+      final old = '${same[o] ?? o}';
+      if (src.files.containsKey(old)) {
+        jobs.add((id, old));
+      } else if (absent.contains(old)) {
+        later[old] = id;
+      }
+    }
     if (m['fix'] == true) {
       // Only files are missed here, not links between notes.
       final blobs = {
@@ -633,47 +600,35 @@ Future<Node> importFolder(
       };
       final missing =
           wanted.intersection(blobs).length -
+          later.values.where(blobs.contains).length -
           jobs.where((j) => blobs.contains(j.$1)).length;
       if (missing > 0) {
-        await raf.close();
         throw PackNeedsWholeException(missing);
       }
     }
     final enc = File(p.join(dir.path, 'file.tmp'));
     final plain = File(p.join(dir.path, 'plain.tmp'));
-    try {
-      for (final (i, (id, f)) in jobs.indexed) {
-        if (stopped?.call() ?? false) throw const PackStoppedException();
-        progress?.call(i, jobs.length);
-        if (takenBefore.contains(id)) continue;
-        final old = p.basenameWithoutExtension(f.name);
-        await log.begin(old, id);
-        try {
-          final h = headers[p.basenameWithoutExtension(f.name)];
-          if (h == null || !await _copyStored(raf, h, enc)) {
-            final out = OutputFileStream(enc.path);
-            f.writeContent(out);
-            await out.close();
-            // Let go of what it read, unless another note shares the file.
-            if (!jobs.skip(i + 1).any((j) => identical(j.$2, f))) f.clear();
+    for (final (i, (id, old)) in jobs.indexed) {
+      if (stopped?.call() ?? false) throw const PackStoppedException();
+      progress?.call(i, jobs.length);
+      if (takenBefore.contains(id)) continue;
+      await log.begin(old, id);
+      try {
+        await src.take(old, enc);
+        await cipher.decryptFile(enc, plain);
+        if (files[id] case final a? when onFile != null) {
+          try {
+            await onFile(a, plain);
+          } catch (_) {
+            // Only a help for later; the file itself comes in anyway.
           }
-          await cipher.decryptFile(enc, plain);
-          if (files[id] case final a? when onFile != null) {
-            try {
-              await onFile(a, plain);
-            } catch (_) {
-              // Only a help for later; the file itself comes in anyway.
-            }
-          }
-          await v.storePlainAttachment(plain, id);
-          await log.took(old, id);
-        } finally {
-          if (await enc.exists()) await enc.delete();
-          if (await plain.exists()) await plain.delete();
         }
+        await v.storePlainAttachment(plain, id);
+        await log.took(old, id);
+      } finally {
+        if (await enc.exists()) await enc.delete();
+        if (await plain.exists()) await plain.delete();
       }
-    } finally {
-      await raf.close();
     }
     progress?.call(jobs.length, jobs.length);
     if (stopped?.call() ?? false) throw const PackStoppedException();
@@ -778,6 +733,10 @@ Future<Node> importFolder(
     }
     // A pack put in again: albums and hearts move to its new files.
     await v.relinkMedia();
+    final used = v.usedFiles();
+    later.removeWhere((_, id) => !used.contains(id));
+    await PackWaiting.begin(v, m, src, rootNew, later);
+    done.waiting = later.length;
     await log.close();
     // Taken before, and not wanted any more (the user's notes changed).
     for (final id in log.begun.difference(v.usedFiles())) {
@@ -786,7 +745,6 @@ Future<Node> importFolder(
     report?.call(done);
     return v.get(rootNew)!;
   } finally {
-    await input?.close();
     // Stopped or failed: the files taken in stay for the next try, or go
     // after a while ([PackResume.all]).
     if (resume != null) PackResume.running.remove(resume.file.path);
