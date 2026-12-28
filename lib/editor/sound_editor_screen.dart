@@ -1166,22 +1166,24 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
 
   Widget _chips(Iterable<(String, bool, VoidCallback)> all) => SizedBox(
     height: 46,
-    child: ListView(
+    child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      children: [
-        for (final (label, on, tap) in all)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: ChoiceChip(
-              key: Key('chip_$label'),
-              label: Text(label),
-              showCheckmark: false,
-              selected: on,
-              onSelected: (_) => tap(),
+      child: Row(
+        children: [
+          for (final (label, on, tap) in all)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: ChoiceChip(
+                key: Key('chip_$label'),
+                label: Text(label),
+                showCheckmark: false,
+                selected: on,
+                onSelected: (_) => tap(),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     ),
   );
 
