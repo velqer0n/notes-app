@@ -27,10 +27,11 @@ import 'gallery_home.dart' show GallerySort, sortMedia;
 import 'media_gallery.dart';
 import 'media_grid.dart';
 import 'media_notes.dart';
-import 'photo_gallery.dart' show hasGallery;
+import 'photo_gallery.dart' show hasGallery, makeMainPhoto;
 import 'video_view.dart' show VideoStill;
 import 'quiet_builder.dart';
 import '../loved.dart';
+import '../poster_clean.dart' show notePickedPoster;
 
 bool isPicture(Attachment a) =>
     a.kind == AttachmentKind.image || a.kind == AttachmentKind.video;
@@ -83,6 +84,10 @@ Future<void> attachmentAction(
       await vault.toggleFavorite(a.id);
     case 'album':
       await pickAlbumFor(context, [(node, a)]);
+    case 'cover' when hasGallery(node):
+      makeMainPhoto(node, a.id);
+      if (node.data['template'] == 'title') notePickedPoster(node, a.id);
+      await vault.save(node);
     case 'cover':
       node.data.remove(coverKey);
       if (node.data['photoId'] == a.id) {
@@ -574,7 +579,8 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                       : 'Изменить описание',
                 ),
               item('rename', 'Переименовать'),
-              if (one.kind == AttachmentKind.image && !hasGallery(node))
+              if (one.kind == AttachmentKind.image &&
+                  !(hasGallery(node) && node.gallery.firstOrNull == one.id))
                 item(
                   'cover',
                   node.data['photoId'] == one.id

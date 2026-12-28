@@ -83,6 +83,14 @@ class _AccountBodyState extends State<AccountBody> {
     super.dispose();
   }
 
+  // Words of a photo or a voice came in from outside.
+  @override
+  void didUpdateWidget(AccountBody old) {
+    super.didUpdateWidget(old);
+    final t = widget.node.str('notes');
+    if (_c['notes']!.text != t) _c['notes']!.text = t;
+  }
+
   void _set(String key, String value) {
     if (value.isEmpty) {
       widget.node.data.remove(key);

@@ -49,18 +49,26 @@ Future<PickedMedia?> pickMedia(
 }
 
 /// Photos and videos of other notes to put into [node] too.
-Future<List<Attachment>?> pickOwnMedia(BuildContext context, Node node) async {
+/// [one]: a single photo.
+Future<List<Attachment>?> pickOwnMedia(
+  BuildContext context,
+  Node node, {
+  bool one = false,
+}) async {
   final have = {for (final a in node.attachments) a.id};
   final seen = <String>{};
   final all = [
     for (final it in allMedia(context.vault))
-      if (!have.contains(it.$2.id) && seen.add(it.$2.id)) it,
+      if (!have.contains(it.$2.id) &&
+          (!one || it.$2.kind == AttachmentKind.image) &&
+          seen.add(it.$2.id))
+        it,
   ]..sort((a, b) => b.$2.createdAt.compareTo(a.$2.createdAt));
   final got = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _MediaSheet(all, true, phone: false),
+    builder: (_) => _MediaSheet(all, !one, phone: false),
   );
   return got is List<Attachment> ? got : null;
 }

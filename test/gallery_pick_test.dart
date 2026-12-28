@@ -16,6 +16,9 @@ class GalleryServices extends FakeServices {
   String after = 'all';
   int settings = 0;
   List<File>? app;
+
+  /// So many calls get no answer.
+  int late = 0;
   final taken = <String>[];
   List<PhoneMedia> media = [
     for (var i = 0; i < 40; i++)
@@ -59,7 +62,7 @@ class GalleryServices extends FakeServices {
     required bool videos,
     required bool many,
     bool direct = false,
-  }) async => app;
+  }) async => late-- > 0 ? null : app;
 }
 
 void main() {
@@ -84,6 +87,8 @@ void main() {
       videos: videos,
       many: many,
     );
+    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds: 500));
     await t.pumpAndSettle();
   }
 
@@ -197,6 +202,16 @@ void main() {
     await open(t);
     expect(find.byType(PhoneGalleryScreen), findsNothing);
     expect(await got, isEmpty);
+  });
+
+  testWidgets('silent at the first call, it is asked once more', (t) async {
+    s.late = 1;
+    s.app = [File('x')];
+    await open(t);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(find.byType(PhoneGalleryScreen), findsNothing);
+    expect((await got).single.path, 'x');
   });
 
   testWidgets('the own window has the way to the gallery app', (t) async {

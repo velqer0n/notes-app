@@ -1280,10 +1280,37 @@ const sectionSuggestions = [
   'Интересные факты',
 ];
 
+/// Adds [text] to the words of [n], in the field its screen shows.
+void addWords(Node n, String text) {
+  String join(String was) =>
+      was.trimRight().isEmpty ? text : '${was.trimRight()}\n\n$text';
+  switch (n.type) {
+    case NodeType.account:
+      n.data['notes'] = join(n.str('notes'));
+    case NodeType.person:
+      n.data['about'] = join(n.str('about'));
+    case NodeType.checklist:
+      n.items = [
+        ...n.items,
+        for (final l in text.split('\n'))
+          if (l.trim().isNotEmpty) ChecklistItem(text: l.trim()),
+      ];
+    case NodeType.note || NodeType.folder:
+      n.text = join(n.text);
+  }
+}
+
 /// Old character notes kept abilities/personality/appearance as plain fields
 /// and the title as text; turn them into sections.
 bool migrateLegacy(Node n) {
   var changed = false;
+  // Words of a photo or a voice went where these kinds do not show them.
+  if (n.type != NodeType.note && !n.isFolder && n.text.trim().isNotEmpty) {
+    final t = n.text.trim();
+    n.text = '';
+    addWords(n, t);
+    changed = true;
+  }
   const legacy = {
     'personality': 'Характер',
     'abilities': 'Способности',

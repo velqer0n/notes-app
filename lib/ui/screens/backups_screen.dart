@@ -143,59 +143,21 @@ class _BackupsScreenState extends State<BackupsScreen> {
 /// Reads the copy [f] through and says whether all of it opens.
 Future<void> checkCopy(BuildContext context, File f) async {
   final app = context.app;
-  final nav = Navigator.of(context, rootNavigator: true);
   String? password;
   while (true) {
     if (!context.mounted) return;
-    final part = ValueNotifier<double>(0);
-    var stop = false;
-    final dialog = DialogRoute<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          title: const Text('Проверяю копию'),
-          content: ValueListenableBuilder(
-            valueListenable: part,
-            builder: (_, v, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LinearProgressIndicator(value: v),
-                const SizedBox(height: 8),
-                Text('${(v * 100).floor()}% · открываю каждую запись и файл'),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              key: const Key('copyStop'),
-              onPressed: () => stop = true,
-              child: const Text('ОТМЕНА'),
-            ),
-          ],
-        ),
-      ),
-    );
-    unawaited(nav.push(dialog));
-    BackupReport? report;
-    Object? error;
-    try {
-      report = await checkBackup(
+    final got = await _watch(
+      context,
+      'Проверяю копию',
+      (onPart) => checkBackup(
         f,
         key: app.vault.rawKey,
         password: password,
-        onPart: (v) {
-          part.value = v;
-          return !stop && dialog.isActive;
-        },
-      );
-    } catch (e) {
-      error = e;
-    }
-    if (dialog.isActive) nav.removeRoute(dialog);
-    if (!context.mounted || error is FileStoppedException) return;
+        onPart: onPart,
+      ),
+    );
+    if (got == null || !context.mounted) return;
+    final (report, error) = got;
     if (error is WrongPasswordException) {
       password = await promptText(
         context,
@@ -234,13 +196,112 @@ Future<void> checkCopy(BuildContext context, File f) async {
   }
 }
 
+/// [work] with its share done on the screen; null: stopped.
+Future<(BackupReport?, Object?)?> _watch(
+  BuildContext context,
+  String title,
+  Future<BackupReport> Function(bool Function(double) onPart) work,
+) async {
+  final nav = Navigator.of(context, rootNavigator: true);
+  final part = ValueNotifier<double>(0);
+  var stop = false;
+  final dialog = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: Text(title),
+        content: ValueListenableBuilder(
+          valueListenable: part,
+          builder: (_, v, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LinearProgressIndicator(value: v),
+              const SizedBox(height: 8),
+              Text(
+                '${(v * 100).floor().clamp(0, 100)}% · открываю каждую запись '
+                'и файл',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('copyStop'),
+            onPressed: () => stop = true,
+            child: const Text('ОТМЕНА'),
+          ),
+        ],
+      ),
+    ),
+  );
+  unawaited(nav.push(dialog));
+  BackupReport? report;
+  Object? error;
+  try {
+    report = await work((v) {
+      part.value = v;
+      return !stop && dialog.isActive;
+    });
+  } catch (e) {
+    error = e;
+  }
+  if (dialog.isActive) nav.removeRoute(dialog);
+  return error is FileStoppedException ? null : (report, error);
+}
+
+/// Opens every photo and file of the notes themselves, as asked.
+Future<void> checkPhone(BuildContext context) async {
+  final vault = context.vault;
+  final got = await _watch(
+    context,
+    'Проверяю записи и файлы',
+    (onPart) => checkFiles(vault, onPart: onPart),
+  );
+  if (got == null || !context.mounted) return;
+  final (report, error) = got;
+  await showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      key: const Key('filesReport'),
+      title: Text(
+        report == null
+            ? 'Проверить не вышло'
+            : report.ok
+            ? 'Всё на месте'
+            : 'Есть потери',
+      ),
+      content: SingleChildScrollView(
+        child: Text(
+          report == null
+              ? _why(error!)
+              : [
+                  copyReportText(report, onPhone: true),
+                  if (!report.ok)
+                    'Они могли остаться в копии: проверьте её в «Мои копии», '
+                        'прежде чем восстанавливать.',
+                ].join('\n\n'),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('ПОНЯТНО'),
+        ),
+      ],
+    ),
+  );
+}
+
 String _why(Object e) => switch (e) {
   CorruptDataException() => '$e',
   FileSystemException() => 'Файл не читается',
   _ => 'Не удалось: $e',
 };
 
-String copyReportText(BackupReport r) {
+String copyReportText(BackupReport r, {bool onPhone = false}) {
   String some(List<String> names) => [
     for (final n in names.take(10)) '• $n',
     if (names.length > 10) '…и ещё ${names.length - 10}',
@@ -252,7 +313,8 @@ String copyReportText(BackupReport r) {
       'Копия без видео. Только на телефоне остаётся видео: ${r.noVideo}.',
     if (r.badNotes > 0) 'Не открываются записи: ${r.badNotes}.',
     if (r.badFiles.isNotEmpty) 'Не открываются файлы:\n${some(r.badFiles)}',
-    if (r.lost.isNotEmpty) 'Нет в копии:\n${some(r.lost)}',
+    if (r.lost.isNotEmpty)
+      'Нет ${onPhone ? 'на телефоне' : 'в копии'}:\n${some(r.lost)}',
   ].join('\n\n');
 }
 

@@ -182,6 +182,8 @@ class Cipher {
       rethrow;
     }
     await input.close();
+    // On the disk itself: the file it was made of may be deleted next.
+    await out.flush();
     await out.close();
     await tmp.rename(target.path);
     return total;

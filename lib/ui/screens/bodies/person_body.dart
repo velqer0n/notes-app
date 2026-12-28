@@ -62,6 +62,14 @@ class _PersonBodyState extends State<PersonBody> {
     super.dispose();
   }
 
+  // Words of a photo or a voice came in from outside.
+  @override
+  void didUpdateWidget(PersonBody old) {
+    super.didUpdateWidget(old);
+    final t = widget.node.str('about');
+    if (_about.text != t) _about.text = t;
+  }
+
   void _set(String k, String v) {
     if (v.isEmpty) {
       widget.node.data.remove(k);
@@ -84,11 +92,14 @@ class _PersonBodyState extends State<PersonBody> {
       openGallery(context, widget.node, 0);
       return;
     }
-    if (widget.viewMode) return;
-    await addGalleryPhoto(context, widget.node);
-    widget.onChanged();
-    if (mounted) setState(() {});
+    if (!widget.viewMode) await _changePhoto();
   }
+
+  Future<void> _changePhoto() => changeMainPhoto(context, widget.node, () {
+    if (!mounted) return;
+    widget.onChanged();
+    setState(() {});
+  });
 
   Future<void> _pickBirthday() async {
     final cur = DateTime.tryParse(widget.node.str('birthday'));
@@ -126,7 +137,34 @@ class _PersonBodyState extends State<PersonBody> {
               GestureDetector(
                 key: const Key('personAvatar'),
                 onTap: _avatarTap,
-                child: _Avatar(photoId: photoId, editable: !view),
+                onLongPress: view ? null : _changePhoto,
+                child: Stack(
+                  children: [
+                    _Avatar(photoId: photoId, editable: !view),
+                    if (!view && photoId != null)
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Material(
+                          color: NColors.panelLight,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            key: const Key('personPhotoChange'),
+                            customBorder: const CircleBorder(),
+                            onTap: _changePhoto,
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Icon(
+                                Icons.photo_camera,
+                                size: 18,
+                                color: context.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

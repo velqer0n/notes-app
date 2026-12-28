@@ -8,6 +8,7 @@ import 'manga/phone_folder_screen.dart';
 import '../data/book_reader.dart';
 import '../data/models.dart';
 import '../data/story.dart';
+import '../data/templates.dart' show addWords;
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
@@ -239,8 +240,8 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
       if (_url.hasMatch(text)) {
         await vault.addLink(n, text);
       } else if (!(isNew && text == n.title)) {
-        final old = n.text.trimRight();
-        n.data['text'] = old.isEmpty ? text : '$old\n\n$text';
+        // In an account or a person it goes where their words are seen.
+        addWords(n, text);
       }
     }
     await vault.save(n);

@@ -6,6 +6,7 @@ import 'package:archive/archive_io.dart';
 
 import '../core/crypto.dart';
 import 'models.dart';
+import 'vault.dart' show Vault;
 import 'vault_store.dart';
 
 /// What [checkBackup] found in a copy.
@@ -161,4 +162,62 @@ Future<BackupReport> checkBackup(
   } finally {
     await input.close();
   }
+}
+
+/// Opens every photo, sound, video and file that [v] keeps to the last byte.
+/// [BackupReport.lost]: not on the phone any more; [BackupReport.badFiles]:
+/// spoiled. Each is named with the note it lies in.
+Future<BackupReport> checkFiles(
+  Vault v, {
+  bool Function(double part)? onPart,
+}) async {
+  await v.flush();
+  final r = BackupReport()..badNotes = v.broken.length;
+  final where = <String, String>{};
+  for (final n in v.all) {
+    r.notes++;
+    // The name of what lies behind a password is not told.
+    final name = v.isHidden(n) || v.isBehindLock(n)
+        ? 'в закрытой папке'
+        : '«${n.displayTitle}»';
+    for (final a in n.attachments) {
+      if (!a.hasBlob) continue;
+      where[a.id] ??= name;
+      if (a.orig case final o?) where[o] ??= name;
+    }
+  }
+  final files = blobsOf(v.all, v.media.toJson());
+  final sizes = <String, int>{};
+  for (final id in files.keys) {
+    final f = v.store.attachmentFile(id);
+    sizes[id] = await f.exists() ? await f.length() : -1;
+  }
+  final total = sizes.values.fold<int>(0, (a, s) => a + (s < 0 ? 0 : s));
+  var done = 0;
+  for (final MapEntry(key: id, value: a) in files.entries) {
+    final place = where[id];
+    final name = place == 'в закрытой папке'
+        ? 'файл $place'
+        : '${a.name} — ${place ?? 'в корзине'}';
+    if (sizes[id]! < 0) {
+      r.lost.add(name);
+      continue;
+    }
+    try {
+      await for (final part in v.cipher.decryptFileChunks(
+        v.store.attachmentFile(id),
+      )) {
+        done += part.length;
+        if (onPart != null && !onPart(total == 0 ? 1 : done / total)) {
+          throw const FileStoppedException();
+        }
+      }
+      r.files++;
+    } on FileStoppedException {
+      rethrow;
+    } catch (_) {
+      r.badFiles.add(name);
+    }
+  }
+  return r;
 }

@@ -30,12 +30,18 @@ Future<List<File>> pickFromPhoneGallery(
   final services = nav.context.services;
   // The phone's own gallery first: there the albums lie as the user put them.
   if (!nav.context.app.settings.ownPicker) {
-    final files = await services.pickInGalleryApp(
+    Future<List<File>?> ask() => services.pickInGalleryApp(
       images: images,
       videos: videos,
       many: many,
       direct: direct,
     );
+    // Asked at once it may not answer yet and does a moment later.
+    var files = await ask();
+    if (files == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      files = await ask();
+    }
     if (files != null) return files;
     if (!nav.mounted) return const [];
   }
@@ -251,14 +257,14 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     if (files == null) {
       showSnack(context, 'Галерея телефона не открылась');
       await _ask();
-    } else if (files.isNotEmpty) {
+    } else {
       // It is wanted, and it works: next time at once.
       if (app.isUnlocked && app.settings.ownPicker) {
         unawaited(
           app.updateSettings(app.vault.settings.copyWith(ownPicker: false)),
         );
       }
-      nav.pop((const <PhoneMedia>[], files));
+      if (files.isNotEmpty) nav.pop((const <PhoneMedia>[], files));
     }
   }
 

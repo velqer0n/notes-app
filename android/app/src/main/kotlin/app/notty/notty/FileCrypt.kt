@@ -139,6 +139,9 @@ class FileCrypt {
                         job.done = total
                         if (last) break
                     }
+                    // On the disk itself: the file it was made of may be
+                    // deleted next.
+                    out.fd.sync()
                 }
             }
             if (!part.renameTo(target)) throw java.io.IOException("rename")

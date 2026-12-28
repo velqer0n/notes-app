@@ -35,6 +35,14 @@ class _ChecklistBodyState extends State<ChecklistBody> {
     super.dispose();
   }
 
+  // Lines of a photo or a voice came in from outside.
+  @override
+  void didUpdateWidget(ChecklistBody old) {
+    super.didUpdateWidget(old);
+    final had = {for (final i in _items) i.id};
+    _items.addAll(widget.node.items.where((i) => !had.contains(i.id)));
+  }
+
   void _commit() {
     widget.node.items = _items;
     widget.onChanged();

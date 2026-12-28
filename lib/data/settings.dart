@@ -338,7 +338,9 @@ class AppSettings {
     'gridColumns': gridColumns,
     'rootSort': rootSort.toJson(),
     'shrinkPhotos': compressImages,
-    'ownPicker': ownPicker,
+    // Not «ownPicker»: that one stayed on after a single try and hid the
+    // gallery behind one more button.
+    'ownPicker2': ownPicker,
     if (videoSide > 0) 'videoSide': videoSide,
     'rootList': rootList,
     'trashList': trashList,
@@ -400,7 +402,7 @@ class AppSettings {
       // Not the old «compressImages»: with every save it was written down as
       // true by itself, so it says nothing of what was chosen.
       compressImages: (j['shrinkPhotos'] as bool?) ?? d.compressImages,
-      ownPicker: (j['ownPicker'] as bool?) ?? d.ownPicker,
+      ownPicker: (j['ownPicker2'] as bool?) ?? d.ownPicker,
       videoSide: (j['videoSide'] as num?)?.toInt() ?? 0,
       rootList: (j['rootList'] as bool?) ?? d.rootList,
       trashList: (j['trashList'] as bool?) ?? d.trashList,

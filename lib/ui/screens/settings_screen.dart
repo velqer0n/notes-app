@@ -1073,6 +1073,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      ListTile(
+        key: const Key('checkFiles'),
+        title: const Text('Проверить фото и файлы'),
+        subtitle: const Text(
+          'Открывается ли каждое фото, видео и файл в заметках',
+        ),
+        onTap: () => checkPhone(context),
+      ),
+      words: 'целые пропали недоступны изображения проверка сохранность',
+    ),
+    _I(
+      _Sec.backup,
       _Tile(
         title: app.backupRunning ? 'Делаю копию…' : 'Сделать автокопию сейчас',
         subtitle: _backupDir == null ? 'Папка для копий' : 'Папка: $_backupDir',

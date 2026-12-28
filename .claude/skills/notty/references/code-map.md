@@ -10,7 +10,8 @@
 | `models.dart` (780) | `Node` (папка или заметка), `data` — поля шаблона, `str()`, `rating`, `searchText`, `titleParts`, `partRanges`, `hasParts`, `hasEpisodes` |
 | `vault.dart` (1390) | открытое хранилище: `createNode`, `save`, `move`, `search`, `allNotes()` (только доступное, без закрытых папок!), `isDescendantOrSelf`, `jsonClone` |
 | `vault_store.dart` | файлы хранилища; длинная заметка (`isLong`) пишется в изоляте, а без перемен в `sections` — только `nodes/<id>.top` (список частей менять через `n.sections = …`, не на месте) |
-| `templates.dart` (1490) | шаблоны (title, character, group, event, technique, location, recipe…), их поля `TemplateField`, `templateSearchText`, `splitTitleNames` |
+| `backup_check.dart` | `checkBackup` — проверка копии, `checkFiles` — всех файлов на телефоне |
+| `templates.dart` (1490) | шаблоны (title, character, group, event, technique, location, recipe…), их поля `TemplateField`, `templateSearchText`, `splitTitleNames`; `addWords` — текст извне в видимое поле записи |
 | `title_parts.dart` (700) | части тайтла `TitlePart` (сезон/фильм/OVA/том), `applyParts` (перенумерует просмотренное!), `partLabel`, `settleExtras`, `extraParts`, `partsToStop`/`finishHere`/`unfinish`, `stoppedWhere`, `isRead` |
 | `episodes.dart` (920) | просмотр: `markWatched`/`unmarkWatched`/`setProgress`/`advanceProgress`, `nextEpisode`, `watchedTotal`, `refreshDone` (статус), `allDone`, `optionalEpisodes` (пропуски ∪ допы), пересмотры `startRewatch`, дневник, онгоинг `setAiring`, филлеры |
 | `title_faces.dart` | вид тайтла: аниме / манга-ранобэ / фильм-сериал / книга / игра; `isMovie` |
@@ -46,6 +47,7 @@
 | `poster_clean.dart` | постеры, которые больше нигде не стоят, и копии одной картинки → корзина фото; уборка при входе и после фоновых загрузок |
 | `widgets/phone_buttons.dart` | весь экран над кнопками телефона (в корне, `main.dart`); экран, который прячет их касанием, — `AbovePhoneButtons.lieUnder` |
 | `widgets/quiet_builder.dart` | `QuietBuilder` вместо `ListenableBuilder` для хранилища: закрытый экран не перерисовывается; `PartBuilder` — строка следит только за своей частью |
+| `widgets/photo_gallery.dart` | лента фото карточки; `changeMainPhoto`, `makeMainPhoto` — главное фото из уже добавленных |
 | `phone_gallery.dart` | выбор фото и видео телефона со всеми альбомами (Android: `PhoneGallery.kt`); подключается в `main.dart` |
 | `media_add.dart` | добавление фото, видео, файлов: очередь в фоне (`MediaAdder`), повторы, качество видео, лист «Добавить», подпись |
 | `widgets/note_media.dart` | экран вложений заметки: вкладки, выделение, порядок, перенос |

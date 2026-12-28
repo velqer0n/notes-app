@@ -588,8 +588,10 @@ class AttachmentsView extends StatelessWidget {
                   ),
                   onTap: () => Navigator.pop(c, 'album'),
                 ),
-              if (a.kind == AttachmentKind.image && !hasGallery(node))
+              if (a.kind == AttachmentKind.image &&
+                  !(hasGallery(node) && node.gallery.firstOrNull == a.id))
                 ListTile(
+                  key: const Key('attCover'),
                   leading: const Icon(Icons.wallpaper),
                   title: Text(
                     node.data['photoId'] == a.id

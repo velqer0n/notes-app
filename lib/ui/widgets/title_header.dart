@@ -1476,11 +1476,12 @@ extension on String {
 Future<String?> choosePicture(
   BuildContext context,
   List<String> ids,
-  String? current,
-) => showDialog<String>(
+  String? current, {
+  String title = 'Постер',
+}) => showDialog<String>(
   context: context,
   builder: (c) => AlertDialog(
-    title: const Text('Постер'),
+    title: Text(title),
     content: SizedBox(
       width: double.maxFinite,
       child: GridView.count(

@@ -314,6 +314,8 @@ class Node {
       for (final v in [url, str('login').trim(), str('email').trim()]) {
         if (v.isNotEmpty) return v;
       }
+      // What it holds is not told: only that it is no lost note.
+      return 'Учётка без названия';
     }
     return 'без заголовка';
   }

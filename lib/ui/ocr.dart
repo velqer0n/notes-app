@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../data/odd_pictures.dart' show isOddPicture;
+import '../data/templates.dart' show addWords;
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'theme.dart';
@@ -44,8 +45,7 @@ Future<String?> recognizeAll(BuildContext context, List<File> images) async {
 
 /// Adds [text] at the end of the note's text.
 Future<void> appendToNote(BuildContext context, Node node, String text) {
-  final t = node.text.trimRight();
-  node.text = t.isEmpty ? text : '$t\n\n$text';
+  addWords(node, text);
   return context.vault.save(node);
 }
 

@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/covers.dart' show coverKey;
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../editor/photo_editor_screen.dart';
+import '../../editor/video_pick.dart' show pickOwnMedia;
 import '../app_scope.dart';
 import '../theme.dart';
 import '../media_add.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart' show openGalleryScreen, trashMedia;
 import '../loved.dart';
+import 'title_header.dart' show choosePicture;
 
 /// Templates whose notes get a photo gallery at the top.
 const galleryTemplates = {
@@ -64,6 +67,90 @@ void openGallery(
 /// They come in one by one, in the background.
 Future<void> addGalleryPhoto(BuildContext context, Node node) =>
     showAddSheet(context, node, gallery: true);
+
+/// The main photo of [node] (its cover) anew: one of its pictures, one of
+/// another note, or a new one. Those it had stay.
+Future<void> changeMainPhoto(
+  BuildContext context,
+  Node node,
+  VoidCallback onChanged,
+) async {
+  final vault = context.vault, services = context.services;
+  final now = node.gallery.firstOrNull;
+  final images = [
+    for (final a in node.attachments)
+      if (a.kind == AttachmentKind.image) a.id,
+  ];
+  final what = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (id, icon, title, sub) in [
+              if (images.any((x) => x != now))
+                (
+                  'here',
+                  Icons.photo_library_outlined,
+                  'Из фото этой записи',
+                  'Уже добавлено: ${images.length}',
+                ),
+              (
+                'notty',
+                Icons.collections_bookmark,
+                'Из других заметок',
+                'Без второй копии',
+              ),
+              ('phone', Icons.add_a_photo, 'Из галереи телефона', null),
+            ])
+              ListTile(
+                key: Key('mainPhoto_$id'),
+                leading: Icon(icon, color: c.accent),
+                title: Text(title),
+                subtitle: sub == null ? null : Text(sub),
+                onTap: () => Navigator.pop(c, id),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (what == null || !context.mounted) return;
+  String? id;
+  switch (what) {
+    case 'here':
+      id = await choosePicture(context, images, now, title: 'Главное фото');
+    case 'notty':
+      final got = await pickOwnMedia(context, node, one: true);
+      if (got == null || got.isEmpty) return;
+      await vault.attachAll(node, [Attachment.fromJson(got.first.toJson())]);
+      id = got.first.id;
+    case 'phone':
+      final f = await services.pickImage(
+        camera: false,
+        compress: vault.settings.compressImages,
+      );
+      if (f == null) return;
+      id = (await vault.addFileAttachment(
+        node,
+        f,
+        kind: AttachmentKind.image,
+      )).id;
+  }
+  if (id == null) return;
+  makeMainPhoto(node, id);
+  await vault.save(node);
+  onChanged();
+}
+
+/// [id] first among the photos of [node].
+void makeMainPhoto(Node node, String id) {
+  node.data.remove(coverKey);
+  node.gallery = [id, ...node.gallery.where((x) => x != id)];
+}
 
 /// The photos of a character, group, person… The first is the main one:
 /// big here (unless [compact], where the caller shows it) and the note's
