@@ -32,7 +32,7 @@ class _SlowScreenState extends State<SlowScreen> {
     final rows = SlowLog.instance.rows();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Где притормаживает'),
+        title: const Text('Задержки'),
         actions: [
           if (rows.isNotEmpty) ...[
             IconButton(
