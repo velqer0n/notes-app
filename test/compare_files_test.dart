@@ -327,14 +327,12 @@ void main() {
     );
     await t.tap(find.byKey(const Key('compareBackward')));
     await pumpUntil(t, find.byKey(const Key('compareTable')));
-    for (var i = 0; i < 40 && s.framesTaken.length < 4; i++) {
+    // A second earlier, and of both the same moment.
+    int early() => s.framesTaken.where((x) => x.inMilliseconds == 500).length;
+    for (var i = 0; i < 40 && early() < 2; i++) {
       await pumpIo(t);
     }
-    // A second earlier, and of both the same moment.
-    expect(
-      s.framesTaken.skip(s.framesTaken.length - 2).map((x) => x.inMilliseconds),
-      [500, 500],
-    );
+    expect(early(), 2, reason: '${s.framesTaken}');
     await t.pump(const Duration(seconds: 30));
   });
 }
