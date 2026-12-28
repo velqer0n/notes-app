@@ -81,6 +81,11 @@ Future<void> changeMainPhoto(
     for (final a in node.attachments)
       if (a.kind == AttachmentKind.image) a.id,
   ];
+  // Nothing to choose from yet: every way to add, several at once.
+  if (images.isEmpty) {
+    await addGalleryPhoto(context, node);
+    return onChanged();
+  }
   final what = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -105,6 +110,7 @@ Future<void> changeMainPhoto(
                 'Без второй копии',
               ),
               ('phone', Icons.add_a_photo, 'Из галереи телефона', null),
+              ('camera', Icons.photo_camera, 'Сфотографировать', null),
             ])
               ListTile(
                 key: Key('mainPhoto_$id'),
@@ -128,9 +134,9 @@ Future<void> changeMainPhoto(
       if (got == null || got.isEmpty) return;
       await vault.attachAll(node, [Attachment.fromJson(got.first.toJson())]);
       id = got.first.id;
-    case 'phone':
+    case 'phone' || 'camera':
       final f = await services.pickImage(
-        camera: false,
+        camera: what == 'camera',
         compress: vault.settings.compressImages,
       );
       if (f == null) return;
