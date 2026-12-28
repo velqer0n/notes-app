@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/core/crypto.dart';
 import 'package:notty/data/backup_check.dart';
+import 'package:notty/data/copy_parts.dart';
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/settings.dart';
 import 'package:notty/data/title_parts.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/data/vault_store.dart';
+import 'package:notty/ui/copy_choice.dart';
 import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/screens/backups_screen.dart';
 
@@ -46,18 +48,23 @@ void main() {
     final binned = await _file(v, n, AttachmentKind.video, 'b.mp4', [9]);
     await v.trashAttachment(n, binned.id);
     await v.flush();
-    expect(v.videoFiles, {clip.id, binned.id});
+    expect(v.filesOf({CopyPart.videos}), {clip.id, binned.id});
 
     final dir = await tempDir();
     final light = File('${dir.path}/light.zip');
-    await store.exportBackup(light, without: v.videoFiles);
+    await store.exportBackup(
+      light,
+      without: v.filesOf({CopyPart.videos}),
+      skipped: {CopyPart.videos},
+    );
     expect(light.lengthSync(), lessThan(100000));
     expect(
-      await store.backupSize(without: v.videoFiles),
+      await store.backupSize(without: v.filesOf({CopyPart.videos})),
       lessThan(await store.backupSize() - 300000),
     );
     final r = await checkBackup(light, key: v.rawKey);
-    expect((r.ok, r.light, r.notes, r.files, r.noVideo), (true, true, 1, 1, 2));
+    expect((r.ok, r.notes, r.files), (true, 1, 1));
+    expect(r.without, {CopyPart.videos: 2});
 
     // Something changed since; the copy brings the notes back, and the
     // videos it speaks of are still those of this phone.
@@ -176,14 +183,100 @@ void main() {
     await app.lock();
   });
 
-  test('settings remember whether videos are copied', () {
+  test('settings remember what is copied, the old switch too', () {
     const s = AppSettings();
-    expect(s.autoBackupVideo, isFalse);
+    const heavy = {CopyPart.videos, CopyPart.chapters};
+    AppSettings again(AppSettings s) => AppSettings.fromJson(s.toJson());
+    expect((s.autoCopySkip, s.copySkip.length), (heavy, 0));
+    expect(again(s).autoCopySkip, heavy);
+    expect(again(s.copyWith(autoCopySkip: {})).autoCopySkip, isEmpty);
+    expect(again(s.copyWith(copySkip: {CopyPart.photos})).copySkip, {
+      CopyPart.photos,
+    });
     expect(
-      AppSettings.fromJson(s.copyWith(autoBackupVideo: true).toJson())
-          .autoBackupVideo,
-      isTrue,
+      AppSettings.fromJson({'autoBackupVideo': true}).autoCopySkip,
+      isEmpty,
     );
+    expect(
+      AppSettings.fromJson({'autoBackupVideo': false}).autoCopySkip,
+      heavy,
+    );
+  });
+
+  test(
+    'only the notes: small, whole, and the files stay on this phone',
+    () async {
+      final (store, v) = await newVault();
+      final n = await v.createNode(NodeType.note, null, title: 'Рассказ');
+      n.text = 'Текст';
+      final all = [
+        await _file(v, n, AttachmentKind.image, 'p.jpg', List.filled(90000, 1)),
+        await _file(v, n, AttachmentKind.audio, 'a.mp3', List.filled(90000, 2)),
+        await _file(v, n, AttachmentKind.file, 'b.epub', List.filled(90000, 3)),
+      ];
+      await v.save(n);
+      await v.flush();
+      final skip = {...CopyPart.values};
+      final zip = File('${(await tempDir()).path}/n.zip');
+      await store.exportBackup(zip, without: v.filesOf(skip), skipped: skip);
+      expect(zip.lengthSync(), lessThan(30000));
+      final r = await checkBackup(zip, key: v.rawKey);
+      expect((r.ok, r.notes, r.files), (true, 1, 0));
+      expect(r.without[CopyPart.sounds], 1);
+      expect(copyReportText(r), contains('только записи, без вложений'));
+      n.text = 'Испорчено';
+      await v.save(n);
+      await v.flush();
+      await store.importBackup(zip, 'master', mine: v.rawKey);
+      final back = await reopen(store);
+      expect(back.get(n.id)!.text, 'Текст');
+      for (final a in all) {
+        expect(await back.readAttachment(a.id), hasLength(90000));
+      }
+      expect(
+        copyWords({CopyPart.photos, CopyPart.videos, CopyPart.files}),
+        'Всё, кроме фото, видео и файлов',
+      );
+    },
+  );
+
+  testWidgets('parts of a copy are chosen with their sizes', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    await io(t, () async {
+      final n = await app.vault.createNode(NodeType.note, null, title: 'Бой');
+      await _file(app.vault, n, AttachmentKind.image, 'p.jpg', [1]);
+      await _file(
+        app.vault,
+        n,
+        AttachmentKind.video,
+        'a.mp4',
+        List.filled(300000, 1),
+      );
+      return n;
+    });
+    Set<CopyPart>? got;
+    unawaited(
+      chooseCopyParts(
+        t.element(find.byType(Scaffold).last),
+        skip: {},
+        title: 'Что',
+        ok: 'ОК',
+      ).then((v) => got = v),
+    );
+    await pumpUntil(t, find.byKey(const Key('copyPartsOk')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('1 шт.'), findsNWidgets(2));
+    expect(find.textContaining('останется только'), findsNothing);
+    await t.tap(find.byKey(const Key('copyNotes')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('останется только'), findsOneWidget);
+    await t.tap(find.byKey(const Key('copyPart_photos')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('copyPartsOk')));
+    await t.tap(find.byKey(const Key('copyPartsOk')));
+    await t.pumpAndSettle();
+    expect(got, {...CopyPart.values}..remove(CopyPart.photos));
   });
 
   testWidgets('own copies: checked on the phone; no room is said at once', (
@@ -219,7 +312,10 @@ void main() {
     await pumpUntil(tester, find.byKey(const Key('copyReport')));
     await tester.pumpAndSettle();
     expect(find.text('Копия в порядке'), findsOneWidget);
-    expect(find.textContaining('без видео'), findsOneWidget);
+    expect(
+      find.textContaining('всё, кроме видео и глав манги'),
+      findsOneWidget,
+    );
     expect(find.text('Проверяю копию'), findsNothing);
   });
 
@@ -292,6 +388,6 @@ void main() {
     await v.flush();
     final zip = File('${(await tempDir()).path}/f.zip');
     await VaultStore(store.root).exportBackup(zip);
-    expect((await checkBackup(zip, key: v.rawKey)).light, isFalse);
+    expect((await checkBackup(zip, key: v.rawKey)).without, isEmpty);
   });
 }

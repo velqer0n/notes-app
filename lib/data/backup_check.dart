@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 
 import '../core/crypto.dart';
+import 'copy_parts.dart';
 import 'models.dart';
 import 'vault.dart' show Vault;
 import 'vault_store.dart';
@@ -24,11 +25,9 @@ class BackupReport {
   /// Names of those the notes have and the copy does not.
   final List<String> lost = [];
 
-  /// Videos left out on purpose.
-  int noVideo = 0;
-
-  /// The copy was made without videos.
-  bool light = false;
+  /// The parts left out of the copy on purpose, and how many files of them
+  /// the notes have.
+  final Map<CopyPart, int> without = {};
 
   bool get ok => badNotes == 0 && badFiles.isEmpty && lost.isEmpty;
 }
@@ -90,7 +89,21 @@ Future<BackupReport> checkBackup(
     final c = await Cipher.fromBytes(
       password == null ? key! : await VaultStore.unwrap(meta, password),
     );
-    final r = BackupReport()..light = all.containsKey(VaultStore.copyInfo);
+    final r = BackupReport();
+    if (bytes(VaultStore.copyInfo) case final b?) {
+      Set<CopyPart> skipped;
+      try {
+        skipped = CopyPart.fromJson(
+          (jsonDecode(utf8.decode(b)) as Map)['without'] ??
+              const ['videos', 'chapters'],
+        );
+      } catch (_) {
+        skipped = const {};
+      }
+      for (final p in skipped) {
+        r.without[p] = 0;
+      }
+    }
 
     final total = all.values.fold<int>(0, (a, e) => a + e.size);
     var done = 0;
@@ -136,10 +149,11 @@ Future<BackupReport> checkBackup(
     }
 
     final names = blobsOf(nodes, media);
+    final parts = copyPartsOf(nodes, media);
     for (final MapEntry(key: id, value: a) in names.entries) {
       if (all.containsKey('files/$id.bin')) continue;
-      if (r.light && a.kind == AttachmentKind.video) {
-        r.noVideo++;
+      if (r.without[parts[id]] case final n?) {
+        r.without[parts[id]!] = n + 1;
       } else {
         r.lost.add(a.name);
       }

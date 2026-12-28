@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../video_shrink.dart' show openShrink;
 import '../widgets/gallery_home.dart' show allMedia;
 import '../home_blocks.dart';
@@ -28,6 +30,8 @@ import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
 import '../dialogs/poster_sources.dart';
 import '../folder_pack_ui.dart';
+import '../../data/copy_parts.dart';
+import '../copy_choice.dart';
 import 'backups_screen.dart';
 import 'exports_screen.dart';
 import '../library_refresh.dart';
@@ -1038,23 +1042,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ),
-    if (s.autoBackupDays > 0 && _videoBytes(vault) > 0)
-      _I(
-        _Sec.backup,
-        SwitchListTile(
-          key: const Key('autoBackupVideo'),
-          title: const Text('Видео и главы манги в автокопии'),
-          subtitle: Text(
-            s.autoBackupVideo
-                ? 'Каждая копия больше на ${formatSize(_videoBytes(vault))}'
-                : 'Выключено: ${formatSize(_videoBytes(vault))} есть '
-                      'только на телефоне',
-          ),
-          value: s.autoBackupVideo,
-          onChanged: (v) =>
-              app.updateSettings(vault.settings.copyWith(autoBackupVideo: v)),
-        ),
+    _I(
+      _Sec.backup,
+      ListTile(
+        key: const Key('autoCopyParts'),
+        title: const Text('Что класть в автокопию'),
+        subtitle: Text(copyWords(s.autoCopySkip)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          final skip = await chooseCopyParts(
+            context,
+            skip: s.autoCopySkip,
+            title: 'Что класть в автокопию',
+            ok: 'ГОТОВО',
+          );
+          if (skip == null || !context.mounted) return;
+          await app.updateSettings(
+            app.vault.settings.copyWith(autoCopySkip: skip),
+          );
+        },
       ),
+      words: 'видео и главы манги фото файлы без вложений только записи',
+    ),
     _I(
       _Sec.backup,
       ListTile(
@@ -1161,13 +1170,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ];
 
   String? _backupDir;
-
-  /// All videos in notes, one file kept in several once.
-  int _videoBytes(Vault vault) => {
-    for (final n in vault.all)
-      for (final a in n.attachments)
-        if (a.kind == AttachmentKind.video) a.id: a.size,
-  }.values.fold(0, (a, b) => a + b);
 
   String _autoBackupLabel(AppSettings s) {
     if (s.autoBackupDays <= 0) return 'Выключена';
@@ -1329,31 +1331,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _export() async {
     final app = context.app;
     final services = context.services;
-    var without = const <String>{};
-    if (_videoBytes(app.vault) > 0) {
-      final light = await showDialog<bool>(
-        context: context,
-        builder: (c) => SimpleDialog(
-          title: const Text('Что положить в копию?'),
-          children: [
-            SimpleDialogOption(
-              key: const Key('copyFull'),
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Всё'),
-            ),
-            SimpleDialogOption(
-              key: const Key('copyLight'),
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(
-                'Без видео (меньше на ${formatSize(_videoBytes(app.vault))})',
-              ),
-            ),
-          ],
-        ),
-      );
-      if (light == null || !mounted) return;
-      if (light) without = app.vault.videoFiles;
-    }
+    final skip = await chooseCopyParts(
+      context,
+      skip: app.vault.settings.copySkip,
+      title: 'Что положить в копию',
+      ok: 'СОЗДАТЬ КОПИЮ',
+    );
+    if (skip == null || !mounted) return;
+    unawaited(app.updateSettings(app.vault.settings.copyWith(copySkip: skip)));
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -1374,7 +1359,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'notty-backup-${DateFormat('yyyy-MM-dd_HH-mm').format(DateTime.now())}.zip';
       final f = await app.store.exportBackup(
         File('${dir.path}/$name'),
-        without: without,
+        without: app.vault.filesOf(skip),
+        skipped: skip,
       );
       if (mounted) Navigator.of(context, rootNavigator: true).pop();
       await services.shareFile(f, text: 'Резервная копия Notty');

@@ -1,3 +1,4 @@
+import 'copy_parts.dart';
 import 'graph.dart';
 import 'models.dart';
 
@@ -74,8 +75,10 @@ class AppSettings {
   /// How many automatic copies to keep.
   final int autoBackupKeep;
 
-  /// Videos go into the automatic copies too.
-  final bool autoBackupVideo;
+  /// What stays out of the automatic copies, and of the last one made by
+  /// hand.
+  final Set<CopyPart> autoCopySkip;
+  final Set<CopyPart> copySkip;
   final int lastAutoBackup;
 
   /// Notification shows the note's title (otherwise a neutral text).
@@ -190,7 +193,8 @@ class AppSettings {
     this.accent = defaultAccent,
     this.autoBackupDays = 7,
     this.autoBackupKeep = 3,
-    this.autoBackupVideo = false,
+    this.autoCopySkip = const {CopyPart.videos, CopyPart.chapters},
+    this.copySkip = const {},
     this.lastAutoBackup = 0,
     this.notificationTitles = true,
     this.birthdayReminders = true,
@@ -243,7 +247,8 @@ class AppSettings {
     int? accent,
     int? autoBackupDays,
     int? autoBackupKeep,
-    bool? autoBackupVideo,
+    Set<CopyPart>? autoCopySkip,
+    Set<CopyPart>? copySkip,
     int? lastAutoBackup,
     bool? notificationTitles,
     bool? birthdayReminders,
@@ -294,7 +299,8 @@ class AppSettings {
     accent: accent ?? this.accent,
     autoBackupDays: autoBackupDays ?? this.autoBackupDays,
     autoBackupKeep: autoBackupKeep ?? this.autoBackupKeep,
-    autoBackupVideo: autoBackupVideo ?? this.autoBackupVideo,
+    autoCopySkip: autoCopySkip ?? this.autoCopySkip,
+    copySkip: copySkip ?? this.copySkip,
     lastAutoBackup: lastAutoBackup ?? this.lastAutoBackup,
     notificationTitles: notificationTitles ?? this.notificationTitles,
     birthdayReminders: birthdayReminders ?? this.birthdayReminders,
@@ -347,7 +353,8 @@ class AppSettings {
     'accent': accent,
     'autoBackupDays': autoBackupDays,
     'autoBackupKeep': autoBackupKeep,
-    'autoBackupVideo': autoBackupVideo,
+    'autoCopySkip': copyPartsJson(autoCopySkip),
+    'copySkip': copyPartsJson(copySkip),
     'lastAutoBackup': lastAutoBackup,
     'notificationTitles': notificationTitles,
     'birthdayReminders': birthdayReminders,
@@ -408,7 +415,13 @@ class AppSettings {
       trashList: (j['trashList'] as bool?) ?? d.trashList,
       accent: (j['accent'] as int?) ?? d.accent,
       autoBackupDays: (j['autoBackupDays'] as int?) ?? d.autoBackupDays,
-      autoBackupVideo: j['autoBackupVideo'] as bool? ?? d.autoBackupVideo,
+      // Before there was one switch for videos and chapters.
+      autoCopySkip: j['autoCopySkip'] is List
+          ? CopyPart.fromJson(j['autoCopySkip'])
+          : j['autoBackupVideo'] == true
+          ? const {}
+          : d.autoCopySkip,
+      copySkip: CopyPart.fromJson(j['copySkip']),
       autoBackupKeep: ((j['autoBackupKeep'] as int?) ?? d.autoBackupKeep).clamp(
         1,
         20,

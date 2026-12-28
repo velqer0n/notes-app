@@ -7,6 +7,7 @@ import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/crypto.dart';
+import 'copy_parts.dart';
 import 'models.dart';
 
 /// On-disk layout of a vault directory:
@@ -591,8 +592,24 @@ class VaultStore {
   static bool _ours(File f) =>
       f.path.endsWith('.bin') || f.path.endsWith('.top');
 
-  /// In a copy made without videos: says so, `{"noVideo": true}`.
+  /// In a copy not of everything: what is left out, `{"without": [parts]}`
+  /// (in older ones `{"noVideo": true}`: no videos and chapters).
   static const copyInfo = 'copy.json';
+
+  /// How much each attachment takes on the disk, by its id.
+  Future<Map<String, int>> fileSizes() async {
+    final out = <String, int>{};
+    if (!await filesDir.exists()) return out;
+    await for (final e in filesDir.list()) {
+      if (e is! File || !_ours(e)) continue;
+      try {
+        out[p.basenameWithoutExtension(e.path)] = await e.length();
+      } on FileSystemException {
+        // Deleted meanwhile.
+      }
+    }
+    return out;
+  }
 
   /// How much a copy takes, but for attachments [without].
   Future<int> backupSize({Set<String> without = const {}}) async {
@@ -614,10 +631,12 @@ class VaultStore {
 
   /// Writes the whole (already encrypted) vault into a zip file.
   /// Opening a backup always needs the master password it was made with.
-  /// Attachments [without] (their ids) stay out: videos, in a light copy.
+  /// Attachments [without] (their ids) stay out; [skipped] says in the copy
+  /// which parts they are.
   Future<File> exportBackup(
     File target, {
     Set<String> without = const {},
+    Set<CopyPart> skipped = const {},
   }) async {
     final enc = ZipFileEncoder();
     // Contents are encrypted, compressing them only costs time.
@@ -633,9 +652,12 @@ class VaultStore {
       final f = File(p.join(root.path, name));
       if (await f.exists()) await enc.addFile(f, name);
     }
-    if (without.isNotEmpty) {
+    if (skipped.isNotEmpty) {
       enc.addArchiveFile(
-        ArchiveFile.string(copyInfo, jsonEncode({'noVideo': true})),
+        ArchiveFile.string(
+          copyInfo,
+          jsonEncode({'without': copyPartsJson(skipped)}),
+        ),
       );
     }
     for (final dir in [nodesDir, filesDir, historyDir]) {

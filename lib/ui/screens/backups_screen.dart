@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/crypto.dart';
 import '../../data/backup_check.dart';
+import '../../data/copy_parts.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/vault.dart' show VaultException;
 import '../app_scope.dart';
@@ -309,8 +310,11 @@ String copyReportText(BackupReport r, {bool onPhone = false}) {
   return [
     'Открываются: ${r.notes} ${manyWord(r.notes, 'запись', 'записи', 'записей')} '
         'и ${r.files} ${manyWord(r.files, 'файл', 'файла', 'файлов')}.',
-    if (r.noVideo > 0)
-      'Копия без видео. Только на телефоне остаётся видео: ${r.noVideo}.',
+    if (r.without.isNotEmpty)
+      'В копии: ${copyWords({...r.without.keys}).toLowerCase()}.',
+    if (r.without.values.any((n) => n > 0))
+      'Только на телефоне:\n${some([for (final MapEntry(:key, :value) in r.without.entries)
+        if (value > 0) '${key.label}: $value'])}',
     if (r.badNotes > 0) 'Не открываются записи: ${r.badNotes}.',
     if (r.badFiles.isNotEmpty) 'Не открываются файлы:\n${some(r.badFiles)}',
     if (r.lost.isNotEmpty)
@@ -327,8 +331,8 @@ Future<void> restoreCopy(BuildContext context, File f) async {
     message:
         'Все текущие заметки будут заменены содержимым копии. '
         'Лучше сначала сделайте копию текущих данных.\n\n'
-        'Видео, которых в копии нет, останутся, если они ещё есть на этом '
-        'телефоне.',
+        'Фото, видео и файлы, которых в копии нет, останутся, если они ещё '
+        'есть на этом телефоне.',
     ok: 'ЗАМЕНИТЬ',
     danger: true,
   );

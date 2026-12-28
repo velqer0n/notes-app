@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/core/crypto.dart';
+import 'package:notty/data/copy_parts.dart';
 import 'package:notty/data/folder_pack.dart' show packIterations;
 import 'package:notty/data/episodes.dart';
 import 'package:notty/data/manga.dart';
@@ -225,7 +226,7 @@ void main() {
     expect(await deleteOriginals(r.sources.take(3)), (3, 0));
     // Left out of light copies, like videos.
     expect(
-      v.videoFiles,
+      v.filesOf({CopyPart.chapters}),
       containsAll([for (final c in chaptersOf(at('Синий кит'))) c.att]),
     );
   });

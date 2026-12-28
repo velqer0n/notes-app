@@ -611,7 +611,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final name =
           '$autoPrefix${DateFormat('yyyy-MM-dd_HH-mm').format(clock())}.zip';
       final part = File('${dir.path}/$name.part');
-      final without = s.autoBackupVideo ? const <String>{} : v.videoFiles;
+      final without = v.filesOf(s.autoCopySkip);
       // Said before gigabytes are written, not after the phone is full.
       final need = await store.backupSize(without: without);
       final free = await services.freeSpace();
@@ -623,7 +623,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       // The copy is read from the encrypted files on disk only, so the app
       // stays usable (and may even lock) while it is being written.
-      await store.exportBackup(part, without: without);
+      await store.exportBackup(part, without: without, skipped: s.autoCopySkip);
       // The older copies go only when the new one can be read.
       final check = await checkBackup(part, key: v.rawKey, deep: false);
       // A note already spoiled on the phone is so in the copy too.

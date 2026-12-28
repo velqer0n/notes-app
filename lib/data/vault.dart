@@ -9,10 +9,10 @@ import 'package:flutter/foundation.dart';
 
 import '../core/crypto.dart';
 import '../core/natural_sort.dart';
+import 'copy_parts.dart';
 import 'criteria.dart';
 import 'custom_templates.dart';
 import 'media_library.dart';
-import 'manga.dart';
 import 'day_log.dart';
 import 'models.dart';
 import 'odd_pictures.dart';
@@ -259,14 +259,11 @@ class Vault extends ChangeNotifier {
   Iterable<Node> get all => _nodes.values;
   int get count => _nodes.length;
 
-  /// Files of all videos, those in the trash too, and of manga chapters:
-  /// left out of light copies.
-  Set<String> get videoFiles => {
-    for (final n in all)
-      for (final c in chaptersOf(n))
-        if (c.att.isNotEmpty) c.att,
-    for (final MapEntry(:key, :value) in blobsOf(all, media.toJson()).entries)
-      if (value.kind == AttachmentKind.video) key,
+  /// Files of these [parts], those in the trash too: left out of a copy.
+  Set<String> filesOf(Set<CopyPart> parts) => {
+    if (parts.isNotEmpty)
+      for (final e in copyPartsOf(all, media.toJson()).entries)
+        if (parts.contains(e.value)) e.key,
   };
 
   /// Ancestors from the root down to [id] (inclusive).
