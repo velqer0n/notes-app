@@ -46,6 +46,10 @@ class PageFacts {
 
   /// Its look in 64 bits; null when it does not open.
   final int? hash;
+
+  /// The share of points with a colour of their own: the yellow of old paper
+  /// or a tint over the whole page is none.
+  final double colour;
   const PageFacts({
     this.bytes = 0,
     this.width = 0,
@@ -54,7 +58,10 @@ class PageFacts {
     this.fault = '',
     this.detail = 0,
     this.hash,
+    this.colour = 0,
   });
+
+  bool get coloured => colour > 0.03;
 
   bool get broken => fault.isNotEmpty;
   bool get measured => width > 0 && height > 0;
@@ -160,6 +167,7 @@ Future<PageFacts> lookAtPage(PageSource s) async {
       fault: cutShort(b) ? 'файл обрезан, часть страницы пропала' : '',
       detail: detail,
       hash: hash,
+      colour: _colourOf(data),
     );
   } catch (_) {
     return PageFacts(
@@ -203,6 +211,27 @@ const _wide = 90, _tall = 80;
     }
   }
   return (hash, drawn / grey.length);
+}
+
+double _colourOf(ByteData d) {
+  const n = _wide * _tall;
+  (int, int) tint(int i) {
+    final g = d.getUint8(i * 4 + 1);
+    return (d.getUint8(i * 4) - g, d.getUint8(i * 4 + 2) - g);
+  }
+
+  var red = 0, blue = 0;
+  for (var i = 0; i < n; i++) {
+    final (r, b) = tint(i);
+    red += r;
+    blue += b;
+  }
+  var own = 0;
+  for (var i = 0; i < n; i++) {
+    final (r, b) = tint(i);
+    if ((r - red / n).abs() > 28 || (b - blue / n).abs() > 28) own++;
+  }
+  return own / n;
 }
 
 int differ(int a, int b) {
@@ -263,13 +292,19 @@ class PageNorm {
 /// For each of [mine] the page of [theirs] that shows the same, or null.
 /// Pages that do not open are found by their neighbours. The second is false
 /// when the two hardly look alike: then it goes by the count, if at all.
-(List<int?>, bool) matchPages(List<int?> mine, List<int?> theirs) {
+/// [like]: another measure than the look, up to 20; below 0 is no pair.
+(List<int?>, bool) matchPages(
+  List<int?> mine,
+  List<int?> theirs, {
+  double Function(int i, int j)? like,
+}) {
   final n = mine.length, m = theirs.length;
   // The best way through both in order: a like pair is worth more the more
   // alike it is, a page that does not open a little with anything.
   double pair(int i, int j) {
     final (a, b) = (mine[i], theirs[j]);
     if (a == null || b == null) return 1;
+    if (like != null) return like(i, j);
     final d = differ(a, b);
     return d <= 14 ? 20.0 - d : -4;
   }

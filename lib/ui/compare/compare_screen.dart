@@ -685,9 +685,14 @@ class _CompareComicsScreenState extends State<CompareComicsScreen> {
           setState(() {});
         }
       }
+      final like = _painted(_facts[0]) == _painted(_facts[1])
+          ? null
+          : await _byLines();
+      if (_dead) return;
       final (to, _) = matchPages(
         [for (final f in _facts[0]) f.hash],
         [for (final f in _facts[1]) f.hash],
+        like: like,
       );
       final pairs = <PagePair>[];
       var next = 0;
@@ -730,6 +735,32 @@ class _CompareComicsScreenState extends State<CompareComicsScreen> {
         );
       }
     }
+  }
+
+  bool _painted(List<PageFacts> l) =>
+      l.where((f) => f.coloured).length * 2 > l.length;
+
+  /// Painted, the pages look otherwise: the lines find the pairs.
+  Future<double Function(int, int)> _byLines() async {
+    final l = <List<Float32List?>>[[], []];
+    for (final (k, pages) in _pages.indexed) {
+      for (final s in pages) {
+        Float32List? x;
+        try {
+          x = await pageLines(await s.read());
+        } catch (_) {
+          // Found by its neighbours.
+        }
+        if (_dead) return (int _, int _) => 1.0;
+        l[k].add(x);
+      }
+    }
+    return (int i, int j) {
+      final (a, b) = (l[0][i], l[1][j]);
+      if (a == null || b == null) return 1.0;
+      final t = linesAlike(a, b);
+      return t > 0.4 ? (t - 0.3) * 28 : -4.0;
+    };
   }
 
   bool _differs(PagePair x) =>
@@ -840,6 +871,11 @@ class _CompareComicsScreenState extends State<CompareComicsScreen> {
             ('Страниц', pages(0), pages(1)),
             if (ready) ...[
               ('Обычно', size(fa), size(fb)),
+              (
+                'Цвет',
+                _painted(fa) ? 'цветной' : 'чёрно-белый',
+                _painted(fb) ? 'цветной' : 'чёрно-белый',
+              ),
               ('Формат', _formats(fa), _formats(fb)),
               ('Страница', each(fa), each(fb)),
               if (!packed)
@@ -880,6 +916,8 @@ class _CompareComicsScreenState extends State<CompareComicsScreen> {
           : d.partly
           ? 'рисунок местами разный: '
                 '${(d.share * 100).round().clamp(1, 100)} %'
+          : d.byLines
+          ? 'рисунок тот же, один цветной'
           : 'рисунок тот же',
       if (fa.width != fb.width || fa.height != fb.height)
         '${sizeWords(fa)} и ${sizeWords(fb)}',

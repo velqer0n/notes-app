@@ -53,6 +53,62 @@ Future<Uint8List> _draw(
   return d!.buffer.asUint8List();
 }
 
+/// A page of ink lines; [paint]: coloured between them, else grey shades.
+Future<Uint8List> _ink(
+  int seed, {
+  bool paint = false,
+  bool note = false,
+}) async {
+  final r = math.Random(seed), tint = math.Random(seed + 1000);
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..drawColor(const Color(0xFFFFFFFF), BlendMode.src);
+  for (var i = 0; i < 30; i++) {
+    final at = Rect.fromLTWH(
+      r.nextDouble() * 600,
+      r.nextDouble() * 1000,
+      60 + r.nextDouble() * 250,
+      60 + r.nextDouble() * 250,
+    );
+    final grey = 150 + r.nextInt(105);
+    final fill = paint
+        ? Color.fromARGB(
+            255,
+            110 + tint.nextInt(145),
+            110 + tint.nextInt(145),
+            110 + tint.nextInt(145),
+          )
+        : Color.fromARGB(255, grey, grey, grey);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5;
+    if (i.isEven) {
+      c
+        ..drawOval(at, Paint()..color = fill)
+        ..drawOval(at, line);
+    } else {
+      c
+        ..drawRect(at, Paint()..color = fill)
+        ..drawRect(at, line);
+    }
+  }
+  if (note) {
+    c.drawRect(
+      const Rect.fromLTWH(100, 100, 350, 250),
+      Paint()..color = const Color(0xFFFFFFFF),
+    );
+    for (var i = 0; i < 8; i++) {
+      c.drawRect(
+        Rect.fromLTWH(120, 120 + i * 28, 300, 10),
+        Paint()..color = const Color(0xFF000000),
+      );
+    }
+  }
+  final i = await rec.endRecording().toImage(800, 1200);
+  final d = await i.toByteData(format: ui.ImageByteFormat.png);
+  i.dispose();
+  return d!.buffer.asUint8List();
+}
+
 Future<File> _zip(String path, List<Uint8List> pages) async {
   final f = File(path);
   final z = await ZipOut.create(f);
@@ -238,6 +294,68 @@ void main() {
     await t.tap(find.byKey(const Key('compareLook_marks')));
     await t.pumpAndSettle();
     expect(find.text('Красным — где рисунок разный'), findsOneWidget);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('a painted comic against a black and white one', (t) async {
+    await t.runAsync(() async {
+      final (a, b, d) = await _lay(await _ink(1), await _ink(1, paint: true));
+      expect((a.coloured, b.coloured), (false, true));
+      expect(d!.byLines, isTrue, reason: '${d.share}');
+      expect(d.alike, isTrue, reason: '${d.share}');
+      final (_, _, part) = await _lay(
+        await _ink(1),
+        await _ink(1, paint: true, note: true),
+      );
+      expect((part!.byLines, part.partly), (true, true));
+      // Lines of one drawing are told from those of another.
+      final own = await pageLines(await _ink(1));
+      expect(
+        linesAlike(own!, (await pageLines(await _ink(1, paint: true)))!),
+        greaterThan(0.7),
+      );
+      for (var i = 2; i < 8; i++) {
+        final far = await pageLines(await _ink(i, paint: true));
+        expect(linesAlike(own, far!), lessThan(0.4), reason: '$i');
+      }
+    });
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    final (x, y) = await io(t, () async {
+      final d = await tempDir();
+      Future<Node> put(String title, List<Uint8List> pages) async {
+        final n = await v.createNode(NodeType.note, null, title: title);
+        await v.addFileAttachment(
+          n,
+          await _zip('${d.path}/$title.zip', pages),
+          kind: AttachmentKind.file,
+          name: '$title.zip',
+        );
+        return n;
+      }
+
+      return (
+        await put('серый', [for (var i = 1; i < 8; i++) await _ink(i)]),
+        await put('цветной', [
+          for (var i = 1; i < 8; i++)
+            if (i != 4) await _ink(i, paint: true),
+        ]),
+      );
+    });
+    unawaited(compareNotes(t.element(find.byType(Scaffold).last), [x, y]));
+    await pumpUntil(t, find.byKey(const Key('compareWords')));
+    expect(
+      find.text('Первый: страницы, которых нет в другом — 4'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Второй цветной, Первый чёрно-белый: сравнил по линиям рисунка',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Только отличия: 1'), findsOneWidget);
     await t.pump(const Duration(seconds: 30));
   });
 

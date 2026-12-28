@@ -47,13 +47,18 @@ List<String> pictureVerdict(
         ? 'Рисунок местами разный: '
               '${math.max(1, (d.share * 100).round())} % картинки'
         : 'Рисунок один и тот же',
+    if (d.byLines)
+      a.coloured
+          ? '$na цветной, $nb чёрно-белый: сравнил по линиям'
+          : '$nb цветной, $na чёрно-белый: сравнил по линиям',
     if (pa > pb * 1.1) '$na крупнее: ${_px(a)} против ${_px(b)}',
     if (pb > pa * 1.1) '$nb крупнее: ${_px(b)} против ${_px(a)}',
-    clear == null
-        ? 'По чёткости разницы почти нет'
-        : '$clear чётче: мелких деталей больше',
+    if (!d.byLines)
+      clear == null
+          ? 'По чёткости разницы почти нет'
+          : '$clear чётче: мелких деталей больше',
     if (weighs) '$lighter легче ${lighterBy(more, less)}',
-    if (d.alike && !d.shape && weighs)
+    if (d.alike && !d.shape && !d.byLines && weighs)
       clear == null || clear == lighter
           ? '$lighter занимает меньше места, а на вид не хуже'
           : '$heavier лучше на вид, но занимает больше',
@@ -128,7 +133,16 @@ List<String> comicVerdict(
     for (final p in kin)
       a[p.a!].width * a[p.a!].height / (b[p.b!].width * b[p.b!].height),
   ]);
-  final sharper = _middle([for (final p in kin) p.diff!.sharper]);
+  final sharper = _middle([
+    for (final p in kin)
+      if (!p.diff!.byLines) p.diff!.sharper,
+  ]);
+  // Painted pages against black and white ones.
+  final painted = [
+    for (final p in kin)
+      if (p.diff!.byLines) a[p.a!].coloured ? 1 : -1,
+  ].fold(0, (s, x) => s + x);
+  final byLines = painted.abs() * 2 > kin.length;
   final exact = kin.isNotEmpty && kin.every((p) => p.diff!.same);
   String usual(List<PageFacts> l) {
     final w = [
@@ -170,14 +184,18 @@ List<String> comicVerdict(
           'стр. ${_span(changed..sort())}',
     if (broken(a) > 0) '$na: испорчено страниц ${broken(a)}',
     if (broken(b) > 0) '$nb: испорчено страниц ${broken(b)}',
+    if (byLines)
+      painted > 0
+          ? '$na цветной, $nb чёрно-белый: сравнил по линиям рисунка'
+          : '$nb цветной, $na чёрно-белый: сравнил по линиям рисунка',
     if (points > 1.1) '$na крупнее: обычно ${usual(a)} против ${usual(b)}',
     if (points < 1 / 1.1) '$nb крупнее: обычно ${usual(b)} против ${usual(a)}',
-    if (!exact)
+    if (!exact && !byLines)
       clear == null
           ? 'По чёткости разницы почти нет'
           : '$clear чётче: мелких деталей больше',
     if (weighs) '$lighter легче ${lighterBy(more, less)}',
-    if (whole && fine && changed.isEmpty && weighs)
+    if (whole && fine && changed.isEmpty && weighs && !byLines)
       clear == null || clear == lighter
           ? '$lighter занимает меньше места, а на вид не хуже'
           : '$heavier лучше на вид, но занимает больше',

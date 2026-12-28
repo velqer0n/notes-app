@@ -20,6 +20,10 @@ class PictureDiff {
   /// The frames are of another shape: they do not lie one on the other.
   final bool shape;
 
+  /// One is coloured, the other black and white: only the lines were laid
+  /// one on the other.
+  final bool byLines;
+
   /// Byte for byte the same file.
   final bool same;
   const PictureDiff({
@@ -29,6 +33,7 @@ class PictureDiff {
     required this.sharper,
     this.shape = false,
     this.same = false,
+    this.byLines = false,
   });
 
   /// Farther apart than packing alone makes them.
@@ -37,12 +42,13 @@ class PictureDiff {
   double get share =>
       fields.isEmpty ? 0 : fields.where((x) => x > far).length / fields.length;
 
-  bool get other => share > 0.4;
-  bool get partly => !other && share > 0.002;
+  // Shades drawn in place of colours are not another drawing yet.
+  bool get other => share > (byLines ? 0.55 : 0.4);
+  bool get partly => !other && share > (byLines ? 0.02 : 0.002);
   bool get alike => !other && !partly;
 
   /// Which is sharper for the eye: 1 or 2, 0 = the same.
-  int get clearer => other
+  int get clearer => other || byLines
       ? 0
       : sharper > 1.08
       ? 1
@@ -125,6 +131,131 @@ PictureDiff diffPixels(
   );
 }
 
+Float32List _grey(Uint8List p, int n) {
+  final g = Float32List(n);
+  for (var i = 0; i < n; i++) {
+    g[i] = (p[i * 4] * 3 + p[i * 4 + 1] * 6 + p[i * 4 + 2]) / 10;
+  }
+  return g;
+}
+
+/// How strongly lines go through each point: paint laid between them, of
+/// whatever colour, changes it little.
+Float32List _lines(Float32List g, int w, int h) {
+  final out = Float32List(g.length);
+  for (var y = 1; y < h - 1; y++) {
+    for (var x = 1; x < w - 1; x++) {
+      final i = y * w + x;
+      final dx = g[i + 1] - g[i - 1], dy = g[i + w] - g[i - w];
+      // Beyond a clear line it does not matter how clear.
+      out[i] = math.min(80, math.sqrt(dx * dx + dy * dy));
+    }
+  }
+  return out;
+}
+
+/// Mean over (2[r]+1)² points.
+Float32List _soft(Float32List a, int w, int h, int r) {
+  final t = Float32List(a.length), out = Float32List(a.length);
+  for (var y = 0; y < h; y++) {
+    var s = 0.0;
+    for (var x = -r; x < w; x++) {
+      if (x + r < w) s += a[y * w + x + r];
+      if (x - r - 1 >= 0) s -= a[y * w + x - r - 1];
+      if (x >= 0) t[y * w + x] = s / (2 * r + 1);
+    }
+  }
+  for (var x = 0; x < w; x++) {
+    var s = 0.0;
+    for (var y = -r; y < h; y++) {
+      if (y + r < h) s += t[(y + r) * w + x];
+      if (y - r - 1 >= 0) s -= t[(y - r - 1) * w + x];
+      if (y >= 0) out[y * w + x] = s / (2 * r + 1);
+    }
+  }
+  return out;
+}
+
+double _together(Float32List a, Float32List b, Iterable<int> at) {
+  var n = 0;
+  var sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0;
+  for (final i in at) {
+    n++;
+    sa += a[i];
+    sb += b[i];
+    saa += a[i] * a[i];
+    sbb += b[i] * b[i];
+    sab += a[i] * b[i];
+  }
+  final va = saa - sa * sa / n, vb = sbb - sb * sb / n;
+  return va <= 1e-3 || vb <= 1e-3
+      ? 0
+      : (sab - sa * sb / n) / math.sqrt(va * vb);
+}
+
+/// A coloured page against a black and white one: whether the same lines go
+/// through each field.
+PictureDiff diffLines(
+  Uint8List a,
+  Uint8List b,
+  int w,
+  int h, {
+  int field = 32,
+  bool shape = false,
+}) {
+  Float32List of(Uint8List p) => _soft(_lines(_grey(p, w * h), w, h), w, h, 2);
+  final la = of(a), lb = of(b);
+  final across = (w / field).ceil(), down = (h / field).ceil();
+  final out = Uint8List(across * down);
+  for (var fy = 0; fy < down; fy++) {
+    for (var fx = 0; fx < across; fx++) {
+      final at = [
+        for (var y = fy * field; y < math.min(h, (fy + 1) * field); y++)
+          for (var x = fx * field; x < math.min(w, (fx + 1) * field); x++)
+            y * w + x,
+      ];
+      double mean(Float32List l) =>
+          at.fold(0.0, (s, i) => s + l[i]) / at.length;
+      final (ma, mb) = (mean(la), mean(lb));
+      // Next to nothing is drawn there, in either.
+      if (math.max(ma, mb) < 5) continue;
+      final gone = math.min(ma, mb) < math.max(ma, mb) * 0.12;
+      final t = gone ? 0.0 : _together(la, lb, at);
+      out[fy * across + fx] = t < 0.3 ? 128 : 0;
+    }
+  }
+  return PictureDiff(
+    across: across,
+    down: down,
+    fields: out,
+    sharper: 1,
+    shape: shape,
+    byLines: true,
+  );
+}
+
+/// The lines of a whole page in a few numbers, to find it again when the
+/// other one is painted; null when it does not open.
+Future<Float32List?> pageLines(Uint8List bytes) async {
+  const w = 240, h = 320, step = 10;
+  try {
+    final l = _lines(_grey(await _pixels(bytes, w, h), w * h), w, h);
+    final out = Float32List(w ~/ step * (h ~/ step));
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        out[y ~/ step * (w ~/ step) + x ~/ step] += l[y * w + x];
+      }
+    }
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// −1…1; pages of one drawing are well above 0,5.
+double linesAlike(Float32List a, Float32List b) =>
+    _together(a, b, Iterable.generate(a.length));
+
 Future<Uint8List> _pixels(Uint8List bytes, int w, int h) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   final about = await ui.ImageDescriptor.encoded(buffer);
@@ -178,13 +309,26 @@ Future<PictureDiff?> comparePictures(
   try {
     final (pa, pb) = (await _pixels(a, w, h), await _pixels(b, w, h));
     final ra = fa.width / fa.height, rb = fb.width / fb.height;
+    final shape = ra / rb > 1.03 || rb / ra > 1.03;
+    if (fa.coloured != fb.coloured) {
+      final d = diffLines(
+        pa,
+        pb,
+        w,
+        h,
+        field: math.max(8, math.max(w, h) ~/ 45),
+        shape: shape,
+      );
+      // A touch of colour on an almost black and white page: as usual.
+      if (!d.other) return d;
+    }
     return diffPixels(
       pa,
       pb,
       w,
       h,
       field: math.max(4, math.max(w, h) ~/ 90),
-      shape: ra / rb > 1.03 || rb / ra > 1.03,
+      shape: shape,
     );
   } catch (_) {
     return null;
