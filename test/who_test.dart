@@ -188,4 +188,20 @@ void main() {
     await v.trash(n.id);
     expect(v.whoShown(), isEmpty);
   });
+
+  test('two nearly as like, neither very: nobody is named', () {
+    Int8List v(int a, int b, int c) => Int8List.fromList([a, b, c]);
+    final known = {
+      'Аля': [v(100, 0, 0)],
+      'Юки': [v(0, 100, 0)],
+    };
+    List<String> who(Int8List l) => [
+      for (final (_, w, _) in guessWho([
+        Face('f', const Box(0, 0, 1, 1), l),
+      ], known))
+        w,
+    ];
+    expect(who(v(70, 68, 0)), isEmpty);
+    expect(who(v(75, 40, 40)), ['Аля']);
+  });
 }
