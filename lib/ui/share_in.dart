@@ -33,6 +33,7 @@ Future<String?> _partsOrFiles(
   required bool packs,
 }) => showModalBottomSheet<String>(
   context: context,
+  isScrollControlled: true,
   useSafeArea: true,
   builder: (c) => SafeArea(
     child: Column(
@@ -81,6 +82,8 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     // One part of an archive or a comic is a file like any other.
     if (packs ||
         several &&
+            // Photos and videos are never looked into: there may be hundreds.
+            !d.files.any((f) => media.hasMatch(f.mime)) &&
             await areParts([for (final f in d.files) (f.name, File(f.path))])) {
       if (!context.mounted) return;
       final r = d.view && packs && !several
