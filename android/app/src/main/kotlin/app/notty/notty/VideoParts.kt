@@ -252,7 +252,7 @@ class VideoParts {
                             lastAt[k] = at
                         }
                         reader.info.presentationTimeUs = at
-                        mux.writeSampleData(into[k], buf, reader.info)
+                        mux!!.writeSampleData(into[k], buf, reader.info)
                         done += reader.info.size
                         if (!ex.advance()) break
                     }
