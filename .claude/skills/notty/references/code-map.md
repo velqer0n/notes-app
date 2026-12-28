@@ -82,7 +82,7 @@
 | `photo_paint.dart` + `shaders/photo.frag` | `PhotoRenderer`: рисует предпросмотр и готовый файл одним и тем же кодом |
 | `figure_cut.dart` | вырезание нейросетью MobileSAM (`models/cut`, скачивается: `services/extra_part.dart`): обводка и касания; проверка на настоящих картинках — `tool/figure_check_test.dart` |
 | `smart_cut.dart` | маска `CutMask`; вырезание по цветам (`smartCut`), если сеть не запустилась |
-| `photo_editor_screen.dart` | экран, `editPhoto`, `revertPhoto`, черновики; обрезка: `_refit`/`_fitted` держат рамку во весь экран, `_keepBox` двигает фото под ней |
+| `photo_editor_screen.dart` | экран, `editPhoto`, `revertPhoto`, черновики; обрезка: `_refit`/`_fitted` держат рамку во весь экран, `_keepBox` двигает фото под ней; углы `PhotoEdit.quad` (`_quadOn`), поля `field`, точный размер `exact` |
 | `photo_sets.dart` | коллаж, один фильтр на несколько фото, `withPhotoFile` |
 | `sound_edit.dart` | что сделано со звуком: куски `Piece`, поверх `Over`; всё в сэмплах 48 кГц |
 | `sound_dsp.dart` | сам звук потоком: `Mixer`, скорость/высота, шум, эквалайзер, `takeIn` |
