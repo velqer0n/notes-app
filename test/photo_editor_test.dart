@@ -112,7 +112,9 @@ void main() {
 
     // Opened again, it can still be changed from the whole photo.
     await openEditor(tester);
-    await tester.tap(find.text('Сбросить'));
+    await tester.ensureVisible(find.byKey(const Key('cropReset')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cropReset')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('editorSave')));
     await tester.pumpAndSettle();
@@ -146,8 +148,8 @@ void main() {
     await pumpIo(tester);
     await openEditor(tester);
     final box = tester.getRect(find.byKey(const Key('editorCanvas')));
-    // The whole photo with a margin of 26 at the sides.
-    final w = box.width - 52, h = w * 2 / 3;
+    // The whole photo with a margin of 20 at the sides.
+    final w = box.width - 40, h = w * 2 / 3;
     final corner = box.center + Offset(w / 2, h / 2);
     await tester.dragFrom(corner, Offset(-w / 2, -h / 2));
     await tester.pumpAndSettle();
@@ -173,6 +175,85 @@ void main() {
     await pumpIo(tester);
     expect(find.byKey(const Key('leaveKeep')), findsNothing);
     expect(v.media.trash, isEmpty);
+    await settle(tester);
+  });
+
+  testWidgets('the frame fills the screen; numbers are typed', (tester) async {
+    final (_, n) = await photos(tester, 1);
+    openGallery(tester.element(find.byType(Scaffold).last), n, 0);
+    await pumpIo(tester);
+    await openEditor(tester);
+    final canvas = find.byKey(const Key('editorCanvas'));
+    String size() =>
+        tester.widget<Text>(find.byKey(const Key('cropSize'))).data!;
+    final box = tester.getRect(canvas);
+    final w = box.width - 40, h = w * 2 / 3;
+    Offset corner() => box.center + Offset(w / 2, h / 2);
+    await tester.dragFrom(corner(), Offset(-w / 2, -h / 2));
+    await tester.pumpAndSettle();
+    expect(size(), '150 × 100');
+    // The half came as large as the whole was: its corner is there again.
+    await tester.dragFrom(corner(), Offset(-w / 2, -h / 2));
+    await tester.pumpAndSettle();
+    expect(size(), '75 × 50');
+
+    // The photo moves under the frame, the size stays.
+    await tester.dragFrom(box.center, const Offset(-60, -40));
+    await tester.pumpAndSettle();
+    expect(size(), '75 × 50');
+
+    // Two fingers together: more of the photo in the same frame.
+    final a = await tester.startGesture(box.center - const Offset(100, 0));
+    final b = await tester.startGesture(
+      box.center + const Offset(100, 0),
+      pointer: 7,
+    );
+    await a.moveBy(const Offset(50, 0));
+    await b.moveBy(const Offset(-50, 0));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    final wide = int.parse(size().split(' ').first);
+    expect(wide, greaterThan(100));
+
+    // A side held at the edge of the screen goes on by itself.
+    final g = await tester.startGesture(corner());
+    await g.moveBy(const Offset(5, 0));
+    await g.moveBy(const Offset(13, 0));
+    for (var i = 0; i < 200; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(int.parse(size().split(' ').first), greaterThan(wide + 40));
+
+    await tester.tap(find.byKey(const Key('crop_tilt')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('type_Наклон')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('typeValue')), '7,5');
+    await tester.tap(find.byKey(const Key('typeSign')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('typeDone')));
+    await tester.pumpAndSettle();
+    expect(find.text('-7.5°'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('stepMore')));
+    await tester.pumpAndSettle();
+    expect(find.text('-7.4°'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('editorUndo')));
+    await tester.pumpAndSettle();
+    expect(find.text('-7.5°'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('crop_tall')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('type_Перспектива по высоте')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('typeValue')), '-340');
+    await tester.tap(find.byKey(const Key('typeDone')));
+    await tester.pumpAndSettle();
+    // More than there is becomes the most there is.
+    expect(find.text('-100'), findsOneWidget);
     await settle(tester);
   });
 

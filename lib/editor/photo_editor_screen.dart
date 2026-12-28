@@ -112,7 +112,7 @@ class PhotoEditorScreen extends StatefulWidget {
 }
 
 class PhotoEditorScreenState extends State<PhotoEditorScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   PhotoRenderer? _r;
   String? _error;
 
@@ -133,6 +133,20 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   double _zoom = 1;
   Offset _pan = Offset.zero;
   Size _view = Size.zero;
+
+  /// The crop tool: the frame fills the screen (else the whole photo does).
+  bool _near = true;
+  (double, Offset) _fitFrom = (1, Offset.zero), _fitTo = (1, Offset.zero);
+  late final _fit = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  )..addListener(_fitting);
+
+  /// Moves the photo on while a side of the frame is held at the edge.
+  Timer? _beyond;
+
+  /// The row under the photo in the crop tool: 'ratio', 'tilt', 'tall', 'wide'.
+  String _cropTab = 'ratio';
 
   // Tools.
   _Cut _cut = _Cut.smart;
@@ -189,6 +203,8 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _draftTimer?.cancel();
+    _beyond?.cancel();
+    _fit.dispose();
     if (_cutter case final c?) unawaited(c.close().catchError((Object _) {}));
     _r?.dispose();
     Toasts.instance.raise(false);
@@ -288,6 +304,8 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   void _live(PhotoEdit e) {
     _from ??= _edit;
     setState(() => _edit = e);
+    // By a slider, not by a finger on the photo.
+    if (_touching == 0) _refit(smooth: false);
   }
 
   /// The change is done: one step for «Отменить».
@@ -304,7 +322,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 
   void _set(PhotoEdit e) {
-    _live(e);
+    _from ??= _edit;
+    setState(() => _edit = e);
+    _refit();
     _done();
     unawaited(_prepare());
   }
@@ -320,6 +340,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       if (_picked != null && _picked! >= e.layers.length) _picked = null;
       if (_spot != null && _spot! >= e.spots.length) _spot = null;
     });
+    _refit();
     unawaited(_prepare());
     _draftSoon();
   }
@@ -497,7 +518,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   /// Where the picture is on the screen.
   Rect _rect() {
     final s = _shownSize;
-    final room = _wholeShown ? 26.0 : 8.0;
+    final room = _wholeShown ? _cropRoom : 8.0;
     final box = Size(
       math.max(20, _view.width - room * 2),
       math.max(20, _view.height - room * 2),
@@ -508,6 +529,61 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       width: s.width * k,
       height: s.height * k,
     );
+  }
+
+  static const _cropRoom = 20.0;
+
+  /// The frame of the crop tool on the screen.
+  Rect _cropBox() {
+    final r = _rect(), c = _edit.crop;
+    return Rect.fromLTRB(
+      r.left + c.left * r.width,
+      r.top + c.top * r.height,
+      r.left + c.right * r.width,
+      r.top + c.bottom * r.height,
+    );
+  }
+
+  /// The zoom and the shift with which the frame fills the screen.
+  (double, Offset) _fitted() {
+    if (!_near || _view.isEmpty) return (1, Offset.zero);
+    final s = _shownSize, c = _edit.crop;
+    final w = math.max(20.0, _view.width - _cropRoom * 2);
+    final h = math.max(20.0, _view.height - _cropRoom * 2);
+    final k = math.min(w / s.width, h / s.height);
+    final z = math.min(
+      w / (s.width * c.width * k),
+      h / (s.height * c.height * k),
+    );
+    return (
+      z,
+      Offset(
+        (0.5 - c.center.dx) * s.width * k * z,
+        (0.5 - c.center.dy) * s.height * k * z,
+      ),
+    );
+  }
+
+  /// Brings the frame of the crop tool back to fill the screen.
+  void _refit({bool smooth = true}) {
+    if (_tool != _Tool.crop || _r == null) return;
+    _fitTo = _fitted();
+    if (smooth) {
+      _fitFrom = (_zoom, _pan);
+      unawaited(_fit.forward(from: 0));
+    } else {
+      _fit.stop();
+      _zoom = _fitTo.$1;
+      _pan = _fitTo.$2;
+    }
+  }
+
+  void _fitting() {
+    final t = Curves.easeOutCubic.transform(_fit.value);
+    setState(() {
+      _zoom = _fitFrom.$1 + (_fitTo.$1 - _fitFrom.$1) * t;
+      _pan = Offset.lerp(_fitFrom.$2, _fitTo.$2, t)!;
+    });
   }
 
   /// From the screen to the turned photo, 0…1.
@@ -566,9 +642,12 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         ? (_down ?? d.localFocalPoint)
         : d.localFocalPoint;
     _fingers = d.pointerCount;
+    _fit.stop();
     _zoom0 = _zoom;
     _pan0 = _pan;
     _focal0 = d.localFocalPoint;
+    _crop0 = _edit.crop;
+    _box0 = _tool == _Tool.crop ? _cropBox() : Rect.zero;
     _layer0 = _picked == null ? null : _edit.layers[_picked!];
     if (_fingers > 1) return _cancelStroke();
     if (_pinched) {
@@ -580,7 +659,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     switch (_tool) {
       case _Tool.crop:
         _grip = _gripAt(p);
-        _crop0 = _edit.crop;
+        _focal0 = p;
         _frame0 = _toFrame(p);
       case _Tool.cut:
         _finger = p;
@@ -628,6 +707,8 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 
   void _cancelStroke() {
+    _beyond?.cancel();
+    _beyond = null;
     setState(() {
       _lasso = [];
       _drawing = null;
@@ -650,11 +731,14 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       _zoom0 = _zoom;
       _pan0 = _pan;
       _focal0 = d.localFocalPoint;
+      _crop0 = _edit.crop;
+      _box0 = _tool == _Tool.crop ? _cropBox() : Rect.zero;
       return;
     }
     if (_fingers == 0 || d.pointerCount < _fingers) return;
     final p = d.localFocalPoint;
     if (_fingers > 1) {
+      if (_tool == _Tool.crop) return _pinchCrop(p, d.scale);
       final l = _layer0;
       if (l != null && (_tool == _Tool.text || _tool == _Tool.sticker)) {
         final move = _toPhoto(p) - _toPhoto(_focal0);
@@ -685,8 +769,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     final q = _toPhoto(p);
     switch (_tool) {
       case _Tool.crop:
-        if (_grip == null) return _slide(p);
+        if (_grip == 'm') return _moveUnder(p);
         _dragCrop(_toFrame(p));
+        _stretch(p);
       case _Tool.cut:
         _finger = p;
         if (_lasso.isNotEmpty) {
@@ -744,6 +829,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (d.pointerCount > 0) return;
     if (_fingers != 1) {
       _done();
+      _refit();
       return;
     }
     if (_pipette != null) {
@@ -754,7 +840,10 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     switch (_tool) {
       case _Tool.crop:
         _grip = null;
+        _beyond?.cancel();
+        _beyond = null;
         _done();
+        _refit();
       case _Tool.cut:
         _finger = null;
         if (_maskWork != null) {
@@ -852,18 +941,108 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   Rect _crop0 = Rect.zero;
   Offset _frame0 = Offset.zero;
+  Rect _box0 = Rect.zero;
+
+  /// The photo goes after the finger, the frame stays where it is.
+  void _moveUnder(Offset p) {
+    final r = _box0, c = _crop0;
+    final d = Offset(
+      (p.dx - _focal0.dx) / r.width * c.width,
+      (p.dy - _focal0.dy) / r.height * c.height,
+    );
+    _keepBox(
+      Offset(
+        (c.left - d.dx).clamp(0.0, 1 - c.width),
+        (c.top - d.dy).clamp(0.0, 1 - c.height),
+      ),
+      1,
+    );
+  }
+
+  /// Two fingers make the photo larger or smaller under the frame.
+  void _pinchCrop(Offset p, double scale) {
+    final c = _crop0, b = _box0;
+    final least = math.max(c.width, c.height);
+    final most = math.max(least, math.min(c.width, c.height) / 0.04);
+    final k = scale.clamp(least, most);
+    // The place of the photo between the fingers stays there.
+    final x = c.left + (_focal0.dx - b.left) / b.width * c.width;
+    final y = c.top + (_focal0.dy - b.top) / b.height * c.height;
+    final w = c.width / k, h = c.height / k;
+    _keepBox(
+      Offset(
+        (x - (p.dx - b.left) / b.width * w).clamp(0.0, 1 - w),
+        (y - (p.dy - b.top) / b.height * h).clamp(0.0, 1 - h),
+      ),
+      k,
+    );
+  }
+
+  /// The crop from [at], [k] times less than it was, in the frame that does
+  /// not move on the screen.
+  void _keepBox(Offset at, double k) {
+    final b = _box0;
+    final w = _crop0.width / k, h = _crop0.height / k;
+    final size = Size(b.width / w, b.height / h);
+    _live(_edit.copyWith(crop: Rect.fromLTWH(at.dx, at.dy, w, h)));
+    setState(() {
+      _zoom = _zoom0 * k;
+      _pan =
+          Offset(
+            b.left - at.dx * size.width + size.width / 2,
+            b.top - at.dy * size.height + size.height / 2,
+          ) -
+          _view.center(Offset.zero);
+    });
+  }
+
+  /// Which way the finger holds the frame beyond the edge of the screen.
+  bool _pulls(Offset p) {
+    const near = _cropRoom - 6;
+    final g = _grip ?? '', c = _edit.crop;
+    return g.contains('l') && p.dx < near && c.left > 0 ||
+        g.contains('r') && p.dx > _view.width - near && c.right < 1 ||
+        g.contains('t') && p.dy < near && c.top > 0 ||
+        g.contains('b') && p.dy > _view.height - near && c.bottom < 1;
+  }
+
+  /// A side of the frame at the edge of the screen: the photo becomes smaller
+  /// by itself so that there is somewhere to pull it.
+  void _stretch(Offset p) {
+    _pullAt = p;
+    if (!_pulls(p)) {
+      _beyond?.cancel();
+      _beyond = null;
+      return;
+    }
+    _beyond ??= Timer.periodic(const Duration(milliseconds: 16), (t) {
+      if (!mounted || !_pulls(_pullAt) || _zoom < 0.4) {
+        t.cancel();
+        _beyond = null;
+        return;
+      }
+      const k = 0.985;
+      final b = _cropBox(), g = _grip!;
+      // The side across from the held one stays.
+      final a =
+          Offset(
+            g.contains('l') ? b.right : b.left,
+            g.contains('t') ? b.bottom : b.top,
+          ) -
+          _view.center(Offset.zero);
+      _zoom *= k;
+      _pan = a - (a - _pan) * k;
+      _dragCrop(_toFrame(_pullAt));
+    });
+  }
+
+  Offset _pullAt = Offset.zero;
 
   /// Which side or corner of the frame is held: letters l t r b, or «m».
-  String? _gripAt(Offset p) {
-    final r = _rect(), c = _edit.crop;
-    final box = Rect.fromLTRB(
-      r.left + c.left * r.width,
-      r.top + c.top * r.height,
-      r.left + c.right * r.width,
-      r.top + c.bottom * r.height,
-    );
+  String _gripAt(Offset p) {
+    final box = _cropBox();
     const near = 30.0;
-    if (!box.inflate(near).contains(p)) return null;
+    if (!box.inflate(near).contains(p)) return 'm';
     // On a small frame the middle still can be held.
     final x = math.min(near, box.width / 3), y = math.min(near, box.height / 3);
     final s = StringBuffer();
@@ -1192,6 +1371,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   void _resetView() => setState(() {
     _zoom = 1;
     _pan = Offset.zero;
+    _refit(smooth: false);
   });
 
   // -------------------------------------------------------------- layers
@@ -1516,16 +1696,23 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       if ((t == _Tool.crop) != (_tool == _Tool.crop)) {
         _zoom = 1;
         _pan = Offset.zero;
+        _fit.stop();
       }
       _tool = t;
       _picked = null;
       _pipette = null;
+      _near = true;
+      _refit(smooth: false);
     });
   }
 
   Widget _canvas(PhotoRenderer r) => LayoutBuilder(
     builder: (context, box) {
-      _view = box.biggest;
+      if (_view != box.biggest) {
+        _view = box.biggest;
+        // The panel below became higher or lower.
+        _refit(smooth: false);
+      }
       return MediaQuery(
         // A line starts where the finger came down, not some way after.
         data: MediaQuery.of(
@@ -1577,7 +1764,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
                       ),
                     ),
                   ),
-                if (_zoom > 1.01)
+                if (_zoom > 1.01 && _tool != _Tool.crop)
                   Positioned(
                     right: 8,
                     bottom: 8,
@@ -1696,50 +1883,112 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
             ? _edit.ratio == null
             : _edit.ratio != null && (_edit.ratio! - r).abs() < 0.001);
     final s = _edit.outSize(src);
+    final whole = _edit.crop == const Rect.fromLTWH(0, 0, 1, 1);
+    Widget tab(String id, IconData icon, String label) => ToolButton(
+      key: Key('crop_$id'),
+      icon: icon,
+      label: label,
+      width: 68,
+      on: _cropTab == id,
+      onTap: () => setState(() => _cropTab = id),
+    );
+    Widget act(IconData icon, String label, VoidCallback? onTap, {Key? key}) =>
+        ToolButton(
+          key: key,
+          icon: icon,
+          label: label,
+          width: label.length > 10 ? 92 : 68,
+          onTap: onTap,
+        );
+    final (name, value, put) = switch (_cropTab) {
+      'tall' => (
+        'Перспектива по высоте',
+        _edit.tall,
+        (double v) => _edit.copyWith(tall: v),
+      ),
+      'wide' => (
+        'Перспектива по ширине',
+        _edit.wide,
+        (double v) => _edit.copyWith(wide: v),
+      ),
+      _ => ('Наклон', _edit.tilt, (double v) => _edit.copyWith(tilt: v)),
+    };
+    final ratio = _cropTab == 'ratio', tilt = _cropTab == 'tilt';
     return Column(
       children: [
-        _chips([
-          _chip('Свободно', on(null), () => _ratio(null)),
-          _chip('Исходное', on(own), () => _ratio(own)),
-          _chip(
-            'Квадрат',
-            on(1),
-            () => _ratio(1),
-            key: const Key('ratio_square'),
-          ),
-          _chip('Круг', _edit.round, () => _ratio(1, round: true)),
-          _chip('Постер 2:3', on(2 / 3), () => _ratio(2 / 3)),
-          for (final (n, r) in const [
-            ('3:4', 3 / 4),
-            ('4:3', 4 / 3),
-            ('9:16', 9 / 16),
-            ('16:9', 16 / 9),
+        Text(
+          '${ratio ? '' : '$name · '}'
+          '${s.width.round()} × ${s.height.round()}',
+          key: const Key('cropSize'),
+          style: const TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+        if (ratio)
+          _chips([
+            _chip('Свободно', on(null), () => _ratio(null)),
+            _chip('Исходное', on(own), () => _ratio(own)),
+            _chip(
+              'Квадрат',
+              on(1),
+              () => _ratio(1),
+              key: const Key('ratio_square'),
+            ),
+            _chip('Круг', _edit.round, () => _ratio(1, round: true)),
+            _chip('Постер 2:3', on(2 / 3), () => _ratio(2 / 3)),
+            for (final (n, r) in const [
+              ('3:4', 3 / 4),
+              ('4:3', 4 / 3),
+              ('9:16', 9 / 16),
+              ('16:9', 16 / 9),
+            ])
+              _chip(n, on(r), () => _ratio(r)),
           ])
-            _chip(n, on(r), () => _ratio(r)),
-        ]),
+        else
+          SizedBox(
+            height: 46,
+            child: ValueSlider(
+              label: name,
+              steps: true,
+              value: value,
+              min: tilt ? -45 : -1,
+              max: tilt ? 45 : 1,
+              show: tilt ? (v) => '${v.toStringAsFixed(1)}°' : null,
+              onChanged: (v) => _live(put(v)),
+              onEnd: _done,
+            ),
+          ),
         ToolRow(
           children: [
-            ToolButton(
+            tab('ratio', Icons.aspect_ratio, 'Формат'),
+            tab('tilt', Icons.straighten, 'Наклон'),
+            tab('tall', Icons.swap_vert, 'По высоте'),
+            tab('wide', Icons.swap_horiz, 'По ширине'),
+            act(
+              Icons.rotate_90_degrees_cw,
+              'Повернуть',
+              () => _set(_edit.turnedRight()),
               key: const Key('turnRight'),
-              icon: Icons.rotate_90_degrees_cw,
-              label: 'Повернуть',
-              onTap: () => _set(_edit.turnedRight()),
             ),
-            ToolButton(
-              icon: Icons.flip,
-              label: 'Зеркало',
-              onTap: () => _set(_edit.mirrored()),
+            act(Icons.flip, 'Зеркало', () => _set(_edit.mirrored())),
+            act(
+              _near ? Icons.zoom_out_map : Icons.zoom_in_map,
+              _near ? 'Целиком' : 'Ближе',
+              whole
+                  ? null
+                  : () {
+                      setState(() => _near = !_near);
+                      _refit();
+                    },
+              key: const Key('cropNear'),
             ),
-            ToolButton(
-              icon: Icons.flip_camera_android,
-              label: 'Вверх ногами',
-              width: 92,
-              onTap: () => _set(_edit.turnedRight().turnedRight()),
+            act(
+              Icons.flip_camera_android,
+              'Вверх ногами',
+              () => _set(_edit.turnedRight().turnedRight()),
             ),
-            ToolButton(
-              icon: Icons.restart_alt,
-              label: 'Сбросить',
-              onTap: () => _set(
+            act(
+              Icons.restart_alt,
+              'Сбросить',
+              () => _set(
                 _edit.copyWith(
                   turns: 0,
                   flip: false,
@@ -1751,33 +2000,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
                   round: false,
                 ),
               ),
+              key: const Key('cropReset'),
             ),
           ],
-        ),
-        ValueSlider(
-          label: 'Наклон',
-          value: _edit.tilt,
-          min: -45,
-          max: 45,
-          show: (v) => '${v.toStringAsFixed(1)}°',
-          onChanged: (v) => _live(_edit.copyWith(tilt: v)),
-          onEnd: _done,
-        ),
-        ValueSlider(
-          label: 'Перспектива по высоте',
-          value: _edit.tall,
-          onChanged: (v) => _live(_edit.copyWith(tall: v)),
-          onEnd: _done,
-        ),
-        ValueSlider(
-          label: 'Перспектива по ширине',
-          value: _edit.wide,
-          onChanged: (v) => _live(_edit.copyWith(wide: v)),
-          onEnd: _done,
-        ),
-        Text(
-          '${s.width.round()} × ${s.height.round()}',
-          style: const TextStyle(color: Colors.white54, fontSize: 12),
         ),
       ],
     );

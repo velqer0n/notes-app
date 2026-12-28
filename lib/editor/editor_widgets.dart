@@ -73,13 +73,24 @@ class ToolRow extends StatelessWidget {
   );
 }
 
-/// A slider with its name and value; a double tap on them puts it back.
+/// The number in a text like «-2.9°» or «1,5 с».
+double? _numberIn(String s) {
+  final m = RegExp(r'[-−+]?\d+(?:[.,]\d+)?').firstMatch(s)?.group(0);
+  return m == null
+      ? null
+      : double.tryParse(m.replaceAll('−', '-').replaceAll(',', '.'));
+}
+
+/// A slider with its name and value. A double tap on the name puts it back; a
+/// tap on the value lets it be typed. [steps]: buttons for one step less and
+/// more in place of the name.
 class ValueSlider extends StatelessWidget {
   final String label;
   final double value, min, max, reset;
   final String Function(double v)? show;
   final ValueChanged<double> onChanged;
   final VoidCallback? onEnd;
+  final bool steps;
   const ValueSlider({
     super.key,
     required this.label,
@@ -90,33 +101,91 @@ class ValueSlider extends StatelessWidget {
     this.show,
     required this.onChanged,
     this.onEnd,
+    this.steps = false,
   });
+
+  String text(double v) => show?.call(v) ?? '${(v * 100).round()}';
+
+  double? shown(double v) => _numberIn(text(v));
+
+  /// The smallest change that is seen.
+  double get step =>
+      [
+        value,
+        min + (max - min) / 3,
+        min + (max - min) / 7,
+      ].any((v) => text(v).contains(RegExp(r'\d[.,]\d')))
+      ? 0.1
+      : 1;
+
+  /// The value shown as [n]; what is shown grows with the value.
+  double valueOf(double n) {
+    if (n <= (shown(min) ?? double.negativeInfinity)) return min;
+    if (n >= (shown(max) ?? double.infinity)) return max;
+    if ((shown(reset) ?? double.nan) == n) return reset;
+    // The middle of all the values that are shown so.
+    double edge(bool Function(double) below) {
+      var lo = min, hi = max;
+      for (var i = 0; i < 40; i++) {
+        final m = (lo + hi) / 2;
+        below(shown(m) ?? n) ? lo = m : hi = m;
+      }
+      return (lo + hi) / 2;
+    }
+
+    return (edge((x) => x < n - 1e-9) + edge((x) => x <= n + 1e-9)) / 2;
+  }
+
+  void _step(int by) {
+    onChanged(valueOf((shown(value) ?? 0) + by * step));
+    onEnd?.call();
+  }
+
+  Future<void> _type(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      // The picture stays seen: it changes while one types.
+      barrierColor: Colors.transparent,
+      builder: (_) => _TypeValue(this),
+    );
+    onEnd?.call();
+  }
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: () {
-          onChanged(reset);
-          onEnd?.call();
-        },
-        child: SizedBox(
-          width: 116,
-          height: 40,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 14),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                maxLines: 2,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+      if (steps)
+        _StepButton(
+          key: const Key('stepLess'),
+          icon: Icons.remove,
+          tooltip: 'Чуть меньше',
+          onTap: () => _step(-1),
+        )
+      else
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: () {
+            onChanged(reset);
+            onEnd?.call();
+          },
+          child: SizedBox(
+            width: 116,
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
               ),
             ),
           ),
         ),
-      ),
       Expanded(
         child: Slider(
           value: value.clamp(min, max),
@@ -130,14 +199,182 @@ class ValueSlider extends StatelessWidget {
           onChangeEnd: (_) => onEnd?.call(),
         ),
       ),
-      SizedBox(
-        width: 50,
-        child: Text(
-          show?.call(value) ?? '${(value * 100).round()}',
-          style: const TextStyle(color: Colors.white70, fontSize: 13),
+      if (steps)
+        _StepButton(
+          key: const Key('stepMore'),
+          icon: Icons.add,
+          tooltip: 'Чуть больше',
+          onTap: () => _step(1),
+        ),
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: InkWell(
+          key: Key('type_$label'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _type(context),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 54),
+            height: 34,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: Colors.white10,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              text(value),
+              maxLines: 1,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
         ),
       ),
     ],
+  );
+}
+
+class _StepButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  const _StepButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    color: Colors.white,
+    iconSize: 22,
+    constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+    padding: EdgeInsets.zero,
+    icon: Icon(icon),
+    onPressed: onTap,
+  );
+}
+
+/// A value typed by hand, over the keyboard.
+class _TypeValue extends StatefulWidget {
+  final ValueSlider of;
+  const _TypeValue(this.of);
+  @override
+  State<_TypeValue> createState() => _TypeValueState();
+}
+
+class _TypeValueState extends State<_TypeValue> {
+  ValueSlider get _s => widget.of;
+  late final _text = TextEditingController(text: _plain(_s.shown(_s.value)));
+
+  String _plain(double? v) => v == null
+      ? ''
+      : v == v.roundToDouble()
+      ? '${v.round()}'
+      : '${double.parse(v.toStringAsFixed(2))}';
+
+  @override
+  void initState() {
+    super.initState();
+    _text.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _text.text.length,
+    );
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _put() {
+    final n = _numberIn(_text.text);
+    if (n != null) _s.onChanged(_s.valueOf(n));
+  }
+
+  void _write(double v) {
+    final lo = _s.shown(_s.min), hi = _s.shown(_s.max);
+    if (lo != null && v < lo) v = lo;
+    if (hi != null && v > hi) v = hi;
+    final t = _plain(v);
+    _text.value = TextEditingValue(
+      text: t,
+      selection: TextSelection.collapsed(offset: t.length),
+    );
+    _put();
+  }
+
+  double get _now => _numberIn(_text.text) ?? _s.shown(_s.reset) ?? 0;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      8,
+      10,
+      8,
+      10 + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${_s.label}: от ${_s.text(_s.min)} до ${_s.text(_s.max)}',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: NColors.textDim),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            // Some keyboards for numbers have no minus.
+            if ((_s.shown(_s.min) ?? 0) < 0)
+              IconButton(
+                key: const Key('typeSign'),
+                tooltip: 'Плюс или минус',
+                icon: const Text('±', style: TextStyle(fontSize: 22)),
+                onPressed: () => _write(-_now),
+              ),
+            IconButton(
+              tooltip: 'Чуть меньше',
+              icon: const Icon(Icons.remove),
+              onPressed: () => _write(_now - _s.step),
+            ),
+            Expanded(
+              child: TextField(
+                key: const Key('typeValue'),
+                controller: _text,
+                autofocus: true,
+                textAlign: TextAlign.center,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                  decimal: true,
+                ),
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => _put(),
+                onSubmitted: (_) => Navigator.pop(context),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Чуть больше',
+              icon: const Icon(Icons.add),
+              onPressed: () => _write(_now + _s.step),
+            ),
+            IconButton(
+              key: const Key('typeReset'),
+              tooltip: 'Как было сначала',
+              icon: const Icon(Icons.restart_alt),
+              onPressed: () => _write(_s.shown(_s.reset) ?? 0),
+            ),
+            TextButton(
+              key: const Key('typeDone'),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('ГОТОВО'),
+            ),
+          ],
+        ),
+      ],
+    ),
   );
 }
 

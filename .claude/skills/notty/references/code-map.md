@@ -82,7 +82,7 @@
 | `photo_paint.dart` + `shaders/photo.frag` | `PhotoRenderer`: рисует предпросмотр и готовый файл одним и тем же кодом |
 | `figure_cut.dart` | вырезание нейросетью MobileSAM (`models/cut`, скачивается: `services/extra_part.dart`): обводка и касания; проверка на настоящих картинках — `tool/figure_check_test.dart` |
 | `smart_cut.dart` | маска `CutMask`; вырезание по цветам (`smartCut`), если сеть не запустилась |
-| `photo_editor_screen.dart` | экран, `editPhoto`, `revertPhoto`, черновики |
+| `photo_editor_screen.dart` | экран, `editPhoto`, `revertPhoto`, черновики; обрезка: `_refit`/`_fitted` держат рамку во весь экран, `_keepBox` двигает фото под ней |
 | `photo_sets.dart` | коллаж, один фильтр на несколько фото, `withPhotoFile` |
 | `sound_edit.dart` | что сделано со звуком: куски `Piece`, поверх `Over`; всё в сэмплах 48 кГц |
 | `sound_dsp.dart` | сам звук потоком: `Mixer`, скорость/высота, шум, эквалайзер, `takeIn` |
@@ -93,7 +93,7 @@
 | `video_store.dart` | распаковка, обратный ход, `VideoMaker` (сборка через `VideoTools.kt`, Media3) |
 | `video_stage.dart`, `video_editor_screen.dart`, `video_pick.dart`, `gif.dart` | показ, экран `editVideo`/`joinMedia`, выбор файлов, GIF |
 | `edit_session.dart` | отмена, черновик, сохранение — общее для звука и видео |
-| `editor_widgets.dart` | общее для всех редакторов: `askSave`, `askLeave`, ползунки, цвета |
+| `editor_widgets.dart` | общее для всех редакторов: `askSave`, `askLeave`, `ValueSlider` (ввод числа нажатием, `steps` — шаги −/+), цвета |
 
 Файл после правки: `Attachment.orig` — оригинал рядом, `was` — чья это правка;
 всё это в `vault.dart`: `addEdited`, `replaceEdited`, `revertEdited`, `readEdit`.
