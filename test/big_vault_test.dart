@@ -4,11 +4,15 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:notty/core/image_size.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/small_pictures.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/services/slow_log.dart';
+import 'package:notty/ui/app_scope.dart';
+import 'package:notty/ui/widgets/attachments_view.dart';
 
+import 'fakes.dart';
 import 'helpers.dart';
 
 /// Thousands of notes in folders, some with links to one another.
@@ -173,6 +177,60 @@ void main() {
       expect(await fill(false), 1);
       expect(asked, 1);
     });
+  });
+
+  testWidgets('a tile shows the small copy, a big place the photo itself', (
+    t,
+  ) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    await t.runAsync(() async {
+      final f = File('${(await tempDir()).path}/p')
+        ..writeAsBytesSync(photo(1600, 1200));
+      await v.store.filesDir.create(recursive: true);
+      await v.store.importAttachment(v.cipher, f, 'p');
+    });
+    int shown() => switch (t.widget<Image>(find.byType(Image)).image) {
+      final ResizeImage r => imageSize(
+        (r.imageProvider as MemoryImage).bytes,
+      )!.$1,
+      final MemoryImage m => imageSize(m.bytes)!.$1,
+      _ => 0,
+    };
+    Future<void> show(double side) async {
+      await t.pumpWidget(
+        AppScope(
+          app: app,
+          child: MaterialApp(
+            home: Center(
+              child: SizedBox.square(
+                dimension: side,
+                child: const EncryptedImage(attachmentId: 'p'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpUntil(t, find.byType(Image));
+    }
+
+    final dpr = t.view.devicePixelRatio;
+    await show(300 / dpr);
+    expect(shown(), 640);
+    // Changed by the editor while it is seen.
+    v.changedFile = 'p';
+    v.fileChanged.value++;
+    await pumpIo(t);
+    expect(t.takeException(), isNull);
+    expect(shown(), 640);
+    await show(1000 / dpr);
+    for (var i = 0; i < 40 && shown() != 1600; i++) {
+      await pumpIo(t);
+    }
+    expect(t.takeException(), isNull);
+    expect(shown(), 1600);
+    await t.pump(const Duration(seconds: 10));
   });
 
   test('what stumbled is counted by screens, a week long', () {

@@ -39,7 +39,9 @@ class _ExportsScreenState extends State<ExportsScreen> {
     ];
   }
 
-  void _reload() => setState(() => _f = _load());
+  void _reload() => setState(() {
+    _f = _load();
+  });
 
   String _left(ExportedPack p) {
     final d = p.expires.difference(DateTime.now());

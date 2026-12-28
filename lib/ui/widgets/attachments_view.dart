@@ -215,14 +215,18 @@ class _EncryptedImageState extends State<EncryptedImage> {
     if (!by.isFinite || by <= 1.2) return;
     _small = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _f = _read(whole: true));
+      if (mounted) _show(_read(whole: true));
     });
   }
+
+  void _show(Future<Uint8List> f) => setState(() {
+    _f = f;
+  });
 
   /// The photo was edited: it is read again.
   void _changed() {
     if (_vault?.changedFile != widget.attachmentId || !mounted) return;
-    setState(() => _f = _read());
+    _show(_read());
   }
 
   @override
