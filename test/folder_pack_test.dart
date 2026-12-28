@@ -71,7 +71,8 @@ void main() {
     expect(root.title, 'Мир');
     expect(root.parentId, isNull);
     final h = w.all.firstWhere((n) => n.title == 'Герой');
-    expect(h.id, isNot(hero.id));
+    // In another notebook the notes keep the ids they had.
+    expect(h.id, hero.id);
     final t = w.all.firstWhere((n) => n.title == 'Сериал');
     expect(h.data['sourceId'], t.id);
     final rels = w.relationsOf(h);
@@ -88,6 +89,33 @@ void main() {
     expect(w.all.where((n) => n.title == 'Герой'), hasLength(2));
     expect(rels.single.kind.id, isNot(''));
     expect(relType('member').id, 'member');
+  });
+
+  test('deleted and brought back, it is where it was and linked', () async {
+    final (_, v) = await newVault();
+    final tmp = await tempDir();
+    final shelf = await v.createNode(NodeType.folder, null, title: 'Полка');
+    final world = await v.createNode(NodeType.folder, shelf.id, title: 'Мир');
+    Future<Node> person(String? at, String name) =>
+        v.createNode(NodeType.note, at, title: name, template: 'character');
+    final hero = await person(world.id, 'Герой');
+    final friend = await person(null, 'Друг');
+    await v.addRelation(hero, 'friend', friend);
+    final pack = File('${tmp.path}/w.notty');
+    await exportFolder(v, world, '1', pack, tmp, iterations: 1000);
+    expect((await packPlace(v, pack, '1')).home?.id, shelf.id);
+    await v.trash(world.id);
+    await v.purge(world.id);
+    expect(v.get(hero.id), isNull);
+    final place = await packPlace(v, pack, '1');
+    expect(place.found, isNull);
+    final root = await importFolder(v, pack, '1', place.home!.id, tmp);
+    expect(root.parentId, shelf.id);
+    expect(v.relationsOf(v.get(hero.id)!).single.other.id, friend.id);
+    expect(v.relationsOf(friend).single.other.id, hero.id);
+    // Elsewhere there is no such folder.
+    final (_, w) = await newVault();
+    expect((await packPlace(w, pack, '1')).home, isNull);
   });
 
   test('a big video is unpacked from disk, intact', () async {

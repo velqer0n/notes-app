@@ -1522,8 +1522,7 @@ class _VideoPageState extends State<VideoPage> {
               child: Text(
                 _vault.store.attachmentFile(_id).existsSync()
                     ? 'Не удалось открыть видео'
-                    : 'Файла этого видео нет на телефоне: копия, из которой '
-                          'восстановлены заметки, была без видео',
+                    : notHere,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70),
               ),

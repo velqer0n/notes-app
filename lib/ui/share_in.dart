@@ -5,12 +5,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'manga/manga_archive_ui.dart' show takeBackFiles;
 import 'manga/phone_folder_screen.dart';
+import '../data/folder_pack.dart' show packExtension;
 import '../data/book_reader.dart';
 import '../data/models.dart';
 import '../data/story.dart';
 import '../data/templates.dart' show addWords;
 import '../services/platform_services.dart';
 import 'app_scope.dart';
+import 'folder_pack_ui.dart' show importFolderFlow;
+import 'parts/join_flow.dart';
 import 'dialogs/dialogs.dart';
 import 'files/guest_screen.dart';
 import 'media_add.dart';
@@ -24,6 +27,37 @@ final _url = RegExp(r'^https?://\S+$');
 
 /// "Поделиться → Notty": asks where to put what another app shared, then
 /// imports it (encrypted) and removes the temporary copies.
+Future<String?> _partsOrFiles(
+  BuildContext context,
+  int n, {
+  required bool packs,
+}) => showModalBottomSheet<String>(
+  context: context,
+  useSafeArea: true,
+  builder: (c) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          title: Text(n == 1 ? 'Файл папки Notty' : 'Похоже на части: $n'),
+        ),
+        ListTile(
+          key: const Key('shareParts'),
+          leading: Icon(packs ? Icons.download : Icons.join_full),
+          title: Text(packs ? 'Загрузить в Notty' : 'Собрать в один файл'),
+          onTap: () => Navigator.pop(c, 'take'),
+        ),
+        ListTile(
+          key: const Key('sharePartsAsIs'),
+          leading: const Icon(Icons.attach_file),
+          title: Text(n == 1 ? 'Оставить файлом' : 'Добавить как есть'),
+          onTap: () => Navigator.pop(c, 'files'),
+        ),
+      ],
+    ),
+  ),
+);
+
 Future<void> receiveShared(BuildContext context, SharedData d) async {
   final vault = context.vault;
   // Chapters sent to the archive before: they know their places.
@@ -39,6 +73,38 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     return;
   }
   if (!context.mounted) return;
+  // A folder of Notty, or parts of any big file: loaded or put together.
+  bool isPack(SharedFile f) => f.name.toLowerCase().endsWith('.$packExtension');
+  if (d.files.isNotEmpty) {
+    final packs = d.files.every(isPack);
+    final several = d.files.length > 1;
+    // One part of an archive or a comic is a file like any other.
+    if (packs ||
+        several &&
+            await areParts([for (final f in d.files) (f.name, File(f.path))])) {
+      if (!context.mounted) return;
+      final r = d.view && packs && !several
+          ? 'take'
+          : await _partsOrFiles(context, d.files.length, packs: packs);
+      if (r == null) return d.giveUp();
+      if (!context.mounted) return;
+      if (r == 'take') {
+        final picked = [
+          for (final (i, f) in d.files.indexed)
+            PickedFile(
+              File(f.path),
+              // What came from the computer stays there till deleted.
+              i == 0 ? d.giveUp : () async {},
+              name: f.name,
+            ),
+        ];
+        return several
+            ? joinPartsFlow(context, given: picked)
+            : importFolderFlow(context, null, picked: picked);
+      }
+    }
+    if (!context.mounted) return;
+  }
   if (d.view && d.files.isNotEmpty) return openGuest(context, d);
   final zips =
       d.files.isNotEmpty &&

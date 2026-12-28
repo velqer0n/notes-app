@@ -500,6 +500,44 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('in parts by time, and one again', () async {
+    final f = store.files['']!;
+    final whole = (await services.videoInfo(f.path))!;
+    // A limit nothing fits: each part is as short as it can be cut.
+    final plan = (await services.videoPartsPlan(f.path, 1000))!;
+    expect(plan.length, greaterThan(1));
+    expect(plan.first.from, 0);
+    final made = <File>[];
+    for (final (i, x) in plan.indexed) {
+      if (i > 0) expect(x.from, plan[i - 1].to);
+      final out = await store.fresh('.mp4');
+      expect(
+        await services.videoPart(
+          f.path,
+          out,
+          x.from,
+          x.to,
+          last: i == plan.length - 1,
+        ),
+        'ok',
+      );
+      final info = (await services.videoInfo(out.path))!;
+      expect((info.width, info.height, info.sound), (640, 360, true));
+      expect(info.us, closeTo(x.to - x.from, 200000), reason: 'part $i');
+      made.add(out);
+    }
+    final one = await store.fresh('.mp4');
+    expect(await services.videoJoin([for (final m in made) m.path], one), 'ok');
+    expect((await services.videoInfo(one.path))!.us, closeTo(whole.us, 200000));
+    for (final t in const [0.5, 1.5, 2.5]) {
+      final off = _off(
+        await _parts(await frame(f, t)),
+        await _parts(await frame(one, t)),
+      );
+      expect(off, lessThan(10), reason: 'at $t');
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   // The last one: a screen of Android may stay over the app after it.
   test('an app in parts: Android is asked, or asks to be allowed', () async {
     // The app itself stands for one: nothing can be put on without a tap.

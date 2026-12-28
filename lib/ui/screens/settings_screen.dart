@@ -29,6 +29,8 @@ import '../widgets/update_section.dart';
 import '../dialogs/compress_photos.dart';
 import '../dialogs/dialogs.dart';
 import '../dialogs/poster_sources.dart';
+import '../parts/join_flow.dart';
+import '../parts/split_screen.dart';
 import '../folder_pack_ui.dart';
 import '../../data/copy_parts.dart';
 import '../copy_choice.dart';
@@ -1014,6 +1016,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         onTap: () => importFolderFlow(context, null),
       ),
+    ),
+    _I(
+      _Sec.backup,
+      ListTile(
+        key: const Key('splitBig'),
+        leading: const Icon(Icons.call_split),
+        title: const Text('Разделить большой файл'),
+        subtitle: const Text(
+          'На части до 2 или 4 ГБ: .notty, архив, комикс, видео, любой файл',
+        ),
+        onTap: () => splitPicked(context),
+      ),
+      words: 'телеграм telegram части куски apk архив большой',
+    ),
+    _I(
+      _Sec.backup,
+      ListTile(
+        key: const Key('joinParts'),
+        leading: const Icon(Icons.join_full),
+        title: const Text('Собрать из частей'),
+        subtitle: const Text('Выберите все части сразу: выйдет целый файл'),
+        onTap: () => joinPartsFlow(context),
+      ),
+      words: 'склеить объединить куски',
     ),
     _I(
       _Sec.backup,

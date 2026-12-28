@@ -64,8 +64,40 @@ Future<List<ExportedPack>> listExports(
   return out;
 }
 
-Future<void> purgeExports(Directory appDir, {DateTime? now}) =>
-    listExports(appDir, now: now);
+Future<void> purgeExports(Directory appDir, {DateTime? now}) async {
+  await listExports(appDir, now: now);
+  await listMade(appDir, now: now);
+}
+
+/// Parts of big files, and files joined from parts: a day as well, each
+/// lot in a folder of its own.
+Directory madeDir(Directory appDir) => Directory('${appDir.path}/made_parts');
+
+Future<List<File>> listMade(Directory appDir, {DateTime? now}) async {
+  final root = madeDir(appDir);
+  if (!await root.exists()) return const [];
+  final t = now ?? DateTime.now();
+  final out = <File>[];
+  for (final d in await root.list().toList()) {
+    if (d is! Directory) continue;
+    var left = 0;
+    for (final f in await d.list().toList()) {
+      if (f is! File) continue;
+      if (t.difference(await f.lastModified()) >= exportKeep) {
+        await f.delete();
+        continue;
+      }
+      left++;
+      // One being written now has another ending.
+      if (!f.path.endsWith('.half') && !f.path.endsWith('.list')) out.add(f);
+    }
+    // A folder just made for work that begins is empty too.
+    if (left == 0 && t.difference((await d.stat()).changed).inHours >= 1) {
+      await d.delete(recursive: true);
+    }
+  }
+  return out..sort((a, b) => a.path.compareTo(b.path));
+}
 
 /// The kept file of [folderId], if any is still fresh.
 Future<ExportedPack?> exportOf(Directory appDir, String folderId) async {

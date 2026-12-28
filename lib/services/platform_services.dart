@@ -331,6 +331,14 @@ abstract class PlatformServices {
     return f == null ? null : PickedFile(f, () => discardPicked(f));
   }
 
+  /// The parts of one pack may be picked together.
+  Future<List<PickedFile>> pickPacks() async => [?await pickPack()];
+
+  /// Any big files, several at once, read where they lie like [pickPack].
+  Future<List<PickedFile>> pickBig() async => [
+    for (final f in await pickFiles()) PickedFile(f, () => discardPicked(f)),
+  ];
+
   /// Whether the folders of the phone may be read (Android: «Доступ ко всем
   /// файлам»), and the phone's own screen where it is allowed.
   Future<bool> canReadPhone() async => false;
@@ -519,6 +527,31 @@ abstract class PlatformServices {
   /// Where the installed APK lies (Android), null when not known: update
   /// patches are made against it.
   Future<String?> installedApk() async => null;
+
+  /// Where to cut a video so that no part is bigger than [limit]:
+  /// microseconds and bytes. Null: cannot be cut so.
+  Future<List<({int from, int to, int bytes})>?> videoPartsPlan(
+    String path,
+    int limit,
+  ) async => null;
+
+  /// One part of [videoPartsPlan] into [out] (.mp4), nothing made anew:
+  /// 'ok', 'stopped' or what went wrong.
+  Future<String> videoPart(
+    String path,
+    File out,
+    int from,
+    int to, {
+    required bool last,
+  }) async => 'error';
+
+  /// Parts as one video again: 'ok', 'differ' (not of one film), 'stopped'
+  /// or what went wrong.
+  Future<String> videoJoin(List<String> paths, File out) async => 'error';
+
+  /// Bytes the three above have gone through.
+  Future<int> videoPartsDone() async => 0;
+  Future<void> videoPartsStop() async {}
 
   /// The sound track of a video into [out] (.m4a), as it is: 'ok',
   /// 'none' (a silent video) or 'error'.
@@ -925,17 +958,37 @@ class RealPlatformServices extends PlatformServices {
     return r.where((f) => f.path != null).map((f) => File(f.path!)).toList();
   });
 
+  static const _inPlace = FilePickerAndroidOptions(
+    safOptions: AndroidSAFOptions(copyToCache: false),
+  );
+
   @override
   Future<PickedFile?> pickPack() => whileBusy(() async {
-    final r = await FilePicker.pickFiles(
-      androidOptions: const FilePickerAndroidOptions(
-        safOptions: AndroidSAFOptions(copyToCache: false),
-      ),
-    );
-    if (r.isEmpty) return null;
-    final f = r.first;
+    final f = await FilePicker.pickFile(androidOptions: _inPlace);
+    return f == null ? null : _whereItLies(f, 0);
+  });
+
+  @override
+  Future<List<PickedFile>> pickPacks() => pickBig();
+
+  @override
+  Future<List<PickedFile>> pickBig() => whileBusy(() async {
+    final out = <PickedFile>[];
+    for (final (i, f) in (await FilePicker.pickFiles(
+      androidOptions: _inPlace,
+    )).indexed) {
+      if (await _whereItLies(f, i) case final x?) out.add(x);
+    }
+    return out;
+  });
+
+  Future<PickedFile?> _whereItLies(PlatformFile f, int no) async {
     if (f.path case final path?) {
-      return PickedFile(File(path), () => discardPicked(File(path)));
+      return PickedFile(
+        File(path),
+        () => discardPicked(File(path)),
+        name: f.name,
+      );
     }
     final uri = '${f.uri}';
     if (uri.isEmpty) return null;
@@ -957,13 +1010,13 @@ class RealPlatformServices extends PlatformServices {
             await raf.read(4);
           }
           await raf.close();
-          return PickedFile(file, close);
+          return PickedFile(file, close, name: f.name);
         } catch (_) {
           await close();
         }
       }
       // Not readable in place (a cloud provider): copied, then deleted.
-      final out = File('${(await tempDir()).path}/picked.notty');
+      final out = File('${(await tempDir()).path}/picked_$no.tmp');
       final ok =
           await _window.invokeMethod<bool>('copyUri', {
             'uri': uri,
@@ -973,11 +1026,11 @@ class RealPlatformServices extends PlatformServices {
       if (!ok) return null;
       return PickedFile(out, () async {
         if (await out.exists()) await out.delete();
-      });
+      }, name: f.name);
     } on MissingPluginException {
       return null;
     }
-  });
+  }
 
   @override
   Future<bool> canReadPhone() async =>
@@ -1313,6 +1366,53 @@ class RealPlatformServices extends PlatformServices {
       return false;
     }
   }
+
+  @override
+  Future<List<({int from, int to, int bytes})>?> videoPartsPlan(
+    String path,
+    int limit,
+  ) async {
+    final m = await _call<Map<Object?, Object?>>('videoPartsPlan', {
+      'path': path,
+      'limit': limit,
+    });
+    final l = m?['parts'] as List?;
+    if (l == null) return null;
+    int n(Object? x, String k) => ((x! as Map)[k] as num).toInt();
+    return [
+      for (final x in l)
+        (from: n(x, 'from'), to: n(x, 'to'), bytes: n(x, 'bytes')),
+    ];
+  }
+
+  @override
+  Future<String> videoPart(
+    String path,
+    File out,
+    int from,
+    int to, {
+    required bool last,
+  }) async =>
+      await _call<String>('videoPart', {
+        'path': path,
+        'out': out.path,
+        'from': from,
+        'to': to,
+        'last': last,
+      }) ??
+      'error';
+
+  @override
+  Future<String> videoJoin(List<String> paths, File out) async =>
+      await _call<String>('videoJoin', {'paths': paths, 'out': out.path}) ??
+      'error';
+
+  @override
+  Future<int> videoPartsDone() async =>
+      (await _call<num>('videoPartsDone') ?? 0).toInt();
+
+  @override
+  Future<void> videoPartsStop() => _call<bool>('videoPartsStop');
 
   @override
   Future<String> videoCut(
@@ -2263,5 +2363,9 @@ class _Refused extends HttpException {
 class PickedFile {
   final File file;
   final Future<void> Function() release;
-  PickedFile(this.file, this.release);
+
+  /// As it is called where it lies: [file] may be a bare descriptor.
+  final String name;
+  PickedFile(this.file, this.release, {String? name})
+    : name = name ?? file.uri.pathSegments.last;
 }

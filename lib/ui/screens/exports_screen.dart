@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/exported_packs.dart';
+import '../../services/platform_services.dart' show PickedFile;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart' show confirm;
 import '../dialogs/note_info.dart' show humanSize;
+import '../parts/made_file.dart';
+import '../parts/split_screen.dart';
 import '../theme.dart';
 import '../widgets/toasts.dart';
 
@@ -21,7 +25,7 @@ class ExportsScreen extends StatefulWidget {
 }
 
 class _ExportsScreenState extends State<ExportsScreen> {
-  Future<List<ExportedPack>>? _f;
+  Future<(List<ExportedPack>, List<File>)>? _f;
 
   @override
   void didChangeDependencies() {
@@ -29,14 +33,19 @@ class _ExportsScreenState extends State<ExportsScreen> {
     _f ??= _load();
   }
 
-  Future<List<ExportedPack>> _load() async {
+  Future<(List<ExportedPack>, List<File>)> _load() async {
     // The decoy notebook must not reveal the real one's exported packs.
-    if (context.app.isDecoy) return [];
-    final all = await listExports(await context.services.appDir());
-    return [
-      for (final p in all)
-        if (widget.folderId == null || p.folderId == widget.folderId) p,
-    ];
+    if (context.app.isDecoy) return (const <ExportedPack>[], const <File>[]);
+    final dir = await context.services.appDir();
+    final all = await listExports(dir);
+    final made = widget.folderId == null ? await listMade(dir) : const <File>[];
+    return (
+      [
+        for (final p in all)
+          if (widget.folderId == null || p.folderId == widget.folderId) p,
+      ],
+      made,
+    );
   }
 
   void _reload() => setState(() {
@@ -84,14 +93,14 @@ class _ExportsScreenState extends State<ExportsScreen> {
     final fmt = DateFormat('d MMM, HH:mm', 'ru');
     return Scaffold(
       appBar: AppBar(title: const Text('Выгруженные файлы')),
-      body: FutureBuilder<List<ExportedPack>>(
+      body: FutureBuilder<(List<ExportedPack>, List<File>)>(
         future: _f,
         builder: (c, s) {
           if (!s.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final list = s.data!;
-          if (list.isEmpty) {
+          final (list, made) = s.data!;
+          if (list.isEmpty && made.isEmpty) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -132,6 +141,13 @@ class _ExportsScreenState extends State<ExportsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
+                        key: Key('exportSplit_${p.folderId}'),
+                        tooltip: 'Разделить на части',
+                        icon: const Icon(Icons.call_split),
+                        onPressed: () =>
+                            splitFile(context, PickedFile(p.file, () async {})),
+                      ),
+                      IconButton(
                         key: Key('exportShare_${p.folderId}'),
                         tooltip: 'Отправить',
                         icon: const Icon(Icons.share),
@@ -157,6 +173,36 @@ class _ExportsScreenState extends State<ExportsScreen> {
                     ],
                   ),
                 ),
+              if (made.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Text(
+                    'Части больших файлов и собранное из них, тоже сутки.',
+                    style: TextStyle(color: NColors.textDim, fontSize: 13),
+                  ),
+                ),
+                for (final (i, f) in made.indexed)
+                  ListTile(
+                    key: Key('made_$i'),
+                    leading: const Icon(Icons.call_split),
+                    title: Text(
+                      f.uri.pathSegments.last,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(humanSize(f.lengthSync())),
+                    trailing: IconButton(
+                      key: Key('madeDelete_$i'),
+                      tooltip: 'Удалить',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        if (await f.exists()) await f.delete();
+                        if (mounted) _reload();
+                      },
+                    ),
+                    onTap: () => showMade(context, f),
+                  ),
+              ],
             ],
           );
         },

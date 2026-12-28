@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/exported_packs.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/pack_parts.dart';
 import '../../data/pack_resume.dart';
 import '../../data/story.dart' show manyWord;
 import '../../data/trash_rules.dart';
@@ -15,6 +16,7 @@ import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../../services/voiced_store.dart';
 import '../app_scope.dart';
+import '../folder_pack_ui.dart' show importFolderFlow;
 import '../dialogs/dialogs.dart';
 import '../manga/manga_reader.dart' show readManga;
 import '../navigation.dart';
@@ -47,6 +49,9 @@ class _PlaceScreenState extends State<PlaceScreen> {
   int _history = 0, _histories = 0;
   int _voices = 0, _speech = 0, _copies = 0, _exports = 0, _fromPc = 0;
   List<PackResume> _halves = const [];
+
+  /// Folders loaded in part: the other parts are waited for.
+  List<PackWaiting> _waiting = const [];
   int _stills = 0;
   List<(String, int)> _voiced = const [];
   bool _ready = false;
@@ -85,17 +90,24 @@ class _PlaceScreenState extends State<PlaceScreen> {
       for (final e in await listExports(await services.appDir())) {
         exports += await e.file.length();
       }
+      for (final f in await listMade(await services.appDir())) {
+        exports += await f.length();
+      }
       await PcLink.instance.look(services);
     }
     final fromPc = decoy
         ? 0
         : PcLink.instance.incoming.fold(0, (a, f) => a + f.have);
     final halves = await PackResume.all(vault);
+    final waiting = decoy
+        ? const <PackWaiting>[]
+        : await PackWaiting.all(vault);
     final stills = await vault.store.stillsSize();
     if (!mounted) return;
     setState(() {
       _fromPc = fromPc;
       _halves = halves;
+      _waiting = waiting;
       _free = free;
       _history = history;
       _histories = histories;
@@ -374,7 +386,36 @@ class _PlaceScreenState extends State<PlaceScreen> {
                           ),
                         ),
                       ),
+                    for (final w in _waiting)
+                      if (vault.get(w.root) case final n?
+                          when !vault.isHidden(n))
+                        ListTile(
+                          key: Key('place_waiting_${w.root}'),
+                          leading: const Icon(Icons.join_full),
+                          title: Text('«${n.displayTitle}»: ждёт части'),
+                          subtitle: Text(
+                            [
+                              for (final e in w.from.entries)
+                                'часть ${e.key}'
+                                    '${w.labels.length >= e.key && w.labels[e.key - 1].isNotEmpty ? ' («${w.labels[e.key - 1]}»)' : ''}'
+                                    ': файлов ${e.value}',
+                            ].join('\n'),
+                          ),
+                          isThreeLine: w.from.length > 1,
+                          trailing: TextButton(
+                            key: Key('place_more_${w.root}'),
+                            onPressed: () => importFolderFlow(context, null),
+                            child: const Text('ЗАГРУЗИТЬ'),
+                          ),
+                          onLongPress: () => _clear(
+                            'Больше не ждать?',
+                            'Записи останутся, а недостающих фото и файлов '
+                                'в них не будет.',
+                            w.drop,
+                          ),
+                        ),
                     if (trash.isEmpty &&
+                        _waiting.isEmpty &&
                         _history +
                                 voiced +
                                 _voices +

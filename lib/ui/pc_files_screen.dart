@@ -148,12 +148,17 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
     final l = await _chosen();
     if (l.isEmpty || !mounted) return;
     if (l.every((e) => e.$2.name.toLowerCase().endsWith('.$packExtension'))) {
-      final f = l.first.$2;
       await importFolderFlow(
         context,
         null,
-        given: PickedFile(f.file, () async {}),
-        whenIn: () => PcLink.instance.remove(f),
+        picked: [
+          for (final (_, f) in l) PickedFile(f.file, () async {}, name: f.name),
+        ],
+        whenIn: () async {
+          for (final (_, f) in l) {
+            await PcLink.instance.remove(f);
+          }
+        },
       );
       return;
     }

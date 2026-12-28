@@ -63,6 +63,7 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     private var channel: MethodChannel? = null
     private val sound by lazy { SoundTools(applicationContext) }
+    private val videoParts = VideoParts()
     private val video by lazy { VideoTools(applicationContext) }
     private val gallery by lazy { PhoneGallery(this) }
     private val crypt = FileCrypt()
@@ -365,6 +366,32 @@ class MainActivity : AudioServiceFragmentActivity() {
                     }.start()
                 } else if (call.method == "videoStop") {
                     video.stop()
+                    result.success(true)
+                } else if (call.method == "videoPartsPlan" || call.method == "videoPart" || call.method == "videoJoin") {
+                    Thread {
+                        val r: Any = when (call.method) {
+                            "videoPartsPlan" -> videoParts.plan(
+                                call.argument<String>("path")!!,
+                                call.argument<Number>("limit")!!.toLong(),
+                            )
+                            "videoPart" -> videoParts.make(
+                                call.argument<String>("path")!!,
+                                call.argument<String>("out")!!,
+                                call.argument<Number>("from")!!.toLong(),
+                                call.argument<Number>("to")!!.toLong(),
+                                call.argument<Boolean>("last") == true,
+                            )
+                            else -> videoParts.join(
+                                call.argument<List<String>>("paths")!!,
+                                call.argument<String>("out")!!,
+                            )
+                        }
+                        runOnUiThread { result.success(r) }
+                    }.start()
+                } else if (call.method == "videoPartsDone") {
+                    result.success(videoParts.done)
+                } else if (call.method == "videoPartsStop") {
+                    videoParts.stop()
                     result.success(true)
                 } else if (call.method == "videoAudio" || call.method == "videoCut") {
                     // Copies tracks as they are (no re-encoding: quick, no

@@ -167,7 +167,7 @@ List<PartPlan> dealOut(
     for (final (k, b) in bins.indexed) {
       out.add(
         PartPlan(
-          bins.length == 1 ? label : '$label ${k + 1}',
+          bins.length == 1 || label.isEmpty ? label : '$label ${k + 1}',
           b,
           used[k] + head,
         ),
@@ -569,7 +569,9 @@ Future<int> Function(void Function(int)) _writeJob(
 /// of; [nameOf] = the name of an item inside.
 List<ZipPut> putsOf(PartPlan plan, String path, List<ZipEntry> entries) => [
   for (final s in plan.slices)
-    if (entries[s.item.at] case final e)
+    if (s.cut && s.item.size != entries[s.item.at].size)
+      throw const PartsException('Не получилось разделить')
+    else if (entries[s.item.at] case final e)
       if (!s.cut)
         ZipPut.same(path, e)
       else

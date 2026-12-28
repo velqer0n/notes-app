@@ -71,6 +71,11 @@ Widget infoRow(IconData icon, String label, String value) => Padding(
   ),
 );
 
+/// Said in place of a file that is not on the phone.
+const notHere =
+    'Этого файла нет на телефоне: ещё не загружена часть, в которой он лежит, '
+    'или копия была без него';
+
 String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes Б';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} КБ';
@@ -250,13 +255,22 @@ class _EncryptedImageState extends State<EncryptedImage> {
         if (s.hasError) {
           // Seen whole, it says why; a little one has no room for words.
           final why = s.error;
+          // Not here at all: a folder is loaded part after part.
+          final gone = !_vault!.store
+              .attachmentFile(widget.attachmentId)
+              .existsSync();
+          final words = why is PictureError
+              ? why.message
+              : gone
+              ? notHere
+              : null;
           final icon = Center(
-            child: why is PictureError && widget.cacheWidth == null
+            child: words != null && widget.cacheWidth == null && h == null
                 ? Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(why.message, textAlign: TextAlign.center),
+                    child: Text(words, textAlign: TextAlign.center),
                   )
-                : const Icon(Icons.broken_image),
+                : Icon(gone ? Icons.hourglass_empty : Icons.broken_image),
           );
           return h == null ? icon : SizedBox(width: h * 0.75, child: icon);
         }
@@ -672,6 +686,15 @@ class AttachmentsView extends StatelessWidget {
                   leading: const Icon(Icons.share),
                   title: const Text('Поделиться'),
                   onTap: () => Navigator.pop(c, 'share'),
+                ),
+              if (a.hasBlob &&
+                  a.kind != AttachmentKind.image &&
+                  a.size > 10 << 20)
+                ListTile(
+                  key: const Key('attSplit'),
+                  leading: const Icon(Icons.call_split),
+                  title: const Text('Разделить на части'),
+                  onTap: () => Navigator.pop(c, 'split'),
                 ),
               if (a.kind == AttachmentKind.file && !looksLikeApk(a.name))
                 ListTile(

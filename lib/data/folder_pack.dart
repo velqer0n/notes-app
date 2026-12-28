@@ -335,6 +335,42 @@ Future<bool> packOpens(File pack, String password, Directory temp) async {
   }
 }
 
+/// Where a pack would go by itself: [found] = its title is here already
+/// (or its other part was loaded), [home] = the folder it once lay in.
+class PackPlace {
+  final Node? found, home;
+  const PackPlace({this.found, this.home});
+}
+
+Future<PackPlace> packPlace(Vault v, File pack, String password) async {
+  try {
+    final f = await _open([pack]);
+    final m = await _meta(f);
+    if (await PackWaiting.find(v, m) case final w?) {
+      return PackPlace(found: v.get(w.root));
+    }
+    final cipher = await _cipher(m, password);
+    final body = jsonDecode(
+      await cipher.decryptString((await f.head('nodes.bin'))!),
+    ) as Map;
+    final raw = [
+      for (final n in body['nodes'] as List) (n as Map).cast<String, dynamic>(),
+    ];
+    final match = matchPack(v, raw, '${body['root']}');
+    if (match.anchor case final a?) {
+      return PackPlace(found: v.get(a.parentId ?? '') ?? a);
+    }
+    final root = raw.firstWhere((n) => n['id'] == body['root']);
+    final home = v.get('${root['parentId']}');
+    return PackPlace(
+      home: home != null && home.isFolder && !v.isHidden(home) ? home : null,
+    );
+  } catch (_) {
+    // What is wrong with it the loading says.
+    return const PackPlace();
+  }
+}
+
 /// Puts the packed folder into [parentId] as new notes (new ids, so the
 /// same pack can be imported twice). Links between the packed notes are
 /// kept; links to notes that were not in the pack are dropped.
@@ -428,7 +464,12 @@ Future<Node> importFolder(
       }
     }
     for (final j in raw) {
-      ids['${j['id']}'] = match.existing['${j['id']}']?.id ?? newId();
+      final was = '${j['id']}';
+      // Deleted for good and brought back: under its own id, so what other
+      // notes say of it leads to it again.
+      ids[was] =
+          match.existing[was]?.id ??
+          (was.length > 8 && v.get(was) == null ? was : newId());
       final inNote = <String>{};
       // The same picture again, one file with the first: shown once.
       final again = <Object?>[];
@@ -486,7 +527,11 @@ Future<Node> importFolder(
       if (rels is List) {
         final kept = [
           for (final e in rels)
-            if (e is Map && nodeIds.contains(e['targetId'])) e,
+            if (e is Map &&
+                (nodeIds.contains(e['targetId']) ||
+                    // Back in its own notes: those left behind are here.
+                    (n.id == j['id'] && v.get('${e['targetId']}') != null)))
+              e,
         ];
         if (kept.isEmpty) {
           n.data.remove('relations');

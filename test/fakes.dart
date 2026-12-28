@@ -364,6 +364,14 @@ class FakeServices extends PlatformServices {
   @override
   Future<List<File>> pickFiles() async => pickedFiles;
   @override
+  Future<List<PickedFile>> pickPacks() async => pickedFiles.isEmpty
+      ? super.pickPacks()
+      : [for (final f in pickedFiles) PickedFile(f, () async {})];
+  @override
+  Future<List<PickedFile>> pickBig() async => [
+    for (final f in pickedFiles) PickedFile(f, () async {}),
+  ];
+  @override
   Future<File?> pickBackup() async => backupFile;
 
   /// What the next "pick a file" returns.

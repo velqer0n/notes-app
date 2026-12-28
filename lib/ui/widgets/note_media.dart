@@ -1,3 +1,4 @@
+import '../parts/split_screen.dart' show splitAttachment;
 import '../video_shrink.dart' show openShrink;
 
 import 'dart:async';
@@ -118,6 +119,8 @@ Future<void> attachmentAction(
       await attachmentToText(context, node, a);
     case 'revert':
       await revertFile(vault, a);
+    case 'split':
+      await splitAttachment(context, a);
     case 'share':
       await shareAttachment(context, a);
     case 'caption':
