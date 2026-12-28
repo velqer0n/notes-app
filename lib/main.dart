@@ -82,6 +82,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
             required videos,
             required many,
             direct = false,
+            albums = false,
             onCopy,
           }) async => switch (_navigator.currentState) {
             final nav? => await pickFromPhoneGallery(
@@ -90,6 +91,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
               videos: videos,
               many: many,
               direct: direct,
+              albums: albums,
               onCopy: onCopy,
             ),
             _ => const [],

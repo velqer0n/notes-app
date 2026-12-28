@@ -49,7 +49,7 @@
 | `widgets/phone_buttons.dart` | весь экран над кнопками телефона (в корне, `main.dart`); экран, который прячет их касанием, — `AbovePhoneButtons.lieUnder` |
 | `widgets/quiet_builder.dart` | `QuietBuilder` вместо `ListenableBuilder` для хранилища: закрытый экран не перерисовывается; `PartBuilder` — строка следит только за своей частью |
 | `widgets/photo_gallery.dart` | лента фото карточки; `changeMainPhoto`, `makeMainPhoto` — главное фото из уже добавленных |
-| `phone_gallery.dart` | выбор фото и видео телефона со всеми альбомами (Android: `PhoneGallery.kt`); подключается в `main.dart`. Видео до добавления — `widgets/phone_video.dart` |
+| `phone_gallery.dart` | выбор фото и видео телефона со всеми альбомами (Android: `PhoneGallery.kt`), выбор свайпом `_follow`, сразу с альбомов — `pickMedia(albums: true)`; подключается в `main.dart`. Видео до добавления — `widgets/phone_video.dart` |
 | `media_add.dart` | добавление фото, видео, файлов: очередь в фоне (`MediaAdder`), повторы, качество видео, лист «Добавить», подпись |
 | `widgets/note_media.dart` | экран вложений заметки: вкладки, выделение, порядок, перенос |
 | `widgets/gallery_home.dart`, `media_grid.dart`, `media_gallery.dart`, `similar_media.dart` | «Галерея»: вкладки, альбомы, корзина, «Похожие» |

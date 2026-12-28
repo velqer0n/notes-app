@@ -74,6 +74,7 @@ void main() {
     WidgetTester t, {
     bool videos = true,
     bool many = true,
+    bool albums = false,
   }) async {
     final nav = GlobalKey<NavigatorState>();
     await t.pumpWidget(
@@ -87,6 +88,7 @@ void main() {
       images: true,
       videos: videos,
       many: many,
+      albums: albums,
     );
     await t.pumpAndSettle();
     await t.pump(const Duration(milliseconds: 500));
@@ -175,12 +177,12 @@ void main() {
     await t.pump(const Duration(milliseconds: 700));
     await g.moveTo(t.getCenter(find.byKey(const Key('phoneItem_9'))));
     await t.pump();
-    expect(find.text('Выбрано 9'), findsOneWidget);
+    expect(find.text('Добавить 9 файлов'), findsOneWidget);
     await g.moveTo(t.getCenter(find.byKey(const Key('phoneItem_3'))));
     await t.pump();
     await g.up();
     await t.pump();
-    expect(find.text('Выбрано 3'), findsOneWidget);
+    expect(find.text('Добавить 3 файла'), findsOneWidget);
   });
 
   testWidgets('looked at whole: turned with a finger and ticked there', (
@@ -200,6 +202,96 @@ void main() {
     await t.tap(find.byKey(const Key('phoneTake')));
     await t.pumpAndSettle();
     expect((await got).single.path, 'f1');
+  });
+
+  testWidgets('whole albums and everything at once, more than the gallery app '
+      'gives', (t) async {
+    s.app = [];
+    s.media = [
+      for (var i = 0; i < 1300; i++)
+        PhoneMedia(
+          id: i,
+          date: DateTime(2026, 12, 26).subtract(Duration(hours: i)),
+          name: 'f$i',
+          size: 1 << 20,
+          albumId: 'a${i % 2}',
+          album: i.isEven ? 'Camera' : 'Папка',
+        ),
+    ];
+    await open(t, albums: true);
+    // The albums at once, though the gallery app would have answered.
+    await t.tap(find.byKey(const Key('phoneAlbumTick_1')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Добавить 650 файлов'), findsOneWidget);
+    expect(find.text('650 · выбрано 650'), findsOneWidget);
+    await t.tap(find.byKey(const Key('phoneAll')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Добавить 1300 файлов'), findsOneWidget);
+    expect(find.text('СНЯТЬ ВСЕ'), findsOneWidget);
+    await t.tap(find.byKey(const Key('phoneAlbumTick_1')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Добавить 650 файлов'), findsOneWidget);
+    await t.tap(find.byKey(const Key('phoneTake')));
+    await t.pumpAndSettle();
+    final files = await got;
+    expect(files, hasLength(650));
+    expect(files.first.path, 'f0');
+  });
+
+  testWidgets('sideways ticks at once, down goes on, the edge scrolls', (
+    t,
+  ) async {
+    s.media = [
+      for (var i = 0; i < 400; i++)
+        PhoneMedia(id: i, date: DateTime(2026), name: 'f$i', albumId: 'a'),
+    ];
+    await open(t);
+    await t.tap(find.byKey(const Key('phoneTabAll')));
+    await t.pumpAndSettle();
+    final a = t.getCenter(find.byKey(const Key('phoneItem_0')));
+    final b = t.getCenter(find.byKey(const Key('phoneItem_2')));
+    var g = await t.startGesture(a);
+    await g.moveBy(const Offset(30, 0));
+    await g.moveTo(b);
+    await t.pump();
+    expect(find.text('Добавить 3 файла'), findsOneWidget);
+    // Held at the bottom the grid runs on and ticks what comes.
+    final low = t.getBottomLeft(find.byType(GridView)).dy - 5;
+    await g.moveTo(Offset(b.dx, low));
+    for (var i = 0; i < 60; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    final grid = t.widget<GridView>(find.byType(GridView));
+    expect(grid.controller!.offset, greaterThan(500));
+    await g.up();
+    await t.pump();
+    final stopped = grid.controller!.offset;
+    await t.pump(const Duration(milliseconds: 300));
+    expect(grid.controller!.offset, stopped);
+    // Up and down it scrolls and ticks nothing.
+    await t.tap(find.byKey(const Key('phoneClear')));
+    await t.pumpAndSettle();
+    await t.drag(find.byType(GridView), const Offset(0, 300));
+    await t.pumpAndSettle();
+    expect(grid.controller!.offset, lessThan(stopped));
+    expect(find.byKey(const Key('phoneTake')), findsNothing);
+  });
+
+  testWidgets('all between the two ticked last', (t) async {
+    await open(t);
+    await t.tap(find.byKey(const Key('phoneTabAll')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('phoneItem_1')));
+    await t.tap(find.byKey(const Key('phoneItem_6')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Выбрать всё между · 4'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('phoneBetween')), findsNothing);
+    await t.tap(find.byKey(const Key('phoneTake')));
+    await t.pumpAndSettle();
+    expect((await got).map((f) => f.path), [
+      for (var i = 1; i <= 6; i++) 'f$i',
+    ]);
   });
 
   testWidgets('one photo is taken by a tap; no videos where none fit', (

@@ -952,8 +952,10 @@ Future<AddBatch?> addFromPhone(
   BuildContext context,
   Node node, {
   bool gallery = false,
+  bool albums = false,
 }) async {
   final files = await context.services.pickMedia(
+    albums: albums,
     onCopy: () => Toasts.instance.show('Беру выбранное…'),
   );
   if (!context.mounted) return null;
@@ -1148,8 +1150,24 @@ Future<void> showAddSheet(
                     Icons.photo_library,
                     'Фото и видео',
                     () => addFromPhone(context, node, gallery: gallery),
-                    'Из галереи телефона, сразу до 100',
+                    'Из галереи телефона',
                   ),
+                ],
+                // Also beside «Галерея» at the foot of a note: the phone's own
+                // gallery gives a few hundred at once and no whole albums.
+                row(
+                  'addAlbum',
+                  Icons.photo_album_outlined,
+                  'Альбом целиком',
+                  () => addFromPhone(
+                    context,
+                    node,
+                    gallery: gallery,
+                    albums: true,
+                  ),
+                  'Или сразу все фото: без предела по числу',
+                ),
+                if (!rest) ...[
                   row(
                     'addCamera',
                     Icons.photo_camera,

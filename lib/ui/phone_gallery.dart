@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,23 +15,29 @@ import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart' show showSnack;
 import 'theme.dart';
+import 'widgets/attachments_view.dart' show formatSize;
 import 'widgets/look_pages.dart';
 import 'widgets/phone_video.dart';
 import 'widgets/pinch.dart';
 import 'widgets/toasts.dart';
 
+/// As many as Samsung's gallery gives at once.
+const _galleryMost = 500;
+
 /// Lets the user choose and gives copies of what was chosen, in that order.
+/// [albums]: at once in this window, on its albums.
 Future<List<File>> pickFromPhoneGallery(
   NavigatorState nav, {
   required bool images,
   required bool videos,
   required bool many,
   bool direct = false,
+  bool albums = false,
   void Function()? onCopy,
 }) async {
   final services = nav.context.services;
   // The phone's own gallery first: there the albums lie as the user put them.
-  if (!nav.context.app.settings.ownPicker) {
+  if (!albums && !nav.context.app.settings.ownPicker) {
     Future<List<File>?> ask() => services.pickInGalleryApp(
       images: images,
       videos: videos,
@@ -43,7 +50,15 @@ Future<List<File>> pickFromPhoneGallery(
       await Future<void>.delayed(const Duration(milliseconds: 400));
       files = await ask();
     }
-    if (files != null) return files;
+    if (files != null) {
+      if (files.length >= _galleryMost) {
+        Toasts.instance.show(
+          'Галерея телефона отдаёт до $_galleryMost за раз. Больше: '
+          '«Добавить» или «Ещё» → «Альбом целиком»',
+        );
+      }
+      return files;
+    }
     if (!nav.mounted) return const [];
   }
   final got = await nav.push<(List<PhoneMedia>, List<File>)>(
@@ -53,6 +68,7 @@ Future<List<File>> pickFromPhoneGallery(
         videos: videos,
         many: many,
         direct: direct,
+        albums: albums,
       ),
     ),
   );
@@ -143,12 +159,16 @@ List<PhoneAlbum> albumsOf(List<PhoneMedia> items) {
 
 class PhoneGalleryScreen extends StatefulWidget {
   final bool images, videos, many, direct;
+
+  /// Opened for the albums, not because the gallery app is silent.
+  final bool albums;
   const PhoneGalleryScreen({
     super.key,
     required this.images,
     required this.videos,
     required this.many,
     this.direct = false,
+    this.albums = false,
   });
 
   @override
@@ -180,9 +200,13 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
   bool _on = true;
   Map<String, PhoneMedia> _before = {};
 
+  /// Which of the chosen in turn, by key.
+  Map<String, int> _place = const {};
+
   @override
   void initState() {
     super.initState();
+    if (widget.albums) _albums = true;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -192,7 +216,7 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     if (_services != null) return;
     _services = context.services;
     unawaited(_load(ask: true));
-    if (!context.app.settings.ownPicker) unawaited(_ask());
+    if (!widget.albums && !context.app.settings.ownPicker) unawaited(_ask());
   }
 
   Future<void> _ask() async {
@@ -203,6 +227,7 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _edge?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -279,6 +304,44 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     });
   }
 
+  /// Everything of [items], or nothing of it when all is chosen already.
+  void _tickAll(List<PhoneMedia> items) => setState(() {
+    if (items.every((m) => _chosen.containsKey(m.key))) {
+      for (final m in items) {
+        _chosen.remove(m.key);
+      }
+    } else {
+      for (final m in items) {
+        _chosen.putIfAbsent(m.key, () => m);
+      }
+    }
+  });
+
+  /// What stands in [shown] between the two ticked last and is not ticked,
+  /// from the earlier one to the later.
+  List<PhoneMedia> _between(List<PhoneMedia> shown) {
+    if (_chosen.length < 2) return const [];
+    final b = _chosen.keys.last;
+    final a = _chosen.keys.elementAt(_chosen.length - 2);
+    final i = shown.indexWhere((m) => m.key == a);
+    final j = shown.indexWhere((m) => m.key == b);
+    if (i < 0 || j < 0) return const [];
+    final part = [
+      for (var k = (i < j ? i : j) + 1; k < (i < j ? j : i); k++)
+        if (!_chosen.containsKey(shown[k].key)) shown[k],
+    ];
+    return i < j ? part : part.reversed.toList();
+  }
+
+  void _fill(List<PhoneMedia> gap) => setState(() {
+    final last = _chosen.keys.last;
+    final m = _chosen.remove(last)!;
+    for (final x in gap) {
+      _chosen[x.key] = x;
+    }
+    _chosen[last] = m;
+  });
+
   void _look(List<PhoneMedia> shown, int at) => Navigator.push<void>(
     context,
     MaterialPageRoute(
@@ -301,6 +364,63 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     final col = (p.dx ~/ step).clamp(0, columns - 1);
     final i = row * columns + col;
     return i < 0 || i >= count ? null : i;
+  }
+
+  void _pick(List<PhoneMedia> shown, int? i, Offset at) {
+    if (i == null) return;
+    _down = at;
+    _from = i;
+    _before = {..._chosen};
+    _on = !_chosen.containsKey(shown[i].key);
+    _slide(shown, i);
+  }
+
+  /// Near the top or the bottom the grid goes on by itself while the finger
+  /// is held there, the faster the nearer to the edge.
+  Timer? _edge;
+  Offset _finger = Offset.zero, _down = Offset.zero;
+  double _height = 0;
+
+  /// How far into the edge the finger is. The row it began in does not count:
+  /// it has to have gone that way.
+  double get _pull {
+    const near = 72.0, gone = 24.0;
+    final y = _finger.dy;
+    if (y < near && y < _down.dy - gone) return y - near;
+    if (y > _height - near && y > _down.dy + gone) return y - (_height - near);
+    return 0;
+  }
+
+  void _follow(Offset p, double height, VoidCallback slide) {
+    if (_from == null) return;
+    _finger = p;
+    _height = height;
+    _go = slide;
+    slide();
+    if (_pull == 0) return _stopEdge();
+    _edge ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!mounted || !_scroll.hasClients || _from == null) return;
+      final at = _scroll.position;
+      final to = (at.pixels + _pull.clamp(-72, 72) / 4).clamp(
+        at.minScrollExtent,
+        at.maxScrollExtent,
+      );
+      if (to == at.pixels) return;
+      at.jumpTo(to);
+      _go();
+    });
+  }
+
+  VoidCallback _go = () {};
+
+  void _stopEdge() {
+    _edge?.cancel();
+    _edge = null;
+  }
+
+  void _endPick() {
+    _from = null;
+    _stopEdge();
   }
 
   void _slide(List<PhoneMedia> shown, int? to) {
@@ -331,54 +451,72 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     builder: (context, columns, pinching) => _tiles(shown, columns, pinching),
   );
 
-  Widget _tiles(List<PhoneMedia> shown, int columns, bool pinching) =>
-      LayoutBuilder(
-        builder: (context, box) {
-          final grid = GridView.builder(
-            key: PageStorageKey('phoneGrid_${_open?.id}'),
-            controller: _scroll,
-            physics: pinching ? const NeverScrollableScrollPhysics() : null,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: _gap,
-              crossAxisSpacing: _gap,
-            ),
-            itemCount: shown.length,
-            itemBuilder: (_, i) => _tile(shown, i),
-          );
-          if (!widget.many) return Scrollbar(controller: _scroll, child: grid);
-          return GestureDetector(
-            onLongPressStart: (d) {
-              final i = _indexAt(
-                d.localPosition,
-                box.maxWidth,
-                columns,
-                shown.length,
-              );
-              if (i == null) return;
-              _from = i;
-              _before = {..._chosen};
-              _on = !_chosen.containsKey(shown[i].key);
-              _slide(shown, i);
-            },
-            onLongPressMoveUpdate: (d) {
-              if (pinching) return;
-              _slide(
-                shown,
-                _indexAt(d.localPosition, box.maxWidth, columns, shown.length),
-              );
-            },
-            onLongPressEnd: (_) => _from = null,
-            child: Scrollbar(controller: _scroll, child: grid),
-          );
-        },
+  Widget _tiles(
+    List<PhoneMedia> shown,
+    int columns,
+    bool pinching,
+  ) => LayoutBuilder(
+    builder: (context, box) {
+      final grid = GridView.builder(
+        key: PageStorageKey('phoneGrid_${_open?.id}'),
+        controller: _scroll,
+        physics: pinching ? const NeverScrollableScrollPhysics() : null,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisSpacing: _gap,
+          crossAxisSpacing: _gap,
+        ),
+        itemCount: shown.length,
+        itemBuilder: (_, i) => _tile(shown, i),
       );
+      if (!widget.many) return Scrollbar(controller: _scroll, child: grid);
+      final size = Size(box.maxWidth, box.maxHeight);
+      int? at(Offset p) => _indexAt(p, size.width, columns, shown.length);
+      void start(Offset p) => _pick(shown, at(p), p);
+      void move(Offset p) {
+        if (pinching) return;
+        _follow(p, size.height, () => _slide(shown, at(_finger)));
+      }
+
+      return RawGestureDetector(
+        gestures: {
+          // Held for a moment: ticks from there, any way it goes.
+          LongPressGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                () => LongPressGestureRecognizer(
+                  duration: const Duration(milliseconds: 280),
+                ),
+                (r) => r
+                  ..onLongPressStart = ((d) => start(d.localPosition))
+                  ..onLongPressMoveUpdate = ((d) => move(d.localPosition))
+                  ..onLongPressEnd = ((_) => _endPick())
+                  ..onLongPressCancel = _endPick,
+              ),
+          // Begun sideways it ticks at once and may then go down; begun
+          // up or down it scrolls.
+          HorizontalDragGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<
+                HorizontalDragGestureRecognizer
+              >(
+                HorizontalDragGestureRecognizer.new,
+                (r) => r
+                  ..dragStartBehavior = DragStartBehavior.down
+                  ..onStart = ((d) {
+                    if (!pinching) start(d.localPosition);
+                  })
+                  ..onUpdate = ((d) => move(d.localPosition))
+                  ..onEnd = ((_) => _endPick())
+                  ..onCancel = _endPick,
+              ),
+        },
+        child: Scrollbar(controller: _scroll, child: grid),
+      );
+    },
+  );
 
   Widget _tile(List<PhoneMedia> shown, int i) {
     final m = shown[i];
-    final n = _chosen.containsKey(m.key)
-        ? _chosen.keys.toList().indexOf(m.key) + 1
-        : 0;
+    final n = _place[m.key] ?? 0;
     return GestureDetector(
       key: Key('phoneItem_$i'),
       onTap: () => _tap(m),
@@ -422,12 +560,18 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
                 ),
                 child: n == 0
                     ? null
-                    : Text(
-                        '$n',
-                        style: const TextStyle(
-                          color: Colors.black,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+                    : Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$n',
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
               ),
@@ -474,11 +618,32 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: SizedBox.expand(
-                  child: PhoneThumb(
-                    a.items.first,
-                    key: ValueKey(a.items.first.key),
-                  ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PhoneThumb(a.items.first, key: ValueKey(a.items.first.key)),
+                    if (widget.many)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Semantics(
+                          button: true,
+                          label: 'Выбрать альбом целиком',
+                          child: GestureDetector(
+                            key: Key('phoneAlbumTick_$i'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _tickAll(a.items),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 8, 8, 14),
+                              child: _Tick(
+                                all: n == a.items.length,
+                                some: n > 0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -524,6 +689,13 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
     final open = _open;
     final shown = open?.items ?? items ?? const <PhoneMedia>[];
     final inAlbums = _albums && open == null;
+    _place = {for (final (i, k) in _chosen.keys.indexed) k: i + 1};
+    final every =
+        shown.isNotEmpty && shown.every((m) => _chosen.containsKey(m.key));
+    final gap = widget.many && !inAlbums
+        ? _between(shown)
+        : const <PhoneMedia>[];
+    final size = _chosen.values.fold(0, (a, m) => a + m.size);
     final Widget body;
     if (_access == null) {
       body = const Center(child: CircularProgressIndicator());
@@ -546,8 +718,8 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            open?.name ??
-                (_chosen.isEmpty ? 'Галерея' : 'Выбрано ${_chosen.length}'),
+            // How many are chosen is said on the button.
+            open?.name ?? 'Галерея',
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
@@ -557,6 +729,12 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
                 tooltip: 'Снять выбор',
                 icon: const Icon(Icons.deselect),
                 onPressed: () => setState(_chosen.clear),
+              ),
+            if (widget.many && shown.isNotEmpty)
+              TextButton(
+                key: const Key('phoneAll'),
+                onPressed: () => _tickAll(shown),
+                child: Text(every ? 'СНЯТЬ ВСЕ' : 'ВЫБРАТЬ ВСЕ'),
               ),
           ],
         ),
@@ -606,6 +784,16 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
                 ),
               ),
             Expanded(child: body),
+            if (gap.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: FilledButton.tonalIcon(
+                  key: const Key('phoneBetween'),
+                  icon: const Icon(Icons.unfold_more),
+                  label: Text('Выбрать всё между · ${gap.length}'),
+                  onPressed: () => _fill(gap),
+                ),
+              ),
           ],
         ),
         bottomNavigationBar: _chosen.isEmpty
@@ -621,7 +809,8 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
                     )),
                     child: Text(
                       'Добавить ${_chosen.length} '
-                      '${manyWord(_chosen.length, 'файл', 'файла', 'файлов')}',
+                      '${manyWord(_chosen.length, 'файл', 'файла', 'файлов')}'
+                      '${size == 0 ? '' : ' · ${formatSize(size)}'}',
                     ),
                   ),
                 ),
@@ -629,6 +818,26 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
       ),
     );
   }
+}
+
+/// The circle of an album: whole, a part of it, nothing.
+class _Tick extends StatelessWidget {
+  final bool all, some;
+  const _Tick({required this.all, required this.some});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 28,
+    height: 28,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: some ? context.accent : Colors.black.withValues(alpha: 0.35),
+      border: Border.all(color: Colors.white, width: 1.5),
+    ),
+    child: some
+        ? Icon(all ? Icons.check : Icons.remove, size: 18, color: Colors.black)
+        : null,
+  );
 }
 
 class _Label extends StatelessWidget {

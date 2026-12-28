@@ -109,7 +109,10 @@ class FakeServices extends PlatformServices {
   }
 
   @override
-  Future<List<File>> pickMedia({void Function()? onCopy}) async {
+  Future<List<File>> pickMedia({
+    void Function()? onCopy,
+    bool albums = false,
+  }) async {
     final all = List.of(images.take(pickMany));
     images.removeRange(0, all.length);
     return all;

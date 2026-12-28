@@ -204,6 +204,7 @@ typedef GalleryPicker = Future<List<File>> Function({
   required bool videos,
   required bool many,
   bool direct,
+  bool albums,
   void Function()? onCopy,
 });
 
@@ -294,7 +295,11 @@ abstract class PlatformServices {
 
   /// Photos and videos together from the phone's gallery, as they are.
   /// [onCopy]: chosen, and being copied now (long for big videos).
-  Future<List<File>> pickMedia({void Function()? onCopy}) => pickFiles();
+  /// [albums]: in the app's own window, where whole albums can be taken.
+  Future<List<File>> pickMedia({
+    void Function()? onCopy,
+    bool albums = false,
+  }) => pickFiles();
 
   /// A video taken with the camera.
   Future<File?> takeVideo() async => null;
@@ -783,6 +788,7 @@ class RealPlatformServices extends PlatformServices {
     bool videos = false,
     bool many = true,
     bool direct = false,
+    bool albums = false,
     void Function()? onCopy,
   }) async =>
       await galleryPicker?.call(
@@ -790,6 +796,7 @@ class RealPlatformServices extends PlatformServices {
         videos: videos,
         many: many,
         direct: direct,
+        albums: albums,
         onCopy: onCopy,
       ) ??
       const [];
@@ -1132,8 +1139,11 @@ class RealPlatformServices extends PlatformServices {
   });
 
   @override
-  Future<List<File>> pickMedia({void Function()? onCopy}) =>
-      _fromGallery(videos: true, direct: true, onCopy: onCopy);
+  Future<List<File>> pickMedia({
+    void Function()? onCopy,
+    bool albums = false,
+  }) =>
+      _fromGallery(videos: true, direct: true, albums: albums, onCopy: onCopy);
 
   @override
   Future<File?> takeVideo() => whileBusy(() async {
