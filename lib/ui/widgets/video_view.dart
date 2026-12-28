@@ -19,7 +19,9 @@ import '../theme.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../media_add.dart' show editCaption;
+import '../navigation.dart' show openNode;
 import 'attachments_view.dart';
+import 'media_notes.dart' show openNotesWith;
 import 'now_playing.dart';
 import '../../editor/sound_editor_screen.dart' show revertFile;
 import '../../editor/video_editor_screen.dart';
@@ -1406,6 +1408,44 @@ class _VideoPageState extends State<VideoPage> {
     );
   }
 
+  Future<void> _info() async {
+    final n = openNotesWith(_vault, widget.attachment).firstOrNull ?? _note;
+    final c = _c;
+    if (n == null) return;
+    final open = await showFileFacts(context, n, widget.attachment, () async {
+      VideoInfo? i;
+      if (c != null) {
+        try {
+          i = await _services.videoInfo(Uri.parse(c.dataSource).toFilePath());
+        } catch (_) {
+          // What the player knows is shown anyway.
+        }
+      }
+      final v = c?.value;
+      final w = i?.width ?? v?.size.width.round() ?? 0;
+      final h = i?.height ?? v?.size.height.round() ?? 0;
+      return [
+        if (v != null && v.duration > Duration.zero)
+          (Icons.schedule, 'Длится', _fmt(v.duration)),
+        if (w > 0 && h > 0) (Icons.aspect_ratio, 'Кадр', '$w × $h'),
+        if (i != null) ...[
+          (Icons.speed, 'Кадров', '${i.fps.round()} в секунду'),
+          if (i.bits > 0)
+            (
+              Icons.data_usage,
+              'Поток',
+              '${(i.bits / 1e6).toStringAsFixed(1).replaceAll('.', ',')} '
+                  'Мбит/с',
+            ),
+          (Icons.volume_up, 'Звук', i.sound ? 'есть' : 'нет'),
+        ],
+      ];
+    });
+    if (!open || !mounted) return;
+    await c?.pause();
+    if (mounted) await openNode(context, n);
+  }
+
   Future<void> _more(String v) async {
     final c = _c;
     switch (v) {
@@ -1427,6 +1467,8 @@ class _VideoPageState extends State<VideoPage> {
         if (n != null && mounted) {
           await openShrink(context, [(n, widget.attachment)]);
         }
+      case 'info':
+        await _info();
       case 'subs':
         await _subtitles();
       case 'marks':
@@ -1810,6 +1852,12 @@ class _VideoPageState extends State<VideoPage> {
                 key: Key('videoSound'),
                 value: 'sound',
                 child: Text('Сохранить звук'),
+              ),
+            if (_note != null)
+              const PopupMenuItem(
+                key: Key('videoInfo'),
+                value: 'info',
+                child: Text('Сведения'),
               ),
           ],
         ),

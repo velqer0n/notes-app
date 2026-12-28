@@ -75,6 +75,92 @@ Widget infoRow(IconData icon, String label, String value) => Padding(
   ),
 );
 
+/// «Сведения» of a photo, a video or a sound. [measure]: what only the file
+/// itself can tell. True: its note is wanted.
+Future<bool> showFileFacts(
+  BuildContext context,
+  Node n,
+  Attachment a,
+  Future<List<(IconData, String, String)>> Function() measure,
+) async {
+  final facts = measure();
+  final vault = context.vault;
+  final albums = [
+    for (final al in vault.media.albums)
+      if (vault.media.filesOf(al).contains(a.id)) al.name,
+  ];
+  final marked = [
+    for (final id in vault.media.who[a.id] ?? const <String>{})
+      ?vault.whoName(id),
+  ];
+  final open = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(a.name, style: const TextStyle(fontSize: 16)),
+              if (a.caption.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(a.caption),
+              ],
+              const SizedBox(height: 8),
+              infoRow(
+                Icons.description,
+                'Заметки',
+                openNotesWith(vault, a).length < 2
+                    ? n.displayTitle
+                    : openNotesWith(
+                        vault,
+                        a,
+                      ).map((n) => n.displayTitle).join(', '),
+              ),
+              infoRow(
+                Icons.event,
+                'Добавлено',
+                DateFormat('d MMM y, HH:mm', 'ru').format(a.createdAt),
+              ),
+              infoRow(Icons.sd_storage, 'Весит', formatSize(a.size)),
+              FutureBuilder(
+                future: facts,
+                builder: (_, s) => Column(
+                  children: [
+                    for (final (i, l, t)
+                        in s.data ?? const <(IconData, String, String)>[])
+                      infoRow(i, l, t),
+                  ],
+                ),
+              ),
+              if (marked.isNotEmpty)
+                infoRow(
+                  Icons.face,
+                  a.kind == AttachmentKind.video ? 'На видео' : 'На фото',
+                  marked.join(', '),
+                ),
+              if (albums.isNotEmpty)
+                infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                key: const Key('viewerOpenNote'),
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Открыть заметку'),
+                onPressed: () => Navigator.pop(c, true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  return open == true;
+}
+
 /// Said in place of a file that is not on the phone.
 const notHere =
     'Этого файла нет на телефоне: ещё не загружена часть, в которой он лежит, '
@@ -1700,79 +1786,14 @@ class _ImageViewerState extends State<ImageViewer> {
   }
 
   Future<void> _info() async {
-    final a = _images[_index];
-    final n = _owner(_index);
-    final vault = context.vault;
-    final albums = [
-      for (final al in vault.media.albums)
-        if (vault.media.filesOf(al).contains(a.id)) al.name,
-    ];
-    final marked = [
-      for (final id in vault.media.who[a.id] ?? const <String>{})
-        ?vault.whoName(id),
-    ];
-    final open = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(a.name, style: const TextStyle(fontSize: 16)),
-                if (a.caption.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(a.caption),
-                ],
-                const SizedBox(height: 8),
-                infoRow(
-                  Icons.description,
-                  'Заметки',
-                  openNotesWith(vault, a).length < 2
-                      ? n.displayTitle
-                      : openNotesWith(
-                          vault,
-                          a,
-                        ).map((n) => n.displayTitle).join(', '),
-                ),
-                infoRow(
-                  Icons.event,
-                  'Добавлено',
-                  DateFormat('d MMM y, HH:mm', 'ru').format(a.createdAt),
-                ),
-                infoRow(Icons.sd_storage, 'Весит', formatSize(a.size)),
-                FutureBuilder(
-                  future: _measure(a),
-                  builder: (_, s) => s.data == null
-                      ? const SizedBox.shrink()
-                      : infoRow(
-                          Icons.photo_size_select_large,
-                          'Размер',
-                          s.data!,
-                        ),
-                ),
-                if (marked.isNotEmpty)
-                  infoRow(Icons.face, 'На фото', marked.join(', ')),
-                if (albums.isNotEmpty)
-                  infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  key: const Key('viewerOpenNote'),
-                  icon: const Icon(Icons.open_in_new),
-                  label: const Text('Открыть заметку'),
-                  onPressed: () => Navigator.pop(c, true),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (open != true || !mounted) return;
+    final a = _images[_index], n = _owner(_index);
+    final open = await showFileFacts(context, n, a, () async {
+      final size = await _measure(a);
+      return [
+        if (size != null) (Icons.photo_size_select_large, 'Размер', size),
+      ];
+    });
+    if (!open || !mounted) return;
     await openNode(context, n);
     _dropGone();
   }

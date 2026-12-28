@@ -6,6 +6,7 @@ import '../../editor/sound_editor_screen.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
+import '../navigation.dart' show openNode;
 import 'attachments_view.dart';
 import 'lyrics_view.dart';
 import 'media_grid.dart';
@@ -159,6 +160,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                     value: 'open',
                     child: Text('Заметки, где он есть'),
                   ),
+                  PopupMenuItem(
+                    key: Key('audioInfo'),
+                    value: 'info',
+                    child: Text('Сведения'),
+                  ),
                 ],
               ),
           ],
@@ -224,6 +230,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
         await pickAlbumFor(context, [(n, a)]);
       case 'open':
         await showMediaNotes(context, a);
+      case 'info':
+        final d = _np.duration;
+        final open = await showFileFacts(
+          context,
+          n,
+          a,
+          () async => [
+            if (d > Duration.zero) (Icons.schedule, 'Длится', fmtTime(d)),
+          ],
+        );
+        if (open && context.mounted) await openNode(context, n);
       case 'edit':
         final r = await editSound(context, n, a);
         // Another sound now: the player starts anew with it.

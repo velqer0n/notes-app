@@ -167,6 +167,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
+    // What is known of it, without going back to the gallery.
+    await menu('videoInfo');
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 5),
+    );
+    expect(find.text('Весит'), findsOneWidget);
+    expect(find.text('Длится'), findsOneWidget);
+    expect(find.byKey(const Key('viewerOpenNote')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+
     await menu('videoAB');
     await tester.tap(find.byKey(const Key('videoFwd10')));
     await tester.pump();
