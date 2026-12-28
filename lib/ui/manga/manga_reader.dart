@@ -28,7 +28,6 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import '../widgets/media_gallery.dart' show pickAlbumFor;
 import '../widgets/note_multi_picker.dart';
-import '../widgets/toasts.dart';
 import 'chapters_screen.dart';
 import 'manga_look.dart';
 import 'manga_page.dart';
