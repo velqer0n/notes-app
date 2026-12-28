@@ -10,6 +10,7 @@ import 'package:notty/ui/media_add.dart';
 import 'package:notty/ui/widgets/toasts.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 import 'package:notty/app_state.dart';
+import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/read_aloud.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/background_work.dart';
@@ -732,6 +733,9 @@ Future<(AppState, FakeServices)> startApp(
   ReadAloud.keep = Duration.zero;
   resetShikiPictures();
   NColors.light = false;
+  // As if got already; test/parts_test.dart asks for them.
+  ExtraPart.text.files = const [];
+  ExtraPart.cut.files = const [];
   final root = dir ?? (await tester.runAsync(tempDir))!;
   final services = FakeServices(root);
   final app = AppState(

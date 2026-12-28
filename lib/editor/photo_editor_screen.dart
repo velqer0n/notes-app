@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../data/page_fix.dart' show PageSource;
 import '../data/vault.dart';
+import '../services/extra_part.dart';
+import '../ui/parts.dart';
 import '../ui/app_scope.dart';
 import '../ui/dialogs/dialogs.dart' show showSnack;
 import '../ui/theme.dart';
@@ -999,7 +1001,11 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       if (smart && line.isNotEmpty && len < 0.03) await _tapFigure(line.first);
       return;
     }
-    if (smart) setState(() => _busy = 'Ищу контур…');
+    if (smart) {
+      await _askForNet();
+      if (!mounted) return;
+      setState(() => _busy = 'Ищу контур…');
+    }
     try {
       final px = await r.pixels();
       final sw = r.source.width, sh = r.source.height;
@@ -1038,6 +1044,16 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         });
       }
     }
+  }
+
+  bool _netAsked = false;
+
+  /// Offers the exact way once, while it is not on the phone; without it the
+  /// figure is cut out by colours.
+  Future<void> _askForNet() async {
+    if (_netAsked) return;
+    _netAsked = true;
+    await partReady(context, ExtraPart.cut);
   }
 
   Future<FigureCutter> _figures() async {
@@ -1086,7 +1102,10 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (m == null || m.isEmpty) {
       Toasts.instance.show(
         !works
-            ? 'Касанием здесь не выйдет: поправьте кистью'
+            ? ExtraPart.cut.ready
+                  ? 'Касанием здесь не выйдет: поправьте кистью'
+                  : 'Касание работает с «Точным вырезанием»: скачать можно '
+                        'в Настройках, «Дополнительные части»'
             : 'Не понял, что здесь: поправьте кистью',
       );
       return;

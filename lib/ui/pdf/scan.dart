@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/extra_part.dart';
+import '../parts.dart';
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart';
 import '../app_scope.dart';
@@ -53,7 +55,7 @@ Future<void> scanInto(
   final services = context.services;
   final sheets = await scanSheets(context);
   if (sheets == null || sheets.isEmpty || !context.mounted) return;
-  final how = await showModalBottomSheet<String>(
+  var how = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -101,6 +103,13 @@ Future<void> scanInto(
   }
 
   if (how == null || !context.mounted) return drop();
+  if (how == 'text' && !await partReady(context, ExtraPart.text)) {
+    // Nothing to read with: the sheets are not thrown away for that.
+    how = 'photos';
+    if (!context.mounted) return drop();
+    showSnack(context, 'Листы сохраняются как фото');
+  }
+  if (!context.mounted) return drop();
   Future<Node> target() async =>
       node ??
       await vault.createNode(NodeType.note, parentId, title: _scanName());

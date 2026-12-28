@@ -349,6 +349,11 @@ class Node {
       case NodeType.note:
         b.writeln(readText);
         b.writeln(templateSearchText);
+        if (data['board'] case {'items': final List l}) {
+          for (final x in l) {
+            if (x is Map && x['t'] is String) b.writeln(x['t']);
+          }
+        }
         for (final e in (data['profile'] as List?) ?? const []) {
           if (e is Map) b.writeln('${e['v'] ?? ''}');
         }

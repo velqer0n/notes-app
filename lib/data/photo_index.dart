@@ -23,14 +23,24 @@ class SeenPhoto {
   /// A drawing or not; null when it was not asked yet.
   final bool? drawn;
   final List<(Box, Int8List)> faces;
-  const SeenPhoto(this.mark, this.grey, this.drawn, this.faces);
+
+  /// Looked at by the «exact» network: what the two say of a face cannot be
+  /// compared.
+  final bool fine;
+  const SeenPhoto(
+    this.mark,
+    this.grey,
+    this.drawn,
+    this.faces, {
+    this.fine = false,
+  });
 
   List<Object?> toJson() => [
     mark,
     grey.w,
     grey.h,
     base64Encode(grey.px),
-    drawn,
+    drawn == true && fine ? 2 : drawn,
     for (final (b, l) in faces)
       [b.l, b.t, b.r, b.b, base64Encode(Uint8List.sublistView(l))],
   ];
@@ -38,7 +48,7 @@ class SeenPhoto {
   static SeenPhoto fromJson(List<dynamic> j) => SeenPhoto(
     j[0] as String,
     Grey(base64Decode(j[3] as String), j[1] as int, j[2] as int),
-    j[4] as bool?,
+    j[4] == 2 ? true : j[4] as bool?,
     [
       for (final f in j.skip(5).cast<List<dynamic>>())
         (
@@ -51,6 +61,7 @@ class SeenPhoto {
           Int8List.fromList(base64Decode(f[4] as String)),
         ),
     ],
+    fine: j[4] == 2,
   );
 }
 
@@ -130,7 +141,11 @@ class PhotoIndex extends ChangeNotifier {
 
   bool _fresh(Attachment a, {required bool faces}) {
     final s = seen[a.id];
-    return s != null && s.mark == markOf(a) && (!faces || s.drawn != null);
+    return s != null &&
+        s.mark == markOf(a) &&
+        (!faces ||
+            s.drawn == false ||
+            (s.drawn == true && s.fine == DrawnStore.instance.fine));
   }
 
   /// How many photos wait to be looked at ([faces]: for characters too).
@@ -142,10 +157,15 @@ class PhotoIndex extends ChangeNotifier {
     final now = photos();
     return [
       for (final e in seen.entries)
-        if (now.containsKey(e.key))
+        if (now.containsKey(e.key) && e.value.fine == DrawnStore.instance.fine)
           for (final (b, l) in e.value.faces) Face(e.key, b, l),
     ];
   }
+
+  List<(Box, Int8List)>? _facesOf(String id) => switch (seen[id]) {
+    final s? when s.fine == DrawnStore.instance.fine => s.faces,
+    _ => null,
+  };
 
   Map<String, Grey> greys() {
     final now = photos();
@@ -169,7 +189,7 @@ class PhotoIndex extends ChangeNotifier {
       }
       // Alone on the first photos of its own note.
       for (final id in n.gallery.take(3)) {
-        final f = seen[id]?.faces;
+        final f = _facesOf(id);
         if (f != null && f.length == 1 && now.containsKey(id)) {
           if (vault.media.whoNot[id]?.contains(n.id) ?? false) continue;
           final w = vault.media.who[id];
@@ -181,7 +201,7 @@ class PhotoIndex extends ChangeNotifier {
     }
     final many = <(List<(Box, Int8List)>, Set<String>)>[];
     for (final e in vault.media.who.entries) {
-      final f = seen[e.key]?.faces;
+      final f = _facesOf(e.key);
       if (f == null || f.isEmpty || !now.containsKey(e.key)) continue;
       final w = {
         for (final x in e.value)
@@ -198,7 +218,11 @@ class PhotoIndex extends ChangeNotifier {
     };
     for (final (f, w) in many) {
       final mine = {for (final x in w) x: ?alone[x]};
-      final g = guessWho([for (final (b, l) in f) Face('', b, l)], mine);
+      final g = guessWho(
+        [for (final (b, l) in f) Face('', b, l)],
+        mine,
+        gap: 0,
+      );
       for (final (face, who, _) in g) {
         add(who, face.look);
       }
@@ -231,6 +255,7 @@ class PhotoIndex extends ChangeNotifier {
     final key = (
       seen.length,
       _version,
+      DrawnStore.instance.fine,
       n(vault.media.who),
       n(vault.media.whoNot),
       photos().length,
@@ -322,6 +347,7 @@ class PhotoIndex extends ChangeNotifier {
             grey,
             net == null ? null : f != null,
             f ?? const [],
+            fine: f != null && store.fine,
           );
           inRow = 0;
         } on FormatException {

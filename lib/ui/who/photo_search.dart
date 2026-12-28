@@ -229,9 +229,8 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
         body: MediaGrid(
           items: shown,
           selection: _sel,
-          groupOf: (it) => sameIds.contains(it.$2.id)
-              ? 'Тот же кадр'
-              : 'Похожий персонаж',
+          groupOf: (it) =>
+              sameIds.contains(it.$2.id) ? 'Тот же кадр' : 'Похожий персонаж',
           header: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),

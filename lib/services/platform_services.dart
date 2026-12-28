@@ -934,12 +934,14 @@ class RealPlatformServices extends PlatformServices {
   });
 
   @override
-  Future<String> recognizeText(File image) => TesseractOcr.extractText(
+  Future<String> recognizeText(File image) async => TesseractOcr.extractText(
     image.path,
-    config: const OCRConfig(
+    config: OCRConfig(
       language: 'rus+eng',
       engine: OCREngine.tesseract,
-      options: {TesseractConfig.preserveInterwordSpaces: '1'},
+      // The folder that holds «tessdata» (ExtraPart.text).
+      tessDataPath: '${(await appDir()).path}/parts',
+      options: const {TesseractConfig.preserveInterwordSpaces: '1'},
     ),
   );
 

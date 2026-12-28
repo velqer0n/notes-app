@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
+import '../services/extra_part.dart';
 import 'smart_cut.dart';
 
 /// Cutting a figure out with a small neural network that knows what a thing
@@ -35,14 +37,16 @@ abstract class FigureNet {
 }
 
 class OnnxFigureNet implements FigureNet {
+  /// Where its two files are; else where [ExtraPart.cut] keeps them.
+  final Directory? dir;
+  OnnxFigureNet([this.dir]);
   OrtSession? _look, _ask;
 
-  static Future<OrtSession> _open(String name) =>
-      OnnxRuntime().createSessionFromAsset(
-        'assets/cut/$name.onnx',
-        // A big arena would stay taken after the first look.
-        options: OrtSessionOptions(intraOpNumThreads: 4, useArena: false),
-      );
+  Future<OrtSession> _open(String name) => OnnxRuntime().createSession(
+    '${(dir ?? ExtraPart.cut.dir)!.path}/$name.onnx',
+    // A big arena would stay taken after the first look.
+    options: OrtSessionOptions(intraOpNumThreads: 4, useArena: false),
+  );
 
   @override
   Future<Object> look(Float32List pixels) async {

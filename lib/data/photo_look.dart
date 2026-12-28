@@ -355,13 +355,16 @@ const maybeSame = 0.6;
 
 /// Who may be on the photos: for each face the one of [known] it is most
 /// like. [taken]: who is marked on a file already; [not]: who is not there.
-/// The surest first; one name once a photo.
+/// The surest first; one name once a photo. Two names nearly as good, and
+/// neither very good: nobody is named — on blurred, small and covered faces
+/// that is where most mistakes are.
 List<(Face, String, double)> guessWho(
   List<Face> faces,
   Map<String, List<Int8List>> known, {
   Map<String, Set<String>> taken = const {},
   Map<String, Set<String>> not = const {},
   double from = maybeSame,
+  double gap = 0.06,
 }) {
   final refs = {
     for (final e in known.entries) e.key: [for (final l in e.value) lookOf(l)],
@@ -387,6 +390,17 @@ List<(Face, String, double)> guessWho(
       if (c < from) break;
       if (faceDone.contains(f) || whoDone.contains(who)) continue;
       if (not[e.key]?.contains(who) ?? false) continue;
+      if (c < 0.8 &&
+          pairs.any(
+            (p) =>
+                identical(p.$1, f) &&
+                p.$2 != who &&
+                p.$3 > c - gap &&
+                !whoDone.contains(p.$2) &&
+                !(not[e.key]?.contains(p.$2) ?? false),
+          )) {
+        continue;
+      }
       faceDone.add(f);
       whoDone.add(who);
       if (!(taken[e.key]?.contains(who) ?? false)) out.add((f, who, c));

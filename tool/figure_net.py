@@ -10,8 +10,8 @@ import onnxruntime as ort
 
 opt = ort.SessionOptions()
 opt.intra_op_num_threads = 4
-look = ort.InferenceSession('assets/cut/look.onnx', opt)
-ask = ort.InferenceSession('assets/cut/ask.onnx', opt)
+look = ort.InferenceSession('models/cut/look.onnx', opt)
+ask = ort.InferenceSession('models/cut/ask.onnx', opt)
 i, o, seen = sys.stdin.buffer, sys.stdout.buffer, {}
 while True:
     c = i.read(1)

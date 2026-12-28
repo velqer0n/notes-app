@@ -5,13 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../data/odd_pictures.dart' show isOddPicture;
 import '../data/templates.dart' show addWords;
+import '../services/extra_part.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'parts.dart';
 import 'theme.dart';
 
 /// The text of [images] one after another; null: it did not work.
 Future<String?> recognizeAll(BuildContext context, List<File> images) async {
   final services = context.services;
+  if (!await partReady(context, ExtraPart.text) || !context.mounted) {
+    return null;
+  }
   showDialog<void>(
     context: context,
     barrierDismissible: false,

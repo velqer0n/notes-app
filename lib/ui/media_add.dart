@@ -20,6 +20,7 @@ import '../services/background_work.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'ink/ink_screen.dart';
 import 'manga/phone_folder_screen.dart' show pickFromPhone;
 import 'theme.dart';
 import 'ocr.dart' show ocrNewPhoto;
@@ -1037,6 +1038,19 @@ Future<bool> addFromNotty(
   return true;
 }
 
+/// A sheet written by hand becomes a picture of [node].
+Future<void> inkInto(
+  BuildContext context,
+  Node node, {
+  bool gallery = false,
+}) async {
+  final vault = context.vault;
+  final a = await openInk(context, node: node);
+  if (a == null || !gallery || node.gallery.contains(a.id)) return;
+  node.gallery = [...node.gallery, a.id];
+  await vault.save(node);
+}
+
 /// One of the pictures [node] already holds becomes one of its photos.
 Future<void> addFromHere(
   BuildContext context,
@@ -1172,6 +1186,13 @@ Future<void> showAddSheet(
                   'Взять из Notty',
                   () => addFromNotty(context, node, gallery: gallery),
                   'Из других заметок, без второй копии',
+                ),
+                row(
+                  'addInk',
+                  Icons.draw_outlined,
+                  'Написать от руки',
+                  () => inkInto(context, node, gallery: gallery),
+                  'Чистый лист: пальцем или стилусом',
                 ),
                 if (!gallery) ...[
                   row(

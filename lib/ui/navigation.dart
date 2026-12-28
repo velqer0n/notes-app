@@ -16,6 +16,7 @@ import 'app_scope.dart';
 import 'folder_pack_ui.dart';
 import 'pdf_export.dart' show sharePdf;
 import 'dialogs/dialogs.dart';
+import 'ink/ink_screen.dart';
 import 'dialogs/note_info.dart';
 import 'dialogs/selection_info.dart';
 import 'library_refresh.dart';
@@ -25,6 +26,7 @@ import 'screens/drawer_settings_screen.dart' show CreateSettingsScreen;
 import 'screens/compare_screen.dart' show compareWith;
 import 'screens/editor_screen.dart';
 import 'screens/folder_screen.dart';
+import 'screens/board_screen.dart';
 import 'screens/smart_folder_screen.dart';
 import 'theme.dart';
 import 'widgets/icon_picker.dart';
@@ -56,6 +58,11 @@ Future<void> openNode(
       context,
       MaterialPageRoute(builder: (_) => SmartFolderScreen(nodeId: node.id)),
     );
+  } else if (!card && isBoard(node)) {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => BoardScreen(nodeId: node.id)),
+    );
   } else if (!card && isStory(node) && hasText(node)) {
     await openReader(context, node);
   } else {
@@ -67,6 +74,9 @@ Future<void> openNode(
     );
   }
 }
+
+/// «Доска»: opens as a board, not as a page.
+bool isBoard(Node n) => n.data['template'] == 'board';
 
 /// Opens the folder or note [id] the app was left at, with the folders
 /// above it under it, so "back" walks up as it did. Stops before a folder
@@ -85,6 +95,8 @@ void restorePlace(BuildContext context, String id) {
     MaterialPageRoute<void>(
       builder: (_) => n.isSmart
           ? SmartFolderScreen(nodeId: n.id)
+          : isBoard(n)
+          ? BoardScreen(nodeId: n.id)
           : isStory(n) && hasText(n)
           ? ReaderScreen(nodeId: n.id)
           : EditorScreen(nodeId: n.id),
@@ -271,6 +283,12 @@ Future<void> createAndOpen(
     await openNode(context, n);
     return;
   }
+  if (isBoard(n)) {
+    n.title = 'Доска';
+    await vault.save(n);
+    if (context.mounted) await openNode(context, n);
+    return;
+  }
   await Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => EditorScreen(nodeId: n.id, isNew: true)),
@@ -452,6 +470,13 @@ const createOptions = <CreateOption>[
     Icons.auto_awesome,
     Color(0xFFFFD54F),
     'Умная папка',
+  ),
+  CreateOption(
+    NodeType.note,
+    'board',
+    Icons.dashboard_customize,
+    Color(0xFFFF8A65),
+    'Доска',
   ),
   CreateOption(
     NodeType.note,
@@ -658,6 +683,14 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
                 dense: true,
                 onTap: () => Navigator.pop(c, 'scan'),
               ),
+              ListTile(
+                key: const Key('createInk'),
+                leading: const Icon(Icons.draw_outlined),
+                title: const Text('Написать от руки'),
+                subtitle: const Text('чистый лист: пальцем или стилусом'),
+                dense: true,
+                onTap: () => Navigator.pop(c, 'ink'),
+              ),
               if (more.isNotEmpty)
                 InkWell(
                   key: const Key('createMore'),
@@ -703,6 +736,10 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   }
   if (opt == 'scan' && context.mounted) {
     await scanInto(context, parentId: parentId);
+    return;
+  }
+  if (opt == 'ink' && context.mounted) {
+    await openInk(context, parentId: parentId);
     return;
   }
   if (opt == 'settings' && context.mounted) {

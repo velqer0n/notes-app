@@ -11,6 +11,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart' show openNode;
 import '../theme.dart';
+import '../screens/parts_screen.dart';
 import '../widgets/attachments_view.dart' show EncryptedImage, formatSize;
 import '../widgets/gallery_home.dart' show AlbumScreen;
 import '../widgets/media_grid.dart' show MediaItem;
@@ -115,7 +116,7 @@ class _WhoScreenState extends State<WhoScreen> {
             'Приложение может само находить рисованных персонажей: аниме, '
                 'манга, комиксы. Всё считается на телефоне, фото никуда не '
                 'уходят. Людей на фотографиях отмечаете вы сами.',
-            'СКАЧАТЬ РАСПОЗНАВАНИЕ · ${formatSize(DrawnStore.size)}',
+            'СКАЧАТЬ РАСПОЗНАВАНИЕ · ${formatSize(DrawnStore.sizeOf(fine: false))}',
             _get,
           )
         : left > 0
@@ -233,29 +234,15 @@ class _WhoScreenState extends State<WhoScreen> {
             icon: const Icon(Icons.image_search),
             onPressed: () => searchByPhoto(context),
           ),
-          if (DrawnStore.instance.ready)
-            PopupMenuButton<String>(
-              onSelected: (_) async {
-                final s = context.services;
-                if (await confirm(
-                  context,
-                  'Удалить распознавание?',
-                  message:
-                      'Освободится ${formatSize(DrawnStore.size)}. Отметки и '
-                      'альбомы останутся, скачать можно снова',
-                  ok: 'УДАЛИТЬ',
-                  danger: true,
-                )) {
-                  await DrawnStore.instance.remove(s);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'remove',
-                  child: Text('Удалить распознавание'),
-                ),
-              ],
+          IconButton(
+            key: const Key('whoParts'),
+            tooltip: 'Лёгкое или точное узнавание',
+            icon: const Icon(Icons.tune),
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (_) => const PartsScreen()),
             ),
+          ),
         ],
       ),
       body: ListView(

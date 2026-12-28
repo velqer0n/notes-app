@@ -39,6 +39,8 @@ import '../../data/odd_pictures.dart' show PictureError, isOddPicture;
 import '../../data/table_file.dart' show looksLikeTable;
 import '../navigation.dart';
 import '../theme.dart';
+import '../../data/ink_sheet.dart';
+import '../ink/ink_screen.dart';
 import '../who/photo_search.dart' show searchLike;
 import '../who/who_pick.dart' show markWhoFor;
 import '../ocr.dart';
@@ -1559,9 +1561,64 @@ class _ImageViewerState extends State<ImageViewer> {
     keepPage(_page, _index);
   }
 
+  Future<InkSheet?> _sheetOf(Attachment a) async {
+    try {
+      return InkSheet.from(await context.vault.readAttachment(a.id));
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _edit() async {
     _stopShow();
     final n = _owner(_index);
+    final sheet = await _sheetOf(_images[_index]);
+    if (!mounted) return;
+    if (sheet != null) {
+      final how = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (c) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                key: const Key('editInk'),
+                leading: const Icon(Icons.draw_outlined),
+                title: const Text('Дописать от руки'),
+                onTap: () => Navigator.pop(c, 'ink'),
+              ),
+              ListTile(
+                key: const Key('editInkPhoto'),
+                leading: const Icon(Icons.crop),
+                title: const Text('Изменить как фото'),
+                subtitle: const Text(
+                  'Дописать от руки потом можно будет, только вернув оригинал',
+                ),
+                onTap: () => Navigator.pop(c, 'photo'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (how == null || !mounted) return;
+      if (how == 'ink') {
+        final now = await openInk(
+          context,
+          node: n,
+          file: _images[_index],
+          sheet: sheet,
+        );
+        if (now != null && mounted) {
+          setState(() {
+            _zoomed = false;
+            _images[_index] = now;
+          });
+        }
+        return;
+      }
+    }
     final r = await editPhoto(context, n, _images[_index]);
     if (r == null || !mounted) return;
     setState(() {

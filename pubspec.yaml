@@ -18,7 +18,7 @@ dependencies:
   android_file_picker: ^2.3.0
   flutter:
     sdk: flutter
-  # Runs the network that cuts figures out (assets/cut).
+  # Runs the network that cuts figures out (models/cut).
   flutter_onnxruntime: ^1.10.0
   flutter_local_notifications: ^23.0.4
   flutter_secure_storage: ^11.2.0
@@ -66,12 +66,9 @@ flutter:
   shaders:
     - shaders/photo.frag
     - shaders/video.frag
-  # Text recognition models (Tesseract, on the phone; no internet).
+  # What cuts figures out and reads text off photos is got by a button
+  # (lib/services/extra_part.dart), not carried in the app.
   assets:
-    - assets/tessdata_config.json
-    - assets/tessdata/
-    # The network that cuts figures out of photos.
-    - assets/cut/
     # Samples of the voices that read aloud, and where «ё» is written «е».
     - assets/say/
     # Fonts for PDF export (Cyrillic).

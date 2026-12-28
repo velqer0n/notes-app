@@ -142,7 +142,7 @@ def subs(video, out, tessdata):
 
 def main():
     video, out = sys.argv[1], sys.argv[2]
-    tessdata = sys.argv[3] if len(sys.argv) > 3 else 'assets/tessdata'
+    tessdata = sys.argv[3] if len(sys.argv) > 3 else 'models/tessdata'
     os.makedirs(out, exist_ok=True)
     if 'subs' not in sys.argv[4:]:
         sheets(video, shots(video, out), out)

@@ -32,7 +32,10 @@ abstract class DrawnNet {
 
 class OnnxDrawnNet implements DrawnNet {
   final Directory dir;
-  OnnxDrawnNet(this.dir);
+
+  /// Looks at faces with the heavier network, wrong less often.
+  final bool fine;
+  OnnxDrawnNet(this.dir, {this.fine = false});
   final _open = <String, OrtSession>{};
 
   Future<Float32List> _run(String name, Float32List px, int w, int h) async {
@@ -61,7 +64,7 @@ class OnnxDrawnNet implements DrawnNet {
       _run('head', px, w, h);
   @override
   Future<Float32List> look(Float32List px) =>
-      _run('look', px, DrawnNet.eye, DrawnNet.eye);
+      _run(fine ? 'look_fine' : 'look', px, DrawnNet.eye, DrawnNet.eye);
 
   @override
   Future<void> close() async {
@@ -182,30 +185,55 @@ class DrawnStore extends ChangeNotifier {
     ),
   ];
 
+  /// In place of the last of [files]: see models/README.md.
+  static const _fine = VoiceFile(
+    'look_fine.onnx',
+    'https://raw.githubusercontent.com/velqer0n/notes-app/'
+        '5495ea73dfdce47edb8d2f5bb787d9664f419c4f/models/look_fine.onnx',
+    102670735,
+    'b64cdae9a531a0abe019b8f4f988cfa04d66e807af150cfd5cd5762efc65f9fc',
+  );
+  static List<VoiceFile> _want({required bool fine}) => fine
+      ? [
+          for (final f in files)
+            if (f.name != 'look.onnx') f,
+          _fine,
+        ]
+      : files;
+
   Directory? dir;
   bool ready = false;
+
+  /// The «exact» one is on the phone.
+  bool fine = false;
   WorkTask? task;
   bool get loading => task?.running ?? false;
-  static int get size => files.fold(0, (a, f) => a + f.size);
+  static int sizeOf({required bool fine}) =>
+      _want(fine: fine).fold(0, (a, f) => a + f.size);
 
   Future<void> look(PlatformServices s) async {
     final d = dir = Directory('${(await s.appDir()).path}/drawn');
-    var all = true;
-    for (final f in files) {
-      final x = File('${d.path}/${f.name}');
-      if (!await x.exists() || await x.length() != f.size) all = false;
+    Future<bool> here(List<VoiceFile> l) async {
+      for (final f in l) {
+        final x = File('${d.path}/${f.name}');
+        if (!await x.exists() || await x.length() != f.size) return false;
+      }
+      return true;
     }
-    ready = all;
+
+    fine = await here(_want(fine: true));
+    ready = fine || await here(files);
     notifyListeners();
   }
 
-  Future<bool> install(PlatformServices s) async {
+  /// Gets one of the two; the other goes once this one is whole.
+  Future<bool> install(PlatformServices s, {bool fine = false}) async {
     if (loading) return false;
     await look(s);
-    return VoiceStore.getFiles(
+    final ok = await VoiceStore.getFiles(
       s,
       dir!,
-      files,
+      _want(fine: fine),
       'Распознавание персонажей',
       done: 'Распознавание на месте',
       begun: (t) {
@@ -214,6 +242,12 @@ class DrawnStore extends ChangeNotifier {
       },
       look: () => look(s),
     );
+    if (ok) {
+      final other = File('${dir!.path}/${fine ? 'look' : 'look_fine'}.onnx');
+      if (await other.exists()) await other.delete();
+      await look(s);
+    }
+    return ok;
   }
 
   Future<void> remove(PlatformServices s) async {
@@ -222,5 +256,5 @@ class DrawnStore extends ChangeNotifier {
     await look(s);
   }
 
-  DrawnNet open() => make?.call(dir!) ?? OnnxDrawnNet(dir!);
+  DrawnNet open() => make?.call(dir!) ?? OnnxDrawnNet(dir!, fine: fine);
 }

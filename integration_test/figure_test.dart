@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:notty/editor/figure_cut.dart';
+import 'package:notty/services/extra_part.dart';
 
 // The real network on a phone: it opens, answers, and cuts a plain figure.
 // `flutter test integration_test/figure_test.dart -d …`
@@ -13,6 +15,15 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   test('a figure is cut out by a rough outline', () async {
+    // Got as the app gets it, each file from where it says.
+    final dir = await Directory.systemTemp.createTemp('figure');
+    final web = HttpClient();
+    for (final f in ExtraPart.cut.files) {
+      final r = await (await web.getUrl(Uri.parse(f.url))).close();
+      await r.pipe(File('${dir.path}/${f.name}').openWrite());
+      expect(await File('${dir.path}/${f.name}').length(), f.size);
+    }
+    web.close();
     const w = 960, h = 720;
     final rnd = math.Random(5);
     final px = Uint8List(w * h * 4);
@@ -33,7 +44,7 @@ void main() {
         );
       }
     }
-    final c = FigureCutter(OnnxFigureNet(), px, w, h);
+    final c = FigureCutter(OnnxFigureNet(dir), px, w, h);
     for (var round = 0; round < 2; round++) {
       final t = Stopwatch()..start();
       final m = await c.outline(const [

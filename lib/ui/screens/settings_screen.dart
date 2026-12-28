@@ -41,6 +41,7 @@ import '../story/voices_screen.dart';
 import '../trash_filter_ui.dart';
 import '../../data/trash_rules.dart';
 import '../pc_link_screen.dart';
+import 'parts_screen.dart';
 import 'place_screen.dart';
 import '../../data/story.dart' show manyWord;
 import '../../services/voice_store.dart';
@@ -694,6 +695,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         onTap: () => _historyDays(s.historyDays),
       ),
+    ),
+    _I(
+      _Sec.notes,
+      ListTile(
+        key: const Key('extraParts'),
+        title: const Text('Дополнительные части'),
+        subtitle: const Text(
+          'Голоса, узнавание персонажей, текст с фото, вырезание фигур: '
+          'скачать или удалить',
+        ),
+        onTap: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const PartsScreen()),
+        ),
+      ),
+      words:
+          'Дополнительные части скачать удалить модели нейросеть место '
+          'голоса речь персонажи текст фото вырезать',
     ),
     _I(
       _Sec.notes,

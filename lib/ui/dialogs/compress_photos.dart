@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/ink_sheet.dart';
 import '../../data/models.dart';
 import '../../data/odd_pictures.dart' show isOddPicture;
 import '../app_scope.dart';
@@ -82,6 +83,8 @@ Future<void> compressExistingPhotos(BuildContext context) async {
         a.id,
         File('${dir.path}/$base${dot > 0 ? a.name.substring(dot) : ''}'),
       );
+      // A sheet written by hand keeps its lines inside.
+      if (InkSheet.from(await plain.readAsBytes()) != null) continue;
       final small = await services.compressImage(plain);
       if (small.path != plain.path) {
         final was = a.size;

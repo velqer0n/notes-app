@@ -54,6 +54,9 @@
 | `widgets/note_media.dart` | экран вложений заметки: вкладки, выделение, порядок, перенос |
 | `widgets/gallery_home.dart`, `media_grid.dart`, `media_gallery.dart`, `similar_media.dart` | «Галерея»: вкладки, альбомы, корзина, «Похожие» |
 | `who/who_screen.dart`, `who_pick.dart`, `photo_search.dart` | «Кто на фото»: список, проверка галочками, отметки, альбом из нескольких; поиск по фото. Данные: отметки в `data/media_library.dart` (`who`, `whoNot`, `whoNames`), виды лиц и кадров — `data/photo_index.dart` (photos.bin), счёт — `data/photo_look.dart`, сети — `services/drawn_net.dart` |
+| `screens/board_screen.dart` | «Доска» (шаблон `board`, данные `data/board.dart` в `data['board']`) |
+| `ink/ink_screen.dart`, `ink_paint.dart` | лист от руки; данные `data/ink_sheet.dart` лежат внутри самого PNG |
+| `parts.dart`, `screens/parts_screen.dart` | скачиваемые части: `partReady` предлагает и ждёт, список в настройках |
 | `widgets/now_playing.dart`, `sounds_tab.dart`, `audio_player.dart` | звук: очередь и воспроизведение (`NowPlaying`), «Звуки» и плейлисты, полный плеер; шторка — `services/audio_handler.dart` |
 | `widgets/title_parts_view.dart` (920) | список частей, редактор части |
 | `widgets/episode_grid.dart` (1890) | сетка серий, виды частей (по порядку/выходу/типу), `_storyLine` |
@@ -77,7 +80,7 @@
 |---|---|
 | `photo_edit.dart` | что сделано с фото (`PhotoEdit`, `Look`, `Layer`), геометрия, кривые, `healSpots` |
 | `photo_paint.dart` + `shaders/photo.frag` | `PhotoRenderer`: рисует предпросмотр и готовый файл одним и тем же кодом |
-| `figure_cut.dart` | вырезание нейросетью MobileSAM (`assets/cut`): обводка и касания; проверка на настоящих картинках — `tool/figure_check_test.dart` |
+| `figure_cut.dart` | вырезание нейросетью MobileSAM (`models/cut`, скачивается: `services/extra_part.dart`): обводка и касания; проверка на настоящих картинках — `tool/figure_check_test.dart` |
 | `smart_cut.dart` | маска `CutMask`; вырезание по цветам (`smartCut`), если сеть не запустилась |
 | `photo_editor_screen.dart` | экран, `editPhoto`, `revertPhoto`, черновики |
 | `photo_sets.dart` | коллаж, один фильтр на несколько фото, `withPhotoFile` |

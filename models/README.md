@@ -29,3 +29,9 @@
 - Что изменено: матричные умножения в 8 битах, остальные веса в 16, поэтому
   файл занимает 98 МБ вместо 366.
 - SHA-256: `b64cdae9a531a0abe019b8f4f988cfa04d66e807af150cfd5cd5762efc65f9fc`
+
+# models/cut, models/tessdata
+
+Вырезание фигур (MobileSAM, Apache 2.0, см. `cut/NOTICE.txt`) и чтение текста
+(Tesseract, Apache 2.0). Раньше лежали внутри APK, теперь скачиваются по кнопке
+(`lib/services/extra_part.dart`).

@@ -22,6 +22,7 @@ import '../manga/manga_reader.dart' show readManga;
 import '../navigation.dart';
 import '../pc_files_screen.dart';
 import '../pc_link_screen.dart';
+import 'parts_screen.dart';
 import '../story/voices_screen.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
@@ -47,7 +48,12 @@ class _PlaceScreenState extends State<PlaceScreen> {
   bool _asked = false;
   int? _free;
   int _history = 0, _histories = 0;
-  int _voices = 0, _speech = 0, _copies = 0, _exports = 0, _fromPc = 0;
+  int _voices = 0,
+      _speech = 0,
+      _parts = 0,
+      _copies = 0,
+      _exports = 0,
+      _fromPc = 0;
   List<PackResume> _halves = const [];
 
   /// Folders loaded in part: the other parts are waited for.
@@ -78,6 +84,14 @@ class _PlaceScreenState extends State<PlaceScreen> {
     final voices = await store.size();
     await SpeechStore.instance.look(services);
     final speech = await SpeechStore.instance.size();
+    var parts = 0;
+    for (final d in ['drawn', 'parts']) {
+      final dir = Directory('${(await services.appDir()).path}/$d');
+      if (!await dir.exists()) continue;
+      await for (final f in dir.list(recursive: true)) {
+        if (f is File) parts += await f.length();
+      }
+    }
     final voiced = await VoicedPack.all(vault);
     // The decoy notebook counts none of the real one's device files.
     final decoy = app.isDecoy;
@@ -113,6 +127,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
       _histories = histories;
       _voices = voices;
       _speech = speech;
+      _parts = parts;
       _voiced = voiced;
       _stills = stills;
       _copies = copies;
@@ -176,6 +191,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
             _history +
             _voices +
             _speech +
+            _parts +
             voiced +
             _copies +
             _fromPc +
@@ -328,6 +344,19 @@ class _PlaceScreenState extends State<PlaceScreen> {
                           ),
                         ),
                       ),
+                    if (_parts > 0)
+                      ListTile(
+                        key: const Key('place_parts'),
+                        leading: const Icon(Icons.extension_outlined),
+                        title: Text(
+                          'Дополнительные части · ${formatSize(_parts)}',
+                        ),
+                        subtitle: const Text(
+                          'Узнавание персонажей, текст с фото, вырезание',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _go(const PartsScreen()),
+                      ),
                     if (_copies > 0)
                       ListTile(
                         key: const Key('place_copies'),
@@ -420,6 +449,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
                                 voiced +
                                 _voices +
                                 _speech +
+                                _parts +
                                 _copies +
                                 _fromPc +
                                 _halves.length +

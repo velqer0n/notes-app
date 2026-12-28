@@ -1083,6 +1083,13 @@ const templates = <NoteTemplate>[
     fields: [],
   ),
   NoteTemplate(
+    id: 'board',
+    name: 'Доска',
+    titleHint: 'Название доски (теория, сюжет, план…)',
+    contentHint: 'Заметки к доске',
+    fields: [],
+  ),
+  NoteTemplate(
     id: 'map',
     name: 'Карта',
     titleHint: 'Карта (мир, город, школа…)',
