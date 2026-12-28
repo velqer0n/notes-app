@@ -278,6 +278,83 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('to the line, carried by a long press, nearer, all screen', (
+    tester,
+  ) async {
+    final (_, _, n) = await start(tester);
+    await open(tester, n, n.attachments.first);
+    final s = state(tester);
+    await goTo(tester, 2);
+    await tap(tester, 'cutBefore');
+    expect(s.edit.length / soundRate, closeTo(6, 0.1));
+    expect(s.at, 0);
+    await goTo(tester, 5);
+    await tap(tester, 'cutAfter');
+    expect(s.edit.length / soundRate, closeTo(5, 0.1));
+    await shot(tester, 'cut_panel');
+
+    // Two clips: 1 s and 4 s; the first is carried over the second.
+    await goTo(tester, 1);
+    await tap(tester, 'clipSplit');
+    final (a, b) = (s.edit.line[0].from, s.edit.line[1].from);
+    final strip = tester.getRect(find.byKey(const Key('videoStrip')));
+    await goTo(tester, 0.5);
+    final per = s.samplesPerPixel;
+    final g = await tester.startGesture(
+      Offset(strip.center.dx, strip.top + 40),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await shot(tester, 'lifted');
+    await g.moveTo(Offset(strip.right - 60, strip.top + 40));
+    await tester.pump();
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect([for (final c in s.edit.line) c.from], [b, a]);
+    expect(s.samplesPerPixel, per);
+    await tap(tester, 'editorUndo');
+    expect([for (final c in s.edit.line) c.from], [a, b]);
+
+    await tap(tester, 'videoTool_frame');
+    final mid = tester.getCenter(find.byKey(const Key('videoStage')));
+    final f1 = await tester.startGesture(mid - const Offset(30, 0));
+    final f2 = await tester.startGesture(mid + const Offset(30, 0), pointer: 7);
+    await f1.moveBy(const Offset(-30, 0));
+    await f2.moveBy(const Offset(30, 0));
+    await tester.pump();
+    await f1.up();
+    await f2.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    final c = s.edit.line[s.edit.clipAt(s.at)].crop;
+    expect(c.width, lessThan(0.9));
+    expect(c.width, closeTo(c.height, 0.001));
+    await shot(tester, 'nearer');
+
+    await tap(tester, 'videoGoTo');
+    await tester.pumpAndSettle();
+    expect(find.text('Перейти ко времени'), findsOneWidget);
+    Navigator.pop(tester.element(find.text('Перейти ко времени')), 200);
+    await tester.pumpAndSettle();
+    expect(s.at / soundRate, closeTo(2, 0.02));
+
+    final small = tester.getRect(find.byKey(const Key('videoStage')));
+    await tap(tester, 'videoBig');
+    expect(find.byKey(const Key('videoStrip')), findsNothing);
+    expect(
+      tester.getRect(find.byKey(const Key('videoStage'))).width,
+      greaterThanOrEqualTo(small.width),
+    );
+    await shot(tester, 'big');
+    // «Назад» gives the panels back and does not leave.
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('videoStrip')), findsOneWidget);
+    await tap(tester, 'editorClose');
+    await tester.pumpAndSettle();
+    await tap(tester, 'leaveDrop');
+    await back(tester);
+    await settle(tester);
+  });
+
   testWidgets('join, frame, take out; stays for later', (tester) async {
     final (v, services, n) = await start(tester);
     final a = n.attachments.first;

@@ -411,6 +411,12 @@ class PhotoRenderer extends ChangeNotifier {
           )
         : Offset.zero & frame;
     canvas.save();
+    if (cropped && e.field != null) {
+      _field(canvas, out, e, keep, coloured(e, side: side));
+      final to = e.inner(src, out);
+      canvas.translate(to.left, to.top);
+      out = to.size;
+    }
     canvas.scale(out.width / keep.width, out.height / keep.height);
     canvas.translate(-keep.left, -keep.top);
     canvas.clipRect(keep);
@@ -510,6 +516,30 @@ class PhotoRenderer extends ChangeNotifier {
       canvas.restore();
     }
     canvas.restore();
+  }
+
+  /// What is around the photo when it stands whole in a larger picture.
+  void _field(Canvas c, Size out, PhotoEdit e, Rect keep, ui.Image img) {
+    final all = Offset.zero & out;
+    if (!e.fieldBlur) {
+      c.drawRect(all, Paint()..color = e.frameColor);
+      return;
+    }
+    final k = math.max(out.width / keep.width, out.height / keep.height) * 1.06;
+    c.save();
+    c.clipRect(all);
+    c.translate(out.width / 2, out.height / 2);
+    c.scale(k);
+    c.translate(-keep.center.dx, -keep.center.dy);
+    c.transform(e.matrix(size).storage);
+    _whole(
+      c,
+      _blurred(img),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    c.restore();
+    c.drawRect(all, Paint()..color = const Color(0x40000000));
   }
 
   ui.Image _blurred(ui.Image img) =>

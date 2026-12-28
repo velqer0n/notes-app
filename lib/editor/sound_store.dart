@@ -160,6 +160,9 @@ class EditPlayer extends ChangeNotifier {
 
   /// Where it is, in samples.
   int at = 0;
+
+  /// It came to the end by itself.
+  VoidCallback? onEnd;
   EditPlayer(this.services);
 
   /// Plays [edit] from [from] up to [to]; false when the phone cannot.
@@ -210,6 +213,8 @@ class EditPlayer extends ChangeNotifier {
       if (at >= end || (all && stuck > 12)) {
         at = end;
         await stop();
+        onEnd?.call();
+        break;
       }
     }
     return true;

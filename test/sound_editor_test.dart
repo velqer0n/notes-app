@@ -279,6 +279,62 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('a piece hushed, kept apart; speech made better; again', (
+    tester,
+  ) async {
+    final (_, _, n, a) = await sound(tester);
+    await open(tester, n, a);
+    final s = state(tester);
+    await shot(tester, 'plain');
+    await choose(tester, 1, 3);
+    await tap(tester, 'soundHush');
+    expect([for (final p in s.edit.line) p.volume], [1, 0, 1]);
+    expect(find.text('Вернуть звук'), findsOneWidget);
+    await shot(tester, 'hushed');
+    await tap(tester, 'soundHush');
+    expect(s.edit.line.every((p) => p.volume == 1), isTrue);
+
+    final len = s.edit.length, had = n.attachments.length;
+    await tap(tester, 'soundApart');
+    for (var i = 0; i < 60 && n.attachments.length == had; i++) {
+      await pumpIo(tester, rounds: 5);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(n.attachments, hasLength(had + 1));
+    expect(n.attachments.last.kind, AttachmentKind.audio);
+    // The sound being edited is as it was.
+    expect(s.edit.length, len);
+    for (var i = 0; i < 40 && s.busy != null; i++) {
+      await pumpIo(tester, rounds: 5);
+    }
+    expect(s.busy, isNull);
+
+    await tap(tester, 'tool_clean');
+    await tap(tester, 'soundVoice');
+    expect(s.edit.noise, 0.5);
+    expect(s.edit.eq, eqReady['Голос чётче']);
+    await shot(tester, 'clean');
+    await tap(tester, 'tool_speed');
+    await tap(tester, 'selOff');
+    await tap(tester, 'chip_×2');
+    expect(s.edit.length / len, closeTo(0.5, 0.01));
+    await shot(tester, 'speed');
+
+    // Played to the end, it begins again.
+    await tap(tester, 'soundLoop');
+    await tap(tester, 'soundPlay');
+    for (var i = 0; i < 60; i++) {
+      await pumpIo(tester, rounds: 2);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    await tap(tester, 'soundPlay');
+    await tap(tester, 'editorClose');
+    await tester.pumpAndSettle();
+    await tap(tester, 'leaveDrop');
+    await settle(tester);
+  });
+
   testWidgets('clean, effects, another sound over it, playing, ringtone', (
     tester,
   ) async {

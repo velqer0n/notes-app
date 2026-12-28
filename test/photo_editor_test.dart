@@ -245,6 +245,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('-7.5°'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('crop_tall')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('crop_tall')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('type_Перспектива по высоте')));
@@ -254,6 +256,68 @@ void main() {
     await tester.pumpAndSettle();
     // More than there is becomes the most there is.
     expect(find.text('-100'), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets('straight by corners and by a line, own size, two taps', (
+    tester,
+  ) async {
+    final (_, n) = await photos(tester, 1);
+    openGallery(tester.element(find.byType(Scaffold).last), n, 0);
+    await pumpIo(tester);
+    await openEditor(tester);
+    final canvas = find.byKey(const Key('editorCanvas'));
+    String size() =>
+        tester.widget<Text>(find.byKey(const Key('cropSize'))).data!;
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('cropQuad');
+    // Given up: as it was.
+    await tap('quadOff');
+    expect(size(), '300 × 200');
+    await tap('cropQuad');
+    var box = tester.getRect(canvas);
+    final w = box.width - 40, h = w * 2 / 3;
+    await tester.dragFrom(
+      box.center + Offset(-w * 0.38, -h * 0.38),
+      Offset(w * 0.18, h * 0.18),
+    );
+    await tester.pumpAndSettle();
+    await tap('quadDone');
+    expect(size(), isNot('300 × 200'));
+    await tester.tap(find.byKey(const Key('editorUndo')));
+    await tester.pumpAndSettle();
+    expect(size(), '300 × 200');
+
+    // A line that falls to the right by 5.7 degrees becomes level.
+    await tap('cropLevel');
+    box = tester.getRect(canvas);
+    await tester.dragFrom(box.center, const Offset(100, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('-5.7°'), findsOneWidget);
+
+    await tap('crop_ratio');
+    await tap('ownSize');
+    await tester.enterText(find.byKey(const Key('sizeWide')), '100');
+    await tester.enterText(find.byKey(const Key('sizeTall')), '400');
+    await tester.pump();
+    await tap('sizeFields');
+    expect(size(), '100 × 400');
+
+    await tap('tool_frame');
+    await tap('field_1:1');
+    await tap('fieldPlain');
+    final c = tester.getCenter(canvas);
+    await tester.tapAt(c);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(c);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.fit_screen), findsOneWidget);
     await settle(tester);
   });
 

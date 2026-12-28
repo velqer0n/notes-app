@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -20,7 +21,7 @@ import 'sound_edit.dart';
 import 'sound_editor_screen.dart' show fineTime;
 import 'sound_engine.dart' show renderSound;
 import 'sound_store.dart';
-import 'time_pad.dart' show HoldButton;
+import 'time_pad.dart';
 import 'video_edit.dart';
 import 'video_paint.dart';
 import 'video_pick.dart';
@@ -100,6 +101,17 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
   /// The other end of what is marked, from the line.
   int? _mark;
   int? _caption, _music;
+
+  /// Only the picture and what plays it.
+  bool _big = false;
+
+  /// The clip taken by a long press to be put elsewhere, and how large the
+  /// strip was before.
+  int? _lift;
+  double _liftPer = 0;
+
+  /// Where something dragged has stuck to a joint or the line.
+  int? _stuck;
 
   /// Samples to a pixel of the strip, and its width.
   double _per = 0, _width = 1;
@@ -580,6 +592,12 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
     });
   }
 
+  @override
+  Future<void> leave() async {
+    if (_big) return setState(() => _big = false);
+    return super.leave();
+  }
+
   // --------------------------------------------------------------- strip
 
   static const _rulerH = 18.0, _clipH = 54.0, _rowH = 24.0;
@@ -656,6 +674,67 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
     };
   }
 
+  /// To the line, a joint or another caption when one is near, so that things
+  /// begin and end together.
+  int _stick(int t, {int? caption}) {
+    final all = [
+      _t,
+      ...edit.starts,
+      for (final (i, c) in edit.captions.indexed)
+        if (i != caption) ...[c.from, c.to],
+    ];
+    for (final s in all) {
+      if ((s - t).abs() > _per * 8) continue;
+      if (_stuck != s) unawaited(HapticFeedback.selectionClick());
+      _stuck = s;
+      return s;
+    }
+    _stuck = null;
+    return t;
+  }
+
+  void _liftStart(LongPressStartDetails d) {
+    final p = d.localPosition, y = p.dy - _rulerH;
+    final t = _at(p.dx);
+    if (edit.line.length < 2 || y < 0 || y >= _clipH) return;
+    if (t < 0 || t >= _len) return;
+    if (_player.playing) unawaited(_player.stop());
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() {
+      _lift = edit.clipAt(t.round());
+      _liftPer = _per;
+      // All of it in view: there is somewhere to carry it.
+      _per = math.max(_per, _len / (_width * 0.92));
+      _held = _len / 2 - _width / 2 * _per;
+    });
+  }
+
+  void _liftMove(LongPressMoveUpdateDetails d) {
+    final i = _lift;
+    if (i == null) return;
+    final t = _at(d.localPosition.dx), s = edit.starts;
+    final j = edit.clipAt(t.round().clamp(0, _len - 1));
+    if (j == i) return;
+    // Over the middle of the other one.
+    final mid = (s[j] + s[j + 1]) / 2;
+    if (j > i ? t < mid : t > mid) return;
+    unawaited(HapticFeedback.selectionClick());
+    live(edit.move(i, j));
+    setState(() => _lift = j);
+  }
+
+  void _liftEnd() {
+    final i = _lift;
+    if (i == null) return;
+    setState(() {
+      _lift = null;
+      _held = null;
+      _per = _liftPer;
+    });
+    done();
+    _seek(edit.starts[i]);
+  }
+
   static bool _in(double x, double a, double b) => x >= a - 14 && x <= b + 14;
 
   void _captionStart(double x) {
@@ -674,12 +753,16 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
         _held = view;
         final by = d.round();
         var from = c.from, to = c.to;
+        int stick(int t) => _stick(t, caption: i);
         if (left && !right) {
-          from = (c.from + by).clamp(0, c.to - VideoEdit.least);
+          from = stick(c.from + by).clamp(0, c.to - VideoEdit.least);
         } else if (right) {
-          to = (c.to + by).clamp(c.from + VideoEdit.least, _len);
+          to = stick(c.to + by).clamp(c.from + VideoEdit.least, _len);
         } else {
-          from = (c.from + by).clamp(0, math.max(0, _len - VideoEdit.least));
+          final long = c.to - c.from;
+          var at = stick(c.from + by);
+          if (_stuck == null) at = stick(c.to + by) - long;
+          from = at.clamp(0, math.max(0, _len - VideoEdit.least));
           to = from + c.to - c.from;
         }
         _setCaption(i, c.copyWith(from: from, to: to));
@@ -701,7 +784,9 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
         _held = view;
         _setMusic(
           i,
-          m.copyWith(at: (m.at + d.round()).clamp(0, math.max(0, _len - 4800))),
+          m.copyWith(
+            at: _stick(m.at + d.round()).clamp(0, math.max(0, _len - 4800)),
+          ),
         );
       };
       return;
@@ -728,6 +813,7 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
   void _stripEnd(ScaleEndDetails d) {
     final did = _drag != null;
     _drag = null;
+    _stuck = null;
     if (_held != null) setState(() => _held = null);
     if (did) {
       done();
@@ -763,6 +849,10 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
         onScaleUpdate: _stripUpdate,
         onScaleEnd: _stripEnd,
         onTapUp: _stripTap,
+        onLongPressStart: _liftStart,
+        onLongPressMoveUpdate: _liftMove,
+        onLongPressEnd: (_) => _liftEnd(),
+        onLongPressCancel: _liftEnd,
         child: CustomPaint(
           size: Size(box.maxWidth, _stripH),
           painter: _StripPainter(
@@ -772,8 +862,9 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
             left: _left,
             per: _per,
             mark: _mark,
-            now: _i,
-            handles: _tool == _Tool.cut,
+            now: _lift ?? _i,
+            lifted: _lift != null,
+            handles: _tool == _Tool.cut && _lift == null,
             caption: _caption,
             music: _music,
             accent: context.accent,
@@ -819,12 +910,44 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
       ? edit.captions[_caption!]
       : null;
 
+  /// Two fingers on the video in «Кадр» bring it nearer, one moves it: what
+  /// is kept of the frame changes, its shape does not.
+  Rect? _near0;
+  Rect _nearAt = Rect.zero;
+
+  void _nearStart(Offset p, Size out) {
+    final c = _clip;
+    if (_player.playing) unawaited(_player.stop());
+    _near0 = c.crop;
+    _nearAt = c.placed(_store.sizeOf(c), out);
+    _heldAt = p;
+  }
+
+  void _nearMove(Offset p, double scale) {
+    final c = _near0, b = _nearAt;
+    if (c == null || b.isEmpty) return;
+    final least = math.max(c.width, c.height);
+    final most = math.max(least, math.min(c.width, c.height) / 0.1);
+    final k = scale.clamp(least, most);
+    final w = c.width / k, h = c.height / k;
+    final x = c.left + (_heldAt.dx - b.left) / b.width * c.width;
+    final y = c.top + (_heldAt.dy - b.top) / b.height * c.height;
+    final now = Rect.fromLTWH(
+      (x - (p.dx - b.left) / b.width * w).clamp(0.0, 1 - w),
+      (y - (p.dy - b.top) / b.height * h).clamp(0.0, 1 - h),
+      w,
+      h,
+    );
+    if (now != _clip.crop) _setClip(_clip.copyWith(crop: now));
+  }
+
   Layer? _held0;
   Offset _heldAt = Offset.zero;
 
   Widget _view() => LayoutBuilder(
     builder: (context, box) {
       final crop = _tool == _Tool.frame && _cropping;
+      final near = _tool == _Tool.frame && !_cropping && !_big;
       // The frame stays as it is while a part of it is chosen.
       final whole = crop
           ? VideoEdit(
@@ -871,13 +994,17 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
             onTap: crop
                 ? null
                 : () => _player.playing ? _player.stop() : _play(),
-            onScaleStart: crop || picked == null
+            onScaleStart: near
+                ? (d) => _nearStart(d.localFocalPoint, out)
+                : crop || picked == null
                 ? null
                 : (d) {
                     _held0 = picked.layer;
                     _heldAt = d.localFocalPoint;
                   },
-            onScaleUpdate: crop || picked == null
+            onScaleUpdate: near
+                ? (d) => _nearMove(d.localFocalPoint, d.scale)
+                : crop || picked == null
                 ? null
                 : (d) {
                     final l = _held0;
@@ -895,7 +1022,12 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
                       ),
                     );
                   },
-            onScaleEnd: crop || picked == null
+            onScaleEnd: near
+                ? (_) {
+                    _near0 = null;
+                    done();
+                  }
+                : crop || picked == null
                 ? null
                 : (_) {
                     _held0 = null;
@@ -916,12 +1048,17 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Text(
-                '${fineTime(_t)}\n${fineTime(_len)}',
-                key: const Key('videoTimes'),
-                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+            child: InkWell(
+              key: const Key('videoGoTo'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: _goTo,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                child: Text(
+                  '${fineTime(_t)}\n${fineTime(_len)}',
+                  key: const Key('videoTimes'),
+                  style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                ),
               ),
             ),
           ),
@@ -975,6 +1112,12 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
       ],
     ),
   );
+
+  Future<void> _goTo() async {
+    if (_player.playing) unawaited(_player.stop());
+    final t = await askMoment(context, now: _t, length: _len, rate: soundRate);
+    if (t != null && mounted) _seek(t);
+  }
 
   void _nudge(int by) {
     if (_player.playing) unawaited(_player.stop());
@@ -1111,6 +1254,33 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
               onTap: edit.canSplit(_t) ? () => put(edit.splitAt(_t)) : null,
             ),
             ToolButton(
+              key: const Key('cutBefore'),
+              icon: Icons.first_page,
+              label: 'Убрать до',
+              onTap: _t - edit.starts[i] >= VideoEdit.least && _t < _len
+                  ? () {
+                      final a = edit.starts[i];
+                      put(edit.cut(a, _t));
+                      _seek(a);
+                    }
+                  : null,
+            ),
+            ToolButton(
+              key: const Key('cutAfter'),
+              icon: Icons.last_page,
+              label: 'Убрать после',
+              width: 84,
+              onTap:
+                  edit.starts[i + 1] - _t >= VideoEdit.least &&
+                      _t - edit.starts[i] >= VideoEdit.least
+                  ? () {
+                      final t = _t;
+                      put(edit.cut(t, edit.starts[i + 1]));
+                      _seek(t - _step);
+                    }
+                  : null,
+            ),
+            ToolButton(
               key: const Key('clipMark'),
               icon: Icons.flag,
               label: 'Отметить',
@@ -1175,8 +1345,11 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
           )
         else
           _note(
-            'Края куска тянутся пальцем. Чтобы убрать середину: '
-            '«Отметить», провести ленту, «Вырезать»',
+            n > 1
+                ? 'Края куска тянутся пальцем. Удержите кусок, чтобы '
+                      'перенести его'
+                : 'Края куска тянутся пальцем. Чтобы убрать середину: '
+                      '«Отметить», провести ленту, «Вырезать»',
           ),
       ],
     );
@@ -1377,7 +1550,7 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
               ),
           ])
         else ...[
-          _note('Форма всего видео'),
+          _note('Двумя пальцами видео приближается'),
           _chips([
             for (final s in FrameShape.values)
               (s.label, edit.shape == s, () => put(edit.copyWith(shape: s))),
@@ -2117,14 +2290,42 @@ class VideoEditorScreenState extends State<VideoEditorScreen>
     onStop: _stopWork,
     body: () => Column(
       children: [
-        Expanded(child: _view()),
-        _transport(),
-        _strip(),
-        SizedBox(
-          height: 176,
-          child: SingleChildScrollView(key: ValueKey(_tool), child: _panel()),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _view(),
+              if (!_cropping)
+                Positioned(
+                  right: 4,
+                  bottom: 4,
+                  child: IconButton(
+                    key: const Key('videoBig'),
+                    tooltip: _big ? 'Вернуть панели' : 'На весь экран',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black45,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: Icon(_big ? Icons.fullscreen_exit : Icons.fullscreen),
+                    onPressed: () => setState(() => _big = !_big),
+                  ),
+                ),
+            ],
+          ),
         ),
-        _tools(),
+        _transport(),
+        if (!_big) ...[
+          _strip(),
+          // As high as it needs: the rest is for the picture.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 176),
+            child: SingleChildScrollView(
+              key: ValueKey(_tool),
+              child: SizedBox(width: double.infinity, child: _panel()),
+            ),
+          ),
+          _tools(),
+        ],
       ],
     ),
   );
@@ -2220,7 +2421,7 @@ class _StripPainter extends CustomPainter {
   final int t, now;
   final double left, per;
   final int? mark, caption, music;
-  final bool handles;
+  final bool handles, lifted;
   final Color accent;
   const _StripPainter({
     required this.edit,
@@ -2231,6 +2432,7 @@ class _StripPainter extends CustomPainter {
     required this.mark,
     required this.now,
     required this.handles,
+    required this.lifted,
     required this.caption,
     required this.music,
     required this.accent,
@@ -2274,6 +2476,11 @@ class _StripPainter extends CustomPainter {
       _x(s[now + 1]),
       _ruler + _clipH,
     );
+    if (lifted) {
+      final dim = Paint()..color = Colors.black54;
+      c.drawRect(Rect.fromLTRB(0, on.top, on.left, on.bottom), dim);
+      c.drawRect(Rect.fromLTRB(on.right, on.top, size.width, on.bottom), dim);
+    }
     if (edit.line.length > 1 || handles) {
       c.drawRRect(
         RRect.fromRectAndRadius(on.deflate(1), const Radius.circular(6)),

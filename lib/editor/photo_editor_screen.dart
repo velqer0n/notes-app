@@ -145,6 +145,18 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   /// Moves the photo on while a side of the frame is held at the edge.
   Timer? _beyond;
 
+  /// Four corners being put on a page or a screen, in parts of the photo's
+  /// sides, and the edit they were begun with.
+  List<Offset>? _quad;
+  PhotoEdit? _quadFrom;
+  int? _corner;
+
+  /// A line drawn along what must be level: waited for, then drawn.
+  bool _levels = false;
+  (Offset, Offset)? _line;
+
+  DateTime _tapped = DateTime(0);
+
   /// The row under the photo in the crop tool: 'ratio', 'tilt', 'tall', 'wide'.
   String _cropTab = 'ratio';
 
@@ -370,7 +382,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (_closed || _r == null || widget.save != null) return;
     await _vault.writeEdit(
       _a.id,
-      _changed ? _edit.toJson() : null,
+      _changed ? (_quadFrom ?? _edit).toJson() : null,
       draft: true,
     );
   }
@@ -378,6 +390,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   bool _closed = false;
 
   Future<void> _leave() async {
+    if (_quad != null) return _quadOff();
     if (_busy != null) return;
     if (!_changed) {
       _closed = true;
@@ -531,6 +544,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     );
   }
 
+  @visibleForTesting
+  Rect get pictureRect => _rect();
+
   static const _cropRoom = 20.0;
 
   /// The frame of the crop tool on the screen.
@@ -566,7 +582,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   /// Brings the frame of the crop tool back to fill the screen.
   void _refit({bool smooth = true}) {
-    if (_tool != _Tool.crop || _r == null) return;
+    if (_tool != _Tool.crop || _r == null || _quad != null) return;
     _fitTo = _fitted();
     if (smooth) {
       _fitFrom = (_zoom, _pan);
@@ -586,9 +602,17 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     });
   }
 
+  /// Where the photo itself is on the screen, without the fields around it.
+  Rect _photoRect() {
+    final r = _rect();
+    return _wholeShown || _compare
+        ? r
+        : _edit.inner(_r!.size, r.size).shift(r.topLeft);
+  }
+
   /// From the screen to the turned photo, 0…1.
   Offset _toFrame(Offset p) {
-    final r = _rect();
+    final r = _photoRect();
     final u = Offset((p.dx - r.left) / r.width, (p.dy - r.top) / r.height);
     if (_wholeShown) return u;
     final c = _edit.crop;
@@ -615,7 +639,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       final c = _edit.crop;
       u = Offset((u.dx - c.left) / c.width, (u.dy - c.top) / c.height);
     }
-    final r = _rect();
+    final r = _photoRect();
     return Offset(r.left + u.dx * r.width, r.top + u.dy * r.height);
   }
 
@@ -657,6 +681,10 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (_pipette != null) return;
     final q = _toPhoto(p);
     switch (_tool) {
+      case _Tool.crop when _quad != null:
+        _takeCorner(p);
+      case _Tool.crop when _levels:
+        _line = (p, p);
       case _Tool.crop:
         _grip = _gripAt(p);
         _focal0 = p;
@@ -715,6 +743,8 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       _finger = null;
       _healNow = [];
       _grip = null;
+      _corner = null;
+      _line = null;
       if (_maskWork != null) {
         _maskWork = null;
         unawaited(_r!.setMask(_edit.mask));
@@ -738,7 +768,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (_fingers == 0 || d.pointerCount < _fingers) return;
     final p = d.localFocalPoint;
     if (_fingers > 1) {
-      if (_tool == _Tool.crop) return _pinchCrop(p, d.scale);
+      if (_tool == _Tool.crop && _quad == null) {
+        return _pinchCrop(p, d.scale);
+      }
       final l = _layer0;
       if (l != null && (_tool == _Tool.text || _tool == _Tool.sticker)) {
         final move = _toPhoto(p) - _toPhoto(_focal0);
@@ -768,6 +800,10 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     }
     final q = _toPhoto(p);
     switch (_tool) {
+      case _Tool.crop when _quad != null:
+        _moveCorner(p);
+      case _Tool.crop when _levels:
+        setState(() => _line = (_line?.$1 ?? p, p));
       case _Tool.crop:
         if (_grip == 'm') return _moveUnder(p);
         _dragCrop(_toFrame(p));
@@ -838,6 +874,11 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       return;
     }
     switch (_tool) {
+      case _Tool.crop when _quad != null:
+        _corner = null;
+        _finger = null;
+      case _Tool.crop when _levels:
+        _level();
       case _Tool.crop:
         _grip = null;
         _beyond?.cancel();
@@ -888,6 +929,17 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       unawaited(_takeColor(p));
       return;
     }
+    // Where a single tap does nothing, two bring the place nearer.
+    if (_tool == _Tool.filter ||
+        _tool == _Tool.tone ||
+        _tool == _Tool.frame ||
+        _tool == _Tool.draw && !_rubber) {
+      final now = DateTime.now();
+      final twice = now.difference(_tapped).inMilliseconds < 350;
+      _tapped = twice ? DateTime(0) : now;
+      if (twice) _nearer(p);
+      return;
+    }
     final q = _toPhoto(p);
     switch (_tool) {
       case _Tool.text || _Tool.sticker:
@@ -922,6 +974,17 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     }
   }
 
+  void _nearer(Offset p) => setState(() {
+    if (_zoom > 1.01) {
+      _zoom = 1;
+      _pan = Offset.zero;
+    } else {
+      const k = 3.0;
+      _pan = (p - _view.center(Offset.zero)) * (1 - k);
+      _zoom = k;
+    }
+  });
+
   Future<void> _takeColor(Offset p) async {
     final r = _r!, q = _toPhoto(p) * r.size.width;
     final px = await r.pixels();
@@ -935,6 +998,147 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       _finger = null;
     });
     take?.call(Color.fromARGB(255, px[i], px[i + 1], px[i + 2]));
+  }
+
+  // ------------------------------------------------------------- corners
+
+  void _quadOn() {
+    final from = _edit;
+    setState(() {
+      _levels = false;
+      _quadFrom = from;
+      _quad =
+          from.quad ??
+          const [
+            Offset(0.12, 0.12),
+            Offset(0.88, 0.12),
+            Offset(0.88, 0.88),
+            Offset(0.12, 0.88),
+          ];
+      // The photo as it is, only turned.
+      _edit = from.copyWith(
+        quad: () => null,
+        tilt: 0,
+        tall: 0,
+        wide: 0,
+        crop: const Rect.fromLTWH(0, 0, 1, 1),
+      );
+      _zoom = 1;
+      _pan = Offset.zero;
+      _fit.stop();
+    });
+  }
+
+  void _quadOff() {
+    final from = _quadFrom;
+    if (from == null) return;
+    setState(() {
+      _edit = from;
+      _quad = _quadFrom = null;
+      _corner = null;
+      _finger = null;
+    });
+    _refit(smooth: false);
+  }
+
+  void _quadDone() {
+    final q = _quad;
+    if (q == null) return;
+    _quadOff();
+    const all = Rect.fromLTWH(0, 0, 1, 1);
+    final whole = [all.topLeft, all.topRight, all.bottomRight, all.bottomLeft];
+    final none = [for (var i = 0; i < 4; i++) (q[i] - whole[i]).distance]
+        .every((d) => d < 0.004);
+    _set(
+      _edit.copyWith(
+        quad: () => none ? null : q,
+        tilt: 0,
+        tall: 0,
+        wide: 0,
+        crop: all,
+        ratio: () => null,
+        exact: () => null,
+        round: false,
+      ),
+    );
+  }
+
+  /// A corner, from parts of the photo's sides to the screen.
+  Offset _cornerAt(Offset q) {
+    final s = _r!.size;
+    return _toScreen(Offset(q.dx, q.dy * s.height / s.width));
+  }
+
+  Offset _cornerFrom = Offset.zero;
+
+  void _takeCorner(Offset p) {
+    _corner = null;
+    var near = 70.0;
+    for (final (i, q) in _quad!.indexed) {
+      final d = (_cornerAt(q) - p).distance;
+      if (d < near) {
+        near = d;
+        _corner = i;
+        _cornerFrom = _cornerAt(q) - p;
+      }
+    }
+    if (_corner != null) _finger = p + _cornerFrom;
+  }
+
+  void _moveCorner(Offset p) {
+    final i = _corner;
+    if (i == null) return _slide(p);
+    // The corner keeps its distance from the finger: it is not covered.
+    final s = _r!.size, u = _toPhoto(p + _cornerFrom);
+    final q = [..._quad!]
+      ..[i] = Offset(
+        u.dx.clamp(0.0, 1.0),
+        (u.dy * s.width / s.height).clamp(0.0, 1.0),
+      );
+    if (!PhotoEdit.fitQuad(q)) return;
+    setState(() {
+      _quad = q;
+      _finger = _cornerAt(q[i]);
+    });
+  }
+
+  /// The line drawn becomes level, or upright when it was nearer to that.
+  void _level() {
+    final l = _line;
+    _line = null;
+    if (l == null || (l.$2 - l.$1).distance < 40) return;
+    final a = (l.$2 - l.$1).direction * 180 / math.pi;
+    final off = a - (a / 90).round() * 90;
+    _levels = false;
+    _cropTab = 'tilt';
+    _set(
+      _edit.copyWith(
+        tilt: (((_edit.tilt - off) * 10).round() / 10).clamp(-45.0, 45.0),
+      ),
+    );
+  }
+
+  /// «Свой размер»: the picture exactly so many pixels.
+  Future<void> _ownSize() async {
+    final phone = View.of(context).display.size;
+    final now = _edit.exact ?? _edit.outSize(_r!.size);
+    final got = await showDialog<(Size, bool)>(
+      context: context,
+      builder: (_) => _SizeDialog(now: now, phone: phone),
+    );
+    if (got == null || !mounted) return;
+    final (size, fields) = got;
+    final r = size.width / size.height;
+    var e = _edit.copyWith(
+      exact: () => size,
+      field: () => fields ? r : null,
+      round: false,
+    );
+    if (!fields) {
+      e = e.copyWith(ratio: () => r);
+      e = e.copyWith(crop: e.cropFor(r, _r!.size));
+    }
+    _set(e);
   }
 
   // ---------------------------------------------------------------- crop
@@ -1121,7 +1325,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 
   void _ratio(double? r, {bool round = false}) {
-    var e = _edit.copyWith(ratio: () => r, round: round);
+    var e = _edit.copyWith(ratio: () => r, round: round, exact: () => null);
     if (r != null) e = e.copyWith(crop: e.cropFor(r, _r!.size));
     _set(e);
   }
@@ -1609,7 +1813,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
                 color: Colors.white,
                 disabledColor: Colors.white24,
                 icon: const Icon(Icons.undo),
-                onPressed: _undo.isEmpty || _busy != null ? null : undo,
+                onPressed: _undo.isEmpty || _busy != null || _quad != null
+                    ? null
+                    : undo,
               ),
               IconButton(
                 key: const Key('editorRedo'),
@@ -1617,7 +1823,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
                 color: Colors.white,
                 disabledColor: Colors.white24,
                 icon: const Icon(Icons.redo),
-                onPressed: _redo.isEmpty || _busy != null ? null : redo,
+                onPressed: _redo.isEmpty || _busy != null || _quad != null
+                    ? null
+                    : redo,
               ),
               GestureDetector(
                 key: const Key('editorCompare'),
@@ -1638,10 +1846,14 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
               ),
               TextButton(
                 key: const Key('editorSave'),
-                onPressed: r == null || _busy != null ? null : _save,
+                onPressed: r == null || _busy != null || _quad != null
+                    ? null
+                    : _save,
                 child: Text(
                   'СОХРАНИТЬ',
-                  style: TextStyle(color: context.accent),
+                  style: TextStyle(
+                    color: _quad == null ? context.accent : Colors.white24,
+                  ),
                 ),
               ),
             ],
@@ -1691,6 +1903,8 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   void _pickTool(_Tool t) {
     if (_busy != null) return;
     _cancelStroke();
+    _quadOff();
+    _levels = false;
     setState(() {
       // The crop tool shows more than the others: the view starts anew.
       if ((t == _Tool.crop) != (_tool == _Tool.crop)) {
@@ -1764,7 +1978,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
                       ),
                     ),
                   ),
-                if (_zoom > 1.01 && _tool != _Tool.crop)
+                if (_zoom > 1.01 && (_tool != _Tool.crop || _quad != null))
                   Positioned(
                     right: 8,
                     bottom: 8,
@@ -1816,6 +2030,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (_busy != null || _compare) return _compare ? 'Как было' : null;
     if (_pipette != null) return 'Коснитесь нужного цвета на фото';
     return switch (_tool) {
+      _Tool.crop when _quad != null =>
+        _corner == null ? 'Поставьте точки на углы страницы или экрана' : null,
+      _Tool.crop when _levels => 'Проведите вдоль горизонта, стены или строки',
       _Tool.cut when _edit.mask == null && _lasso.isEmpty => switch (_cut) {
         _Cut.smart => 'Обведите персонажа примерно, край найдётся сам',
         _Cut.hand => 'Обведите: вырежется точно по линии',
@@ -1867,10 +2084,10 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   Widget _chips(List<Widget> children) => SizedBox(
     height: 46,
-    child: ListView(
+    child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      children: children,
+      child: Row(children: children),
     ),
   );
 
@@ -1884,6 +2101,39 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
             : _edit.ratio != null && (_edit.ratio! - r).abs() < 0.001);
     final s = _edit.outSize(src);
     final whole = _edit.crop == const Rect.fromLTWH(0, 0, 1, 1);
+    if (_quad != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Wrap(
+          alignment: WrapAlignment.spaceEvenly,
+          spacing: 24,
+          children: [
+            TextButton(
+              key: const Key('quadOff'),
+              onPressed: _quadOff,
+              child: const Text('ОТМЕНА'),
+            ),
+            TextButton(
+              key: const Key('quadAll'),
+              onPressed: () => setState(
+                () => _quad = const [
+                  Offset.zero,
+                  Offset(1, 0),
+                  Offset(1, 1),
+                  Offset(0, 1),
+                ],
+              ),
+              child: const Text('ВСЁ ФОТО'),
+            ),
+            FilledButton(
+              key: const Key('quadDone'),
+              onPressed: _quadDone,
+              child: const Text('Выпрямить'),
+            ),
+          ],
+        ),
+      );
+    }
     Widget tab(String id, IconData icon, String label) => ToolButton(
       key: Key('crop_$id'),
       icon: icon,
@@ -1933,6 +2183,20 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
               key: const Key('ratio_square'),
             ),
             _chip('Круг', _edit.round, () => _ratio(1, round: true)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: ActionChip(
+                key: const Key('ownSize'),
+                avatar: const Icon(Icons.edit, size: 18),
+                label: Text(
+                  _edit.exact == null
+                      ? 'Свой размер'
+                      : '${_edit.exact!.width.round()} × '
+                            '${_edit.exact!.height.round()}',
+                ),
+                onPressed: _ownSize,
+              ),
+            ),
             _chip('Постер 2:3', on(2 / 3), () => _ratio(2 / 3)),
             for (final (n, r) in const [
               ('3:4', 3 / 4),
@@ -1960,8 +2224,6 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
           children: [
             tab('ratio', Icons.aspect_ratio, 'Формат'),
             tab('tilt', Icons.straighten, 'Наклон'),
-            tab('tall', Icons.swap_vert, 'По высоте'),
-            tab('wide', Icons.swap_horiz, 'По ширине'),
             act(
               Icons.rotate_90_degrees_cw,
               'Повернуть',
@@ -1969,6 +2231,22 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
               key: const Key('turnRight'),
             ),
             act(Icons.flip, 'Зеркало', () => _set(_edit.mirrored())),
+            act(
+              Icons.document_scanner_outlined,
+              'По углам',
+              _quadOn,
+              key: const Key('cropQuad'),
+            ),
+            ToolButton(
+              key: const Key('cropLevel'),
+              icon: Icons.horizontal_rule,
+              label: 'По линии',
+              width: 68,
+              on: _levels,
+              onTap: () => setState(() => _levels = !_levels),
+            ),
+            tab('tall', Icons.swap_vert, 'По высоте'),
+            tab('wide', Icons.swap_horiz, 'По ширине'),
             act(
               _near ? Icons.zoom_out_map : Icons.zoom_in_map,
               _near ? 'Целиком' : 'Ближе',
@@ -1998,6 +2276,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
                   crop: const Rect.fromLTWH(0, 0, 1, 1),
                   ratio: () => null,
                   round: false,
+                  quad: () => null,
+                  exact: () => null,
+                  field: () => null,
                 ),
               ),
               key: const Key('cropReset'),
@@ -2774,8 +3055,47 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     );
   }
 
+  void _field(double? r) =>
+      _set(_edit.copyWith(field: () => r, exact: () => null));
+
   Widget _framePanel() => Column(
     children: [
+      _chips([
+        _chip(
+          'Без полей',
+          _edit.field == null,
+          () => _field(null),
+          key: const Key('field_none'),
+        ),
+        for (final (n, r) in [
+          ('Мой экран', View.of(context).display.size.aspectRatio),
+          ('1:1', 1.0),
+          ('9:16', 9 / 16),
+          ('16:9', 16 / 9),
+          ('4:5', 4 / 5),
+          ('2:3', 2 / 3),
+        ])
+          _chip(
+            n,
+            _edit.field != null && (_edit.field! - r).abs() < 0.001,
+            () => _field(r),
+            key: Key('field_$n'),
+          ),
+      ]),
+      if (_edit.field != null)
+        _chips([
+          _chip(
+            'Поля размыты',
+            _edit.fieldBlur,
+            () => _set(_edit.copyWith(fieldBlur: true)),
+          ),
+          _chip(
+            'Поля цветом',
+            !_edit.fieldBlur,
+            () => _set(_edit.copyWith(fieldBlur: false)),
+            key: const Key('fieldPlain'),
+          ),
+        ]),
       ValueSlider(
         label: 'Толщина',
         value: _edit.frame,
@@ -2797,7 +3117,9 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         onChanged: (c) => _set(
           _edit.copyWith(
             frameColor: c,
-            frame: _edit.frame == 0 ? 0.03 : _edit.frame,
+            // With fields the colour is for them.
+            frame: _edit.frame == 0 && _edit.field == null ? 0.03 : null,
+            fieldBlur: _edit.field == null || _edit.frame > 0 ? null : false,
           ),
         ),
         onPipette: () => setState(
@@ -2806,6 +3128,108 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       ),
     ],
   );
+}
+
+/// Width and height of the picture in pixels, by hand or the phone's.
+class _SizeDialog extends StatefulWidget {
+  final Size now, phone;
+  const _SizeDialog({required this.now, required this.phone});
+  @override
+  State<_SizeDialog> createState() => _SizeDialogState();
+}
+
+class _SizeDialogState extends State<_SizeDialog> {
+  late final _w = TextEditingController(text: '${widget.now.width.round()}');
+  late final _h = TextEditingController(text: '${widget.now.height.round()}');
+  static const _most = 6000;
+
+  @override
+  void dispose() {
+    _w.dispose();
+    _h.dispose();
+    super.dispose();
+  }
+
+  Size? get _size {
+    final w = int.tryParse(_w.text.trim()), h = int.tryParse(_h.text.trim());
+    if (w == null || h == null || w < 16 || h < 16) return null;
+    if (w > _most || h > _most) return null;
+    return Size(w.toDouble(), h.toDouble());
+  }
+
+  Widget _side(String key, String label, TextEditingController c) => Expanded(
+    child: TextField(
+      key: Key(key),
+      controller: c,
+      textAlign: TextAlign.center,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(labelText: label),
+      onChanged: (_) => setState(() {}),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _size, p = widget.phone;
+    return AlertDialog(
+      title: const Text('Свой размер'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                _side('sizeWide', 'Ширина', _w),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text('×'),
+                ),
+                _side('sizeTall', 'Высота', _h),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ActionChip(
+              key: const Key('sizePhone'),
+              avatar: const Icon(Icons.smartphone, size: 18),
+              label: Text(
+                'Мой экран: ${p.width.round()} × ${p.height.round()}',
+              ),
+              onPressed: () => setState(() {
+                _w.text = '${p.width.round()}';
+                _h.text = '${p.height.round()}';
+              }),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              s == null
+                  ? 'В точках, от 16 до $_most'
+                  : '«Обрезать» уберёт лишнее по краям. «С полями» оставит '
+                        'фото целиком',
+              style: TextStyle(color: NColors.textDim, fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ОТМЕНА'),
+        ),
+        TextButton(
+          key: const Key('sizeFields'),
+          onPressed: s == null ? null : () => Navigator.pop(context, (s, true)),
+          child: const Text('С ПОЛЯМИ'),
+        ),
+        TextButton(
+          key: const Key('sizeCrop'),
+          onPressed: s == null
+              ? null
+              : () => Navigator.pop(context, (s, false)),
+          child: const Text('ОБРЕЗАТЬ'),
+        ),
+      ],
+    );
+  }
 }
 
 /// The picture on the screen with what the tool in hand shows over it.
@@ -2859,8 +3283,26 @@ class _Canvas extends CustomPainter {
     _picture(canvas, at);
     if (s._compare) return;
     switch (s._tool) {
+      case _Tool.crop when s._quad != null:
+        _corners(canvas, at);
       case _Tool.crop:
         _crop(canvas, at);
+        if (s._line case (final a, final b)?) {
+          canvas.drawLine(
+            a,
+            b,
+            Paint()
+              ..color = Colors.black54
+              ..strokeWidth = 5,
+          );
+          canvas.drawLine(
+            a,
+            b,
+            Paint()
+              ..color = Colors.white
+              ..strokeWidth = 2.4,
+          );
+        }
       case _Tool.cut:
         _line(canvas);
       case _Tool.text || _Tool.sticker:
@@ -2874,8 +3316,32 @@ class _Canvas extends CustomPainter {
     }
     final f = s._finger;
     if (f != null &&
-        (s._tool == _Tool.cut || s._tool == _Tool.heal || s._pipette != null)) {
+        (s._tool == _Tool.cut ||
+            s._tool == _Tool.heal ||
+            s._quad != null ||
+            s._pipette != null)) {
       _loupe(canvas, size, at, f);
+    }
+  }
+
+  void _corners(Canvas c, Rect at, {double scale = 1}) {
+    final p = [for (final q in s._quad!) s._cornerAt(q)];
+    final hole = Path()..addPolygon(p, true);
+    c.drawPath(
+      Path.combine(PathOperation.difference, Path()..addRect(at), hole),
+      Paint()..color = const Color(0x90000000),
+    );
+    c.drawPath(
+      hole,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 / scale,
+    );
+    if (scale > 1) return;
+    for (final o in p) {
+      c.drawCircle(o, 11, Paint()..color = Colors.black45);
+      c.drawCircle(o, 9, Paint()..color = Colors.white);
     }
   }
 
@@ -3038,6 +3504,7 @@ class _Canvas extends CustomPainter {
     _picture(c, at);
     if (s._tool == _Tool.cut) _line(c, scale: k);
     if (s._tool == _Tool.heal) _heals(c);
+    if (s._quad != null) _corners(c, at, scale: k);
     c.restore();
     c.drawCircle(
       mid,

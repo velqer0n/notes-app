@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:flutter/widgets.dart' show Matrix4;
+import 'package:flutter/widgets.dart'
+    show Alignment, BoxFit, Matrix4, applyBoxFit;
 
 import 'smart_cut.dart';
 
@@ -398,6 +399,10 @@ class PhotoEdit {
   final bool flip;
   final double tilt, tall, wide;
 
+  /// Four corners in the photo, 0…1 of its sides, that become the corners of
+  /// a straight picture: left top, right top, right bottom, left bottom.
+  final List<Offset>? quad;
+
   /// What is kept of the turned photo, 0…1 of its sides.
   final Rect crop;
 
@@ -420,6 +425,14 @@ class PhotoEdit {
   final Color frameColor;
   final double corners;
 
+  /// The photo stands whole in a picture of this proportion; around it is
+  /// itself blurred, or [frameColor].
+  final double? field;
+  final bool fieldBlur;
+
+  /// The size in pixels asked for, when the proportion is still that.
+  final Size? exact;
+
   const PhotoEdit({
     this.turns = 0,
     this.flip = false,
@@ -440,6 +453,10 @@ class PhotoEdit {
     this.frame = 0,
     this.frameColor = const Color(0xFFFFFFFF),
     this.corners = 0,
+    this.quad,
+    this.field,
+    this.fieldBlur = true,
+    this.exact,
   });
 
   PhotoEdit copyWith({
@@ -462,6 +479,10 @@ class PhotoEdit {
     double? frame,
     Color? frameColor,
     double? corners,
+    List<Offset>? Function()? quad,
+    double? Function()? field,
+    bool? fieldBlur,
+    Size? Function()? exact,
   }) => PhotoEdit(
     turns: turns ?? this.turns,
     flip: flip ?? this.flip,
@@ -482,13 +503,18 @@ class PhotoEdit {
     frame: frame ?? this.frame,
     frameColor: frameColor ?? this.frameColor,
     corners: corners ?? this.corners,
+    quad: quad == null ? this.quad : quad(),
+    field: field == null ? this.field : field(),
+    fieldBlur: fieldBlur ?? this.fieldBlur,
+    exact: exact == null ? this.exact : exact(),
   );
 
   bool get sideways => turns.isOdd;
 
   /// Parts of the result may be see-through.
   bool get clear =>
-      round || corners > 0 || (mask != null && backdrop == Backdrop.none);
+      field == null &&
+      (round || corners > 0 || (mask != null && backdrop == Backdrop.none));
 
   bool get isPlain =>
       turns == 0 &&
@@ -504,7 +530,10 @@ class PhotoEdit {
       heals.isEmpty &&
       layers.isEmpty &&
       frame == 0 &&
-      corners == 0;
+      corners == 0 &&
+      quad == null &&
+      field == null &&
+      exact == null;
 
   /// Pictures used besides the photo itself.
   Set<String> get photos => {
@@ -515,8 +544,65 @@ class PhotoEdit {
 
   // ------------------------------------------------------------- places
 
+  /// The size of the photo, or of what [quad] makes of it, not turned.
+  Size _straight(Size src) {
+    final q = quad;
+    if (q == null) return src;
+    final p = [for (final o in q) Offset(o.dx * src.width, o.dy * src.height)];
+    double side(int a, int b) => (p[a] - p[b]).distance;
+    return Size(
+      math.max(1, math.max(side(0, 1), side(3, 2)).roundToDouble()),
+      math.max(1, math.max(side(0, 3), side(1, 2)).roundToDouble()),
+    );
+  }
+
   /// The turned photo's size, for one of [src].
-  Size frameSize(Size src) => sideways ? Size(src.height, src.width) : src;
+  Size frameSize(Size src) {
+    final s = _straight(src);
+    return sideways ? s.flipped : s;
+  }
+
+  /// Whether four corners make a figure that can be straightened.
+  static bool fitQuad(List<Offset> q) {
+    for (var i = 0; i < 4; i++) {
+      final a = q[(i + 1) % 4] - q[i], b = q[(i + 2) % 4] - q[(i + 1) % 4];
+      if (a.dx * b.dy - a.dy * b.dx < 0.002) return false;
+    }
+    return true;
+  }
+
+  /// Takes the corners of [quad] to those of [_straight].
+  Matrix4 _straightener(Size src) {
+    final [p0, p1, p2, p3] = [
+      for (final o in quad!) Offset(o.dx * src.width, o.dy * src.height),
+    ];
+    // From a square to four corners (Heckbert), then back.
+    final d1 = p1 - p2, d2 = p3 - p2, s = p0 - p1 + p2 - p3;
+    final den = d1.dx * d2.dy - d2.dx * d1.dy;
+    final g = (s.dx * d2.dy - d2.dx * s.dy) / den;
+    final h = (d1.dx * s.dy - s.dx * d1.dy) / den;
+    final a = p1 - p0 + p1 * g, b = p3 - p0 + p3 * h;
+    final m = Matrix4(
+      a.dx,
+      a.dy,
+      0,
+      g, //
+      b.dx,
+      b.dy,
+      0,
+      h, //
+      0,
+      0,
+      1,
+      0, //
+      p0.dx,
+      p0.dy,
+      0,
+      1, //
+    )..invert();
+    final to = _straight(src);
+    return Matrix4.diagonal3Values(to.width, to.height, 1)..multiply(m);
+  }
 
   /// From the photo's pixels to the turned photo's.
   Matrix4 matrix(Size src) {
@@ -534,7 +620,7 @@ class PhotoEdit {
   }
 
   Matrix4 _turned(Size src, double zoom) {
-    final f = frameSize(src);
+    final f = frameSize(src), own = _straight(src);
     final big = math.max(f.width, f.height);
     final m = Matrix4.translationValues(f.width / 2, f.height / 2, 0);
     if (tall != 0 || wide != 0) {
@@ -548,7 +634,8 @@ class PhotoEdit {
       ..rotateZ(tilt * math.pi / 180)
       ..scaleByDouble(flip ? -zoom : zoom, zoom, 1, 1)
       ..rotateZ(turns * math.pi / 2)
-      ..translateByDouble(-src.width / 2, -src.height / 2, 0, 1);
+      ..translateByDouble(-own.width / 2, -own.height / 2, 0, 1);
+    if (quad != null) m.multiply(_straightener(src));
     return m;
   }
 
@@ -597,9 +684,32 @@ class PhotoEdit {
   /// Size in pixels of what is saved from a photo of [src].
   Size outSize(Size src) {
     final f = frameSize(src);
-    return Size(
+    var s = Size(
       math.max(1, (f.width * crop.width).roundToDouble()),
       math.max(1, (f.height * crop.height).roundToDouble()),
+    );
+    if (field case final r?) {
+      s = s.width / s.height > r
+          ? Size(s.width, math.max(1, (s.width / r).roundToDouble()))
+          : Size(math.max(1, (s.height * r).roundToDouble()), s.height);
+    }
+    final e = exact;
+    if (e == null) return s;
+    final k = s.aspectRatio / e.aspectRatio;
+    return (k - 1).abs() < 0.015 ? e : s;
+  }
+
+  /// Where the photo stands in a picture of [out], fields around it.
+  Rect inner(Size src, Size out) {
+    if (field == null) return Offset.zero & out;
+    final f = frameSize(src);
+    return Alignment.center.inscribe(
+      applyBoxFit(
+        BoxFit.contain,
+        Size(f.width * crop.width, f.height * crop.height),
+        out,
+      ).destination,
+      Offset.zero & out,
     );
   }
 
@@ -629,6 +739,8 @@ class PhotoEdit {
     turns: (turns + (flip ? 3 : 1)) % 4,
     crop: Rect.fromLTRB(1 - crop.bottom, crop.left, 1 - crop.top, crop.right),
     ratio: () => ratio == null ? null : 1 / ratio!,
+    field: () => field == null ? null : 1 / field!,
+    exact: () => exact?.flipped,
     tall: wide,
     wide: -tall,
   );
@@ -666,6 +778,13 @@ class PhotoEdit {
     if (frame != 0) 'frame': frame,
     'frameColor': frameColor.toARGB32(),
     if (corners != 0) 'corners': corners,
+    if (quad case final q?)
+      'quad': [
+        for (final o in q) ...[o.dx, o.dy],
+      ],
+    if (field != null) 'field': field,
+    if (!fieldBlur) 'fieldPlain': true,
+    if (exact case final e?) 'exact': [e.width, e.height],
   };
 
   factory PhotoEdit.fromJson(Map j) {
@@ -707,6 +826,18 @@ class PhotoEdit {
       frame: d(j['frame']),
       frameColor: Color((j['frameColor'] as num).toInt()),
       corners: d(j['corners']),
+      quad: switch (j['quad']) {
+        final List q when q.length == 8 => [
+          for (var i = 0; i < 8; i += 2) Offset(d(q[i]), d(q[i + 1])),
+        ],
+        _ => null,
+      },
+      field: (j['field'] as num?)?.toDouble(),
+      fieldBlur: j['fieldPlain'] != true,
+      exact: switch (j['exact']) {
+        [final num w, final num h] => Size(w.toDouble(), h.toDouble()),
+        _ => null,
+      },
     );
   }
 }

@@ -108,6 +108,9 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
   int? _over;
   bool _original = false;
 
+  /// Begins again when it comes to the end.
+  bool _loop = false;
+
   // The view: what the left edge shows, and samples to a pixel.
   double _left = 0, _per = 0, _width = 1, _most = 0;
 
@@ -128,7 +131,10 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
   Future<void> openFile() async {
     _services = context.services;
     _store = SoundStore(vault, _services);
-    _player = EditPlayer(_services);
+    _player = EditPlayer(_services)
+      ..onEnd = () {
+        if (_loop && mounted && busy == null) unawaited(_play());
+      };
     unawaited(NowPlaying.instance.pause());
     try {
       final (saved, draft) = await savedEdits(SoundEdit.fromJson);
@@ -240,6 +246,80 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
     } finally {
       if (await pcm.exists()) await pcm.delete();
     }
+  }
+
+  /// What is chosen, as a sound of its own in the same note.
+  Future<void> _apart() async {
+    final s = _sel;
+    if (s == null) return;
+    await _player.stop();
+    if (!mounted) return;
+    setState(() => busy = 'Сохраняю кусок…');
+    final out = File('${(await _store.dir()).path}/${newId()}.m4a');
+    var ok = false;
+    try {
+      final whole = edit;
+      edit = whole.keep(s.$1, s.$2);
+      try {
+        ok = await _render(out);
+      } finally {
+        edit = whole;
+      }
+      if (ok) {
+        await vault.addFileAttachment(
+          node,
+          out,
+          kind: AttachmentKind.audio,
+          name: editedName(
+            file.name,
+            node.attachments.map((x) => x.name),
+            ext: '.m4a',
+          ),
+        );
+      }
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    setState(() => busy = null);
+    if (_stop!.isCompleted) return;
+    Toasts.instance.show(
+      ok
+          ? 'Кусок добавлен в заметку отдельным звуком'
+          : 'Не получилось сохранить кусок',
+    );
+  }
+
+  /// Whether nothing is heard of what is chosen.
+  bool get _hushed {
+    final s = _sel;
+    return s != null && edit.slice(s.$1, s.$2).every((p) => p.volume == 0);
+  }
+
+  void _hush() {
+    final s = _sel;
+    if (s == null) return;
+    final to = _hushed ? 1.0 : 0.0;
+    put(edit.change(s.$1, s.$2, (p) => p.copyWith(volume: to)).$1);
+  }
+
+  Future<void> _goTo() async {
+    final t = await askMoment(
+      context,
+      now: math.min(_player.at, _heard.length),
+      length: _heard.length,
+      rate: soundRate,
+    );
+    if (t == null || !mounted) return;
+    _player.moveTo(t);
+    final x = _x(t);
+    if (x < 0 || x > _width) {
+      setState(() {
+        _left = t - _width * _per / 2;
+        _clampView();
+      });
+    }
+    if (_player.playing) unawaited(_play());
   }
 
   void _stopSaving() {
@@ -679,13 +759,18 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
     child: Row(
       children: [
         SizedBox(
-          width: 118,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Text(
-              '${fineTime(_player.at)}\n${fineTime(_heard.length)}',
-              key: const Key('soundTimes'),
-              style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+          width: 96,
+          child: InkWell(
+            key: const Key('soundGoTo'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: _goTo,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
+              child: Text(
+                '${fineTime(_player.at)}\n${fineTime(_heard.length)}',
+                key: const Key('soundTimes'),
+                style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+              ),
             ),
           ),
         ),
@@ -705,6 +790,13 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
           iconSize: 30,
           icon: Icon(_player.playing ? Icons.pause : Icons.play_arrow),
           onPressed: _player.playing ? _player.stop : _play,
+        ),
+        IconButton(
+          key: const Key('soundLoop'),
+          tooltip: 'По кругу',
+          color: _loop ? context.accent : Colors.white,
+          icon: Icon(_loop ? Icons.repeat_on : Icons.repeat),
+          onPressed: () => setState(() => _loop = !_loop),
         ),
         const Spacer(),
         IconButton(
@@ -863,6 +955,13 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
                     },
             ),
             ToolButton(
+              key: const Key('soundHush'),
+              icon: _hushed ? Icons.volume_up : Icons.volume_off,
+              label: _hushed ? 'Вернуть звук' : 'Заглушить',
+              width: 82,
+              onTap: s == null ? null : _hush,
+            ),
+            ToolButton(
               key: const Key('soundSplit'),
               icon: Icons.vertical_split,
               label: 'Разделить',
@@ -919,6 +1018,12 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
               icon: Icons.space_bar,
               label: 'Тишина 1 с',
               onTap: () => _insert([Piece(Piece.gap, 0, seconds(1))]),
+            ),
+            ToolButton(
+              key: const Key('soundApart'),
+              icon: Icons.library_add,
+              label: 'Отдельно',
+              onTap: s == null ? null : _apart,
             ),
             ToolButton(
               key: const Key('soundRing'),
@@ -1017,6 +1122,17 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
     final p = _first;
     return Column(
       children: [
+        _chips([
+          for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+            (
+              '×${'$v'.replaceFirst(RegExp(r'\.0$'), '')}',
+              p?.speed == v,
+              () {
+                _change((p) => p.copyWith(speed: v));
+                _changed();
+              },
+            ),
+        ]),
         ValueSlider(
           key: const Key('soundSpeed'),
           label: 'Скорость',
@@ -1149,11 +1265,35 @@ class SoundEditorScreenState extends State<SoundEditorScreen>
       ),
       Padding(
         padding: const EdgeInsets.all(8),
-        child: FilledButton.tonalIcon(
-          key: const Key('soundQuiet'),
-          icon: const Icon(Icons.compress),
-          label: const Text('Убрать тишину'),
-          onPressed: _quiet,
+        child: Wrap(
+          spacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            // Noise, evenness and the tone of a voice at once.
+            FilledButton.icon(
+              key: const Key('soundVoice'),
+              icon: const Icon(Icons.auto_fix_high),
+              label: const Text('Улучшить речь'),
+              onPressed: () {
+                put(
+                  edit.copyWith(
+                    noise: 0.5,
+                    even: 0.5,
+                    eq: eqReady['Голос чётче'],
+                  ),
+                );
+                Toasts.instance.show(
+                  'Меньше шума, ровнее громкость, голос чётче',
+                );
+              },
+            ),
+            FilledButton.tonalIcon(
+              key: const Key('soundQuiet'),
+              icon: const Icon(Icons.compress),
+              label: const Text('Убрать тишину'),
+              onPressed: _quiet,
+            ),
+          ],
         ),
       ),
       _note(

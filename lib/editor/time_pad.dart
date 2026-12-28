@@ -26,6 +26,24 @@ Future<int?> askTime(
   builder: (_) => _Pad(title: title, now: now, most: most, wrong: wrong),
 );
 
+/// Where to put the line, in samples of [rate]: on the same wheels.
+Future<int?> askMoment(
+  BuildContext context, {
+  required int now,
+  required int length,
+  required int rate,
+}) async {
+  int h(int samples) => (samples * 100 / rate).round();
+  final got = await askTime(
+    context,
+    title: 'Перейти ко времени',
+    now: h(now),
+    most: h(length),
+    wrong: (x) => x > h(length) ? 'Это дальше конца' : null,
+  );
+  return got == null ? null : (got * rate ~/ 100).clamp(0, length);
+}
+
 class _Pad extends StatefulWidget {
   final String title;
   final int now, most;

@@ -114,6 +114,63 @@ void main() {
     }
   });
 
+  test('four corners become a straight picture', () {
+    const q = [
+      Offset(0.2, 0.1),
+      Offset(0.8, 0.2),
+      Offset(0.9, 0.9),
+      Offset(0.1, 0.8),
+    ];
+    for (final turns in [0, 1, 2, 3]) {
+      final e = PhotoEdit(quad: q, turns: turns);
+      final f = e.frameSize(src), m = e.matrix(src);
+      final to = [
+        Offset.zero,
+        Offset(f.width, 0),
+        Offset(f.width, f.height),
+        Offset(0, f.height),
+      ];
+      for (var i = 0; i < 4; i++) {
+        final p = Offset(q[i].dx * src.width, q[i].dy * src.height);
+        final got = PhotoEdit.mapPoint(m, p);
+        expect((got - to[(i + turns) % 4]).distance, lessThan(1e-6));
+        expect((PhotoEdit.unmapPoint(m, got) - p).distance, lessThan(1e-6));
+      }
+    }
+    expect(PhotoEdit.fitQuad(q), isTrue);
+    expect(PhotoEdit.fitQuad([q[1], q[0], q[2], q[3]]), isFalse);
+    final back = PhotoEdit.fromJson(
+      jsonDecode(
+        jsonEncode(
+          const PhotoEdit(
+            quad: q,
+            field: 0.5,
+            fieldBlur: false,
+            exact: Size(100, 200),
+          ).toJson(),
+        ),
+      ) as Map,
+    );
+    expect(back.quad, q);
+    expect((back.field, back.fieldBlur), (0.5, false));
+    expect(back.exact, const Size(100, 200));
+    expect(back.isPlain, isFalse);
+  });
+
+  test('fields around the whole photo, and a size asked for', () {
+    // 400 × 200 in a square: fields above and below.
+    const e = PhotoEdit(field: 1);
+    expect(e.outSize(src), const Size(400, 400));
+    expect(
+      e.inner(src, const Size(400, 400)),
+      const Rect.fromLTWH(0, 100, 400, 200),
+    );
+    final big = e.copyWith(exact: () => const Size(1000, 1000));
+    expect(big.outSize(src), const Size(1000, 1000));
+    // Asked for another proportion than there is: of no use any more.
+    expect(big.copyWith(field: () => null).outSize(src), const Size(400, 200));
+  });
+
   test('a proportion is exact, inside the photo', () {
     const e = PhotoEdit(crop: Rect.fromLTRB(0.7, 0.1, 1, 0.9));
     for (final r in [1.0, 2 / 3, 16 / 9, 9 / 16]) {
@@ -251,6 +308,17 @@ void main() {
       10,
     );
     expect(light[2], greaterThan((await at(e, 10, 10))[2] + 15));
+    final field = e.copyWith(field: () => 1, fieldBlur: false);
+    expect(await at(field, 100, 10, size: const Size(200, 200)), [
+      255,
+      255,
+      255,
+      255,
+    ]);
+    expect((await at(field, 100, 100))[2], lessThan(250));
+    final soft = await at(field.copyWith(fieldBlur: true), 100, 10);
+    expect(soft[3], 255);
+    expect(soft[0], lessThan(250));
     r.dispose();
   });
 
