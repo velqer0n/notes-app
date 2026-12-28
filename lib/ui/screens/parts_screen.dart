@@ -171,7 +171,8 @@ class _PartsScreenState extends State<PartsScreen> {
                 'speech',
                 Icons.hearing,
                 'Голос в текст',
-                'Слова из записей, русский язык',
+                'Речь с диктофона, из звука и видео становится текстом. '
+                    'Русский язык',
                 here: speech.ready,
                 loading: speech.loading,
                 size: SpeechStore.bytes,
@@ -190,7 +191,8 @@ class _PartsScreenState extends State<PartsScreen> {
                   voices.ready
                       ? 'На телефоне: ${voices.have.length} · '
                             '${formatSize(_voices)}'
-                      : 'Не скачано · около ${formatSize(VoiceStore.baseSize)}',
+                      : 'Не скачано · ${formatSize(VoiceStore.baseSize)} на все '
+                            'и по 0,3 МБ на голос',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {

@@ -161,10 +161,12 @@ class _VoicesScreenState extends State<VoicesScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
                   'Рассказы читаются вслух на самом телефоне: интернет нужен '
-                  'один раз, чтобы скачать голоса '
-                  '(${formatSize(VoiceStore.baseSize)}). Текст никуда не '
-                  'отправляется, с обновлениями приложения голоса не '
-                  'перекачиваются. Послушать можно до скачивания.',
+                  'один раз, чтобы скачать голоса. Почти всё занимает общая '
+                  'часть, она одна на всех: '
+                  '${formatSize(VoiceStore.baseSize)}; каждый голос добавляет '
+                  'совсем немного. Текст никуда не отправляется, с '
+                  'обновлениями приложения голоса не перекачиваются. '
+                  'Послушать можно до скачивания.',
                   style: TextStyle(color: NColors.textDim, height: 1.35),
                 ),
               ),
@@ -192,7 +194,8 @@ class _VoicesScreenState extends State<VoicesScreen> {
                   key: const Key('voicesGet'),
                   icon: const Icon(Icons.download),
                   label: Text(
-                    'Скачать · ${_want.length == VoiceStore.voices.length ? 'все голоса' : 'отмеченные (${_want.length})'}',
+                    'Скачать · ${_want.length == VoiceStore.voices.length ? 'все голоса' : 'отмеченные (${_want.length})'} · '
+                    '${formatSize(_want.fold(VoiceStore.baseSize, (a, id) => a + VoiceStore.sizeOf(id)))}',
                   ),
                   onPressed: _want.isEmpty ? null : () => _get([..._want]),
                 ),
@@ -296,9 +299,11 @@ class _VoicesScreenState extends State<VoicesScreen> {
       ),
       title: Text(v.name),
       subtitle: Text(
-        here && _speech['author'] == v.id
-            ? '${v.about} · автор в новых рассказах'
-            : v.about,
+        [
+          v.about,
+          formatSize(VoiceStore.sizeOf(v.id)),
+          if (here && _speech['author'] == v.id) 'автор в новых рассказах',
+        ].join(' · '),
       ),
       trailing: !_store.hasBase
           ? Checkbox(

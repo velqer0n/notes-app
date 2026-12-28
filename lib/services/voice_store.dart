@@ -170,6 +170,9 @@ class VoiceStore extends ChangeNotifier {
     return of(her: like).firstOrNull ?? of(her: !like).firstOrNull;
   }
 
+  /// Of one voice alone, without the common part.
+  static int sizeOf(String id) =>
+      own.where((f) => f.name == '$id.json').firstOrNull?.size ?? 0;
   static int get baseSize => base.fold(0, (a, f) => a + f.size);
 
   /// Bytes on the phone.
