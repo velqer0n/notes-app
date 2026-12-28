@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/story.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../save_chapters.dart' show openSaveParts;
 import '../pdf_export.dart' show sharePdf;
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show shareAttachments;
@@ -238,6 +239,7 @@ class _StoryViewState extends State<StoryView> {
                   'Прочитано всё до этой',
                 ),
               tile('copy', Icons.copy, 'Скопировать часть'),
+              tile('save', Icons.download, 'Скачать эту или несколько частей'),
               tile('txt', Icons.description, 'Отправить часть как .txt'),
               tile('pdf', Icons.picture_as_pdf, 'Сохранить часть в PDF'),
               if (!widget.viewMode) ...[
@@ -272,6 +274,8 @@ class _StoryViewState extends State<StoryView> {
       case 'copy':
         await context.services.copy(storyText(node, only: s.id));
         if (mounted) showSnack(context, 'Часть скопирована');
+      case 'save':
+        await openSaveParts(context, node, on: {s.id});
       case 'txt':
         await shareStoryText(context, node, part: s.id);
       case 'pdf':
@@ -756,6 +760,17 @@ class _StoryViewState extends State<StoryView> {
                         MaterialPageRoute(
                           builder: (_) => CastScreen(nodeId: node.id),
                         ),
+                      ),
+                    ),
+                  if (words > 0)
+                    TextButton.icon(
+                      key: const Key('storySave'),
+                      icon: const Icon(Icons.download),
+                      label: const Text('Скачать'),
+                      onPressed: () => openSaveParts(
+                        context,
+                        node,
+                        on: single ? {parts.first.id} : const {},
                       ),
                     ),
                   if (words > 0)

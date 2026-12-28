@@ -2339,6 +2339,7 @@ String _mimeOf(String name) {
     'mp3' => 'audio/mpeg',
     'ogg' => 'audio/ogg',
     'pdf' => 'application/pdf',
+    'epub' => 'application/epub+zip',
     'txt' => 'text/plain',
     'zip' => 'application/zip',
     'p12' || 'pfx' => 'application/x-pkcs12',

@@ -13,6 +13,7 @@ import '../../data/models.dart';
 import '../../data/story.dart' show manyWord;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../save_chapters.dart';
 import '../folder_pack_ui.dart' show packSize;
 import '../theme.dart';
 import '../../data/page_fix.dart' show oldPagesOf;
@@ -437,6 +438,10 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                       PopupMenuButton<String>(
                         key: const Key('chaptersMenu'),
                         onSelected: (v) => unawaited(switch (v) {
+                          'save' => saveChapters(context, n!, [
+                            for (final c in all)
+                              if (!c.away) c,
+                          ]),
                           'send' => sendToArchive(context, n!, {
                             for (final c in all)
                               if (!c.away) c.id,
@@ -452,6 +457,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           _ => addChapters(context, n!),
                         }),
                         itemBuilder: (_) => [
+                          if (all.any((c) => !c.away))
+                            const PopupMenuItem(
+                              key: Key('chaptersSave'),
+                              value: 'save',
+                              child: Text('Скачать все главы'),
+                            ),
                           if (all.any((c) => !c.away))
                             const PopupMenuItem(
                               key: Key('chaptersCheck'),
@@ -590,6 +601,18 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               ? 'Не читал'
                               : 'Прочитано',
                           () => _mark(n!, !picked.every((c) => c.read)),
+                        ),
+                        _act(
+                          'chSave',
+                          Icons.download,
+                          'Скачать',
+                          here.isEmpty
+                              ? null
+                              : () {
+                                  final l = [...here];
+                                  setState(_chosen.clear);
+                                  unawaited(saveChapters(context, n!, l));
+                                },
                         ),
                         _act(
                           'chSend',

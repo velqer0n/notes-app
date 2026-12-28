@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../app_scope.dart';
+import '../save_chapters.dart' show openSaveParts;
 import 'mark_kinds.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show ImageViewer;
@@ -308,6 +309,18 @@ class _StoryContentsState extends State<StoryContents> {
     );
   }
 
+  Widget _save() => ListTile(
+    key: const Key('tocSave'),
+    dense: true,
+    leading: const Icon(Icons.download),
+    title: const Text('Скачать главы'),
+    onTap: () => openSaveParts(
+      context,
+      widget.node,
+      on: {if (widget.current.isNotEmpty) widget.current},
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (widget.onMark == null) {
@@ -317,6 +330,7 @@ class _StoryContentsState extends State<StoryContents> {
             children: [
               const ListTile(title: Text('Оглавление')),
               Expanded(child: _parts()),
+              _save(),
             ],
           ),
         ),
@@ -335,6 +349,7 @@ class _StoryContentsState extends State<StoryContents> {
                 ],
               ),
               Expanded(child: TabBarView(children: [_parts(), _marks()])),
+              _save(),
             ],
           ),
         ),
