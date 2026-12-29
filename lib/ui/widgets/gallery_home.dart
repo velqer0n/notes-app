@@ -963,7 +963,18 @@ class _AlbumsTab extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 32),
         physics: pinching ? const NeverScrollableScrollPhysics() : null,
         children: [
-          if (q.isEmpty || own.isNotEmpty) _SectionTitle('Мои альбомы'),
+          if (q.isEmpty || own.isNotEmpty)
+            _SectionTitle(
+              own.isEmpty ? 'Мои альбомы' : 'Мои альбомы · ${own.length}',
+              onAll: own.length < 3
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _AllSets('Мои альбомы', own),
+                      ),
+                    ),
+            ),
           if (q.isEmpty || own.isNotEmpty)
             SizedBox(
               height: _AlbumSide.rowOf(context),
@@ -1084,7 +1095,7 @@ class _SectionTitle extends StatelessWidget {
 
   /// Shows the whole row as a grid.
   final VoidCallback? onAll;
-  const _SectionTitle(this.text, {this.onAll});
+  const _SectionTitle(this.text, {super.key, this.onAll});
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -1100,7 +1111,7 @@ class _SectionTitle extends StatelessWidget {
             ),
           ),
           if (onAll != null)
-            Text('Все', style: TextStyle(color: context.accent)),
+            Text('Показать все', style: TextStyle(color: context.accent)),
         ],
       ),
     ),
@@ -1151,32 +1162,140 @@ class _PinchAlbums extends StatelessWidget {
   );
 }
 
-/// One row of albums («Папки», «Персонажи») as a grid.
-class _AllSets extends StatelessWidget {
+/// One row of albums («Папки», «Персонажи», those inside a folder) as a
+/// grid, with a search and an order.
+class _AllSets extends StatefulWidget {
   final String title;
   final List<_Set> sets;
   const _AllSets(this.title, this.sets);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('$title · ${sets.length}')),
-    body: _PinchAlbums(
-      builder: (context, pinching) => GridView.builder(
-        key: const Key('allSets'),
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
-        physics: pinching ? const NeverScrollableScrollPhysics() : null,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount:
-              ((MediaQuery.sizeOf(context).width - 16) /
-                      (_AlbumSide.of(context) + 8))
-                  .round(),
-          mainAxisExtent: _AlbumSide.rowOf(context),
-        ),
-        itemCount: sets.length,
-        itemBuilder: (_, i) => _AlbumCard(sets[i]),
+  State<_AllSets> createState() => _AllSetsState();
+}
+
+class _AllSetsState extends State<_AllSets> {
+  final _q = TextEditingController();
+
+  /// Null: both; else only folders, or only notes.
+  bool? _folders;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  bool _folder(_Set s) =>
+      s.folderId != null && (context.vault.get(s.folderId!)?.isFolder ?? false);
+
+  @override
+  Widget build(BuildContext context) {
+    final byName = context.app.settings.views['allSetsSort'] == 'name';
+    final q = _q.text.trim().toLowerCase();
+    final folders = widget.sets.where(_folder).length;
+    final mixed = folders > 0 && folders < widget.sets.length;
+    final sets = [
+      for (final s in widget.sets)
+        if (s.title.toLowerCase().contains(q) &&
+            (!mixed || _folders == null || _folder(s) == _folders))
+          s,
+    ];
+    if (byName) {
+      sets.sort(
+        (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      );
+    }
+    Widget only(String label, bool? of) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: _folders == of,
+        onSelected: (_) => setState(() => _folders = of),
       ),
-    ),
-  );
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('${widget.title} · ${widget.sets.length}'),
+        actions: [
+          PopupMenuButton<String>(
+            key: const Key('allSetsSort'),
+            tooltip: 'Порядок',
+            icon: const Icon(Icons.sort),
+            initialValue: byName ? 'name' : 'own',
+            onSelected: (v) {
+              context.app.keepView('allSetsSort', v);
+              setState(() {});
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'own', child: Text('Как в галерее')),
+              PopupMenuItem(value: 'name', child: Text('По названию')),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: TextField(
+              key: const Key('allSetsFind'),
+              controller: _q,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                hintText: 'Найти альбом',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: q.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Очистить',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(_q.clear),
+                      ),
+              ),
+            ),
+          ),
+          if (mixed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  children: [
+                    only('Все', null),
+                    only('Папки · $folders', true),
+                    only('Заметки · ${widget.sets.length - folders}', false),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: sets.isEmpty
+                ? const _Empty('Ничего не нашлось')
+                : _PinchAlbums(
+                    builder: (context, pinching) => GridView.builder(
+                      key: const Key('allSets'),
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+                      physics: pinching
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount:
+                            ((MediaQuery.sizeOf(context).width - 16) /
+                                    (_AlbumSide.of(context) + 8))
+                                .round(),
+                        mainAxisExtent: _AlbumSide.rowOf(context),
+                      ),
+                      itemCount: sets.length,
+                      itemBuilder: (_, i) => _AlbumCard(sets[i]),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _AlbumCard extends StatelessWidget {
@@ -2019,15 +2138,18 @@ class _AlbumScreenState extends State<AlbumScreen> {
                           ),
                         ),
                       if (inner.isNotEmpty && !_searching) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                          child: Text(
-                            'Внутри · ${inner.length}',
-                            style: TextStyle(
-                              color: NColors.textDim,
-                              fontSize: 12,
-                            ),
-                          ),
+                        _SectionTitle(
+                          'Внутри · ${inner.length}',
+                          key: const Key('innerAll'),
+                          onAll: inner.length < 3
+                              ? null
+                              : () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        _AllSets(widget.title, inner),
+                                  ),
+                                ),
                         ),
                         SizedBox(
                           key: const Key('folderAlbumInner'),

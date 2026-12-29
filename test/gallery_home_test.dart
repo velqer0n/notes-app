@@ -294,6 +294,32 @@ void main() {
       ),
     );
 
+    // Too few to be shown apart; a third one, and they are.
+    expect(find.text('Показать все'), findsNothing);
+    await note('Айзен', bleach.id);
+    await pumpIo(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('innerAll')));
+    await tester.pumpAndSettle();
+    Finder card(String t) => find.byKey(Key('albumCard_$t'));
+    double at(String t) =>
+        tester.getTopLeft(card(t)).dy * 1000 + tester.getTopLeft(card(t)).dx;
+    expect(at('Готей 13') < at('Ичиго') && at('Ичиго') < at('Айзен'), true);
+    await tester.tap(find.byKey(const Key('allSetsSort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('По названию'));
+    await tester.pumpAndSettle();
+    expect(at('Айзен') < at('Готей 13') && at('Готей 13') < at('Ичиго'), true);
+    await tester.tap(find.text('Заметки · 2'));
+    await tester.pumpAndSettle();
+    expect(card('Готей 13'), findsNothing);
+    await tester.enterText(find.byKey(const Key('allSetsFind')), 'ичи');
+    await tester.pumpAndSettle();
+    expect(card('Айзен'), findsNothing);
+    expect(card('Ичиго'), findsOneWidget);
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const Key('albumCard_Готей 13')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
@@ -316,7 +342,7 @@ void main() {
     await tester.tap(find.descendant(of: path, matching: find.text('Блич')));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Всё в «Блич» · 4 · '), findsOneWidget);
+    expect(find.textContaining('Всё в «Блич» · 5 · '), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byType(AlbumScreen), findsNothing);

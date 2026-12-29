@@ -7,7 +7,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/manga.dart';
-import 'package:notty/data/models.dart' show AttachmentKind;
+import 'package:notty/data/models.dart' show AttachmentKind, NodeType;
 import 'package:notty/data/manga_archive.dart' show deleteChapters;
 import 'package:notty/data/page_looks.dart' show pagePixels;
 import 'package:notty/data/page_text.dart';
@@ -25,6 +25,7 @@ import 'package:notty/ui/manga/comic_words_ui.dart';
 import 'package:notty/ui/manga/manga_page.dart';
 import 'package:notty/ui/manga/manga_reader.dart';
 import 'package:notty/ui/manga/page_words_screen.dart';
+import 'package:notty/ui/who/photo_search.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -470,6 +471,58 @@ void main() {
       expect2(many(a, 90) == 200 * 34 && many(p, 90) == 0);
       expect2(many(p, 0) >= 440 * 34);
     });
+  });
+
+  testWidgets('a note is looked for by the words on a photo', (t) async {
+    WordsMaker.makeEyes = BarEyes.new;
+    final parts = ExtraPart.pages.files;
+    ExtraPart.pages.files = const [];
+    addTearDown(() {
+      WordsMaker.makeEyes = null;
+      ExtraPart.pages.files = parts;
+    });
+    final (app, s) = await startApp(t);
+    final light = s.light = Dict();
+    await setupVault(t);
+    late Uint8List b;
+    await io(t, () async {
+      b = await _page(1);
+      await app.vault.createNode(
+        NodeType.note,
+        null,
+        title: 'Hello Kano и другие',
+      );
+      await app.vault.createNode(NodeType.note, null, title: 'Совсем о другом');
+    });
+    t
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => PhotoSearchScreen(b)));
+    await pumpUntil(t, find.byKey(const Key('searchWords')));
+    await rest(t);
+    await t.ensureVisible(find.byKey(const Key('searchWords')));
+    await rest(t);
+    await t.tap(find.byKey(const Key('searchWords')));
+    await pumpUntil(t, find.byKey(const Key('wordsAdd')));
+    await rest(t);
+    await pumpUntil(t, find.textContaining('чтобы искать по её словам'));
+    // Nothing here to translate with.
+    expect(find.byKey(const Key('wordsPlain')), findsNothing);
+    await t.tap(find.byKey(const Key('wordsAdd')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('frameOk')));
+    await pumpUntil(t, find.byKey(const Key('bubbleFind')));
+    await rest(t);
+    expect(find.byKey(const Key('bubbleOut')), findsNothing);
+    await t.tap(find.byKey(const Key('bubbleFind')));
+    await rest(t);
+    await t.tap(find.text('ДАЛЬШЕ'));
+    await rest(t);
+    await t.tap(find.byKey(const Key('findNotes')));
+    await rest(t);
+    await pumpUntil(t, find.textContaining('и другие', findRichText: true));
+    expect(find.text('Совсем о другом', findRichText: true), findsNothing);
+    expect(light.asked, isEmpty);
+    await t.pumpWidget(const SizedBox());
   });
 }
 
