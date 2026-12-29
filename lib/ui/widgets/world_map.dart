@@ -9,6 +9,7 @@ import '../navigation.dart' show openNode;
 import '../theme.dart';
 import 'attachments_view.dart';
 import 'item_icon.dart' show templateColor;
+import 'gone_page.dart';
 
 /// Picks the picture of map [node] (and remembers its proportions).
 Future<bool> pickMapImage(BuildContext context, Node node) async {
@@ -465,7 +466,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   Widget build(BuildContext context) {
     final map = _node;
-    if (map == null) return const Scaffold();
+    if (map == null) return const GonePage(leave: false);
     final vault = context.vault;
     final q = _query.toLowerCase();
     final found = q.isEmpty

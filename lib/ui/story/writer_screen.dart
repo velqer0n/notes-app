@@ -20,6 +20,7 @@ import 'story_add.dart';
 import 'story_import.dart' show askParts;
 import 'story_sheets.dart';
 import '../widgets/quiet_builder.dart';
+import '../widgets/gone_page.dart';
 
 Future<void> openWriter(
   BuildContext context,
@@ -129,7 +130,6 @@ class _WriterScreenState extends State<WriterScreen>
   final _strip = ScrollController();
   late final _name = TextEditingController(text: node.title);
   bool _ready = false;
-  bool _left = false;
   bool _gone = false;
 
   /// Parts begun here: left empty they are not kept.
@@ -327,7 +327,7 @@ class _WriterScreenState extends State<WriterScreen>
     if (_vault.isDisposed || _app.closing || _vault.get(node.id) == null) {
       return;
     }
-    _gone = _left = true;
+    _gone = true;
     _app.writing = null;
     final parts = storyParts(node);
     bool empty(Section s) =>
@@ -1319,13 +1319,7 @@ class _WriterScreenState extends State<WriterScreen>
     listenable: _vault,
     builder: (context, _) {
       if (_vault.get(node.id) == null || _vault.isHidden(node)) {
-        if (!_left) {
-          _left = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) Navigator.of(context).maybePop();
-          });
-        }
-        return const Scaffold();
+        return const GonePage();
       }
       final look = ReaderLook.fromJson(_vault.settings.reader);
       final i = _index;

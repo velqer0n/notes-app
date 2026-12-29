@@ -27,6 +27,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'better_pages_screen.dart';
 import 'page_info.dart';
+import '../widgets/gone_page.dart';
 
 /// What was seen in chapters while the app is open: a long comic is not
 /// looked through twice. By the file and its weight, so a changed one is
@@ -618,7 +619,7 @@ class _PagesScreenState extends State<PagesScreen> {
           (i, x),
     ];
     final n = _node, c = _chapter;
-    if (n == null || c == null) return const Scaffold();
+    if (n == null || c == null) return const GonePage(leave: false);
     final old = oldPagesOf(n)[c.id];
     return PopScope(
       canPop: !_changed && !picking && _busy == null,

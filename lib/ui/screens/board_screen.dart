@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show EncryptedImage, openImageViewer;
 import '../widgets/item_icon.dart' show templateColor, templateIcon;
 import '../widgets/note_multi_picker.dart' show pickNotes;
+import '../widgets/gone_page.dart';
 
 const _sticker = 0xFFF6D23E;
 const _textPad = 12.0, _textSize = 17.0;
@@ -744,7 +745,7 @@ class BoardScreenState extends State<BoardScreen> {
   @override
   Widget build(BuildContext context) {
     final n = _node;
-    if (n == null) return const Scaffold();
+    if (n == null) return const GonePage(leave: false);
     return PopScope(
       canPop: selected == null && _arrow == null,
       onPopInvokedWithResult: (did, _) {

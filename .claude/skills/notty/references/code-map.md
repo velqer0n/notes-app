@@ -167,3 +167,4 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Куда ляжет папка из файла: `packPlace` в `lib/data/folder_pack.dart`, вопрос — `_whereTo` в `folder_pack_ui.dart`.
 - Одна заметка в файл: тот же `exportFolder`, корень — сама заметка (`packOut` в `showItemActions`, кроме умных папок).
 - Открыть файл другим приложением и установщик: `OpenFile.kt` (`openFile` в MainActivity). Зависший запуск: `startIs` из `main.dart`, сторож `lookAtStart` в MainActivity, экран `StartTrouble`; проверка на эмуляторе — `tool/again.sh`.
+- Экран, чья заметка или папка пропала: `GonePage` (`lib/ui/widgets/gone_page.dart`), никогда не пустой `Scaffold`.

@@ -21,6 +21,7 @@ import '../widgets/release_banner.dart';
 import 'app_drawer.dart';
 import 'search_screen.dart';
 import '../widgets/quiet_builder.dart';
+import '../widgets/gone_page.dart';
 
 /// The main screen: a grid of folders and notes. `folderId == null` is home.
 class FolderScreen extends StatefulWidget {
@@ -33,7 +34,6 @@ class FolderScreen extends StatefulWidget {
 
 class _FolderScreenState extends State<FolderScreen> {
   /// Left once the folder was gone: never pop a second screen.
-  bool _left = false;
 
   final Set<String> _selected = {};
 
@@ -108,11 +108,7 @@ class _FolderScreenState extends State<FolderScreen> {
         if (widget.folderId != null &&
             (folder == null || vault.isHidden(folder))) {
           // Deleted while open (e.g. from another screen): leave.
-          if (!_left) {
-            _left = true;
-            leaveGone(context);
-          }
-          return const Scaffold();
+          return const GonePage();
         }
         final all = vault.children(widget.folderId);
         final deep = _deep ?? widget.folderId == null;

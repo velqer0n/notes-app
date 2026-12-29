@@ -30,6 +30,7 @@ import 'writer_screen.dart';
 import '../screens/replace_screen.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/reading_line.dart';
+import '../widgets/gone_page.dart';
 
 /// Opens the story [node] for reading: at [at], else where it was left.
 Future<void> openReader(
@@ -115,7 +116,6 @@ class _ReaderScreenState extends State<ReaderScreen>
 
   bool _bars = false;
   bool _auto = false;
-  bool _left = false;
   Timer? _saveTimer;
   Timer? _lookTimer;
   Timer? _nightTimer;
@@ -1303,13 +1303,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     listenable: _vault,
     builder: (context, _) {
       if (_vault.get(node.id) == null || _vault.isHidden(node)) {
-        if (!_left) {
-          _left = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) Navigator.of(context).maybePop();
-          });
-        }
-        return const Scaffold();
+        return const GonePage();
       }
       final page = _look.page;
       final over = page.dark

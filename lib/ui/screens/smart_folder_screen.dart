@@ -12,6 +12,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../widgets/node_grid.dart';
 import '../widgets/quiet_builder.dart';
+import '../widgets/gone_page.dart';
 
 /// Templates a rule can pick (story and everyday ones; not the smart one).
 const _ruleTemplates = [
@@ -71,7 +72,7 @@ class _SmartFolderScreenState extends State<SmartFolderScreen> {
       listenable: vault,
       builder: (context, _) {
         final node = vault.get(widget.nodeId);
-        if (node == null) return const Scaffold();
+        if (node == null) return const GonePage(leave: false);
         final all = smartResults(vault, node);
         final words = normSearch(_query.text)
             .split(RegExp(r'\s+'))

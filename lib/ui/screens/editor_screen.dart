@@ -64,6 +64,7 @@ import '../shikimori_character.dart';
 import '../title_fill.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/blocks_view.dart' show SectionBlocksState;
+import '../widgets/gone_page.dart';
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -87,7 +88,6 @@ class EditorScreen extends StatefulWidget {
 
 class _EditorScreenState extends State<EditorScreen> {
   /// Left once its note was gone: never pop a second screen.
-  bool _left = false;
 
   late final Vault _vault = context.vault;
   late final Node node = _vault.get(widget.nodeId)!;
@@ -421,11 +421,7 @@ class _EditorScreenState extends State<EditorScreen> {
       listenable: _vault,
       builder: (context, _) {
         if (_vault.get(node.id) == null || _vault.isHidden(node)) {
-          if (!_left) {
-            _left = true;
-            leaveGone(context);
-          }
-          return const Scaffold();
+          return const GonePage();
         }
         final parent = _vault.get(node.parentId);
         final secret =
@@ -1274,8 +1270,7 @@ class _EditorScreenState extends State<EditorScreen> {
         await deleteItems(context, [node.id]);
         // Deleted (not cancelled): this screen goes, once.
         final gone = _vault.get(node.id) == null || _vault.isHidden(node);
-        if (gone && !_left && route != null && route.isCurrent) {
-          _left = true;
+        if (gone && route != null && route.isCurrent) {
           nav.pop();
         }
     }
