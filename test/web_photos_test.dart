@@ -201,6 +201,12 @@ void main() {
     expect(g.title, 'Море');
     g.take(look('Другое'));
     expect(g.title, 'Море');
+    // Photos are there before the page is called as it should be.
+    final slow = WebGathering()..take(look('Photos', photo: true));
+    expect(slow.title, '');
+    slow.take(look('Море | VK'));
+    expect(slow.title, 'Море');
+    expect(tidyPageTitle('Фото Моря'), 'Фото Моря');
   });
 
   test('photos keep the order of the page, also those that came late', () {

@@ -284,9 +284,15 @@ String tidyPageTitle(String s) => s
       ),
       '',
     )
-    // The site's name alone says nothing of the album.
+    // The site's name alone or «Photos», as a page still opening is called,
+    // says nothing of the album.
     .replaceFirst(
-      RegExp(r'^\s*(ВКонтакте|VK|VK\.com)\s*$', caseSensitive: false),
+      RegExp(
+        r'^\s*(ВКонтакте|VK|VK\.com|Photos?|Photo albums?|Albums?|Gallery|'
+        r'Фото|Фотографии|Фотоальбомы?|Альбомы?|Галерея|Loading\S*|'
+        r'Загрузка\S*)\s*$',
+        caseSensitive: false,
+      ),
       '',
     )
     .trim();
