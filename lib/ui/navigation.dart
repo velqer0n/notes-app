@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'widgets/similar_media.dart' show openSimilar;
 import 'pdf/scan.dart';
 import 'manga/folder_author.dart' show giveAuthorTo;
+import 'web/web_photos_screen.dart' show openWebPhotos;
 import '../data/shrink_plan.dart' show canShrink;
 import 'folder_shrink.dart';
 import '../data/phone_folder.dart' show phoneFoldersOf;
@@ -680,6 +681,14 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
                 onTap: () => Navigator.pop(c, 'phone'),
               ),
               ListTile(
+                key: const Key('createWeb'),
+                leading: const Icon(Icons.language),
+                title: const Text('Фото с сайта по ссылке'),
+                subtitle: const Text('альбом ВК или страница целиком'),
+                dense: true,
+                onTap: () => Navigator.pop(c, 'web'),
+              ),
+              ListTile(
                 key: const Key('createScan'),
                 leading: const Icon(Icons.document_scanner),
                 title: const Text('Снять документ'),
@@ -736,6 +745,10 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   );
   if (opt == 'phone' && context.mounted) {
     await addPhoneFolder(context, parentId);
+    return;
+  }
+  if (opt == 'web' && context.mounted) {
+    await openWebPhotos(context, parentId: parentId);
     return;
   }
   if (opt == 'scan' && context.mounted) {

@@ -734,6 +734,7 @@ Future<void> relock(
 Future<(AppState, FakeServices)> startApp(
   WidgetTester tester, {
   Directory? dir,
+  FakeServices Function(Directory root)? make,
 }) async {
   await initializeDateFormatting('ru');
   resetCreateMenu();
@@ -746,7 +747,7 @@ Future<(AppState, FakeServices)> startApp(
   ExtraPart.text.files = const [];
   ExtraPart.cut.files = const [];
   final root = dir ?? (await tester.runAsync(tempDir))!;
-  final services = FakeServices(root);
+  final services = make?.call(root) ?? FakeServices(root);
   final app = AppState(
     services,
     iterations: testIterations,

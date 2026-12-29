@@ -1,0 +1,288 @@
+/// Photos of a site into a note: asked for as the browser would, in their
+/// order, in the background.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import '../../data/models.dart';
+import '../../data/variants.dart' show samePicture;
+import '../../data/vault.dart';
+import '../../data/web_photos.dart';
+import '../../services/background_work.dart';
+import '../../services/platform_services.dart';
+import '../../services/web_page.dart';
+import '../navigation.dart';
+import '../widgets/similar_media.dart';
+
+/// Asks a site for files in the name of the page they were seen on.
+class WebAsker {
+  final PlatformServices services;
+  final String agent, referer;
+  const WebAsker(this.services, this.agent, this.referer);
+
+  /// Waits and asks again while the line is down or the site is busy.
+  Future<WebAnswer> get(
+    String url, {
+    int tries = 5,
+    bool Function()? stopped,
+  }) async {
+    for (var i = 1; ; i++) {
+      WebAnswer? a;
+      try {
+        a = await services.fetchWeb(url, agent: agent, referer: referer);
+        final busy = a.status == 429 || a.status >= 500;
+        if (!busy || i >= tries) return a;
+      } catch (_) {
+        if (i >= tries) rethrow;
+      }
+      final wait = math.min(60, math.max(a?.wait ?? 0, 1 << i));
+      for (var n = 0; n < wait * 4; n++) {
+        if (stopped?.call() ?? false) return WebAnswer(0, Uint8List(0));
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+  }
+
+  /// The biggest copy the site gives; null = none came. [status]: what it
+  /// said last.
+  Future<(Uint8List, String)?> photo(
+    WebPhoto w, {
+    bool openPage = false,
+    bool Function()? stopped,
+    void Function(int status)? status,
+  }) async {
+    var urls = biggerOf(w.url);
+    if (openPage && w.page != null) {
+      final a = await get(w.page!, stopped: stopped);
+      final s = a.ok
+          ? photoOnPage(utf8.decode(a.bytes, allowMalformed: true), w.page!)
+          : null;
+      if (s != null) urls = {...biggerOf(s), ...urls}.toList();
+    }
+    for (final u in urls) {
+      final a = await get(
+        u,
+        // A guess at a bigger one is not worth waiting for.
+        tries: u == urls.last ? 5 : 2,
+        stopped: stopped,
+      );
+      status?.call(a.status);
+      final ext = a.ok ? pictureEnding(a.bytes) : null;
+      if (ext != null) return (a.bytes, ext);
+      if (stopped?.call() ?? false) return null;
+    }
+    return null;
+  }
+}
+
+/// Which photos of a site are here already: by the photo's own page if it
+/// was taken before, else by how it looks.
+class WebTwins {
+  final Vault v;
+  WebTwins(this.v);
+
+  /// Taken from this page once, still here or not.
+  static Map<String, String> takenFrom(Node? n) => {
+    if (n?.data['web'] case final Map all)
+      for (final page in all.values)
+        if (page is Map)
+          if (page['got'] case final Map got)
+            for (final e in got.entries) '${e.key}': '${e.value}',
+  };
+
+  List<MapEntry<String, int>>? _prints;
+
+  /// Prints of the photos of [first] are made if they are not yet.
+  Future<void> ready(Node? first, {bool Function()? stopped}) async {
+    if (first != null) {
+      var made = false;
+      for (final a in first.attachments) {
+        if (a.kind != AttachmentKind.image ||
+            !a.hasBlob ||
+            v.media.hashes.containsKey(a.id)) {
+          continue;
+        }
+        if (stopped?.call() ?? false) break;
+        int? h;
+        try {
+          h = await pictureHash(await v.readAttachment(a.id));
+        } catch (_) {}
+        v.media.hashes[a.id] = h ?? 0;
+        made = true;
+      }
+      if (made) await v.saveMedia();
+    }
+    _prints = [
+      for (final (_, a) in allFiles(v))
+        if (a.kind == AttachmentKind.image)
+          if (v.media.hashes[a.id] case final h? when h != 0) MapEntry(a.id, h),
+    ];
+  }
+
+  /// The attachment [small] shows. [closer] gives a bigger copy when the
+  /// small ones agree: another variant of a drawing is no copy.
+  Future<String?> find(
+    Uint8List small,
+    int print,
+    Future<Uint8List?> Function() closer,
+  ) async {
+    final near = [
+      for (final e in _prints ?? const <MapEntry<String, int>>[])
+        if (looksSame(e.value, print, maxDiff: 5)) e.key,
+    ].take(6);
+    Uint8List? big;
+    for (final id in near) {
+      try {
+        final own = await v.readAttachment(id);
+        if (!await samePicture(own, small)) continue;
+        big ??= await closer();
+        if (big == null || await samePicture(own, big)) return id;
+      } catch (_) {}
+    }
+    return null;
+  }
+}
+
+/// How a photo got its name: by its place, so that names keep the order.
+String webPhotoName(int number, int all, String ext) =>
+    '${'$number'.padLeft(math.max(3, '$all'.length), '0')}$ext';
+
+/// Takes [photos] into [n] in the background. [page]: the address they are
+/// from, kept in the note, so that next time only new ones are offered.
+WorkTask downloadWebPhotos(
+  Vault v,
+  WebAsker asker,
+  Node n,
+  String page,
+  List<WebPhoto> photos, {
+  bool openPages = false,
+}) {
+  final s = asker.services;
+  final work = BackgroundWork.instance;
+  var stop = false, refused = 0, got = 0;
+  final task = work.start(
+    s,
+    'Фото с сайта: ${n.displayTitle}',
+    onStop: () => stop = true,
+    beforeRetry: () => stop = false,
+  );
+  final from = (n.attachments.length);
+  final gallery = n.data['template'] != null && n.gallery.isNotEmpty;
+
+  Future<({Attachment a, String key})?> one(WebPhoto w, int i) async {
+    final r = await asker.photo(
+      w,
+      openPage: openPages,
+      stopped: () => stop,
+      status: (x) => refused = x == 401 || x == 403 ? refused + 1 : 0,
+    );
+    if (r == null) return null;
+    var (bytes, ext) = r;
+    final temp = await s.tempDir();
+    final f = File(p.join(temp.path, 'web_${newId()}$ext'));
+    File? small;
+    try {
+      await f.writeAsBytes(bytes);
+      if (v.settings.compressImages && ext != '.gif') {
+        small = await s.compressImage(f);
+        if (small.path != f.path) ext = p.extension(small.path);
+      }
+      final file = small ?? f;
+      final id = await v.importFile(file);
+      return (
+        a: Attachment(
+          id: id.id,
+          kind: AttachmentKind.image,
+          name: webPhotoName(from + i + 1, from + photos.length, ext),
+          size: id.size,
+          createdAt: v.clock(),
+        ),
+        key: w.key,
+      );
+    } finally {
+      if (await f.exists()) await f.delete();
+      if (small != null && small.path != f.path && await small.exists()) {
+        await small.delete();
+      }
+    }
+  }
+
+  Future<void> keep(List<({Attachment a, String key})> l) async {
+    if (l.isEmpty) return;
+    final web = n.data['web'] = {...?(n.data['web'] as Map?)};
+    final was = (web[page] as Map?) ?? const {};
+    web[page] = {
+      'got': {...?(was['got'] as Map?), for (final x in l) x.key: x.a.id},
+    };
+    await v.attachAll(n, [for (final x in l) x.a], gallery: gallery);
+    got += l.length;
+  }
+
+  unawaited(() async {
+    final missed = <(int, WebPhoto)>[];
+    var gone = false;
+    for (var i = 0; i < photos.length && !stop; i += 3) {
+      work.update(
+        task,
+        line: '$i из ${photos.length}',
+        progress: i / photos.length,
+      );
+      final part = [for (var k = i; k < math.min(i + 3, photos.length); k++) k];
+      final came = await Future.wait([
+        for (final k in part)
+          one(
+            photos[k],
+            k,
+          ).then<({Attachment a, String key})?>((x) => x, onError: (_) => null),
+      ]);
+      gone = v.get(n.id) == null;
+      if (gone) break;
+      try {
+        await keep([for (final x in came) ?x]);
+      } catch (_) {
+        gone = true;
+        break;
+      }
+      for (final (j, x) in came.indexed) {
+        if (x == null) missed.add((part[j], photos[part[j]]));
+      }
+      if (got == 0 && refused >= 6) break;
+    }
+    final no = got == 0 && refused >= 6;
+    if (!gone && !no) {
+      task.retry.addAll([
+        for (final (i, w) in missed)
+          () async {
+            final x = await one(w, i);
+            if (x != null) await keep([x]);
+            return x != null;
+          },
+      ]);
+    }
+    if (got > 0) {
+      task
+        ..actionLabel = 'ОТКРЫТЬ'
+        ..action = (c) => openNode(c, n);
+    }
+    work.finish(
+      task,
+      result: gone
+          ? 'Заметки больше нет. Скачано: $got'
+          : no
+          ? 'Сайт не отдаёт эти картинки'
+          : stop
+          ? 'Остановлено. Скачано: $got из ${photos.length}'
+          : missed.isEmpty
+          ? 'Скачано: $got'
+          : 'Скачано: $got, не дошло: ${missed.length}',
+      failed: gone || no || !stop && missed.isNotEmpty,
+    );
+  }());
+  return task;
+}

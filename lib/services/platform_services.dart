@@ -25,6 +25,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/boxes.dart';
 import '../data/models.dart';
+import 'web_page.dart';
 import '../data/odd_pictures.dart' show isOddBytes, isOddPicture;
 
 /// A notification to show at [at] (and again per [repeat]).
@@ -228,6 +229,16 @@ abstract class PlatformServices {
   /// POST a JSON body, JSON back (Shikimori's GraphQL). Null where the
   /// platform has no network.
   Future<Object?> postJson(String url, Object body) async => null;
+
+  /// A site inside the app; null where there is no browser.
+  WebPage? openWeb() => null;
+
+  /// A file of a site, asked for as the page it was seen on would.
+  Future<WebAnswer> fetchWeb(
+    String url, {
+    String agent = '',
+    String referer = '',
+  }) async => throw const SocketException('нет сети');
 
   Future<bool> biometricsAvailable();
   Future<bool> authenticate(String reason);
@@ -689,6 +700,21 @@ class RealPlatformServices extends PlatformServices {
       await _window.invokeMethod<void>('restart');
     } catch (_) {}
   }
+
+  @override
+  WebPage? openWeb() => Platform.isAndroid ? AndroidWebPage() : null;
+
+  @override
+  Future<WebAnswer> fetchWeb(
+    String url, {
+    String agent = '',
+    String referer = '',
+  }) => fetchAsBrowser(
+    url,
+    agent: agent,
+    referer: referer,
+    cookies: browserCookies,
+  );
 
   @override
   Future<DateTime?> copiedAt() async {

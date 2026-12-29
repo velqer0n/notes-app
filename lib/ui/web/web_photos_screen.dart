@@ -1,0 +1,386 @@
+/// «Фото с сайта»: the page opened inside the app (signed in by hand if it
+/// asks), scrolled to its end by itself, its photos gathered in order.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/web_photos.dart';
+import '../../services/web_page.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../theme.dart';
+import 'web_download.dart';
+import 'web_pick_screen.dart';
+
+/// [node]: the note they go to; without one a new note is made in
+/// [parentId].
+Future<void> openWebPhotos(
+  BuildContext context, {
+  Node? node,
+  String? parentId,
+}) async {
+  final page = context.services.openWeb();
+  if (page == null) {
+    Toasts.instance.show('Здесь сайты не открываются');
+    return;
+  }
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) =>
+          WebPhotosScreen(page: page, node: node, parentId: parentId),
+    ),
+  );
+}
+
+class WebPhotosScreen extends StatefulWidget {
+  final WebPage page;
+  final Node? node;
+  final String? parentId;
+  const WebPhotosScreen({
+    super.key,
+    required this.page,
+    this.node,
+    this.parentId,
+  });
+
+  @override
+  State<WebPhotosScreen> createState() => _WebPhotosScreenState();
+}
+
+class _WebPhotosScreenState extends State<WebPhotosScreen> {
+  final _field = TextEditingController();
+  final _focus = FocusNode();
+  WebPage get _page => widget.page;
+
+  var _opened = false;
+  var _gathering = false;
+  var _stop = false;
+  var _pages = false;
+  var _looked = 1;
+  WebGathering? _found;
+
+  /// No page needs more; a list without an end is stopped here.
+  static const _most = 5000;
+
+  @override
+  void initState() {
+    super.initState();
+    _page.address.addListener(_moved);
+  }
+
+  @override
+  void dispose() {
+    _stop = true;
+    _page.address.removeListener(_moved);
+    _page.dispose();
+    _field.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _moved() {
+    if (!mounted || _focus.hasFocus) return;
+    _field.text = _page.address.value;
+  }
+
+  Future<void> _go([String? to]) async {
+    final u = addressIn(to ?? _field.text);
+    if (u == null) {
+      Toasts.instance.show('Это не похоже на ссылку');
+      return;
+    }
+    _focus.unfocus();
+    _field.text = u;
+    setState(() => _opened = true);
+    await _page.open(u);
+  }
+
+  Future<void> _paste() async {
+    final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    if (!mounted) return;
+    final u = addressIn(t);
+    if (u == null) {
+      Toasts.instance.show('В буфере нет ссылки');
+      return;
+    }
+    await _go(u);
+  }
+
+  Future<bool> _wait(int ms) async {
+    for (var i = 0; i < ms && !_stop; i += 100) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return !_stop && mounted;
+  }
+
+  Future<void> _gather() async {
+    final from = _page.address.value;
+    final g = _found = WebGathering();
+    setState(() {
+      _gathering = true;
+      _stop = false;
+      _looked = 1;
+    });
+    final seen = {from};
+    var idle = 0, tall = 0, silent = 0;
+    while (!_stop && mounted && g.length < _most) {
+      PageLook? l;
+      try {
+        l = PageLook.of(await _page.run(collectScript));
+      } catch (_) {
+        // The page is changing or does not allow it.
+      }
+      if (l == null) {
+        if (++silent > 6) break;
+        if (!await _wait(900)) break;
+        continue;
+      }
+      silent = 0;
+      final fresh = g.take(l);
+      if (fresh && mounted) setState(() {});
+      idle = fresh || !l.end || l.tall != tall ? 0 : idle + 1;
+      tall = l.tall;
+      // Several steps at the very end bring nothing: that is all of it. A
+      // page with no photos yet may still be drawing itself.
+      if (idle >= (g.length == 0 ? 14 : 5)) {
+        if (!_pages || l.next.isEmpty || !seen.add(l.next)) break;
+        idle = 0;
+        await _page.open(l.next);
+        if (mounted) setState(() => _looked++);
+        if (!await _wait(1500)) break;
+      }
+      await _wait(700);
+    }
+    if (!mounted) return;
+    setState(() => _gathering = false);
+    if (g.length == 0) {
+      Toasts.instance.show(
+        'Фото здесь не нашлись. Если сайт просит войти — войдите и '
+        'попробуйте ещё раз',
+      );
+      return;
+    }
+    final agent = await _page.agent();
+    if (!mounted) return;
+    final done = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WebPickScreen(
+          found: g,
+          address: from,
+          asker: WebAsker(context.services, agent, from),
+          node: widget.node,
+          parentId: widget.parentId,
+        ),
+      ),
+    );
+    if (done == true && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_opened,
+    onPopInvokedWithResult: (did, _) async {
+      if (did) return;
+      if (_gathering) {
+        setState(() => _stop = true);
+        return;
+      }
+      final nav = Navigator.of(context);
+      if (!await _page.back() && mounted) nav.pop();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          key: const Key('webClose'),
+          icon: const Icon(Icons.close),
+          tooltip: 'Закрыть',
+          onPressed: () => Navigator.pop(context),
+        ),
+        titleSpacing: 0,
+        title: TextField(
+          key: const Key('webAddress'),
+          controller: _field,
+          focusNode: _focus,
+          enabled: !_gathering,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.go,
+          autocorrect: false,
+          style: const TextStyle(fontSize: 15),
+          decoration: const InputDecoration(
+            hintText: 'Ссылка на альбом или страницу',
+            isDense: true,
+          ),
+          onTap: () => _field.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: _field.text.length,
+          ),
+          onSubmitted: (_) => _go(),
+        ),
+        actions: [
+          PopupMenuButton<String>(
+            key: const Key('webMore'),
+            enabled: !_gathering,
+            onSelected: (x) async {
+              switch (x) {
+                case 'reload':
+                  await _page.reload();
+                case 'pages':
+                  setState(() => _pages = !_pages);
+                case 'forget':
+                  await _page.forget();
+                  if (_opened) await _page.reload();
+                  Toasts.instance.show('Вы вышли со всех сайтов');
+              }
+            },
+            itemBuilder: (_) => [
+              if (_opened)
+                const PopupMenuItem(value: 'reload', child: Text('Обновить')),
+              CheckedPopupMenuItem(
+                key: const Key('webPages'),
+                value: 'pages',
+                checked: _pages,
+                child: const Text('Листать на следующие страницы'),
+              ),
+              const PopupMenuItem(
+                key: Key('webForget'),
+                value: 'forget',
+                child: Text('Выйти со всех сайтов'),
+              ),
+            ],
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(2),
+          child: ValueListenableBuilder(
+            valueListenable: _page.loaded,
+            builder: (_, n, _) => n >= 100 || !_opened
+                ? const SizedBox(height: 2)
+                : LinearProgressIndicator(minHeight: 2, value: n / 100),
+          ),
+        ),
+      ),
+      body: _opened
+          ? Stack(
+              children: [
+                // Scrolled by itself while it gathers: not to be touched.
+                AbsorbPointer(absorbing: _gathering, child: _page.view()),
+              ],
+            )
+          : _start(context),
+      bottomNavigationBar: _opened ? _bar(context) : null,
+    ),
+  );
+
+  Widget _bar(BuildContext context) => Material(
+    color: NColors.panel,
+    child: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+        child: _gathering
+            ? Row(
+                children: [
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Листаю и собираю: ${_found?.length ?? 0}'
+                      '${_looked > 1 ? ' · страница $_looked' : ''}',
+                      key: const Key('webCount'),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('webEnough'),
+                    onPressed: () => setState(() => _stop = true),
+                    child: const Text('ХВАТИТ'),
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Откройте альбом. Если сайт просит, войдите',
+                      style: TextStyle(color: NColors.textDim, fontSize: 12),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    key: const Key('webGather'),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Собрать фото'),
+                    onPressed: _gather,
+                  ),
+                ],
+              ),
+      ),
+    ),
+  );
+
+  Widget _start(BuildContext context) {
+    final before = [
+      if (widget.node?.data['web'] case final Map m)
+        for (final MapEntry(:key, :value) in m.entries)
+          if (value is Map) ('$key', (value['got'] as Map?)?.length ?? 0),
+    ];
+    final dim = TextStyle(color: NColors.textDim, height: 1.4);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        FilledButton.icon(
+          key: const Key('webPaste'),
+          icon: const Icon(Icons.content_paste),
+          label: const Text('Вставить ссылку'),
+          onPressed: _paste,
+        ),
+        if (before.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text(
+            'Отсюда уже качали',
+            style: TextStyle(
+              color: context.accent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          for (final (i, (u, n)) in before.indexed)
+            ListTile(
+              key: Key('webBefore_$i'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.sync),
+              title: Text(
+                u.replaceFirst(RegExp(r'^https?://'), ''),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text('Фото: $n. Открыть и взять только новые'),
+              onTap: () => _go(u),
+            ),
+        ],
+        const SizedBox(height: 20),
+        Text(
+          '1. Вставьте ссылку на альбом ВК или страницу сайта\n'
+          '2. Если сайт просит войти, войдите прямо в нём: пароль видит '
+          'только сайт\n'
+          '3. Нажмите «Собрать фото»: страница пролистается сама\n'
+          '4. Отметьте нужные. Те, что у вас уже есть, приложение покажет',
+          style: dim,
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Берётся только то, что сайт показывает вам самим. Если он не '
+          'отдаёт картинки, приложение так и скажет.',
+          style: dim.copyWith(fontSize: 12),
+        ),
+      ],
+    );
+  }
+}

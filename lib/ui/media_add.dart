@@ -29,6 +29,7 @@ import 'widgets/photo_gallery.dart' show allPhotoIds;
 import 'widgets/title_header.dart' show choosePicture;
 import 'widgets/video_view.dart' show VideoStills;
 import 'video_shrink.dart' show ShrinkTurn;
+import 'web/web_photos_screen.dart' show openWebPhotos;
 
 /// What a file is, by its name.
 AttachmentKind kindOfFile(String path) => kindOfName(path);
@@ -1222,6 +1223,13 @@ Future<void> showAddSheet(
                   'Взять из Notty',
                   () => addFromNotty(context, node, gallery: gallery),
                   'Из других заметок, без второй копии',
+                ),
+                row(
+                  'addWeb',
+                  Icons.language,
+                  'Фото с сайта по ссылке',
+                  () => openWebPhotos(context, node: node),
+                  'Альбом ВК или страница целиком',
                 ),
                 row(
                   'addInk',
