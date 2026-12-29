@@ -10,6 +10,10 @@ const _repo =
     'https://raw.githubusercontent.com/velqer0n/notes-app/'
     '99bfb9595da7498b954f1966673c0656b0ae3ad7/assets';
 
+const _ocr =
+    'https://raw.githubusercontent.com/velqer0n/notes-app/'
+    '22503b3c13af7d39b8f6697dae131376f2386795/models/ocr';
+
 /// A heavy piece of the app that not everyone needs: got once by a button,
 /// works without the internet, can be removed.
 class ExtraPart extends ChangeNotifier {
@@ -58,6 +62,46 @@ class ExtraPart extends ChangeNotifier {
         '$_repo/tessdata/eng.traineddata',
         4113088,
         '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2',
+      ),
+    ],
+  );
+
+  /// Reading words off pages, columns of signs too (PP-OCR).
+  static final pages = ExtraPart(
+    'ocr',
+    'Текст со страниц комиксов',
+    'Читает русский, английский, японский и китайский на страницах: нужен '
+        'для перевода комиксов и поиска по словам',
+    const [
+      VoiceFile(
+        'find.onnx',
+        '$_ocr/find.onnx',
+        9929594,
+        '090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f',
+      ),
+      VoiceFile(
+        'read.onnx',
+        '$_ocr/read.onnx',
+        21159558,
+        '4c6689f411e68e65426126b2fada8fb1fc060959d3c4838631fe50be4905e324',
+      ),
+      VoiceFile(
+        'read.txt',
+        '$_ocr/read.txt',
+        74946,
+        'f7aa897ca828a4c7c9e2739c30f9161a33306d532f020bcdb91dcfb664a5507e',
+      ),
+      VoiceFile(
+        'read_ru.onnx',
+        '$_ocr/read_ru.onnx',
+        8071435,
+        'cc2d5b0e1b5d386a63851418592afe9c77f088e5642a3d205f865cda8d637f91',
+      ),
+      VoiceFile(
+        'read_ru.txt',
+        '$_ocr/read_ru.txt',
+        2780,
+        '2de016b31edd687acfc1bf72170f4feff9f0c4893edac87cef30b2c5a82443ec',
       ),
     ],
   );

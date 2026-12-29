@@ -43,6 +43,7 @@ class _PartsScreenState extends State<PartsScreen> {
     DrawnStore.instance,
     ExtraPart.cut,
     ExtraPart.text,
+    ExtraPart.pages,
     ..._light,
   ]);
   bool _asked = false;
@@ -63,6 +64,7 @@ class _PartsScreenState extends State<PartsScreen> {
     await DrawnStore.instance.look(s);
     await ExtraPart.cut.look(s);
     await ExtraPart.text.look(s);
+    await ExtraPart.pages.look(s);
     for (final p in _light) {
       await p.look(s);
     }
@@ -175,6 +177,7 @@ class _PartsScreenState extends State<PartsScreen> {
                 ),
               ),
               extra(ExtraPart.text, Icons.document_scanner_outlined),
+              extra(ExtraPart.pages, Icons.auto_stories_outlined),
               extra(ExtraPart.cut, Icons.content_cut),
               who(fine: false),
               who(fine: true),

@@ -60,7 +60,8 @@ jobs:
             flutter test integration_test/figure_test.dart -d emulator-5554 --reporter expanded > figure.txt 2>&1 || touch failed
             flutter test integration_test/voice_test.dart -d emulator-5554 --reporter expanded > voice.txt 2>&1 || touch failed
             flutter test integration_test/translate_test.dart -d emulator-5554 --reporter expanded > translate.txt 2>&1 || touch failed
-            cat phone.txt figure.txt voice.txt translate.txt
+            flutter test integration_test/page_text_test.dart -d emulator-5554 --reporter expanded > pages.txt 2>&1 || touch failed
+            cat phone.txt figure.txt voice.txt translate.txt pages.txt
             adb pull /sdcard/Download made || true
             adb logcat -d > logcat.txt
 
@@ -75,6 +76,7 @@ jobs:
             figure.txt
             voice.txt
             translate.txt
+            pages.txt
 
       - name: Result
         run: test ! -e failed && test -e phone.txt
