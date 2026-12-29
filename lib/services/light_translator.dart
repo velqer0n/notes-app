@@ -9,8 +9,7 @@ import 'dart:isolate';
 
 import 'package:archive/archive.dart' show ZstdDecoder;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import 'extra_part.dart';
 import 'platform_services.dart';
@@ -163,9 +162,8 @@ List<String> lightWays(String from, String to) => from == to
     ? ['$from-$to']
     : ['$from-en', 'en-$to'];
 
-/// The files of [ways] on the phone, got as any other extra part. What came
-/// is unpacked into one script a way: a page off the disk may read only
-/// scripts.
+/// The files of [ways] on the phone, got as any other extra part and
+/// unpacked at once: the engine takes them as they are.
 class LightPart extends ExtraPart {
   final List<String> ways;
   LightPart(this.ways, {String? name, String? what})
@@ -176,14 +174,19 @@ class LightPart extends ExtraPart {
         [for (final w in ways) ...lightFiles[w]!],
       );
 
-  static File _script(Directory d, String way) => File('${d.path}/$way.js');
+  static Future<bool> _has(Directory d, String way) async {
+    for (final f in lightFiles[way]!) {
+      if (!await File('${d.path}/${lightBare(f)}').exists()) return false;
+    }
+    return true;
+  }
 
   @override
   Future<void> look(PlatformServices s) async {
     final d = dir = Directory('${(await s.appDir()).path}/parts/light');
     final left = [
       for (final w in ways)
-        if (!await _script(d, w).exists()) w,
+        if (!await _has(d, w)) w,
     ];
     ready = left.isEmpty;
     files = [for (final w in ready ? ways : left) ...lightFiles[w]!];
@@ -196,9 +199,7 @@ class LightPart extends ExtraPart {
     final d = dir!;
     try {
       for (final w in ways) {
-        if (!await _script(d, w).exists()) {
-          await Isolate.run(() => packWay(d.path, w));
-        }
+        if (!await _has(d, w)) await Isolate.run(() => unpackWay(d.path, w));
       }
     } catch (_) {
       await look(s);
@@ -213,11 +214,11 @@ class LightPart extends ExtraPart {
     final d = dir;
     if (d != null) {
       for (final w in ways) {
-        for (final f in [
-          _script(d, w),
-          for (final x in lightFiles[w]!) File('${d.path}/${x.name}'),
-        ]) {
-          if (await f.exists()) await f.delete();
+        for (final x in lightFiles[w]!) {
+          for (final n in [x.name, lightBare(x), '${lightBare(x)}.part']) {
+            final f = File('${d.path}/$n');
+            if (await f.exists()) await f.delete();
+          }
         }
       }
     }
@@ -225,44 +226,34 @@ class LightPart extends ExtraPart {
   }
 }
 
-/// Unpacks the files of [way] in [dir] into its script; the script appears
-/// only when whole.
+/// The name of [f] once unpacked: «en-ru.vocab».
 @visibleForTesting
-Future<void> packWay(String dir, String way) async {
-  final part = File('$dir/$way.part');
-  final out = part.openWrite();
-  try {
-    for (final f in lightFiles[way]!) {
-      final packed = File('$dir/${f.name}').readAsBytesSync();
-      final b = ZstdDecoder().decodeBytes(packed);
-      out.write('put("${f.name.split('.')[1]}","');
-      // Whole threes of bytes: no «=» in the middle.
-      const step = 3 * 262144;
-      for (var i = 0; i < b.length; i += step) {
-        final to = i + step < b.length ? i + step : b.length;
-        out.write(base64.encode(Uint8List.sublistView(b, i, to)));
-        await out.flush();
-      }
-      out.write('");\n');
-    }
-  } finally {
-    await out.close();
+String lightBare(VoiceFile f) => f.name.substring(0, f.name.length - 4);
+
+/// Unpacks what came of [way] in [dir]; a file appears only when whole, and
+/// the packed ones go when all are there.
+@visibleForTesting
+Future<void> unpackWay(String dir, String way) async {
+  final all = lightFiles[way]!;
+  for (final f in all) {
+    final part = File('$dir/${lightBare(f)}.part');
+    part.writeAsBytesSync(
+      ZstdDecoder().decodeBytes(File('$dir/${f.name}').readAsBytesSync()),
+    );
+    part.renameSync('$dir/${lightBare(f)}');
   }
-  await part.rename('$dir/$way.js');
-  for (final f in lightFiles[way]!) {
+  for (final f in all) {
     File('$dir/${f.name}').deleteSync();
   }
 }
 
-/// What a script of the page answered: Android gives it as JSON once more.
+/// What the page answered to [count] texts.
 @visibleForTesting
-Map<String, dynamic>? lightAnswer(Object? raw) {
-  Object? x = raw;
-  for (var i = 0; i < 3 && x is String; i++) {
-    if (x.isEmpty) return null;
-    x = jsonDecode(x);
-  }
-  return x is Map<String, dynamic> ? x : null;
+List<String> lightAnswer(String? raw, int count) {
+  final x = raw == null ? null : jsonDecode(raw);
+  final ok = x is Map ? x['ok'] : null;
+  if (ok is List && ok.length == count) return ok.cast<String>();
+  throw Exception((x is Map ? x['error'] : null) ?? 'пустой ответ');
 }
 
 abstract class LightTranslator {
@@ -276,36 +267,8 @@ abstract class LightTranslator {
 }
 
 class PageLightTranslator implements LightTranslator {
-  WebViewController? _c;
-  var _n = 0;
+  static const _channel = MethodChannel('notty/window');
   Future<void> _turn = Future.value();
-
-  Future<WebViewController> _open(Directory dir) async {
-    final had = _c;
-    if (had != null) return had;
-    for (final n in ['page.html', 'page.js', 'engine.js']) {
-      final b = await rootBundle.load('assets/translate/$n');
-      await File('${dir.path}/$n').writeAsBytes(b.buffer.asUint8List());
-    }
-    final wasm = await rootBundle.load('assets/translate/engine.wasm');
-    await File('${dir.path}/engine_wasm.js').writeAsString(
-      'put("wasm","${base64.encode(wasm.buffer.asUint8List())}")',
-    );
-    final c = WebViewController();
-    final came = Completer<void>();
-    await c.setJavaScriptMode(JavaScriptMode.unrestricted);
-    await c.setNavigationDelegate(
-      NavigationDelegate(
-        onPageFinished: (_) => came.isCompleted ? null : came.complete(),
-        onNavigationRequest: (r) => r.url.startsWith('file:')
-            ? NavigationDecision.navigate
-            : NavigationDecision.prevent,
-      ),
-    );
-    await c.loadFile('${dir.path}/page.html');
-    await came.future.timeout(const Duration(seconds: 30));
-    return _c = c;
-  }
 
   @override
   Future<List<String>> translate(
@@ -313,7 +276,15 @@ class PageLightTranslator implements LightTranslator {
     List<String> ways,
     List<String> texts,
   ) {
-    final r = _turn.then((_) => _ask(dir, ways, texts));
+    final r = _turn.then((_) async {
+      if (texts.isEmpty) return const <String>[];
+      try {
+        return await _ask(dir, ways, texts);
+      } on PlatformException {
+        // The phone took the page's memory away: once more from nothing.
+        return _ask(dir, ways, texts);
+      }
+    });
     _turn = r.then((_) {}, onError: (_) {});
     return r;
   }
@@ -323,32 +294,21 @@ class PageLightTranslator implements LightTranslator {
     List<String> ways,
     List<String> texts,
   ) async {
-    final c = await _open(dir);
-    final id = '${++_n}';
-    await c.runJavaScript(
-      'T.ask(${jsonEncode(id)},${jsonEncode(ways)},${jsonEncode(texts)})',
-    );
-    final until = DateTime.now().add(const Duration(minutes: 5));
-    while (DateTime.now().isBefore(until)) {
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      final a = lightAnswer(
-        await c.runJavaScriptReturningResult('T.poll(${jsonEncode(id)})'),
-      );
-      if (a == null) continue;
-      final ok = a['ok'];
-      if (ok is List && ok.length == texts.length) return ok.cast<String>();
-      // Broken inside once, it is not to be trusted: opened anew.
+    try {
+      final raw = await _channel
+          .invokeMethod<String>('lightAsk', {
+            'dir': dir.path,
+            'ways': jsonEncode(ways),
+            'texts': jsonEncode(texts),
+          })
+          .timeout(const Duration(minutes: 5));
+      return lightAnswer(raw, texts.length);
+    } on TimeoutException {
       await close();
-      throw Exception(a['error'] ?? 'пустой ответ');
+      rethrow;
     }
-    await close();
-    throw TimeoutException('не ответил');
   }
 
   @override
-  Future<void> close() async {
-    final c = _c;
-    _c = null;
-    await c?.loadRequest(Uri.parse('about:blank'));
-  }
+  Future<void> close() => _channel.invokeMethod<void>('lightClose');
 }

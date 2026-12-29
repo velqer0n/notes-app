@@ -70,6 +70,7 @@ class MainActivity : AudioServiceFragmentActivity() {
     private val videoParts = VideoParts()
     private val video by lazy { VideoTools(applicationContext) }
     private val gallery by lazy { PhoneGallery(this) }
+    private val light by lazy { LightPage(applicationContext) }
     private val crypt = FileCrypt()
     private val boxes = ArchiveTools()
     private val small by lazy { VideoTools(applicationContext) }
@@ -222,6 +223,8 @@ class MainActivity : AudioServiceFragmentActivity() {
         channel!!.setMethodCallHandler { call, result ->
                 if (call.method.startsWith("gallery") && gallery.handle(call, result)) {
                     // Answered there.
+                } else if (call.method.startsWith("light") && light.handle(call, result)) {
+                    // Its page answers.
                 } else if (call.method.startsWith("crypt") && crypt.handle(call, result)) {
                     // Its threads answer.
                 } else if (call.method.startsWith("box") && boxes.handle(call, result)) {

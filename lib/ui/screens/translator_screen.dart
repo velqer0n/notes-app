@@ -93,6 +93,14 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
         _out.text = r;
         _past = past;
       });
+    } on PlatformException {
+      if (mounted) {
+        showSnack(
+          context,
+          'Не хватило памяти телефона. Закройте другие приложения и '
+          'попробуйте ещё раз',
+        );
+      }
     } catch (e) {
       if (mounted) showSnack(context, 'Не перевелось: $e');
     } finally {

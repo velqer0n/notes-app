@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show ZstdEncoder;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/translate_text.dart';
 import 'package:notty/services/light_translator.dart';
@@ -30,6 +30,10 @@ void main() {
     expect(got, ["How many? I'm fine", 'bye']);
     expect(r, "<How many? I'm fine>\n\n<bye>");
     expect(await translateText(' \n ', (l) async => fail('nothing to do')), '');
+    // The networks like to begin with a dash that was not there.
+    Future<List<String>> dash(List<String> l) async => ['- Где шляпа?'];
+    expect(await translateText('Where is it?', dash), 'Где шляпа?');
+    expect(await translateText('- Where is it?', dash), '- Где шляпа?');
     // Short ones and signs without capitals are left alone.
     expect(calmCapitals('USA'), 'USA');
     expect(calmCapitals('もう最高！もう最高！'), 'もう最高！もう最高！');
@@ -57,35 +61,57 @@ void main() {
     }
   });
 
-  test('files are unpacked into one script, whole', () async {
+  test('files are unpacked as they are, whole', () async {
     final d = Directory.systemTemp.createTempSync('light');
     final own = <String, Uint8List>{};
     for (final (i, f) in lightFiles['en-ru']!.indexed) {
-      // Longer than one piece, and not of whole threes.
       final b = Uint8List.fromList([
         for (var k = 0; k < 800000 + i; k++) (k * 7 + i) & 255,
       ]);
-      own[f.name.split('.')[1]] = b;
+      own[f.name.replaceAll('.zst', '')] = b;
       File('${d.path}/${f.name}')
           .writeAsBytesSync(ZstdEncoder().encodeBytes(b));
     }
-    await packWay(d.path, 'en-ru');
-    final s = File('${d.path}/en-ru.js').readAsStringSync();
-    final parts = RegExp(r'put\("(\w+)","([^"]*)"\);').allMatches(s).toList();
-    expect(parts.length, own.length);
-    for (final m in parts) {
-      expect(base64.decode(m[2]!), own[m[1]]);
+    await unpackWay(d.path, 'en-ru');
+    // Neither the packed ones nor halves are left.
+    expect(d.listSync().length, own.length);
+    for (final e in own.entries) {
+      expect(File('${d.path}/${e.key}').readAsBytesSync(), e.value);
     }
-    expect(d.listSync().length, 1);
     d.deleteSync(recursive: true);
   });
 
-  test('an answer of the page, as Android gives it', () {
-    const a = '{"ok":["да"]}';
-    expect(lightAnswer('""'), null);
-    expect(lightAnswer(''), null);
-    expect(lightAnswer(a)!['ok'], ['да']);
-    expect(lightAnswer(jsonEncode(a))!['ok'], ['да']);
+  test('an answer of the page', () {
+    expect(lightAnswer('{"ok":["да"]}', 1), ['да']);
+    for (final bad in [null, '{"ok":["да"]}', '{"error":"x"}', '[]']) {
+      expect(() => lightAnswer(bad, 2), throwsException);
+    }
+  });
+
+  test('a page that lost its memory is asked once more', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const c = MethodChannel('notty/window');
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var asked = 0, dead = 1;
+    m.setMockMethodCallHandler(c, (call) async {
+      asked++;
+      if (asked <= dead) throw PlatformException(code: 'page');
+      return '{"ok":["да"]}';
+    });
+    addTearDown(() => m.setMockMethodCallHandler(c, null));
+    final l = PageLightTranslator();
+    expect(await l.translate(Directory('x'), ['en-ru'], ['yes']), ['да']);
+    expect(asked, 2);
+    asked = 0;
+    dead = 9;
+    await expectLater(
+      l.translate(Directory('x'), ['en-ru'], ['yes']),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(asked, 2);
+    dead = 0;
+    // One that failed does not hold the next.
+    expect(await l.translate(Directory('x'), ['en-ru'], ['yes']), ['да']);
   });
 
   test('the history: no doubles, not without end', () {
@@ -112,7 +138,9 @@ void main() {
       final d = Directory('${(await s.appDir()).path}/parts/light');
       await d.create(recursive: true);
       for (final w in lightFiles.keys) {
-        await File('${d.path}/$w.js').writeAsString('x');
+        for (final f in lightFiles[w]!) {
+          await File('${d.path}/${lightBare(f)}').writeAsString('x');
+        }
       }
     });
     final nav = t.element(find.byType(Scaffold).first);

@@ -48,10 +48,14 @@ Future<String> translateText(
   if (at.isEmpty) return '';
   final done = await by([for (final i in at) calmCapitals(lines[i].trim())]);
   for (final (k, i) in at.indexed) {
-    lines[i] = done[k].trim();
+    final own = _dash.hasMatch(lines[i].trimLeft());
+    final r = done[k].trim();
+    lines[i] = own ? r : r.replaceFirst(_dash, '');
   }
   return lines.join('\n').trim();
 }
+
+final _dash = RegExp(r'^[-–—]\s+');
 
 /// «NOW THAT'S IT. OK?» → «Now that's it. Ok?»; anything else as it is.
 String calmCapitals(String s) {
