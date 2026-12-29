@@ -861,6 +861,17 @@ Future<int?> _askQuality(
     final made = sideFor(e.$2, sizes[e.$1], s);
     return made == 0 || made == short(e.$2!) & ~1;
   });
+  // «1080p», when all that are made again have one frame.
+  String frame(int s) {
+    final l = {
+      for (final (i, v) in infos.indexed)
+        if (v != null && sideFor(v, sizes[i], s) > 0) short(v),
+    };
+    return l.length == 1
+        ? ', останется ${l.single}p'
+        : ', размер кадра прежний';
+  }
+
   final stay = infos.indexed
       .where(
         (e) =>
@@ -907,14 +918,21 @@ Future<int?> _askQuality(
                 title: Text(
                   s > 0
                       ? same(s)
-                            ? 'Сжать, кадр останется прежним'
+                            ? 'Сжать${frame(s)}'
                             : 'Сжать до ${s}p'
                       : move
                       ? 'Скопировать'
                       : 'Как есть',
                 ),
                 subtitle: !move
-                    ? null
+                    ? Text(
+                        s == 0
+                            ? 'качество не меняется'
+                            : same(s)
+                            ? 'чёткость почти та же, места меньше'
+                            : 'картинка мельче: на телефоне почти не '
+                                  'видно, на большом экране мягче',
+                      )
                     : Text(
                         s > 0
                             ? 'видео станет меньше, на телефоне останется прежнее'

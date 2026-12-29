@@ -197,6 +197,29 @@ void main() {
     expect(v.settings.videoSide, 1080);
   });
 
+  testWidgets('the ways to shrink a video say what becomes of it', (
+    tester,
+  ) async {
+    final (_, s, a, _) = await _start(tester);
+    s.infos['big.mp4'] = const VideoInfo(
+      width: 1080,
+      height: 1920,
+      us: 1000,
+      fps: 30,
+      bits: 0,
+      sound: true,
+    );
+    final f = await _file(tester, 'big.mp4', List.filled(200000, 7));
+    unawaited(addFilesTo(_ctx(tester), a, [f]));
+    await pumpUntil(tester, find.byKey(const Key('videoSide_720')));
+    await tester.pumpAndSettle();
+    expect(find.text('Сжать, останется 1080p'), findsOneWidget);
+    expect(find.text('Сжать до 720p'), findsOneWidget);
+    expect(find.text('качество не меняется'), findsOneWidget);
+    expect(find.textContaining('чёткость почти та же'), findsOneWidget);
+    expect(find.textContaining('картинка мельче'), findsOneWidget);
+  });
+
   testWidgets('screen of the attachments: tabs, move with undo, caption', (
     tester,
   ) async {
