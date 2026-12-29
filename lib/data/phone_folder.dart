@@ -19,6 +19,7 @@ import 'manga.dart';
 import 'models.dart';
 import 'odd_pictures.dart' show isOddPicture;
 import 'page_zip.dart';
+import 'variants.dart';
 import 'vault.dart';
 
 const _archives = {'.zip', '.cbz'};
@@ -125,8 +126,18 @@ class FoundItem {
 
   /// What a file by its pages says of it.
   final ComicInfo? info;
+
+  /// A comic by itself: who made it and in what language, of this very file.
+  final Map<String, dynamic>? own;
   bool on = true;
-  FoundItem(this.files, {this.chapter, this.dir, this.pages = 0, this.info});
+  FoundItem(
+    this.files, {
+    this.chapter,
+    this.dir,
+    this.pages = 0,
+    this.info,
+    this.own,
+  });
 
   /// Fewer pages than there must be: how many are missing.
   int get missing =>
@@ -222,32 +233,46 @@ class FoundGroup {
   FoundGroup split(String name) {
     final out = items.where((i) => i.on).toList();
     items.removeWhere((i) => i.on);
+    parts = const [];
     return FoundGroup(folder, kind, name, out, strip: strip)
       ..about = {...about};
   }
 
-  /// The same comic in another language ([sameInOtherWords]): each becomes a
-  /// chapter called by its language.
+  /// What this was put together of ([joinLanguage]), to be taken apart.
+  List<FoundGroup> parts = const [];
+
+  FoundGroup _copy() => FoundGroup(
+    folder,
+    kind,
+    title,
+    [...items],
+    covers: [...covers],
+    strip: strip,
+    on: on,
+  )..about = {...about};
+
+  /// The same comic in another language: each becomes a chapter called by its
+  /// language.
   void joinLanguage(FoundGroup o) {
-    List<FoundItem> named(FoundGroup g) => [
-      for (final i in g.items)
-        FoundItem(
-          i.files,
-          chapter: (
-            title: title,
-            volume: '',
-            number: '',
-            name: '${(g.about['langs'] as List).first}',
-          ),
-          dir: i.dir,
-          pages: i.pages,
-          info: i.info,
-        )..on = i.on,
+    parts = [
+      ...parts.isEmpty ? [_copy()] : parts,
+      ...o.parts.isEmpty ? [o._copy()] : o.parts,
     ];
-    final all = [...named(this), ...named(o)];
     List<String> of(FoundGroup g, String k) => [
       for (final x in (g.about[k] as List?) ?? const []) '$x',
     ];
+    List<FoundItem> all(FoundGroup g) => [
+      for (final i in g.items)
+        FoundItem(
+          i.files,
+          chapter: i.chapter,
+          dir: i.dir,
+          pages: i.pages,
+          info: i.info,
+          own: i.own ?? g.about,
+        )..on = i.on,
+    ];
+    final both = [...all(this), ...all(o)];
     about = {
       ...o.about,
       ...about,
@@ -255,20 +280,59 @@ class FoundGroup {
         if ({...of(this, k), ...of(o, k)}.toList() case final l
             when l.isNotEmpty)
           k: l,
-      'aliases': {
-        ...of(this, 'aliases'),
-        if (titleKey(o.title) != titleKey(title)) o.title,
-        ...of(o, 'aliases'),
-      }.toList(),
     };
+    final other = {
+      ...of(this, 'aliases'),
+      if (titleKey(o.title) != titleKey(title)) o.title,
+      ...of(o, 'aliases'),
+    }..remove(title);
+    if (other.isNotEmpty) about['aliases'] = other.toList();
     items
       ..clear()
-      ..addAll(all);
+      ..addAll(both);
     covers.addAll(o.covers);
+    nameByLanguage();
+  }
+
+  /// Several whole comics under one title: called by their languages, and by
+  /// who translated where the language is the same.
+  void nameByLanguage() {
+    String of(FoundItem i, String k) =>
+        ((i.own?[k] as List?) ?? const []).join(', ');
+    String file(FoundItem i) =>
+        p.basenameWithoutExtension(i.files.first.name).trim();
+    final langs = [for (final i in items) of(i, 'langs')];
+    final names = [
+      for (final (n, i) in items.indexed)
+        if (langs[n].isEmpty)
+          file(i)
+        else if (langs.where((l) => l == langs[n]).length == 1)
+          langs[n]
+        else
+          '${langs[n]} · '
+              '${of(i, 'translators').isEmpty ? file(i) : of(i, 'translators')}',
+    ];
+    final was = [...items];
+    items.clear();
+    for (final (n, i) in was.indexed) {
+      var name = names[n];
+      if (names.indexOf(name) < n) name = '$name ($n)';
+      items.add(
+        FoundItem(
+          i.files,
+          chapter: (title: title, volume: '', number: '', name: name),
+          dir: i.dir,
+          pages: i.pages,
+          info: i.info,
+          own: i.own,
+        )..on = i.on,
+      );
+    }
   }
 
   /// All of [o] comes here.
   void join(FoundGroup o) {
+    parts = const [];
     items.addAll(o.items);
     covers.addAll(o.covers);
     if (kind == FoundKind.chapters) {
@@ -347,7 +411,16 @@ class FoundFolder {
 
   /// Files that were taken from here before.
   final int known;
-  const FoundFolder(this.path, this.groups, this.foreign, this.known);
+
+  /// Looked at and not the same comic ([joinTranslations]).
+  final Set<(FoundGroup, FoundGroup)> differ;
+  const FoundFolder(
+    this.path,
+    this.groups,
+    this.foreign,
+    this.known, {
+    this.differ = const {},
+  });
 
   int get chosenBytes => [
     for (final g in groups)
@@ -644,7 +717,15 @@ Future<FoundFolder?> scanFolder(
         fillAbout(g.about, info.data);
         fillAbout(g.about, comicName(n.name, authors: authors).data);
         g.items.add(
-          FoundItem(b.files, chapter: own, pages: b.pages, info: info),
+          FoundItem(
+            b.files,
+            chapter: own,
+            pages: b.pages,
+            info: info,
+            own: fillAbout({
+              ...info.data,
+            }, comicName(n.name, authors: authors).data),
+          ),
         );
         continue;
       }
@@ -666,7 +747,16 @@ Future<FoundFolder?> scanFolder(
       if (alone) g.about = {...whole.data, ...g.about};
       if (info != null) fillAbout(g.about, info.data);
       g.items.add(
-        FoundItem(b.files, chapter: c, dir: b.dir, pages: b.pages, info: info),
+        FoundItem(
+          b.files,
+          chapter: c,
+          dir: b.dir,
+          pages: b.pages,
+          info: info,
+          own: alone
+              ? fillAbout({...whole.data}, info?.data ?? const {})
+              : null,
+        ),
       );
     }
     final here = groups
@@ -739,6 +829,17 @@ Future<FoundFolder?> scanFolder(
   }
   for (final g in groups) {
     if (g.kind != FoundKind.chapters) continue;
+    if (g.items.length > 1 && g.items.every((i) => i.own != null)) {
+      // Whole comics of one title: in several languages.
+      List<String> all(String k) => {
+        for (final i in g.items)
+          for (final x in (i.own![k] as List?) ?? const []) '$x',
+      }.toList();
+      for (final k in const ['langs', 'translators']) {
+        if (all(k) case final l when l.isNotEmpty) g.about[k] = l;
+      }
+      g.nameByLanguage();
+    }
     g.items.sort((a, b) => _byChapter(a.chapter!, b.chapter!));
     final mid = g.items[g.items.length ~/ 2];
     g.strip = strips[mid.files.first.path] ?? await _isStrip(mid, boxes);
@@ -749,7 +850,107 @@ Future<FoundFolder?> scanFolder(
     final k = a.kind.index.compareTo(b.kind.index);
     return k != 0 ? k : naturalCompare(a.title, b.title);
   });
-  return FoundFolder(root.path, groups, foreign, known);
+  final differ = await joinTranslations(groups, () => report?.call(count));
+  return FoundFolder(root.path, groups, foreign, known, differ: differ);
+}
+
+/// A comic is a title by itself here, its pages can be looked at.
+bool _whole(FoundGroup g) =>
+    g.kind == FoundKind.chapters &&
+    g.items.length <= 20 &&
+    g.items.every(
+      (i) =>
+          i.own != null &&
+          i.isArchive &&
+          !i.isForeign &&
+          i.dir == null &&
+          i.pages > 2,
+    );
+
+/// Puts together the comics of [groups] whose drawings are the same and the
+/// language is not. The names help little: a translation has its own. Returns
+/// pairs that were looked at and are of different drawings.
+Future<Set<(FoundGroup, FoundGroup)>> joinTranslations(
+  List<FoundGroup> groups, [
+  bool? Function()? go,
+]) async {
+  final looks = <FoundItem, _Pages>{};
+  final differ = <(FoundGroup, FoundGroup)>{};
+  Set<String> langs(FoundGroup g) => {
+    for (final x in (g.about['langs'] as List?) ?? const []) '$x',
+  };
+  for (var b = 1; b < groups.length; b++) {
+    for (var a = 0; a < b; a++) {
+      final g = groups[a], o = groups[b];
+      if (!_whole(g) || !_whole(o)) continue;
+      final p = g.items.first, q = o.items.first;
+      if ((p.pages - q.pages).abs() > 3) continue;
+      final lg = langs(g), lo = langs(o);
+      // Of one language: the same thing twice, for the user to look at.
+      if (lg.isEmpty && lo.isEmpty || lg.intersection(lo).isNotEmpty) continue;
+      if (go?.call() == false) return differ;
+      final same = await (looks[p] ??= _Pages(
+        p,
+      )).sameAs(looks[q] ??= _Pages(q));
+      if (same == null) continue;
+      if (!same) {
+        differ.add((g, o));
+        continue;
+      }
+      g.joinLanguage(o);
+      groups.removeAt(b);
+      b--;
+      break;
+    }
+  }
+  return differ;
+}
+
+/// Pages of a comic, looked at as they are asked for.
+class _Pages {
+  final FoundItem item;
+  PageZip? _zip;
+  final _looks = <int, FrameLook?>{};
+  _Pages(this.item);
+
+  int get length => item.pages;
+
+  Future<FrameLook?> _at(int i) async {
+    if (_looks.containsKey(i)) return _looks[i];
+    try {
+      final z = _zip ??= await PageZip.open(
+        FileSource(item.files.single.readable),
+      );
+      return _looks[i] = await FrameLook.of(await z.read(z.pages()[i]));
+    } catch (_) {
+      return _looks[i] = null;
+    }
+  }
+
+  /// The same drawings, whatever is written on them; null = not known. One
+  /// of the two may have a page more: a cover, thanks of who translated.
+  Future<bool?> sameAs(_Pages o) async {
+    final n = length < 5 ? length : 5;
+    final at = {for (var i = 0; i < n; i++) ((i + 0.5) * length / n).floor()};
+    var seen = 0;
+    for (final shift in const [0, 1, -1, 2, -2, 3, -3]) {
+      var same = 0, both = 0;
+      for (final i in at) {
+        final j = i + shift;
+        if (j < 0 || j >= o.length) continue;
+        final p = await _at(i), q = await o._at(j);
+        if (p == null || q == null) continue;
+        both++;
+        if (fieldsAlike(p, q) > sameFields ||
+            layOver(p, q).score >= sameDrawing) {
+          same++;
+        }
+      }
+      if (both > seen) seen = both;
+      if (both > 1 && same * 3 >= both * 2) return true;
+    }
+    return seen < 2 ? null : false;
+  }
 }
 
 int _byChapter(ChapterName a, ChapterName b) => compareChapters(
@@ -1049,9 +1250,38 @@ Future<TakenIn> takeIn(
             strip: g.strip,
           );
         }
+        // A translation of a comic that is here: not the same chapter 1.
+        final lang = ((i.own?['langs'] as List?) ?? const []).join(', ');
+        if (given == null && lang.isNotEmpty && c.number == '1') {
+          final list = chaptersOf(t);
+          final its = [
+            for (final x in (t.data['langs'] as List?) ?? const []) '$x',
+          ];
+          final had = list.where((o) => o.key == c.key).firstOrNull;
+          if (had != null && its.isNotEmpty && !its.contains(lang)) {
+            if (list.length == 1 && its.length == 1 && had.name.isEmpty) {
+              setChapters(t, [
+                had.renamed(volume: '', number: '', name: its.single),
+              ]);
+            }
+            c = Chapter(id: c.id, name: lang, strip: g.strip);
+          }
+        }
+        if (given == null && lang.isNotEmpty) {
+          t.data['langs'] = {
+            for (final x in (t.data['langs'] as List?) ?? const []) '$x',
+            for (final x in i.own!['langs'] as List) '$x',
+          }.toList();
+        }
         used[c.key] = i.bytes;
         final line = '${g.title} · ${c.label}';
         var had = chaptersOf(t).where((o) => o.key == c.key).firstOrNull;
+        if (given == null && had == null && i.own != null) {
+          // One of the languages, here since before under another name.
+          for (final o in chaptersOf(t)) {
+            if (!o.away && await _same(v, i, o)) had = o;
+          }
+        }
         if (given != null && (had == null || !had.away)) {
           // The same file under another number: renamed here since.
           for (final o in chaptersOf(t)) {

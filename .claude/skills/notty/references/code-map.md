@@ -176,3 +176,4 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Автор: `lib/data/author_of.dart` (`authorHere`, `giveAuthor`) + `ui/manga/folder_author.dart`; имя файла → автор и т. д. — `comic_name.dart`, правка — `comic_about.dart`; комикс из фото — `make_comic.dart`.
 - Фото с сайта: `lib/data/web_photos.dart` (`collectScript` — скрипт в странице, `WebGathering` — порядок, `biggerOf` — полный размер), `lib/services/web_page.dart` (`WebPage` — браузер внутри, `fetchAsBrowser`), экраны и загрузка `lib/ui/web/`, что уже взято — `node.data['web']`. Тест `web_photos_test`; скрипт проверять живой страницей через Playwright.
 - Подпись комикса из файла: `lib/data/comic_info.dart` (`readComicInfo`, `comicInfoIn`), применяется в `scanFolder`/`takeIn` (`phone_folder.dart`) и `editAboutOf` (`comic_about.dart`). Тест `comic_info_test`.
+- Переводы одного комикса: `joinTranslations`, `FoundGroup.joinLanguage/nameByLanguage/parts` в `phone_folder.dart`. Тест `comic_words_test`.

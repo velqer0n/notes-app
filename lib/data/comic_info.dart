@@ -69,13 +69,17 @@ Future<ComicInfo?> comicInfoIn(
 }
 
 /// What is missing in [to] is taken from [from].
-void fillAbout(Map<String, dynamic> to, Map<String, dynamic> from) {
+Map<String, dynamic> fillAbout(
+  Map<String, dynamic> to,
+  Map<String, dynamic> from,
+) {
   for (final e in from.entries) {
     final was = to[e.key];
     if (was == null || was == '' || was is List && was.isEmpty) {
       to[e.key] = e.value;
     }
   }
+  return to;
 }
 
 String _xmlOf(String t, String tag) {

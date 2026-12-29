@@ -318,6 +318,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       if (o.kind == FoundKind.chapters &&
           o.items.length == 1 &&
           !_apartWords.contains(o) &&
+          !_found!.differ.contains((o, g)) &&
           sameInOtherWords(
             g.about,
             g.items.single.pages,
@@ -914,6 +915,34 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                       child: const Text('ВМЕСТЕ'),
                     ),
                   ],
+                ),
+              ],
+            ),
+          ),
+        if (g.parts.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Один комикс на разных языках: '
+                    '${[for (final i in g.items) i.chapter!.name].join(', ')}',
+                    style: TextStyle(color: context.accent, fontSize: 13),
+                  ),
+                ),
+                TextButton(
+                  key: const Key('twinSplit'),
+                  onPressed: () => setState(() {
+                    final all = _found!.groups;
+                    all.replaceRange(
+                      all.indexOf(g),
+                      all.indexOf(g) + 1,
+                      g.parts,
+                    );
+                    _apartWords.addAll(g.parts);
+                  }),
+                  child: const Text('РАЗДЕЛИТЬ'),
                 ),
               ],
             ),
