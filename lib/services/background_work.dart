@@ -14,6 +14,12 @@ import 'package:flutter/widgets.dart';
 
 import 'platform_services.dart';
 
+/// When heavy work goes: at once, on the charger, on the charger at night.
+enum WorkWait { no, charge, night }
+
+WorkWait workWaitOf(Map<String, dynamic> views) =>
+    WorkWait.values.asNameMap()[views['workWait']] ?? WorkWait.no;
+
 class WorkTask {
   /// What it is, e.g. «Shikimori: Ребёнок идола».
   final String title;
@@ -33,6 +39,9 @@ class WorkTask {
 
   /// Heavy, and others are before it now.
   bool waiting = false;
+
+  /// «СЕЙЧАС»: does not wait for the charger.
+  bool now = false;
 
   /// How it ended, shown in the bar until closed.
   String? result;
@@ -128,6 +137,53 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
       if (t.heavy && t.running && !t.stopping) t,
   ];
 
+  /// Chosen by the user in the list of work.
+  WorkWait get wait => _wait;
+  WorkWait _wait = WorkWait.no;
+  set wait(WorkWait w) {
+    if (w == _wait) return;
+    _wait = w;
+    _wake();
+    _changed(force: true);
+  }
+
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  /// Whether [t] is to wait for the charger or the night.
+  Future<bool> _held(WorkTask t) async {
+    if (_wait == WorkWait.no || t.now) return false;
+    final h = clock().hour;
+    if (_wait == WorkWait.night && h >= 7 && h < 23) return true;
+    // Nobody to ask: better to do it than to wait for ever.
+    return await _services?.charging() == false;
+  }
+
+  String get _heldLine => _wait == WorkWait.night
+      ? 'Ждёт ночи и зарядки'
+      : 'Ждёт, когда поставите на зарядку';
+
+  /// Does [t] at once, whatever was chosen.
+  void hurry(WorkTask t) {
+    t.now = true;
+    _wake();
+    _changed(force: true);
+  }
+
+  DateTime? _awake;
+
+  /// With the screen off the phone would fall asleep in the middle of it.
+  void _keepAwake(bool on) {
+    final now = DateTime.now();
+    if (on
+        ? _awake != null && now.difference(_awake!).inMinutes < 3
+        : _awake == null) {
+      return;
+    }
+    _awake = on ? now : null;
+    unawaited(_services?.stayAwake(on));
+  }
+
   Completer<void>? _moved;
   void _wake() {
     final c = _moved;
@@ -143,15 +199,30 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
       t.heavy = true;
       _changed();
     }
-    while (t.running && !t.stopping && queue.first != t) {
-      if (!t.waiting) {
+    while (t.running && !t.stopping) {
+      final held = await _held(t);
+      if (!t.running || t.stopping) break;
+      final first = queue.first == t;
+      if (first && !held) break;
+      final line = first ? _heldLine : 'Ждёт очереди';
+      if (!t.waiting || t.line != line) {
         t
           ..waiting = true
-          ..line = 'Ждёт очереди';
+          ..line = line;
         _changed(force: true);
       }
-      await (_moved ??= Completer<void>()).future;
+      if (first) _keepAwake(false);
+      final moved = (_moved ??= Completer<void>()).future;
+      if (first) {
+        // Nobody tells when the charger is put in: looked at now and then.
+        final look = Timer(const Duration(minutes: 1), _wake);
+        await moved;
+        look.cancel();
+      } else {
+        await moved;
+      }
     }
+    if (t.running && !t.stopping) _keepAwake(true);
     if (t.waiting) {
       t.waiting = false;
       if (t.running && !t.stopping) t.line = '';
@@ -205,6 +276,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     t.failed = failed;
     t.progress = null;
     _wake();
+    if (queue.isEmpty) _keepAwake(false);
     _services?.busy--;
     if (idle) whenIdle?.call();
     note('■ ${t.title}${result == null ? '' : ': $result'}');

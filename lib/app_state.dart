@@ -24,6 +24,7 @@ import 'ui/widgets/now_playing.dart';
 import 'ui/widgets/video_view.dart' show VideoStills;
 import 'data/vault_store.dart';
 import 'services/background_work.dart';
+import 'services/comic_auto.dart';
 import 'services/platform_services.dart';
 import 'services/read_aloud.dart';
 import 'services/voice_store.dart';
@@ -346,6 +347,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(MediaAdder.instance.resume(v, services).catchError((_) {}));
     unawaited(maybeAutoBackup());
     SlowLog.instance.paused = _decoy;
+    BackgroundWork.instance.wait = workWaitOf(v.settings.views);
+    _lookForChapters();
     unawaited(_smallPictures(v).catchError((_) {}));
     // Folder files exported over a day ago go.
     unawaited(services.appDir().then(purgeExports).catchError((_) {}));
@@ -404,6 +407,29 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _reschedulePending = false;
       _dropDeletedSounds();
       unawaited(rescheduleReminders());
+      _lookForChapters();
+    });
+  }
+
+  /// Chapters that came to a comic told to translate new ones.
+  Timer? _chapters;
+  bool _translating = false;
+  void _lookForChapters() {
+    final v = _vault;
+    if (v == null || _translating || !anyNewForWords(v)) return;
+    // A whole shelf may be coming in: once it is quiet.
+    _chapters?.cancel();
+    _chapters = Timer(const Duration(seconds: 4), () async {
+      if (!identical(v, _vault)) return;
+      _translating = true;
+      try {
+        await translateNew(v, services);
+      } catch (_) {
+        // Told by the work itself.
+      } finally {
+        _translating = false;
+      }
+      if (identical(v, _vault)) _lookForChapters();
     });
   }
 
@@ -751,6 +777,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     onLock?.call();
     await v.flush();
     v.removeListener(_onVaultChanged);
+    _chapters?.cancel();
     BackgroundWork.instance.whenIdle = null;
     _settingsBeforeUnlock = _decoy
         ? AppSettings.fromJson(await _main.readSettings())

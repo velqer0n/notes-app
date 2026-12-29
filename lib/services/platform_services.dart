@@ -382,6 +382,13 @@ abstract class PlatformServices {
   /// Free bytes where the vault is kept; null when not known.
   Future<int?> freeSpace() async => null;
 
+  /// Whether the phone is on the charger; null: nobody says.
+  Future<bool?> charging() async => null;
+
+  /// Keeps the processor going with the screen off, ten minutes at most
+  /// unless asked again.
+  Future<void> stayAwake(bool on) async {}
+
   /// Copies the file picker kept in the cache (earlier picks).
   Future<void> clearPickerCache() async {}
 
@@ -1128,6 +1135,22 @@ class RealPlatformServices extends PlatformServices {
     } catch (_) {
       return null;
     }
+  }
+
+  @override
+  Future<bool?> charging() async {
+    try {
+      return await _window.invokeMethod<bool>('charging');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> stayAwake(bool on) async {
+    try {
+      await _window.invokeMethod<void>('stayAwake', on);
+    } catch (_) {}
   }
 
   @override

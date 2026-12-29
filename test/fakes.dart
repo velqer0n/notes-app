@@ -91,6 +91,12 @@ class FakeSmart implements SmartTranslator {
 }
 
 class FakeServices extends PlatformServices {
+  bool? charger;
+  final awake = <bool>[];
+  @override
+  Future<bool?> charging() async => charger;
+  @override
+  Future<void> stayAwake(bool on) async => awake.add(on);
   FakeSmart? smart;
   @override
   SmartTranslator? get smartTranslator => smart;

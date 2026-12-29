@@ -172,6 +172,59 @@ void main() {
     expect(s.openedFiles, hasLength(1));
     expect(app.isUnlocked, isTrue);
   });
+
+  testWidgets('heavy work waits for the charger and the night', (t) async {
+    final work = BackgroundWork.instance;
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    addTearDown(() {
+      work
+        ..wait = WorkWait.no
+        ..clock = DateTime.now;
+    });
+    s.charger = false;
+    work.wait = WorkWait.charge;
+    final a = work.start(s, 'Перевожу «Кит»');
+    var went = 0;
+    unawaited(work.turn(a).then((_) => went++));
+    await t.pump();
+    await t.pump();
+    expect((went, a.line), (0, 'Ждёт, когда поставите на зарядку'));
+    s.charger = true;
+    await t.pump(const Duration(seconds: 61));
+    await t.pump();
+    expect(went, 1);
+    expect(s.awake, [true]);
+
+    // At night only, whatever the charger.
+    work.clock = () => DateTime(2026, 5, 1, 15);
+    work.wait = WorkWait.night;
+    unawaited(work.turn(a).then((_) => went++));
+    await t.pump();
+    expect((went, a.line), (1, 'Ждёт ночи и зарядки'));
+    unawaited(
+      Navigator.push<void>(
+        t.element(find.byType(Scaffold).first),
+        MaterialPageRoute(builder: (_) => const WorkScreen()),
+      ),
+    );
+    await _settle(t);
+    await _settle(t);
+    await t.tap(find.byKey(const Key('workNow')));
+    await t.pump();
+    await t.pump();
+    expect(went, 2);
+    // What was chosen is kept.
+    await t.tap(find.byKey(const Key('workNight')));
+    await t.pump();
+    expect(work.wait, WorkWait.charge);
+    expect(app.settings.views['workWait'], 'charge');
+    work.finish(a);
+    expect(s.awake.last, false);
+    await t.pump(const Duration(seconds: 1));
+    work.dismiss(a);
+    await t.pump();
+  });
 }
 
 /// A spinner keeps turning while a task runs: pumpAndSettle would not end.

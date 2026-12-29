@@ -17,6 +17,7 @@ import 'package:notty/data/page_words.dart';
 import 'package:notty/data/phone_folder.dart';
 import 'package:notty/data/photo_look.dart';
 import 'package:notty/services/background_work.dart';
+import 'package:notty/services/comic_auto.dart';
 import 'package:notty/services/comic_words.dart';
 import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/light_translator.dart';
@@ -410,6 +411,41 @@ void main() {
     expect(said.where((x) => x.contains('Кана')), isEmpty);
     expect(said.where((x) => x == 'Здравствуй, Кано').length, 1);
     expect(fixesOf(n), [('Кана', 'Кано')]);
+
+    // A chapter that comes later is translated by itself, once.
+    unawaited(comicWordsSheet(nav.context, n));
+    await rest(t);
+    await t.ensureVisible(find.byKey(const Key('wordsAuto')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const Key('wordsAuto')));
+    for (var i = 0; i < 40 && autoWordsOf(n) == null; i++) {
+      await pumpIo(t);
+    }
+    expect(autoWordsOf(n)!.known.length, 2);
+    expect(anyNewForWords(v), false);
+    // As if one of them had come just now, without its words.
+    final late_ = chaptersOf(n).last.id;
+    await io(t, () => saveWords(v, s, n, late_, 'ru', null));
+    await io(
+      t,
+      () => setAutoWords(
+        v,
+        n,
+        AutoWords('', 'ru', false, {chaptersOf(n).first.id}),
+      ),
+    );
+    expect(newForWords(v, n).single.id, late_);
+    await t.pump(const Duration(seconds: 5));
+    for (var i = 0; i < 80; i++) {
+      await pumpIo(t);
+      if (autoWordsOf(n)!.known.length == 2) break;
+    }
+    expect(autoWordsOf(n)!.known.length, 2);
+    expect(chaptersOf(n).last.words.keys, ['ru']);
+    expect(anyNewForWords(v), false);
+    await io(t, () => setAutoWords(v, n, null));
+    nav.popUntil((r) => r.isFirst);
+    await rest(t);
 
     // Old files with words do not pile up.
     int files() =>

@@ -614,6 +614,12 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread { result.success(r) }
                     }
+                } else if (call.method == "charging") {
+                    val m = getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+                    result.success(m.isCharging)
+                } else if (call.method == "stayAwake") {
+                    awake(call.arguments == true)
+                    result.success(null)
                 } else if (call.method == "freeSpace") {
                     result.success(filesDir.usableSpace)
                 } else if (call.method == "clearPickerCache") {
@@ -704,6 +710,20 @@ class MainActivity : AudioServiceFragmentActivity() {
             return r
         } finally {
             d.recycle()
+        }
+    }
+
+    private val wake by lazy {
+        (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "notty:work")
+            .apply { setReferenceCounted(false) }
+    }
+
+    /** Long work goes on with the screen off; let go by itself if forgotten. */
+    private fun awake(on: Boolean) {
+        try {
+            if (on) wake.acquire(10 * 60 * 1000L) else if (wake.isHeld) wake.release()
+        } catch (e: Exception) {
         }
     }
 

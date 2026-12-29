@@ -11,6 +11,7 @@ import '../../data/page_words.dart';
 import '../../data/translate_text.dart';
 import '../../data/vault.dart';
 import '../../services/background_work.dart';
+import '../../services/comic_auto.dart';
 import '../../services/comic_words.dart';
 import '../../services/extra_part.dart';
 import '../../services/platform_services.dart';
@@ -129,6 +130,40 @@ class _WordsSheetState extends State<_WordsSheet> {
     } finally {
       if (mounted) setState(() => _looking = false);
     }
+  }
+
+  Future<void> _auto(Node n, bool on) async {
+    final to = _to!;
+    if (on) {
+      if (context.services.lightTranslator == null) {
+        showSnack(context, 'Переводчик работает только на телефоне с Android');
+        return;
+      }
+      // What it needs is downloaded now: later there is no one to ask.
+      if (!await partReady(context, ExtraPart.pages) || !mounted) return;
+      final from = _from.isNotEmpty
+          ? _from
+          : await _guess(n, chaptersOf(n)) ?? '';
+      if (!mounted) return;
+      if (from == to) {
+        showSnack(context, 'Здесь и так ${translateLangs[to]!.toLowerCase()}');
+        return;
+      }
+      if (from.isNotEmpty &&
+          (!await translatorReady(context, from: from, to: to) || !mounted)) {
+        return;
+      }
+    }
+    await setAutoWords(
+      _v,
+      n,
+      on
+          ? AutoWords(_from, to, smartOn(context), {
+              for (final c in chaptersOf(n)) c.id,
+            })
+          : null,
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _drop(Node n, List<Chapter> l) async {
@@ -280,6 +315,17 @@ class _WordsSheetState extends State<_WordsSheet> {
                   'Одинаково в комиксе, во всей папке или у автора',
                 ),
                 onTap: () => showNames(context, n),
+              ),
+              SwitchListTile(
+                key: const Key('wordsAuto'),
+                secondary: const Icon(Icons.new_releases_outlined),
+                title: const Text('Новые главы переводить сразу'),
+                subtitle: const Text(
+                  'Главы, которые добавите потом. Те, что уже есть, — '
+                  'кнопками выше',
+                ),
+                value: autoWordsOf(n) != null,
+                onChanged: (on) => _auto(n, on),
               ),
               if (have.contains(to) && job.taskOf(n) == null)
                 ListTile(

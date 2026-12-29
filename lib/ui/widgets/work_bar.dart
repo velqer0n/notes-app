@@ -181,6 +181,53 @@ class WorkBar extends StatelessWidget {
 class WorkScreen extends StatelessWidget {
   const WorkScreen({super.key});
 
+  /// When heavy work is to go.
+  Widget _wait(BuildContext context, BackgroundWork w) {
+    void set(WorkWait x) {
+      w.wait = x;
+      context.app.keepView('workWait', x.name);
+    }
+
+    final held = w.queue.firstOrNull;
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile(
+            key: const Key('workCharge'),
+            title: const Text('Тяжёлое — только на зарядке'),
+            subtitle: Text(
+              w.wait == WorkWait.no
+                  ? 'Перевод, сжатие, поиск по фото подождут, пока телефон '
+                        'не поставят заряжаться'
+                  : 'Пока ждёт, не закрывайте приложение. Само оно тоже не '
+                        'заблокируется, но закрыть его замком можно: дела '
+                        'тогда остановятся',
+            ),
+            value: w.wait != WorkWait.no,
+            onChanged: (on) => set(on ? WorkWait.charge : WorkWait.no),
+          ),
+          if (w.wait != WorkWait.no)
+            SwitchListTile(
+              key: const Key('workNight'),
+              title: const Text('И только ночью, с 23 до 7'),
+              value: w.wait == WorkWait.night,
+              onChanged: (on) => set(on ? WorkWait.night : WorkWait.charge),
+            ),
+          if (w.wait != WorkWait.no && held != null && held.waiting)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const Key('workNow'),
+                onPressed: () => w.hurry(held),
+                child: const Text('ПЕРВОЕ — СЕЙЧАС'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// What takes the whole phone goes one after another: the order is here.
   List<Widget> _queue(BuildContext context, BackgroundWork w) => [
     Text(
@@ -301,6 +348,7 @@ class WorkScreen extends StatelessWidget {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(12),
           children: [
+            if (w.queue.isNotEmpty || w.wait != WorkWait.no) _wait(context, w),
             if (w.queue.length > 1) ..._queue(context, w),
             for (final t in w.tasks.reversed)
               if (w.queue.length < 2 || !w.queue.contains(t))
