@@ -8,6 +8,8 @@ import 'package:integration_test/integration_test.dart';
 import 'package:notty/editor/figure_cut.dart';
 import 'package:notty/services/extra_part.dart';
 
+import 'web_test.dart' as web;
+
 // The real network on a phone: it opens, answers, and cuts a plain figure.
 // `flutter test integration_test/figure_test.dart -d …`
 
@@ -65,4 +67,7 @@ void main() {
     }
     await c.close();
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  // The browser window needs a phone too.
+  web.main();
 }
