@@ -1,3 +1,7 @@
+import '../../data/translate_text.dart' show translateLangs;
+import '../../services/text_translate.dart';
+import 'translate_story.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -1073,6 +1077,12 @@ class _ReaderScreenState extends State<ReaderScreen>
     },
   );
 
+  /// The same story in the other language.
+  Node? get _other =>
+      translatedFrom(_vault, node) ??
+      [for (final l in translateLangs.keys) ?translatedStory(_vault, node, l)]
+          .firstOrNull;
+
   Widget _topBar() => Material(
     elevation: 3,
     child: SafeArea(
@@ -1125,6 +1135,10 @@ class _ReaderScreenState extends State<ReaderScreen>
               onSelected: (v) => unawaited(
                 v == 'replace'
                     ? _replace()
+                    : v == 'translate'
+                    ? showTranslateStory(context, node, here: _here)
+                    : v == 'other'
+                    ? openOther(context, node, _other!, _here)
                     : v == 'pics'
                     ? _pictures()
                     : showBefore(context, _parts, _part, _here.index),
@@ -1146,6 +1160,21 @@ class _ReaderScreenState extends State<ReaderScreen>
                   value: 'replace',
                   child: Text('Найти и заменить'),
                 ),
+                const PopupMenuItem(
+                  key: Key('readerTranslate'),
+                  value: 'translate',
+                  child: Text('Перевести'),
+                ),
+                if (_other != null)
+                  PopupMenuItem(
+                    key: const Key('readerOther'),
+                    value: 'other',
+                    child: Text(
+                      translatedFrom(_vault, node) != null
+                          ? 'Это место в оригинале'
+                          : 'Это место в переводе',
+                    ),
+                  ),
               ],
             ),
           ],

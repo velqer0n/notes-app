@@ -1,3 +1,9 @@
+import '../../data/translate_text.dart' show guessLang;
+import '../../services/background_work.dart';
+import '../../services/text_translate.dart';
+import '../manga/page_words_screen.dart' show LangLine;
+import '../smart_choice.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -77,6 +83,118 @@ class _SubtitlesSheetState extends State<SubtitlesSheet> {
     }
   }
 
+  Widget _translateLine(Attachment now) {
+    final work = _job.taskOf(now.id);
+    return ListTile(
+      key: const Key('subsTranslate'),
+      dense: true,
+      leading: const Icon(Icons.translate),
+      title: Text(work == null ? 'Перевести' : 'Перевожу: ${work.line}'),
+      subtitle: Text(
+        work == null
+            ? 'Новым файлом рядом, на телефоне, без интернета'
+            : 'Окно можно закрыть',
+      ),
+      trailing: work == null
+          ? null
+          : TextButton(
+              onPressed: () => BackgroundWork.instance.stop(work),
+              child: const Text('СТОП'),
+            ),
+      onTap: work == null ? () => _translate(now) : null,
+    );
+  }
+
+  late final _job = TextTranslator.of(context.vault);
+  bool _heard = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_heard) return;
+    _heard = true;
+    _job.addListener(_moved);
+  }
+
+  @override
+  void dispose() {
+    _job.removeListener(_moved);
+    super.dispose();
+  }
+
+  String? _shown;
+  Future<void> _moved() async {
+    if (!mounted) return;
+    // A translation is ready: its phrases are shown at once.
+    final id = subtitlesOf(widget.node, widget.video)?.id;
+    if (id != _shown) {
+      _shown = id;
+      final got = await widget.onChanged();
+      if (!mounted) return;
+      _cues = got;
+    }
+    setState(() {});
+  }
+
+  Future<void> _translate(Attachment subs) async {
+    final s = context.services;
+    if (s.lightTranslator == null) {
+      return showSnack(
+        context,
+        'Переводчик работает только на телефоне с Android',
+      );
+    }
+    var from = guessLang(_cues.take(80).map((c) => c.text).join('\n')) ?? 'en';
+    var to = from == 'ru' ? 'en' : 'ru';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Перевести субтитры'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LangLine('С какого', from, (x) => set(() => from = x)),
+                LangLine('На какой', to, (x) => set(() => to = x)),
+                SmartChoice(onChanged: () => c.mounted ? set(() {}) : null),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('ОТМЕНА'),
+            ),
+            TextButton(
+              key: const Key('subsGo'),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('ПЕРЕВЕСТИ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (from == to) return showSnack(context, 'Выберите разные языки');
+    if (!await translatorReady(context, from: from, to: to) || !mounted) {
+      return;
+    }
+    _shown = subs.id;
+    unawaited(
+      _job.subtitles(
+        s,
+        widget.node,
+        widget.video,
+        subs,
+        from: from,
+        to: to,
+        smart: smartOn(context),
+      ),
+    );
+  }
+
   static String _time(Duration d) {
     String two(int n) => n.toString().padLeft(2, '0');
     final h = d.inHours;
@@ -136,6 +254,7 @@ class _SubtitlesSheetState extends State<SubtitlesSheet> {
         ),
         onTap: _fromPhone,
       ),
+      if (now != null && _cues.isNotEmpty) _translateLine(now),
       if (_cues.isNotEmpty) ...[
         ListTile(
           dense: true,

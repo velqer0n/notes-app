@@ -1,3 +1,5 @@
+import 'translate_story.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -763,6 +765,13 @@ class _StoryViewState extends State<StoryView> {
                           builder: (_) => CastScreen(nodeId: node.id),
                         ),
                       ),
+                    ),
+                  if (words > 0)
+                    TextButton.icon(
+                      key: const Key('storyTranslate'),
+                      icon: const Icon(Icons.translate),
+                      label: const Text('Перевести'),
+                      onPressed: () => showTranslateStory(context, node),
                     ),
                   if (words > 0)
                     TextButton.icon(

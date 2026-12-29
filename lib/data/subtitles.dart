@@ -180,3 +180,34 @@ void chooseSubtitles(Node n, Attachment video, String id) {
   final said = n.data['subs'];
   n.data['subs'] = {if (said is Map) ...said, video.id: id};
 }
+
+/// «Серия 1.mp4» in Russian → «Серия 1.ru.srt».
+String subtitlesName(String video, String lang) =>
+    '${video.replaceFirst(RegExp(r'\.[^.]+$'), '')}.$lang.srt';
+
+/// A long phrase in two lines, broken near the middle.
+String inTwoLines(String s, {int most = 42}) {
+  if (s.length <= most) return s;
+  var best = -1;
+  for (var i = 0; i < s.length; i++) {
+    if (s[i] == ' ' &&
+        (best < 0 || (i - s.length / 2).abs() < (best - s.length / 2).abs())) {
+      best = i;
+    }
+  }
+  return best < 0 ? s : '${s.substring(0, best)}\n${s.substring(best + 1)}';
+}
+
+/// [cues] as an .srt file.
+String writeSrt(List<Cue> cues) {
+  String at(Duration d) {
+    String two(int n) => '$n'.padLeft(2, '0');
+    return '${two(d.inHours)}:${two(d.inMinutes % 60)}:'
+        '${two(d.inSeconds % 60)},${'${d.inMilliseconds % 1000}'.padLeft(3, '0')}';
+  }
+
+  return [
+    for (final (i, c) in cues.indexed)
+      '${i + 1}\n${at(c.from)} --> ${at(c.to)}\n${c.text}\n',
+  ].join('\n');
+}
