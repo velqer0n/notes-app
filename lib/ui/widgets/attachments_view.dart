@@ -58,6 +58,7 @@ import 'video_view.dart';
 import 'audio_player.dart';
 import 'now_playing.dart';
 import 'quiet_builder.dart';
+import 'marked_field.dart';
 
 /// One line of «Сведения».
 Widget infoRow(IconData icon, String label, String value) => Padding(
@@ -2438,85 +2439,179 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
   }
 }
 
-/// Bottom bar of the editor: what is added most. The rest is under «Ещё»,
-/// and nothing stands in both.
+/// What is added most, for the bar below a note and the row over the
+/// keyboard. The rest is under «Ещё», and nothing stands in both.
+/// [context] must outlive the button: the keyboard goes when it is pressed.
+List<(String, IconData, Color, String, VoidCallback)> _added(
+  BuildContext context,
+  Node node,
+) => [
+  (
+    'image',
+    Icons.photo_library,
+    const Color(0xFF81C784),
+    'Галерея',
+    () => addFromPhone(context, node),
+  ),
+  (
+    'camera',
+    Icons.photo_camera,
+    const Color(0xFF4DD0E1),
+    'Камера',
+    () => addFromCamera(context, node),
+  ),
+  (
+    'audio',
+    Icons.mic,
+    const Color(0xFFFFB74D),
+    'Голос',
+    () => recordVoice(context, node),
+  ),
+  (
+    'file',
+    Icons.attach_file,
+    const Color(0xFF90A4AE),
+    'Файл',
+    () => addFromFiles(context, node),
+  ),
+  (
+    'more',
+    Icons.add_circle_outline,
+    const Color(0xFF64B5F6),
+    'Ещё',
+    () => showAddSheet(context, node, rest: true),
+  ),
+];
+
+Widget _addedRow(BuildContext context, Node node, String prefix, double high) =>
+    SizedBox(
+      height: high,
+      child: Row(
+        children: [
+          for (final (id, icon, color, label, onTap) in _added(context, node))
+            Expanded(
+              child: InkWell(
+                key: Key('$prefix$id'),
+                onTap: onTap,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, color: color, size: high < 60 ? 23 : 26),
+                    SizedBox(height: high < 60 ? 0 : 2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: NColors.textDim, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+/// Bottom bar of the editor.
 class AttachmentBar extends StatelessWidget {
   final Node node;
   const AttachmentBar({super.key, required this.node});
 
   @override
+  Widget build(BuildContext context) => Material(
+    color: NColors.bar,
+    child: SafeArea(child: _addedRow(context, node, 'bar_', 60)),
+  );
+}
+
+/// The rows over the keyboard: what is added to the note (the bar below is
+/// behind the keyboard then), and the styles of the text. On a phone lying on
+/// its side there is height for one row only.
+class WritingBars extends StatefulWidget {
+  final Node node;
+
+  /// Whether the note has the bar of files at all.
+  final bool files;
+  final VoidCallback? onBlock;
+  const WritingBars({
+    super.key,
+    required this.node,
+    required this.files,
+    this.onBlock,
+  });
+
+  @override
+  State<WritingBars> createState() => _WritingBarsState();
+}
+
+class _WritingBarsState extends State<WritingBars> with WidgetsBindingObserver {
+  /// The keyboard is up; the Scaffold hides it from what is inside.
+  bool _keys = false;
+  bool _low = false;
+
+  bool _look() {
+    final view = View.of(context);
+    final keys = view.viewInsets.bottom > 0;
+    final low = view.physicalSize.height / view.devicePixelRatio < 500;
+    if (keys == _keys && low == _low) return false;
+    _keys = keys;
+    _low = low;
+    return true;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _look();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (mounted && _look()) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    Widget btn(
-      String key,
-      IconData icon,
-      Color color,
-      String label,
-      VoidCallback onTap,
-    ) => Expanded(
-      child: InkWell(
-        key: Key(key),
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 26),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: NColors.textDim, fontSize: 11.5),
-            ),
+    final files = widget.files && _keys;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (files && !_low)
+          Material(
+            key: const Key('keysFiles'),
+            color: NColors.bar,
+            child: _addedRow(context, widget.node, 'keys_', 48),
+          ),
+        StyleBar(
+          node: widget.node,
+          onBlock: widget.onBlock,
+          more: [
+            if (files && _low)
+              for (final (id, icon, color, label, onTap) in _added(
+                context,
+                widget.node,
+              ))
+                IconButton(
+                  key: Key('keys_$id'),
+                  tooltip: label,
+                  icon: Icon(icon, color: color),
+                  onPressed: onTap,
+                ),
           ],
         ),
-      ),
-    );
-    return Material(
-      color: NColors.bar,
-      child: SafeArea(
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            children: [
-              btn(
-                'bar_image',
-                Icons.photo_library,
-                const Color(0xFF81C784),
-                'Галерея',
-                () => addFromPhone(context, node),
-              ),
-              btn(
-                'bar_camera',
-                Icons.photo_camera,
-                const Color(0xFF4DD0E1),
-                'Камера',
-                () => addFromCamera(context, node),
-              ),
-              btn(
-                'bar_audio',
-                Icons.mic,
-                const Color(0xFFFFB74D),
-                'Голос',
-                () => recordVoice(context, node),
-              ),
-              btn(
-                'bar_file',
-                Icons.attach_file,
-                const Color(0xFF90A4AE),
-                'Файл',
-                () => addFromFiles(context, node),
-              ),
-              btn(
-                'bar_more',
-                Icons.add_circle_outline,
-                const Color(0xFF64B5F6),
-                'Ещё',
-                () => showAddSheet(context, node, rest: true),
-              ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

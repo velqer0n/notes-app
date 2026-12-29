@@ -223,7 +223,15 @@ class StyleBar extends StatefulWidget {
 
   /// Null where blocks are added in the sections only.
   final VoidCallback? onBlock;
-  const StyleBar({super.key, required this.node, this.onBlock});
+
+  /// Further buttons at the end.
+  final List<Widget> more;
+  const StyleBar({
+    super.key,
+    required this.node,
+    this.onBlock,
+    this.more = const [],
+  });
 
   @override
   State<StyleBar> createState() => _StyleBarState();
@@ -330,6 +338,7 @@ class _StyleBarState extends State<StyleBar> {
                     label: const Text('Блок'),
                     onPressed: widget.onBlock,
                   ),
+                ...widget.more,
               ],
             ],
           ),

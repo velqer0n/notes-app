@@ -11,6 +11,7 @@ import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/screens/editor_screen.dart';
 
 import 'fakes.dart';
+import 'helpers.dart';
 
 Finder key(String k) => find.byKey(Key(k));
 Finder keyed(String start) => find.byWidgetPredicate(
@@ -321,5 +322,41 @@ void main() {
     await t.tap(key('past_море'));
     await t.pumpAndSettle();
     expect(find.text('Поездка'), findsOneWidget);
+  });
+
+  testWidgets('over the keyboard: what is added, and it is added', (t) async {
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    final n = await _open(t, app.vault, await _note(t, app.vault, 'текст'));
+    expect(key('keys_image'), findsNothing);
+    await t.tap(key('contentField'));
+    t.view.viewInsets = const FakeViewPadding(bottom: 600);
+    addTearDown(t.view.reset);
+    await t.pumpAndSettle();
+    for (final k in ['image', 'camera', 'audio', 'file', 'more']) {
+      expect(key('keys_$k').hitTestable(), findsOneWidget);
+    }
+    expect(key('styleBold').hitTestable(), findsOneWidget);
+    // The keyboard goes while the photos are chosen: they come all the same.
+    final f = await io(
+      t,
+      () async => writeImage('${(await tempDir()).path}/a.bmp', 0x336699),
+    );
+    s.images.add(f);
+    s.onPick = () => t.view.viewInsets = FakeViewPadding.zero;
+    await t.tap(key('keys_image'));
+    for (var i = 0; i < 20 && n.attachments.isEmpty; i++) {
+      await pumpIo(t, rounds: 5);
+    }
+    expect(n.attachments, hasLength(1));
+    await pumpIo(t, rounds: 10);
+    expect(key('keys_image'), findsNothing);
+    // On its side: one row, all in it.
+    t.view.physicalSize = const Size(2340, 1080);
+    t.view.devicePixelRatio = 3;
+    t.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await pumpIo(t, rounds: 10);
+    expect(key('keysFiles'), findsNothing);
+    expect(t.takeException(), isNull);
   });
 }

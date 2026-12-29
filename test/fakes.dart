@@ -108,11 +108,14 @@ class FakeServices extends PlatformServices {
     return all;
   }
 
+  /// When the phone's gallery is opened.
+  void Function()? onPick;
   @override
   Future<List<File>> pickMedia({
     void Function()? onCopy,
     bool albums = false,
   }) async {
+    onPick?.call();
     final all = List.of(images.take(pickMany));
     images.removeRange(0, all.length);
     return all;

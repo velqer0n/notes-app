@@ -64,7 +64,6 @@ import '../shikimori_character.dart';
 import '../title_fill.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/blocks_view.dart' show SectionBlocksState;
-import '../widgets/marked_field.dart' show StyleBar;
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -724,7 +723,12 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _withStyles(Widget child) => Column(
     children: [
       Expanded(child: _swipeable(child)),
-      if (!_viewMode) StyleBar(node: node, onBlock: _bare ? _addBlock : null),
+      if (!_viewMode)
+        WritingBars(
+          node: node,
+          files: !_plain && !_rich,
+          onBlock: _bare ? _addBlock : null,
+        ),
     ],
   );
 
