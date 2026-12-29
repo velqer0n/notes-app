@@ -1031,17 +1031,30 @@ Future<void> downloadAttachments(
   }
   final first = done.isEmpty ? null : done.first;
   final failed = files.length - done.length;
-  Toasts.instance.show(
-    first == null
-        ? 'Не удалось сохранить: ${error ?? 'нет файла'}'
-        : [
-            done.length == 1
-                ? 'Сохранено «${first.name}»'
-                : 'Сохранено файлов: ${done.length}',
-            'Где: ${first.place}',
-            if (failed > 0) 'Не сохранилось: $failed ($error)',
-          ].join('\n'),
-    action: first == null || first.uri.isEmpty
+  if (failed > 0) {
+    Toasts.instance.show(
+      done.isEmpty
+          ? 'Не удалось сохранить: ${error ?? 'нет файла'}'
+          : 'Не сохранилось: $failed ($error)',
+    );
+  }
+  if (first == null) {
+    if (failed == 0) Toasts.instance.show('Не удалось сохранить: нет файла');
+    return;
+  }
+  // Short: several are often saved one after another, over the photo.
+  final album = first.place.startsWith('Галерея');
+  Toasts.instance.count(
+    'saved ${first.place}',
+    done.length,
+    (all) => album
+        ? (all == 1
+              ? 'Сохранено в альбом «Notty»'
+              : 'Сохранено в «Notty»: $all')
+        : (all == 1
+              ? 'Сохранено в Загрузки/Notty'
+              : 'В Загрузки/Notty, файлов: $all'),
+    action: first.uri.isEmpty
         ? null
         : ToastAction('ОТКРЫТЬ', () => services.openSaved(first)),
   );

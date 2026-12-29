@@ -15,7 +15,19 @@ class Toast {
   final ToastAction? action;
   final Color? color;
   final Duration duration;
-  Toast(this.id, this.message, this.action, this.color, this.duration);
+
+  /// Of [Toasts.count]: what is counted, and how many so far.
+  final String? counted;
+  final int many;
+  Toast(
+    this.id,
+    this.message,
+    this.action,
+    this.color,
+    this.duration, {
+    this.counted,
+    this.many = 1,
+  });
 }
 
 /// Short messages at the bottom of the screen. They stack instead of
@@ -56,6 +68,35 @@ class Toasts extends ChangeNotifier {
         duration ?? Duration(seconds: action == null ? 5 : 7),
       ),
     );
+    while (items.length > maxShown) {
+      items.removeAt(0);
+    }
+    notifyListeners();
+  }
+
+  /// The same thing done again and again is one message with a growing
+  /// number, not a pile of them.
+  void count(
+    String what,
+    int more,
+    String Function(int all) message, {
+    ToastAction? action,
+  }) {
+    final was = items.where((t) => t.counted == what).firstOrNull;
+    final all = more + (was?.many ?? 0);
+    items
+      ..remove(was)
+      ..add(
+        Toast(
+          _next++,
+          message(all),
+          action,
+          null,
+          Duration(seconds: action == null ? 3 : 4),
+          counted: what,
+          many: all,
+        ),
+      );
     while (items.length > maxShown) {
       items.removeAt(0);
     }

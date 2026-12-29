@@ -313,8 +313,7 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(services.saved.keys, containsAll(['1.webp', '2.webp']));
-    expect(find.textContaining('Сохранено файлов: 2'), findsOneWidget);
-    expect(find.textContaining('альбом «Notty»'), findsOneWidget);
+    expect(find.textContaining('Сохранено в «Notty»: 2'), findsOneWidget);
     await tester.tap(find.text('ОТКРЫТЬ'));
     await tester.pumpAndSettle();
     expect(services.openedSaved, ['1.webp']);

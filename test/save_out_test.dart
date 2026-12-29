@@ -55,4 +55,41 @@ void main() {
     expect(Toasts.instance.items.last.message, contains('мало места'));
     await t.pump(const Duration(seconds: 30));
   });
+
+  testWidgets('saved one after another: one short line that counts', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final long = '${'Ins100190648_84956' * 6}.jpg';
+    final note = await io(t, () async {
+      final n = await app.vault.createNode(NodeType.note, null, title: 'Т');
+      final d = await tempDir();
+      final f = File('${d.path}/a.jpg')..writeAsBytesSync([1, 2, 3]);
+      await app.vault.addFileAttachment(
+        n,
+        f,
+        kind: AttachmentKind.image,
+        name: long,
+      );
+      return n;
+    });
+    final context = t.element(find.byType(Scaffold).last);
+    Toasts.instance.clear();
+    await io(t, () => downloadAttachments(context, note.attachments));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Сохранено в альбом «Notty»'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await io(t, () => downloadAttachments(context, note.attachments));
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('Сохранено в «Notty»: 3'), findsOneWidget);
+    expect(Toasts.instance.items.length, 1);
+    expect(find.text('ОТКРЫТЬ'), findsOneWidget);
+    // Gone by itself, and the next one counts anew.
+    await t.pump(const Duration(seconds: 5));
+    expect(Toasts.instance.items, isEmpty);
+    await io(t, () => downloadAttachments(context, note.attachments));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Сохранено в альбом «Notty»'), findsOneWidget);
+    await t.pump(const Duration(seconds: 12));
+  });
 }
