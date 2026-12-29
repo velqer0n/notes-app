@@ -27,6 +27,9 @@ import 'smart_translator.dart';
 import 'platform_services.dart';
 import 'text_eyes.dart';
 
+/// In place of a language: words read off the pages and not translated.
+const readOnly = 'text';
+
 /// What a page is known by in [ChapterWords].
 String wordsKey(ZipEntry e) => '${e.crc.toRadixString(16)}_${e.size}';
 
@@ -342,7 +345,7 @@ class ComicTranslator extends ChangeNotifier {
                 from: from.isEmpty ? null : from,
                 way: wayOf(vault, vault.get(n.id) ?? n),
               );
-              w.ordered.add(key);
+              w.setOrder(key, wayOf(vault, vault.get(n.id) ?? n));
             }
             if (ended()) break;
             final lang = from.isEmpty

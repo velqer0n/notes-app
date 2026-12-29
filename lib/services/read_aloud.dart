@@ -960,15 +960,19 @@ class ReadAloud extends ChangeNotifier {
     double silence = 0,
     int steps = 8,
     bool gag = false,
+    String lang = 'ru',
   }) async {
     final e = _engine ??= makeEngine(VoiceStore.instance.dir!);
     final (gain, speed, pitch) = moodSound(mood);
     final high = role.pitch * pitch;
-    final words = await _dictionary();
+    final words = lang == 'ru' ? await _dictionary() : null;
     // Cut first: a word with the mark in it is not known by its letters.
-    final cut = [
-      for (final b in breathsOf(say)) (say: stressed(b.say, words), gap: b.gap),
-    ];
+    final cut = lang == 'ru'
+        ? [
+            for (final b in breathsOf(say))
+              (say: stressed(b.say, words), gap: b.gap),
+          ]
+        : [(say: say, gap: 0.0)];
     final slow = 1 / (role.speed * speed);
     final all = <Float32List>[];
     for (final (i, b) in cut.indexed) {
@@ -981,6 +985,7 @@ class ReadAloud extends ChangeNotifier {
         voice,
         speed: 1.05 * role.speed * speed / high,
         steps: steps,
+        lang: lang,
       );
       all.add(trimmed(x, e.rate));
       if (b.gap > 0) all.add(Float32List((b.gap * slow * e.rate).round()));

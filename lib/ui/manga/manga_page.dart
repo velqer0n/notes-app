@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/manga.dart';
 import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show sealed;
+import '../../data/photo_look.dart' show Box;
 import '../../data/vault.dart';
 import '../../services/platform_services.dart';
 import 'words_paint.dart';
@@ -286,6 +287,9 @@ class PagePicture extends StatefulWidget {
   /// A translation laid over the page.
   final WordsPaint? words;
 
+  /// The phrase that sounds now.
+  final Box? mark;
+
   /// Offered on a page that does not open.
   final VoidCallback? onReplace;
   const PagePicture(
@@ -296,6 +300,7 @@ class PagePicture extends StatefulWidget {
     this.fill = false,
     this.onReplace,
     this.words,
+    this.mark,
     this.alignment = Alignment.center,
   });
 
@@ -424,6 +429,7 @@ class _PagePictureState extends State<PagePicture> {
           : widget.image.piece *
                 pieceRows /
                 math.max(1, widget.image.chapter.sizes[widget.image.page].$1),
+      widget.mark,
     );
     final words = widget.words;
     if (words == null) {
@@ -485,6 +491,7 @@ class _Paint extends CustomPainter {
 
   /// Where the piece begins on the page, in shares of its width.
   final double from;
+  final Box? mark;
   const _Paint(
     this.image,
     this.part,
@@ -492,6 +499,7 @@ class _Paint extends CustomPainter {
     this.alignment,
     this.words,
     this.from,
+    this.mark,
   );
 
   /// What of the picture is shown, and where in [size] it goes.
@@ -545,11 +553,30 @@ class _Paint extends CustomPainter {
         ..isAntiAlias = !fill,
     );
     final words = this.words;
-    if (words == null || src.width <= 0) return;
+    if (words == null && mark == null || src.width <= 0) return;
     canvas
       ..save()
       ..clipRect(to);
-    words.paint(canvas, _whole(src, to));
+    final page = _whole(src, to);
+    words?.paint(canvas, page);
+    if (mark case final m?) {
+      final w = page.width;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+            page.left + m.l * w,
+            page.top + m.t * w,
+            page.left + m.r * w,
+            page.top + m.b * w,
+          ).inflate(w * 0.012),
+          Radius.circular(w * 0.02),
+        ),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(2, w * 0.006)
+          ..color = const Color(0xFFFFB300),
+      );
+    }
     canvas.restore();
   }
 
@@ -559,6 +586,7 @@ class _Paint extends CustomPainter {
       o.part != part ||
       o.fill != fill ||
       !identical(o.words, words) ||
+      !identical(o.mark, mark) ||
       o.from != from ||
       o.alignment != alignment;
 }

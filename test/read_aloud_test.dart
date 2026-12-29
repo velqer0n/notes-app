@@ -27,6 +27,7 @@ import 'helpers.dart';
 
 class FakeVoice extends VoiceEngine {
   final said = <(String text, String voice)>[];
+  final langs = <String>[];
   bool closed = false;
   @override
   int get rate => 44100;
@@ -36,8 +37,10 @@ class FakeVoice extends VoiceEngine {
     String voice, {
     double speed = 1,
     int steps = 8,
+    String lang = 'ru',
   }) async {
     said.add((text, voice));
+    langs.add(lang);
     return Float32List(4410);
   }
 

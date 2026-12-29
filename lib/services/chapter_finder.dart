@@ -387,6 +387,7 @@ Future<CutUndo?> cutChapter(
             for (final x in pages.sublist(p.page, p.to))
               if (w.smart.contains(wordsKey(x))) wordsKey(x),
           },
+          ordered: {...w.ordered},
         );
         for (final x in pages.sublist(p.page, p.to)) {
           if (w.pages[wordsKey(x)] case final l?) part.pages[wordsKey(x)] = l;
@@ -479,6 +480,7 @@ Future<Chapter?> joinChapters(
       if (w == null) continue;
       (words[l] ??= ChapterWords(w.to, from: w.from))
         ..smart.addAll(w.smart)
+        ..ordered.addAll(w.ordered)
         ..pages.addAll(w.pages);
     }
   }

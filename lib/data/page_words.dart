@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'page_order.dart' show ReadWay;
 import 'page_text.dart';
 import 'photo_look.dart';
 
@@ -33,6 +34,10 @@ class PageBubble {
   /// Written by hand: not translated anew.
   bool own;
 
+  /// Said aloud or not, when the user chose; else as it is shown.
+  bool? said;
+  bool get aloud => said ?? on;
+
   PageBubble({
     required this.lines,
     required this.room,
@@ -43,6 +48,7 @@ class PageBubble {
     this.out = '',
     this.on = true,
     this.own = false,
+    this.said,
   });
 
   Box get box => Box(
@@ -73,6 +79,7 @@ class PageBubble {
     'out': out,
     if (!on) 'off': true,
     if (own) 'own': true,
+    'say': ?said,
   };
 
   factory PageBubble.fromJson(Map j) => PageBubble(
@@ -85,6 +92,7 @@ class PageBubble {
     out: '${j['out']}',
     on: j['off'] != true,
     own: j['own'] == true,
+    said: j['say'] as bool?,
   );
 }
 
@@ -104,6 +112,18 @@ class ChapterWords {
   /// Pages whose phrases stand in the order they are said; on older ones
   /// they go from the top down.
   final Set<String> ordered;
+
+  bool isOrdered(String key, ReadWay way) =>
+      ordered.contains('$key!') || ordered.contains('$key|${way.name}');
+
+  /// [way] null: put so by hand, never put otherwise.
+  void setOrder(String key, ReadWay? way) {
+    dropOrder(key);
+    ordered.add(way == null ? '$key!' : '$key|${way.name}');
+  }
+
+  void dropOrder(String key) =>
+      ordered.removeWhere((x) => x == '$key!' || x.startsWith('$key|'));
   ChapterWords(
     this.to, {
     this.from = '',

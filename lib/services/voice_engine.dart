@@ -15,6 +15,7 @@ abstract class VoiceEngine {
     String voice, {
     double speed = 1,
     int steps = 8,
+    String lang = 'ru',
   });
 
   int get rate;
@@ -74,6 +75,25 @@ const _apart = {
   'ú': 'u\u0301', 'ñ': 'n\u0303', 'ç': 'c\u0327', 'ō': 'o\u0304',
   'ū': 'u\u0304', 'ā': 'a\u0304', '…': '...', '\u00A0': ' ',
 };
+
+/// «が» is «か» with its mark, «！» is «!»: known only so.
+String? _kana(String c) {
+  final u = c.codeUnitAt(0);
+  if (u >= 0xff01 && u <= 0xff5e) return String.fromCharCode(u - 0xfee0);
+  if (u < 0x3041 || u > 0x30fe) return null;
+  final hira = u < 0x30a0;
+  final k = hira ? u + 0x60 : u;
+  String at(int base, int mark) =>
+      String.fromCharCodes([hira ? base - 0x60 : base, mark]);
+  // カ–ヂ: every second one; ヅ–ド moved by the small ッ; then ハ-row by three.
+  if (k >= 0x30ab && k <= 0x30c2 && k.isEven) return at(k - 1, 0x3099);
+  if (k == 0x30c5 || k == 0x30c7 || k == 0x30c9) return at(k - 1, 0x3099);
+  if (k >= 0x30cf && k <= 0x30dd) {
+    final m = (k - 0x30cf) % 3;
+    if (m > 0) return at(k - m, m == 1 ? 0x3099 : 0x309a);
+  }
+  return k == 0x30f4 ? at(0x30a6, 0x3099) : null;
+}
 
 /// Russian spelling the letter model would say wrong: in these grammatical
 /// endings and set words the «г» sounds as «в» (того → тово). Only a fixed
@@ -135,10 +155,12 @@ Int64List speechIds(String text, List<int> index, {String lang = 'ru'}) {
   if (lang == 'ru') text = ruSound(text);
   final b = StringBuffer();
   for (final c in text.split('')) {
-    b.write(_apart[c] ?? (const {'–', '—', '‑'}.contains(c) ? '-' : c));
+    b.write(
+      _apart[c] ?? _kana(c) ?? (const {'–', '—', '‑'}.contains(c) ? '-' : c),
+    );
   }
   var t = b.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
-  if (!RegExp(r'''[.!?;:,'")\]}…>-]$''').hasMatch(t)) t += '.';
+  if (!RegExp(r'''[.!?;:,'")\]}…>。」-]$''').hasMatch(t)) t += '.';
   t = '<$lang>$t</$lang>';
   return Int64List.fromList([
     for (final c in t.codeUnits)
@@ -320,13 +342,15 @@ class OnnxVoice extends VoiceEngine {
     String voice, {
     double speed = 1,
     int steps = 8,
-  }) => _next(() => _say(text, voice, speed, steps));
+    String lang = 'ru',
+  }) => _next(() => _say(text, voice, speed, steps, lang));
 
   Future<Float32List> _say(
     String text,
     String voice,
     double speed,
     int steps,
+    String lang,
   ) async {
     try {
       await _open();
@@ -335,7 +359,7 @@ class OnnxVoice extends VoiceEngine {
       rethrow;
     }
     final (ttl, dp) = await _style(voice);
-    final ids = speechIds(text, _index!);
+    final ids = speechIds(text, _index!, lang: lang);
     // Everything made here is given back, whatever happens.
     final mine = <OrtValue>[];
     OrtValue keep(OrtValue v) {

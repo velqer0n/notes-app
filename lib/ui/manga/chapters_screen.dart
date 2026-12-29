@@ -440,7 +440,8 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
           for (final c in list) ...[
             (c, null),
             if (!widget.pick && !c.away)
-              for (final l in c.words.keys) (c, l),
+              for (final l in c.words.keys)
+                if (l != readOnly) (c, l),
           ],
         ];
         final lang = n == null ? null : wordsShown(n);

@@ -86,7 +86,7 @@ class Dict extends FakeLight {
 
 /// Two bubbles on a coloured page, and a bar right on the picture of the
 /// first.
-Future<Uint8List> _page(int i) async {
+Future<Uint8List> comicPage(int i) async {
   final rec = ui.PictureRecorder();
   final c = Canvas(rec)
     ..drawColor(Color(0xFF3060A0 + i * 0x0A0000), BlendMode.src);
@@ -175,12 +175,12 @@ void main() {
     final v = app.vault;
     late Uint8List one;
     await io(t, () async {
-      one = await _page(0);
+      one = await comicPage(0);
       final root = await tempDir();
       for (var c = 1; c <= 2; c++) {
         final a = Archive();
         for (var i = 0; i < 2; i++) {
-          final b = await _page(c * 2 + i);
+          final b = await comicPage(c * 2 + i);
           a.addFile(ArchiveFile('$i.png', b.length, b));
         }
         File('${root.path}/Кит $c.zip')
@@ -484,7 +484,7 @@ void main() {
       }
     });
     late Uint8List b;
-    await io(t, () async => b = await _page(1));
+    await io(t, () async => b = await comicPage(1));
     Uint8List? made;
     t
         .state<NavigatorState>(find.byType(Navigator).first)
@@ -552,7 +552,7 @@ void main() {
     await setupVault(t);
     late Uint8List b;
     await io(t, () async {
-      b = await _page(1);
+      b = await comicPage(1);
       await app.vault.createNode(
         NodeType.note,
         null,

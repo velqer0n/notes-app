@@ -37,7 +37,12 @@ import 'comic_words_ui.dart';
 import 'cuts_screen.dart';
 import 'page_thumbs.dart';
 import 'words_paint.dart';
+import '../../services/comic_voice.dart';
 import '../../services/comic_words.dart';
+import '../../services/extra_part.dart';
+import '../../data/photo_look.dart' show Box;
+import '../parts.dart';
+import 'comic_voice_ui.dart';
 import 'pages_screen.dart';
 import '../widgets/phone_buttons.dart';
 import '../who/photo_search.dart' show openPhotoSearch;
@@ -135,6 +140,7 @@ class MangaReaderState extends State<MangaReader>
     _keys.set(_look.keys);
     _app.beforeLock.add(_flush);
     _job.addListener(_readWords);
+    _voice.addListener(_onVoice);
     _clock.touch();
     unawaited(_services.keepScreenOn(true));
     unawaited(_services.underCutout(true));
@@ -167,6 +173,8 @@ class MangaReaderState extends State<MangaReader>
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_flush);
     _job.removeListener(_readWords);
+    _voice.removeListener(_onVoice);
+    if (_speaks) unawaited(Future.microtask(_voice.stop));
     _saveTimer?.cancel();
     unawaited(_services.keepScreenOn(false));
     unawaited(_services.underCutout(false));
@@ -196,6 +204,9 @@ class MangaReaderState extends State<MangaReader>
     _clock.paused = state != AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) return;
     _stopAuto();
+    if (_speaks && state == AppLifecycleState.paused) {
+      unawaited(_voice.pause());
+    }
     _flush();
   }
 
@@ -342,8 +353,80 @@ class MangaReaderState extends State<MangaReader>
       node,
       now: o?.chapter,
       onPage: o == null ? null : () => _editWords(o, _page),
+      onSay: o == null
+          ? null
+          : () => sayComic(context, node, _nowOf(o.chapter), _page),
     );
     await _readWords();
+  }
+
+  // ----------------------------------------------------------------- voice
+
+  Future<void> _order(OpenChapter o, int page) async {
+    final c = _nowOf(o.chapter);
+    if (c.words.isEmpty && !await partReady(context, ExtraPart.pages)) return;
+    if (!mounted) return;
+    await orderPage(context, node, c, page);
+    await _readWords();
+  }
+
+  final _voice = ComicVoice.instance;
+  bool get _speaks => _voice.nodeId == node.id;
+  ComicLine? _said;
+
+  /// Turned by the voice, not by the finger.
+  bool _led = false;
+
+  /// The page goes to the phrase that sounds.
+  void _onVoice() {
+    if (!mounted) return;
+    setState(() {});
+    final l = _speaks ? _voice.now : null;
+    if (l == null || identical(l, _said) || _loading) return;
+    _said = l;
+    unawaited(_lead(l));
+  }
+
+  Future<void> _lead(ComicLine l) async {
+    final k = _run.indexWhere((o) => o.chapter.id == l.chapter);
+    if (k < 0) return _openAt(l.chapter, l.page);
+    final cells = _cells;
+    if (cells == null) return;
+    final i = cells.indexWhere(
+      (c) => c.chapter == k && c.pages.contains(l.page),
+    );
+    if (i < 0) return;
+    _led = true;
+    try {
+      const time = Duration(milliseconds: 350);
+      if (_strip) {
+        final s = _scroll;
+        if (s == null || !s.hasClients || _size == null) return;
+        final room = s.position.viewportDimension;
+        final to =
+            _tops[i] +
+            (l.bubble?.box.t ?? 0) * _stripWidth(_size!) -
+            (l.bubble == null ? 0 : room * 0.3);
+        await s.animateTo(
+          to.clamp(0, s.position.maxScrollExtent),
+          duration: time,
+          curve: Curves.easeInOut,
+        );
+      } else {
+        final p = _pages;
+        if (p == null || !p.hasClients || p.page?.round() == i) return;
+        await p.animateToPage(i, duration: time, curve: Curves.easeInOut);
+      }
+    } finally {
+      _led = false;
+    }
+  }
+
+  Box? _markOn(OpenChapter o, int page) {
+    final l = _speaks ? _voice.now : null;
+    return l != null && l.chapter == o.chapter.id && l.page == page
+        ? l.bubble?.box
+        : null;
   }
 
   int _opening = 0;
@@ -541,6 +624,12 @@ class MangaReaderState extends State<MangaReader>
     }
     _moved(c.chapter, c.pages.first, 0);
     if (c.pages.contains(_last(_run[c.chapter]))) _finished(c.chapter);
+    // Turned by hand while it is read aloud: it goes on from here.
+    final l = _speaks && !_led ? _voice.now : null;
+    final id = _run[c.chapter].chapter.id;
+    if (l != null && !(l.chapter == id && c.pages.contains(l.page))) {
+      _voice.goPage(id, c.pages.first);
+    }
   }
 
   /// One step on ([on]) or back.
@@ -683,6 +772,7 @@ class MangaReaderState extends State<MangaReader>
                       child: PagePicture(
                         PageImage(o, p),
                         words: _wordsOn(o, p),
+                        mark: _markOn(o, p),
                         crop: _look.shown.crop,
                         half: c.half,
                         onReplace: () => unawaited(_fix(o, replace: p)),
@@ -883,6 +973,7 @@ class MangaReaderState extends State<MangaReader>
               key: Key('strip_${o.chapter.id}_${c.pages.first}_${c.piece}'),
               fill: true,
               words: _wordsOn(o, c.pages.first),
+              mark: _markOn(o, c.pages.first),
               onReplace: c.piece > 0
                   ? null
                   : () => unawaited(_fix(o, replace: c.pages.first)),
@@ -1093,6 +1184,12 @@ class MangaReaderState extends State<MangaReader>
                 ('save', Icons.download, 'Скачать на телефон'),
                 ('share', Icons.share, 'Поделиться'),
                 ('words', Icons.translate, 'Перевод и слова на странице'),
+                (
+                  'say',
+                  Icons.record_voice_over_outlined,
+                  'Читать вслух отсюда',
+                ),
+                ('order', Icons.format_list_numbered, 'Порядок фраз'),
                 ('like', Icons.image_search, 'Найти похожее у себя'),
                 ('info', Icons.info_outline, 'Сведения'),
                 ('edit', Icons.edit_outlined, 'Изменить в редакторе'),
@@ -1124,6 +1221,10 @@ class MangaReaderState extends State<MangaReader>
         );
       case 'words':
         return _editWords(o, page);
+      case 'say':
+        return sayComic(context, node, _nowOf(o.chapter), page);
+      case 'order':
+        return _order(o, page);
       case 'like':
         return _findLike(o, page);
       case 'edit':
@@ -1576,8 +1677,24 @@ class MangaReaderState extends State<MangaReader>
                 ),
               ),
             if (_bars) Positioned(top: 0, left: 0, right: 0, child: _top(c)),
-            if (_bars && c != null)
-              Positioned(bottom: 0, left: 0, right: 0, child: _bottom(c)),
+            if (c != null && (_bars || _speaks))
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_speaks)
+                      MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: _bars,
+                        child: ComicVoiceBar(node),
+                      ),
+                    if (_bars) _bottom(c),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

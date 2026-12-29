@@ -32,7 +32,8 @@ Future<void> showWords(Vault v, Node n, String? lang) async {
 }
 
 /// Languages [n] has translations into.
-Set<String> wordsOf(Node n) => {for (final c in chaptersOf(n)) ...c.words.keys};
+Set<String> wordsOf(Node n) =>
+    {for (final c in chaptersOf(n)) ...c.words.keys}..remove(readOnly);
 
 /// «китайский автоперевод лёгкий».
 String wordsLabel(Chapter c, String lang) =>
@@ -56,12 +57,19 @@ Future<void> comicWordsSheet(
   Chapter? now,
   List<Chapter>? chosen,
   Future<void> Function()? onPage,
+  Future<void> Function()? onSay,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) =>
-      _WordsSheet(n.id, outer: context, now: now, chosen: chosen, page: onPage),
+  builder: (_) => _WordsSheet(
+    n.id,
+    outer: context,
+    now: now,
+    chosen: chosen,
+    page: onPage,
+    say: onSay,
+  ),
 );
 
 class _WordsSheet extends StatefulWidget {
@@ -69,13 +77,14 @@ class _WordsSheet extends StatefulWidget {
   final BuildContext outer;
   final Chapter? now;
   final List<Chapter>? chosen;
-  final Future<void> Function()? page;
+  final Future<void> Function()? page, say;
   const _WordsSheet(
     this.node, {
     required this.outer,
     this.now,
     this.chosen,
     this.page,
+    this.say,
   });
 
   @override
@@ -297,6 +306,21 @@ class _WordsSheetState extends State<_WordsSheet> {
                   ),
                 ],
               ],
+              if (widget.say != null)
+                ListTile(
+                  key: const Key('wordsSay'),
+                  leading: const Icon(Icons.record_voice_over_outlined),
+                  title: const Text('Читать вслух с этой страницы'),
+                  subtitle: Text(
+                    wordsShown(n) == null
+                        ? 'На языке комикса: русский, английский, японский'
+                        : 'То, что в переводе. Страницы листаются сами',
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    unawaited(widget.say!());
+                  },
+                ),
               if (widget.page != null)
                 ListTile(
                   key: const Key('wordsEdit'),
@@ -376,6 +400,9 @@ Future<void> editPageWords(
           final at = live();
           if (at == null) return;
           final all = await readWords(v, at, to) ?? ChapterWords(to);
+          // Put right by hand it stays in its order; with other phrases the
+          // order is looked for anew.
+          if (all.pages[key]?.length != l.length) all.dropOrder(key);
           if (all.from.isEmpty) all.from = from;
           all.pages[key] = l;
           if (smart != null) {
