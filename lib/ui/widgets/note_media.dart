@@ -25,6 +25,7 @@ import '../frames/frames.dart';
 import '../frames/sort_frames_screen.dart';
 import '../manga/file_to_comic.dart' show fileToComic;
 import '../manga/make_comic.dart' show canBeComic, makeComic;
+import '../navigation.dart' show editFileTags;
 import '../dialogs/dialogs.dart';
 import '../media_add.dart';
 import '../theme.dart';
@@ -133,6 +134,8 @@ Future<void> attachmentAction(
       await splitAttachment(context, a);
     case 'share':
       await shareAttachment(context, a);
+    case 'tags':
+      await editFileTags(context, [a]);
     case 'caption':
       await editCaption(context, a);
     case 'rename':
@@ -619,6 +622,8 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 if (!await addMediaToNotes(context, picked)) return;
               case 'pdf':
                 if (!await photosOfNoteToPdf(context, node, picked)) return;
+              case 'tags':
+                if (!await editFileTags(context, picked)) return;
               case 'album':
                 if (!await pickAlbumFor(context, [
                   for (final a in picked) (node, a),
@@ -673,6 +678,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
             if (canFrames([for (final a in blobs) (node, a)]) &&
                 blobs.length == picked.length)
               item('frames', 'Вариации и группы'),
+            if (blobs.length == picked.length) item('tags', 'Теги'),
             item('move', 'Перенести в заметку'),
             if (blobs.length == picked.length)
               item('also', 'Добавить и в другую заметку'),

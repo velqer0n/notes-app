@@ -13,6 +13,7 @@ import '../../data/models.dart';
 import '../../data/story.dart' show manyWord;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../navigation.dart' show setReminder;
 import '../save_chapters.dart';
 import '../folder_pack_ui.dart' show packSize;
 import '../theme.dart';
@@ -518,31 +519,37 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             unawaited(_mark(n!, true));
                           },
                         ),
-                      if (here.length == picked.length &&
-                          (picked.length > 1 || picked.single.pages > 1))
-                        PopupMenuButton<bool>(
+                      if (here.isNotEmpty)
+                        PopupMenuButton<String>(
                           key: const Key('chaptersPicked'),
-                          onSelected: (join) {
+                          onSelected: (k) {
                             final l = [...here];
                             setState(_chosen.clear);
-                            unawaited(
-                              join
-                                  ? _join(n!, l)
-                                  : openCuts(context, n!, l.single),
-                            );
+                            unawaited(switch (k) {
+                              'join' => _join(n!, l),
+                              'cut' => openCuts(context, n!, l.single),
+                              _ => shareChapters(context, n!, l),
+                            });
                           },
                           itemBuilder: (_) => [
-                            picked.length > 1
-                                ? const PopupMenuItem(
-                                    key: Key('chaptersJoin'),
-                                    value: true,
-                                    child: Text('Соединить в одну главу'),
-                                  )
-                                : const PopupMenuItem(
-                                    key: Key('chaptersCut'),
-                                    value: false,
-                                    child: Text('Разбить на главы'),
-                                  ),
+                            const PopupMenuItem(
+                              key: Key('chaptersShare'),
+                              value: 'share',
+                              child: Text('Поделиться'),
+                            ),
+                            if (here.length == picked.length)
+                              if (picked.length > 1)
+                                const PopupMenuItem(
+                                  key: Key('chaptersJoin'),
+                                  value: 'join',
+                                  child: Text('Соединить в одну главу'),
+                                )
+                              else if (picked.single.pages > 1)
+                                const PopupMenuItem(
+                                  key: Key('chaptersCut'),
+                                  value: 'cut',
+                                  child: Text('Разбить на главы'),
+                                ),
                           ],
                         ),
                       IconButton(
@@ -601,6 +608,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             for (final c in all)
                               if (!c.away) c.id,
                           }),
+                          'remind' => setReminder(
+                            context,
+                            n!,
+                            repeat: Repeat.week,
+                            text: 'Проверить новую главу',
+                          ),
                           'free' => freeSpaceOf(context, n!),
                           'back' => takeBackFromFile(context),
                           'split' => openSplit(context, n!),
@@ -686,6 +699,15 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           const PopupMenuItem(
                             value: 'back',
                             child: Text('Вернуть главы из файла'),
+                          ),
+                          PopupMenuItem(
+                            key: const Key('chaptersRemind'),
+                            value: 'remind',
+                            child: Text(
+                              n?.reminder == null
+                                  ? 'Напоминать о новой главе'
+                                  : 'Напоминание',
+                            ),
                           ),
                           const PopupMenuItem(
                             value: 'folder',

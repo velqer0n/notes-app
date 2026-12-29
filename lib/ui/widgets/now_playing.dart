@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/day_log.dart' show addRecent;
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../dialogs/dialogs.dart' show Toasts;
@@ -664,6 +665,10 @@ class NowPlaying extends ChangeNotifier {
     if (keep) {
       if (was != null && (was - p.inMilliseconds).abs() < 3000) return;
       v.media.resume[id] = p.inMilliseconds;
+      // For «Продолжить»: a long one, not every song.
+      if (was == null && duration >= const Duration(minutes: 10)) {
+        if (v.get(t.noteId ?? '') case final n?) addRecent(v, n, file: id);
+      }
     } else if (long && was != null) {
       v.media.resume.remove(id);
     } else {

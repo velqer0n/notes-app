@@ -13,6 +13,7 @@ import '../../services/read_aloud.dart' show storiesToHear, shareCast;
 import '../story/cast_screen.dart';
 import '../story/say_bar.dart' show listenInRow;
 import '../theme.dart';
+import '../widgets/folder_about.dart';
 import '../widgets/drag_drop.dart';
 import '../widgets/node_grid.dart';
 import '../widgets/selection_bar.dart';
@@ -237,6 +238,8 @@ class _FolderScreenState extends State<FolderScreen> {
                       onOpen: (id) => goToFolder(context, id),
                       onDrop: _drop,
                     ),
+                  if (folder != null && !_selecting && _filters.isEmpty)
+                    FolderAbout(folder),
                   if (folder != null &&
                       folder.isUniverse &&
                       !_selecting &&

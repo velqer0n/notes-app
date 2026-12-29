@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/manga.dart';
@@ -302,6 +303,10 @@ class PagePicture extends StatefulWidget {
   State<PagePicture> createState() => _PagePictureState();
 }
 
+/// The page shown as it was drawn while a finger is held on its translation;
+/// a strip is made of pieces, and all of them turn at once.
+final _bare = ValueNotifier<(OpenChapter, int)?>(null);
+
 class _PagePictureState extends State<PagePicture> {
   ImageStream? _stream;
   late final _listener = ImageStreamListener(_got, onError: _lost);
@@ -354,6 +359,7 @@ class _PagePictureState extends State<PagePicture> {
 
   @override
   void dispose() {
+    if (_holds) _bare.value = null;
     _stream?.removeListener(_listener);
     _info?.dispose();
     super.dispose();
@@ -403,26 +409,71 @@ class _PagePictureState extends State<PagePicture> {
         ),
       );
     }
-    return CustomPaint(
-      size: Size.infinite,
-      painter: _Paint(
-        i,
-        switch (widget.half) {
-          < 0 => Rect.fromLTRB(_part.left, _part.top, 0.5, _part.bottom),
-          > 0 => Rect.fromLTRB(0.5, _part.top, _part.right, _part.bottom),
-          _ => _part,
-        },
-        widget.fill,
-        widget.alignment,
-        widget.words,
-        widget.image.piece == 0
-            ? 0
-            : widget.image.piece *
-                  pieceRows /
-                  math.max(1, widget.image.chapter.sizes[widget.image.page].$1),
+    _Paint paint(WordsPaint? words) => _Paint(
+      i,
+      switch (widget.half) {
+        < 0 => Rect.fromLTRB(_part.left, _part.top, 0.5, _part.bottom),
+        > 0 => Rect.fromLTRB(0.5, _part.top, _part.right, _part.bottom),
+        _ => _part,
+      },
+      widget.fill,
+      widget.alignment,
+      words,
+      widget.image.piece == 0
+          ? 0
+          : widget.image.piece *
+                pieceRows /
+                math.max(1, widget.image.chapter.sizes[widget.image.page].$1),
+    );
+    final words = widget.words;
+    if (words == null) {
+      return CustomPaint(size: Size.infinite, painter: paint(null));
+    }
+    final me = (widget.image.chapter, widget.image.page);
+    return RawGestureDetector(
+      gestures: {
+        _HoldWords: GestureRecognizerFactoryWithHandlers<_HoldWords>(
+          _HoldWords.new,
+          (g) => g
+            ..on = (at) {
+              final size = context.size;
+              return size != null && paint(words).hits(at, size);
+            }
+            ..onLongPressStart = (_) {
+              _holds = true;
+              _bare.value = me;
+            }
+            ..onLongPressEnd = ((_) => _back())
+            ..onLongPressCancel = _back,
+        ),
+      },
+      child: ValueListenableBuilder(
+        valueListenable: _bare,
+        builder: (_, held, _) => CustomPaint(
+          size: Size.infinite,
+          painter: paint(held == me ? null : words),
+        ),
       ),
     );
   }
+
+  bool _holds = false;
+  void _back() {
+    if (!_holds) return;
+    _holds = false;
+    _bare.value = null;
+  }
+}
+
+/// A hold on translated words, a little sooner than that for the menu of
+/// the page: anywhere else the menu comes as before.
+class _HoldWords extends LongPressGestureRecognizer {
+  _HoldWords() : super(duration: const Duration(milliseconds: 350));
+  bool Function(Offset at)? on;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent e) =>
+      (on?.call(e.localPosition) ?? false) && super.isPointerAllowed(e);
 }
 
 class _Paint extends CustomPainter {
@@ -443,20 +494,48 @@ class _Paint extends CustomPainter {
     this.from,
   );
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  /// What of the picture is shown, and where in [size] it goes.
+  (Rect, Rect) _places(Size size) {
     final src = Rect.fromLTRB(
       part.left * image.width,
       part.top * image.height,
       part.right * image.width,
       part.bottom * image.height,
     );
-    final to = fill
-        ? Offset.zero & size
-        : alignment.inscribe(
-            applyBoxFit(BoxFit.contain, src.size, size).destination,
-            Offset.zero & size,
-          );
+    return (
+      src,
+      fill
+          ? Offset.zero & size
+          : alignment.inscribe(
+              applyBoxFit(BoxFit.contain, src.size, size).destination,
+              Offset.zero & size,
+            ),
+    );
+  }
+
+  /// Where the whole page would lie.
+  Rect _whole(Rect src, Rect to) {
+    final k = to.width / src.width, wide = image.width * k;
+    return Rect.fromLTWH(
+      to.left - src.left * k,
+      to.top - src.top * k - from * wide,
+      wide,
+      wide,
+    );
+  }
+
+  /// Whether translated words lie at [at].
+  bool hits(Offset at, Size size) {
+    final (src, to) = _places(size);
+    return words != null &&
+        src.width > 0 &&
+        to.contains(at) &&
+        words!.at(at, _whole(src, to));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (src, to) = _places(size);
     canvas.drawImageRect(
       image,
       src,
@@ -467,20 +546,10 @@ class _Paint extends CustomPainter {
     );
     final words = this.words;
     if (words == null || src.width <= 0) return;
-    final k = to.width / src.width;
-    final wide = image.width * k;
     canvas
       ..save()
       ..clipRect(to);
-    words.paint(
-      canvas,
-      Rect.fromLTWH(
-        to.left - src.left * k,
-        to.top - src.top * k - from * wide,
-        wide,
-        wide,
-      ),
-    );
+    words.paint(canvas, _whole(src, to));
     canvas.restore();
   }
 

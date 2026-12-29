@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -11,6 +12,7 @@ import 'package:notty/data/models.dart' show AttachmentKind, NodeType;
 import 'package:notty/data/manga_archive.dart' show deleteChapters;
 import 'package:notty/data/page_looks.dart' show pagePixels;
 import 'package:notty/data/page_text.dart';
+import 'package:notty/data/name_book.dart';
 import 'package:notty/data/page_words.dart';
 import 'package:notty/data/phone_folder.dart';
 import 'package:notty/data/photo_look.dart';
@@ -223,6 +225,34 @@ void main() {
       'Где моя шляпа, Кана?',
       'Привет, Кана',
     ]);
+
+    // Held on a phrase, the page is as it was drawn, and no menu comes.
+    bool bare() => find
+        .byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              '${w.painter.runtimeType}' == '_Paint' &&
+              (w.painter as dynamic).words == null,
+        )
+        .evaluate()
+        .isNotEmpty;
+    final pic = find.byType(PagePicture).first;
+    final box = t.getRect(pic);
+    final b0 = shown().words!.words.first.box;
+    final (iw, ih) = shown().image.chapter.sizes[shown().image.page];
+    final wide = math.min(box.width, box.height * iw / ih);
+    final spot = Offset(
+      box.center.dx - wide / 2 + (b0.l + b0.r) / 2 * wide,
+      box.center.dy - wide * ih / iw / 2 + (b0.t + b0.b) / 2 * wide,
+    );
+    expect(bare(), false);
+    final finger = await t.startGesture(spot);
+    await t.pump(const Duration(milliseconds: 700));
+    expect(bare(), true);
+    await finger.up();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(bare(), false);
+    expect(find.byType(BottomSheet), findsNothing);
 
     // Asked for again, nothing is done twice.
     final asked = Dict.count;

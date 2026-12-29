@@ -10,6 +10,7 @@ import '../data/phone_folder.dart' show phoneFoldersOf;
 import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
 import '../data/folder_rules.dart';
+import '../data/media_tags.dart';
 import '../data/models.dart';
 import 'menus.dart';
 import '../data/day_log.dart';
@@ -33,7 +34,9 @@ import 'screens/editor_screen.dart';
 import 'screens/folder_screen.dart';
 import 'screens/board_screen.dart';
 import 'screens/smart_folder_screen.dart';
+import 'screens/bodies/template_body.dart' show tagDialog;
 import 'theme.dart';
+import 'widgets/reminder_dialog.dart';
 import 'widgets/icon_picker.dart';
 import 'widgets/episode_grid.dart' show episodeLabel;
 import 'widgets/item_icon.dart' show emblemById;
@@ -810,6 +813,28 @@ Future<void> showItemActions(
       Icons.edit,
       node.isFolder ? 'Изменить папку' : 'Переименовать',
     ),
+    'tags': _action(
+      c,
+      'tags',
+      Icons.label_outline,
+      node.tags.isEmpty ? 'Теги' : 'Теги · ${node.tags.length}',
+    ),
+    if (!node.isFolder && node.type == NodeType.note && node.template == null)
+      'rating': _action(
+        c,
+        'rating',
+        Icons.star_half,
+        node.rating == 0 ? 'Поставить оценку' : 'Оценка · ${node.rating}',
+      ),
+    if (node.isFolder || node.type == NodeType.note)
+      'reminder': _action(
+        c,
+        'reminder',
+        Icons.alarm,
+        node.reminder == null ? 'Напоминание' : 'Изменить напоминание',
+      ),
+    if (node.isFolder)
+      'about': _action(c, 'about', Icons.notes, 'Описание папки'),
     if (!node.isFolder)
       'icon': _action(c, 'icon', Icons.palette, 'Значок и цвет'),
     'info': _action(c, 'info', Icons.info_outline, 'Сведения'),
@@ -1009,6 +1034,14 @@ Future<void> showItemActions(
         final t = await promptText(context, 'Название', initial: node.title);
         if (t != null) await vault.rename(node.id, t);
       }
+    case 'tags':
+      await editTags(context, node);
+    case 'rating':
+      await rateNote(context, node);
+    case 'reminder':
+      await setReminder(context, node);
+    case 'about':
+      await editFolderAbout(context, node);
     case 'icon':
       if (await pickNoteIcon(context, node)) await vault.save(node);
     case 'info':
@@ -1059,6 +1092,127 @@ Future<void> showItemActions(
     case 'delete':
       await deleteItems(context, [node.id]);
   }
+}
+
+/// Tags of a note or a folder; those used elsewhere are offered.
+Future<void> editTags(BuildContext context, Node node) async {
+  final v = context.vault;
+  final picked = await tagDialog(
+    context,
+    title: 'Теги',
+    options: knownTags(v),
+    current: node.tags,
+  );
+  if (picked == null) return;
+  node.tags = picked;
+  await v.save(node);
+}
+
+/// Tags of photos, videos and other files; of several, those they share.
+/// Returns whether anything was chosen.
+Future<bool> editFileTags(BuildContext context, List<Attachment> files) async {
+  final v = context.vault;
+  final had = commonTags(files);
+  final got = await tagDialog(
+    context,
+    title: files.length == 1 ? 'Теги' : 'Теги на выбранные: ${files.length}',
+    options: knownTags(v),
+    current: had,
+  );
+  if (got == null) return false;
+  await tagFiles(
+    v,
+    {for (final a in files) a.id},
+    add: got.where((t) => !had.contains(t)),
+    drop: had.where((t) => !got.contains(t)),
+  );
+  return true;
+}
+
+Future<void> rateNote(BuildContext context, Node node) async {
+  final v = context.vault;
+  final r = await showModalBottomSheet<int>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              node.displayTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(c).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (var i = 1; i <= 10; i++)
+                  ChoiceChip(
+                    key: Key('rate_$i'),
+                    label: Text('$i'),
+                    selected: node.rating == i,
+                    onSelected: (_) => Navigator.pop(c, i),
+                  ),
+              ],
+            ),
+            if (node.rating != 0)
+              TextButton(
+                key: const Key('rate_0'),
+                onPressed: () => Navigator.pop(c, 0),
+                child: const Text('УБРАТЬ ОЦЕНКУ'),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (r == null) return;
+  r == 0 ? node.data.remove('rating') : node.data['rating'] = r;
+  await v.save(node);
+}
+
+///
+/// With none yet, [repeat] and [text] are offered.
+Future<void> setReminder(
+  BuildContext context,
+  Node node, {
+  Repeat repeat = Repeat.none,
+  String text = '',
+}) async {
+  final v = context.vault, services = context.services;
+  final r = await editReminder(context, node, repeat: repeat, text: text);
+  if (r == null) return;
+  node.reminder = r.reminder;
+  await v.save(node);
+  if (r.reminder == null) return;
+  if (!await services.requestNotificationPermission() && context.mounted) {
+    showSnack(
+      context,
+      'Уведомления запрещены: разрешите их для Notty в настройках телефона',
+    );
+  }
+}
+
+/// What a folder is about: seen above what is in it.
+Future<void> editFolderAbout(BuildContext context, Node node) async {
+  final v = context.vault;
+  final t = await promptText(
+    context,
+    'Описание папки',
+    initial: node.text,
+    hint: 'О чём она, что с ней делать',
+    multiline: true,
+  );
+  if (t == null || t.trim() == node.text) return;
+  node.text = t.trim();
+  await v.save(node);
 }
 
 Widget _action(

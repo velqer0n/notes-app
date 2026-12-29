@@ -1638,6 +1638,7 @@ class Vault extends ChangeNotifier {
       size: size,
       createdAt: old.createdAt,
       caption: old.caption,
+      tags: [...old.tags],
       orig: old.orig,
       origName: old.origName,
       origSize: old.origSize,
@@ -1738,6 +1739,7 @@ class Vault extends ChangeNotifier {
       sha: a.was ?? a.sha,
       createdAt: a.createdAt,
       caption: a.caption,
+      tags: [...a.tags],
     );
     final now = Attachment(
       id: id,
@@ -1750,6 +1752,7 @@ class Vault extends ChangeNotifier {
       was: old.sha,
       createdAt: a.createdAt,
       caption: a.caption,
+      tags: [...a.tags],
     );
     if (!keep && alone) {
       media.trash.insert(
@@ -1840,6 +1843,7 @@ class Vault extends ChangeNotifier {
         was: keep.was,
         createdAt: mine.createdAt,
         caption: mine.caption.isEmpty ? keep.caption : mine.caption,
+        tags: {...mine.tags, ...keep.tags}.toList(),
       );
       await _putInstead(n, lost.id, now);
       if (had) {
@@ -1884,6 +1888,7 @@ class Vault extends ChangeNotifier {
       sha: a.was,
       createdAt: a.createdAt,
       caption: a.caption,
+      tags: [...a.tags],
     );
     for (final x in notesWith(a.id)) {
       await _putInstead(x, a.id, now);
@@ -1919,6 +1924,7 @@ class Vault extends ChangeNotifier {
       size: a.size,
       createdAt: a.createdAt,
       caption: a.caption,
+      tags: [...a.tags],
       was: a.was,
       still: a.still,
     );

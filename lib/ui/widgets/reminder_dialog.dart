@@ -10,6 +10,8 @@ Future<({Reminder? reminder})?> editReminder(
   BuildContext context,
   Node node, {
   DateTime? day,
+  Repeat repeat = Repeat.none,
+  String text = '',
 }) async {
   final cur = node.reminder;
   final now = DateTime.now();
@@ -20,8 +22,8 @@ Future<({Reminder? reminder})?> editReminder(
       (DateUtils.isSameDay(on, now) && now.hour >= 10
           ? DateTime(now.year, now.month, now.day, now.hour + 1)
           : DateTime(on.year, on.month, on.day, 10));
-  var repeat = cur?.repeat ?? Repeat.none;
-  final text = TextEditingController(text: cur?.text ?? '');
+  if (cur != null) (repeat, text) = (cur.repeat, cur.text);
+  final words = TextEditingController(text: text);
   final r = await showDialog<String>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -102,7 +104,7 @@ Future<({Reminder? reminder})?> editReminder(
               const SizedBox(height: 8),
               TextField(
                 key: const Key('remText'),
-                controller: text,
+                controller: words,
                 decoration: const InputDecoration(
                   hintText: 'Текст (необязательно)',
                 ),
@@ -142,7 +144,7 @@ Future<({Reminder? reminder})?> editReminder(
     ),
   );
   // Not disposed here: the dialog is still animating out and uses it.
-  final t = text.text.trim();
+  final t = words.text.trim();
   if (r == 'delete') return (reminder: null);
   if (r != 'save') return null;
   return (reminder: Reminder(at: at, repeat: repeat, text: t));

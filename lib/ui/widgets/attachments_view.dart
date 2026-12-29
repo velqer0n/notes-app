@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/file_place.dart';
 import '../../data/pdf_pages.dart' show PdfPlace, isPdf;
 import '../pdf/pdf_reader.dart';
 import '../pdf/sign_screen.dart';
@@ -112,6 +113,13 @@ Future<bool> showFileFacts(
               if (a.caption.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(a.caption),
+              ],
+              if (a.tags.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  a.tags.map((t) => '#$t').join('  '),
+                  style: TextStyle(color: c.accent),
+                ),
               ],
               const SizedBox(height: 8),
               infoRow(
@@ -902,6 +910,47 @@ class AttachmentsView extends StatelessWidget {
   }
 }
 
+/// «1600 × 2400 · 3,8 Мп · JPEG».
+Future<String?> _measureOf(Vault v, Attachment a) async {
+  if (a.kind != AttachmentKind.image) return null;
+  try {
+    final b = await v.readAttachment(a.id);
+    final s = imageSize(b);
+    return [
+      if (s != null) ...['${s.$1} × ${s.$2}', megapixels(s.$1, s.$2)],
+      if (pictureFormat(b) case final f when f.isNotEmpty) f,
+    ].join(' · ');
+  } catch (_) {
+    return null;
+  }
+}
+
+/// What a photo is, its size on the screen included.
+Future<void> photoFacts(BuildContext context, Node n, Attachment a) async {
+  final v = context.vault;
+  final open = await showFileFacts(context, n, a, () async {
+    final size = await _measureOf(v, a);
+    return [if (size != null) (Icons.photo_size_select_large, 'Размер', size)];
+  });
+  if (open && context.mounted) await openNode(context, n);
+}
+
+/// Translates what is written on a photo; the picture made stands in the
+/// same note.
+Future<void> translatePhoto(BuildContext context, Node n, Attachment a) {
+  final v = context.vault, s = context.services;
+  return photoWords(
+    context,
+    () => v.readAttachment(a.id),
+    onPicture: (png) async {
+      final dot = a.name.lastIndexOf('.');
+      final name = dot > 0 ? a.name.substring(0, dot) : a.name;
+      await keepMadePicture(v, s, n, png, '$name, перевод.png');
+      Toasts.instance.show('Картинка с переводом — в этой же заметке');
+    },
+  );
+}
+
 Future<File> decryptToTemp(BuildContext context, Attachment a) async {
   final vault = context.vault;
   final dir = await context.services.tempDir();
@@ -1068,10 +1117,11 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
     }
     // One opened from outside that did not read as words goes on below.
     if (isWordsFile(a.name) && (node == null || !context.vault.isGuest(node))) {
-      return readOnce(context, a);
+      return readOnce(context, a, node);
     }
   }
   if (node != null && isBookFile(a) && !isStory(node)) {
+    final at = FilePlace.read(node, a.id);
     final r = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1084,8 +1134,14 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
               ListTile(
                 key: const Key('bookRead'),
                 leading: const Icon(Icons.chrome_reader_mode_outlined),
-                title: const Text('Читать здесь'),
-                subtitle: const Text('новая заметка не появится'),
+                title: Text(
+                  at == null || at.over ? 'Читать здесь' : 'Читать дальше',
+                ),
+                subtitle: Text(
+                  at == null || at.over
+                      ? 'новая заметка не появится, место запомнится'
+                      : '${at.said}, с того же места',
+                ),
                 onTap: () => Navigator.pop(c, 'read'),
               ),
               ListTile(
@@ -1108,7 +1164,7 @@ Future<void> openOther(BuildContext context, Attachment a, {Node? node}) async {
       ),
     );
     if (r == null || !context.mounted) return;
-    if (r == 'read') return readOnce(context, a);
+    if (r == 'read') return readOnce(context, a, node);
     if (r == 'story') return bookFilesToStory(context, node, [a]);
     if (r == 'stories') {
       return bookFilesToStory(context, node, bookFilesOf(node));
@@ -1203,7 +1259,7 @@ class OtherTile extends StatelessWidget {
       _ => (
         Icons.insert_drive_file,
         const Color(0xFF90A4AE),
-        formatSize(a.size),
+        [formatSize(a.size), ?FilePlace.read(node, a.id)?.said].join(' · '),
       ),
     };
     final tile = ListTile(
@@ -1809,40 +1865,15 @@ class _ImageViewerState extends State<ImageViewer> {
     setState(() => _ui = true);
   }
 
-  Future<void> _words(Attachment a) async {
-    final v = context.vault, s = context.services;
-    final n = _owner(_index);
-    await photoWords(
-      context,
-      () => v.readAttachment(a.id),
-      onPicture: (png) async {
-        final dot = a.name.lastIndexOf('.');
-        final name = dot > 0 ? a.name.substring(0, dot) : a.name;
-        await keepMadePicture(v, s, n, png, '$name, перевод.png');
-        Toasts.instance.show('Картинка с переводом — в этой же заметке');
-      },
-    );
-  }
+  Future<void> _words(Attachment a) =>
+      translatePhoto(context, _owner(_index), a);
 
   Future<void> _caption() async {
     await editCaption(context, _images[_index]);
     if (mounted) setState(() {});
   }
 
-  /// «1600 × 2400 · 3,8 Мп · JPEG».
-  Future<String?> _measure(Attachment a) async {
-    if (a.kind != AttachmentKind.image) return null;
-    try {
-      final b = await context.vault.readAttachment(a.id);
-      final s = imageSize(b);
-      return [
-        if (s != null) ...['${s.$1} × ${s.$2}', megapixels(s.$1, s.$2)],
-        if (pictureFormat(b) case final f when f.isNotEmpty) f,
-      ].join(' · ');
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<String?> _measure(Attachment a) => _measureOf(context.vault, a);
 
   Future<void> _info() async {
     final a = _images[_index], n = _owner(_index);
@@ -1928,6 +1959,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   'show' => _slideshow(),
                   'album' => pickAlbumFor(context, [(_owner(_index), a)]),
                   'who' => markWhoFor(context, [(_owner(_index), a)]),
+                  'tags' => editFileTags(context, [a]),
                   'like' => searchLike(context, a),
                   'words' => _words(a),
                   'wall' => _wallpaper(),
@@ -1940,6 +1972,13 @@ class _ImageViewerState extends State<ImageViewer> {
                   const PopupMenuItem(
                     value: 'share',
                     child: Text('Поделиться'),
+                  ),
+                  PopupMenuItem(
+                    key: const Key('viewerTags'),
+                    value: 'tags',
+                    child: Text(
+                      a.tags.isEmpty ? 'Теги' : 'Теги · ${a.tags.length}',
+                    ),
                   ),
                   PopupMenuItem(
                     key: const Key('viewerCaptionEdit'),

@@ -11,6 +11,8 @@ import '../manga/manga_reader.dart';
 import '../navigation.dart';
 import '../screens/day_screen.dart';
 import '../screens/recent_screen.dart';
+import '../files/guest_screen.dart' show readOnce;
+import '../story/story_add.dart' show isBookFile;
 import '../story/reader_screen.dart';
 import '../theme.dart';
 import 'attachments_view.dart' show EncryptedImage;
@@ -136,7 +138,7 @@ class _ContinueStripState extends State<ContinueStrip> {
               children: [
                 Expanded(
                   child: Text(
-                    left.every((x) => !x.isVideo) &&
+                    left.every((x) => !x.isVideo && !x.isSound) &&
                             list.every(
                               (n) => _readKinds.contains(n.str('kind')),
                             )
@@ -205,7 +207,10 @@ class _ContinueStripState extends State<ContinueStrip> {
           onTap: () async {
             final n = x.it.note;
             await switch (x) {
-              LeftOff(isVideo: true) => openRecent(context, x.it),
+              LeftOff(it: (:final file?, item: _, note: _, chapter: _))
+                  when isBookFile(file) =>
+                readOnce(context, file, n),
+              LeftOff(isFile: true) => openRecent(context, x.it),
               LeftOff(next: final c?) => readManga(context, n, c),
               _ => openReader(context, n),
             };
@@ -219,7 +224,7 @@ class _ContinueStripState extends State<ContinueStrip> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 0, 0, 0),
                   child: RecentPicture(
-                    x.isVideo
+                    x.isFile
                         ? x.it
                         : (
                             item: x.it.item,
@@ -238,17 +243,13 @@ class _ContinueStripState extends State<ContinueStrip> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          x.isVideo ? x.it.file!.name : x.it.note.displayTitle,
+                          x.isFile ? x.it.file!.name : x.it.note.displayTitle,
                           maxLines: width > 300 ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         Text(
-                          '${x.isVideo
-                              ? 'Видео'
-                              : x.next != null
-                              ? 'Комикс'
-                              : 'Рассказ'} · ${x.where}',
+                          '${x.kind} · ${x.where}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

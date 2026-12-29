@@ -250,6 +250,46 @@ Future<void> saveChapters(
   });
 }
 
+/// Gives the chapters to another app, each a file of its own.
+Future<void> shareChapters(
+  BuildContext context,
+  Node n,
+  List<Chapter> chosen,
+) async {
+  final v = context.vault;
+  final s = context.services;
+  final l = [
+    for (final c in chosen)
+      if (chapterFile(n, c) case final a?) (c, a),
+  ];
+  if (l.isEmpty) {
+    showSnack(context, 'Страниц этих глав нет на телефоне: они в архиве');
+    return;
+  }
+  final bytes = l.fold(0, (x, c) => x + c.$2.size);
+  if (bytes > 200 << 20) {
+    Toasts.instance.show('Готовлю ${formatSize(bytes)}, подождите');
+  }
+  try {
+    await _room(s, bytes);
+    final dir = await s.tempDir();
+    final taken = <String>{};
+    final files = <File>[];
+    for (final (c, a) in l) {
+      final name = _own(
+        chapterFileName(n.displayTitle, c.label, '.cbz'),
+        taken,
+      );
+      final f = File('${dir.path}/$name');
+      await v.exportAttachment(a.id, f);
+      files.add(f);
+    }
+    await (files.length == 1 ? s.shareFile(files.single) : s.shareFiles(files));
+  } on SaveError catch (e) {
+    Toasts.instance.show('Не поделиться: ${e.message}');
+  }
+}
+
 // -------------------------------------------------------------------- books
 
 enum _Kind {

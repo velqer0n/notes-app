@@ -13,6 +13,8 @@ import '../data/pack_resume.dart';
 import '../data/parts.dart';
 import '../data/smart.dart' show SmartNode;
 import '../data/story.dart' show manyWord;
+import '../data/vault.dart' show jsonClone;
+import 'widgets/media_grid.dart' show MediaItem;
 import '../services/background_work.dart';
 import '../services/platform_services.dart';
 import 'navigation.dart';
@@ -102,6 +104,25 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
     if (context.mounted) showSnack(context, 'Не удалось: $e');
   }
 }
+
+/// The photos and videos of an album, each once, in one sealed file: they
+/// come back as a note of its name.
+Future<void> exportAlbumFlow(
+  BuildContext context,
+  String name,
+  List<MediaItem> items,
+) => exportFolderFlow(
+  context,
+  // Made up for the file, it is not in the vault.
+  Node(
+    id: newId(),
+    type: NodeType.note,
+    title: name,
+    attachments: [
+      for (final (_, a) in items) Attachment.fromJson(jsonClone(a.toJson())),
+    ],
+  ),
+);
 
 /// Gives [kept] away; one too big for Telegram may be cut first.
 Future<void> _hand(BuildContext context, File kept, String text) async {

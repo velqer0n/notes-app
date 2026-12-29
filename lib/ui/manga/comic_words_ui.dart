@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/name_book.dart';
 import '../../data/page_words.dart';
 import '../../data/translate_text.dart';
 import '../../data/vault.dart';
@@ -15,6 +16,7 @@ import '../../services/extra_part.dart';
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../names_sheet.dart';
 import '../parts.dart';
 import '../smart_choice.dart';
 import 'page_words_screen.dart';
@@ -127,49 +129,6 @@ class _WordsSheetState extends State<_WordsSheet> {
     } finally {
       if (mounted) setState(() => _looking = false);
     }
-  }
-
-  Future<void> _names(Node n) async {
-    final l = [...fixesOf(n)];
-    final gone = await showDialog<int>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Имена и слова'),
-        content: l.isEmpty
-            ? const Text(
-                'Нажмите на надпись в «Исправить на странице» и выберите '
-                '«Слово везде»: оно заменится во всём комиксе и в новых '
-                'переводах',
-              )
-            : SizedBox(
-                width: double.maxFinite,
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final (i, (a, b)) in l.indexed)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text('$a → $b'),
-                        trailing: IconButton(
-                          tooltip: 'Больше не заменять',
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(c, i),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('ЗАКРЫТЬ'),
-          ),
-        ],
-      ),
-    );
-    if (gone == null) return;
-    setFixes(n, l..removeAt(gone));
-    await _v.save(n, touch: false);
   }
 
   Future<void> _drop(Node n, List<Chapter> l) async {
@@ -317,8 +276,10 @@ class _WordsSheetState extends State<_WordsSheet> {
                 key: const Key('wordsNames'),
                 leading: const Icon(Icons.find_replace),
                 title: const Text('Имена и слова'),
-                subtitle: const Text('Одинаково во всём комиксе'),
-                onTap: () => _names(n),
+                subtitle: const Text(
+                  'Одинаково в комиксе, во всей папке или у автора',
+                ),
+                onTap: () => showNames(context, n),
               ),
               if (have.contains(to) && job.taskOf(n) == null)
                 ListTile(
@@ -363,7 +324,7 @@ Future<void> editPageWords(
         words: w?.pages[key],
         from: w?.from ?? '',
         to: to,
-        fixes: fixesOf(n),
+        fixes: fixesFor(v, n),
         onPicture: onPicture,
         onSave: (l, from, smart) async {
           final at = live();

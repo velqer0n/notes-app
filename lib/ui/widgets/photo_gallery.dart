@@ -11,6 +11,8 @@ import '../media_add.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart' show openGalleryScreen, trashMedia;
 import '../loved.dart';
+import '../who/who_pick.dart' show markWhoFor;
+import 'note_media.dart' show attachmentAction;
 import 'title_header.dart' show choosePicture;
 
 /// Templates whose notes get a photo gallery at the top.
@@ -317,6 +319,7 @@ Future<void> photoMenu(
 ) async {
   final vault = context.vault;
   ids = [...ids];
+  final fav = vault.media.favorites.contains(id);
   final r = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -379,6 +382,48 @@ Future<void> photoMenu(
               onTap: () => Navigator.pop(c, 'caption'),
             ),
             ListTile(
+              key: const Key('photo_favorite'),
+              leading: Icon(fav ? Icons.favorite : Icons.favorite_border),
+              title: Text(fav ? 'Убрать из избранного' : 'В избранное'),
+              onTap: () => Navigator.pop(c, 'favorite'),
+            ),
+            ListTile(
+              key: const Key('photo_share'),
+              leading: const Icon(Icons.share),
+              title: const Text('Поделиться'),
+              onTap: () => Navigator.pop(c, 'share'),
+            ),
+            ListTile(
+              key: const Key('photo_album'),
+              leading: const Icon(Icons.photo_album_outlined),
+              title: const Text('В альбом'),
+              onTap: () => Navigator.pop(c, 'album'),
+            ),
+            ListTile(
+              key: const Key('photo_tags'),
+              leading: const Icon(Icons.label_outline),
+              title: const Text('Теги'),
+              onTap: () => Navigator.pop(c, 'tags'),
+            ),
+            ListTile(
+              key: const Key('photo_who'),
+              leading: const Icon(Icons.face),
+              title: const Text('Кто на фото'),
+              onTap: () => Navigator.pop(c, 'who'),
+            ),
+            ListTile(
+              key: const Key('photo_translate'),
+              leading: const Icon(Icons.translate),
+              title: const Text('Перевести надписи'),
+              onTap: () => Navigator.pop(c, 'translate'),
+            ),
+            ListTile(
+              key: const Key('photo_info'),
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Сведения'),
+              onTap: () => Navigator.pop(c, 'info'),
+            ),
+            ListTile(
               key: const Key('photoPick'),
               leading: const Icon(Icons.checklist),
               title: const Text('Выбрать несколько'),
@@ -399,6 +444,26 @@ Future<void> photoMenu(
     ),
   );
   if (r == null || !context.mounted) return;
+  if (const {
+    'favorite',
+    'share',
+    'album',
+    'who',
+    'translate',
+    'info',
+    'tags',
+  }.contains(r)) {
+    final a = node.attachments.where((a) => a.id == id).firstOrNull;
+    if (a == null) return;
+    await switch (r) {
+      'who' => markWhoFor(context, [(node, a)]),
+      'translate' => translatePhoto(context, node, a),
+      'info' => photoFacts(context, node, a),
+      _ => attachmentAction(context, node, a, r),
+    };
+    onChanged();
+    return;
+  }
   if (r == 'caption' || r == 'pick') {
     final a = node.attachments.where((a) => a.id == id).firstOrNull;
     if (a == null) return;

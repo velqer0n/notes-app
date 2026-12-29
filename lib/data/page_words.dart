@@ -100,12 +100,18 @@ class ChapterWords {
 
   /// Pages the smart translator made; the others are of the light one.
   final Set<String> smart;
+
+  /// Pages whose phrases stand in the order they are said; on older ones
+  /// they go from the top down.
+  final Set<String> ordered;
   ChapterWords(
     this.to, {
     this.from = '',
     Set<String>? smart,
+    Set<String>? ordered,
     Map<String, List<PageBubble>>? pages,
   }) : smart = smart ?? {},
+       ordered = ordered ?? {},
        pages = pages ?? {};
 
   /// Who translated: «light», «smart», or «both» when the pages differ.
@@ -126,6 +132,7 @@ class ChapterWords {
       'to': to,
       'from': from,
       if (smart.isNotEmpty) 'smart': [...smart],
+      if (ordered.isNotEmpty) 'ordered': [...ordered],
       'pages': {
         for (final e in pages.entries)
           e.key: [for (final b in e.value) b.toJson()],
@@ -139,6 +146,7 @@ class ChapterWords {
       '${j['to']}',
       from: '${j['from'] ?? ''}',
       smart: {if (j['smart'] case final List l) ...l.whereType<String>()},
+      ordered: {if (j['ordered'] case final List l) ...l.whereType<String>()},
       pages: {
         for (final e in ((j['pages'] as Map?) ?? const {}).entries)
           '${e.key}': [

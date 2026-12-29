@@ -47,6 +47,9 @@ class Attachment {
   /// The user's own words about it, '' when there are none.
   String caption;
 
+  /// Its own tags, one list with those of notes.
+  List<String> tags;
+
   bool get edited => orig != null || was != null;
 
   Attachment({
@@ -63,8 +66,10 @@ class Attachment {
     this.was,
     this.still,
     this.caption = '',
+    List<String>? tags,
     DateTime? createdAt,
-  }) : createdAt = createdAt ?? DateTime.now();
+  }) : tags = tags ?? [],
+       createdAt = createdAt ?? DateTime.now();
 
   /// True when the attachment owns an encrypted blob on disk.
   bool get hasBlob =>
@@ -87,6 +92,7 @@ class Attachment {
     if (was != null) 'was': was,
     if (still != null) 'still': still,
     if (caption.isNotEmpty) 'caption': caption,
+    if (tags.isNotEmpty) 'tags': tags,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -107,6 +113,7 @@ class Attachment {
     was: j['was'] as String?,
     still: (j['still'] as num?)?.toInt(),
     caption: (j['caption'] as String?) ?? '',
+    tags: [...((j['tags'] as List?) ?? const []).whereType<String>()],
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (j['createdAt'] as int?) ?? 0,
     ),
@@ -342,10 +349,11 @@ class Node {
       ..writeln(tags.join(' '));
     for (final a in attachments) {
       if (a.caption.isNotEmpty) b.writeln(a.caption);
+      if (a.tags.isNotEmpty) b.writeln(a.tags.join(' '));
     }
     switch (type) {
       case NodeType.folder:
-        break;
+        b.writeln(text);
       case NodeType.note:
         b.writeln(readText);
         b.writeln(templateSearchText);

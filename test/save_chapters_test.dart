@@ -106,6 +106,49 @@ void main() {
     await t.pump(const Duration(seconds: 30));
   });
 
+  testWidgets('chapters are given away; a reminder of a new one', (t) async {
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    final n = await io(t, () async {
+      final root = await tempDir();
+      for (var i = 1; i <= 2; i++) {
+        final z = await ZipOut.create(File('${root.path}/Кит $i.zip'));
+        await z.addBytes('1.jpg', Uint8List(100 + i));
+        await z.close();
+      }
+      await takeIn(app.vault, (await scanFolder(root))!, null, await tempDir());
+      return app.vault.allNotes().single;
+    });
+    unawaited(
+      Navigator.push<void>(
+        t.element(find.byType(Scaffold).last),
+        MaterialPageRoute(builder: (_) => ChaptersScreen(nodeId: n.id)),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.longPress(find.byKey(Key('chapter_${chaptersOf(n)[1].id}')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('chaptersPicked')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('chaptersShare')));
+    for (var i = 0; i < 40 && s.shared.isEmpty; i++) {
+      await pumpIo(t);
+    }
+    expect(s.shared.single.path, endsWith('/Кит — Глава 2.cbz'));
+
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('chaptersMenu')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('chaptersRemind')));
+    await t.pumpAndSettle();
+    expect(find.text('Проверить новую главу'), findsOneWidget);
+    await t.tap(find.text('ГОТОВО').last);
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(n.reminder!.repeat, Repeat.week);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('parts of a book: a file of its own each, or one with contents', (
     t,
   ) async {

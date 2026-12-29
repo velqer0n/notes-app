@@ -81,10 +81,7 @@ class _SoundsTabState extends State<SoundsTab> {
       ]);
       final lists = [
         for (final al in v.media.albums)
-          if (al.isPlaylist &&
-              v.albumOpen(al) &&
-              al.name.toLowerCase().contains(q))
-            al,
+          if (al.isPlaylist && al.name.toLowerCase().contains(q)) al,
       ];
       final video = sounds.where((it) => fromVideo(it.$2)).length;
       // Headings and rows in one line: only what is seen is built.
@@ -145,10 +142,18 @@ class _SoundsTabState extends State<SoundsTab> {
                                 _PlaylistCard(
                                   key: Key('playlistCard_${al.name}'),
                                   title: al.name,
-                                  sub: soundsCount(albumItems(v, al).length),
-                                  icon: Icons.queue_music,
-                                  onTap: () =>
-                                      _open(context, al.name, album: al),
+                                  sub: v.albumOpen(al)
+                                      ? soundsCount(albumItems(v, al).length)
+                                      : 'под паролем',
+                                  icon: v.albumOpen(al)
+                                      ? Icons.queue_music
+                                      : Icons.lock_outline,
+                                  onTap: () async {
+                                    if (await openedAlbum(context, al) &&
+                                        context.mounted) {
+                                      await _open(context, al.name, album: al);
+                                    }
+                                  },
                                 ),
                               if (q.isEmpty && video > 0)
                                 _PlaylistCard(
@@ -879,8 +884,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 PopupMenuButton<String>(
                   key: const Key('playlistMenu'),
                   onSelected: (k) => _menu(context, k),
-                  itemBuilder: (c) => const [
-                    PopupMenuItem(
+                  itemBuilder: (c) => [
+                    const PopupMenuItem(
                       value: 'name',
                       key: Key('playlistSort_name'),
                       child: Text('Расставить по названию'),
@@ -901,6 +906,13 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                       child: Text('Переименовать'),
                     ),
                     PopupMenuItem(
+                      value: 'lock',
+                      key: const Key('playlistLock'),
+                      child: Text(
+                        al.isLocked ? 'Не скрывать' : 'Скрыть паролем',
+                      ),
+                    ),
+                    const PopupMenuItem(
                       value: 'delete',
                       key: Key('playlistDelete'),
                       child: Text('Удалить плейлист'),
@@ -1027,6 +1039,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
           al.name = t.trim();
           await v.saveMedia();
         }
+      case 'lock':
+        await lockAlbum(context, al);
       case 'delete':
         if (await confirm(
           context,

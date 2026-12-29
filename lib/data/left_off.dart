@@ -6,8 +6,10 @@ library;
 import 'dart:async';
 
 import 'day_log.dart';
+import 'file_place.dart';
 import 'manga.dart';
 import 'models.dart';
+import 'pdf_pages.dart' show PdfPlace, isPdf;
 import 'story.dart';
 import 'templates.dart' show storyRead;
 import 'vault.dart';
@@ -25,8 +27,21 @@ class LeftOff {
   final Chapter? next;
   const LeftOff(this.it, this.where, {this.share, this.next});
 
-  bool get isVideo => it.file != null;
-  String get key => isVideo ? it.file!.id : it.note.id;
+  bool get isFile => it.file != null;
+
+  /// Looked at, not read.
+  bool get isVideo => it.file?.kind == AttachmentKind.video;
+  bool get isSound => it.file?.kind == AttachmentKind.audio;
+  String get kind => isVideo
+      ? 'Видео'
+      : isSound
+      ? 'Звук'
+      : isFile
+      ? (isPdf(it.file!) ? 'PDF' : 'Книга')
+      : next != null
+      ? 'Комикс'
+      : 'Рассказ';
+  String get key => isFile ? it.file!.id : it.note.id;
 }
 
 String clockOf(Duration d) {
@@ -57,10 +72,28 @@ LeftOff? _left(Vault v, RecentShown r, Set<String> but) {
   final n = r.note;
   if (n.data['homeOff'] == 'all') return null;
   if (r.file case final f?) {
-    final at = f.kind == AttachmentKind.video ? v.media.resume[f.id] : null;
-    return at == null
+    final at = v.media.resume[f.id];
+    if (at != null) {
+      // A song is not something left in the middle.
+      return f.kind == AttachmentKind.audio && at < 180000
+          ? null
+          : LeftOff(r, 'с ${clockOf(Duration(milliseconds: at))}');
+    }
+    if (f.kind != AttachmentKind.file) return null;
+    if (isPdf(f)) {
+      final p = PdfPlace.read(n, f.id);
+      return p.page < 2 || p.page >= p.of
+          ? null
+          : LeftOff(r, 'страница ${p.page} из ${p.of}', share: p.page / p.of);
+    }
+    final b = FilePlace.read(n, f.id);
+    return b == null || b.over
         ? null
-        : LeftOff(r, 'с ${clockOf(Duration(milliseconds: at))}');
+        : LeftOff(
+            r,
+            b.of > 1 ? b.said : 'с того же места',
+            share: b.of > 1 ? b.part / b.of : null,
+          );
   }
   if (but.contains(n.id) || _over.contains(n.data['status'])) return null;
   if (r.chapter != null) {

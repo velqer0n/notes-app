@@ -284,7 +284,11 @@ String _groupKey(List<MediaItem> g) =>
 class SimilarScreen extends StatefulWidget {
   /// Notes and folders to look in; null = everywhere.
   final List<String>? only;
-  const SimilarScreen({super.key, this.only});
+
+  /// Of those only these files: an album, called [title].
+  final Set<String>? files;
+  final String title;
+  const SimilarScreen({super.key, this.only, this.files, this.title = ''});
 
   @override
   State<SimilarScreen> createState() => _SimilarScreenState();
@@ -439,8 +443,12 @@ class _SimilarScreenState extends State<SimilarScreen> {
     ];
   }
 
-  List<MediaItem> _files() =>
-      allFiles(_vault, only: _wide ? null : widget.only);
+  List<MediaItem> _files() => _wide ? allFiles(_vault) : _here();
+
+  List<MediaItem> _here() => [
+    for (final it in allFiles(_vault, only: widget.only))
+      if (widget.files?.contains(it.$2.id) ?? true) it,
+  ];
 
   bool _byPrint(MediaItem it) =>
       it.$2.kind == AttachmentKind.image &&
@@ -454,9 +462,7 @@ class _SimilarScreenState extends State<SimilarScreen> {
   List<List<MediaItem>> _groups() {
     final v = _vault;
     final fine = v.log.fine['same'] ?? const {};
-    final here = _wide
-        ? {for (final it in allFiles(v, only: widget.only)) it.$2.id}
-        : null;
+    final here = _wide ? {for (final it in _here()) it.$2.id} : null;
     return [
       for (final a in _alike())
         for (final g
@@ -476,6 +482,7 @@ class _SimilarScreenState extends State<SimilarScreen> {
   /// Where it is being looked, for the head of the list.
   String get _where {
     final ids = widget.only!;
+    if (widget.title.isNotEmpty) return '«${widget.title}»';
     return ids.length == 1
         ? '«${_vault.get(ids.single)?.displayTitle ?? ''}»'
         : 'Выбранное: ${ids.length}';

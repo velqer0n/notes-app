@@ -26,6 +26,21 @@ class WordsPaint {
     );
   }
 
+  /// Whether a translated phrase lies at [p].
+  bool at(Offset p, Rect page) {
+    final x = (p.dx - page.left) / page.width;
+    final y = (p.dy - page.top) / page.width;
+    return words.any(
+      (b) =>
+          b.on &&
+          b.out.isNotEmpty &&
+          [
+            b.box,
+            b.room,
+          ].any((r) => x >= r.l && x <= r.r && y >= r.t && y <= r.b),
+    );
+  }
+
   /// [page] is where the whole page would lie on the canvas; what is shown
   /// may be a part of it.
   void paint(Canvas canvas, Rect page) {

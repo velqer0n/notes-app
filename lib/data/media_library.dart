@@ -36,6 +36,9 @@ class MediaAlbum {
   Map<String, dynamic>? lock;
   final DateTime createdAt;
 
+  /// Stands before the others.
+  bool pinned;
+
   /// Gathers itself: the photos these are marked on ([MediaLibrary.who]) —
   /// any of them, or all at once with [whoAll].
   List<String> who;
@@ -51,6 +54,7 @@ class MediaAlbum {
     List<MediaRef>? items,
     this.cover,
     this.lock,
+    this.pinned = false,
     DateTime? createdAt,
     List<String>? who,
     this.whoAll = false,
@@ -73,6 +77,7 @@ class MediaAlbum {
     'items': [for (final r in items) r.toJson()],
     if (cover != null) 'cover': cover,
     if (lock != null) 'lock': lock,
+    if (pinned) 'pinned': true,
     if (who.isNotEmpty) 'who': who,
     if (whoAll) 'whoAll': true,
     if (out.isNotEmpty) 'out': out.toList(),
@@ -90,6 +95,7 @@ class MediaAlbum {
     ],
     cover: j['cover'] as String?,
     lock: (j['lock'] as Map?)?.cast<String, dynamic>(),
+    pinned: j['pinned'] == true,
     who: [...((j['who'] as List?) ?? const []).whereType<String>()],
     whoAll: j['whoAll'] == true,
     out: {...((j['out'] as List?) ?? const []).whereType<String>()},

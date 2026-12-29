@@ -223,7 +223,7 @@ class ItemIcon extends StatelessWidget {
                 ),
               ),
             ),
-          if (!node.isFolder && node.reminder != null)
+          if (node.reminder != null)
             Positioned(
               left: 0,
               top: -2,

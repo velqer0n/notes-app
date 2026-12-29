@@ -9,6 +9,7 @@ import '../compare/compare_screen.dart';
 import '../video_shrink.dart' show openShrink;
 import '../../core/natural_sort.dart';
 import '../../data/media_library.dart';
+import '../../data/media_tags.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../../editor/photo_sets.dart';
@@ -32,6 +33,9 @@ import 'sounds_tab.dart';
 import 'video_view.dart';
 import 'quiet_builder.dart';
 import '../loved.dart';
+import '../navigation.dart' show editFileTags;
+import '../folder_pack_ui.dart' show exportAlbumFlow;
+import '../pdf/scan.dart' show albumToPdf;
 import '../who/photo_search.dart';
 import '../who/who_pick.dart';
 import '../who/who_screen.dart';
@@ -158,6 +162,8 @@ bool mediaMatches(MediaItem it, String q) =>
     q.isEmpty ||
     it.$2.name.toLowerCase().contains(q) ||
     it.$2.caption.toLowerCase().contains(q) ||
+    (q.length > 1 || !q.startsWith('#')) &&
+        tagFits(it.$2, q.startsWith('#') ? q.substring(1) : q) ||
     it.$1.displayTitle.toLowerCase().contains(q);
 
 String _sizeGroup(int bytes) {
@@ -360,6 +366,12 @@ PreferredSizeWidget mediaSelectionBar(
               final ids = {for (final it in picked) it.$2.id};
               await vault.takeFromAlbum(album!, ids);
               Toasts.instance.show('Убрано из альбома: ${ids.length}');
+            case 'tags':
+              if (!await editFileTags(context, [
+                for (final it in picked) it.$2,
+              ])) {
+                return;
+              }
             case 'who':
               if (!await markWhoFor(context, picked)) return;
             case 'notWho':
@@ -402,6 +414,11 @@ PreferredSizeWidget mediaSelectionBar(
             key: Key('pickNote'),
             value: 'note',
             child: Text('Добавить в заметку'),
+          ),
+          const PopupMenuItem(
+            key: Key('pickTags'),
+            value: 'tags',
+            child: Text('Теги'),
           ),
           const PopupMenuItem(
             key: Key('pickWho'),
@@ -778,6 +795,9 @@ class _Set {
 
   /// Photos where this one is marked.
   final String? who;
+
+  /// Photos with this tag.
+  final String? tag;
   const _Set(
     this.title,
     this.icon,
@@ -789,8 +809,15 @@ class _Set {
     this.folderId,
     this.loved = false,
     this.who,
+    this.tag,
   });
 }
+
+/// Photos and videos with the tag [tag].
+List<MediaItem> taggedMedia(Vault v, String tag) => [
+  for (final it in allMedia(v))
+    if (it.$2.tags.contains(tag)) it,
+];
 
 /// What lies under [id]: the media of its notes, in its subfolders too.
 List<MediaItem> folderMedia(Vault v, String id, [List<MediaItem>? all]) => [
@@ -846,7 +873,10 @@ class _AlbumsTab extends StatelessWidget {
     List<MediaItem> where(bool Function(MediaItem) f) => eachOnce(all.where(f));
 
     final own = [
-      for (final al in v.media.albums)
+      for (final al in [
+        ...v.media.albums.where((a) => a.pinned),
+        ...v.media.albums.where((a) => !a.pinned),
+      ])
         if (!al.isPlaylist)
           _Set(
             al.name,
@@ -905,7 +935,20 @@ class _AlbumsTab extends StatelessWidget {
       return l;
     }
 
+    final tagged = <String, List<MediaItem>>{};
+    for (final it in all) {
+      for (final t in it.$2.tags) {
+        (tagged[t] ??= []).add(it);
+      }
+    }
     final rows = <(String, List<_Set>)>[
+      (
+        'Теги',
+        [
+          for (final e in tagged.entries)
+            _Set('#${e.key}', Icons.label, eachOnce(e.value), tag: e.key),
+        ]..sort((a, b) => b.items.length.compareTo(a.items.length)),
+      ),
       (
         'Серии',
         [
@@ -1542,20 +1585,53 @@ class _TrashCard extends StatelessWidget {
   );
 }
 
-Future<void> _openSet(BuildContext context, _Set set) async {
+/// Whether [al], an album or a playlist, may be looked into: a hidden one
+/// asks for its password.
+Future<bool> openedAlbum(BuildContext context, MediaAlbum al) async {
   final v = context.vault;
-  final al = set.album;
-  if (al != null && !v.albumOpen(al)) {
-    final pw = await promptText(
-      context,
-      'Пароль альбома',
-      obscure: true,
-      required: true,
-      ok: 'ОТКРЫТЬ',
-      check: (s) async => await v.unlockAlbum(al, s) ? null : 'Неверный пароль',
-    );
-    if (pw == null) return;
+  if (v.albumOpen(al)) return true;
+  final pw = await promptText(
+    context,
+    al.isPlaylist ? 'Пароль плейлиста' : 'Пароль альбома',
+    obscure: true,
+    required: true,
+    ok: 'ОТКРЫТЬ',
+    check: (s) async => await v.unlockAlbum(al, s) ? null : 'Неверный пароль',
+  );
+  return pw != null;
+}
+
+/// Hides [al] behind a password, or puts it back in sight.
+Future<void> lockAlbum(BuildContext context, MediaAlbum al) async {
+  final v = context.vault;
+  final list = al.isPlaylist;
+  if (al.isLocked) {
+    await v.setAlbumPassword(al, null);
+    Toasts.instance.show('${list ? 'Плейлист' : 'Альбом'} больше не скрыт');
+    return;
   }
+  final pw = await promptText(
+    context,
+    list ? 'Пароль для плейлиста' : 'Пароль для альбома',
+    hint: list
+        ? 'Его звуки не видны среди всех'
+        : 'Скрытый альбом не виден в общей галерее',
+    obscure: true,
+    ok: 'СКРЫТЬ',
+    required: true,
+  );
+  if (pw == null || pw.isEmpty) return;
+  await v.setAlbumPassword(al, pw);
+  Toasts.instance.show(
+    list
+        ? 'Плейлист скрыт: его звуки не видны среди всех, пока он не открыт'
+        : 'Альбом скрыт: его фото не видны в «Все», пока он не открыт',
+  );
+}
+
+Future<void> _openSet(BuildContext context, _Set set) async {
+  final al = set.album;
+  if (al != null && !await openedAlbum(context, al)) return;
   if (!context.mounted) return;
   if (set.folderId case final id?) return openFolderAlbum(context, id);
   await Navigator.push(
@@ -1570,6 +1646,7 @@ Future<void> _openSet(BuildContext context, _Set set) async {
         hiddenSet: set.hiddenSet,
         loved: set.loved,
         who: set.who,
+        tag: set.tag,
       ),
     ),
   );
@@ -1610,6 +1687,9 @@ class AlbumScreen extends StatefulWidget {
 
   /// Photos where this one is marked; kept up to date.
   final String? who;
+
+  /// Those with this tag; kept up to date.
+  final String? tag;
   const AlbumScreen({
     super.key,
     required this.title,
@@ -1621,6 +1701,7 @@ class AlbumScreen extends StatefulWidget {
     this.folderId,
     this.loved = false,
     this.who,
+    this.tag,
   });
 
   @override
@@ -1656,6 +1737,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   /// Only photos, or only videos; null = everything.
   AttachmentKind? _only;
+
+  /// Only what has all of these tags.
+  final _tags = <String>{};
 
   @override
   void initState() {
@@ -1710,8 +1794,37 @@ class _AlbumScreenState extends State<AlbumScreen> {
     if (widget.who case final who? when v.startsWith('who_')) {
       return whoAction(context, v.substring(4), who);
     }
+    switch (v) {
+      case 'out_download':
+        return downloadAttachments(context, [for (final it in items) it.$2]);
+      case 'out_pack':
+        return exportAlbumFlow(context, widget.title, items);
+      case 'out_pdf':
+        return albumToPdf(context, widget.title, [
+          for (final it in items)
+            if (it.$2.kind == AttachmentKind.image) it.$2,
+        ]);
+      case 'out_same':
+        return Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => SimilarScreen(
+              only: [
+                ...{for (final it in items) it.$1.id},
+              ],
+              files: {for (final it in items) it.$2.id},
+              title: widget.title,
+            ),
+          ),
+        );
+      case 'out_shrink':
+        return openShrink(context, items);
+    }
     final al = album!;
     switch (v) {
+      case 'pin':
+        al.pinned = !al.pinned;
+        return vault.saveMedia();
       case 'gather':
         await gatherAlbum(context, album: al);
       case 'order':
@@ -1734,24 +1847,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
           await vault.saveMedia();
         }
       case 'lock':
-        if (al.isLocked) {
-          await vault.setAlbumPassword(al, null);
-          Toasts.instance.show('Альбом больше не скрыт');
-          return;
-        }
-        final pw = await promptText(
-          context,
-          'Пароль для альбома',
-          hint: 'Скрытый альбом не виден в общей галерее',
-          obscure: true,
-          ok: 'СКРЫТЬ',
-          required: true,
-        );
-        if (pw == null || pw.isEmpty) return;
-        await vault.setAlbumPassword(al, pw);
-        Toasts.instance.show(
-          'Альбом скрыт: его фото не видны в «Все», пока он не открыт',
-        );
+        await lockAlbum(context, al);
       case 'delete':
         if (!mounted) return;
         if (await confirm(
@@ -1784,6 +1880,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ? lovedMedia(v)
             : widget.who != null
             ? whoMedia(v, widget.who!)
+            : widget.tag != null
+            ? taggedMedia(v, widget.tag!)
             : folder != null
             ? folderMedia(v, folder)
             : aliveMedia(v, widget.items!);
@@ -1809,9 +1907,22 @@ class _AlbumScreenState extends State<AlbumScreen> {
             : GallerySort.values.asNameMap()[views[_sortKey]] ?? widget.sort;
         final back = al == null && views['${_sortKey}Back'] == true;
         final q = _query.text.trim().toLowerCase();
+        final tagCount = <String, int>{};
+        for (final it in all) {
+          for (final t in it.$2.tags) {
+            if (t != widget.tag) tagCount[t] = (tagCount[t] ?? 0) + 1;
+          }
+        }
+        final tags = tagCount.keys.toList()
+          ..sort((a, b) => tagCount[b]!.compareTo(tagCount[a]!));
+        // The last photo with it is gone: so is the tag.
+        final must = _tags.where(tagCount.containsKey).toSet();
         final shown = [
           for (final it in all)
-            if ((only == null || it.$2.kind == only) && mediaMatches(it, q)) it,
+            if ((only == null || it.$2.kind == only) &&
+                must.every(it.$2.tags.contains) &&
+                mediaMatches(it, q))
+              it,
         ];
         final (inOrder, groupOf) = sort == null
             ? (shown, null)
@@ -1971,6 +2082,36 @@ class _AlbumScreenState extends State<AlbumScreen> {
                             ),
                           ),
                         ],
+                        if (items.isNotEmpty) ...[
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(
+                            key: Key('album_download'),
+                            value: 'out_download',
+                            child: Text('Скачать всё на телефон'),
+                          ),
+                          const PopupMenuItem(
+                            key: Key('album_pack'),
+                            value: 'out_pack',
+                            child: Text('Выгрузить в файл (с паролем)'),
+                          ),
+                          if (kinds.contains(AttachmentKind.image))
+                            const PopupMenuItem(
+                              key: Key('album_pdf'),
+                              value: 'out_pdf',
+                              child: Text('Собрать в PDF'),
+                            ),
+                          const PopupMenuItem(
+                            key: Key('album_same'),
+                            value: 'out_same',
+                            child: Text('Найти одинаковые файлы'),
+                          ),
+                          if (kinds.contains(AttachmentKind.video))
+                            const PopupMenuItem(
+                              key: Key('album_shrink'),
+                              value: 'out_shrink',
+                              child: Text('Сжать видео'),
+                            ),
+                        ],
                         if (al != null) ...[
                           const PopupMenuDivider(),
                           if (al.gathers)
@@ -2007,6 +2148,13 @@ class _AlbumScreenState extends State<AlbumScreen> {
                           const PopupMenuItem(
                             value: 'name',
                             child: Text('Упорядочить по названию'),
+                          ),
+                          PopupMenuItem(
+                            key: const Key('albumPin'),
+                            value: 'pin',
+                            child: Text(
+                              al.pinned ? 'Открепить' : 'Закрепить первым',
+                            ),
                           ),
                           const PopupMenuItem(
                             value: 'rename',
@@ -2097,6 +2245,28 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                   onPressed: () => openLovedSounds(context),
                                 ),
                             ],
+                          ),
+                        ),
+                      if (tags.isNotEmpty)
+                        SizedBox(
+                          height: 48,
+                          child: ListView.separated(
+                            key: const Key('albumTags'),
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            itemCount: tags.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (c, i) => FilterChip(
+                              key: Key('albumTag_${tags[i]}'),
+                              label: Text('#${tags[i]} · ${tagCount[tags[i]]}'),
+                              selected: must.contains(tags[i]),
+                              onSelected: (on) => setState(() {
+                                // What is out of sight is not picked.
+                                _sel.clear();
+                                on ? _tags.add(tags[i]) : _tags.remove(tags[i]);
+                              }),
+                            ),
                           ),
                         ),
                       if (crumbs.length > 1 && !_searching)

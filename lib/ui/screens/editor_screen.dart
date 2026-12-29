@@ -16,6 +16,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/character.dart' show showsPowers;
+import '../../data/media_tags.dart';
 import '../../data/models.dart';
 import '../../data/day_log.dart';
 import '../../data/recipe.dart';
@@ -1195,7 +1196,7 @@ class _EditorScreenState extends State<EditorScreen> {
         await _vault.togglePin(node.id);
       case 'tags':
         // Tags already used elsewhere are offered: no near-duplicates.
-        final used = {for (final n in _vault.all) ...n.tags};
+        final used = knownTags(_vault);
         final picked = await tagDialog(
           context,
           title: 'Теги',

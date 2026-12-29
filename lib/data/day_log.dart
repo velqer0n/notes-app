@@ -130,6 +130,9 @@ class DayLog {
 
   /// Taken off «Продолжить» → when it had been opened (left_off.dart).
   Map<String, int> left;
+
+  /// Names said one way in everything by an author (name_book.dart).
+  Map<String, List<Object?>> names;
   DayLog({
     List<DayEntry>? entries,
     List<RecentItem>? recent,
@@ -141,6 +144,7 @@ class DayLog {
     this.places = const {},
     this.folders = const [],
     this.left = const {},
+    this.names = const {},
   }) : entries = entries ?? [],
        recent = recent ?? [],
        read = read ?? {} {
@@ -157,6 +161,7 @@ class DayLog {
     if (saved.isNotEmpty) 'saved': [for (final s in saved) s.toJson()],
     if (folders.isNotEmpty) 'folders': folders,
     if (left.isNotEmpty) 'left': left,
+    if (names.isNotEmpty) 'names': names,
     if (places.isNotEmpty)
       'places': {for (final e in places.entries) e.key: e.value.toJson()},
   };
@@ -187,6 +192,10 @@ class DayLog {
         ],
         folders: [...(j['folders'] as List? ?? const []).cast<String>()],
         left: {...(j['left'] as Map? ?? const {}).cast<String, int>()},
+        names: {
+          for (final e in (j['names'] as Map? ?? const {}).entries)
+            '${e.key}': [...e.value as List],
+        },
         places: {
           for (final e in (j['places'] as Map? ?? const {}).entries)
             '${e.key}': SearchPlaces.fromJson(e.value),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
 import '../../data/day_log.dart';
+import '../../data/file_place.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../../data/story_names.dart' show isNameIn;
@@ -390,6 +391,7 @@ class _ReaderScreenState extends State<ReaderScreen>
     _keepStatus();
     // Not an edit: no new date.
     unawaited(_vault.save(node, touch: false));
+    if (_vault.isGuest(node)) keepFilePlace(_vault, node);
   }
 
   /// Looked through in a moment is not read.

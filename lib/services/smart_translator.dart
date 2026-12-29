@@ -114,13 +114,17 @@ Future<List<String?>> smartLines(
   required String from,
   required String to,
   bool comic = false,
+  List<(String, String)> names = const [],
   bool Function()? stop,
 }) async {
   final out = <String?>[];
   for (final part in smartPieces(lines)) {
     if (stop?.call() ?? false) break;
     Future<List<String?>> ask(List<String> l) async => smartAnswer(
-      await engine.answer(file, smartPrompt(l, from, to, comic: comic)),
+      await engine.answer(
+        file,
+        smartPrompt(l, from, to, comic: comic, names: names),
+      ),
       l.length,
     );
     final r = await ask(part);

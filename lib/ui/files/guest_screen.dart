@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../data/boxes.dart';
+import '../../data/file_place.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart' show isPdf;
@@ -28,14 +29,20 @@ import '../widgets/note_media.dart';
 import '../widgets/now_playing.dart';
 
 /// Files opened with Notty: shown at once, kept only when the user says so.
-Future<void> openGuest(BuildContext context, SharedData d) =>
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(builder: (_) => GuestScreen(d)),
-    );
+///
+/// [of]: a file of a note, whose place is kept.
+Future<void> openGuest(
+  BuildContext context,
+  SharedData d, {
+  (Node, Attachment)? of,
+}) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(builder: (_) => GuestScreen(d, of: of)),
+);
 
 /// A book lying in a note as a file, read without making a story of it.
-Future<void> readOnce(BuildContext context, Attachment a) async {
+/// It goes on from where it was left when its note is told.
+Future<void> readOnce(BuildContext context, Attachment a, [Node? node]) async {
   final f = await decryptToTemp(context, a);
   final copy = await f.copy('${f.path}.look');
   if (!context.mounted) return;
@@ -45,6 +52,7 @@ Future<void> readOnce(BuildContext context, Attachment a) async {
       files: [SharedFile(copy.path, a.name, 'application/octet-stream')],
       view: true,
     ),
+    of: node == null || context.vault.isGuest(node) ? null : (node, a),
   );
 }
 
@@ -88,7 +96,10 @@ String nameWithType(SharedFile f) {
 
 class GuestScreen extends StatefulWidget {
   final SharedData data;
-  const GuestScreen(this.data, {super.key});
+
+  /// The file of a note it was opened from: its place is kept.
+  final (Node, Attachment)? of;
+  const GuestScreen(this.data, {super.key, this.of});
 
   @override
   State<GuestScreen> createState() => _GuestScreenState();
@@ -123,6 +134,7 @@ class _GuestScreenState extends State<GuestScreen> {
       }
       unawaited(_vault.dropGuest(_node));
     }
+    doneReadingFile(_node);
     if (!_handed) unawaited(widget.data.discard());
     super.dispose();
   }
@@ -144,6 +156,8 @@ class _GuestScreenState extends State<GuestScreen> {
       if (!_kept) await _drop();
       return;
     }
+    final of = widget.of;
+    if (of != null && isStory(_node)) readingFile(_node, of.$1, of.$2.id);
     setState(() => _ready = true);
     if (_error == null && widget.data.files.length == 1) _open();
   }

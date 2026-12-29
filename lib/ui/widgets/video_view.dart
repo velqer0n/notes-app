@@ -19,13 +19,17 @@ import '../theme.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../media_add.dart' show editCaption;
-import '../navigation.dart' show openNode;
+import '../navigation.dart' show editFileTags, openNode;
 import 'attachments_view.dart';
 import 'media_notes.dart' show openNotesWith;
 import 'now_playing.dart';
 import '../../editor/sound_editor_screen.dart' show revertFile;
 import '../../editor/video_editor_screen.dart';
 import '../video_shrink.dart' show openShrink;
+import '../manga/comic_words_ui.dart' show keepMadePicture, photoWords;
+import '../ocr.dart' show ocrFile;
+import '../who/photo_search.dart' show openPhotoSearch;
+import 'media_gallery.dart' show pickAlbumFor;
 
 /// A video in a grid: its first frame (or a film icon), its name and
 /// length. The round button in the middle plays it right there, with
@@ -1277,19 +1281,62 @@ class _VideoPageState extends State<VideoPage> {
   }
 
   Future<void> _frame() async {
+    final save = widget.onFrame;
+    if (save == null) return;
+    final out = await _shot();
+    if (out != null) await save(out);
+  }
+
+  /// What is seen now, as a picture beside the vault: whoever takes it
+  /// deletes it.
+  Future<File?> _shot() async {
     final c = _c;
     final path = _path;
-    final save = widget.onFrame;
-    if (c == null || path == null || save == null) return;
+    if (c == null || path == null) return null;
     await c.pause();
     final dir = await _services.tempDir();
     final out = File(
       '${dir.path}/frame_${DateTime.now().millisecondsSinceEpoch}.jpg',
     );
     final ok = await _services.videoFrame(path, c.value.position, out);
-    if (!mounted) return;
-    if (!ok) return showSnack(context, 'Не удалось взять кадр');
-    await save(out);
+    if (!mounted) {
+      if (await out.exists()) await out.delete();
+      return null;
+    }
+    if (!ok) {
+      showSnack(context, 'Не удалось взять кадр');
+      return null;
+    }
+    return out;
+  }
+
+  /// The words or the likes of what is seen now.
+  Future<void> _ofFrame(String what) async {
+    final f = await _shot();
+    if (f == null) return;
+    try {
+      final n = _note;
+      if (!mounted) return;
+      if (what == 'ocr' && n != null) return await ocrFile(context, n, f);
+      final b = await f.readAsBytes();
+      if (!mounted) return;
+      if (what == 'like') return await openPhotoSearch(context, b);
+      final v = _vault, s = _services;
+      await photoWords(
+        context,
+        () async => b,
+        onPicture: n == null
+            ? null
+            : (png) async {
+                await keepMadePicture(v, s, n, png, 'Кадр $_base, перевод.png');
+                Toasts.instance.show(
+                  'Кадр с переводом — в той же заметке, что и видео',
+                );
+              },
+      );
+    } finally {
+      if (await f.exists()) await f.delete();
+    }
   }
 
   String get _base =>
@@ -1467,6 +1514,16 @@ class _VideoPageState extends State<VideoPage> {
         if (n != null && mounted) {
           await openShrink(context, [(n, widget.attachment)]);
         }
+      case 'share':
+        await c?.pause();
+        if (mounted) await shareAttachment(context, widget.attachment);
+      case 'album':
+        final n = _note;
+        if (n != null) await pickAlbumFor(context, [(n, widget.attachment)]);
+      case 'tags':
+        await editFileTags(context, [widget.attachment]);
+      case 'like' || 'words' || 'ocr':
+        await _ofFrame(v);
       case 'info':
         await _info();
       case 'subs':
@@ -1810,6 +1867,33 @@ class _VideoPageState extends State<VideoPage> {
                 value: 'shrink',
                 child: Text('Сжать'),
               ),
+            if (_note != null) ...const [
+              PopupMenuItem(
+                key: Key('videoShare'),
+                value: 'share',
+                child: Text('Поделиться'),
+              ),
+              PopupMenuItem(
+                key: Key('videoAlbum'),
+                value: 'album',
+                child: Text('В альбом'),
+              ),
+              PopupMenuItem(
+                key: Key('videoWords'),
+                value: 'words',
+                child: Text('Перевести надписи с кадра'),
+              ),
+              PopupMenuItem(
+                key: Key('videoOcr'),
+                value: 'ocr',
+                child: Text('Текст с кадра'),
+              ),
+              PopupMenuItem(
+                key: Key('videoLike'),
+                value: 'like',
+                child: Text('Найти похожие на кадр'),
+              ),
+            ],
             const PopupMenuItem(
               key: Key('videoMarks'),
               value: 'marks',
@@ -1832,6 +1916,15 @@ class _VideoPageState extends State<VideoPage> {
                 value: 'cut',
                 child: Text('Сохранить кусок A–B'),
               ),
+            PopupMenuItem(
+              key: const Key('videoTags'),
+              value: 'tags',
+              child: Text(
+                widget.attachment.tags.isEmpty
+                    ? 'Теги'
+                    : 'Теги · ${widget.attachment.tags.length}',
+              ),
+            ),
             PopupMenuItem(
               key: const Key('videoCaptionEdit'),
               value: 'caption',

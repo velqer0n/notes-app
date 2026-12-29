@@ -11,6 +11,8 @@ import '../core/crypto.dart' show CorruptDataException;
 import '../data/manga.dart';
 import '../data/models.dart';
 import '../data/page_looks.dart' show pagePixels;
+import '../data/name_book.dart';
+import '../data/page_order.dart';
 import '../data/page_text.dart';
 import '../data/page_words.dart';
 import '../data/page_zip.dart';
@@ -27,19 +29,6 @@ import 'text_eyes.dart';
 
 /// What a page is known by in [ChapterWords].
 String wordsKey(ZipEntry e) => '${e.crc.toRadixString(16)}_${e.size}';
-
-/// Names and words the user wants said one way in the whole comic.
-Fixes fixesOf(Node n) => [
-  if (n.data['wordFixes'] case final List l)
-    for (final x in l)
-      if (x is List && x.length == 2) ('${x[0]}', '${x[1]}'),
-];
-
-void setFixes(Node n, Fixes l) => l.isEmpty
-    ? n.data.remove('wordFixes')
-    : n.data['wordFixes'] = [
-        for (final (a, b) in l) [a, b],
-      ];
 
 /// The translation of [c] into [lang]; null: none, or its file is spoiled.
 Future<ChapterWords?> readWords(Vault v, Chapter c, String lang) async {
@@ -116,8 +105,31 @@ Future<Pixels?> readable(Uint8List bytes, (int, int) size) {
   return pagePixels(bytes, math.min(1600, math.max(320, most)));
 }
 
-Future<List<PageBubble>> _places(List<TextBlock> l, Pixels p) =>
-    Isolate.run(() => [for (final b in l) placeOf(b, p)]);
+Future<List<PageBubble>> _places(List<TextBlock> l, Pixels p, ReadWay way) =>
+    Isolate.run(() => inOrder([for (final b in l) placeOf(b, p)], p, way));
+
+/// [l] in the order it is said on the page [p].
+List<PageBubble> inOrder(List<PageBubble> l, Pixels p, ReadWay way) {
+  if (l.length < 2) return l;
+  if (p.h > p.w * 2.4) way = ReadWay.down;
+  return [
+    for (final i in phraseOrder(
+      [for (final b in l) b.box],
+      framesOf(p, way),
+      way,
+    ))
+      l[i],
+  ];
+}
+
+/// Which way [n] is read: as said for it, else as the reader turns pages.
+ReadWay wayOf(Vault v, Node n) =>
+    ReadWay.values.asNameMap()[n.data['sayWay']] ??
+    (n.data['mangaMode'] == 'strip'
+        ? ReadWay.down
+        : v.settings.manga['ltr'] == true
+        ? ReadWay.left
+        : ReadWay.right);
 
 /// Reads and translates words of pictures: one place for the reader, a
 /// photo and the work in the background.
@@ -145,10 +157,14 @@ class WordsMaker {
   }
 
   /// Everything that is said on [p], not translated yet.
-  Future<List<PageBubble>> read(Pixels p, {String? from}) async {
+  Future<List<PageBubble>> read(
+    Pixels p, {
+    String? from,
+    ReadWay way = ReadWay.right,
+  }) async {
     final lines = await readPage(eyes, p, lang: from);
     final l = blocksOf(lines).where(saysSomething).toList();
-    return l.isEmpty ? const [] : _places(l, p);
+    return l.isEmpty ? const [] : _places(l, p, way);
   }
 
   /// The language of [l]: kana tells Japanese, a page of signs alone is of
@@ -184,6 +200,7 @@ class WordsMaker {
         from: from,
         to: to,
         comic: true,
+        names: fixes,
         stop: stop,
       );
       final left = <PageBubble>[];
@@ -320,7 +337,12 @@ class ComicTranslator extends ChangeNotifier {
                 bad++;
                 continue;
               }
-              l = await maker!.read(p, from: from.isEmpty ? null : from);
+              l = await maker!.read(
+                p,
+                from: from.isEmpty ? null : from,
+                way: wayOf(vault, vault.get(n.id) ?? n),
+              );
+              w.ordered.add(key);
             }
             if (ended()) break;
             final lang = from.isEmpty
@@ -344,7 +366,7 @@ class ComicTranslator extends ChangeNotifier {
                   l,
                   from: lang,
                   to: to,
-                  fixes: fixesOf(vault.get(n.id) ?? n),
+                  fixes: fixesFor(vault, vault.get(n.id) ?? n),
                   smart: smart,
                   stop: ended,
                 );

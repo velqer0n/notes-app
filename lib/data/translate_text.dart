@@ -143,14 +143,27 @@ String smartPrompt(
   String from,
   String to, {
   bool comic = false,
+  List<(String, String)> names = const [],
 }) =>
     'Translate ${comic ? 'the speech bubbles of one comic page' : 'the text'} '
     'from ${_english[from] ?? from} into ${_english[to] ?? to}, in order. '
     '${comic ? 'Natural spoken dialogue, keep' : 'Keep'} the exact meaning '
     'and who does what'
     '${comic && to == 'ru' ? '; friends say "ты" in Russian' : ''}. '
-    'Keep the numbers, one line each, output only the translation.\n\n'
+    'Keep the numbers, one line each, output only the translation.\n'
+    '${_namesIn(lines, names)}\n'
     '${[for (final (i, l) in lines.indexed) '${i + 1}. $l'].join('\n')}';
+
+/// Those of [names] that stand in [lines], for the prompt.
+String _namesIn(List<String> lines, List<(String, String)> names) {
+  final all = lines.join('\n').toLowerCase();
+  final l = [
+    for (final (a, b) in names)
+      if (a.trim().isNotEmpty && all.contains(a.trim().toLowerCase()))
+        '${a.trim()} = $b',
+  ];
+  return l.isEmpty ? '' : 'Say names so: ${l.take(30).join('; ')}.\n';
+}
 
 /// The lines of its answer by their numbers; null for one that is not there.
 List<String?> smartAnswer(String said, int count) {

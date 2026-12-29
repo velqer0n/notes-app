@@ -194,6 +194,37 @@ Future<bool> photosOfNoteToPdf(
   return true;
 }
 
+/// Photos of an album as one PDF, given to wherever the user says.
+Future<void> albumToPdf(
+  BuildContext context,
+  String title,
+  List<Attachment> photos,
+) async {
+  final services = context.services;
+  if (photos.length > 200 &&
+      !await confirm(
+        context,
+        'Страниц будет ${photos.length}',
+        message: 'Это надолго, и файл выйдет большой.',
+        ok: 'СОБРАТЬ',
+      )) {
+    return;
+  }
+  final files = <File>[];
+  for (final a in photos) {
+    if (!context.mounted) return;
+    files.add(await decryptToTemp(context, a));
+  }
+  if (!context.mounted) return;
+  final f = await _makePdf(context, files);
+  if (f == null) return;
+  final safe = title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  final named = await f.rename(
+    '${f.parent.path}/${safe.isEmpty ? 'Альбом' : safe}.pdf',
+  );
+  await services.shareFile(named);
+}
+
 Future<File?> _makePdf(BuildContext context, List<File> photos) async {
   final dir = await context.services.tempDir();
   if (!context.mounted) return null;
