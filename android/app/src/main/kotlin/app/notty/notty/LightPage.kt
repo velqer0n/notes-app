@@ -61,6 +61,9 @@ class LightPage(private val context: Context) {
         if (ready) web?.evaluateJavascript(script, null) else queued.add(script)
     }
 
+    /** The screen it was opened for is gone. */
+    fun end() = close("closed")
+
     private fun close(why: String) {
         val w = web
         web = null

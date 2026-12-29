@@ -522,6 +522,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       words: 'главная порядок продолжить сегодня выходит напоминания недавнее',
     ),
+    _I(
+      _Sec.menus,
+      ListTile(
+        key: const Key('noteQuickSet'),
+        title: const Text('Кнопки в заметке'),
+        subtitle: Text(switch (quickLines(s)) {
+          [] => 'Свои 4–5 частых под названием. Сейчас нет',
+          final l => l.map((x) => x.label).join(', '),
+        }),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => openQuickButtons(context),
+      ),
+      words: 'кнопки заметка панель свои быстрые',
+    ),
     for (final m in OwnMenu.values)
       _I(
         _Sec.menus,
@@ -792,12 +806,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
       words: 'ключ TMDB api постеры',
     ),
     _I(
+      _Sec.look,
+      SwitchListTile(
+        key: const Key('homeTranslateOn'),
+        title: const Text('Значок переводчика на главной'),
+        subtitle: const Text(
+          'Сверху, рядом с фильтром. Убрать можно и долгим нажатием на него',
+        ),
+        value: s.views['homeTranslate'] != false,
+        onChanged: (v) => app.keepView('homeTranslate', v),
+      ),
+      words: 'переводчик перевод главная значок',
+    ),
+    _I(
       _Sec.anime,
       SwitchListTile(
         key: const Key('homeNext'),
         title: const Text('«Продолжить» на главной'),
         subtitle: const Text(
-          'Что сейчас смотрите и читаете. Один тайтл убирает ✕ на карточке',
+          'Что смотрите и читаете: тайтлы, комиксы, рассказы и видео, '
+          'оставленные на середине. Одно убирает ✕ на карточке',
         ),
         value: stripShown(context),
         onChanged: (v) => app.keepView('homeNext', v),

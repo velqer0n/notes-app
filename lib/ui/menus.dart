@@ -134,6 +134,55 @@ List<(MenuLine, bool)> arrangeMenu(OwnMenu m, AppSettings s) {
   );
 }
 
+const _quickKey = 'noteQuick';
+
+/// The user's own buttons over a note, in their order; none until chosen.
+List<MenuLine> quickLines(AppSettings s) {
+  final by = {for (final l in OwnMenu.note.lines) l.id: l};
+  return [for (final x in s.views[_quickKey] as List? ?? const []) ?by[x]];
+}
+
+/// Which lines of the note's menu stand over it as buttons.
+class QuickButtonsScreen extends StatelessWidget {
+  const QuickButtonsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => ItemsOrderScreen(
+    title: 'Кнопки в заметке',
+    hint:
+        'Включённые стоят рядом под названием экрана, удобно 4–5. '
+        'Перетащите за полоски справа, чтобы поменять порядок. Остальное, '
+        'как и раньше, в меню. Кнопка видна только там, где она к месту.',
+    keyPrefix: 'quickOn',
+    load: (c) {
+      final on = quickLines(c.vault.settings);
+      final ids = {for (final l in on) l.id};
+      return (
+        items: [
+          for (final l in [
+            ...on,
+            ...OwnMenu.note.lines.where((l) => !ids.contains(l.id)),
+          ])
+            OrderItem(l.id, l.icon, NColors.yellow, l.label),
+        ],
+        shown: ids,
+      );
+    },
+    save: (c, order, shown) async => c.app.keepView(_quickKey, [
+      for (final id in order)
+        if (shown.contains(id)) id,
+    ]),
+    reset: (c) async => c.app.keepView(_quickKey, const <String>[]),
+  );
+}
+
+void openQuickButtons(BuildContext context) => unawaited(
+  Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => const QuickButtonsScreen()),
+  ),
+);
+
 class MenuOrderScreen extends StatelessWidget {
   final OwnMenu menu;
   const MenuOrderScreen(this.menu, {super.key});

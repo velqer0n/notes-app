@@ -545,6 +545,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
                 _menu(),
               ],
+              bottom: _quickBar(),
             ),
             body: _plain
                 ? _PlainView(node: node)
@@ -1400,6 +1401,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 subtitle: const Text('что видно сразу, а что здесь'),
                 onTap: () => Navigator.pop(c, '#order'),
               ),
+              ListTile(
+                key: const Key('menuQuick'),
+                leading: Icon(Icons.apps, color: NColors.textDim),
+                title: const Text('Кнопки в заметке'),
+                subtitle: const Text('свои 4–5 частых, всегда под рукой'),
+                onTap: () => Navigator.pop(c, '#quick'),
+              ),
             ],
           ),
         ),
@@ -1407,7 +1415,48 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     if (v == null || !mounted) return;
     if (v == '#order') return openMenuOrder(context, OwnMenu.note);
+    if (v == '#quick') return openQuickButtons(context);
     await _act(v);
+  }
+
+  /// The buttons the user chose for every note; no line without them.
+  PreferredSizeWidget? _quickBar() {
+    if (_plain) return null;
+    final names = _lines();
+    final list = [
+      for (final l in quickLines(_vault.settings))
+        if (names.containsKey(l.id)) l,
+    ];
+    if (list.isEmpty) return null;
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(44),
+      child: SizedBox(
+        height: 44,
+        child: LayoutBuilder(
+          builder: (c, box) => ListView(
+            key: const Key('noteQuick'),
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final l in list)
+                SizedBox(
+                  // They share the width; many are scrolled.
+                  width: (box.maxWidth / list.length).clamp(52, 1000),
+                  child: IconButton(
+                    key: Key('quick_${l.id}'),
+                    tooltip: names[l.id],
+                    icon: Icon(
+                      l.icon,
+                      size: 22,
+                      color: l.id == 'delete' ? NColors.danger : null,
+                    ),
+                    onPressed: () => _act(l.id),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _menu() {

@@ -99,6 +99,54 @@ void main() {
     expect(find.textContaining('Создан'), findsWidgets);
   });
 
+  testWidgets('own buttons stand over a note, only where they fit', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final n = await io(
+      t,
+      () => app.vault.createNode(NodeType.note, null, title: 'Кит'),
+    );
+    unawaited(openNode(_top(t), n));
+    await _settle(t);
+    expect(find.byKey(const Key('noteQuick')), findsNothing);
+    await t.tap(find.byKey(const Key('editorMenu')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('menuMore')));
+    await _settle(t);
+    await t.ensureVisible(find.byKey(const Key('menuQuick')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('menuQuick')));
+    await _settle(t);
+    for (final id in ['pin', 'tags', 'info']) {
+      await t.scrollUntilVisible(
+        find.byKey(Key('quickOn_$id')),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await t.tap(find.byKey(Key('quickOn_$id')));
+      await _settle(t);
+    }
+    expect(
+      quickLines(app.settings).map((l) => l.id),
+      unorderedEquals(['pin', 'tags', 'info']),
+    );
+    await io(
+      t,
+      () async => app.keepView('noteQuick', ['tags', 'compare', 'pin', 'info']),
+    );
+    await t.tap(find.byType(BackButton).last);
+    await _settle(t);
+    // Nothing to compare a plain note with.
+    expect(find.byKey(const Key('quick_compare')), findsNothing);
+    expect(
+      t.getCenter(find.byKey(const Key('quick_tags'))).dx,
+      lessThan(t.getCenter(find.byKey(const Key('quick_pin'))).dx),
+    );
+    await t.tap(find.byKey(const Key('quick_pin')));
+    await _settle(t);
+    expect(app.vault.get(n.id)!.pinned, true);
+  });
+
   testWidgets('home: reminders and recent, before and after the folders', (
     t,
   ) async {

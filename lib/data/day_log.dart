@@ -127,6 +127,9 @@ class DayLog {
 
   /// Folders chosen last to put something in, newest first.
   List<String> folders;
+
+  /// Taken off «Продолжить» → when it had been opened (left_off.dart).
+  Map<String, int> left;
   DayLog({
     List<DayEntry>? entries,
     List<RecentItem>? recent,
@@ -137,6 +140,7 @@ class DayLog {
     this.saved = const [],
     this.places = const {},
     this.folders = const [],
+    this.left = const {},
   }) : entries = entries ?? [],
        recent = recent ?? [],
        read = read ?? {} {
@@ -152,6 +156,7 @@ class DayLog {
     if (searchPins.isNotEmpty) 'pins': searchPins,
     if (saved.isNotEmpty) 'saved': [for (final s in saved) s.toJson()],
     if (folders.isNotEmpty) 'folders': folders,
+    if (left.isNotEmpty) 'left': left,
     if (places.isNotEmpty)
       'places': {for (final e in places.entries) e.key: e.value.toJson()},
   };
@@ -181,6 +186,7 @@ class DayLog {
             SavedSearch.fromJson((e as Map).cast()),
         ],
         folders: [...(j['folders'] as List? ?? const []).cast<String>()],
+        left: {...(j['left'] as Map? ?? const {}).cast<String, int>()},
         places: {
           for (final e in (j['places'] as Map? ?? const {}).entries)
             '${e.key}': SearchPlaces.fromJson(e.value),
@@ -376,7 +382,10 @@ void addRecent(Vault v, Node n, {String file = '', String chapter = ''}) {
   if (n.isFolder || v.isGuest(n) || isSecret(v, n)) return;
   final r = RecentItem(n.id, v.clock(), file: file, chapter: chapter);
   final top = v.log.recent.firstOrNull;
-  if (top != null && top.sameAs(r) && top.chapter == r.chapter) return;
+  // Opened again: back in «Продолжить».
+  final back = v.log.left.containsKey(file.isEmpty ? n.id : file);
+  if (back) v.log.left = {...v.log.left}..remove(file.isEmpty ? n.id : file);
+  if (!back && top != null && top.sameAs(r) && top.chapter == r.chapter) return;
   v.log.recent = [
     r,
     for (final o in v.log.recent)

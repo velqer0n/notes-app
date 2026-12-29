@@ -2,12 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/title_parts.dart';
 import '../../data/episodes.dart';
+import '../../data/left_off.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
+import '../manga/manga_reader.dart';
 import '../navigation.dart';
 import '../screens/day_screen.dart';
+import '../screens/recent_screen.dart';
+import '../story/reader_screen.dart';
 import '../theme.dart';
 import 'attachments_view.dart' show EncryptedImage;
 import 'item_icon.dart' show templateIcon;
@@ -105,7 +109,21 @@ class _ContinueStripState extends State<ContinueStrip> {
             traditionDue(n, now))
           n,
     ]..removeWhere((n) => offHome(n, now));
-    if (list.isEmpty) return const SizedBox.shrink();
+    final left = leftOff(
+      vault,
+      but: {
+        for (final n in open)
+          if (n.data['template'] == 'title' && offHome(n, now)) n.id,
+        for (final n in list) n.id,
+      },
+    );
+    // By when each was touched: what is being read now stands first.
+    final cards = <(DateTime, Widget Function(BuildContext, double))>[
+      for (final n in list) (n.updatedAt, (c, w) => _card(c, n, width: w)),
+      for (final x in left) (x.it.item.at, (c, w) => _leftCard(c, x, width: w)),
+    ];
+    if (left.isNotEmpty) cards.sort((a, b) => b.$1.compareTo(a.$1));
+    if (cards.isEmpty) return const SizedBox.shrink();
     return Container(
       key: const Key('continueStrip'),
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
@@ -118,9 +136,15 @@ class _ContinueStripState extends State<ContinueStrip> {
               children: [
                 Expanded(
                   child: Text(
-                    list.every((n) => _readKinds.contains(n.str('kind')))
+                    left.every((x) => !x.isVideo) &&
+                            list.every(
+                              (n) => _readKinds.contains(n.str('kind')),
+                            )
                         ? 'ПРОДОЛЖИТЬ ЧИТАТЬ'
-                        : list.any((n) => _readKinds.contains(n.str('kind')))
+                        : left.any((x) => !x.isVideo) ||
+                              list.any(
+                                (n) => _readKinds.contains(n.str('kind')),
+                              )
                         ? 'ПРОДОЛЖИТЬ'
                         : 'ПРОДОЛЖИТЬ СМОТРЕТЬ',
                     style: TextStyle(
@@ -156,13 +180,12 @@ class _ContinueStripState extends State<ContinueStrip> {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              itemCount: list.length,
+              itemCount: cards.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (c, i) => _card(
+              // One alone fills the row; several peek out to scroll.
+              itemBuilder: (c, i) => cards[i].$2(
                 c,
-                list[i],
-                // One alone fills the row; several peek out to scroll.
-                width: list.length == 1 ? MediaQuery.sizeOf(c).width - 16 : 270,
+                cards.length == 1 ? MediaQuery.sizeOf(c).width - 16 : 270,
               ),
             ),
           ),
@@ -170,6 +193,107 @@ class _ContinueStripState extends State<ContinueStrip> {
       ),
     );
   }
+
+  /// A comic, a story or a video left in the middle: a tap goes on.
+  Widget _leftCard(BuildContext context, LeftOff x, {required double width}) =>
+      Material(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('left_${x.key}'),
+          onTap: () async {
+            final n = x.it.note;
+            await switch (x) {
+              LeftOff(isVideo: true) => openRecent(context, x.it),
+              LeftOff(next: final c?) => readManga(context, n, c),
+              _ => openReader(context, n),
+            };
+            if (mounted) setState(() {});
+          },
+          onLongPress: () => openNode(context, x.it.note),
+          child: SizedBox(
+            width: width,
+            child: Row(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 0, 0),
+                  child: RecentPicture(
+                    x.isVideo
+                        ? x.it
+                        : (
+                            item: x.it.item,
+                            note: x.it.note,
+                            file: null,
+                            chapter: null,
+                          ),
+                    size: 72,
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          x.isVideo ? x.it.file!.name : x.it.note.displayTitle,
+                          maxLines: width > 300 ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          '${x.isVideo
+                              ? 'Видео'
+                              : x.next != null
+                              ? 'Комикс'
+                              : 'Рассказ'} · ${x.where}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (x.share case final s?) ...[
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            value: s,
+                            minHeight: 4,
+                            borderRadius: BorderRadius.circular(2),
+                            backgroundColor: NColors.background,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: IconButton(
+                    key: Key('leftOff_${x.key}'),
+                    tooltip: 'Убрать, пока не откроете снова',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close, size: 18, color: NColors.textDim),
+                    onPressed: () {
+                      final v = context.vault;
+                      takeOffLeft(v, x);
+                      Toasts.instance.show(
+                        'Убрано, пока не откроете снова',
+                        action: ToastAction(
+                          'ОТМЕНИТЬ',
+                          () => takeOffLeft(v, x, back: true),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   /// Ways to take [n] off the strip.
   Future<void> _takeOff(BuildContext context, Node n) async {

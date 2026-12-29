@@ -37,6 +37,30 @@ adb shell am stack remove "$(task)"; open; sleep 12
 adb exec-out screencap -p > again/8_installer.png
 adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | tee -a again/result.txt
 adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | grep -qi installer || { echo "installer: NOT OPEN" | tee -a again/result.txt; bad=1; }
+# A text chosen in another app: translated by the phone, over that app.
+mkdir -p light
+base=$(grep -m1 "_mozilla =" -A2 lib/services/light_translator.dart | grep -o "'[^']*'" | tr -d "'\n")
+for k in vocab model lex; do
+  u=$(grep -A1 "'en-ru\.$k\.zst'" lib/services/light_translator.dart | grep -o "/[^']*zst" | tail -1)
+  curl -sSfL "$base$u" | zstd -dq -o "light/en-ru.$k" -f
+  adb push "light/en-ru.$k" "/data/local/tmp/en-ru.$k" > /dev/null
+  adb shell run-as $A mkdir -p app_flutter/parts/light
+  adb shell run-as $A cp "/data/local/tmp/en-ru.$k" "app_flutter/parts/light/en-ru.$k"
+done
+adb shell input keyevent HOME; adb shell am force-stop $A
+adb shell "am start -W -n $A/.TranslateActivity -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'Where is my hat?'" > /dev/null
+sleep 25
+adb exec-out screencap -p > again/9_chosen.png
+adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml > again/9_chosen.xml
+grep -qi "шляпа" again/9_chosen.xml && grep -q "ЗАМЕНИТЬ" again/9_chosen.xml || { echo "chosen text: NOT TRANSLATED" | tee -a again/result.txt; bad=1; }
+adb shell cmd package query-activities -a android.intent.action.PROCESS_TEXT -t text/plain | grep -q TranslateActivity || { echo "chosen text: NOT OFFERED" | tee -a again/result.txt; bad=1; }
+# Languages that are not there yet: said so, and the app opens from it.
+adb shell input keyevent BACK
+adb shell "am start -W -n $A/.TranslateActivity -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT '我的帽子在哪里'" > /dev/null
+sleep 6
+adb exec-out screencap -p > again/10_no_language.png
+adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml > again/10_no_language.xml
+grep -q "ОТКРЫТЬ В NOTTY" again/10_no_language.xml || { echo "no language: NOT SAID" | tee -a again/result.txt; bad=1; }
 adb logcat -d > again/logcat.txt
 grep "again: " again/logcat.txt | tail -120
 exit $bad

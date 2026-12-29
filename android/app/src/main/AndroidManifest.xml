@@ -70,6 +70,19 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
+        <!-- «Перевести в Notty» for a text chosen anywhere. -->
+        <activity
+            android:name=".TranslateActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Перевести в Notty"
+            android:theme="@style/OpenTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity>
         <!-- «Открыть с помощью → Notty»: read it first, keep it if liked.
              Unknown kinds come as octet-stream (fb2, cbr). -->
         <activity

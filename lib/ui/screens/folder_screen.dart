@@ -20,6 +20,8 @@ import '../widgets/continue_strip.dart';
 import '../widgets/release_banner.dart';
 import 'app_drawer.dart';
 import 'search_screen.dart';
+import 'translator_screen.dart';
+import '../widgets/toasts.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/gone_page.dart';
 
@@ -411,6 +413,28 @@ class _FolderScreenState extends State<FolderScreen> {
           : const BackButton(),
       title: Text(title),
       actions: [
+        if (isRoot && context.vault.settings.views['homeTranslate'] != false)
+          GestureDetector(
+            onLongPress: () {
+              final app = context.app;
+              app.keepView('homeTranslate', false);
+              Toasts.instance.show(
+                'Значок переводчика убран. Вернуть — в настройках',
+                action: ToastAction(
+                  'ВЕРНУТЬ',
+                  () => app.keepView('homeTranslate', true),
+                ),
+              );
+            },
+            child: IconButton(
+              key: const Key('homeTranslate'),
+              icon: const Icon(Icons.translate, color: Color(0xFF9FA8DA)),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const TranslatorScreen()),
+              ),
+            ),
+          ),
         if (available.isNotEmpty ||
             context.vault.childCount(widget.folderId ?? '') > 0 ||
             isRoot)

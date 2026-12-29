@@ -20,6 +20,7 @@ import 'files/guest_screen.dart';
 import 'media_add.dart';
 import 'navigation.dart';
 import 'story/story_add.dart';
+import 'screens/translator_screen.dart';
 import 'theme.dart';
 import 'widgets/note_multi_picker.dart';
 import 'widgets/photo_gallery.dart' show hasGallery;
@@ -110,6 +111,14 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     if (!context.mounted) return;
   }
   if (d.view && d.files.isNotEmpty) return openGuest(context, d);
+  // «Открыть в Notty» of the little translator.
+  if (d.view) {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => TranslatorScreen(text: d.text.trim())),
+    );
+    return;
+  }
   final zips =
       d.files.isNotEmpty &&
       d.files.every(
