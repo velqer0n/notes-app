@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -12,6 +13,9 @@ import 'package:notty/data/phone_folder.dart';
 import 'package:notty/data/photo_look.dart';
 import 'package:notty/ui/manga/manga_reader.dart';
 import 'package:notty/ui/who/photo_search.dart';
+
+import 'package:notty/data/models.dart';
+import 'package:notty/data/search_places.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -167,5 +171,80 @@ void main() {
     // In the bin it is not found.
     await io(tester, () => app.vault.trash(n.id));
     expect(PageLooks.of(app.vault).chapters(), isEmpty);
+  });
+
+  testWidgets('folders are searched one after another', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    late Uint8List asked;
+    late Node a, b, shut;
+    await io(tester, () async {
+      a = await v.createFolder(null, 'Автор А');
+      b = await v.createFolder(null, 'Манга');
+      shut = await v.createFolder(null, 'Тайная');
+      Future<void> comic(String name, List<int> pages, Node? to) async {
+        final root = await tempDir();
+        final z = Archive();
+        for (final i in pages) {
+          final x = await _png(i);
+          z.addFile(ArchiveFile('$i.png', x.length, x));
+        }
+        File('${root.path}/$name 1.zip')
+            .writeAsBytesSync(ZipEncoder().encode(z));
+        final had = {for (final n in v.allNotes()) n.id};
+        await takeIn(v, (await scanFolder(root))!, null, await tempDir());
+        final n = v.allNotes().firstWhere((n) => !had.contains(n.id));
+        await v.move([n.id], to?.id);
+      }
+
+      await comic('Кит', [0, 1], a);
+      await comic('Пруд', [6, 7], b);
+      await comic('Рыба', [6, 5], null);
+      asked = await _png(
+        6,
+        words: true,
+        cut: const Rect.fromLTWH(300, 300, 290, 290),
+      );
+    });
+    unawaited(v.setFolderPassword(shut.id, 'xyzt'));
+    await pumpIo(tester, rounds: 15);
+    v.log.places = {
+      'photo': SearchPlaces([shut.id, 'gone', b.id]),
+    };
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => PhotoSearchScreen(asked, from: a.id),
+          ),
+        );
+    await pumpUntil(tester, find.byKey(const Key('searchFillPages')));
+    // The folder it is asked in goes first, the shut one is not searched.
+    expect(find.text('Автор А → Манга → всё остальное'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('searchFillPages')));
+    await pumpUntil(tester, find.byKey(const Key('searchOn')));
+    // Nothing in the first: gone on by itself. Found in the second: stopped.
+    expect(find.textContaining('Нашлось в «Манга»'), findsOneWidget);
+    expect(find.text('Пруд'), findsOneWidget);
+    expect(find.text('Рыба'), findsNothing);
+    await tester.tap(find.byKey(const Key('searchOn')));
+    await pumpUntil(tester, find.text('Рыба'));
+    expect(find.text('Пруд'), findsOneWidget);
+    await pumpIo(tester);
+    expect(find.byKey(const Key('searchOn')), findsNothing);
+
+    // Only in the first folder.
+    await tester.tap(find.byKey(const Key('searchPlaces')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('placeDrop_${b.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('placeRest')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('placeOk')));
+    await pumpUntil(tester, find.textContaining('в этих папках нет'));
+    expect(v.log.places['photo']!.folders, [a.id]);
+    expect(find.text('Пруд'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 }

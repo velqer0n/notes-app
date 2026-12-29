@@ -8,12 +8,16 @@ import '../../data/day_log.dart' show DayLog, isSecret;
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../story/reader_screen.dart';
+import '../../data/search_places.dart';
 import '../../data/search_query.dart';
 import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
 import '../navigation.dart';
+import '../search_places_ui.dart';
 import '../theme.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/quiet_builder.dart';
+import '../who/photo_search.dart' show searchByPhoto;
 
 class SearchScreen extends StatefulWidget {
   /// Opened from inside this folder: the search can stay within it.
@@ -31,6 +35,21 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// Search everywhere instead of only in [SearchScreen.folderId].
   bool _everywhere = false;
+
+  /// By folders, one after another.
+  SearchPlaces _places = const SearchPlaces();
+  bool _had = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_had) return;
+    _had = true;
+    // The folder it was opened from goes before what was chosen once.
+    if (context.vault.get(widget.folderId) == null) {
+      _places = keptPlaces(context, 'text');
+    }
+  }
 
   /// Genres / tags that must all be there: «Романтика» + «Комедия».
   /// Kept while the app is open.
@@ -64,13 +83,29 @@ class _SearchScreenState extends State<SearchScreen> {
               icon: const Icon(Icons.clear),
               onPressed: () => setState(_q.clear),
             ),
+          if (_q.text.trim().isNotEmpty || _marks.isNotEmpty)
+            IconButton(
+              key: const Key('searchSave'),
+              tooltip: 'Сохранить поиск',
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: _saveSearch,
+            )
+          else
+            IconButton(
+              key: const Key('searchPhoto'),
+              tooltip: 'Найти по фото',
+              icon: const Icon(Icons.image_search),
+              onPressed: () => searchByPhoto(context, from: widget.folderId),
+            ),
         ],
       ),
       body: QuietBuilder(
         listenable: vault,
         builder: (context, _) {
           final folder = vault.get(widget.folderId);
-          final inFolder = folder != null && !_everywhere;
+          final places = _places.shown(vault);
+          final byPlaces = !places.everywhere;
+          final inFolder = folder != null && !_everywhere && !byPlaces;
           final counts = <String, int>{};
           // Only what search may show: nothing behind a lock or hidden.
           final notes = vault.allNotes();
@@ -92,6 +127,23 @@ class _SearchScreenState extends State<SearchScreen> {
           ];
           if (byMarks) {
             results.sort((a, b) => b.rating.compareTo(a.rating));
+          }
+          // Folder after folder, each with what was found in it.
+          final heads = <int, String>{};
+          if (byPlaces) {
+            final steps = places.steps(vault);
+            final by = [for (final _ in steps) <Node>[]];
+            for (final n in results) {
+              final i = places.stepOf(vault, n);
+              if (i >= 0) by[i].add(n);
+            }
+            results.clear();
+            for (final (i, l) in by.indexed) {
+              if (l.isEmpty) continue;
+              heads[results.length] =
+                  '${steps[i]?.displayTitle ?? 'Всё остальное'} · ${l.length}';
+              results.addAll(l);
+            }
           }
           final marks = counts.keys.toList()
             ..sort((a, b) {
@@ -124,31 +176,48 @@ class _SearchScreenState extends State<SearchScreen> {
                     ],
                   ),
                 );
-          final scope = folder == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        key: const Key('searchHere'),
-                        label: Text(
-                          'В «${folder.displayTitle}»',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        selected: !_everywhere,
-                        onSelected: (_) => setState(() => _everywhere = false),
-                      ),
-                      ChoiceChip(
-                        key: const Key('searchEverywhere'),
-                        label: const Text('Во всех папках'),
-                        selected: _everywhere,
-                        onSelected: (_) => setState(() => _everywhere = true),
-                      ),
-                    ],
+          final scope = Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                if (folder != null)
+                  ChoiceChip(
+                    key: const Key('searchHere'),
+                    label: Text(
+                      'В «${folder.displayTitle}»',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    selected: inFolder,
+                    onSelected: (_) => setState(() {
+                      _everywhere = false;
+                      _places = const SearchPlaces();
+                    }),
                   ),
-                );
+                ChoiceChip(
+                  key: const Key('searchEverywhere'),
+                  label: const Text('Во всех папках'),
+                  selected: !inFolder && !byPlaces,
+                  onSelected: (_) => setState(() {
+                    _everywhere = true;
+                    _places = const SearchPlaces();
+                    if (folder == null) {
+                      keepPlaces(context, 'text', _places);
+                    }
+                  }),
+                ),
+                ChoiceChip(
+                  key: const Key('searchPlaces'),
+                  label: Text(
+                    byPlaces ? places.said(vault) : 'По папкам…',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  selected: byPlaces,
+                  onSelected: (_) => _askPlaces(),
+                ),
+              ],
+            ),
+          );
           // What the query was understood as: "Персонажи", "★ 9+"…
           final q = parseSearch(_q.text);
           final understood = q.labels.isEmpty
@@ -169,17 +238,14 @@ class _SearchScreenState extends State<SearchScreen> {
                     ],
                   ),
                 );
-          Widget withScope(Widget body) =>
-              scope == null && understood == null && markRow == null
-              ? body
-              : Column(
-                  children: [
-                    ?scope,
-                    ?markRow,
-                    ?understood,
-                    Expanded(child: body),
-                  ],
-                );
+          Widget withScope(Widget body) => Column(
+            children: [
+              scope,
+              ?markRow,
+              ?understood,
+              Expanded(child: body),
+            ],
+          );
           if (_q.text.trim().isEmpty && _marks.isEmpty) {
             final past = _past();
             return withScope(
@@ -199,7 +265,8 @@ class _SearchScreenState extends State<SearchScreen> {
                       'найдутся тайтлы, где есть все.\n'
                       'Ищет в названиях (и других названиях), тексте, списках, логинах, записях о людях и тегах.\n'
                       'Понимает и что ищете: «персонаж кагуя», «фильм 2019», '
-                      '«аниме оценка 9+», «брошено».\n'
+                      '«аниме оценка 9+», «брошено», '
+                      '«непрочитанные комиксы».\n'
                       'Пароли и содержимое закрытых папок в поиск не попадают.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: NColors.textDim),
@@ -215,6 +282,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: Text(
                   _marks.isNotEmpty
                       ? 'Нет ничего, где есть сразу ${_marks.join(' + ')}'
+                      : byPlaces && !places.rest
+                      ? 'В этих папках ничего не найдено'
                       : inFolder
                       ? 'В этой папке ничего не найдено'
                       : 'Ничего не найдено',
@@ -227,7 +296,7 @@ class _SearchScreenState extends State<SearchScreen> {
               itemCount: results.length,
               itemBuilder: (c, i) {
                 final n = results[i];
-                return ListTile(
+                final tile = ListTile(
                   leading: SizedBox(
                     width: 40,
                     child: CoverIcon(node: n, vault: context.vault, size: 34),
@@ -251,6 +320,25 @@ class _SearchScreenState extends State<SearchScreen> {
                   onTap: () => _open(n),
                   onLongPress: () => showItemActions(context, n),
                 );
+                final head = heads[i];
+                return head == null
+                    ? tile
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                            child: Text(
+                              head,
+                              style: TextStyle(
+                                color: context.accent,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          tile,
+                        ],
+                      );
               },
             ),
           );
@@ -258,6 +346,56 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
   }
+
+  Future<void> _askPlaces() async {
+    final p = await askPlaces(
+      context,
+      _places.shown(context.vault),
+      start: widget.folderId,
+    );
+    if (p == null || !mounted) return;
+    setState(() => _places = p);
+    keepPlaces(context, 'text', p);
+  }
+
+  /// The words, the marks and the places, under a name.
+  Future<void> _saveSearch() async {
+    final v = context.vault, q = _q.text.trim();
+    final here = v.get(widget.folderId);
+    final p = !_places.everywhere
+        ? _places.shown(v)
+        : here != null && !_everywhere
+        ? SearchPlaces([here.id], false)
+        : const SearchPlaces();
+    if (here != null && isSecret(v, here)) {
+      return showSnack(context, 'Из папки с паролем поиски не сохраняю');
+    }
+    final name = await promptText(
+      context,
+      'Название поиска',
+      initial: [
+        if (q.isNotEmpty) q,
+        ..._marks,
+        if (!p.everywhere) '· ${v.get(p.folders.first)?.displayTitle}',
+      ].join(' '),
+      required: true,
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    final s = SavedSearch(name.trim(), q, marks: [..._marks], places: p);
+    _log.saved = [s, ..._log.saved.where((x) => x.name != s.name)];
+    _save();
+    showSnack(context, 'Поиск сохранён: он сверху, когда строка пустая');
+  }
+
+  void _goSaved(SavedSearch s) => setState(() {
+    _marks
+      ..clear()
+      ..addAll(s.marks);
+    _places = s.places;
+    _everywhere = s.places.everywhere;
+    _q.text = s.query;
+    FocusScope.of(context).unfocus();
+  });
 
   static const _most = 12;
 
@@ -338,6 +476,39 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
     return [
+      for (final s in _log.saved)
+        ListTile(
+          key: Key('saved_${s.name}'),
+          visualDensity: VisualDensity.compact,
+          leading: const Icon(Icons.bookmark, color: NColors.yellow),
+          title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: s.places.everywhere
+              ? null
+              : Text(
+                  s.places.shown(context.vault).said(context.vault),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+          trailing: IconButton(
+            key: Key('savedDrop_${s.name}'),
+            tooltip: 'Убрать',
+            icon: Icon(Icons.close, size: 20, color: NColors.textDim),
+            onPressed: () {
+              final was = _log.saved;
+              _log.saved = [...was]..remove(s);
+              _save();
+              Toasts.instance.show(
+                'Поиск «${s.name}» убран',
+                action: ToastAction('ВЕРНУТЬ', () {
+                  _log.saved = was;
+                  unawaited(context.vault.saveLog());
+                  if (mounted) setState(() {});
+                }),
+              );
+            },
+          ),
+          onTap: () => _goSaved(s),
+        ),
       for (final q in pins) line(q, true),
       if (recent.isNotEmpty)
         Padding(

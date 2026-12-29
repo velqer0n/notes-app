@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/day_log.dart';
 import 'package:notty/data/folder_rules.dart';
 import 'package:notty/data/marks.dart';
 import 'package:notty/data/models.dart';
@@ -322,6 +323,76 @@ void main() {
     await t.tap(key('past_море'));
     await t.pumpAndSettle();
     expect(find.text('Поездка'), findsOneWidget);
+  });
+
+  testWidgets('by folders in order, and a search kept whole', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node a, b;
+    await io(t, () async {
+      a = await v.createFolder(null, 'Автор А');
+      b = await v.createFolder(null, 'Другое');
+      for (final (name, to) in [('Раз', a), ('Два', b), ('Три', null)]) {
+        final n = await v.createNode(NodeType.note, to?.id, title: name)
+          ..text = 'про море';
+        if (name != 'Три') {
+          n.data['chapters'] = [
+            {'id': name, 'n': '1', 'p': 3, if (name == 'Два') 'read': true},
+          ];
+        }
+        await v.save(n);
+      }
+    });
+    await t.pumpAndSettle();
+    await t.tap(find.byIcon(Icons.search));
+    await t.pumpAndSettle();
+    await t.enterText(key('searchField'), 'море');
+    await t.pumpAndSettle();
+    await t.tap(key('searchPlaces'));
+    await t.pumpAndSettle();
+    for (final f in [b, a]) {
+      await t.tap(key('placeAdd'));
+      await t.pumpAndSettle();
+      await t.tap(key('pick_${f.id}'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('ЗДЕСЬ'));
+      await t.pumpAndSettle();
+    }
+    await t.tap(key('placeOk'));
+    await t.pumpAndSettle();
+    double y(String s) => t.getTopLeft(find.text(s)).dy;
+    expect(y('Другое · 1') < y('Автор А · 1'), true);
+    expect(y('Автор А · 1') < y('Всё остальное · 1'), true);
+    expect(y('Автор А · 1') < y('Раз') && y('Раз') < y('Три'), true);
+
+    await t.enterText(key('searchField'), 'непрочитанные комиксы');
+    await t.pumpAndSettle();
+    expect(find.text('Раз'), findsOneWidget);
+    expect(find.text('Два'), findsNothing);
+    expect(find.text('Три'), findsNothing);
+    await t.tap(key('searchSave'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'Новое');
+    await t.pump();
+    await t.tap(find.text('СОХРАНИТЬ'));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    await t.enterText(key('searchField'), '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Во всех папках'));
+    await t.pumpAndSettle();
+    expect(v.log.places['text']!.everywhere, true);
+    await t.tap(key('saved_Новое'));
+    await t.pumpAndSettle();
+    expect(find.text('Раз'), findsOneWidget);
+    expect(find.text('Автор А · 1'), findsOneWidget);
+    // Kept with the vault.
+    final log = DayLog.fromJson(v.log.toJson());
+    expect(log.saved.single.places.folders, [b.id, a.id]);
+    expect(log.saved.single.query, 'непрочитанные комиксы');
+    await t.pump(const Duration(seconds: 5));
+    await pumpIo(t);
   });
 
   testWidgets('over the keyboard: what is added, and it is added', (t) async {

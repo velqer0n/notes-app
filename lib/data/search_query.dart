@@ -1,4 +1,7 @@
 import 'models.dart';
+import 'title_parts.dart' show readKinds;
+import 'manga.dart' show chaptersOf;
+import 'story.dart' show isStory, readParts, storyParts;
 import 'templates.dart';
 
 /// A search that understands what is asked for: "персонаж кагуя",
@@ -12,6 +15,12 @@ class SearchQuery {
   String? kind;
   String? status;
   int? year;
+
+  /// Has chapters with pages.
+  bool comics = false;
+
+  /// Not read (or watched) to the end.
+  bool unread = false;
   int minRating = 0;
   int maxRating = 10;
   final List<String> words = [];
@@ -24,6 +33,8 @@ class SearchQuery {
       kind != null ||
       status != null ||
       year != null ||
+      comics ||
+      unread ||
       minRating > 0 ||
       maxRating < 10;
 
@@ -37,6 +48,8 @@ class SearchQuery {
       return false;
     }
     if (kind != null && (t != 'title' || n.str('kind') != kind)) return false;
+    if (comics && chaptersOf(n).isEmpty) return false;
+    if (unread && !_unread(n)) return false;
     if (status != null && n.str('status') != status) return false;
     if (year != null && t == 'title' && int.tryParse(n.str('year')) != year) {
       return false;
@@ -47,6 +60,18 @@ class SearchQuery {
     }
     return true;
   }
+}
+
+bool _unread(Node n) {
+  final title = n.template?.id == 'title';
+  if (title && n.str('status') == 'Завершено') return false;
+  final c = chaptersOf(n);
+  if (c.isNotEmpty) return c.any((x) => !x.read);
+  if (isStory(n)) {
+    final had = readParts(n);
+    return storyParts(n).any((p) => !had.contains(p.id));
+  }
+  return title && readKinds.contains(n.str('kind'));
 }
 
 String normSearch(String s) => s.toLowerCase().replaceAll('ё', 'е');
@@ -107,6 +132,9 @@ const _statuses = {
   'хочу': ('Хочу', 'Хочу'),
 };
 
+final _comics = RegExp(r'^комикс(ы|ов)?$');
+final _notRead = RegExp(r'^(не(до)?прочитан(ное|ные|ный|о))$');
+
 SearchQuery parseSearch(String text) {
   final q = SearchQuery();
   final tokens = normSearch(text)
@@ -160,6 +188,16 @@ SearchQuery parseSearch(String text) {
     if (_statuses[w] case (final s, final label) when q.status == null) {
       q.status = s;
       q.labels.add(label);
+      continue;
+    }
+    if (_comics.hasMatch(w) && !q.comics) {
+      q.comics = true;
+      q.labels.add('Комиксы');
+      continue;
+    }
+    if (_notRead.hasMatch(w) && !q.unread) {
+      q.unread = true;
+      q.labels.add('Не прочитано');
       continue;
     }
     q.words.add(w);

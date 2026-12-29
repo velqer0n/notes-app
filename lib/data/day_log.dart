@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'manga.dart';
 import 'models.dart';
+import 'search_places.dart';
 import 'vault.dart';
 
 const _logDays = 7, _logMost = 200, recentMost = 20;
@@ -116,6 +117,12 @@ class DayLog {
   /// What was searched for, newest first, and what was pinned there. Here
   /// and not among the settings: those are not sealed.
   List<String> searches, searchPins;
+
+  /// Searches kept whole, under a name.
+  List<SavedSearch> saved;
+
+  /// Where photos and texts are searched: «photo», «text».
+  Map<String, SearchPlaces> places;
   DayLog({
     List<DayEntry>? entries,
     List<RecentItem>? recent,
@@ -123,6 +130,8 @@ class DayLog {
     Map<String, Map<String, int>>? read,
     this.searches = const [],
     this.searchPins = const [],
+    this.saved = const [],
+    this.places = const {},
   }) : entries = entries ?? [],
        recent = recent ?? [],
        read = read ?? {} {
@@ -136,6 +145,9 @@ class DayLog {
     if (read.isNotEmpty) 'read': read,
     if (searches.isNotEmpty) 'searches': searches,
     if (searchPins.isNotEmpty) 'pins': searchPins,
+    if (saved.isNotEmpty) 'saved': [for (final s in saved) s.toJson()],
+    if (places.isNotEmpty)
+      'places': {for (final e in places.entries) e.key: e.value.toJson()},
   };
   factory DayLog.fromJson(Map<String, dynamic> j) {
     try {
@@ -158,6 +170,14 @@ class DayLog {
         },
         searches: [...(j['searches'] as List? ?? const []).cast<String>()],
         searchPins: [...(j['pins'] as List? ?? const []).cast<String>()],
+        saved: [
+          for (final e in j['saved'] as List? ?? const [])
+            SavedSearch.fromJson((e as Map).cast()),
+        ],
+        places: {
+          for (final e in (j['places'] as Map? ?? const {}).entries)
+            '${e.key}': SearchPlaces.fromJson(e.value),
+        },
       );
     } catch (_) {
       return DayLog();

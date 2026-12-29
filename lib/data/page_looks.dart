@@ -220,6 +220,7 @@ class PageLooks extends ChangeNotifier {
   Future<List<FoundPage>> find(
     Pixels asked, {
     (String, int)? not,
+    bool Function(Node)? where,
     bool Function()? stopped,
   }) async {
     bool stop() => vault.isDisposed || (stopped?.call() ?? false);
@@ -228,6 +229,7 @@ class PageLooks extends ChangeNotifier {
     final by = <String, (Node, Chapter, int)>{};
     for (final (n, c, a) in chapters()) {
       if (stop()) return const [];
+      if (where != null && !where(n)) continue;
       for (final (i, g) in (await _read(a) ?? const <Grey?>[]).indexed) {
         if (g == null || not == (a.id, i)) continue;
         all['${a.id}:$i'] = g;

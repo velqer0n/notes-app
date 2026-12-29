@@ -126,11 +126,15 @@ class PhotoIndex extends ChangeNotifier {
 
   /// Photos that can be looked at now: not those in the trash or behind a
   /// password.
-  Map<String, Attachment> photos() {
+  /// [where]: only of these notes.
+  Map<String, Attachment> photos({bool Function(Node)? where}) {
     final off = vault.hiddenMedia;
     return {
       for (final n in vault.all)
-        if (!n.isFolder && !vault.isHidden(n) && !vault.isBehindLock(n))
+        if (!n.isFolder &&
+            !vault.isHidden(n) &&
+            !vault.isBehindLock(n) &&
+            (where == null || where(n)))
           for (final a in n.attachments)
             if (a.kind == AttachmentKind.image &&
                 a.hasBlob &&

@@ -184,4 +184,5 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Чтение страниц: `lib/data/page_text.dart` (строки, облачка), `lib/services/text_eyes.dart` (PP-OCR, `readPage`), модели `models/ocr`.
 - Перевод страниц: `lib/data/page_words.dart` (надписи страницы, место под текст, замены `node.data['wordFixes']`), `lib/services/comic_words.dart` (`ComicTranslator` в фоне, `Chapter.words` = язык → файл), `lib/ui/manga/words_paint.dart` (рисует поверх), `page_words_screen.dart` (правка), `comic_words_ui.dart` (меню; показ — `node.data['wordsLang']`).
 - Начала глав в одном файле: `lib/data/chapter_cuts.dart` (надписи, имена, списки, нумерация), `lib/services/chapter_finder.dart` (`ChapterFinder` читает в фоне, `cutChapter`, `joinChapters`), экран `lib/ui/manga/cuts_screen.dart`.
+- Где искать по порядку и сохранённые поиски: `lib/data/search_places.dart` (хранятся в `DayLog`), лист `lib/ui/search_places_ui.dart`.
 - Поиск страницы по куску: `lib/data/page_find.dart` (сличение), `page_looks.dart` (маленькие копии страниц, `looks/<файл главы>.bin`, зашифрованы), экран `who/photo_search.dart`, рамка `widgets/piece_screen.dart`, тест `page_find_test`.

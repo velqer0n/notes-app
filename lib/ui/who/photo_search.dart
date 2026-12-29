@@ -9,10 +9,13 @@ import '../../data/models.dart';
 import '../../data/page_looks.dart';
 import '../../data/photo_index.dart';
 import '../../data/photo_look.dart';
+import '../../data/search_places.dart';
+import '../../data/vault.dart';
 import '../../services/drawn_net.dart';
 import '../app_scope.dart';
 import '../manga/comic_words_ui.dart' show photoWords;
 import '../manga/found_page.dart';
+import '../search_places_ui.dart';
 import '../theme.dart';
 import '../widgets/gallery_home.dart' show AlbumScreen;
 import '../widgets/media_grid.dart';
@@ -20,9 +23,11 @@ import '../widgets/piece_screen.dart';
 import 'who_pick.dart';
 
 /// «Найти по фото»: a picture from the phone or the camera, and what of it
-/// there is in the notes.
-Future<void> searchByPhoto(BuildContext context) async {
-  final from = await showModalBottomSheet<bool>(
+/// there is in the notes. [from]: the folder it is asked in goes first.
+Future<void> searchByPhoto(BuildContext context, {String? from}) async {
+  final folder = from;
+
+  final camera = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -53,12 +58,12 @@ Future<void> searchByPhoto(BuildContext context) async {
       ),
     ),
   );
-  if (from == null || !context.mounted) return;
-  final f = await context.services.pickImage(camera: from, compress: false);
+  if (camera == null || !context.mounted) return;
+  final f = await context.services.pickImage(camera: camera, compress: false);
   if (f == null) return;
   final b = await f.readAsBytes();
   if (!context.mounted) return;
-  await openPhotoSearch(context, b);
+  await openPhotoSearch(context, b, from: folder);
 }
 
 /// [not]: the photo itself, when it is one of the notes; [notPage]: the page
@@ -68,10 +73,12 @@ Future<void> openPhotoSearch(
   Uint8List bytes, {
   String? not,
   (String, int)? notPage,
+  String? from,
 }) => Navigator.push(
   context,
   MaterialPageRoute(
-    builder: (_) => PhotoSearchScreen(bytes, not: not, notPage: notPage),
+    builder: (_) =>
+        PhotoSearchScreen(bytes, not: not, notPage: notPage, from: from),
   ),
 );
 
@@ -79,7 +86,16 @@ class PhotoSearchScreen extends StatefulWidget {
   final Uint8List bytes;
   final String? not;
   final (String, int)? notPage;
-  const PhotoSearchScreen(this.bytes, {super.key, this.not, this.notPage});
+
+  /// The folder looked in first.
+  final String? from;
+  const PhotoSearchScreen(
+    this.bytes, {
+    super.key,
+    this.not,
+    this.notPage,
+    this.from,
+  });
 
   @override
   State<PhotoSearchScreen> createState() => _PhotoSearchScreenState();
@@ -100,10 +116,20 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
   List<String> _like = const [];
   List<FoundPage> _pages = const [];
 
+  SearchPlaces _places = const SearchPlaces();
+
+  /// The step of the places looked in now or last, and what was found where.
+  int _step = 0;
+  String _where = '';
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_index != null) return;
+    _places = keptPlaces(
+      context,
+      'photo',
+    ).first(widget.from).shown(context.vault);
     _index = PhotoIndex.of(context.vault)..addListener(_changed);
     _looks = PageLooks.of(context.vault)..addListener(_changed);
     unawaited(_look());
@@ -169,15 +195,28 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     if (b == null || !mounted) return;
     setState(() {
       _bytes = b;
-      _same = _like = const [];
-      _pages = const [];
-      _who = const [];
     });
     await _look();
   }
 
-  Future<void> _look() async {
+  Future<void> _askPlaces() async {
+    final p = await askPlaces(context, _places, start: widget.from);
+    if (p == null || !mounted) return;
+    keepPlaces(context, 'photo', p);
+    _places = p;
+    await _look();
+  }
+
+  /// [on]: the places after those looked in already, all else kept.
+  Future<void> _look({bool on = false}) async {
     final run = ++_run;
+    if (!on) {
+      _step = 0;
+      _same = _like = const [];
+      _pages = const [];
+      _who = const [];
+      _where = '';
+    }
     final index = _index!, s = context.services;
     if (mounted) setState(() => _looking = true);
     await index.load();
@@ -194,7 +233,44 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
       return;
     }
     final q = await _grey(p);
-    final greys = index.greys()..remove(widget.not);
+    if (!mounted || run != _run) return;
+    final v = context.vault;
+    final steps = _places.steps(v);
+    var step = on ? _step + 1 : 0;
+    for (; step < steps.length; step++) {
+      final at = step;
+      setState(() => _step = at);
+      final found = await _lookIn(
+        run,
+        p,
+        q,
+        _places.everywhere ? null : (n) => _places.stepOf(v, n) == at,
+      );
+      if (found == null) return;
+      if (found) {
+        _where = steps[at]?.displayTitle ?? '';
+        break;
+      }
+    }
+    if (step == steps.length) step--;
+    _step = step;
+    await _lookWho(run, p, v, step);
+    if (mounted && run == _run) setState(() => _looking = false);
+  }
+
+  /// The frame itself in one of the places. Null: not wanted any more.
+  Future<bool?> _lookIn(
+    int run,
+    Pixels p,
+    Grey q,
+    bool Function(Node)? where,
+  ) async {
+    final index = _index!;
+    final here = where == null ? null : index.photos(where: where);
+    final greys = index.greys()
+      ..removeWhere(
+        (id, _) => id == widget.not || here != null && !here.containsKey(id),
+      );
     // Shared between three threads.
     final parts = [for (var i = 0; i < 3; i++) <String, Grey>{}];
     var i = 0;
@@ -212,42 +288,56 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     final same = few.isEmpty
         ? const <(String, double)>[]
         : await _fine(q, few, rough.take(60).toList());
-    if (!mounted || run != _run) return;
-    setState(() => _same = [for (final (id, _) in same) id]);
+    if (!mounted || run != _run) return null;
+    setState(() => _same = [..._same, for (final (id, _) in same) id]);
     final pages = await _looks.find(
       p,
       not: widget.notPage,
+      where: where,
       stopped: () => !mounted || run != _run,
     );
-    if (!mounted || run != _run) return;
-    setState(() => _pages = pages);
-    if (store.ready) {
-      final net = store.open();
-      try {
-        final f = await drawnFaces(net, p);
-        _drawn = f != null;
-        if (f != null && f.isNotEmpty) {
-          final mine = [for (final (b, l) in f) Face('', b, l)];
-          final (who, like) = await _faces(mine, [
-            for (final x in index.faces())
-              if (x.file != widget.not) x,
-          ], index.known());
-          _who = who;
-          _like = like;
-        }
-      } catch (_) {
-        // The network does not start here: the frame itself is found anyway.
-      } finally {
-        await net.close();
-      }
+    if (!mounted || run != _run) return null;
+    setState(() => _pages = [..._pages, ...pages]);
+    return same.isNotEmpty || pages.isNotEmpty;
+  }
+
+  /// The drawn characters on it, in the places looked in so far.
+  Future<void> _lookWho(int run, Pixels p, Vault v, int last) async {
+    final index = _index!, store = DrawnStore.instance;
+    if (!store.ready) return;
+    final net = store.open();
+    try {
+      final f = await drawnFaces(net, p);
+      _drawn = f != null;
+      if (f == null || f.isEmpty) return;
+      final mine = [for (final (b, l) in f) Face('', b, l)];
+      final here = _places.everywhere
+          ? null
+          : index.photos(
+              where: (n) {
+                final s = _places.stepOf(v, n);
+                return s >= 0 && s <= last;
+              },
+            );
+      final (who, like) = await _faces(mine, [
+        for (final x in index.faces())
+          if (x.file != widget.not && (here?.containsKey(x.file) ?? true)) x,
+      ], index.known());
+      if (run != _run) return;
+      _who = who;
+      _like = like;
+    } catch (_) {
+      // The network does not start here: the frame itself is found anyway.
+    } finally {
+      await net.close();
     }
-    if (mounted && run == _run) setState(() => _looking = false);
   }
 
   @override
   Widget build(BuildContext context) {
     final v = context.vault, index = _index!;
     final store = DrawnStore.instance;
+    final steps = _places.steps(v);
     final left = index.left(faces: store.ready);
     final pagesLeft = _looks.working ? 0 : _looks.left();
     List<MediaItem> items(List<String> ids) {
@@ -299,14 +389,18 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                       _bad
                           ? 'Эта картинка не открывается'
                           : _looking
-                          ? 'Ищу…'
+                          ? steps.length > 1
+                                ? 'Ищу: ${steps.elementAtOrNull(_step)?.displayTitle ?? 'всё остальное'}…'
+                                : 'Ищу…'
                           : [
                               if (same.isNotEmpty)
                                 'Кадр есть в заметках: ${same.length}',
                               if (_pages.isNotEmpty)
                                 'Страниц комиксов: ${_pages.length}',
                               if (same.isEmpty && _pages.isEmpty)
-                                'Такого кадра в заметках и комиксах нет',
+                                _places.everywhere || _places.rest
+                                    ? 'Такого кадра в заметках и комиксах нет'
+                                    : 'Такого кадра в этих папках нет',
                               if (!store.ready)
                                 'Чтобы узнавать рисованных персонажей, '
                                     'скачайте распознавание: «Галерея › '
@@ -348,7 +442,35 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                 ],
               ),
             ),
+            ListTile(
+              key: const Key('searchPlaces'),
+              dense: true,
+              leading: const Icon(Icons.folder_open),
+              title: const Text('Где искать'),
+              subtitle: Text(
+                _places.said(v),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _askPlaces,
+            ),
             if (_looking) const LinearProgressIndicator(),
+            if (!_looking && _where.isNotEmpty && _step + 1 < steps.length)
+              ListTile(
+                key: const Key('searchOn'),
+                leading: const Icon(Icons.playlist_play),
+                title: Text('Нашлось в «$_where», дальше не смотрел'),
+                subtitle: Text(
+                  'Дальше: '
+                  '${steps[_step + 1]?.displayTitle ?? 'всё остальное'}',
+                ),
+                trailing: Text(
+                  'ИСКАТЬ ДАЛЬШЕ',
+                  style: TextStyle(color: context.accent),
+                ),
+                onTap: () => unawaited(_look(on: true)),
+              ),
             if (_pages.isNotEmpty) ...[
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
