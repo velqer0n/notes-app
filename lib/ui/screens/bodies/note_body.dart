@@ -8,6 +8,7 @@ import '../../app_scope.dart';
 import '../../navigation.dart';
 import '../../theme.dart';
 import '../../widgets/item_icon.dart';
+import '../../widgets/long_text.dart';
 import '../../widgets/marked_field.dart';
 
 class NoteBody extends StatefulWidget {
@@ -38,6 +39,9 @@ class _NoteBodyState extends State<NoteBody> {
     on: () => widget.node.marked,
   );
 
+  /// Decided when it is opened: a field must not change under the fingers.
+  late bool _long = widget.node.text.length >= longTextFrom;
+
   @override
   void dispose() {
     _c.dispose();
@@ -47,11 +51,12 @@ class _NoteBodyState extends State<NoteBody> {
   @override
   Widget build(BuildContext context) {
     // Text added from outside (e.g. "Текст с фото"): show it.
-    if (_c.text != widget.node.text) {
+    if (!_long && _c.text != widget.node.text) {
       _c.value = TextEditingValue(
         text: widget.node.text,
         selection: TextSelection.collapsed(offset: widget.node.text.length),
       );
+      _long = widget.node.text.length >= longTextFrom;
     }
     final plain = widget.hint == 'Содержимое';
     // Blocks go on right under the words: no empty space between.
@@ -62,7 +67,13 @@ class _NoteBodyState extends State<NoteBody> {
         color: NColors.panel,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: widget.viewMode && short && widget.node.text.trim().isEmpty
+      child: _long
+          ? LongText(
+              node: widget.node,
+              viewMode: widget.viewMode,
+              onChanged: widget.onChanged,
+            )
+          : widget.viewMode && short && widget.node.text.trim().isEmpty
           ? const SizedBox.shrink()
           : widget.viewMode
           ? Padding(

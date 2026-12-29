@@ -187,7 +187,11 @@ class _EditorScreenState extends State<EditorScreen> {
     final now = _state();
     if (now == _last) return;
     _history.add(_last!);
-    if (_history.length > 100) _history.removeAt(0);
+    // A long text is held whole by every step: fewer of them then.
+    var held = _history.fold(0, (n, s) => n + s.length);
+    while (_history.length > 1 && (_history.length > 100 || held > 10000000)) {
+      held -= _history.removeAt(0).length;
+    }
     _last = now;
   }
 
