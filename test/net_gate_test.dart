@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/app_state.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/services/net_gate.dart';
 import 'package:notty/services/pc_link.dart';
@@ -145,5 +146,20 @@ void main() {
     await io(t, () => gate.clear());
     await io(t, () async => l = await gate.rows());
     expect(l, isEmpty);
+  });
+
+  // Two tests on purpose: the first is over in the middle of the writing.
+  testWidgets('a list left half written', (t) async {
+    await startApp(t);
+    await setupVault(t);
+    gate.ask('example.com');
+    unawaited(gate.flush());
+  });
+
+  testWidgets('holds up no one after it', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    await io(t, app.lock);
+    expect(app.status, LockStatus.locked);
   });
 }

@@ -131,6 +131,12 @@ class NetGate extends ChangeNotifier {
   /// Where the list is kept, encrypted. The decoy notebook has none: it
   /// would tell of the real one.
   void unlocked(Vault? v) {
+    // Another one waits for nothing the last had begun.
+    if (!identical(_vault, v)) {
+      _soon?.cancel();
+      _soon = null;
+      _turn = Future.value();
+    }
     _vault = v;
     if (v == null) return;
     v.beforeClose.add(() async {
