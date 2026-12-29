@@ -6,13 +6,16 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/page_looks.dart';
 import '../../data/photo_index.dart';
 import '../../data/photo_look.dart';
 import '../../services/drawn_net.dart';
 import '../app_scope.dart';
+import '../manga/found_page.dart';
 import '../theme.dart';
 import '../widgets/gallery_home.dart' show AlbumScreen;
 import '../widgets/media_grid.dart';
+import '../widgets/piece_screen.dart';
 import 'who_pick.dart';
 
 /// «Найти по фото»: a picture from the phone or the camera, and what of it
@@ -29,8 +32,9 @@ Future<void> searchByPhoto(BuildContext context) async {
           const ListTile(
             title: Text('Найти по фото'),
             subtitle: Text(
-              'Тот же кадр в заметках, даже обрезанный, и кто из ваших '
-              'рисованных персонажей на нём',
+              'Тот же кадр в заметках и на страницах комиксов, даже '
+              'обрезанный, и кто из ваших рисованных персонажей на нём. '
+              'Картинка никуда не отправляется',
             ),
           ),
           ListTile(
@@ -56,20 +60,25 @@ Future<void> searchByPhoto(BuildContext context) async {
   await openPhotoSearch(context, b);
 }
 
-/// [not]: the photo itself, when it is one of the notes.
+/// [not]: the photo itself, when it is one of the notes; [notPage]: the page
+/// of a comic (the chapter's file and a number).
 Future<void> openPhotoSearch(
   BuildContext context,
   Uint8List bytes, {
   String? not,
+  (String, int)? notPage,
 }) => Navigator.push(
   context,
-  MaterialPageRoute(builder: (_) => PhotoSearchScreen(bytes, not: not)),
+  MaterialPageRoute(
+    builder: (_) => PhotoSearchScreen(bytes, not: not, notPage: notPage),
+  ),
 );
 
 class PhotoSearchScreen extends StatefulWidget {
   final Uint8List bytes;
   final String? not;
-  const PhotoSearchScreen(this.bytes, {super.key, this.not});
+  final (String, int)? notPage;
+  const PhotoSearchScreen(this.bytes, {super.key, this.not, this.notPage});
 
   @override
   State<PhotoSearchScreen> createState() => _PhotoSearchScreenState();
@@ -77,6 +86,8 @@ class PhotoSearchScreen extends StatefulWidget {
 
 class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
   PhotoIndex? _index;
+  late final PageLooks _looks;
+  late Uint8List _bytes = widget.bytes;
   final _sel = MediaSelection();
   bool _looking = true, _bad = false;
   int _run = 0;
@@ -86,18 +97,22 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
   List<String> _same = const [];
   List<(String, double)> _who = const [];
   List<String> _like = const [];
+  List<FoundPage> _pages = const [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_index != null) return;
     _index = PhotoIndex.of(context.vault)..addListener(_changed);
+    _looks = PageLooks.of(context.vault)..addListener(_changed);
     unawaited(_look());
   }
 
   @override
   void dispose() {
     _index?.removeListener(_changed);
+    _looks.removeListener(_changed);
+    ++_run;
     _sel.dispose();
     super.dispose();
   }
@@ -106,7 +121,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
 
   /// Looked through to the end: searched anew.
   void _changed() {
-    final now = _index!.working;
+    final now = _index!.working || _looks.working;
     if (_was && !now) unawaited(_look());
     _was = now;
     if (mounted) setState(() {});
@@ -140,6 +155,26 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     return (who, ids);
   });
 
+  /// Only a part of the picture: a face, one frame of a page.
+  Future<void> _piece() async {
+    final r = await pickPiece(
+      context,
+      widget.bytes,
+      title: 'Что искать',
+      ok: 'НАЙТИ',
+    );
+    if (r == null) return;
+    final b = await cutPiece(widget.bytes, r);
+    if (b == null || !mounted) return;
+    setState(() {
+      _bytes = b;
+      _same = _like = const [];
+      _pages = const [];
+      _who = const [];
+    });
+    await _look();
+  }
+
   Future<void> _look() async {
     final run = ++_run;
     final index = _index!, s = context.services;
@@ -147,7 +182,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     await index.load();
     final store = DrawnStore.instance;
     await store.look(s);
-    final p = await pixelsOf(widget.bytes);
+    final p = await pixelsOf(_bytes);
     if (p == null) {
       if (mounted) {
         setState(() {
@@ -178,6 +213,13 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
         : await _fine(q, few, rough.take(60).toList());
     if (!mounted || run != _run) return;
     setState(() => _same = [for (final (id, _) in same) id]);
+    final pages = await _looks.find(
+      p,
+      not: widget.notPage,
+      stopped: () => !mounted || run != _run,
+    );
+    if (!mounted || run != _run) return;
+    setState(() => _pages = pages);
     if (store.ready) {
       final net = store.open();
       try {
@@ -206,6 +248,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     final v = context.vault, index = _index!;
     final store = DrawnStore.instance;
     final left = index.left(faces: store.ready);
+    final pagesLeft = _looks.working ? 0 : _looks.left();
     List<MediaItem> items(List<String> ids) {
       final by = {for (final it in v.filesShown(ids.toSet())) it.$2.id: it};
       return [for (final id in ids) ?by[id]];
@@ -240,7 +283,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
                     child: Image.memory(
-                      widget.bytes,
+                      _bytes,
                       width: 110,
                       height: 140,
                       cacheWidth: 330,
@@ -257,9 +300,12 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                           : _looking
                           ? 'Ищу…'
                           : [
-                              same.isEmpty
-                                  ? 'Такого кадра в заметках нет'
-                                  : 'Кадр есть в заметках: ${same.length}',
+                              if (same.isNotEmpty)
+                                'Кадр есть в заметках: ${same.length}',
+                              if (_pages.isNotEmpty)
+                                'Страниц комиксов: ${_pages.length}',
+                              if (same.isEmpty && _pages.isEmpty)
+                                'Такого кадра в заметках и комиксах нет',
                               if (!store.ready)
                                 'Чтобы узнавать рисованных персонажей, '
                                     'скачайте распознавание: «Галерея › '
@@ -276,7 +322,26 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('searchPiece'),
+                  onPressed: _bad ? null : _piece,
+                  icon: const Icon(Icons.crop_free),
+                  label: const Text('ИСКАТЬ ПО КУСКУ'),
+                ),
+              ),
+            ),
             if (_looking) const LinearProgressIndicator(),
+            if (_pages.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Text('На страницах комиксов'),
+              ),
+              FoundPages(_pages),
+            ],
             for (final (id, c) in who)
               ListTile(
                 key: Key('searchWho_${v.whoName(id)}'),
@@ -307,6 +372,26 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                   style: TextStyle(color: context.accent),
                 ),
                 onTap: () => unawaited(index.run(context.services)),
+              ),
+            if (pagesLeft > 0 && !_looks.working)
+              ListTile(
+                key: const Key('searchFillPages'),
+                leading: const Icon(Icons.auto_stories_outlined),
+                title: Text('Ещё не просмотрено страниц комиксов: $pagesLeft'),
+                subtitle: const Text(
+                  'Один раз, на телефоне; можно остановить и продолжить',
+                ),
+                trailing: Text(
+                  'ПОСМОТРЕТЬ',
+                  style: TextStyle(color: context.accent),
+                ),
+                onTap: () => unawaited(_looks.run(context.services)),
+              ),
+            if (_looks.working)
+              ListTile(
+                leading: const Icon(Icons.hourglass_top),
+                title: Text('Смотрю страницы: ${_looks.task!.line}'),
+                subtitle: const Text('Когда закончу, поищу ещё раз'),
               ),
             if (index.working)
               ListTile(

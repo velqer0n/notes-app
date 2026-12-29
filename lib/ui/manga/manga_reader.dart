@@ -36,6 +36,7 @@ import '../widgets/reading_line.dart';
 import 'page_thumbs.dart';
 import 'pages_screen.dart';
 import '../widgets/phone_buttons.dart';
+import '../who/photo_search.dart' show openPhotoSearch;
 
 /// Opens [chapter] of [n] (null: where it was left).
 Future<void> readManga(BuildContext context, Node n, [Chapter? chapter]) async {
@@ -57,7 +58,15 @@ Future<void> readManga(BuildContext context, Node n, [Chapter? chapter]) async {
 class MangaReader extends StatefulWidget {
   final String nodeId;
   final String chapterId;
-  const MangaReader({super.key, required this.nodeId, required this.chapterId});
+
+  /// Null: where it was left.
+  final int? page;
+  const MangaReader({
+    super.key,
+    required this.nodeId,
+    required this.chapterId,
+    this.page,
+  });
 
   @override
   State<MangaReader> createState() => MangaReaderState();
@@ -133,7 +142,9 @@ class MangaReaderState extends State<MangaReader>
     final at = mangaPlace(node);
     final here = at?.chapter == widget.chapterId ? at : null;
     unawaited(
-      _openAt(widget.chapterId, here?.page ?? 0, into: here?.into ?? 0),
+      widget.page != null
+          ? _openAt(widget.chapterId, widget.page!)
+          : _openAt(widget.chapterId, here?.page ?? 0, into: here?.into ?? 0),
     );
   }
 
@@ -980,6 +991,7 @@ class MangaReaderState extends State<MangaReader>
                 ('cover', Icons.image_outlined, 'Сделать обложкой тайтла'),
                 ('save', Icons.download, 'Скачать на телефон'),
                 ('share', Icons.share, 'Поделиться'),
+                ('like', Icons.image_search, 'Найти похожее у себя'),
                 ('info', Icons.info_outline, 'Сведения'),
                 ('edit', Icons.edit_outlined, 'Изменить в редакторе'),
                 ('swap', Icons.find_replace, 'Заменить страницу'),
@@ -1007,6 +1019,8 @@ class MangaReaderState extends State<MangaReader>
           facts: lookAtPage(PageSource.of(o.zip, e)),
           more: chapterInfo(node, o.chapter),
         );
+      case 'like':
+        return _findLike(o, page);
       case 'edit':
         return _editPage(o, page);
       case 'swap':
@@ -1058,6 +1072,30 @@ class MangaReaderState extends State<MangaReader>
     }
   }
 
+  Future<void> _findLike(OpenChapter o, int page) async {
+    final Uint8List b;
+    try {
+      b = _strip ? await _screenPng() : await o.zip.read(o.pages[page]);
+    } catch (_) {
+      Toasts.instance.show('Страница не открылась');
+      return;
+    }
+    if (!mounted) return;
+    await openPhotoSearch(context, b, notPage: (o.chapter.att, page));
+  }
+
+  /// What the screen shows of a strip.
+  Future<Uint8List> _screenPng() async {
+    final b =
+        _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await b.toImage(
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
+    final d = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return d!.buffer.asUint8List();
+  }
+
   /// The page (of a strip — what the screen shows) as a picture of [to].
   Future<Attachment> _keep(
     OpenChapter o,
@@ -1069,14 +1107,7 @@ class MangaReaderState extends State<MangaReader>
     var ext = '.png';
     var name = '${o.chapter.label}, стр. ${page + 1}';
     if (shot) {
-      final b =
-          _shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await b.toImage(
-        pixelRatio: MediaQuery.devicePixelRatioOf(context),
-      );
-      final d = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      bytes = d!.buffer.asUint8List();
+      bytes = await _screenPng();
       name = '$name · ${(_into * 100).round()}%';
     } else {
       bytes = await o.zip.read(o.pages[page]);

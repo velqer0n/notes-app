@@ -1,0 +1,157 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/page_find.dart';
+import 'package:notty/data/page_looks.dart';
+import 'package:notty/data/phone_folder.dart';
+import 'package:notty/data/photo_look.dart';
+import 'package:notty/ui/manga/manga_reader.dart';
+import 'package:notty/ui/who/photo_search.dart';
+
+import 'fakes.dart';
+import 'helpers.dart';
+
+/// A page of frames with things drawn in them, always the same for [seed].
+/// [words]: bubbles filled another way, as in a translation.
+ui.Picture _draw(int seed, {bool words = false}) {
+  final r = math.Random(seed);
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..drawColor(const Color(0xFFFFFFFF), BlendMode.src);
+  for (var i = 0; i < 6; i++) {
+    final at = Rect.fromLTWH(20 + (i % 2) * 295, 20 + (i ~/ 2) * 290, 280, 275);
+    c
+      ..save()
+      ..clipRect(at)
+      ..drawColor(Color(0xFF000000 | r.nextInt(0xFFFFFF)), BlendMode.src);
+    for (var k = 0; k < 7; k++) {
+      final o = at.topLeft + Offset(r.nextDouble() * 280, r.nextDouble() * 275);
+      final p = Paint()..color = Color(0xFF000000 | r.nextInt(0xFFFFFF));
+      k.isEven
+          ? c.drawCircle(o, 15 + r.nextDouble() * 60, p)
+          : c.drawRect(o & Size(20 + r.nextDouble() * 90, 60), p);
+    }
+    c
+      ..drawOval(
+        Rect.fromLTWH(at.left + 20, at.top + 15, 110, 60),
+        Paint()..color = const Color(0xFFFFFFFF),
+      )
+      ..drawRect(
+        Rect.fromLTWH(at.left + 40, at.top + (words ? 30 : 42), 70, 8),
+        Paint(),
+      )
+      ..restore();
+  }
+  return rec.endRecording();
+}
+
+Future<Uint8List> _png(int seed, {bool words = false, Rect? cut}) async {
+  final all = await _draw(seed, words: words).toImage(600, 900);
+  final r = cut ?? const Rect.fromLTWH(0, 0, 600, 900);
+  final rec = ui.PictureRecorder();
+  Canvas(rec).drawImageRect(all, r, Offset.zero & r.size, Paint());
+  final im = await rec.endRecording().toImage(
+    r.width.round(),
+    r.height.round(),
+  );
+  final d = await im.toByteData(format: ui.ImageByteFormat.png);
+  return d!.buffer.asUint8List();
+}
+
+void main() {
+  test('a crop finds its page and its place on it', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final looks = <String, Grey>{
+      for (var i = 0; i < 12; i++)
+        '$i': pageLook((await pagePixels(await _png(i), 300))!),
+    };
+    for (final (seed, cut) in [
+      (3, const Rect.fromLTWH(300, 300, 290, 290)),
+      (7, const Rect.fromLTWH(20, 590, 280, 180)),
+      (9, const Rect.fromLTWH(0, 100, 600, 500)),
+    ]) {
+      final p = (await pagePixels(
+        await _png(seed, words: true, cut: cut),
+        900,
+      ))!;
+      final q = await askedLook(p);
+      final all = likelyPages(q, looks);
+      expect(all.first.$1, '$seed');
+      final page = (await pagePixels(await _png(seed), wideFor(all.first.$2)))!;
+      final at = await layOpened(page, q, all.first.$2);
+      expect(worthShowing([at.sure, 0.6]), 1);
+      // The white edges of the crop were left out.
+      expect(at.x * 600, closeTo(cut.left + 10, 15));
+      expect(at.y * 600, closeTo(cut.top + 10, 15));
+      expect(at.wide * 600, closeTo(cut.width - 10, 25));
+    }
+    // A page that is not there is not made up.
+    final q = await askedLook((await pagePixels(await _png(77), 900))!);
+    final all = <double>[];
+    for (final (id, at) in likelyPages(q, looks).take(4)) {
+      final page = (await pagePixels(await _png(int.parse(id)), 300))!;
+      all.add((await layOpened(page, q, at)).sure);
+    }
+    expect(worthShowing(all..sort((a, b) => b.compareTo(a))), 0);
+  });
+
+  testWidgets('a crop leads to the page of a comic', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    late Uint8List asked;
+    await io(tester, () async {
+      final root = await tempDir();
+      for (var c = 0; c < 2; c++) {
+        final a = Archive();
+        for (var i = 0; i < 4; i++) {
+          final b = await _png(c * 4 + i);
+          a.addFile(ArchiveFile('$i.png', b.length, b));
+        }
+        File('${root.path}/Кит ${c + 1}.zip')
+            .writeAsBytesSync(ZipEncoder().encode(a));
+      }
+      await takeIn(app.vault, (await scanFolder(root))!, null, await tempDir());
+      asked = await _png(
+        6,
+        words: true,
+        cut: const Rect.fromLTWH(300, 300, 290, 290),
+      );
+    });
+    final n = app.vault.allNotes().single;
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(builder: (_) => PhotoSearchScreen(asked)),
+        );
+    await pumpUntil(tester, find.byKey(const Key('searchFillPages')));
+    expect(find.textContaining('страниц комиксов: 8'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('searchFillPages')));
+    await pumpUntil(tester, find.byKey(const Key('foundPage_0')));
+    expect(find.byKey(const Key('foundPage_1')), findsNothing);
+    expect(find.textContaining('Глава 2, стр. 3'), findsOneWidget);
+    // Nothing of the pages lies open on the phone.
+    await io(tester, () async {
+      final f = Directory('${app.vault.store.root.path}/looks').listSync();
+      expect(f.length, 2);
+    });
+
+    await tester.tap(find.byKey(const Key('foundPage_0')));
+    await pumpIo(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+    // Looking at it does not move the place where the comic was left.
+    expect(n.data['mangaAt'], isNull);
+    await tester.tap(find.byKey(const Key('foundRead')));
+    await pumpIo(tester, rounds: 25);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<MangaReader>(find.byType(MangaReader)).page, 2);
+    await tester.pumpWidget(const SizedBox());
+
+    // In the bin it is not found.
+    await io(tester, () => app.vault.trash(n.id));
+    expect(PageLooks.of(app.vault).chapters(), isEmpty);
+  });
+}

@@ -182,3 +182,4 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Имена галерей «сайт-номер - [Автор] …»: `isGalleryName` в `comic_name.dart`.
 - Интернет: всё идёт через `lib/services/net_gate.dart` (`GatedHttp` ставится в `main`, журнал сайтов в `net.bin`, настройка `offline`); встроенный браузер спрашивает его в `web_page.dart`. Новый способ выйти в сеть мимо `HttpClient` обязан звать `NetGate.ask`. Экран — `net_screen.dart`, тест `net_gate_test`.
 - Чтение страниц: `lib/data/page_text.dart` (строки, облачка), `lib/services/text_eyes.dart` (PP-OCR, `readPage`), модели `models/ocr`.
+- Поиск страницы по куску: `lib/data/page_find.dart` (сличение), `page_looks.dart` (маленькие копии страниц, `looks/<файл главы>.bin`, зашифрованы), экран `who/photo_search.dart`, рамка `widgets/piece_screen.dart`, тест `page_find_test`.
