@@ -411,13 +411,6 @@ class _FolderScreenState extends State<FolderScreen> {
           : const BackButton(),
       title: Text(title),
       actions: [
-        if (!isRoot)
-          IconButton(
-            tooltip: 'Изменить папку',
-            icon: const Icon(Icons.tune),
-            onPressed: () =>
-                editFolder(context, context.vault.get(widget.folderId)!),
-          ),
         if (available.isNotEmpty ||
             context.vault.childCount(widget.folderId ?? '') > 0 ||
             isRoot)
@@ -446,6 +439,18 @@ class _FolderScreenState extends State<FolderScreen> {
             ),
           ),
         ),
+        // All that a held folder can do, without leaving it.
+        if (!isRoot)
+          IconButton(
+            key: const Key('folderMenu'),
+            tooltip: 'Меню папки',
+            icon: const Icon(Icons.more_vert),
+            onPressed: () => showItemActions(
+              context,
+              context.vault.get(widget.folderId)!,
+              inside: true,
+            ),
+          ),
       ],
     );
   }

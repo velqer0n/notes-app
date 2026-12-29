@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'widgets/similar_media.dart' show openSimilar;
 import 'pdf/scan.dart';
 import '../data/shrink_plan.dart' show canShrink;
 import 'folder_shrink.dart';
@@ -762,11 +763,13 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
   }
 }
 
-/// Long-press menu for an item. [onSelect] enables "select several".
+/// Long-press menu for an item. [onSelect] enables "select several";
+/// [inside]: called from the open folder itself.
 Future<void> showItemActions(
   BuildContext context,
   Node node, {
   VoidCallback? onSelect,
+  bool inside = false,
 }) async {
   final vault = context.vault;
   final services = context.services;
@@ -786,7 +789,7 @@ Future<void> showItemActions(
         Icons.add_circle_outline,
         '+1: ${episodeLabel(node, nextEpisode(node))}',
       ),
-    'open': _action(c, 'open', Icons.open_in_new, 'Открыть'),
+    if (!inside) 'open': _action(c, 'open', Icons.open_in_new, 'Открыть'),
     'rename': _action(
       c,
       'rename',
@@ -802,6 +805,15 @@ Future<void> showItemActions(
         'shrink',
         Icons.compress,
         node.isFolder ? 'Сжать фото и видео внутри' : 'Сжать фото и видео',
+      ),
+    if (node.isFolder || node.attachments.any((a) => a.hasBlob))
+      'same': _action(
+        c,
+        'same',
+        Icons.filter_none,
+        node.isFolder
+            ? 'Найти одинаковые файлы внутри'
+            : 'Найти одинаковые файлы',
       ),
     if (node.isFolder && hasShikiAnime(vault, node.id))
       'shikiRefresh': _action(
@@ -853,8 +865,13 @@ Future<void> showItemActions(
           );
         },
       ),
-    if (node.isFolder)
-      'pdf': _action(c, 'pdf', Icons.picture_as_pdf, 'Сохранить всё в PDF'),
+    if (!node.isSmart)
+      'pdf': _action(
+        c,
+        'pdf',
+        Icons.picture_as_pdf,
+        node.isFolder ? 'Сохранить всё в PDF' : 'Сохранить в PDF',
+      ),
     if (node.isFolder)
       'packIn': _action(
         c,
@@ -981,6 +998,8 @@ Future<void> showItemActions(
       }
     case 'shrink':
       await openFolderShrink(context, [node.id]);
+    case 'same':
+      await openSimilar(context, [node.id]);
     case 'packLast':
       await openExports(context, folderId: node.id);
     case 'shikiRefresh':

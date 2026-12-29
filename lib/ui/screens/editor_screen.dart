@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../widgets/similar_media.dart' show openSimilar;
 import '../changes_view.dart';
 import '../../data/story.dart' show findParts, isStory;
 import '../story/story_import.dart';
@@ -29,6 +30,11 @@ import '../export_text.dart';
 import '../pdf_export.dart';
 import '../menus.dart';
 import '../navigation.dart';
+import '../folder_pack_ui.dart' show exportFolderFlow;
+import '../folder_shrink.dart' show openFolderShrink;
+import 'compare_screen.dart' show compareWith;
+import '../../data/shrink_plan.dart' show canShrink;
+import '../../data/smart.dart' show SmartNode;
 import '../widgets/note_multi_picker.dart';
 import '../widgets/profile_view.dart';
 import '../widgets/title_parts_view.dart';
@@ -1248,6 +1254,18 @@ class _EditorScreenState extends State<EditorScreen> {
           context,
           MaterialPageRoute(builder: (_) => ShareCardScreen(nodeId: node.id)),
         );
+      case 'shrink':
+        await _saveNow();
+        if (mounted) await openFolderShrink(context, [node.id]);
+      case 'packOut':
+        await _saveNow();
+        if (mounted) await exportFolderFlow(context, node);
+      case 'compare':
+        await _saveNow();
+        if (mounted) await compareWith(context, node);
+      case 'same':
+        await _saveNow();
+        if (mounted) await openSimilar(context, [node.id]);
       case 'info':
         await _saveNow();
         if (mounted) await showNoteInfo(context, node);
@@ -1311,6 +1329,11 @@ class _EditorScreenState extends State<EditorScreen> {
     'icon': 'Значок и цвет',
     'history': 'История версий',
     'info': 'Сведения',
+    if (node.attachments.any((a) => a.hasBlob))
+      'same': 'Найти одинаковые файлы',
+    if (node.attachments.any(canShrink)) 'shrink': 'Сжать фото и видео',
+    if (!node.isSmart) 'packOut': 'Выгрузить в файл (с паролем)',
+    if (!node.isSmart && node.template != null) 'compare': 'Сравнить с…',
     'copyText': 'Скопировать как текст',
     'share': 'Поделиться текстом',
     'pdf': 'Сохранить в PDF',

@@ -9,6 +9,7 @@ import '../compare/compare_screen.dart' show compareMedia;
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
+import '../dialogs/selection_info.dart' show selectionContents;
 import '../theme.dart';
 import '../dialogs/dialogs.dart';
 import 'attachments_view.dart' show EncryptedImage, formatSize;
@@ -85,10 +86,29 @@ List<List<MediaItem>> similarGroups(
     return i;
   }
 
-  final h = [for (final it in pics) hashes[it.$2.id]!];
-  for (var i = 0; i < pics.length; i++) {
-    for (var j = i + 1; j < pics.length; j++) {
-      if (looksSame(h[i], h[j], maxDiff: maxDiff)) parent[root(j)] = root(i);
+  // Ten thousand pictures make fifty million pairs. Those of one print go
+  // together at once; of the others only pairs that can be alike are looked
+  // at: prints [maxDiff] bits apart have one of maxDiff + 1 pieces in common.
+  final first = <int, int>{};
+  for (final (i, it) in pics.indexed) {
+    final h = hashes[it.$2.id]!;
+    final f = first[h];
+    f == null ? first[h] = i : parent[root(i)] = root(f);
+  }
+  final prints = first.entries.toList();
+  final parts = maxDiff + 1;
+  for (var k = 0; k < parts; k++) {
+    final from = 64 * k ~/ parts, wide = 64 * (k + 1) ~/ parts - from;
+    final mask = wide >= 64 ? -1 : (1 << wide) - 1;
+    final near = <int, List<MapEntry<int, int>>>{};
+    for (final e in prints) {
+      final l = near[(e.key >>> from) & mask] ??= [];
+      for (final o in l) {
+        if (looksSame(o.key, e.key, maxDiff: maxDiff)) {
+          parent[root(e.value)] = root(o.value);
+        }
+      }
+      l.add(e);
     }
   }
   final groups = <int, List<MediaItem>>{};
@@ -97,7 +117,11 @@ List<List<MediaItem>> similarGroups(
   }
   final bySize = <String, List<MediaItem>>{};
   for (final it in items) {
-    if (it.$2.kind == AttachmentKind.image || it.$2.size <= 0) continue;
+    // A picture with no print (one colour, unreadable) goes by its size too.
+    if (it.$2.size <= 0 ||
+        it.$2.kind == AttachmentKind.image && hashes[it.$2.id] != null) {
+      continue;
+    }
     (bySize['${it.$2.kind.name}:${it.$2.size}'] ??= []).add(it);
   }
   return [
@@ -106,16 +130,24 @@ List<List<MediaItem>> similarGroups(
   ]..sort((a, b) => b.length.compareTo(a.length));
 }
 
-/// Every file of the notebook that can be looked at now, each once.
-List<MediaItem> allFiles(Vault v) {
+/// Every file of the notebook that can be looked at now, each once; [only]:
+/// of these notes and of what lies in these folders.
+List<MediaItem> allFiles(Vault v, {List<String>? only}) {
   final off = {...v.hiddenMedia, ...v.media.hidden};
   return eachOnce([
-    for (final n in v.all)
+    for (final n in only == null ? v.all : selectionContents(v, only))
       if (!n.isFolder && !v.isHidden(n) && !v.isBehindLock(n))
         for (final a in n.attachments)
           if (a.hasBlob && !off.contains(a.id)) (n, a),
   ]);
 }
+
+/// «Найти одинаковые» of the notes and folders [ids].
+Future<void> openSimilar(BuildContext context, List<String> ids) =>
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => SimilarScreen(only: ids)),
+    );
 
 String _groupKey(List<MediaItem> g) =>
     ([for (final it in g) it.$2.id]..sort()).join(' ');
@@ -123,7 +155,9 @@ String _groupKey(List<MediaItem> g) =>
 /// «Одинаковые файлы»: the same frame twice, a video or a comic saved again.
 /// One of each group is kept, and stands wherever the others stood.
 class SimilarScreen extends StatefulWidget {
-  const SimilarScreen({super.key});
+  /// Notes and folders to look in; null = everywhere.
+  final List<String>? only;
+  const SimilarScreen({super.key, this.only});
 
   @override
   State<SimilarScreen> createState() => _SimilarScreenState();
@@ -133,6 +167,9 @@ class _SimilarScreenState extends State<SimilarScreen> {
   int _done = 0, _todo = 0;
   bool _working = false;
   bool _asked = false;
+
+  /// Copies of the chosen files are looked for in the other notes too.
+  bool _wide = false;
   late Vault _vault;
 
   /// What is kept of a group, when not the biggest.
@@ -161,7 +198,7 @@ class _SimilarScreenState extends State<SimilarScreen> {
   Future<void> _fingerprints() async {
     final v = _vault;
     final missing = [
-      for (final it in allFiles(v))
+      for (final it in _files())
         if (it.$2.kind == AttachmentKind.image &&
             !v.media.hashes.containsKey(it.$2.id))
           it.$2.id,
@@ -169,6 +206,7 @@ class _SimilarScreenState extends State<SimilarScreen> {
     if (missing.isEmpty) return;
     setState(() {
       _working = true;
+      _done = 0;
       _todo = missing.length;
     });
     for (final id in missing) {
@@ -190,16 +228,38 @@ class _SimilarScreenState extends State<SimilarScreen> {
     if (mounted) setState(() => _working = false);
   }
 
+  List<MediaItem> _files() =>
+      allFiles(_vault, only: _wide ? null : widget.only);
+
   List<List<MediaItem>> _groups() {
     final v = _vault;
     final fine = v.log.fine['same'] ?? const {};
+    final here = _wide
+        ? {for (final it in allFiles(v, only: widget.only)) it.$2.id}
+        : null;
     return [
-      for (final g in similarGroups(allFiles(v), {
+      for (final g in similarGroups(_files(), {
         for (final e in v.media.hashes.entries)
           if (e.value != 0) e.key: e.value,
       }))
-        if (!fine.containsKey(_groupKey(g))) g,
+        if (!fine.containsKey(_groupKey(g)) &&
+            (here == null || g.any((it) => here.contains(it.$2.id))))
+          g,
     ];
+  }
+
+  void _look(bool wide) {
+    if (wide == _wide || _working || _busy.isNotEmpty) return;
+    setState(() => _wide = wide);
+    unawaited(_fingerprints());
+  }
+
+  /// Where it is being looked, for the head of the list.
+  String get _where {
+    final ids = widget.only!;
+    return ids.length == 1
+        ? '«${_vault.get(ids.single)?.displayTitle ?? ''}»'
+        : 'Выбранное: ${ids.length}';
   }
 
   MediaItem _bestOf(List<MediaItem> g) {
@@ -233,7 +293,9 @@ class _SimilarScreenState extends State<SimilarScreen> {
         if (lost.id == best.$2.id) continue;
         final same = await v.sameContent(plain, lost.id);
         // Files of one size are not yet the same file.
-        if (!same && lost.kind != AttachmentKind.image) {
+        if (!same &&
+            (lost.kind != AttachmentKind.image ||
+                (v.media.hashes[lost.id] ?? 0) == 0)) {
           other.add(it);
           continue;
         }
@@ -324,6 +386,32 @@ class _SimilarScreenState extends State<SimilarScreen> {
   Widget _head(List<List<MediaItem>> groups, int spare) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (widget.only != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_where, maxLines: 2, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (wide, name) in const [
+                    (false, 'Только здесь'),
+                    (true, 'И в других заметках'),
+                  ])
+                    ChoiceChip(
+                      key: Key('sameWide_$wide'),
+                      label: Text(name),
+                      selected: _wide == wide,
+                      onSelected: (_) => _look(wide),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ListTile(
         title: Text(
           groups.isEmpty

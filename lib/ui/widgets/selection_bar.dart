@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'similar_media.dart' show openSimilar;
 import '../compare/compare_screen.dart';
 import '../folder_shrink.dart';
 import '../../data/models.dart';
@@ -115,6 +116,8 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                 await showSelectionInfo(screen, ids);
               case 'shrink':
                 await openFolderShrink(screen, ids);
+              case 'same':
+                await openSimilar(screen, ids);
               case 'compare':
                 await compareNotes(screen, [
                   for (final id in ids) ?vault.get(id),
@@ -153,6 +156,11 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
               key: Key('selShrink'),
               value: 'shrink',
               child: Text('Сжать фото и видео'),
+            ),
+            const PopupMenuItem(
+              key: Key('selSame'),
+              value: 'same',
+              child: Text('Найти одинаковые файлы'),
             ),
             if (selected.length == 2)
               const PopupMenuItem(

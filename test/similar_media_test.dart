@@ -1,10 +1,17 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/ui/navigation.dart';
+import 'package:notty/ui/widgets/media_grid.dart' show MediaItem;
 import 'package:notty/ui/widgets/similar_media.dart';
+
+import 'fakes.dart';
 
 /// A left-to-right (or right-to-left) gradient picture of [w]×[h], as PNG.
 Future<Uint8List> _picture(int w, int h, {bool flip = false}) async {
@@ -62,5 +69,165 @@ void main() {
       (n('3'), v('c', 200)),
     ], const {});
     expect(g.single.map((it) => it.$2.id), ['a', 'b']);
+  });
+
+  test('the quick way finds the same groups as looking at every pair', () {
+    final rnd = Random(7);
+    final prints = <int>[];
+    while (prints.length < 600) {
+      final h = (rnd.nextInt(1 << 32) << 32) | rnd.nextInt(1 << 32);
+      prints.add(h);
+      // Some near copies, up to seven bits off: a part is over the line.
+      for (var k = rnd.nextInt(3); k > 0; k--) {
+        var x = h;
+        for (var b = rnd.nextInt(8); b > 0; b--) {
+          x ^= 1 << rnd.nextInt(64);
+        }
+        prints.add(x);
+      }
+    }
+    final items = <MediaItem>[
+      for (var i = 0; i < prints.length; i++)
+        (
+          Node(id: 'n', type: NodeType.note),
+          Attachment(id: '$i', kind: AttachmentKind.image, name: '$i'),
+        ),
+    ];
+    final group = List<int>.generate(prints.length, (i) => i);
+    for (var i = 0; i < prints.length; i++) {
+      for (var j = i + 1; j < prints.length; j++) {
+        if (!looksSame(prints[i], prints[j])) continue;
+        final (a, b) = (group[i], group[j]);
+        for (var k = 0; k < group.length; k++) {
+          if (group[k] == b) group[k] = a;
+        }
+      }
+    }
+    final want = <int, Set<String>>{};
+    for (final (i, g) in group.indexed) {
+      (want[g] ??= {}).add('$i');
+    }
+    String text(Iterable<Iterable<String>> x) =>
+        ([for (final g in x) (g.toList()..sort()).join(',')]..sort()).join(' ');
+    final got = similarGroups(items, {
+      for (final (i, h) in prints.indexed) '$i': h,
+    });
+    expect(got, isNotEmpty);
+    expect(
+      text(got.map((g) => g.map((it) => it.$2.id))),
+      text(want.values.where((g) => g.length > 1)),
+    );
+  });
+
+  test('ten thousand pictures take no time', () {
+    final rnd = Random(3);
+    final items = <MediaItem>[
+      for (var i = 0; i < 10000; i++)
+        (
+          Node(id: 'n', type: NodeType.note),
+          Attachment(id: '$i', kind: AttachmentKind.image, name: '$i'),
+        ),
+    ];
+    final w = Stopwatch()..start();
+    similarGroups(items, {
+      for (var i = 0; i < 10000; i++)
+        '$i': (rnd.nextInt(1 << 32) << 32) | rnd.nextInt(1 << 32),
+    });
+    // ignore: avoid_print
+    print('10000: ${w.elapsedMilliseconds} ms');
+    expect(w.elapsedMilliseconds, lessThan(2000));
+  });
+
+  testWidgets('looked for in one note, in a folder, or against the rest', (
+    t,
+  ) async {
+    final (app, services) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node folder, a, b, c;
+    await io(t, () async {
+      final dir = await services.tempDir();
+      Future<void> put(Node n, String name, int fill) async {
+        final f = File('${dir.path}/$name');
+        await f.writeAsBytes(List.filled(5000 + fill, fill));
+        await v.addFileAttachment(n, f, kind: AttachmentKind.file);
+      }
+
+      folder = await v.createNode(NodeType.folder, null, title: 'Папка');
+      a = await v.createNode(NodeType.note, folder.id, title: 'А');
+      b = await v.createNode(NodeType.note, folder.id, title: 'Б');
+      c = await v.createNode(NodeType.note, null, title: 'Далеко');
+      await put(a, 'a1.zip', 1);
+      await put(a, 'a2.zip', 1);
+      await put(a, 'a3.zip', 2);
+      await put(b, 'b3.zip', 2);
+      await put(b, 'b4.zip', 3);
+      await put(c, 'c4.zip', 3);
+      await put(c, 'c5.zip', 4);
+      await put(c, 'c6.zip', 4);
+    });
+    await t.pumpAndSettle();
+    final ctx = t.element(find.byType(Scaffold).first);
+    Finder groups() => find.byWidgetPredicate(
+      (w) => w is Card && '${w.key}'.contains('same_'),
+    );
+
+    unawaited(openSimilar(ctx, [a.id]));
+    await t.pumpAndSettle();
+    expect(find.text('«А»'), findsOneWidget);
+    expect(groups(), findsOneWidget);
+    // Against the rest: a3 lies in «Б» too; what is only elsewhere is not
+    // shown.
+    await t.tap(find.byKey(const Key('sameWide_true')));
+    await t.pumpAndSettle();
+    expect(groups(), findsNWidgets(2));
+    Navigator.of(ctx).pop();
+    await t.pumpAndSettle();
+
+    unawaited(openSimilar(ctx, [folder.id]));
+    await t.pumpAndSettle();
+    expect(groups(), findsNWidgets(2));
+    Navigator.of(ctx).pop();
+    await t.pumpAndSettle();
+
+    // From the menu of a held note.
+    unawaited(showItemActions(ctx, c));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('actionMore')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Найти одинаковые файлы'));
+    await t.tap(find.text('Найти одинаковые файлы'));
+    await t.pumpAndSettle();
+    expect(find.text('«Далеко»'), findsOneWidget);
+    expect(groups(), findsOneWidget);
+  });
+
+  testWidgets('pictures of one colour: copies go, others of one size stay', (
+    t,
+  ) async {
+    final (app, services) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node a;
+    await io(t, () async {
+      final dir = await services.tempDir();
+      a = await v.createNode(NodeType.note, null, title: 'А');
+      for (final (i, c) in const [0x4080c0, 0x4080c0, 0xc08040].indexed) {
+        final f = await writeImage('${dir.path}/$i.bmp', c);
+        await v.addFileAttachment(a, f, kind: AttachmentKind.image);
+        v.media.hashes[a.attachments.last.id] = 0;
+      }
+    });
+    await t.pumpAndSettle();
+    final other = a.attachments.last.id;
+    unawaited(openSimilar(t.element(find.byType(Scaffold).first), [a.id]));
+    final keep = find.byKey(Key('sameKeep_${a.attachments.first.id}'));
+    await pumpUntil(t, keep);
+    await pumpIo(t);
+    await t.tap(keep);
+    await pumpUntil(t, find.text('Одинаковых нет'));
+    expect(a.attachments, hasLength(2));
+    expect(a.attachments.map((x) => x.id), contains(other));
+    await t.pump(const Duration(seconds: 12));
   });
 }
