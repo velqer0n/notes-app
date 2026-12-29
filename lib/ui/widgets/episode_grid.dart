@@ -9,7 +9,7 @@ import '../../data/vault.dart' show Vault, jsonClone;
 import '../../data/episodes.dart';
 import '../../data/mentions.dart';
 import '../../data/manga.dart'
-    show followTicks, lastChapterNumber, mangaPlace, tickedChapters;
+    show chaptersOf, followTicks, lastChapterNumber, mangaPlace, tickedChapters;
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
@@ -358,11 +358,23 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final known = [p.done, maxMarked].reduce((a, b) => a > b ? a : b);
     // The chapters lying here say it themselves.
     final here = lastChapterNumber(t);
-    _guess = p.total == 0 && here == 0;
+    final lying = isRead(t) ? chaptersOf(t).length : 0;
+    // A comic of one chapter, shown above already: nothing to count.
+    if (lying == 1 &&
+        here <= 1 &&
+        p.total <= 1 &&
+        known <= 1 &&
+        !t.hasParts &&
+        marks.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    _guess = p.total == 0 && lying == 0;
     final count = p.total > 0
         ? p.total
         : here > 0
         ? (here > known ? here : known)
+        : lying > 0
+        ? (lying > known ? lying : known)
         : known + 12;
     final diary = t.diary;
     if (widget.viewMode && p.done == 0 && marks.isEmpty && diary.isEmpty) {

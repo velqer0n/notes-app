@@ -137,6 +137,9 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
   late final PlatformServices _services = context.services;
   bool _ready = false;
 
+  /// The folder it all goes to, null = home.
+  late String? _to = widget.parentId;
+
   /// Null until asked.
   bool? _allowed;
   late Directory _at = Directory(widget.path ?? _services.phoneRoot.path);
@@ -237,14 +240,14 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
 
   /// The app folder this one was put into before.
   Node? _linked(String path) {
-    final parent = _vault.get(widget.parentId);
+    final parent = _vault.get(_to);
     if (phoneFoldersOf(parent).containsKey(path)) return parent;
     return _vault.all
         .where(
           (n) =>
               n.isFolder &&
               !n.isTrashed &&
-              n.parentId == widget.parentId &&
+              n.parentId == _to &&
               phoneFoldersOf(n).containsKey(path),
         )
         .firstOrNull;
@@ -365,15 +368,15 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     final whole = own && !_part;
     var into = whole
         ? _linked(path)
-        : _vault.get(_apart ? _asked!.parentId : widget.parentId);
+        : _vault.get(_apart ? _asked!.parentId : _to);
     if (own && !_apart && (into == null || _part) && (whole || _own)) {
-      into = _own || widget.parentId == null
+      into = _own || _to == null
           ? await vault.createNode(
               NodeType.folder,
-              widget.parentId,
+              _to,
               title: folderTitle(path),
             )
-          : vault.get(widget.parentId);
+          : vault.get(_to);
     }
     if (!mounted) return;
     final target = into;
@@ -636,7 +639,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
 
   Widget _results(FoundFolder f) {
     final count = [for (final g in f.groups) ...g.chosen].length;
-    final parent = _vault.get(widget.parentId);
+    final parent = _vault.get(_to);
     final linked = _picked == null && !_part ? _linked(f.path) : null;
     final photos = f.groups.any(
       (g) => g.kind == FoundKind.pictures && g.chosen.isNotEmpty,
@@ -780,6 +783,23 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                 _vault.settings.copyWith(compressImages: v),
               );
               setState(() {});
+            },
+          ),
+        if (_title == null && !_apart && linked == null && widget.path == null)
+          ListTile(
+            key: const Key('phoneTo'),
+            dense: true,
+            leading: Icon(Icons.folder, color: context.accent),
+            title: const Text('Куда'),
+            subtitle: Text(_vault.get(_to)?.displayTitle ?? 'Главная'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final r = await pickFolder(
+                context,
+                _vault,
+                title: 'В какую папку?',
+              );
+              if (r != null && r.$1 && mounted) setState(() => _to = r.$2);
             },
           ),
         Padding(

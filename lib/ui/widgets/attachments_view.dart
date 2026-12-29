@@ -46,6 +46,7 @@ import '../who/who_pick.dart' show markWhoFor;
 import '../ocr.dart';
 import '../speech.dart';
 import '../poster_offers.dart' show posterOffers;
+import '../manga/file_to_comic.dart';
 import 'photo_gallery.dart' show allPhotoIds, hasGallery;
 import 'item_icon.dart';
 import '../media_add.dart';
@@ -756,6 +757,14 @@ class AttachmentsView extends StatelessWidget {
                   subtitle: const Text('для чтения здесь; файл останется'),
                   onTap: () => Navigator.pop(c, 'story'),
                 ),
+              if (mayBeComic(a) && !context.vault.isGuest(node))
+                ListTile(
+                  key: const Key('attComic'),
+                  leading: const Icon(Icons.auto_stories),
+                  title: const Text('Сделать комиксом'),
+                  subtitle: const Text('если внутри страницы-картинки'),
+                  onTap: () => Navigator.pop(c, 'comic'),
+                ),
               if (isBookFile(a) && !isStory(node)) ?_allBooksTile(c, node),
               if (shown(node, noImages: noImages).length > 1)
                 ListTile(
@@ -1183,23 +1192,37 @@ class OtherTile extends StatelessWidget {
         formatSize(a.size),
       ),
     };
+    final tile = ListTile(
+      leading: Icon(icon, color: color),
+      title: Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: onMenu == null
+          ? null
+          : IconButton(icon: const Icon(Icons.more_vert), onPressed: onMenu),
+      onTap: () => isPdf(a)
+          ? openPdf(context, node, a)
+          : openOther(context, a, node: node),
+      onLongPress: onMenu,
+    );
     return Card(
       color: NColors.panel,
       margin: const EdgeInsets.only(top: 6),
-      child: ListTile(
-        leading: Icon(icon, color: color),
-        title: Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: subtitle == null
-            ? null
-            : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: onMenu == null
-            ? null
-            : IconButton(icon: const Icon(Icons.more_vert), onPressed: onMenu),
-        onTap: () => isPdf(a)
-            ? openPdf(context, node, a)
-            : openOther(context, a, node: node),
-        onLongPress: onMenu,
-      ),
+      child: onMenu != null && mayBeComic(a) && !context.vault.isGuest(node)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                tile,
+                ComicFileButtons(
+                  key: ValueKey('comic_${a.id}'),
+                  node: node,
+                  file: a,
+                  onRead: () => readArchiveComic(context, a),
+                ),
+              ],
+            )
+          : tile,
     );
   }
 }

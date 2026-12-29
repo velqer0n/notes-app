@@ -164,7 +164,9 @@ class ChaptersCard extends StatelessWidget {
                               ? 'Продолжить'
                               : read > 0
                               ? 'Дальше'
-                              : 'Читать'}: ${next.label}'
+                              : 'Читать'}'
+                          // The only one, called as its file: nothing to say.
+                          '${list.length == 1 && next.number.isEmpty ? '' : ': ${next.label}'}'
                           '${going ? ', стр. ${at.page + 1}' : ''}',
                 overflow: TextOverflow.ellipsis,
               ),

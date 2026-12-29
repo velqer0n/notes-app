@@ -369,13 +369,16 @@ typedef ChapterName = ({
 
 const _no = r'(\d{1,4}(?:[.,]\d{1,2})?)';
 final _vol = RegExp(
-  r'(?:^|[\s_\-,\[(])(?:том|т|vol(?:ume)?|v)[\s._]*' + _no + r'(?=$|[^\d])',
+  r'(?:^|[\s_\-,\[(])(?:том|т|tom|vol(?:ume)?|v)(?:[\s._]*|(?<=том|tom|volume)-)' +
+      _no +
+      r'(?=$|[^\d])',
   caseSensitive: false,
 );
 final _chap = RegExp(
   '(?:^|[\\s_\\-,\\[(\\d])'
-  '(?:глава|гл|chapter|chap|ch|ep(?:isode)?|эпизод|серия|c)'
-  '[\\s._#№]*$_no(?=\$|[^\\d])',
+  '(?:глава|гл|glava|chapter|chap|ch|ep(?:isode)?|эпизод|серия|c)'
+  // «glava-1», as links write it: after a whole word only.
+  '(?:[\\s._#№]*|(?<=глава|glava|chapter)-)$_no(?=\$|[^\\d])',
   caseSensitive: false,
 );
 final _chapAfter = RegExp(
@@ -385,6 +388,8 @@ final _chapAfter = RegExp(
 final _last = RegExp(
   '(?:^|[\\s_\\-#№(\\[])$_no[)\\]]?(?:\\s*[-–—:]\\s*(.+))?\$',
 );
+
+final _site = RegExp(r'^[\s\-]*\[[A-Za-z0-9 ._\-]+\]\s*$');
 
 /// «Название 79», «Название - Том 3 Глава 12.5 - Имя», «79» → the title, the
 /// volume and the chapter; null when no number of a chapter is there.
@@ -409,6 +414,8 @@ ChapterName? _parse(String file) {
     // The mark before «глава» may be the digit of a volume: it stays there.
     title = s.substring(0, from);
     name = s.substring(c.end);
+    // Only the site it is from: «glava-1_[Site.com]».
+    if (_site.hasMatch(name)) name = '';
   } else {
     final m = _last.firstMatch(s);
     if (m == null || v != null && m.start < v.end && m.end > v.start) {

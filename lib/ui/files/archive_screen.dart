@@ -12,6 +12,7 @@ import '../../data/story.dart' show manyWord;
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../manga/file_to_comic.dart';
 import '../media_add.dart' show addFilesTo;
 import '../share_in.dart' show receiveShared;
 import '../theme.dart';
@@ -22,9 +23,32 @@ Future<void> openArchive(BuildContext context, Attachment a, {Node? node}) =>
     Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => ArchiveScreen(file: a, node: node),
+        builder: (_) => ArchiveScreen(
+          file: a,
+          node: node,
+          onMake: node == null || !mayBeComic(a) || context.vault.isGuest(node)
+              ? null
+              : () {
+                  if (context.mounted) unawaited(fileToComic(context, node, a));
+                },
+        ),
       ),
     );
+
+/// The pages of [a] in the reader, as they lie; no note is made.
+Future<void> readArchiveComic(BuildContext context, Attachment a) async {
+  final f = await decryptToTemp(context, a);
+  // The guest removes the file it is given.
+  final copy = await f.copy('${f.path}.look');
+  if (!context.mounted) return;
+  await openGuest(
+    context,
+    SharedData(
+      files: [SharedFile(copy.path, a.name, 'application/zip')],
+      view: true,
+    ),
+  );
+}
 
 /// What lies in an archive: folder by folder, to look at a file or to take
 /// some of them out.
@@ -33,7 +57,10 @@ class ArchiveScreen extends StatefulWidget {
 
   /// The note the archive lies in.
   final Node? node;
-  const ArchiveScreen({super.key, required this.file, this.node});
+
+  /// Makes a comic of it, when its note may hold one.
+  final VoidCallback? onMake;
+  const ArchiveScreen({super.key, required this.file, this.node, this.onMake});
 
   @override
   State<ArchiveScreen> createState() => _ArchiveScreenState();
@@ -143,6 +170,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (got == null || !mounted) return;
     await openGuest(context, SharedData(files: got, view: true));
   }
+
+  bool get _keeps => widget.onMake != null;
 
   Future<void> _comic() async {
     final f = _plain;
@@ -359,6 +388,19 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           title: const Text('Читать как комикс'),
           subtitle: Text('страниц: ${b.files.length}'),
           onTap: () => unawaited(_comic()),
+        ),
+      if (comic && _keeps)
+        ListTile(
+          key: const Key('boxMakeComic'),
+          leading: Icon(Icons.library_add_outlined, color: context.accent),
+          title: const Text('Сделать комиксом'),
+          subtitle: const Text('с главами, местом чтения и отметками'),
+          onTap: () {
+            // Back in the note: it turns into the comic itself.
+            final under = widget.onMake!;
+            Navigator.pop(context);
+            under();
+          },
         ),
       if (b.locked)
         const ListTile(

@@ -20,6 +20,7 @@ import '../../data/models.dart';
 import '../../data/story.dart' show isStory;
 import '../../editor/sound_editor_screen.dart' show revertFile;
 import '../app_scope.dart';
+import '../manga/file_to_comic.dart' show fileToComic;
 import '../dialogs/dialogs.dart';
 import '../media_add.dart';
 import '../theme.dart';
@@ -102,6 +103,8 @@ Future<void> attachmentAction(
       await bookFilesToStory(context, node, [a]);
     case 'stories':
       await bookFilesToStory(context, node, bookFilesOf(node));
+    case 'comic':
+      await fileToComic(context, node, a);
     case 'download':
       await downloadAttachments(context, [a]);
     case 'outside':
