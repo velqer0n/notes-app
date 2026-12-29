@@ -7,6 +7,8 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/page_fix.dart';
+import 'package:notty/data/picture_diff.dart';
 import 'package:notty/ui/navigation.dart';
 import 'package:notty/ui/widgets/media_grid.dart' show MediaItem;
 import 'package:notty/ui/widgets/similar_media.dart';
@@ -32,7 +34,74 @@ Future<Uint8List> _picture(int w, int h, {bool flip = false}) async {
   return png!.buffer.asUint8List();
 }
 
+/// One drawing; [eye] is the small thing that differs between variants.
+Future<Uint8List> _variant(int w, int h, Color eye) async {
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)..scale(w / 900, h / 600);
+  c.drawRect(
+    const Rect.fromLTWH(0, 0, 900, 600),
+    Paint()
+      ..shader = ui.Gradient.linear(Offset.zero, const Offset(900, 200), [
+        const Color(0xff203060),
+        const Color(0xffe0d0a0),
+      ]),
+  );
+  for (var i = 0; i < 9; i++) {
+    c.drawCircle(
+      Offset(60 + i * 95, 420 - i * 30),
+      34,
+      Paint()..color = Color(0xff406020 + i * 0x101510),
+    );
+  }
+  c.drawRect(const Rect.fromLTWH(500, 480, 26, 20), Paint()..color = eye);
+  final img = await rec.endRecording().toImage(w, h);
+  final png = await img.toByteData(format: ui.ImageByteFormat.png);
+  return png!.buffer.asUint8List();
+}
+
 void main() {
+  testWidgets('variants of one drawing are not copies; its smaller copy is', (
+    t,
+  ) async {
+    final (app, services) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node a;
+    late List<int?> prints;
+    late PictureDiff seen, copy;
+    await io(t, () async {
+      final pics = [
+        await _variant(900, 600, Colors.white),
+        await _variant(450, 300, Colors.white),
+        await _variant(900, 600, Colors.black),
+      ];
+      prints = [for (final p in pics) await pictureHash(p)];
+      final facts = [
+        for (final p in pics) await lookAtPage(PageSource('p', () async => p)),
+      ];
+      copy = (await comparePictures(pics[0], facts[0], pics[1], facts[1]))!;
+      seen = (await comparePictures(pics[0], facts[0], pics[2], facts[2]))!;
+      final dir = await services.tempDir();
+      a = await v.createNode(NodeType.note, null, title: 'А');
+      for (final (i, p) in pics.indexed) {
+        final f = File('${dir.path}/$i.png');
+        await f.writeAsBytes(p);
+        await v.addFileAttachment(a, f, kind: AttachmentKind.image);
+      }
+    });
+    // By the print alone all three are one picture.
+    expect(looksSame(prints[0]!, prints[2]!), isTrue);
+    expect(copy.alike, isTrue);
+    expect(seen.partly, isTrue);
+
+    await t.pumpAndSettle();
+    final ids = [for (final x in a.attachments) x.id];
+    unawaited(openSimilar(t.element(find.byType(Scaffold).first), [a.id]));
+    await pumpUntil(t, find.byKey(Key('samePick_${ids[0]}')));
+    expect(find.byKey(Key('samePick_${ids[1]}')), findsOneWidget);
+    expect(find.byKey(Key('samePick_${ids[2]}')), findsNothing);
+  });
+
   testWidgets('the same picture in two sizes is one group', (tester) async {
     final hashes = await tester.runAsync(() async {
       return [

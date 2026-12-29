@@ -39,12 +39,19 @@ class PictureDiff {
   /// Farther apart than packing alone makes them.
   static const far = 24;
 
+  /// One field this far apart is already a changed detail, however small:
+  /// a picture saved smaller or packed harder strays by some 30.
+  static const sure = 60;
+
   double get share =>
       fields.isEmpty ? 0 : fields.where((x) => x > far).length / fields.length;
 
   // Shades drawn in place of colours are not another drawing yet.
   bool get other => share > (byLines ? 0.55 : 0.4);
-  bool get partly => !other && share > (byLines ? 0.02 : 0.002);
+  bool get partly =>
+      !other &&
+      (share > (byLines ? 0.02 : 0.002) ||
+          !byLines && fields.any((x) => x > sure));
   bool get alike => !other && !partly;
 
   /// Which is sharper for the eye: 1 or 2, 0 = the same.

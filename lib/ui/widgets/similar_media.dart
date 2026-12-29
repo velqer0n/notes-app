@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -51,6 +52,108 @@ Future<int?> pictureHash(Uint8List bytes) async {
   } catch (_) {
     return null;
   }
+}
+
+/// A closer look at a picture, 96 fields along the longer side: what the
+/// print of 64 bits is too coarse for — other eyes, a thing in the hand.
+class CloseLook {
+  final int across, down;
+  final Uint8List colours;
+  const CloseLook(this.across, this.down, this.colours);
+
+  static const _fields = 96, _points = 4;
+
+  static Future<CloseLook?> of(Uint8List bytes) async {
+    try {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final about = await ui.ImageDescriptor.encoded(buffer);
+      final k = _fields / math.max(about.width, about.height);
+      final across = math.max(1, (about.width * k).round());
+      final down = math.max(1, (about.height * k).round());
+      final w = across * _points, h = down * _points;
+      final codec = await about.instantiateCodec(
+        targetWidth: w,
+        targetHeight: h,
+      );
+      final frame = await codec.getNextFrame();
+      final data = await frame.image.toByteData();
+      frame.image.dispose();
+      codec.dispose();
+      about.dispose();
+      buffer.dispose();
+      if (data == null) return null;
+      final sums = Int32List(across * down * 3);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final f = (y ~/ _points * across + x ~/ _points) * 3;
+          for (var c = 0; c < 3; c++) {
+            sums[f + c] += data.getUint8((y * w + x) * 4 + c);
+          }
+        }
+      }
+      return CloseLook(
+        across,
+        down,
+        Uint8List.fromList([for (final x in sums) x ~/ (_points * _points)]),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Saved smaller or packed harder, a picture strays by some 30 in its
+  /// worst field; a changed detail by 75 and more.
+  static const _far = 45;
+
+  bool sameAs(CloseLook o) {
+    // Rounding of the size may cost one field.
+    if ((across - o.across).abs() > 1 || (down - o.down).abs() > 1) {
+      return false;
+    }
+    final w = math.min(across, o.across), h = math.min(down, o.down);
+    final tint = List.filled(3, 0.0);
+    int d(int x, int y, int c) =>
+        colours[(y * across + x) * 3 + c] -
+        o.colours[(y * o.across + x) * 3 + c];
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        for (var c = 0; c < 3; c++) {
+          tint[c] += d(x, y, c) / (w * h);
+        }
+      }
+    }
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        for (var c = 0; c < 3; c++) {
+          final v = d(x, y, c);
+          if (math.min(v.abs(), (v - tint[c]).abs()) > _far) return false;
+        }
+      }
+    }
+    return true;
+  }
+}
+
+/// [g] parted into real copies: variants of one drawing share a print but
+/// are not copies. A picture that could not be looked at stays alone.
+List<List<MediaItem>> onlyCopies(
+  List<MediaItem> g,
+  Map<String, CloseLook?> looks,
+) {
+  final out = <List<MediaItem>>[];
+  for (final it in g) {
+    final l = looks[it.$2.id];
+    final home = l == null
+        ? null
+        : out.where((o) {
+            return o.every((x) => looks[x.$2.id]?.sameAs(l) ?? false);
+          }).firstOrNull;
+    home == null ? out.add([it]) : home.add(it);
+  }
+  return [
+    for (final o in out)
+      if (o.length > 1) o,
+  ];
 }
 
 int _bits(int x) {
@@ -175,6 +278,9 @@ class _SimilarScreenState extends State<SimilarScreen> {
   /// What is kept of a group, when not the biggest.
   final _best = <String, String>{};
 
+  /// Closer looks at pictures whose prints agree.
+  final _looks = <String, CloseLook?>{};
+
   /// Groups being put in order.
   final _busy = <String>{};
   int _freed = 0, _trashed = 0;
@@ -203,7 +309,6 @@ class _SimilarScreenState extends State<SimilarScreen> {
             !v.media.hashes.containsKey(it.$2.id))
           it.$2.id,
     ];
-    if (missing.isEmpty) return;
     setState(() {
       _working = true;
       _done = 0;
@@ -224,12 +329,42 @@ class _SimilarScreenState extends State<SimilarScreen> {
         setState(() {});
       }
     }
-    await v.saveMedia();
+    if (missing.isNotEmpty) await v.saveMedia();
+    // Pictures whose prints agree are looked at closer.
+    final close = [
+      for (final g in _alike())
+        for (final it in g)
+          if (_byPrint(it) && !_looks.containsKey(it.$2.id)) it.$2.id,
+    ];
+    if (mounted) {
+      setState(() {
+        _done = 0;
+        _todo = close.length;
+      });
+    }
+    for (final id in close) {
+      if (!_working || !mounted) break;
+      CloseLook? l;
+      try {
+        l = await CloseLook.of(await v.readAttachment(id));
+      } catch (_) {}
+      _looks[id] = l;
+      if (mounted) setState(() => _done++);
+    }
     if (mounted) setState(() => _working = false);
   }
 
   List<MediaItem> _files() =>
       allFiles(_vault, only: _wide ? null : widget.only);
+
+  bool _byPrint(MediaItem it) =>
+      it.$2.kind == AttachmentKind.image &&
+      (_vault.media.hashes[it.$2.id] ?? 0) != 0;
+
+  List<List<MediaItem>> _alike() => similarGroups(_files(), {
+    for (final e in _vault.media.hashes.entries)
+      if (e.value != 0) e.key: e.value,
+  });
 
   List<List<MediaItem>> _groups() {
     final v = _vault;
@@ -238,13 +373,11 @@ class _SimilarScreenState extends State<SimilarScreen> {
         ? {for (final it in allFiles(v, only: widget.only)) it.$2.id}
         : null;
     return [
-      for (final g in similarGroups(_files(), {
-        for (final e in v.media.hashes.entries)
-          if (e.value != 0) e.key: e.value,
-      }))
-        if (!fine.containsKey(_groupKey(g)) &&
-            (here == null || g.any((it) => here.contains(it.$2.id))))
-          g,
+      for (final a in _alike())
+        for (final g in _byPrint(a.first) ? onlyCopies(a, _looks) : [a])
+          if (!fine.containsKey(_groupKey(g)) &&
+              (here == null || g.any((it) => here.contains(it.$2.id))))
+            g,
     ];
   }
 
