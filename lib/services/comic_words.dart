@@ -273,7 +273,9 @@ class ComicTranslator extends ChangeNotifier {
     final work = BackgroundWork.instance;
     final t = _tasks[n.id] = work.start(
       s,
-      'Перевожу «${n.displayTitle}»',
+      to == readOnly
+          ? 'Читаю надписи «${n.displayTitle}»'
+          : 'Перевожу «${n.displayTitle}»',
       onStop: () => stop = true,
     );
     bool ended() => stop || vault.isDisposed;
@@ -351,7 +353,10 @@ class ComicTranslator extends ChangeNotifier {
             final lang = from.isEmpty
                 ? WordsMaker.langOf(l, known: w.from)
                 : from;
-            if (l.isNotEmpty && lang != null) {
+            if (to == readOnly) {
+              if (w.from.isEmpty && lang != null) w.from = lang;
+              said += l.length;
+            } else if (l.isNotEmpty && lang != null) {
               if (lang == to) {
                 same++;
                 l.clear();
@@ -402,11 +407,15 @@ class ComicTranslator extends ChangeNotifier {
             ? 'Остановлено. Переведённое сохранено, продолжить можно с этого '
                   'места'
             : pages == 0
-            ? 'Всё уже было переведено'
+            ? to == readOnly
+                  ? 'Всё уже было прочитано'
+                  : 'Всё уже было переведено'
             : same == pages
             ? 'Здесь и так этот язык'
             : [
-                'Переведено страниц: $pages',
+                to == readOnly
+                    ? 'Прочитано страниц: $pages'
+                    : 'Переведено страниц: $pages',
                 if (said == 0) 'надписей не нашлось',
                 if (bad > 0) 'не открылись: $bad',
               ].join(', '),

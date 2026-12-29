@@ -4,6 +4,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/comic_search.dart';
+import '../manga/manga_reader.dart';
 import '../../data/day_log.dart' show DayLog, isSecret;
 import '../../data/models.dart';
 import '../../data/story.dart';
@@ -33,6 +35,17 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   late final _q = TextEditingController(text: widget.query);
 
+  late final _comics = ComicSearch.of(context.vault);
+  void _more() {
+    if (mounted) setState(() {});
+  }
+
+  void _readComics() {
+    if (_q.text.trim().length > 1) {
+      unawaited(Future.microtask(_comics.load));
+    }
+  }
+
   /// Search everywhere instead of only in [SearchScreen.folderId].
   bool _everywhere = false;
 
@@ -45,6 +58,10 @@ class _SearchScreenState extends State<SearchScreen> {
     super.didChangeDependencies();
     if (_had) return;
     _had = true;
+    _comics.addListener(_more);
+    // Only read when something is looked for.
+    _q.addListener(_readComics);
+    _readComics();
     // The folder it was opened from goes before what was chosen once.
     if (context.vault.get(widget.folderId) == null) {
       _places = keptPlaces(context, 'text');
@@ -57,6 +74,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    _comics.removeListener(_more);
     _q.dispose();
     super.dispose();
   }
@@ -145,6 +163,18 @@ class _SearchScreenState extends State<SearchScreen> {
               results.addAll(l);
             }
           }
+          // What is written on the pages of comics, after the notes.
+          final comics = ComicSearch.of(vault);
+          final said = byMarks || _q.text.trim().length < 2
+              ? const <ComicHit>[]
+              : comics.find(
+                  _q.text,
+                  (n) =>
+                      (!inFolder ||
+                          vault.isDescendantOrSelf(n.id, folder.id)) &&
+                      (!byPlaces || places.stepOf(vault, n) >= 0) &&
+                      _marksOf(n).containsAll(_marks),
+                );
           final marks = counts.keys.toList()
             ..sort((a, b) {
               final s =
@@ -276,7 +306,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             );
           }
-          if (results.isEmpty) {
+          if (results.isEmpty && said.isEmpty) {
             return withScope(
               Center(
                 child: Text(
@@ -284,6 +314,8 @@ class _SearchScreenState extends State<SearchScreen> {
                       ? 'Нет ничего, где есть сразу ${_marks.join(' + ')}'
                       : byPlaces && !places.rest
                       ? 'В этих папках ничего не найдено'
+                      : comics.loading
+                      ? 'Смотрю надписи комиксов…'
                       : inFolder
                       ? 'В этой папке ничего не найдено'
                       : 'Ничего не найдено',
@@ -293,8 +325,11 @@ class _SearchScreenState extends State<SearchScreen> {
           }
           return withScope(
             ListView.builder(
-              itemCount: results.length,
+              itemCount: results.length + said.length,
               itemBuilder: (c, i) {
+                if (i >= results.length) {
+                  return _comicLine(said, i - results.length);
+                }
                 final n = results[i];
                 final tile = ListTile(
                   leading: SizedBox(
@@ -343,6 +378,57 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _comicLine(List<ComicHit> l, int i) {
+    final h = l[i];
+    final tile = ListTile(
+      key: Key('comicHit_$i'),
+      leading: SizedBox(
+        width: 40,
+        child: CoverIcon(node: h.node, vault: context.vault, size: 34),
+      ),
+      title: Text(h.said, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${h.node.displayTitle} · ${h.chapter.label}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: () => _openHit(h),
+    );
+    if (i > 0) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+          child: Text(
+            'На страницах комиксов',
+            style: TextStyle(color: context.accent, fontSize: 13),
+          ),
+        ),
+        tile,
+      ],
+    );
+  }
+
+  Future<void> _openHit(ComicHit h) async {
+    _keep();
+    int? page;
+    try {
+      page = await ComicSearch.of(context.vault).pageOf(h);
+    } catch (_) {}
+    if (!mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MangaReader(
+          nodeId: h.node.id,
+          chapterId: h.chapter.id,
+          page: page ?? 0,
+        ),
       ),
     );
   }

@@ -17,7 +17,9 @@ import '../data/page_zip.dart';
 import '../data/phone_folder.dart' show sealed;
 import '../data/story.dart';
 import '../data/vault.dart';
+import '../data/translate_text.dart' show translateLangs;
 import '../services/background_work.dart';
+import '../services/burn_words.dart';
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
@@ -133,40 +135,66 @@ Future<SavedFile> _made(
 
 // ------------------------------------------------------------------- comics
 
-/// Whether each goes by itself; null: thought better of it.
-Future<bool?> _apart(BuildContext context, int count, int bytes) =>
-    showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (c) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
+/// Whether each goes by itself, and the language of the translation to be
+/// drawn in; null: thought better of it.
+Future<({bool apart, String? words})?> _how(
+  BuildContext context,
+  int count,
+  int bytes,
+  String? lang,
+) {
+  var words = false;
+  return showModalBottomSheet<({bool apart, String? words})>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: StatefulBuilder(
+          builder: (c, set) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
                 title: Text('Скачать: ${chapterCount(count)}'),
                 subtitle: Text(formatSize(bytes)),
               ),
+              if (lang != null)
+                SwitchListTile(
+                  key: const Key('saveWords'),
+                  title: const Text('С переводом на страницах'),
+                  subtitle: Text(
+                    '${translateLangs[lang]}, как в читалке. Это дольше, а '
+                    'страницы с надписями станут JPEG',
+                  ),
+                  value: words,
+                  onChanged: (on) => set(() => words = on),
+                ),
               ListTile(
                 key: const Key('saveApart'),
                 leading: const Icon(Icons.file_copy_outlined),
-                title: const Text('Каждую отдельным файлом'),
+                title: Text(count == 1 ? 'Файлом' : 'Каждую отдельным файлом'),
                 subtitle: const Text('.cbz — открывается в любой читалке'),
-                onTap: () => Navigator.pop(c, true),
+                onTap: () =>
+                    Navigator.pop(c, (apart: true, words: words ? lang : null)),
               ),
-              ListTile(
-                key: const Key('saveTogether'),
-                leading: const Icon(Icons.folder_zip_outlined),
-                title: const Text('Одним архивом'),
-                subtitle: const Text('.zip, внутри главы по порядку'),
-                onTap: () => Navigator.pop(c, false),
-              ),
+              if (count > 1)
+                ListTile(
+                  key: const Key('saveTogether'),
+                  leading: const Icon(Icons.folder_zip_outlined),
+                  title: const Text('Одним архивом'),
+                  subtitle: const Text('.zip, внутри главы по порядку'),
+                  onTap: () => Navigator.pop(c, (
+                    apart: false,
+                    words: words ? lang : null,
+                  )),
+                ),
             ],
           ),
         ),
       ),
-    );
+    ),
+  );
+}
 
 String chapterCount(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
 
@@ -186,8 +214,17 @@ Future<void> saveChapters(
     return;
   }
   final bytes = l.fold(0, (x, c) => x + c.$2.size);
-  final apart = l.length == 1 ? true : await _apart(context, l.length, bytes);
-  if (apart == null) return;
+  // The one shown, or any there is.
+  final shown = n.data['wordsLang'];
+  bool has(String x) => l.any((c) => c.$1.words.containsKey(x));
+  final lang = shown is String && has(shown)
+      ? shown
+      : translateLangs.keys.where(has).firstOrNull;
+  final how = l.length == 1 && lang == null
+      ? (apart: true, words: null)
+      : await _how(context, l.length, bytes, lang);
+  if (how == null) return;
+  final (:apart, :words) = how;
   final title = n.displayTitle;
   final taken = <String>{};
   final names = [
@@ -199,6 +236,19 @@ Future<void> saveChapters(
       final a = l[i].$2;
       say('«${l[i].$1.label}»');
       await _room(s, a.size);
+      if (words != null && l[i].$1.words.containsKey(words)) {
+        return _made(
+          s,
+          names[i],
+          (f) => chapterWithWords(
+            v,
+            l[i].$1,
+            words,
+            f,
+            step: (p, of) => say('«${l[i].$1.label}» · страница $p из $of'),
+          ),
+        );
+      }
       return await s.saveSealed(
             v.store.attachmentFile(a.id),
             v.rawKey,
@@ -220,6 +270,26 @@ Future<void> saveChapters(
       try {
         for (final (i, (c, a)) in l.indexed) {
           say('${i + 1} из ${l.length} · «${c.label}»');
+          final entry =
+              '${'${i + 1}'.padLeft(wide, '0')} ${safeFileName(c.label)}.cbz';
+          if (words != null && c.words.containsKey(words)) {
+            final t = File('${f.path}_$i');
+            try {
+              await chapterWithWords(
+                v,
+                c,
+                words,
+                t,
+                step: (p, of) => say(
+                  '${i + 1} из ${l.length} · «${c.label}» · страница $p из $of',
+                ),
+              );
+              await z.addFile(entry, t);
+            } finally {
+              if (await t.exists()) await t.delete();
+            }
+            continue;
+          }
           final src = sealed(v, a.id);
           final size = await src.length();
           Stream<Uint8List> pieces() async* {
@@ -228,17 +298,7 @@ Future<void> saveChapters(
             }
           }
 
-          await z.addStream(
-            ZipEntry(
-              '${'${i + 1}'.padLeft(wide, '0')} ${safeFileName(c.label)}.cbz',
-              0,
-              size,
-              size,
-              0,
-              false,
-            ),
-            pieces(),
-          );
+          await z.addStream(ZipEntry(entry, 0, size, size, 0, false), pieces());
         }
         whole = true;
       } finally {

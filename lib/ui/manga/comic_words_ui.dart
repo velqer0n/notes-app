@@ -141,6 +141,26 @@ class _WordsSheetState extends State<_WordsSheet> {
     }
   }
 
+  Future<void> _readAll(Node n, List<Chapter> l) async {
+    final s = context.services, v = _v;
+    if (!await partReady(context, ExtraPart.pages) || !mounted) return;
+    Navigator.pop(context);
+    unawaited(
+      ComicTranslator.of(v).run(
+        s,
+        n,
+        [
+          // What was translated was read too.
+          for (final c in l)
+            if (c.words.isEmpty || c.words.containsKey(readOnly)) c,
+        ],
+        from: _from,
+        to: readOnly,
+      ),
+    );
+    Toasts.instance.show('Читаю надписи, приложением можно пользоваться');
+  }
+
   Future<void> _auto(Node n, bool on) async {
     final to = _to!;
     if (on) {
@@ -330,6 +350,17 @@ class _WordsSheetState extends State<_WordsSheet> {
                     Navigator.pop(context);
                     unawaited(widget.page!());
                   },
+                ),
+              if (job.taskOf(n) == null && all.any((c) => c.words.isEmpty))
+                ListTile(
+                  key: const Key('wordsRead'),
+                  enabled: !_looking,
+                  leading: const Icon(Icons.manage_search),
+                  title: const Text('Только прочитать надписи'),
+                  subtitle: const Text(
+                    'Чтобы находить страницы по словам в поиске. Без перевода',
+                  ),
+                  onTap: () => _readAll(n, chosen ?? all),
                 ),
               ListTile(
                 key: const Key('wordsNames'),
