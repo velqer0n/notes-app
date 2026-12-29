@@ -48,3 +48,21 @@
 - Лицензия: Apache 2.0.
 - Что изменено: у двух читающих моделей на выходе сразу самый вероятный знак и
   уверенность в нём, а список знаков лежит рядом в `.txt`.
+
+# models/age
+
+По этим моделям приложение само ставит метку «обычное», «16+» или «18+».
+Скачиваются по кнопке, работают без интернета.
+
+- `signs.onnx` — [SmilingWolf/wd-vit-tagger-v3](https://huggingface.co/SmilingWolf/wd-vit-tagger-v3),
+  ревизия `7f6b584d0bd3f55c4531f14ba3d4761b2bccdc0f`, Apache 2.0: что видно на
+  картинке.
+- `rating.onnx` — `caformer_s36_plus` из
+  [deepghs/anime_rating](https://huggingface.co/deepghs/anime_rating), ревизия
+  `46be80bfe01a415efa5aa7c025528cac82a8b88a`, MIT: оценка рисунка целиком.
+- Что изменено: матричные умножения переведены в 8 бит (onnxruntime
+  `quantize_dynamic`).
+
+Ещё три модели приложение берёт прямо у авторов: `deepghs/anime_real_cls`
+отличает рисунок от фотографии, `OwenElliott/image-safety-classifier-s` (MIT) и
+`deepghs/nudenet_onnx` (Apache 2.0) смотрят на фотографии.
