@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/folder_pack_ui.dart';
+import 'package:notty/ui/navigation.dart';
 
 import 'fakes.dart';
 
@@ -91,5 +93,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ЗАГРУЗИТЬ'), findsNothing);
     expect(v.all.where((n) => n.title == 'Мир'), hasLength(2));
+  });
+
+  testWidgets('a note alone goes out to a file and comes back', (tester) async {
+    packIterations = 1000;
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    late Node note, smart;
+    await tester.runAsync(() async {
+      note = await v.createNode(NodeType.note, null, title: 'Снимки');
+      smart = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Умная',
+        template: 'smart',
+      );
+    });
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(Scaffold).first);
+
+    Future<void> menu(Node n) async {
+      unawaited(showItemActions(ctx, n));
+      await tester.pumpAndSettle();
+      final more = find.byKey(const Key('actionMore'));
+      if (more.evaluate().isNotEmpty) {
+        await tester.ensureVisible(more);
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await menu(smart);
+    expect(find.text('Выгрузить в файл (с паролем)'), findsNothing);
+    Navigator.of(ctx).pop();
+    await tester.pumpAndSettle();
+
+    await menu(note);
+    final out = find.text('Выгрузить в файл (с паролем)');
+    await tester.ensureVisible(out);
+    await tester.tap(out);
+    await tester.pumpAndSettle();
+    for (final ok in ['ДАЛЕЕ', 'ВЫГРУЗИТЬ']) {
+      await tester.enterText(find.byType(TextField).last, 'пароль');
+      await tester.pump();
+      await tester.tap(find.text(ok));
+      // A spinner turns while it is packed.
+      if (ok == 'ДАЛЕЕ') await tester.pumpAndSettle();
+    }
+    await _until(tester, () => services.shared.isNotEmpty);
+    await tester.pumpAndSettle();
+    final file = services.shared.single;
+    expect(file.path, endsWith('Снимки.notty'));
+
+    await tester.runAsync(() async {
+      final dir = await services.tempDir();
+      expectSync((await readPackInfo(file, dir)).notes, 1);
+      final back = await importFolder(v, file, 'пароль', null, dir);
+      expectSync(back.isFolder, isFalse);
+      expectSync(back.title, 'Снимки');
+      expectSync(back.id, isNot(note.id));
+
+      // A title packs add to lies in a folder: alone it updates itself and
+      // does not touch that folder.
+      final home = await v.createNode(NodeType.folder, null, title: 'Дом');
+      final title = await v.createNode(
+        NodeType.note,
+        home.id,
+        title: 'Тайтл',
+        template: 'title',
+      );
+      title.data['anchor'] = true;
+      await v.save(title);
+      final f = await exportFolder(
+        v,
+        title,
+        'п',
+        File('${dir.path}/t.notty'),
+        dir,
+      );
+      final count = v.all.length;
+      final got = await importFolder(v, f, 'п', null, dir);
+      expectSync(got.id, title.id);
+      expectSync(v.get(title.id)!.parentId, home.id);
+      expectSync(v.get(home.id)!.title, 'Дом');
+      expectSync(v.all.length, count);
+    });
   });
 }

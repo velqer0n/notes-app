@@ -98,7 +98,8 @@ class PackStoppedException implements Exception {
   const PackStoppedException();
 }
 
-/// Everything under [folder] that goes into the pack: the folder itself,
+/// Everything under [folder] (or a note alone) that goes into the pack:
+/// the folder itself,
 /// open subfolders and their notes (not trashed, not behind a lock).
 List<Node> packContents(Vault v, Node folder) {
   final out = <Node>[folder];
@@ -209,7 +210,8 @@ Future<File> exportFolder(
         'format': _format,
         'version': 1,
         'title': folder.displayTitle,
-        'notes': nodes.length - 1,
+        // The folder itself is not counted; a note alone is.
+        'notes': folder.isFolder ? nodes.length - 1 : 1,
         'files': files + same.length,
         if (fix) 'fix': true,
         'salt': base64Encode(salt),

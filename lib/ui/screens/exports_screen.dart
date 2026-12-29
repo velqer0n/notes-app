@@ -77,7 +77,7 @@ class _ExportsScreenState extends State<ExportsScreen> {
     if (!await confirm(
       context,
       'Удалить файл «${p.name}»?',
-      message: 'Сама папка в Notty останется.',
+      message: 'То, что выгружали, в Notty останется.',
       ok: 'УДАЛИТЬ',
       danger: true,
     )) {
@@ -105,7 +105,7 @@ class _ExportsScreenState extends State<ExportsScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Пусто. Файл папки (удержание папки → «Выгрузить в файл») '
+                  'Пусто. Удержите папку или заметку → «Выгрузить в файл»: файл '
                   'хранится здесь сутки: его можно отправить или сохранить '
                   'ещё раз.',
                   key: const Key('exportsEmpty'),
@@ -120,7 +120,7 @@ class _ExportsScreenState extends State<ExportsScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
-                  'Последний файл каждой папки хранится сутки после выгрузки.',
+                  'Последний файл каждой папки и заметки хранится сутки после выгрузки.',
                   style: TextStyle(color: NColors.textDim, fontSize: 13),
                 ),
               ),

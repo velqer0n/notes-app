@@ -771,7 +771,7 @@ Future<void> showItemActions(
   final vault = context.vault;
   final services = context.services;
   // Shown once known: the menu itself opens at once.
-  final kept = node.isFolder
+  final kept = !node.isSmart
       ? services.appDir().then((d) => exportOf(d, node.id))
       : null;
   Map<String, Widget> lines(BuildContext c) => {
@@ -831,7 +831,7 @@ Future<void> showItemActions(
             ? 'Обычная папка (не вселенная)'
             : 'Сделать вселенной (тайтлы, древа…)',
       ),
-    if (node.isFolder)
+    if (!node.isSmart)
       'packOut': _action(
         c,
         'packOut',

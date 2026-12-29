@@ -60,7 +60,9 @@ PackMatch matchPack(Vault v, List<Map<String, dynamic>> raw, String rootOld) {
   m.anchor = title;
   m.existing['${aj['id']}'] = title;
   final home = v.get(title.parentId ?? '');
-  if (home != null && home.isFolder) m.existing[rootOld] = home;
+  // A note packed alone is its own root: it stands for no folder.
+  final folder = raw.any((j) => j['id'] == rootOld && j['type'] == 'folder');
+  if (folder && home != null && home.isFolder) m.existing[rootOld] = home;
 
   final byLid = <String, Node>{
     for (final n in live)

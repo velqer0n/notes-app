@@ -54,15 +54,18 @@ String _fileName(String title) {
   return '${clean.isEmpty ? 'folder' : clean}.$packExtension';
 }
 
-/// "Выгрузить в файл": asks a password (twice) and shares the file.
+/// "Выгрузить в файл", a folder or a note alone: asks a password (twice) and shares the file.
 Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   final vault = context.vault;
   final services = context.services;
+  final alone = !folder.isFolder;
   final count = packContents(vault, folder).length - 1;
   final pw = await askNewPassword(
     context,
     'Пароль для файла',
-    hint: 'его спросят при загрузке ($count зап.)',
+    hint: alone
+        ? 'его спросят при загрузке'
+        : 'его спросят при загрузке ($count зап.)',
     again: 'Повторите пароль',
     ok: 'ВЫГРУЗИТЬ',
   );
@@ -112,7 +115,10 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
         return await splitFile(context, PickedFile(kept, () async {}));
       }
     }
-    await services.shareFile(kept, text: 'Папка Notty: ${folder.displayTitle}');
+    await services.shareFile(
+      kept,
+      text: '${alone ? 'Заметка' : 'Папка'} Notty: ${folder.displayTitle}',
+    );
   } catch (e) {
     if (context.mounted) showSnack(context, 'Не удалось: $e');
   }
