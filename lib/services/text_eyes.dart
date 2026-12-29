@@ -83,8 +83,14 @@ Future<(Float32List, int)> _flat(Pixels p, LineBox b) =>
     Isolate.run(() => readPlanes(p, b));
 
 /// What is written on [p]. [lang] is of the picture ('ru', 'en', 'ja',
-/// 'zh'); null = found out by the first lines.
-Future<List<TextLine>> readPage(TextEyes eyes, Pixels p, {String? lang}) async {
+/// 'zh'); null = found out by the first lines. [pick]: which of the lines
+/// found are to be read, all by default.
+Future<List<TextLine>> readPage(
+  TextEyes eyes,
+  Pixels p, {
+  String? lang,
+  List<LineBox> Function(List<LineBox> all)? pick,
+}) async {
   final found = <LineBox>[];
   final pieces = findPieces(p.w, p.h);
   for (final (top, high) in pieces) {
@@ -93,7 +99,8 @@ Future<List<TextLine>> readPage(TextEyes eyes, Pixels p, {String? lang}) async {
     final map = await eyes.find(px, w, h);
     found.addAll(await _lines(map, w, h, p.w, high, top));
   }
-  final boxes = pieces.length > 1 ? withoutDoubles(found) : found;
+  final all = pieces.length > 1 ? withoutDoubles(found) : found;
+  final boxes = pick == null ? all : pick(all).toList();
   if (boxes.isEmpty) return const [];
   // The longest lines tell the language best.
   boxes.sort((a, b) => _long(b).compareTo(_long(a)));
