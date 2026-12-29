@@ -191,4 +191,10 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Имена в переводах: `lib/data/name_book.dart` (`fixesFor`; у заметки и папки `data['wordFixes']`, у автора — `DayLog.names`), экран `ui/names_sheet.dart`, тест `name_book_test`.
 - Порядок фраз: `lib/data/page_order.dart` (кадры по пустым полосам, затем пузыри), `inOrder`/`wayOf` в `services/comic_words.dart`, `ChapterWords.ordered` — страницы, где порядок уже такой; тест `page_order_test`.
 - Теги файлов: `lib/data/media_tags.dart`, `editFileTags` в `ui/navigation.dart`; место в файле: `lib/data/file_place.dart`; описание папки: `ui/widgets/folder_about.dart`; тест `same_everywhere_test`, `file_place_test`.
+- Комикс вслух и порядок фраз: `services/comic_voice.dart`, `ui/manga/comic_voice_ui.dart`; порядок в `data/page_order.dart`, ключ `ordered` в файле слов
+- Новые главы сами: `services/comic_auto.dart` (`wordsAuto`); очередь на зарядку/ночь: `WorkWait` в `services/background_work.dart`
+- Слова комиксов в поиске: `services/comic_search.dart`; перевод на страницах в файл: `services/burn_words.dart`, вход `ui/save_chapters.dart`
+- Перевод рассказов и субтитров: `services/text_translate.dart` (`trBy` у оригинала, `trOf` у перевода и его частей, `trUp` — сколько строк готово), окно `ui/story/translate_story.dart`
+- Разбивка без заголовков: `data/book_cut.dart`, `askCut` в `ui/story/story_import.dart`
+- «Проверить новое на сайте»: `checkSite` в `ui/web/web_photos_screen.dart`; папки автора: `authorFolders` в `data/author_of.dart`
 - Поиск страницы по куску: `lib/data/page_find.dart` (сличение), `page_looks.dart` (маленькие копии страниц, `looks/<файл главы>.bin`, зашифрованы), экран `who/photo_search.dart`, рамка `widgets/piece_screen.dart`, тест `page_find_test`.

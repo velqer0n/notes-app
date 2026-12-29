@@ -332,6 +332,8 @@ class TextTranslator extends ChangeNotifier {
           src,
           to,
         )?.sections.where((x) => x.madeOf == id).firstOrNull;
+        // Said anew, a whole translation is replaced only by a whole one.
+        final half = old == null || old.upTo != null;
         var up = old?.upTo ?? 0;
         final out = <String>[];
         if (up > 0 && up < lines.length) {
@@ -399,14 +401,14 @@ class TextTranslator extends ChangeNotifier {
             out.add(l.put(r));
           }
           up = to;
-          if (up < lines.length && since.elapsed.inSeconds >= 30) {
+          if (half && up < lines.length && since.elapsed.inSeconds >= 30) {
             await keep(up);
           }
         }
         if (up >= lines.length) {
           await keep(null);
           done++;
-        } else if (up > 0) {
+        } else if (half && up > 0) {
           await keep(up);
         }
       }

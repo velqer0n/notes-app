@@ -129,6 +129,17 @@ void main() {
     ]);
     expect(v.get(n.id)!.sections.map((p) => p.text), before);
 
+    // Said anew and stopped halfway: the whole one stays.
+    calls = 0;
+    says.then = () {
+      if (++calls == 3) job.taskOf(n.id)!.onStop!();
+    };
+    await io(t, () => job.story(s, n, {second}, from: 'en', to: 'ru'));
+    says.then = null;
+    tr = translatedStory(v, v.get(n.id)!, 'ru')!;
+    expect(tr.sections.last.upTo, null);
+    expect(tr.sections.last.text.split('\n'), hasLength(60));
+
     // The same place, there and back.
     final there = samePlace(v, v.get(n.id)!, tr, second, 7)!;
     expect((there.part, there.index), (tr.sections.last.id, 7));
