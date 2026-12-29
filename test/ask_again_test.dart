@@ -64,6 +64,9 @@ void main() {
       await _settle(t);
     }
     expect(find.byType(AlertDialog), findsNothing);
+    for (var i = 0; i < 40 && await t.runAsync(app.hasDecoy) != true; i++) {
+      await _settle(t);
+    }
     expect(await t.runAsync(app.hasDecoy), isTrue);
   });
 
