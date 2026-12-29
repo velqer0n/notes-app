@@ -1,3 +1,5 @@
+import 'shared_delete.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'widgets/similar_media.dart' show openSimilar;
@@ -1310,21 +1312,49 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
   if (nodes.isEmpty) return;
   final folders = nodes.where((n) => n.isFolder).toList();
   final loved = lovedIn(vault, nodes);
-  if (folders.isNotEmpty || loved.isNotEmpty) {
+  final title = nodes.length > 1
+      ? 'Удалить ${nodes.length} шт.?'
+      : nodes.first.isFolder
+      ? 'Удалить папку «${nodes.first.displayTitle}»?'
+      : 'Удалить «${nodes.first.displayTitle}»?';
+  final message =
+      '${folders.isEmpty ? '' : 'Всё содержимое тоже попадёт в корзину. '}'
+      'Восстановить можно в течение ${vault.settings.trashDays} дней.';
+  // Files inside that other notes show too.
+  final inside = <String, Node>{
+    for (final n in nodes)
+      for (final x in n.isFolder ? vault.notesUnder(n.id) : [n])
+        if (!vault.isHidden(x) && !vault.isBehindLock(x)) x.id: x,
+  };
+  final shared = SharedFiles.of(vault, [
+    for (final n in inside.values)
+      for (final a in n.attachments) (n, a),
+  ]);
+  var also = const <(Node, Attachment)>[];
+  if (!shared.isEmpty) {
+    final r = await askShared(
+      context,
+      shared,
+      title: title,
+      message: message,
+      node: true,
+      here: folders.isEmpty && nodes.length == 1
+          ? 'Удалить только эту заметку'
+          : 'Удалить только выбранное',
+      loved: loved.length,
+    );
+    if (r == null) return;
+    if (r == DeleteFrom.everywhere) also = shared.rest;
+  } else if (folders.isNotEmpty || loved.isNotEmpty) {
     final ok = await confirmLoved(
       context,
-      nodes.length > 1
-          ? 'Удалить ${nodes.length} шт.?'
-          : nodes.first.isFolder
-          ? 'Удалить папку «${nodes.first.displayTitle}»?'
-          : 'Удалить «${nodes.first.displayTitle}»?',
+      title,
       loved: loved,
-      message:
-          '${folders.isEmpty ? '' : 'Всё содержимое тоже попадёт в корзину. '}'
-          'Восстановить можно в течение ${vault.settings.trashDays} дней.',
+      message: message,
     );
     if (!ok) return;
   }
+  await vault.trashAttachments(also);
   for (final n in nodes) {
     await vault.trash(n.id);
   }
@@ -1338,6 +1368,12 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
       for (final n in nodes) {
         await vault.restore(n.id);
       }
+      final gone = {for (final (n, a) in also) (n.id, a.id)};
+      if (gone.isEmpty) return;
+      await vault.restoreAll([
+        for (final t in vault.media.trash)
+          if (gone.contains((t.nodeId, t.attachment.id))) t,
+      ]);
     }),
   );
 }

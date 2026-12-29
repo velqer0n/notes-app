@@ -1,3 +1,5 @@
+import '../shared_delete.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/covers.dart' show coverKey;
@@ -10,7 +12,6 @@ import '../theme.dart';
 import '../media_add.dart';
 import 'attachments_view.dart';
 import 'media_gallery.dart' show openGalleryScreen, trashMedia;
-import '../loved.dart';
 import '../who/who_pick.dart' show markWhoFor;
 import 'note_media.dart' show attachmentAction;
 import 'title_header.dart' show choosePicture;
@@ -506,17 +507,10 @@ Future<void> photoMenu(
       node.gallery = ids;
     case 'delete':
       final a = node.attachments.where((a) => a.id == id).firstOrNull;
-      if (a == null ||
-          !context.mounted ||
-          !await confirmLoved(
-            context,
-            'Удалить?',
-            loved: lovedFiles(vault, [(node, a)]),
-            always: false,
-          )) {
-        return;
-      }
-      await trashMedia(vault, [(node, a)]);
+      if (a == null || !context.mounted) return;
+      final out = await askDelete(context, [(node, a)]);
+      if (out == null) return;
+      await trashMedia(vault, out);
       onChanged();
       return;
   }

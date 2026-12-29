@@ -1,0 +1,520 @@
+{
+ "вход и пароли": {
+  "always": true,
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/core/crypto.dart",
+   "lib/core/password*",
+   "lib/data/key_file.dart",
+   "lib/ui/screens/lock_screen.dart",
+   "lib/app_state.dart",
+   "lib/main.dart",
+   "lib/services/phone_crypt.dart",
+   "lib/data/boxes.dart",
+   "lib/data/app_box.dart"
+  ]
+ },
+ "сохранность заметок": {
+  "always": true,
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/data/vault*.dart",
+   "lib/data/models.dart",
+   "lib/ui/screens/editor_screen.dart",
+   "lib/data/day_log.dart"
+  ]
+ },
+ "копии и перенос": {
+  "always": true,
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/data/backup*",
+   "lib/data/copy_parts.dart",
+   "lib/ui/copy_choice.dart",
+   "lib/ui/screens/backups*",
+   "lib/ui/screens/exports*",
+   "lib/data/exported*",
+   "lib/data/folder_pack.dart",
+   "lib/ui/folder_pack_ui.dart",
+   "lib/data/pack_*",
+   "lib/services/pc_*",
+   "lib/ui/pc_*",
+   "lib/ui/export_text.dart"
+  ]
+ },
+ "удаление и корзина": {
+  "always": true,
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/shared_delete.dart",
+   "lib/ui/loved.dart",
+   "lib/data/trash_rules.dart",
+   "lib/ui/screens/trash*",
+   "lib/ui/trash_filter_ui.dart",
+   "lib/ui/poster_clean.dart"
+  ]
+ },
+ "обновление приложения": {
+  "always": true,
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/services/apk_update.dart",
+   "lib/data/updates.dart",
+   "lib/ui/widgets/update_section.dart",
+   "lib/core/bspatch.dart",
+   "lib/services/extra_part.dart",
+   "android/*"
+  ]
+ },
+ "главная, папки, меню": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/screens/folder*",
+   "lib/ui/screens/app_drawer.dart",
+   "lib/ui/screens/drawer*",
+   "lib/ui/screens/smart_folder*",
+   "lib/ui/screens/items_order*",
+   "lib/ui/screens/recent*",
+   "lib/ui/screens/picked*",
+   "lib/ui/screens/list_screen.dart",
+   "lib/ui/drawer_items.dart",
+   "lib/ui/home_blocks.dart",
+   "lib/ui/menus.dart",
+   "lib/ui/navigation.dart",
+   "lib/data/folder_rules.dart",
+   "lib/data/boxes.dart",
+   "lib/data/smart.dart",
+   "lib/data/move_in.dart",
+   "lib/ui/widgets/item_*",
+   "lib/ui/widgets/node_grid.dart",
+   "lib/ui/widgets/selection_bar.dart",
+   "lib/ui/widgets/continue_strip.dart",
+   "lib/ui/widgets/folder_about.dart",
+   "lib/ui/widgets/icon_picker.dart",
+   "lib/ui/widgets/drag_drop.dart",
+   "lib/ui/widgets/drawer_swipe.dart",
+   "lib/data/left_off.dart",
+   "lib/data/kind_groups.dart",
+   "lib/data/spoilers.dart",
+   "lib/ui/widgets/spoiler_veil.dart",
+   "lib/core/natural_sort.dart",
+   "lib/ui/widgets/note_multi_picker.dart"
+  ]
+ },
+ "поиск и поиск мест": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/screens/search*",
+   "lib/data/search*",
+   "lib/ui/search_places_ui.dart",
+   "lib/data/mentions.dart",
+   "lib/data/suggest.dart",
+   "lib/services/comic_search.dart",
+   "lib/ui/screens/replace*",
+   "lib/data/replace.dart"
+  ]
+ },
+ "галерея и альбомы": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/widgets/gallery_home.dart",
+   "lib/ui/widgets/media_*",
+   "lib/ui/widgets/photo_gallery.dart",
+   "lib/ui/widgets/note_media.dart",
+   "lib/ui/widgets/attachments_view.dart",
+   "lib/ui/widgets/pinch.dart",
+   "lib/ui/widgets/look_pages.dart",
+   "lib/ui/widgets/gone_page.dart",
+   "lib/data/media_*",
+   "lib/data/covers.dart",
+   "lib/ui/media_add.dart",
+   "lib/ui/phone_gallery.dart",
+   "lib/data/shelf.dart",
+   "lib/ui/screens/shelf*",
+   "lib/core/image_size.dart"
+  ]
+ },
+ "похожие фото и персонажи": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/widgets/similar_media.dart",
+   "lib/data/photo_*",
+   "lib/data/picture_diff.dart",
+   "lib/data/plain_pixels.dart",
+   "lib/data/variants.dart",
+   "lib/data/odd_pictures.dart",
+   "lib/ui/who/*",
+   "lib/ui/alike_added.dart",
+   "lib/ui/manga/photo_twins.dart",
+   "lib/services/drawn_net.dart",
+   "lib/ui/compare/*",
+   "lib/ui/frames/*",
+   "lib/data/file_place.dart"
+  ]
+ },
+ "видео": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/widgets/video_view.dart",
+   "lib/ui/widgets/phone_video.dart",
+   "lib/ui/video_shrink.dart",
+   "lib/services/mp4_info.dart",
+   "lib/data/subtitles.dart",
+   "lib/ui/files/subtitles*"
+  ]
+ },
+ "звук и диктофон": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/widgets/audio_player.dart",
+   "lib/ui/widgets/now_playing.dart",
+   "lib/ui/widgets/sounds_tab.dart",
+   "lib/ui/widgets/piece_screen.dart",
+   "lib/services/audio_handler.dart",
+   "lib/ui/widgets/lyrics_view.dart",
+   "lib/data/lyrics.dart",
+   "lib/data/speech*",
+   "lib/ui/speech.dart",
+   "lib/services/speech_store.dart"
+  ]
+ },
+ "редакторы фото, видео, звука": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/editor/*"
+  ]
+ },
+ "место и сжатие": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/screens/place*",
+   "lib/data/shrink_plan.dart",
+   "lib/ui/folder_shrink.dart",
+   "lib/ui/dialogs/compress*",
+   "lib/data/small_pictures.dart",
+   "lib/ui/screens/tidy*",
+   "lib/data/tidy.dart"
+  ]
+ },
+ "комиксы: чтение": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/manga/manga_*",
+   "lib/ui/manga/page_info.dart",
+   "lib/ui/manga/page_thumbs.dart",
+   "lib/ui/manga/pages_screen.dart",
+   "lib/ui/manga/better*",
+   "lib/ui/manga/comic_cover.dart",
+   "lib/data/manga.dart",
+   "lib/data/page_fix.dart",
+   "lib/data/page_looks.dart",
+   "lib/data/page_find.dart",
+   "lib/ui/manga/found_page.dart",
+   "lib/data/reading_log.dart"
+  ]
+ },
+ "комиксы: главы, сборка, авторы": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/manga/chapters*",
+   "lib/ui/manga/comic_about.dart",
+   "lib/ui/manga/comic_check*",
+   "lib/ui/manga/cuts*",
+   "lib/ui/manga/split*",
+   "lib/ui/manga/make*",
+   "lib/ui/manga/file_*",
+   "lib/ui/manga/folder_author.dart",
+   "lib/ui/manga/phone_folder*",
+   "lib/ui/save_chapters.dart",
+   "lib/data/manga_*",
+   "lib/data/comic_*",
+   "lib/data/page_order.dart",
+   "lib/data/page_zip.dart",
+   "lib/data/chapter_cuts.dart",
+   "lib/data/author_of.dart",
+   "lib/data/name_book.dart",
+   "lib/data/phone_folder.dart",
+   "lib/services/chapter_finder.dart",
+   "lib/ui/names_sheet.dart"
+  ]
+ },
+ "перевод надписей и текста": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/services/*translat*",
+   "lib/services/comic_words.dart",
+   "lib/services/comic_auto.dart",
+   "lib/services/burn_words.dart",
+   "lib/services/text_eyes.dart",
+   "lib/data/page_text.dart",
+   "lib/data/page_words.dart",
+   "lib/data/translate_text.dart",
+   "lib/ui/manga/comic_words_ui.dart",
+   "lib/ui/manga/page_words_screen.dart",
+   "lib/ui/manga/words_paint.dart",
+   "lib/ui/screens/translator*",
+   "lib/ui/ocr.dart",
+   "lib/ui/story/translate_story.dart"
+  ]
+ },
+ "голоса и чтение вслух": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/services/voice*",
+   "lib/services/comic_voice.dart",
+   "lib/services/read_aloud.dart",
+   "lib/services/directed.dart",
+   "lib/data/sayable.dart",
+   "lib/ui/manga/comic_voice_ui.dart",
+   "lib/ui/story/voice*",
+   "lib/ui/story/say_bar.dart"
+  ]
+ },
+ "рассказы и книги": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/story/*",
+   "lib/data/story*",
+   "lib/data/book_*",
+   "lib/data/epub_write.dart",
+   "lib/data/sections_text.dart",
+   "lib/data/text_diff.dart",
+   "lib/ui/widgets/reading_line.dart"
+  ]
+ },
+ "файлы, архивы, PDF, рукопись": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/files/*",
+   "lib/ui/parts/*",
+   "lib/ui/parts.dart",
+   "lib/data/parts.dart",
+   "lib/data/pdf_*",
+   "lib/ui/pdf/*",
+   "lib/ui/pdf_export.dart",
+   "lib/ui/ink/*",
+   "lib/data/ink*",
+   "lib/data/ole.dart",
+   "lib/data/table_file.dart",
+   "lib/ui/share_in.dart",
+   "lib/ui/widgets/key_view.dart"
+  ]
+ },
+ "скачивание с сайтов и без сети": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/web/*",
+   "lib/services/web_page.dart",
+   "lib/services/net_gate.dart",
+   "lib/ui/screens/net*",
+   "lib/data/web_photos.dart"
+  ]
+ },
+ "фоновые работы": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/services/background_work.dart",
+   "lib/ui/widgets/work_bar.dart",
+   "lib/services/slow_log.dart",
+   "lib/ui/screens/slow*",
+   "lib/services/platform_services.dart"
+  ]
+ },
+ "тайтлы, серии, Shikimori": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/widgets/title_*",
+   "lib/ui/widgets/episode_grid.dart",
+   "lib/ui/widgets/mark_watched.dart",
+   "lib/ui/widgets/watch_day.dart",
+   "lib/ui/widgets/status_card.dart",
+   "lib/ui/widgets/release_banner.dart",
+   "lib/data/title_*",
+   "lib/data/episodes.dart",
+   "lib/data/shikimori.dart",
+   "lib/data/anilist.dart",
+   "lib/data/kitsu.dart",
+   "lib/data/tmdb.dart",
+   "lib/data/releases.dart",
+   "lib/ui/shik*",
+   "lib/ui/title_fill.dart",
+   "lib/ui/poster_offers.dart",
+   "lib/ui/library_refresh.dart",
+   "lib/ui/dialogs/poster_sources.dart",
+   "lib/ui/screens/parts*",
+   "lib/data/marks.dart",
+   "lib/ui/widgets/net_image.dart",
+   "lib/ui/widgets/marked_field.dart"
+  ]
+ },
+ "персонажи, связи, события": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/widgets/character*",
+   "lib/ui/widgets/entity_header.dart",
+   "lib/ui/widgets/event_view.dart",
+   "lib/ui/widgets/fight_view.dart",
+   "lib/ui/widgets/forms_view.dart",
+   "lib/ui/widgets/org_tree.dart",
+   "lib/ui/widgets/profile_view.dart",
+   "lib/ui/widgets/relations_view.dart",
+   "lib/ui/widgets/universe_hub.dart",
+   "lib/ui/widgets/world_map.dart",
+   "lib/ui/widgets/tier_list.dart",
+   "lib/data/char*",
+   "lib/data/profile.dart",
+   "lib/data/relations.dart",
+   "lib/data/family.dart",
+   "lib/data/fights.dart",
+   "lib/data/graph.dart",
+   "lib/data/orgs.dart",
+   "lib/data/events.dart",
+   "lib/data/world_map.dart",
+   "lib/ui/screens/graph*",
+   "lib/ui/screens/tree*",
+   "lib/ui/screens/org*",
+   "lib/ui/screens/timeline*",
+   "lib/ui/screens/compare*",
+   "lib/ui/screens/board*",
+   "lib/ui/screens/share_card*",
+   "lib/core/card_utils.dart",
+   "lib/data/board.dart"
+  ]
+ },
+ "заметки, рецепты, разделы": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/widgets/block*",
+   "lib/ui/widgets/sections_view.dart",
+   "lib/ui/widgets/long_text.dart",
+   "lib/ui/widgets/recipe_view.dart",
+   "lib/ui/widgets/lifestyle_view.dart",
+   "lib/data/recipe.dart",
+   "lib/data/lifestyle.dart",
+   "lib/data/templates.dart",
+   "lib/data/custom*",
+   "lib/ui/screens/own_templates*",
+   "lib/ui/widgets/reminder*",
+   "lib/data/breath.dart",
+   "lib/ui/dialogs/*",
+   "lib/ui/screens/history*",
+   "lib/ui/screens/criteria*",
+   "lib/data/criteria.dart",
+   "lib/data/score.dart",
+   "lib/ui/widgets/criteria*",
+   "lib/ui/widgets/star*",
+   "lib/ui/screens/bodies/*",
+   "lib/ui/widgets/keep_typed.dart"
+  ]
+ },
+ "статистика и календарь": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/screens/stats*",
+   "lib/ui/screens/year*",
+   "lib/ui/screens/calendar*",
+   "lib/ui/screens/watch_calendar*",
+   "lib/ui/screens/day*",
+   "lib/ui/screens/reading_stats*",
+   "lib/data/stats.dart",
+   "lib/data/period*",
+   "lib/data/year*",
+   "lib/ui/widgets/month_pager.dart"
+  ]
+ },
+ "настройки и вид": {
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/ui/screens/settings*",
+   "lib/data/settings.dart",
+   "lib/ui/theme.dart",
+   "lib/ui/app_scope.dart",
+   "lib/ui/smart_choice.dart",
+   "lib/ui/changes_view.dart",
+   "lib/ui/widgets/focus_observer.dart",
+   "lib/ui/widgets/phone_buttons.dart",
+   "lib/ui/widgets/quiet_builder.dart",
+   "lib/ui/widgets/row_focus.dart",
+   "lib/ui/widgets/sheet_room.dart",
+   "lib/ui/widgets/toasts.dart"
+  ]
+ }
+}

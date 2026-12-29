@@ -1,3 +1,5 @@
+import '../shared_delete.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/natural_sort.dart';
@@ -13,7 +15,6 @@ import 'media_grid.dart' show MediaItem;
 import 'note_multi_picker.dart';
 import '../navigation.dart';
 import 'quiet_builder.dart';
-import '../loved.dart';
 
 /// Notes that show [a], outside the trash and locked folders.
 List<Node> openNotesWith(Vault v, Attachment a) => [
@@ -135,69 +136,14 @@ Future<bool> trashFromGallery(
   List<MediaItem> items,
 ) async {
   final vault = context.vault;
-  final shared = [
-    for (final it in items)
-      if (openNotesWith(vault, it.$2).length > 1) it,
-  ];
-  var everywhere = false;
-  if (shared.isNotEmpty) {
-    final one = items.length == 1;
-    final r = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        key: const Key('trashShared'),
-        title: Text(
-          one
-              ? 'Стоит в нескольких заметках'
-              : 'Часть стоит в нескольких заметках',
-        ),
-        content: Text(
-          one
-              ? openNotesWith(
-                  vault,
-                  shared.first.$2,
-                ).map((n) => n.displayTitle).join(', ')
-              : 'Таких: ${shared.length} из ${items.length}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('ОТМЕНА'),
-          ),
-          TextButton(
-            key: const Key('trashOne'),
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(
-              one ? 'ТОЛЬКО ИЗ «${shared.first.$1.displayTitle}»' : 'ИЗ ОДНОЙ',
-            ),
-          ),
-          TextButton(
-            key: const Key('trashAll'),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('ОТОВСЮДУ'),
-          ),
-        ],
-      ),
-    );
-    if (r == null) return false;
-    everywhere = r;
-  }
-  final out = [
-    for (final it in items)
-      if (everywhere)
-        for (final n in openNotesWith(vault, it.$2)) (n, it.$2)
-      else
-        it,
-  ];
-  if (!context.mounted ||
-      !await confirmLoved(
-        context,
-        items.length == 1 ? 'Удалить?' : 'Удалить: ${items.length}?',
-        loved: lovedFiles(vault, out),
-        always: false,
-      )) {
-    return false;
-  }
+  final out = await askDelete(
+    context,
+    items,
+    here: items.length == 1
+        ? 'Убрать только из «${items.single.$1.displayTitle}»'
+        : 'Убрать каждый из одной заметки',
+  );
+  if (out == null) return false;
   await trashMedia(vault, out);
   return true;
 }

@@ -1,3 +1,5 @@
+import '../shared_delete.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
@@ -8,7 +10,6 @@ import '../theme.dart';
 import 'attachments_view.dart';
 import 'blocks_view.dart';
 import 'media_gallery.dart' show trashMedia;
-import '../loved.dart';
 
 /// Titled blocks ("Характер", "История"…) each with text and photos.
 class SectionsView extends StatefulWidget {
@@ -121,15 +122,9 @@ class SectionsViewState extends State<SectionsView> {
     final a = widget.node.attachments.where((a) => a.id == id).firstOrNull;
     if (a == null) return;
     final vault = context.vault;
-    if (!await confirmLoved(
-      context,
-      'Удалить?',
-      loved: lovedFiles(vault, [(widget.node, a)]),
-      always: false,
-    )) {
-      return;
-    }
-    await trashMedia(vault, [(widget.node, a)]);
+    final out = await askDelete(context, [(widget.node, a)]);
+    if (out == null) return;
+    await trashMedia(vault, out);
     _sections = widget.node.namedSections;
     if (mounted) setState(() {});
   }
@@ -378,15 +373,9 @@ class _FlowBlocksState extends State<FlowBlocks> {
     final a = widget.node.attachments.where((a) => a.id == id).firstOrNull;
     if (a == null) return;
     final vault = context.vault;
-    if (!await confirmLoved(
-      context,
-      'Удалить?',
-      loved: lovedFiles(vault, [(widget.node, a)]),
-      always: false,
-    )) {
-      return;
-    }
-    await trashMedia(vault, [(widget.node, a)]);
+    final out = await askDelete(context, [(widget.node, a)]);
+    if (out == null) return;
+    await trashMedia(vault, out);
     if (mounted) setState(() => _s = _read());
   }
 

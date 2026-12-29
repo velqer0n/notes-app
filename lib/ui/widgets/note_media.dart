@@ -1,3 +1,4 @@
+import '../shared_delete.dart';
 import '../compare/compare_screen.dart';
 import '../parts/split_screen.dart' show splitAttachment;
 import '../video_shrink.dart' show openShrink;
@@ -171,30 +172,28 @@ Future<bool> deleteAttachments(
     for (final a in list)
       if (!kept(a)) a,
   ];
-  final loved = lovedFiles(vault, [for (final a in list) (node, a)]);
-  if (!await confirmLoved(
+  final out = await askDelete(
     context,
-    gone.isEmpty
+    [for (final a in list) (node, a)],
+    title: gone.isEmpty
         ? (list.length == 1 ? 'Удалить?' : 'Удалить: ${list.length}?')
         : gone.length == 1
         ? 'Удалить вложение?'
         : 'Удалить файлы и ссылки: ${gone.length}?',
-    loved: loved,
     always: gone.isNotEmpty,
     message: gone.isEmpty
         ? null
         : gone.length == 1
         ? gone.single.name
         : 'В корзине их не будет, вернуть не выйдет.',
-  )) {
-    return false;
-  }
-  for (final a in gone) {
-    await vault.removeAttachment(node, a.id);
+  );
+  if (out == null) return false;
+  for (final (n, a) in out) {
+    if (!kept(a)) await vault.removeAttachment(n, a.id);
   }
   await trashMedia(vault, [
-    for (final a in list)
-      if (kept(a)) (node, a),
+    for (final it in out)
+      if (kept(it.$2)) it,
   ]);
   return true;
 }

@@ -197,4 +197,5 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Перевод рассказов и субтитров: `services/text_translate.dart` (`trBy` у оригинала, `trOf` у перевода и его частей, `trUp` — сколько строк готово), окно `ui/story/translate_story.dart`
 - Разбивка без заголовков: `data/book_cut.dart`, `askCut` в `ui/story/story_import.dart`
 - «Проверить новое на сайте»: `checkSite` в `ui/web/web_photos_screen.dart`; папки автора: `authorFolders` в `data/author_of.dart`
+- Удаление файлов из нескольких заметок: `ui/shared_delete.dart` (`SharedFiles`, `askDelete`, `askShared`); много сразу — `Vault.trashAttachments`/`restoreAll`.
 - Поиск страницы по куску: `lib/data/page_find.dart` (сличение), `page_looks.dart` (маленькие копии страниц, `looks/<файл главы>.bin`, зашифрованы), экран `who/photo_search.dart`, рамка `widgets/piece_screen.dart`, тест `page_find_test`.

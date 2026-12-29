@@ -2047,8 +2047,19 @@ class Vault extends ChangeNotifier {
     bool keepFile = false,
     bool touch = true,
   }) async {
+    final a = _takeOut(n, attachmentId);
+    if (a == null) return;
+    await save(n, touch: touch);
+    if (a.hasBlob && !keepFile) {
+      await _deleteFiles({a.id, ?a.orig}.difference(usedFiles()));
+    }
+  }
+
+  /// Takes the attachment out of [n] and all that shows it there; not
+  /// written yet.
+  Attachment? _takeOut(Node n, String attachmentId) {
     final idx = n.attachments.indexWhere((a) => a.id == attachmentId);
-    if (idx < 0) return;
+    if (idx < 0) return null;
     final g = n.gallery;
     final a = n.attachments.removeAt(idx);
     if (n.data['photoId'] == a.id) n.data.remove('photoId');
@@ -2064,10 +2075,7 @@ class Vault extends ChangeNotifier {
       n.sections = secs;
     }
     _remapEpisodePhoto(n, a.id, null);
-    await save(n, touch: touch);
-    if (a.hasBlob && !keepFile) {
-      await _deleteFiles({a.id, ?a.orig}.difference(usedFiles()));
-    }
+    return a;
   }
 
   // ------------------------------------------------- media library
@@ -2157,24 +2165,62 @@ class Vault extends ChangeNotifier {
     final a = n.attachments.where((a) => a.id == attachmentId).firstOrNull;
     if (a == null) return;
     if (!a.hasBlob) return removeAttachment(n, attachmentId);
-    final g = n.gallery;
-    media.trash.insert(
-      0,
-      TrashedMedia(
-        attachment: a,
-        nodeId: n.id,
-        deletedAt: clock(),
-        galleryIndex: g.indexOf(a.id),
-      ),
-    );
-    await removeAttachment(n, attachmentId, keepFile: true, touch: touch);
+    await trashAttachments([(n, a)], touch: touch);
+  }
+
+  /// Many at once, each note and the trash written one time.
+  Future<void> trashAttachments(
+    List<(Node, Attachment)> list, {
+    bool touch = true,
+  }) async {
+    final notes = <Node>{};
+    for (final (n, x) in list) {
+      final at = n.gallery.indexOf(x.id);
+      final a = _takeOut(n, x.id);
+      if (a == null) continue;
+      notes.add(n);
+      if (!a.hasBlob) continue;
+      media.trash.insert(
+        0,
+        TrashedMedia(
+          attachment: a,
+          nodeId: n.id,
+          deletedAt: clock(),
+          galleryIndex: at,
+        ),
+      );
+    }
+    if (notes.isEmpty) return;
+    // The trash first: closed in between, nothing is lost sight of.
     await saveMedia();
+    for (final n in notes) {
+      await save(n, touch: touch);
+    }
   }
 
   /// Back into its note (and its place in the gallery). When that note is
   /// gone or in the trash, into the note «Восстановленное», made once, so
   /// nothing deleted by mistake is lost. Returns the note it went to.
   Future<Node> restoreMedia(TrashedMedia t) async {
+    final n = await _putBackMedia(t);
+    await save(n);
+    await saveMedia();
+    return n;
+  }
+
+  /// Many at once, each note written one time; the last deleted first.
+  Future<void> restoreAll(List<TrashedMedia> list) async {
+    final notes = <Node>{};
+    for (final t in list) {
+      notes.add(await _putBackMedia(t));
+    }
+    for (final n in notes) {
+      await save(n);
+    }
+    await saveMedia();
+  }
+
+  Future<Node> _putBackMedia(TrashedMedia t) async {
     var n = get(t.nodeId);
     var index = t.galleryIndex;
     if (n == null || n.isTrashed) {
@@ -2214,8 +2260,6 @@ class Vault extends ChangeNotifier {
         }
       }
     }
-    await save(n);
-    await saveMedia();
     return n;
   }
 
