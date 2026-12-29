@@ -52,11 +52,17 @@ void main() {
     expect(find.text('12'), findsOneWidget, reason: 'typed text is kept');
 
     await say('7788');
+    await pumpUntil(t, find.text('Повторите ложный пароль'));
     expect(find.text('Повторите ложный пароль'), findsOneWidget);
     await say('7789');
+    await pumpUntil(t, find.text('Пароли не совпадают'));
     expect(find.text('Пароли не совпадают'), findsOneWidget);
     expect(find.text('Повторите ложный пароль'), findsOneWidget);
     await say('7788');
+    // The password is worked out, longer when the machine is busy.
+    for (var i = 0; i < 40 && t.any(find.byType(AlertDialog)); i++) {
+      await _settle(t);
+    }
     expect(find.byType(AlertDialog), findsNothing);
     expect(await t.runAsync(app.hasDecoy), isTrue);
   });
