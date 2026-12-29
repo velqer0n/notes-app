@@ -12,12 +12,12 @@ import '../../data/translate_text.dart';
 import '../../editor/video_stage.dart' show CropFrame;
 import '../../services/comic_words.dart';
 import '../../services/extra_part.dart';
-import '../../services/light_translator.dart';
 import '../../services/text_eyes.dart' show readPage;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../parts.dart';
 import '../screens/search_screen.dart';
+import '../smart_choice.dart';
 import '../theme.dart';
 import 'words_paint.dart';
 
@@ -33,8 +33,10 @@ class PageWordsScreen extends StatefulWidget {
   final String from, to;
   final Fixes fixes;
 
-  /// Keeps the words with their page; null: a picture of its own.
-  final Future<void> Function(List<PageBubble> words, String from)? onSave;
+  /// Keeps the words with their page; null: a picture of its own. [smart]:
+  /// who translated the page now, null = nobody anew.
+  final Future<void> Function(List<PageBubble> words, String from, bool? smart)?
+  onSave;
 
   /// A word is to be said another way in the whole comic.
   final Future<void> Function(String was, String now)? onFix;
@@ -149,6 +151,9 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
     return m.on(s);
   }
 
+  /// Who translated the page here; null: it was not translated anew.
+  bool? _smart;
+
   Future<bool> _translate(WordsMaker m, List<PageBubble> l) async {
     final lang = _from.isEmpty ? WordsMaker.langOf(l) : _from;
     if (l.isEmpty || lang == null || lang == _to) {
@@ -157,12 +162,20 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
       }
       return false;
     }
-    if (!await partReady(context, LightPart(lightWays(lang, _to))) ||
-        !mounted) {
+    if (!await translatorReady(context, from: lang, to: _to) || !mounted) {
       return false;
     }
+    final smart = smartOn(context);
     setState(() => _busy = 'Перевожу…');
-    await m.translate(l, from: lang, to: _to, fixes: widget.fixes);
+    await m.translate(
+      l,
+      from: lang,
+      to: _to,
+      fixes: widget.fixes,
+      smart: smart,
+    );
+    // One phrase says nothing of the page.
+    if (l.length > 1 || _words.length < 2) _smart = smart;
     return true;
   }
 
@@ -224,6 +237,7 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
     await widget.onSave?.call(
       _words,
       _from.isEmpty ? WordsMaker.langOf(_words) ?? '' : _from,
+      _smart,
     );
   }
 
@@ -516,6 +530,8 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
             children: [
               LangLine('С какого', from, (v) => set(() => from = v), any: true),
               LangLine('На какой', to, (v) => set(() => to = v)),
+              const SizedBox(height: 8),
+              SmartChoice(onChanged: () => c.mounted ? set(() {}) : null),
             ],
           ),
           actions: [

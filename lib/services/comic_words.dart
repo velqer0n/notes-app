@@ -21,6 +21,7 @@ import '../data/vault.dart';
 import 'background_work.dart';
 import 'extra_part.dart';
 import 'light_translator.dart';
+import 'smart_translator.dart';
 import 'platform_services.dart';
 import 'text_eyes.dart';
 
@@ -157,18 +158,44 @@ class WordsMaker {
     return g == 'zh' && known == 'ja' ? 'ja' : g;
   }
 
-  /// Fills [PageBubble.out] of [l].
+  /// Fills [PageBubble.out] of [l]. [smart]: by the smart translator; what
+  /// it would not say is said by the light one, if that is on the phone.
   Future<void> translate(
     List<PageBubble> l, {
     required String from,
     required String to,
     Fixes fixes = const [],
+    bool smart = false,
+    bool Function()? stop,
   }) async {
     final todo = [
       for (final b in l)
         if (!b.own) b,
     ];
     if (todo.isEmpty) return;
+    if (smart) {
+      final r = await smartLines(
+        _services!.smartTranslator!,
+        SmartPart.instance.file,
+        [
+          for (final b in todo)
+            calmCapitals(b.text.replaceAll('\n', ' ').trim()),
+        ],
+        from: from,
+        to: to,
+        comic: true,
+        stop: stop,
+      );
+      final left = <PageBubble>[];
+      for (final (i, b) in todo.indexed) {
+        r[i] == null ? left.add(b) : b.out = withFixes(r[i]!, fixes);
+      }
+      if (left.isEmpty || (stop?.call() ?? false)) return;
+      final spare = LightPart(lightWays(from, to));
+      await spare.look(_services!);
+      if (spare.ready) await translate(left, from: from, to: to, fixes: fixes);
+      return;
+    }
     final part = LightPart(lightWays(from, to));
     if (part.dir == null) await part.look(_services!);
     final r = (await translateText(
@@ -219,6 +246,7 @@ class ComicTranslator extends ChangeNotifier {
     List<Chapter> chapters, {
     String from = '',
     required String to,
+    bool smart = false,
   }) async {
     if (taskOf(n) != null) return;
     var stop = false;
@@ -260,7 +288,11 @@ class ComicTranslator extends ChangeNotifier {
           for (final (i, e) in list.indexed) {
             if (ended()) break;
             final key = wordsKey(e);
-            if (w.pages.containsKey(key)) continue;
+            final had = w.pages[key];
+            if (had != null &&
+                (!smart || w.smart.contains(key) || had.isEmpty)) {
+              continue;
+            }
             await work.turn(t);
             if (ended()) break;
             now = c.id;
@@ -271,18 +303,25 @@ class ComicTranslator extends ChangeNotifier {
                   'страница ${i + 1} из ${list.length}',
               progress: (at + i / list.length) / chapters.length,
             );
-            final Pixels? p;
-            try {
-              p = await readable(await z.read(e), await z.sizeOf(e) ?? (1, 1));
-            } on CorruptDataException {
-              bad++;
-              continue;
+            // Read already for the light one: only said anew.
+            var l = had;
+            if (l == null) {
+              final Pixels? p;
+              try {
+                p = await readable(
+                  await z.read(e),
+                  await z.sizeOf(e) ?? (1, 1),
+                );
+              } on CorruptDataException {
+                bad++;
+                continue;
+              }
+              if (p == null) {
+                bad++;
+                continue;
+              }
+              l = await maker!.read(p, from: from.isEmpty ? null : from);
             }
-            if (p == null) {
-              bad++;
-              continue;
-            }
-            final l = await maker!.read(p, from: from.isEmpty ? null : from);
             if (ended()) break;
             final lang = from.isEmpty
                 ? WordsMaker.langOf(l, known: w.from)
@@ -293,22 +332,28 @@ class ComicTranslator extends ChangeNotifier {
                 l.clear();
               } else {
                 if (w.from.isEmpty || lang == 'ja') w.from = lang;
-                final part = LightPart(lightWays(lang, to));
-                await part.look(s);
-                if (!part.ready) {
-                  need.add(lang);
-                  continue;
+                if (!smart) {
+                  final part = LightPart(lightWays(lang, to));
+                  await part.look(s);
+                  if (!part.ready) {
+                    need.add(lang);
+                    continue;
+                  }
                 }
-                await maker.translate(
+                await maker!.translate(
                   l,
                   from: lang,
                   to: to,
                   fixes: fixesOf(vault.get(n.id) ?? n),
+                  smart: smart,
+                  stop: ended,
                 );
+                // Half said: the page is begun anew next time.
+                if (smart && ended()) break;
                 said += l.length;
               }
             }
-            w.madeBy('light');
+            if (smart) w.smart.add(key);
             w.pages[key] = l;
             pages++;
             unsaved++;
@@ -355,6 +400,7 @@ class ComicTranslator extends ChangeNotifier {
       now = null;
       SealedSource.forget();
       if (maker != null) unawaited(maker.close());
+      if (smart) unawaited(s.smartTranslator?.close());
       if (!vault.isDisposed) notifyListeners();
     }
   }

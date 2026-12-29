@@ -12,11 +12,11 @@ import '../../data/vault.dart';
 import '../../services/background_work.dart';
 import '../../services/comic_words.dart';
 import '../../services/extra_part.dart';
-import '../../services/light_translator.dart';
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../parts.dart';
+import '../smart_choice.dart';
 import 'page_words_screen.dart';
 
 /// Into which language [n] is shown translated; null: as it is.
@@ -104,14 +104,16 @@ class _WordsSheetState extends State<_WordsSheet> {
       showSnack(context, 'Здесь и так ${translateLangs[to]!.toLowerCase()}');
       return;
     }
-    if (from.isNotEmpty &&
-        (!await partReady(context, LightPart(lightWays(from, to))) ||
-            !mounted)) {
+    if ((from.isNotEmpty || smartOn(context)) &&
+        (!await translatorReady(context, from: from, to: to) || !mounted)) {
       return;
     }
+    final smart = smartOn(context);
     Navigator.pop(context);
     if (wordsShown(n) != to) await showWords(v, n, to);
-    unawaited(ComicTranslator.of(v).run(s, n, l, from: _from, to: to));
+    unawaited(
+      ComicTranslator.of(v).run(s, n, l, from: _from, to: to, smart: smart),
+    );
     Toasts.instance.show(
       'Перевожу. Можно читать дальше: готовые страницы появятся сами',
     );
@@ -250,6 +252,9 @@ class _WordsSheetState extends State<_WordsSheet> {
                       any: true,
                     ),
                     LangLine('На какой', to, (v) => setState(() => _to = v)),
+                    SmartChoice(
+                      onChanged: () => mounted ? setState(() {}) : null,
+                    ),
                   ],
                 ),
               ),
@@ -360,12 +365,15 @@ Future<void> editPageWords(
         to: to,
         fixes: fixesOf(n),
         onPicture: onPicture,
-        onSave: (l, from) async {
+        onSave: (l, from, smart) async {
           final at = live();
           if (at == null) return;
           final all = await readWords(v, at, to) ?? ChapterWords(to);
           if (all.from.isEmpty) all.from = from;
           all.pages[key] = l;
+          if (smart != null) {
+            smart ? all.smart.add(key) : all.smart.remove(key);
+          }
           await saveWords(v, s, n, c.id, to, all);
           final now = v.get(n.id);
           if (now != null && wordsShown(now) != to) await showWords(v, now, to);

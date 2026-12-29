@@ -27,6 +27,7 @@ import 'net_gate.dart';
 import '../data/boxes.dart';
 import '../data/models.dart';
 import 'light_translator.dart';
+import 'smart_translator.dart';
 import 'web_page.dart';
 import '../data/odd_pictures.dart' show isOddBytes, isOddPicture;
 
@@ -237,6 +238,9 @@ abstract class PlatformServices {
 
   /// The light translator; null where it can't work.
   LightTranslator? get lightTranslator => null;
+
+  /// The smart one; null on a phone it can't run on.
+  SmartTranslator? get smartTranslator => null;
 
   /// A file of a site, asked for as the page it was seen on would.
   Future<WebAnswer> fetchWeb(
@@ -712,6 +716,11 @@ class RealPlatformServices extends PlatformServices {
   @override
   late final LightTranslator? lightTranslator = Platform.isAndroid
       ? PageLightTranslator()
+      : null;
+
+  @override
+  late final SmartTranslator? smartTranslator = smartRuns
+      ? LlamaTranslator()
       : null;
 
   @override

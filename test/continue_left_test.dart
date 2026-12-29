@@ -94,7 +94,7 @@ void main() {
 
     // Read to the end, it is not there.
     story.data['status'] = 'Прочитано';
-    setChaptersBefore(comic, 3, true);
+    setChapters(comic, chaptersOf(comic)..last.read = true);
     expect([for (final x in leftOff(v)) x.key], ['vid']);
   });
 

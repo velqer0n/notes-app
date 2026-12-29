@@ -6,6 +6,7 @@ import '../../services/drawn_net.dart';
 import '../../data/translate_text.dart' show translateLangs;
 import '../../services/extra_part.dart';
 import '../../services/light_translator.dart';
+import '../../services/smart_translator.dart';
 import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../app_scope.dart';
@@ -44,6 +45,7 @@ class _PartsScreenState extends State<PartsScreen> {
     ExtraPart.cut,
     ExtraPart.text,
     ExtraPart.pages,
+    SmartPart.instance,
     ..._light,
   ]);
   bool _asked = false;
@@ -65,6 +67,7 @@ class _PartsScreenState extends State<PartsScreen> {
     await ExtraPart.cut.look(s);
     await ExtraPart.text.look(s);
     await ExtraPart.pages.look(s);
+    await SmartPart.instance.look(s);
     for (final p in _light) {
       await p.look(s);
     }
@@ -202,6 +205,8 @@ class _PartsScreenState extends State<PartsScreen> {
                 drop: () => speech.remove(s),
                 kept: 'Записи и тексты останутся. ',
               ),
+              if (s.smartTranslator != null)
+                extra(SmartPart.instance, Icons.psychology_outlined),
               ExpansionTile(
                 key: const Key('part_light'),
                 leading: Icon(

@@ -380,7 +380,14 @@ Future<CutUndo?> cutChapter(
       final w = e.value;
       if (w == null) continue;
       for (final (i, p) in parts.indexed) {
-        final part = ChapterWords(w.to, from: w.from, by: w.by);
+        final part = ChapterWords(
+          w.to,
+          from: w.from,
+          smart: {
+            for (final x in pages.sublist(p.page, p.to))
+              if (w.smart.contains(wordsKey(x))) wordsKey(x),
+          },
+        );
         for (final x in pages.sublist(p.page, p.to)) {
           if (w.pages[wordsKey(x)] case final l?) part.pages[wordsKey(x)] = l;
         }
@@ -471,7 +478,7 @@ Future<Chapter?> joinChapters(
       final w = await readWords(v, c, l);
       if (w == null) continue;
       (words[l] ??= ChapterWords(w.to, from: w.from))
-        ..madeBy(w.by)
+        ..smart.addAll(w.smart)
         ..pages.addAll(w.pages);
     }
   }

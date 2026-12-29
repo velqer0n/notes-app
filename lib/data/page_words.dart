@@ -98,24 +98,34 @@ class ChapterWords {
   String from;
   final Map<String, List<PageBubble>> pages;
 
-  /// Who translated: «light», «smart», or «both» when the pages differ.
-  String by;
+  /// Pages the smart translator made; the others are of the light one.
+  final Set<String> smart;
   ChapterWords(
     this.to, {
     this.from = '',
-    this.by = 'light',
+    Set<String>? smart,
     Map<String, List<PageBubble>>? pages,
-  }) : pages = pages ?? {};
+  }) : smart = smart ?? {},
+       pages = pages ?? {};
 
-  /// Another page is there, made by [who].
-  void madeBy(String who) => by = pages.isEmpty || by == who ? who : 'both';
+  /// Who translated: «light», «smart», or «both» when the pages differ.
+  /// Pages with nothing to translate say nothing.
+  String get by {
+    final said = pages.keys.where((k) => pages[k]!.isNotEmpty);
+    final n = said.where(smart.contains).length;
+    return n == 0
+        ? 'light'
+        : n == said.length
+        ? 'smart'
+        : 'both';
+  }
 
   Uint8List toBytes() => utf8.encode(
     jsonEncode({
       'notty': 'words',
       'to': to,
       'from': from,
-      if (by != 'light') 'by': by,
+      if (smart.isNotEmpty) 'smart': [...smart],
       'pages': {
         for (final e in pages.entries)
           e.key: [for (final b in e.value) b.toJson()],
@@ -128,7 +138,7 @@ class ChapterWords {
     return ChapterWords(
       '${j['to']}',
       from: '${j['from'] ?? ''}',
-      by: '${j['by'] ?? 'light'}',
+      smart: {if (j['smart'] case final List l) ...l.whereType<String>()},
       pages: {
         for (final e in ((j['pages'] as Map?) ?? const {}).entries)
           '${e.key}': [

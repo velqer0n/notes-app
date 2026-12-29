@@ -126,3 +126,79 @@ List<Translated> withTranslated(List<Translated> l, Translated x) => [
   for (final o in l)
     if (o.text != x.text || o.to != x.to) o,
 ].take(translatedKept).toList();
+
+// ----------------------------------------------------------- the smart one
+
+const _english = {
+  'ru': 'Russian',
+  'en': 'English',
+  'ja': 'Japanese',
+  'zh': 'Simplified Chinese',
+};
+
+/// What the smart translator is asked: numbered lines in, the same numbers
+/// out, so that none is lost or moved.
+String smartPrompt(
+  List<String> lines,
+  String from,
+  String to, {
+  bool comic = false,
+}) =>
+    'Translate ${comic ? 'the speech bubbles of one comic page' : 'the text'} '
+    'from ${_english[from] ?? from} into ${_english[to] ?? to}, in order. '
+    '${comic ? 'Natural spoken dialogue, keep' : 'Keep'} the exact meaning '
+    'and who does what'
+    '${comic && to == 'ru' ? '; friends say "ты" in Russian' : ''}. '
+    'Keep the numbers, one line each, output only the translation.\n\n'
+    '${[for (final (i, l) in lines.indexed) '${i + 1}. $l'].join('\n')}';
+
+/// The lines of its answer by their numbers; null for one that is not there.
+List<String?> smartAnswer(String said, int count) {
+  final got = <int, String>{};
+  for (final m in RegExp(
+    r'^[\s*]*(\d+)[.)][\s*]*(.+?)\s*$',
+    multiLine: true,
+  ).allMatches(said)) {
+    got.putIfAbsent(int.parse(m[1]!), () => m[2]!);
+  }
+  // One line alone may come without its number.
+  if (count == 1 && got.isEmpty) {
+    final s = said.trim();
+    return [s.isEmpty || s.contains('\n') ? null : s];
+  }
+  return [for (var i = 1; i <= count; i++) got[i]];
+}
+
+/// [lines] by as many as the model keeps in mind at once.
+List<List<String>> smartPieces(List<String> lines, {int most = 1200}) {
+  final out = <List<String>>[];
+  var size = 0;
+  for (final l in lines) {
+    // A sign of Chinese or Japanese weighs as three letters.
+    final w = l.runes.fold(0, (a, c) => a + (c >= 0x3040 ? 3 : 1));
+    if (out.isEmpty || size + w > most || out.last.length >= 25) {
+      out.add([]);
+      size = 0;
+    }
+    out.last.add(l);
+    size += w;
+  }
+  return out;
+}
+
+/// A long paragraph by its sentences, for the same reason.
+List<String> sentencesOf(String s, {int most = 600}) {
+  if (s.length <= most) return [s];
+  final out = <String>[];
+  for (final m in RegExp(
+    r'.+?(?:[.!?…]+["»)]*\s+|[。！？]+[」』]*|$)',
+  ).allMatches(s)) {
+    final x = m[0]!;
+    if (out.isNotEmpty && out.last.length + x.length <= most) {
+      out.last += x;
+    } else {
+      out.add(x);
+    }
+  }
+  return [for (final x in out) x.trim()];
+}

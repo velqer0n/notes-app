@@ -29,6 +29,15 @@ Future<bool> partReady(BuildContext context, ExtraPart part) async {
       !context.mounted) {
     return false;
   }
+  if (part.size > 300 << 20) {
+    // Too long to look at a wheel.
+    unawaited(part.install(s));
+    showSnack(
+      context,
+      'Скачивается в фоне, внизу видно сколько осталось. Скажу, когда готово',
+    );
+    return false;
+  }
   final got = part.install(s);
   final nav = Navigator.of(context, rootNavigator: true);
   final route = DialogRoute<void>(

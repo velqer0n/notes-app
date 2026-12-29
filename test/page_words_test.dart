@@ -18,6 +18,7 @@ import 'package:notty/services/background_work.dart';
 import 'package:notty/services/comic_words.dart';
 import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/light_translator.dart';
+import 'package:notty/services/smart_translator.dart';
 import 'package:notty/services/text_eyes.dart';
 import 'package:notty/ui/manga/chapters_screen.dart';
 import 'package:notty/ui/manga/comic_words_ui.dart';
@@ -271,6 +272,39 @@ void main() {
     expect(chaptersOf(n).last.words.keys, ['ru']);
     nav.popUntil((r) => r.isFirst);
     await t.pump(const Duration(seconds: 1));
+
+    // The smart one over the light one: not read anew, its own name.
+    s.smart = FakeSmart()..silent = {'Hello'};
+    final model = SmartPart.instance;
+    await io(t, () => model.look(s));
+    final before = Dict.count;
+    await io(
+      t,
+      () => job.run(s, n, [chaptersOf(n).first], to: 'ru', smart: true),
+    );
+    expect(chaptersOf(n).first.by, {'ru': 'smart'});
+    expect(
+      wordsTitle(chaptersOf(n).first, 'ru'),
+      '${a.label} русский автоперевод умный',
+    );
+    expect(s.smart!.asked.first, contains('comic page from English into Rus'));
+    // What it would not say, the light one said.
+    expect(Dict.count, greaterThan(before));
+    late ChapterWords bright;
+    await io(t, () async {
+      bright = (await readWords(v, chaptersOf(n).first, 'ru'))!;
+      // Back to the light words, for what is below.
+      final x = ChapterWords('ru', from: 'en');
+      await saveWords(v, s, n, chaptersOf(n).first.id, 'ru', null);
+      await saveWords(v, s, n, chaptersOf(n).first.id, 'ru', x);
+    });
+    expect(bright.smart, bright.pages.keys.toSet());
+    final spoken = [for (final b in bright.pages.values.first) b.out];
+    expect(spoken.first, startsWith('умно '));
+    expect(spoken.last, 'Привет, Кана');
+    await io(t, () => job.run(s, n, [chaptersOf(n).first], to: 'ru'));
+    expect(chaptersOf(n).first.by, isEmpty);
+    s.smart = null;
 
     // One phrase by hand, one name everywhere.
     late ChapterWords w;

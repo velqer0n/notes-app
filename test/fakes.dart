@@ -15,6 +15,7 @@ import 'package:notty/services/read_aloud.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/light_translator.dart';
+import 'package:notty/services/smart_translator.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/navigation.dart' show resetCreateMenu;
 import 'package:notty/ui/shikimori_import.dart' show resetShikiPictures;
@@ -72,7 +73,27 @@ class FakeLight implements LightTranslator {
   Future<void> close() async {}
 }
 
+/// Answers with the same numbers; [silent] lines are left out.
+class FakeSmart implements SmartTranslator {
+  final asked = <String>[];
+  Set<String> silent = {};
+  @override
+  Future<String> answer(File file, String prompt, {int most = 900}) async {
+    asked.add(prompt);
+    return [
+      for (final l in prompt.split('\n\n').last.split('\n'))
+        if (!silent.any(l.contains)) l.replaceFirst('. ', '. умно '),
+    ].join('\n');
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
 class FakeServices extends PlatformServices {
+  FakeSmart? smart;
+  @override
+  SmartTranslator? get smartTranslator => smart;
   FakeLight? light;
   @override
   LightTranslator? get lightTranslator => light;

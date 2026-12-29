@@ -10,7 +10,7 @@ import '../../services/light_translator.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
-import '../parts.dart';
+import '../smart_choice.dart';
 import '../theme.dart';
 
 /// An ordinary translator: a text in, a text out, all of it on the phone.
@@ -70,7 +70,11 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
 
   String get _source => _from ?? guessLang(_in.text) ?? 'en';
 
-  Future<void> _translate() async {
+  /// The smart one made what is shown: it can try by another way.
+  bool _smart = false;
+
+  /// [around]: by way of English.
+  Future<void> _translate({bool around = false}) async {
     final text = _in.text.trim();
     final engine = context.services.lightTranslator;
     if (text.isEmpty || _busy) return;
@@ -84,17 +88,25 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     // «On what language» was meant for another text.
     if (from == to) to = from == 'ru' ? 'en' : 'ru';
     final vault = context.vault;
+    if (!await translatorReady(context, from: from, to: to) || !mounted) return;
+    final brain = smartOn(context) ? context.services.smartTranslator : null;
     final part = LightPart(lightWays(from, to));
-    if (!await partReady(context, part) || !mounted) return;
+    if (brain == null) await part.look(context.services);
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _to = to;
     });
     try {
-      final r = await translateText(
-        text,
-        (l) => engine.translate(part.dir!, part.ways, l),
-      );
+      final (r, whole) = brain != null
+          ? await smartText(brain, text, from: from, to: to, around: around)
+          : (
+              await translateText(
+                text,
+                (l) => engine.translate(part.dir!, part.ways, l),
+              ),
+              true,
+            );
       final past = withTranslated(
         await vault.readTranslated(),
         Translated(from, to, text, r, DateTime.now().millisecondsSinceEpoch),
@@ -104,7 +116,15 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
       setState(() {
         _out.text = r;
         _past = past;
+        _smart = brain != null;
       });
+      if (!whole) {
+        showSnack(
+          context,
+          'Часть строк умный не перевёл, они оставлены как были. '
+          'Попробуйте лёгким',
+        );
+      }
     } on PlatformException {
       if (mounted) {
         showSnack(
@@ -264,7 +284,8 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                 _lang('trTo', _to, (x) => _to = x!, false),
               ],
             ),
-            const SizedBox(height: 4),
+            SmartChoice(onChanged: () => mounted ? setState(() {}) : null),
+            const SizedBox(height: 8),
             TextField(
               key: const Key('trIn'),
               controller: _in,
@@ -302,7 +323,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                 const Spacer(),
                 FilledButton.icon(
                   key: const Key('trGo'),
-                  onPressed: _busy ? null : _translate,
+                  onPressed: _busy ? null : () => _translate(),
                   icon: _busy
                       ? const SizedBox(
                           width: 18,
@@ -349,6 +370,18 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                                 }
                               },
                             ),
+                            // Straight it goes from a language to a
+                            // language: by way of English it may come out
+                            // better, or worse.
+                            if (_smart && _source != 'en' && _to != 'en')
+                              TextButton.icon(
+                                key: const Key('trOther'),
+                                icon: const Icon(Icons.alt_route, size: 18),
+                                label: const Text('Перевести иначе'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _translate(around: true),
+                              ),
                             TextButton.icon(
                               key: const Key('trNote'),
                               icon: const Icon(Icons.note_add, size: 18),
