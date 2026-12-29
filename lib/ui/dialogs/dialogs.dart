@@ -1,3 +1,5 @@
+import '../../data/author_of.dart' show authorFolders;
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -578,7 +580,14 @@ Future<(bool, String?)?> pickFolder(
   String okLabel = 'СЮДА',
   // To put something in, not to look in: remembered for «Сюда же».
   bool puts = true,
+
+  /// Whose work it is: the folder of that author is offered first.
+  String author = '',
 }) async {
+  if (author.isEmpty) {
+    final by = {for (final id in moving) vault.get(id)?.str('author').trim()};
+    author = by.length == 1 ? by.first ?? '' : '';
+  }
   start ??= moving.isEmpty ? null : vault.get(moving.first)?.parentId;
   final r = await showDialog<(bool, String?)>(
     context: context,
@@ -589,6 +598,7 @@ Future<(bool, String?)?> pickFolder(
       start: start,
       okLabel: okLabel,
       puts: puts,
+      author: author,
     ),
   );
   if (puts && r != null && r.$1) keepFolder(vault, r.$2);
@@ -602,6 +612,7 @@ class _FolderPicker extends StatefulWidget {
   final String? start;
   final String okLabel;
   final bool puts;
+  final String author;
   const _FolderPicker({
     required this.vault,
     required this.moving,
@@ -609,6 +620,7 @@ class _FolderPicker extends StatefulWidget {
     this.start,
     this.okLabel = 'СЮДА',
     this.puts = true,
+    this.author = '',
   });
   @override
   State<_FolderPicker> createState() => _FolderPickerState();
@@ -725,6 +737,7 @@ class _FolderPickerState extends State<_FolderPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final theirs = authorFolders(widget.vault, widget.author);
     final v = widget.vault;
     final folders = v.children(_current).where((n) => n.isFolder).toList();
     final path = v.path(_current);
@@ -824,7 +837,7 @@ class _FolderPickerState extends State<_FolderPicker> {
             // One tap: where the last things went.
             if (widget.puts && _search.text.trim().isEmpty)
               if ([
-                    for (final f in lastFolders(v))
+                    for (final f in {...theirs, ...lastFolders(v)})
                       if (_allowed(f.id) && !_alreadyThere(f.id)) f,
                   ]
                   case final last when last.isNotEmpty)
@@ -846,6 +859,9 @@ class _FolderPickerState extends State<_FolderPicker> {
                           child: ActionChip(
                             key: Key('pickLast_${f.id}'),
                             visualDensity: VisualDensity.compact,
+                            avatar: theirs.contains(f)
+                                ? const Icon(Icons.brush_outlined, size: 16)
+                                : null,
                             label: Text(f.displayTitle),
                             onPressed: () =>
                                 Navigator.pop(context, (true, f.id)),

@@ -1,6 +1,7 @@
 /// One author for all that lies in a folder named after them.
 library;
 
+import 'day_log.dart' show isSecret;
 import 'manga.dart';
 import 'models.dart';
 import 'story.dart' show isStory;
@@ -14,6 +15,23 @@ String authorHere(Vault v, String? folderId) {
     if (a.isNotEmpty) return a;
   }
   return '';
+}
+
+/// Folders of [author]: told to give that author, or called so; not those
+/// behind a password.
+List<Node> authorFolders(Vault v, String author, {int most = 2}) {
+  final a = author.trim().toLowerCase();
+  if (a.isEmpty) return const [];
+  final said = <Node>[], named = <Node>[];
+  for (final f in v.all) {
+    if (!f.isFolder || v.isHidden(f) || isSecret(v, f)) continue;
+    if (f.str('author').trim().toLowerCase() == a) {
+      said.add(f);
+    } else if (f.displayTitle.trim().toLowerCase() == a) {
+      named.add(f);
+    }
+  }
+  return [...said, ...named].take(most).toList();
 }
 
 enum AuthoredKind { comic, story, photos }

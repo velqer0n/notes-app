@@ -184,11 +184,45 @@ class _AlikeAddedScreenState extends State<AlikeAddedScreen> {
     );
   }
 
+  /// New variants go to where the ones before them are.
+  Future<void> _together(List<AlikeAdded> l) async {
+    final v = context.vault;
+    final done = <(Node from, Node to, AlikeAdded x, bool had)>[];
+    for (final x in l) {
+      final from = v.get(x.fresh.$1.id), to = v.get(x.had.$1.id);
+      if (from == null || to == null || from.id == to.id) continue;
+      final id = x.fresh.$2.id;
+      final had = to.attachments.any((a) => a.id == id);
+      await v.moveAttachments(from, to, {id});
+      done.add((from, to, x, had));
+    }
+    if (!mounted) return;
+    setState(() => _left.removeWhere(l.contains));
+    Toasts.instance.show(
+      'Положено к прежним: ${done.length}',
+      action: ToastAction('ОТМЕНИТЬ', () async {
+        for (final (from, to, x, had) in done.reversed) {
+          if (v.isDisposed) return;
+          if (had) {
+            await v.shareAttachmentTo(from, x.fresh.$2);
+          } else {
+            await v.moveAttachments(to, from, {x.fresh.$2.id});
+          }
+        }
+        if (mounted) setState(() => _left.addAll([for (final d in done) d.$3]));
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final copies = [
       for (final x in _left)
         if (x.copy) x,
+    ];
+    final variants = [
+      for (final x in _left)
+        if (!x.copy && x.fresh.$1.id != x.had.$1.id) x,
     ];
     return Scaffold(
       appBar: AppBar(title: const Text('Похожие на имеющиеся')),
@@ -212,6 +246,16 @@ class _AlikeAddedScreenState extends State<AlikeAddedScreen> {
               title: Text('Убрать новые, где картинка та же: ${copies.length}'),
               subtitle: const Text('Другие варианты рисунка останутся'),
               onTap: () => _drop(copies),
+            ),
+          if (variants.length > 1)
+            ListTile(
+              key: const Key('alikeTogether'),
+              leading: const Icon(Icons.drive_file_move_outlined),
+              title: Text('Варианты — к прежним: ${variants.length}'),
+              subtitle: const Text(
+                'Каждый перейдёт в ту заметку, где лежит похожий на него',
+              ),
+              onTap: () => _together(variants),
             ),
           for (final x in _left)
             Padding(
@@ -264,18 +308,26 @@ class _AlikeAddedScreenState extends State<AlikeAddedScreen> {
                         ),
                     ],
                   ),
-                  Row(
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, top: 2),
+                    child: Text(
+                      x.copy ? 'Та же картинка' : 'Другой вариант',
+                      style: TextStyle(color: context.accent),
+                    ),
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.end,
                     children: [
-                      Expanded(
-                        child: Text(
-                          x.copy ? 'Та же картинка' : 'Другой вариант',
-                          style: TextStyle(color: context.accent),
-                        ),
-                      ),
                       TextButton(
                         onPressed: () => compareMedia(context, x.fresh, x.had),
                         child: const Text('СРАВНИТЬ'),
                       ),
+                      if (variants.contains(x))
+                        TextButton(
+                          key: Key('alikeMove_${x.fresh.$2.id}'),
+                          onPressed: () => _together([x]),
+                          child: const Text('К ПРЕЖНЕМУ'),
+                        ),
                       TextButton(
                         key: Key('alikeDrop_${x.fresh.$2.id}'),
                         onPressed: () => _drop([x]),

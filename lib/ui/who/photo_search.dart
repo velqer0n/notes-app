@@ -167,23 +167,61 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
   static Future<Grey> _grey(Pixels p) =>
       Isolate.run(() => Grey.of(p, box: insideOf(p)));
 
+  /// [groups]: the faces of each picture asked about. With several of them
+  /// a character is to be like someone on every one: a chance likeness to
+  /// one picture falls away.
   static Future<(List<(String, double)>, List<String>)> _faces(
-    List<Face> mine,
+    List<List<Face>> groups,
     List<Face> all,
     Map<String, List<Int8List>> known,
   ) => Isolate.run(() {
-    final who = [for (final (_, w, c) in guessWho(mine, known)) (w, c)];
-    final looks = [for (final f in mine) lookOf(f.look)];
+    final by = <String, List<double>>{};
+    for (final g in groups) {
+      final here = <String, double>{};
+      for (final (_, w, c) in guessWho(g, known)) {
+        here[w] = math.max(here[w] ?? 0, c);
+      }
+      for (final e in here.entries) {
+        (by[e.key] ??= []).add(e.value);
+      }
+    }
+    final who = [
+      for (final e in by.entries)
+        // On most of them.
+        if (e.value.length * 2 > groups.length)
+          (e.key, e.value.reduce(math.max)),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final looks = [
+      for (final g in groups) [for (final f in g) lookOf(f.look)],
+    ];
     final best = <String, double>{};
     for (final f in all) {
       final l = lookOf(f.look);
-      final c = looks.fold(-1.0, (m, x) => math.max(m, alike(l, x)));
+      final c =
+          looks.fold(
+            0.0,
+            (sum, g) => sum + g.fold(-1.0, (m, x) => math.max(m, alike(l, x))),
+          ) /
+          looks.length;
       if (c >= maybeSame && c > (best[f.file] ?? 0)) best[f.file] = c;
     }
     final ids = best.keys.toList()
       ..sort((a, b) => best[b]!.compareTo(best[a]!));
     return (who, ids);
   });
+
+  /// More pictures of the same character, and how many of all had a face.
+  final _more = <Uint8List>[];
+  int _used = 1;
+
+  Future<void> _addMore() async {
+    final files = await context.services.pickImages(compress: false);
+    if (files.isEmpty) return;
+    for (final f in files.take(9 - _more.length)) {
+      _more.add(await f.readAsBytes());
+    }
+    if (mounted) await _look();
+  }
 
   /// Only a part of the picture: a face, one frame of a page.
   Future<void> _piece() async {
@@ -314,7 +352,17 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
       _drawn = f != null;
       _faceCount = f?.length ?? 0;
       if (f == null || f.isEmpty) return;
-      final mine = [for (final (b, l) in f) Face('', b, l)];
+      final groups = [
+        [for (final (b, l) in f) Face('', b, l)],
+      ];
+      for (final b in _more) {
+        final q = await pixelsOf(b);
+        if (q == null || run != _run) continue;
+        final g = await drawnFaces(net, q);
+        if (g == null || g.isEmpty) continue;
+        groups.add([for (final (b, l) in g) Face('', b, l)]);
+      }
+      _used = groups.length;
       final here = _places.everywhere
           ? null
           : index.photos(
@@ -323,7 +371,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                 return s >= 0 && s <= last;
               },
             );
-      final (who, like) = await _faces(mine, [
+      final (who, like) = await _faces(groups, [
         for (final x in index.faces())
           if (x.file != widget.not && (here?.containsKey(x.file) ?? true)) x,
       ], index.known());
@@ -457,6 +505,38 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                 ],
               ),
             ),
+            if (store.ready && _drawn == true && _faceCount > 0)
+              ListTile(
+                key: const Key('searchMore'),
+                dense: true,
+                leading: const Icon(Icons.add_photo_alternate_outlined),
+                title: Text(
+                  _more.isEmpty
+                      ? 'Добавить фото этого же персонажа'
+                      : 'Ищу персонажа по нескольким фото: $_used',
+                ),
+                subtitle: Text(
+                  _more.isEmpty
+                      ? 'По нескольким узнаёт точнее: случайно похожие отпадут'
+                      : [
+                          'Показаны похожие на все сразу',
+                          if (_used <= _more.length)
+                            'без лица: ${_more.length + 1 - _used}',
+                        ].join(', '),
+                ),
+                trailing: _more.isEmpty
+                    ? null
+                    : IconButton(
+                        key: const Key('searchMoreOff'),
+                        tooltip: 'Только первое фото',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _more.clear();
+                          unawaited(_look());
+                        },
+                      ),
+                onTap: _looking || _more.length >= 9 ? null : _addMore,
+              ),
             ListTile(
               key: const Key('searchPlaces'),
               dense: true,

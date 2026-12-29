@@ -17,7 +17,7 @@ import '../widgets/attachments_view.dart'
 import 'reader_look.dart';
 import 'reader_screen.dart';
 import 'story_add.dart';
-import 'story_import.dart' show askParts;
+import 'story_import.dart' show askCut, askParts;
 import 'story_sheets.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/gone_page.dart';
@@ -632,6 +632,11 @@ class _WriterScreenState extends State<WriterScreen>
   Future<void> _seeFound() async {
     final f = await askParts(context, _text.text);
     if (f != null && mounted) await _cutFound(f);
+  }
+
+  Future<void> _cutBook() async {
+    final f = await askCut(context, _text.text);
+    if (f != null && f.length > 1 && mounted) await _cutFound(f);
   }
 
   /// Saves a change made to the parts themselves.
@@ -1381,6 +1386,11 @@ class _WriterScreenState extends State<WriterScreen>
                     key: const Key('writerSplit'),
                     value: _split,
                     child: const Text('Разделить здесь'),
+                  ),
+                  PopupMenuItem(
+                    key: const Key('writerCut'),
+                    value: _cutBook,
+                    child: const Text('Разбить на главы'),
                   ),
                   if (i + 1 < _parts.length)
                     PopupMenuItem(

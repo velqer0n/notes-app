@@ -1,3 +1,5 @@
+import '../web/web_photos_screen.dart' show checkSite, sitesOf;
+
 import 'dart:async';
 
 import '../widgets/similar_media.dart' show openSimilar;
@@ -1297,6 +1299,9 @@ class _EditorScreenState extends State<EditorScreen> {
       case 'compare':
         await _saveNow();
         if (mounted) await compareWith(context, node);
+      case 'siteNew':
+        await _saveNow();
+        if (mounted) await checkSite(context, node);
       case 'same':
         await _saveNow();
         if (mounted) await openSimilar(context, [node.id]);
@@ -1362,6 +1367,7 @@ class _EditorScreenState extends State<EditorScreen> {
       'image': 'Поделиться картинкой',
     'icon': 'Значок и цвет',
     'history': 'История версий',
+    if (sitesOf(node).isNotEmpty) 'siteNew': 'Проверить новое на сайте',
     'info': 'Сведения',
     if (node.attachments.any((a) => a.hasBlob))
       'same': 'Найти одинаковые файлы',

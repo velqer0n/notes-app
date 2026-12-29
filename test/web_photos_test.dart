@@ -76,6 +76,7 @@ class _Page extends WebPage {
   Future<void> open(String url) async {
     opened.add(url);
     address.value = url;
+    loaded.value = 100;
   }
 
   @override
@@ -366,6 +367,21 @@ void main() {
     await t.tap(find.byKey(const Key('webForget')));
     await t.pumpAndSettle();
     expect(s.page.forgot, isTrue);
+    Navigator.pop(t.element(find.byKey(const Key('webMore'))));
+    await t.pumpAndSettle();
+
+    // «Проверить новое»: opened and gathered by itself.
+    expect(sitesOf(n), ['https://a.site/album']);
+    s.page = _Page([
+      _look([1, 2], {1: _photo(6), 2: _photo(1)}, first: true, end: true),
+      _look([1, 2], {}, end: true),
+    ]);
+    unawaited(checkSite(t.element(find.byType(Scaffold).first), n));
+    for (var i = 0; i < 90; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await pumpUntil(t, find.text('Выбрано 1 из 2'));
+    expect(s.page.opened, ['https://a.site/album']);
     await t.pump(const Duration(seconds: 12));
   });
 

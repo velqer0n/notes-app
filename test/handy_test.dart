@@ -169,6 +169,19 @@ void main() {
     expect(old.attachments.length, 2);
     expect(v.media.trash.single.attachment.id, copy.id);
     await t.scrollUntilVisible(find.text('Другой вариант'), 100);
+    // The variant goes to where the one before it is, and back.
+    final variant = now.attachments.first;
+    await t.ensureVisible(key('alikeMove_${variant.id}'));
+    await t.pump();
+    await t.tap(key('alikeMove_${variant.id}'));
+    await pumpIo(t);
+    expect(old.attachments.map((a) => a.id), contains(variant.id));
+    expect(now.attachments.length, 2);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.text('ОТМЕНИТЬ').last);
+    await pumpIo(t);
+    expect(old.attachments.length, 2);
+    expect(now.attachments.length, 3);
     await t.pump(const Duration(seconds: 12));
     await pumpIo(t);
   });
@@ -211,6 +224,27 @@ void main() {
     await t.pumpAndSettle();
     expect(got, (true, ids[2]));
     expect(DayLog.fromJson(v.log.toJson()).folders.first, ids[2]);
+
+    // The folder of the author goes before them, not one behind a password.
+    late Node work;
+    await io(t, () async {
+      v.get(ids[0])!.data['author'] = 'Tori';
+      await v.save(v.get(ids[0])!);
+      shut.data['author'] = 'Tori';
+      await v.save(shut);
+      work = await v.createNode(NodeType.note, null, title: 'Кит');
+      work.data['author'] = 'tori';
+      await v.save(work);
+    });
+    unawaited(pickFolder(c, v, moving: {work.id}));
+    await t.pumpAndSettle();
+    expect(key('pickLast_${shut.id}'), findsNothing);
+    expect(
+      t.getTopLeft(key('pickLast_${ids[0]}')).dx,
+      lessThan(t.getTopLeft(key('pickLast_${ids[2]}')).dx),
+    );
+    await t.tap(find.text('ОТМЕНА'));
+    await t.pumpAndSettle();
   });
 }
 

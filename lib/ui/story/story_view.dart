@@ -132,6 +132,23 @@ class _StoryViewState extends State<StoryView> {
   Future<void> _add() =>
       _go(() => openWriter(context, node, const Place('', -1), addPart: true));
 
+  Future<void> _cutBook() async {
+    final part = storyParts(node).single;
+    final f = await askCut(context, PartText.of(part).text);
+    if (f == null || f.length < 2 || !mounted) return;
+    final v = context.vault, n = node, old = node.clone();
+    splitFound(n, part.id, f, DateTime.now());
+    widget.onChanged();
+    Toasts.instance.show(
+      'Разбито: ${partsLabel(f.length)}',
+      action: ToastAction('ВЕРНУТЬ', () {
+        if (v.isDisposed || v.get(n.id) == null) return;
+        n.data = old.data;
+        unawaited(v.save(n));
+      }),
+    );
+  }
+
   Future<void> _addVolume() async {
     final vols = volumesOf(node);
     final name = await promptText(
@@ -744,6 +761,14 @@ class _StoryViewState extends State<StoryView> {
                         parts.isEmpty ? 'Добавить текст' : 'Добавить часть',
                       ),
                       onPressed: _add,
+                    ),
+                  // A whole book in one piece is hard to find a place in.
+                  if (edit && single && words > 6000)
+                    TextButton.icon(
+                      key: const Key('storyCut'),
+                      icon: const Icon(Icons.content_cut),
+                      label: const Text('Разбить на главы'),
+                      onPressed: _cutBook,
                     ),
                   if (words > 0)
                     TextButton.icon(

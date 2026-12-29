@@ -33,6 +33,7 @@ enum OwnMenu {
 final _note = [
   _l('shiki', Icons.sync, 'Заполнить из Shikimori'),
   _l('web', Icons.travel_explore, 'Заполнить из интернета'),
+  _l('siteNew', Icons.sync, 'Проверить новое на сайте'),
   _l('attach', Icons.attach_file, 'Прикрепить (фото, файл, голос…)'),
   _l('pin', Icons.push_pin, 'Закрепить сверху'),
   _l('tags', Icons.label_outline, 'Теги'),
@@ -68,6 +69,7 @@ final _hold = [
   _l('rename', Icons.edit, 'Переименовать'),
   _l('star', Icons.star, 'В избранное'),
   _l('pin', Icons.push_pin, 'Закрепить сверху'),
+  _l('siteNew', Icons.sync, 'Проверить новое на сайте'),
   _l('phoneNew', Icons.sync, 'Проверить новое в папке телефона'),
   _l('move', Icons.drive_file_move, 'Переместить'),
   _l('select', Icons.checklist_rtl, 'Выбрать несколько'),

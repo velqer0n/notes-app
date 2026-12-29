@@ -1,3 +1,6 @@
+import '../../data/book_cut.dart';
+import '../dialogs/dialogs.dart' show showSnack;
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +17,49 @@ Future<List<FoundPart>?> askParts(BuildContext context, String text) =>
       context,
       MaterialPageRoute(builder: (_) => _PartsPreview(findParts(text))),
     );
+
+/// «Разбить на главы»: the ways that suit [text], then its parts to look
+/// through. Null: thought better of it, or it is too short.
+Future<List<FoundPart>?> askCut(BuildContext context, String text) async {
+  final ways = bookCuts(text);
+  if (ways.isEmpty) {
+    showSnack(context, 'Текст короткий, разбивать нечего');
+    return null;
+  }
+  final way = await showModalBottomSheet<BookCut>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('Разбить на главы'),
+              subtitle: Text(
+                'Сначала покажу, что получится. Текст не изменится',
+              ),
+            ),
+            for (final (i, w) in ways.indexed)
+              ListTile(
+                key: Key('cut_$i'),
+                leading: Icon(i == 0 ? Icons.auto_awesome : Icons.content_cut),
+                title: Text('${w.name} · ${partsLabel(w.parts.length)}'),
+                subtitle: Text(w.about),
+                onTap: () => Navigator.pop(c, w),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (way == null || !context.mounted) return null;
+  return Navigator.push<List<FoundPart>>(
+    context,
+    MaterialPageRoute(builder: (_) => _PartsPreview(way.parts)),
+  );
+}
 
 class _PartsPreview extends StatefulWidget {
   final List<FoundPart> found;

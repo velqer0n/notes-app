@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'widgets/similar_media.dart' show openSimilar;
 import 'pdf/scan.dart';
 import 'manga/folder_author.dart' show giveAuthorTo;
-import 'web/web_photos_screen.dart' show openWebPhotos;
+import 'web/web_photos_screen.dart' show checkSite, openWebPhotos, sitesOf;
 import '../data/shrink_plan.dart' show canShrink;
 import 'folder_shrink.dart';
 import '../data/phone_folder.dart' show phoneFoldersOf;
@@ -932,6 +932,8 @@ Future<void> showItemActions(
         Icons.phone_android,
         'Добавить папку с телефона',
       ),
+    if (sitesOf(node).isNotEmpty)
+      'siteNew': _action(c, 'siteNew', Icons.sync, 'Проверить новое на сайте'),
     if (node.isFolder && phoneFoldersOf(node).isNotEmpty)
       'phoneNew': _action(
         c,
@@ -1011,6 +1013,8 @@ Future<void> showItemActions(
       openMenuOrder(context, OwnMenu.hold);
     case 'phoneIn':
       await addPhoneFolder(context, node.id);
+    case 'siteNew':
+      await checkSite(context, node);
     case 'phoneNew':
       await checkPhoneFolder(context, node);
     case 'plusOne':

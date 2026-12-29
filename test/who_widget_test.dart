@@ -179,6 +179,29 @@ void main() {
       find.textContaining('Персонажей на картинке: 1, узнал: Аля'),
       findsOneWidget,
     );
+
+    // Another picture of her and one with nobody on it: what is like all.
+    for (final (name, rgb) in [('q2', 0xE04848), ('nobody', 0x808080)]) {
+      services.images.add(
+        await io(
+          tester,
+          () async => writeImage(
+            '${(await tempDir()).path}/$name.bmp',
+            rgb,
+            height: 60,
+          ),
+        ),
+      );
+    }
+    services.pickMany = 2;
+    await pumpUntil(tester, find.byKey(const Key('searchMore')));
+    await tester.ensureVisible(find.byKey(const Key('searchMore')));
+    await tester.tap(find.byKey(const Key('searchMore')));
+    await pumpUntil(tester, find.text('Ищу персонажа по нескольким фото: 2'));
+    expect(find.textContaining('без лица: 1'), findsOneWidget);
+    await pumpUntil(tester, find.byKey(const Key('searchWho_Аля')));
+    expect(find.byKey(const Key('searchWho_Юки')), findsNothing);
+    services.pickMany = 1;
     await tester.binding.handlePopRoute();
     await pumpIo(tester);
     await tester.pump(const Duration(seconds: 1));

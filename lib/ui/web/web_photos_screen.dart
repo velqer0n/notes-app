@@ -22,6 +22,7 @@ Future<void> openWebPhotos(
   BuildContext context, {
   Node? node,
   String? parentId,
+  String? address,
 }) async {
   final page = context.services.openWeb();
   if (page == null) {
@@ -31,21 +32,44 @@ Future<void> openWebPhotos(
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
-      builder: (_) =>
-          WebPhotosScreen(page: page, node: node, parentId: parentId),
+      builder: (_) => WebPhotosScreen(
+        page: page,
+        node: node,
+        parentId: parentId,
+        address: address,
+      ),
     ),
   );
 }
+
+/// The pages photos of [n] were taken from.
+List<String> sitesOf(Node n) => [
+  if (n.data['web'] case final Map m)
+    for (final MapEntry(:key, :value) in m.entries)
+      if (value is Map) '$key',
+];
+
+/// Looks at the page [n] came from again: only new photos are ticked. Of
+/// several pages one is chosen on the screen itself.
+Future<void> checkSite(BuildContext context, Node n) => openWebPhotos(
+  context,
+  node: n,
+  address: sitesOf(n).length == 1 ? sitesOf(n).single : null,
+);
 
 class WebPhotosScreen extends StatefulWidget {
   final WebPage page;
   final Node? node;
   final String? parentId;
+
+  /// Opened and gathered from at once: what is new there.
+  final String? address;
   const WebPhotosScreen({
     super.key,
     required this.page,
     this.node,
     this.parentId,
+    this.address,
   });
 
   @override
@@ -71,6 +95,18 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   void initState() {
     super.initState();
     _page.address.addListener(_moved);
+    if (widget.address case final u?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _again(u));
+    }
+  }
+
+  Future<void> _again(String u) async {
+    await _go(u);
+    // Not longer than a slow site takes; then the button is there anyway.
+    for (var i = 0; i < 40 && _page.loaded.value < 100; i++) {
+      if (!await _wait(500)) return;
+    }
+    if (await _wait(800) && !_gathering) await _gather();
   }
 
   @override
