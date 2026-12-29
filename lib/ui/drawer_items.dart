@@ -15,6 +15,7 @@ import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/tree_screen.dart' show openTree;
 import 'screens/timeline_screen.dart';
+import 'screens/translator_screen.dart';
 import 'screens/trash_screen.dart';
 import 'widgets/gallery_home.dart';
 import 'theme.dart';
@@ -94,6 +95,13 @@ final drawerItems = <DrawerItem>[
     const Color(0xFF4FC3F7),
     'Галерея',
     (c) => _push(c, const GalleryHome()),
+  ),
+  DrawerItem(
+    'translate',
+    Icons.translate,
+    const Color(0xFF9FA8DA),
+    'Переводчик',
+    (c) => _push(c, const TranslatorScreen()),
   ),
   DrawerItem(
     'accounts',

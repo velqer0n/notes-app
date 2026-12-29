@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/drawn_net.dart';
+import '../../data/translate_text.dart' show translateLangs;
 import '../../services/extra_part.dart';
+import '../../services/light_translator.dart';
 import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../app_scope.dart';
@@ -22,12 +24,26 @@ class PartsScreen extends StatefulWidget {
 }
 
 class _PartsScreenState extends State<PartsScreen> {
-  final _all = Listenable.merge([
+  static final _light = [
+    for (final w in lightFiles.keys)
+      LightPart(
+        [w],
+        name: 'Переводчик: ${_way(w)}',
+        what: 'Переводит на телефоне, без интернета',
+      ),
+  ];
+  static String _way(String w) {
+    final [a, b] = w.split('-');
+    return '${translateLangs[a]} → ${translateLangs[b]!.toLowerCase()}';
+  }
+
+  late final _all = Listenable.merge([
     VoiceStore.instance,
     SpeechStore.instance,
     DrawnStore.instance,
     ExtraPart.cut,
     ExtraPart.text,
+    ..._light,
   ]);
   bool _asked = false;
   int _voices = 0;
@@ -47,6 +63,9 @@ class _PartsScreenState extends State<PartsScreen> {
     await DrawnStore.instance.look(s);
     await ExtraPart.cut.look(s);
     await ExtraPart.text.look(s);
+    for (final p in _light) {
+      await p.look(s);
+    }
     final n = await VoiceStore.instance.size();
     if (mounted) setState(() => _voices = n);
   }
@@ -179,6 +198,22 @@ class _PartsScreenState extends State<PartsScreen> {
                 get: () => speech.install(s),
                 drop: () => speech.remove(s),
                 kept: 'Записи и тексты останутся. ',
+              ),
+              ExpansionTile(
+                key: const Key('part_light'),
+                leading: Icon(
+                  Icons.translate,
+                  color: _light.any((p) => p.ready)
+                      ? context.accent
+                      : NColors.textDim,
+                ),
+                title: const Text('Лёгкий переводчик'),
+                subtitle: Text(
+                  'Языков на телефоне: '
+                  '${_light.where((p) => p.ready).length} из ${_light.length}. '
+                  'Нужные скачиваются сами при первом переводе',
+                ),
+                children: [for (final p in _light) extra(p, Icons.translate)],
               ),
               ListTile(
                 key: const Key('part_voices'),

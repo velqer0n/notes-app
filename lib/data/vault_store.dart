@@ -594,6 +594,25 @@ class VaultStore {
   Future<void> writeLog(Cipher c, Map<String, dynamic> m) async =>
       writeAtomic(logFile, await c.encryptString(jsonEncode(m)));
 
+  // ---------------- translations ----------------
+
+  File get translatedFile => File(p.join(root.path, 'translated.bin'));
+
+  Future<List<Object?>> readTranslated(Cipher c) async {
+    try {
+      if (await translatedFile.exists()) {
+        return jsonDecode(
+          await c.decryptString(await translatedFile.readAsBytes()),
+        ) as List;
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<void> writeTranslated(Cipher c, List<Object?> l) async => l.isEmpty
+      ? (await translatedFile.exists() ? await translatedFile.delete() : null)
+      : await writeAtomic(translatedFile, await c.encryptString(jsonEncode(l)));
+
   // ---------------- settings ----------------
 
   Future<Map<String, dynamic>> readSettings() async {

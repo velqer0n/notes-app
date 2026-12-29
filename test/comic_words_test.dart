@@ -241,4 +241,38 @@ void main() {
     expect(find.byKey(const Key('foundTwin')), findsNothing);
     expect(find.textContaining('Синий пруд'), findsWidgets);
   });
+
+  testWidgets('files of a gallery without a note inside: each is its own', (
+    t,
+  ) async {
+    final (_, services) = await startApp(t);
+    late FoundFolder f;
+    await io(t, () async {
+      final d = Directory('${(await services.tempDir()).path}/Some place')
+        ..createSync();
+      for (final (i, n) in [
+        'site-426570 - [Kano] Sketches 55',
+        'site-427965 - [Kano] Sketches 56',
+        'site-655548 - [Kano] Shore 1-4 [English] [MTL]',
+        'site-254406 - [Pond (Kano)] Stones at Night (Old Tale)',
+        'site-660821 - [Tori] Ame - The Story of Rain [English]',
+      ].indexed) {
+        await _cbz(d, n, [for (var k = 0; k < 3; k++) 200 + i * 5 + k], 1);
+      }
+      f = (await scanFolder(d))!;
+    });
+    expect(
+      {for (final g in f.groups) g.title: g.about['author']},
+      {
+        'Sketches 55': 'Kano',
+        'Sketches 56': 'Kano',
+        'Shore 1-4': 'Kano',
+        'Stones at Night (Old Tale)': 'Pond',
+        'Ame': 'Tori',
+      },
+    );
+    for (final g in f.groups) {
+      expect(g.items.single.chapter!.number, '1');
+    }
+  });
 }

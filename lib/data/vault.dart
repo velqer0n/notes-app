@@ -26,6 +26,7 @@ import 'settings.dart';
 import 'trash_rules.dart';
 import 'templates.dart';
 import 'title_parts.dart';
+import 'translate_text.dart';
 import 'vault_store.dart';
 
 class VaultException implements Exception {
@@ -1050,6 +1051,16 @@ class Vault extends ChangeNotifier {
     if (_disposed) return;
     final json = log.toJson();
     await _enqueue(() => store.writeLog(cipher, json));
+  }
+
+  /// What was translated last, the newest first.
+  Future<List<Translated>> readTranslated() async => [
+    for (final x in await store.readTranslated(cipher)) ?Translated.fromJson(x),
+  ];
+  Future<void> saveTranslated(List<Translated> l) async {
+    if (_disposed) return;
+    final json = [for (final x in l) x.toJson()];
+    await _enqueue(() => store.writeTranslated(cipher, json));
   }
 
   Future<void> rename(String id, String title) async {

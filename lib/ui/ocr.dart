@@ -9,6 +9,7 @@ import '../services/extra_part.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'parts.dart';
+import 'screens/translator_screen.dart';
 import 'theme.dart';
 
 /// The text of [images] one after another; null: it did not work.
@@ -227,6 +228,18 @@ Future<OcrResult?> showOcrResult(
                         icon: const Icon(Icons.copy, size: 18),
                         label: const Text('Копировать'),
                       ),
+                      if (context.services.lightTranslator != null)
+                        TextButton.icon(
+                          key: const Key('ocrTranslate'),
+                          onPressed: () => Navigator.push<void>(
+                            sheet,
+                            MaterialPageRoute(
+                              builder: (_) => TranslatorScreen(text: c.text),
+                            ),
+                          ),
+                          icon: const Icon(Icons.translate, size: 18),
+                          label: const Text('Перевести'),
+                        ),
                       FilledButton.icon(
                         key: const Key('ocrInsert'),
                         onPressed: () => Navigator.pop(

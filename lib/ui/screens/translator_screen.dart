@@ -1,0 +1,329 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/models.dart';
+import '../../data/templates.dart' show addWords;
+import '../../data/translate_text.dart';
+import '../../services/light_translator.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../navigation.dart';
+import '../parts.dart';
+import '../theme.dart';
+
+/// An ordinary translator: a text in, a text out, all of it on the phone.
+class TranslatorScreen extends StatefulWidget {
+  final String text;
+  const TranslatorScreen({super.key, this.text = ''});
+
+  @override
+  State<TranslatorScreen> createState() => _TranslatorScreenState();
+}
+
+class _TranslatorScreenState extends State<TranslatorScreen> {
+  late final _in = TextEditingController(text: widget.text);
+  final _out = TextEditingController();
+
+  /// Null = by the letters of the text.
+  String? _from;
+  String _to = 'ru';
+  List<Translated> _past = [];
+  bool _asked = false, _busy = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _asked = true;
+    unawaited(_recall());
+  }
+
+  Future<void> _recall() async {
+    final l = await context.vault.readTranslated();
+    if (!mounted) return;
+    setState(() {
+      _past = l;
+      if (l.isNotEmpty) _to = l.first.to;
+    });
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    _out.dispose();
+    super.dispose();
+  }
+
+  String get _source => _from ?? guessLang(_in.text) ?? 'en';
+
+  Future<void> _translate() async {
+    final text = _in.text.trim();
+    final engine = context.services.lightTranslator;
+    if (text.isEmpty || _busy) return;
+    if (engine == null) {
+      showSnack(context, 'Переводчик работает только на телефоне с Android');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final from = _source;
+    var to = _to;
+    // «On what language» was meant for another text.
+    if (from == to) to = from == 'ru' ? 'en' : 'ru';
+    final vault = context.vault;
+    final part = LightPart(lightWays(from, to));
+    if (!await partReady(context, part) || !mounted) return;
+    setState(() {
+      _busy = true;
+      _to = to;
+    });
+    try {
+      final r = await translateText(
+        text,
+        (l) => engine.translate(part.dir!, part.ways, l),
+      );
+      final past = withTranslated(
+        await vault.readTranslated(),
+        Translated(from, to, text, r, DateTime.now().millisecondsSinceEpoch),
+      );
+      await vault.saveTranslated(past);
+      if (!mounted) return;
+      setState(() {
+        _out.text = r;
+        _past = past;
+      });
+    } catch (e) {
+      if (mounted) showSnack(context, 'Не перевелось: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _swap() => setState(() {
+    final from = _source;
+    if (_out.text.isNotEmpty) {
+      final t = _in.text;
+      _in.text = _out.text;
+      _out.text = t;
+    }
+    _from = _from == null ? null : _to;
+    _to = from;
+  });
+
+  void _show(Translated x) => setState(() {
+    _in.text = x.text;
+    _out.text = x.result;
+    _from = null;
+    _to = x.to;
+  });
+
+  Future<void> _toNote() async {
+    final vault = context.vault;
+    final n = await vault.createNode(NodeType.note, null, title: 'Перевод');
+    addWords(n, _out.text.trim());
+    await vault.save(n);
+    if (mounted) unawaited(openNode(context, n));
+  }
+
+  Future<void> _history() async {
+    final x = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(c).height * .8,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('Что переводили'),
+                subtitle: const Text('Хранится зашифрованным, как заметки'),
+                trailing: TextButton(
+                  key: const Key('trClear'),
+                  onPressed: () => Navigator.pop(c, 'clear'),
+                  child: const Text('ОЧИСТИТЬ'),
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final (i, t) in _past.indexed)
+                      ListTile(
+                        key: Key('trPast_$i'),
+                        title: Text(
+                          t.text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          t.result,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: () => Navigator.pop(c, t),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (x is Translated) _show(x);
+    if (x == 'clear') {
+      await context.vault.saveTranslated(const []);
+      if (mounted) setState(() => _past = []);
+    }
+  }
+
+  Widget _lang(String key, String? v, void Function(String?) set, bool any) =>
+      Expanded(
+        child: DropdownButton<String?>(
+          key: Key(key),
+          value: v,
+          isExpanded: true,
+          underline: const SizedBox(),
+          items: [
+            if (any)
+              const DropdownMenuItem(value: null, child: Text('Сам определит')),
+            for (final e in translateLangs.entries)
+              DropdownMenuItem(value: e.key, child: Text(e.value)),
+          ],
+          onChanged: (x) => setState(() => set(x)),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    const box = OutlineInputBorder();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Переводчик'),
+        actions: [
+          if (_past.isNotEmpty)
+            IconButton(
+              key: const Key('trHistory'),
+              tooltip: 'Что переводили',
+              icon: const Icon(Icons.history),
+              onPressed: _history,
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            Row(
+              children: [
+                _lang('trFrom', _from, (x) => _from = x, true),
+                IconButton(
+                  key: const Key('trSwap'),
+                  tooltip: 'Поменять местами',
+                  icon: const Icon(Icons.swap_horiz),
+                  onPressed: _swap,
+                ),
+                _lang('trTo', _to, (x) => _to = x!, false),
+              ],
+            ),
+            const SizedBox(height: 4),
+            TextField(
+              key: const Key('trIn'),
+              controller: _in,
+              // The old translation is not of this text.
+              onChanged: (_) => _out.clear(),
+              minLines: 4,
+              maxLines: 10,
+              decoration: const InputDecoration(
+                border: box,
+                hintText: 'Что перевести',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TextButton.icon(
+                  key: const Key('trPaste'),
+                  icon: const Icon(Icons.content_paste, size: 18),
+                  label: const Text('Вставить'),
+                  onPressed: () async {
+                    final d = await Clipboard.getData(Clipboard.kTextPlain);
+                    final t = d?.text ?? '';
+                    if (t.isNotEmpty && mounted) {
+                      setState(() => _in.text = t);
+                    }
+                  },
+                ),
+                const Spacer(),
+                FilledButton.icon(
+                  key: const Key('trGo'),
+                  onPressed: _busy ? null : _translate,
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.translate, size: 18),
+                  label: Text(_busy ? 'Перевожу…' : 'Перевести'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ListenableBuilder(
+              listenable: _out,
+              builder: (context, _) => _out.text.isEmpty
+                  ? Text(
+                      'Переводит сам телефон, текст никуда не отправляется. '
+                      'Интернет нужен один раз, чтобы скачать язык.',
+                      style: TextStyle(color: NColors.textDim),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          key: const Key('trOut'),
+                          controller: _out,
+                          minLines: 4,
+                          maxLines: null,
+                          decoration: InputDecoration(
+                            border: box,
+                            labelText: translateLangs[_to],
+                          ),
+                        ),
+                        Wrap(
+                          children: [
+                            TextButton.icon(
+                              key: const Key('trCopy'),
+                              icon: const Icon(Icons.copy, size: 18),
+                              label: const Text('Копировать'),
+                              onPressed: () async {
+                                await context.services.copy(_out.text);
+                                if (context.mounted) {
+                                  showSnack(context, 'Скопировано');
+                                }
+                              },
+                            ),
+                            TextButton.icon(
+                              key: const Key('trNote'),
+                              icon: const Icon(Icons.note_add, size: 18),
+                              label: const Text('В новую заметку'),
+                              onPressed: _toNote,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

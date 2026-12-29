@@ -673,7 +673,7 @@ Future<FoundFolder?> scanFolder(
             FoundItem(
               [f],
               chapter:
-                  parseChapterName(base) ??
+                  (isGalleryName(base) ? null : parseChapterName(base)) ??
                   (title: '', volume: '', number: '', name: base),
               pages: l.pages,
             ),
@@ -694,7 +694,8 @@ Future<FoundFolder?> scanFolder(
     }
     final names = nameChapters([
       for (final b in books)
-        if (b.dir == null)
+        if (b.dir == null &&
+            !isGalleryName(p.basenameWithoutExtension(b.files.single.name)))
           p.basenameWithoutExtension(b.files.single.name)
         else
           '',
@@ -1043,7 +1044,7 @@ List<FoundItem> _chaptersIn(PageZip z, FoundFile f, [ComicInfo? info]) {
     return const [];
   }
   final base = p.basenameWithoutExtension(f.name);
-  final own = parseChapterName(base);
+  final own = isGalleryName(base) ? null : parseChapterName(base);
   final dirs = z.folders;
   if (dirs.length > 1) {
     final names = [

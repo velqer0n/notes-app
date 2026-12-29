@@ -178,3 +178,5 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Подпись комикса из файла: `lib/data/comic_info.dart` (`readComicInfo`, `comicInfoIn`), применяется в `scanFolder`/`takeIn` (`phone_folder.dart`) и `editAboutOf` (`comic_about.dart`). Тест `comic_info_test`.
 - Переводы одного комикса: `joinTranslations`, `FoundGroup.joinLanguage/nameByLanguage/parts` в `phone_folder.dart`. Тест `comic_words_test`.
 - Фото заметок, ставшие страницами комикса: `lib/ui/manga/photo_twins.dart` (`photoTwins`, `lookForPhotoTwins`, `PhotoTwinsScreen`). Перевод, добавленный позже, — `_translated`, `_byOtherName`, `_oneWork` в `phone_folder.dart`. Тесты `photo_twins_test`, `comic_words_test`.
+- Переводчик: `lib/services/light_translator.dart` (скрытая страница `assets/translate/`, сеть закрыта её CSP; `LightPart` — файлы направлений, `packWay`), `lib/data/translate_text.dart` (язык по буквам, строки, история), `lib/ui/screens/translator_screen.dart`. Тест `translate_test`, на Android — `integration_test/translate_test.dart`.
+- Имена галерей «сайт-номер - [Автор] …»: `isGalleryName` в `comic_name.dart`.

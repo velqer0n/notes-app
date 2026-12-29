@@ -85,6 +85,16 @@ List<String> _people(String s) => [
 
 /// [file] without its ending; [authors]: those there are already, «Leveen
 /// collection» begins with one of them.
+/// What a gallery puts in front of the name: «site-426570 - [Author] …».
+/// Its number is of the whole work, so the rest is no chapter of anything:
+/// «Sketches 55», «Shore 1-4» are the titles.
+final _gallery = RegExp(
+  r'^(?:[a-z][a-z\d.]{2,24}[-\s])?\d{4,9}\s*[-–—]\s*(?=\[|\([^)]*\)\s*\[)',
+  caseSensitive: false,
+);
+bool isGalleryName(String file) =>
+    _gallery.hasMatch(file.replaceAll('_', ' ').trim());
+
 ComicName comicName(String file, {Iterable<String> authors = const []}) {
   var s = file
       .replaceAll('_', ' ')
@@ -94,7 +104,8 @@ ComicName comicName(String file, {Iterable<String> authors = const []}) {
       .replaceAll('（', '(')
       .replaceAll('）', ')')
       .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+      .trim()
+      .replaceFirst(_gallery, '');
   // A copy the phone made: «… (1)».
   s = s.replaceFirst(RegExp(r'(?<=\S)\s*\(\d\)$'), '');
   final kept = <String>[];

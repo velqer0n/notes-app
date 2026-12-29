@@ -14,6 +14,7 @@ import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/read_aloud.dart';
 import 'package:notty/main.dart';
 import 'package:notty/services/background_work.dart';
+import 'package:notty/services/light_translator.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/navigation.dart' show resetCreateMenu;
 import 'package:notty/ui/shikimori_import.dart' show resetShikiPictures;
@@ -56,7 +57,26 @@ Future<File> writeImage(
   return f;
 }
 
+/// Says each line back with the ways it went.
+class FakeLight implements LightTranslator {
+  final asked = <(List<String>, List<String>)>[];
+  Object? fails;
+  @override
+  Future<List<String>> translate(dir, ways, texts) async {
+    asked.add((ways, texts));
+    if (fails != null) throw fails!;
+    return [for (final t in texts) '${ways.last}: $t'];
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
 class FakeServices extends PlatformServices {
+  FakeLight? light;
+  @override
+  LightTranslator? get lightTranslator => light;
+
   final Directory root;
   FakeServices(this.root);
 

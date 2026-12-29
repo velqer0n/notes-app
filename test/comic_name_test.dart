@@ -164,4 +164,18 @@ void main() {
     expect(n.data['aliases'], ['Sound of Water']);
     await t.pump(const Duration(seconds: 12));
   });
+
+  test('the number of a gallery in front is no part of the name', () {
+    final a = comicName(
+      'somesite-426570 - [Pond (Kano)] Sketches 55 [English]',
+    );
+    expect(a.title, 'Sketches 55');
+    expect((a.author, a.language), ('Pond', 'Английский'));
+    expect(a.artists, ['Kano']);
+    expect(comicName('426570 - [Kano] Shore 1-4').author, 'Kano');
+    // A title that begins with a year, and a series with numbers.
+    expect(comicName('2024 - Blue Pond').title, '2024 - Blue Pond');
+    expect(isGalleryName('Ливень-1024 - 5'), isFalse);
+    expect(isGalleryName('site-1024 - Blue Pond 5'), isFalse);
+  });
 }
