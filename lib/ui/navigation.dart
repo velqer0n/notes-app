@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'widgets/similar_media.dart' show openSimilar;
 import 'pdf/scan.dart';
+import 'manga/folder_author.dart' show giveAuthorTo;
 import '../data/shrink_plan.dart' show canShrink;
 import 'folder_shrink.dart';
 import '../data/phone_folder.dart' show phoneFoldersOf;
@@ -815,6 +816,13 @@ Future<void> showItemActions(
             ? 'Найти одинаковые файлы внутри'
             : 'Найти одинаковые файлы',
       ),
+    if (node.isFolder && !node.isSmart)
+      'authorAll': _action(
+        c,
+        'authorAll',
+        Icons.brush_outlined,
+        'Автор всему внутри',
+      ),
     if (node.isFolder && hasShikiAnime(vault, node.id))
       'shikiRefresh': _action(
         c,
@@ -998,6 +1006,8 @@ Future<void> showItemActions(
       }
     case 'shrink':
       await openFolderShrink(context, [node.id]);
+    case 'authorAll':
+      await giveAuthorTo(context, [node.id]);
     case 'same':
       await openSimilar(context, [node.id]);
     case 'packLast':

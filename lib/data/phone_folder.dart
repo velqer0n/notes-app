@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../core/crypto.dart';
 import '../core/image_size.dart';
 import '../core/natural_sort.dart';
+import 'author_of.dart';
 import 'comic_name.dart';
 import 'episodes.dart';
 import 'title_parts.dart';
@@ -935,6 +936,8 @@ Future<TakenIn> takeIn(
             t.data[e.key] = e.value;
           }
         }
+        final a = authorHere(v, t.parentId);
+        if (a.isNotEmpty && t.str('author').isEmpty) t.data['author'] = a;
       }
       r.firstNode ??= t.id;
       final used = <String, int>{};

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../data/author_of.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/page_zip.dart';
@@ -88,6 +89,10 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
     for (final k in comicFields.keys) {
       final x = one.data[k];
       if (x != null && k != 'aliases') about[k] = x;
+    }
+    final folder = authorHere(v, one.parentId);
+    if ('${about['author'] ?? ''}'.isEmpty && folder.isNotEmpty) {
+      about['author'] = folder;
     }
     if ('${about['author'] ?? ''}'.isEmpty &&
         one.data['template'] == null &&

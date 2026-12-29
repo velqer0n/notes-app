@@ -148,6 +148,8 @@ Future<void> showNoteInfo(BuildContext context, Node node) async {
           children: [
             row('Тип', kindName(node)),
             row('Где', path.isEmpty ? 'Главная' : path.join(' › ')),
+            if (node.str('author').trim() case final a when a.isNotEmpty)
+              row('Автор', a),
             row('Создано', fmt.format(node.createdAt)),
             row('Изменено', fmt.format(node.updatedAt)),
             if (text.isNotEmpty)

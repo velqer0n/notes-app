@@ -172,3 +172,5 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Одна заметка в файл: тот же `exportFolder`, корень — сама заметка (`packOut` в `showItemActions`, кроме умных папок).
 - Открыть файл другим приложением и установщик: `OpenFile.kt` (`openFile` в MainActivity). Зависший запуск: `startIs` из `main.dart`, сторож `lookAtStart` в MainActivity, экран `StartTrouble`; проверка на эмуляторе — `tool/again.sh`.
 - Экран, чья заметка или папка пропала: `GonePage` (`lib/ui/widgets/gone_page.dart`), никогда не пустой `Scaffold`.
+- Вариации: `lib/data/variants.dart` (`framesOf` — кадры и сюжеты, `pagesOf` — страницы комикса, `changesOf`/`findChanges` — места отличий, `samePicture` — копия ли), хранение `PictureFrame` в `media_library.dart`, экраны `lib/ui/frames/`. Тест `variants_test` (таблица случаев).
+- Автор: `lib/data/author_of.dart` (`authorHere`, `giveAuthor`) + `ui/manga/folder_author.dart`; имя файла → автор и т. д. — `comic_name.dart`, правка — `comic_about.dart`; комикс из фото — `make_comic.dart`.

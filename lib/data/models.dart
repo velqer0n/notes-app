@@ -349,6 +349,8 @@ class Node {
       case NodeType.note:
         b.writeln(readText);
         b.writeln(templateSearchText);
+        // A note of photos may have an author too.
+        if (data['template'] == null) b.writeln(str('author'));
         if (data['board'] case {'items': final List l}) {
           for (final x in l) {
             if (x is Map && x['t'] is String) b.writeln(x['t']);

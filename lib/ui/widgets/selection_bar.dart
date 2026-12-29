@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'similar_media.dart' show openSimilar;
+import '../manga/folder_author.dart' show giveAuthorTo;
 import '../compare/compare_screen.dart';
 import '../folder_pack_ui.dart' show exportSeveralFlow;
 import '../folder_shrink.dart';
@@ -143,6 +144,8 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                     await vault.togglePin(id);
                   }
                 }
+              case 'author':
+                if (await giveAuthorTo(screen, ids)) _clear();
               case 'same':
                 await openSimilar(screen, ids);
               case 'compare':
@@ -188,6 +191,11 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
               key: Key('selSame'),
               value: 'same',
               child: Text('Найти одинаковые файлы'),
+            ),
+            const PopupMenuItem(
+              key: Key('selAuthor'),
+              value: 'author',
+              child: Text('Указать автора'),
             ),
             if (selected.length == 2)
               const PopupMenuItem(

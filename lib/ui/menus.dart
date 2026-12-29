@@ -75,6 +75,7 @@ final _hold = [
   _l('info', Icons.info_outline, 'Сведения', true),
   _l('shrink', Icons.compress, 'Сжать фото и видео', true),
   _l('same', Icons.filter_none, 'Найти одинаковые файлы', true),
+  _l('authorAll', Icons.brush_outlined, 'Автор всему внутри', true),
   _l('shikiRefresh', Icons.sync, 'Обновить из Shikimori', true),
   _l('universe', Icons.public, 'Сделать вселенной', true),
   _l('phoneIn', Icons.phone_android, 'Добавить папку с телефона', true),
