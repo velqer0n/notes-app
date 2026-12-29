@@ -20,6 +20,7 @@ import '../../data/title_parts.dart';
 import '../../data/vault.dart';
 import '../theme.dart';
 import 'item_icon.dart';
+import '../ages/age_chip.dart';
 
 /// E-notty style tile: big icon with the name in an outlined box below.
 class ItemTile extends StatelessWidget {
@@ -63,6 +64,7 @@ class ItemTile extends StatelessWidget {
               child: Stack(
                 children: [
                   Positioned.fill(child: FittedBox(child: _icon())),
+                  Positioned(left: 0, top: 0, child: NoteAgeBadge(node)),
                   if (score > 0)
                     Positioned(
                       right: 0,
@@ -270,6 +272,7 @@ class ItemRow extends StatelessWidget {
                   ],
                 ),
               ),
+              NoteAgeBadge(node),
               if (score > 0) ...[
                 Icon(
                   byCriteria ? Icons.insights : Icons.star,

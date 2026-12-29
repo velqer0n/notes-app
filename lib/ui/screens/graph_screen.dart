@@ -624,9 +624,7 @@ class _GraphFilterDialogState extends State<GraphFilterDialog> {
         v.all
             .where(
               (n) =>
-                  n.template?.id == 'title' &&
-                  !v.isHidden(n) &&
-                  !v.isBehindLock(n),
+                  n.template?.id == 'title' && !v.isHidden(n) && !v.isClosed(n),
             )
             .toList()
           ..sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));

@@ -63,12 +63,12 @@ List<Chapter> newForWords(Vault v, Node n) {
 }
 
 bool anyNewForWords(Vault v) =>
-    v.allNotes().any((n) => newForWords(v, n).isNotEmpty);
+    v.everyNote.any((n) => newForWords(v, n).isNotEmpty);
 
 /// Translates what has come, one comic after another.
 Future<void> translateNew(Vault v, PlatformServices s) async {
   final job = ComicTranslator.of(v);
-  for (final n in v.allNotes().toList()) {
+  for (final n in v.everyNote.toList()) {
     if (v.isDisposed) return;
     final l = newForWords(v, n), a = autoWordsOf(n);
     // Being translated now: it changes the note at its end and we are back.

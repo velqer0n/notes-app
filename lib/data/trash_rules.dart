@@ -6,6 +6,7 @@ import '../data/media_library.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
 import '../data/vault.dart';
+import 'ages.dart';
 
 /// Kinds of what can lie in the trash, as they are named.
 const trashKinds = {
@@ -49,6 +50,24 @@ class Trashed {
 }
 
 /// Everything in the trash. A folder weighs with all that is in it.
+/// Deleted files that may be seen now: one of 18+ or not looked at is not
+/// among them while such are left out.
+List<TrashedMedia> trashShown(Vault v) {
+  final shown = v.ages.shown;
+  if (shown.length == Age.values.length) return v.media.trash;
+  return [
+    for (final t in v.media.trash)
+      if (shown.contains(
+        v.media.ages[t.attachment.id]?.counted ??
+            (t.attachment.kind == AttachmentKind.image ||
+                    t.attachment.kind == AttachmentKind.video
+                ? Age.adult
+                : Age.ordinary),
+      ))
+        t,
+  ];
+}
+
 List<Trashed> trashOf(Vault v) {
   final inside = <String?, List<Node>>{};
   for (final n in v.all) {
@@ -67,15 +86,17 @@ List<Trashed> trashOf(Vault v) {
   }
 
   return [
+    // What is left out for its age is neither shown nor purged from here.
     for (final n in v.trashed())
-      Trashed(
-        node: n,
-        kind: n.isFolder ? 'folder' : 'note',
-        name: n.displayTitle,
-        bytes: weigh(n, {}),
-        at: n.deletedAt!,
-      ),
-    for (final t in v.media.trash) Trashed.file(v, t),
+      if (!v.isAgeOut(n))
+        Trashed(
+          node: n,
+          kind: n.isFolder ? 'folder' : 'note',
+          name: n.displayTitle,
+          bytes: weigh(n, {}),
+          at: n.deletedAt!,
+        ),
+    for (final t in trashShown(v)) Trashed.file(v, t),
   ];
 }
 

@@ -39,6 +39,10 @@ import '../pdf/scan.dart' show albumToPdf;
 import '../who/photo_search.dart';
 import '../who/who_pick.dart';
 import '../who/who_screen.dart';
+import '../ages/age_mark.dart';
+import '../ages/prove.dart';
+import '../../data/age_states.dart';
+import '../ages/age_chip.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
 /// trash, locked folders and hidden albums that are not open.
@@ -51,7 +55,7 @@ List<MediaItem> allMedia(
   final off = v.media.hidden;
   return [
     for (final n in v.all)
-      if (!n.isFolder && !v.isHidden(n) && !v.isBehindLock(n))
+      if (!n.isFolder && !v.isHidden(n) && !v.isClosed(n))
         for (final a in n.attachments)
           if ((a.kind == AttachmentKind.image ||
                   a.kind == AttachmentKind.video ||
@@ -372,6 +376,12 @@ PreferredSizeWidget mediaSelectionBar(
               ])) {
                 return;
               }
+            case 'age':
+              if (!await markAgeFor(context, [
+                for (final it in picked) it.$2,
+              ])) {
+                return;
+              }
             case 'who':
               if (!await markWhoFor(context, picked)) return;
             case 'notWho':
@@ -419,6 +429,11 @@ PreferredSizeWidget mediaSelectionBar(
             key: Key('pickTags'),
             value: 'tags',
             child: Text('Теги'),
+          ),
+          const PopupMenuItem(
+            key: Key('pickAge'),
+            value: 'age',
+            child: Text('Возраст'),
           ),
           const PopupMenuItem(
             key: Key('pickWho'),
@@ -537,6 +552,7 @@ class _GalleryHomeState extends State<GalleryHome>
       GallerySort.added;
   static String _kind = 'all';
   static bool _fav = false;
+  static AgeState? _age;
 
   late final TabController _tab = TabController(
     length: 3,
@@ -572,6 +588,7 @@ class _GalleryHomeState extends State<GalleryHome>
                 (_kind == 'photo' && it.$2.kind == AttachmentKind.image) ||
                 (_kind == 'video' && it.$2.kind == AttachmentKind.video)) &&
             (!_fav || v.media.favorites.contains(it.$2.id)) &&
+            (_age == null || ageStateOf(v, it.$1, it.$2) == _age) &&
             mediaMatches(it, q))
           it,
     ];
@@ -714,6 +731,14 @@ class _GalleryHomeState extends State<GalleryHome>
                             _chip('Все', 'all'),
                             _chip('Фото', 'photo'),
                             _chip('Видео', 'video'),
+                            AgeChip(
+                              value: _age,
+                              onChanged: (x) => setState(() {
+                                _sel.clear();
+                                _age = x;
+                              }),
+                            ),
+                            const SizedBox(width: 8),
                             // With the others: only the videos one likes.
                             FilterChip(
                               key: const Key('galleryKind_fav'),
@@ -740,7 +765,7 @@ class _GalleryHomeState extends State<GalleryHome>
                       ),
                     ],
                     empty: _Empty(
-                      _query.text.isNotEmpty
+                      _query.text.isNotEmpty || _age != null
                           ? 'Ничего не нашлось'
                           : 'Фото и видео из заметок появятся здесь',
                     ),
@@ -862,6 +887,12 @@ List<MediaItem> lovedMedia(Vault v) {
   return [for (final id in v.media.favorites.toList().reversed) ?by[id]];
 }
 
+/// All that stands in it is left out for its age: not even its name shows.
+bool _emptiedByAge(Vault v, MediaAlbum al) =>
+    v.ages.files.isNotEmpty &&
+    v.media.filesOf(al).isNotEmpty &&
+    v.media.filesOf(al).every(v.ages.files.contains);
+
 class _AlbumsTab extends StatelessWidget {
   final String query;
   const _AlbumsTab({this.query = ''});
@@ -877,7 +908,7 @@ class _AlbumsTab extends StatelessWidget {
         ...v.media.albums.where((a) => a.pinned),
         ...v.media.albums.where((a) => !a.pinned),
       ])
-        if (!al.isPlaylist)
+        if (!al.isPlaylist && !_emptiedByAge(v, al))
           _Set(
             al.name,
             Icons.photo_album,
@@ -1055,7 +1086,7 @@ class _AlbumsTab extends StatelessWidget {
                       ),
                     ),
                   if (q.isEmpty) const _SimilarCard(),
-                  if (q.isEmpty) _TrashCard(count: v.media.trash.length),
+                  if (q.isEmpty) _TrashCard(count: trashShown(v).length),
                 ],
               ),
             ),
@@ -1590,6 +1621,13 @@ class _TrashCard extends StatelessWidget {
 Future<bool> openedAlbum(BuildContext context, MediaAlbum al) async {
   final v = context.vault;
   if (v.albumOpen(al)) return true;
+  if (AskAt.folders.on(context)) {
+    if (await askFinger(context, 'Открыть «${al.name}»') ?? false) {
+      v.openAlbumByOwner(al);
+      return true;
+    }
+    if (!context.mounted) return false;
+  }
   final pw = await promptText(
     context,
     al.isPlaylist ? 'Пароль плейлиста' : 'Пароль альбома',
@@ -1632,6 +1670,11 @@ Future<void> lockAlbum(BuildContext context, MediaAlbum al) async {
 Future<void> _openSet(BuildContext context, _Set set) async {
   final al = set.album;
   if (al != null && !await openedAlbum(context, al)) return;
+  if (!context.mounted) return;
+  if (set.hiddenSet &&
+      !await proveIf(context, AskAt.hidden, 'Скрытое из галереи')) {
+    return;
+  }
   if (!context.mounted) return;
   if (set.folderId case final id?) return openFolderAlbum(context, id);
   await Navigator.push(
@@ -1740,6 +1783,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   /// Only what has all of these tags.
   final _tags = <String>{};
+  AgeState? _age;
 
   @override
   void initState() {
@@ -1921,6 +1965,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
           for (final it in all)
             if ((only == null || it.$2.kind == only) &&
                 must.every(it.$2.tags.contains) &&
+                (_age == null || ageStateOf(v, it.$1, it.$2) == _age) &&
                 mediaMatches(it, q))
               it,
         ];
@@ -2196,7 +2241,10 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     groupOf: groupOf,
                     list: asList,
                     header: [
-                      if (kinds.length > 1 || sounds > 0)
+                      if (kinds.length > 1 ||
+                          sounds > 0 ||
+                          kinds.contains(AttachmentKind.image) ||
+                          kinds.contains(AttachmentKind.video))
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -2208,9 +2256,10 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                 ('Видео', AttachmentKind.video),
                                 ('Звуки', AttachmentKind.audio),
                               ])
-                                if (kind == null
-                                    ? all.isNotEmpty
-                                    : kinds.contains(kind))
+                                if (kinds.length > 1 &&
+                                    (kind == null
+                                        ? all.isNotEmpty
+                                        : kinds.contains(kind)))
                                   Padding(
                                     padding: const EdgeInsets.only(right: 8),
                                     child: ChoiceChip(
@@ -2236,6 +2285,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                       }),
                                     ),
                                   ),
+                              AgeChip(
+                                value: _age,
+                                onChanged: (x) => setState(() {
+                                  _sel.clear();
+                                  _age = x;
+                                }),
+                              ),
+                              const SizedBox(width: 8),
                               // Heard, not looked at: a list of their own.
                               if (sounds > 0)
                                 ActionChip(
@@ -2520,9 +2577,10 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
       builder: (context, _) {
         final v = context.vault;
         final now = v.clock();
-        final any = v.media.trash.isNotEmpty;
+        final bin = trashShown(v);
+        final any = bin.isNotEmpty;
         final found = [
-          for (final t in v.media.trash)
+          for (final t in bin)
             if (Trashed.file(v, t) case final x when _filter.fits(x, now)) x,
         ];
         final trash = [for (final x in found) x.media!];

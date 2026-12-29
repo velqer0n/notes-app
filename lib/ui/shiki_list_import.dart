@@ -49,7 +49,7 @@ Future<ShikiListResult> applyShikiRates(
 }) async {
   final r = ShikiListResult();
   final titles = [
-    for (final n in vault.allNotes())
+    for (final n in vault.everyNote)
       if (n.data['template'] == 'title') n,
   ];
   shikiStopped = false;

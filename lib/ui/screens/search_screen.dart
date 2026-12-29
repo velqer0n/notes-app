@@ -20,6 +20,7 @@ import '../theme.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/quiet_builder.dart';
 import '../who/photo_search.dart' show searchByPhoto;
+import '../../data/age_states.dart';
 
 class SearchScreen extends StatefulWidget {
   /// Opened from inside this folder: the search can stay within it.
@@ -620,7 +621,11 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   /// A note's genres and tags, as the chips show them.
-  static Set<String> _marksOf(Node n) => {
+  /// Told only once something is marked at all.
+  Set<String> _marksOf(Node n) => {
+    if (context.vault.media.ages.isNotEmpty ||
+        context.vault.media.ageNotes.isNotEmpty)
+      noteAgeState(context.vault, n).label,
     for (final g in (n.data['genres'] as List?) ?? const []) '$g',
     ...n.tags,
   };

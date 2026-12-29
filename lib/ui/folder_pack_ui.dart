@@ -24,6 +24,7 @@ import 'dialogs/dialogs.dart';
 import 'parts/join_flow.dart';
 import 'parts/split_screen.dart';
 import 'widgets/video_view.dart' show VideoStills;
+import 'ages/age_go.dart';
 
 Future<T> _busy<T>(
   BuildContext context,
@@ -66,6 +67,7 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
     return;
   }
   if (!context.mounted) return;
+  if (!await agesGoOut(context, [folder.id]) || !context.mounted) return;
   final alone = !folder.isFolder;
   final count = packContents(vault, folder).length - 1;
   final pw = await askNewPassword(
@@ -228,6 +230,11 @@ Future<bool> exportSeveralFlow(
   final services = context.services;
   final tops = await chosenToGoOut(context, ids);
   if (tops == null || !context.mounted) return false;
+  if (tops.length > 1 &&
+      (!await agesGoOut(context, [for (final n in tops) n.id]) ||
+          !context.mounted)) {
+    return false;
+  }
   if (tops.length == 1) {
     await exportFolderFlow(context, tops.single);
     return true;

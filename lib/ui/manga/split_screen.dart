@@ -240,7 +240,7 @@ Future<void> makeOwnComic(BuildContext context, Node n) async {
   final base = nameBeforeTail(n);
   if (base != null) {
     final taken = {
-      for (final x in vault.allNotes())
+      for (final x in vault.everyNote)
         if (x.parentId == n.parentId && !all.contains(x))
           x.displayTitle.toLowerCase(),
     };

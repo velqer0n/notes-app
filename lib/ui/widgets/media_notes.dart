@@ -19,7 +19,7 @@ import 'quiet_builder.dart';
 /// Notes that show [a], outside the trash and locked folders.
 List<Node> openNotesWith(Vault v, Attachment a) => [
   for (final n in v.notesWith(a.id))
-    if (!v.isHidden(n) && !v.isBehindLock(n)) n,
+    if (!v.isHidden(n) && !v.isClosed(n)) n,
 ]..sort((x, y) => naturalCompare(x.displayTitle, y.displayTitle));
 
 /// Puts [items] into the notes the user picks: the same files, not copies.

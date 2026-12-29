@@ -42,7 +42,7 @@ Stats computeStats(Vault v) {
   final genres = <String, int>{};
   final rated = <Node>[];
   for (final n in v.all) {
-    if (v.isHidden(n) || v.isBehindLock(n)) continue;
+    if (v.isHidden(n) || v.isClosed(n)) continue;
     s.relations += n.relationTargetIds.length;
     switch (n.type) {
       case NodeType.folder:

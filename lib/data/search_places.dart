@@ -22,7 +22,10 @@ class SearchPlaces {
   SearchPlaces shown(Vault v) => SearchPlaces([
     for (final id in folders)
       if (v.get(id) case final f?
-          when f.isFolder && !v.isHidden(f) && !isSecret(v, f))
+          when f.isFolder &&
+              !v.isHidden(f) &&
+              !isSecret(v, f) &&
+              !v.isAgeOut(f))
         id,
   ], rest);
 
@@ -35,7 +38,8 @@ class SearchPlaces {
   String said(Vault v) => folders.isEmpty
       ? 'Везде'
       : [
-          for (final id in folders) v.get(id)?.displayTitle ?? '',
+          for (final id in folders)
+            if (v.get(id) case final f? when !v.isAgeOut(f)) f.displayTitle,
           if (rest) 'всё остальное',
         ].join(' → ');
 

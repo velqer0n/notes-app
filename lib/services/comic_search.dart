@@ -35,7 +35,7 @@ class ComicSearch extends ChangeNotifier {
       s.toLowerCase().replaceAll('ё', 'е').replaceAll(RegExp(r'\s+'), ' ');
 
   Iterable<(Node, Chapter)> get _all sync* {
-    for (final n in _v.allNotes()) {
+    for (final n in _v.everyNote) {
       if (_v.isBehindLock(n)) continue;
       for (final c in chaptersOf(n)) {
         if (c.words.isNotEmpty) yield (n, c);

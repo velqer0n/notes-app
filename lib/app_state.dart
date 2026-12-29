@@ -31,6 +31,8 @@ import 'services/voice_store.dart';
 import 'data/backup_check.dart';
 import 'data/exported_packs.dart';
 import 'data/updates.dart' show formatSize;
+import 'services/age_check.dart';
+import 'services/age_net.dart';
 
 enum LockStatus { loading, needsSetup, locked, unlocked }
 
@@ -349,6 +351,21 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     SlowLog.instance.paused = _decoy;
     BackgroundWork.instance.wait = workWaitOf(v.settings.views);
     _lookForChapters();
+    if (AgePart.instance.dir != null) {
+      _lookAtAges();
+    } else {
+      unawaited(
+        AgePart.instance
+            .look(services)
+            .then((_) => _lookAtAges(), onError: (_) {}),
+      );
+    }
+    if (autoBackupAllowed) {
+      _agesAtNight = Timer.periodic(
+        const Duration(minutes: 10),
+        (_) => unawaited(agesAtNight().catchError((_) {})),
+      );
+    }
     unawaited(_smallPictures(v).catchError((_) {}));
     // Folder files exported over a day ago go.
     unawaited(services.appDir().then(purgeExports).catchError((_) {}));
@@ -408,6 +425,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _dropDeletedSounds();
       unawaited(rescheduleReminders());
       _lookForChapters();
+      _lookAtAges();
     });
   }
 
@@ -431,6 +449,44 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (identical(v, _vault)) _lookForChapters();
     });
+  }
+
+  /// New pictures are told ordinary, 16+ or 18+ once they stopped coming.
+  Timer? _ages, _agesAtNight;
+  static const agesSinceKey = 'agesSince';
+  void _lookAtAges() {
+    final v = _vault;
+    if (v == null || _decoy || !AgePart.instance.ready) return;
+    _ages?.cancel();
+    _ages = Timer(const Duration(seconds: 3), () async {
+      try {
+        if (!identical(v, _vault) || !AgeCheck.of(v).auto) return;
+        final at = v.settings.views[agesSinceKey];
+        if (at is! int) {
+          // From now on: what was there before waits for the night.
+          keepView(agesSinceKey, clock().millisecondsSinceEpoch);
+          return;
+        }
+        await AgeCheck.of(v)
+            .lookAtNew(services, DateTime.fromMillisecondsSinceEpoch(at));
+      } catch (_) {
+        // Told by the work itself.
+      }
+    });
+  }
+
+  /// What was there before, and the look by parts: at night on the charger,
+  /// when the notebook happens to be open.
+  Future<void> agesAtNight() async {
+    final v = _vault;
+    if (v == null || _decoy || BackgroundWork.instance.running) return;
+    final h = clock().hour;
+    if (h < 23 && h >= 7) return;
+    final check = AgeCheck.of(v);
+    if (!check.auto || await services.charging() != true) return;
+    final part = AgePart.instance;
+    if (part.dir == null) await part.look(services);
+    if (part.ready && identical(v, _vault)) await check.run(services);
   }
 
   /// A sound deleted (or its note) while it plays or waits in the queue.
@@ -778,6 +834,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await v.flush();
     v.removeListener(_onVaultChanged);
     _chapters?.cancel();
+    _ages?.cancel();
+    _agesAtNight?.cancel();
     BackgroundWork.instance.whenIdle = null;
     _settingsBeforeUnlock = _decoy
         ? AppSettings.fromJson(await _main.readSettings())
@@ -984,7 +1042,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (free != null && free < 1 << 30) return;
     await SmallPictures.of(v).fill(
       {
-        for (final n in v.allNotes())
+        for (final n in v.everyNote)
           for (final a in n.attachments)
             if (a.kind == AttachmentKind.image && a.hasBlob) a.id,
       },

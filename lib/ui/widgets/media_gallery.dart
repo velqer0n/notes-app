@@ -13,6 +13,7 @@ import 'note_media.dart';
 import 'photo_gallery.dart' show allPhotoIds;
 import 'video_view.dart';
 import 'gallery_home.dart' show albumItems;
+import '../ages/age_chip.dart';
 
 /// «Серия 15 · 07:20» -> 15: frames and clips cut from episodes are named
 /// so, and the gallery groups them by episode.
@@ -111,6 +112,11 @@ class MediaTile extends StatelessWidget {
                   EncryptedImage(attachmentId: attachment.id),
                   if (attachment.caption.isNotEmpty)
                     const Positioned(right: 4, bottom: 4, child: CaptionMark()),
+                  Positioned(
+                    right: attachment.caption.isEmpty ? 4 : 26,
+                    bottom: 4,
+                    child: AgeBadge(node, attachment),
+                  ),
                   // When in the episode the frame is.
                   if (_at(attachment) case final at?)
                     Positioned(

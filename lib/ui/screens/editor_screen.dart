@@ -75,6 +75,7 @@ import '../title_fill.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/blocks_view.dart' show SectionBlocksState;
 import '../widgets/gone_page.dart';
+import '../ages/age_mark.dart';
 
 /// Shared editor shell: top bar, title, autosave, attachments, bottom bar.
 /// The middle part depends on the note type.
@@ -1305,6 +1306,8 @@ class _EditorScreenState extends State<EditorScreen> {
       case 'same':
         await _saveNow();
         if (mounted) await openSimilar(context, [node.id]);
+      case 'age':
+        await markAgeOfNotes(context, [node]);
       case 'info':
         await _saveNow();
         if (mounted) await showNoteInfo(context, node);
@@ -1368,6 +1371,10 @@ class _EditorScreenState extends State<EditorScreen> {
     'icon': 'Значок и цвет',
     'history': 'История версий',
     if (sitesOf(node).isNotEmpty) 'siteNew': 'Проверить новое на сайте',
+    'age': switch (_vault.media.ageNotes[node.id]) {
+      null => 'Возраст',
+      final a => 'Возраст · ${a.label}',
+    },
     'info': 'Сведения',
     if (node.attachments.any((a) => a.hasBlob))
       'same': 'Найти одинаковые файлы',

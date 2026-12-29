@@ -998,7 +998,8 @@ class LocationHub extends StatelessWidget {
           (n) =>
               n.template?.id == 'location' &&
               n.data['partOf'] == node.id &&
-              !vault.isHidden(n),
+              !vault.isHidden(n) &&
+              !vault.isAgeOut(n),
         )
         .toList();
     return Column(

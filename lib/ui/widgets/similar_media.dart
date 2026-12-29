@@ -263,7 +263,7 @@ List<MediaItem> allFiles(Vault v, {List<String>? only}) {
   final off = {...v.hiddenMedia, ...v.media.hidden};
   return eachOnce([
     for (final n in only == null ? v.all : selectionContents(v, only))
-      if (!n.isFolder && !v.isHidden(n) && !v.isBehindLock(n))
+      if (!n.isFolder && !v.isHidden(n) && !v.isClosed(n))
         for (final a in n.attachments)
           if (a.hasBlob && !off.contains(a.id)) (n, a),
   ]);

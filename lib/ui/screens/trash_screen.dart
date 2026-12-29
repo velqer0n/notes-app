@@ -16,6 +16,7 @@ import '../widgets/node_grid.dart';
 import '../widgets/note_media.dart' show iconOf;
 import '../widgets/quiet_builder.dart';
 import '../loved.dart';
+import '../ages/prove.dart';
 
 class TrashScreen extends StatefulWidget {
   const TrashScreen({super.key});
@@ -77,6 +78,10 @@ class _TrashScreenState extends State<TrashScreen> {
         onPressed: () async {
           final vault = context.vault;
           final l = _picked(items);
+          if (!await proveIf(context, AskAt.purge, 'Удалить навсегда') ||
+              !context.mounted) {
+            return;
+          }
           if (!await confirmLoved(
             context,
             'Удалить навсегда: ${l.length}?',
@@ -105,9 +110,13 @@ class _TrashScreenState extends State<TrashScreen> {
           for (final t in trashOf(vault))
             if (t.node != null && _filter.fits(t, now)) t,
         ];
-        final any = vault.trashed().isNotEmpty;
+        final bin = [
+          for (final n in vault.trashed())
+            if (!vault.isAgeOut(n)) n,
+        ];
+        final any = bin.isNotEmpty;
         final items = [for (final t in found) t.node!];
-        final files = vault.media.trash.length;
+        final files = trashShown(vault).length;
         final asList = vault.settings.trashList;
         final here = {for (final n in items) n.id};
         _selected.removeWhere((id) => !here.contains(id));
@@ -156,17 +165,23 @@ class _TrashScreenState extends State<TrashScreen> {
                       if (any && _filter.isEmpty)
                         TextButton(
                           onPressed: () async {
+                            if (!await proveIf(
+                                  context,
+                                  AskAt.purge,
+                                  'Очистить корзину',
+                                ) ||
+                                !context.mounted) {
+                              return;
+                            }
                             if (await confirmLoved(
                               context,
                               'Очистить корзину?',
-                              loved: lovedIn(
-                                vault,
-                                vault.trashed(),
-                                trashed: true,
-                              ),
+                              loved: lovedIn(vault, bin, trashed: true),
                               message: 'Всё будет удалено навсегда, вместе с фото и файлами.',
                             )) {
-                              await vault.emptyTrash();
+                              for (final n in bin) {
+                                await vault.purge(n.id);
+                              }
                             }
                           },
                           child: const Text('ОЧИСТИТЬ'),

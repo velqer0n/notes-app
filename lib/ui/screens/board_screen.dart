@@ -449,7 +449,7 @@ class BoardScreenState extends State<BoardScreen> {
 
   // ------------------------------------------------------------ one item
 
-  bool _closed(Node n) => _vault!.isHidden(n) || _vault!.isBehindLock(n);
+  bool _closed(Node n) => _vault!.isHidden(n) || _vault!.isClosed(n);
 
   Future<void> _open(BoardItem x) async {
     final n = _node!;

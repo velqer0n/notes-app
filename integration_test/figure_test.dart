@@ -1,11 +1,14 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:notty/data/ages.dart';
 import 'package:notty/editor/figure_cut.dart';
+import 'package:notty/services/age_net.dart';
 import 'package:notty/services/extra_part.dart';
 
 import 'web_test.dart' as web;
@@ -67,6 +70,50 @@ void main() {
     }
     await c.close();
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('the networks of the age filter open and answer', () async {
+    final dir = await Directory.systemTemp.createTemp('age');
+    final web = HttpClient();
+    await Future.wait([
+      for (final f in AgePart.instance.files)
+        () async {
+          final r = await (await web.getUrl(Uri.parse(f.url))).close();
+          await r.pipe(File('${dir.path}/${f.name}').openWrite());
+          expect(await File('${dir.path}/${f.name}').length(), f.size);
+        }(),
+    ]);
+    web.close();
+    // A sky over a field: nothing that anyone would mind.
+    const w = 900, h = 1200;
+    final rec = ui.PictureRecorder();
+    final c = ui.Canvas(rec);
+    void box(double t, double b, int colour) => c.drawRect(
+      ui.Rect.fromLTRB(0, t, w.toDouble(), b),
+      ui.Paint()..color = ui.Color(colour),
+    );
+    box(0, 700, 0xFF7FB4E8);
+    box(700, 1200, 0xFF5E9B4B);
+    c.drawCircle(
+      const ui.Offset(650, 220),
+      90,
+      ui.Paint()..color = const ui.Color(0xFFFFE680),
+    );
+    final img = await rec.endRecording().toImage(w, h);
+    final png = (await img.toByteData(format: ui.ImageByteFormat.png))!;
+    final p = (await agePictures(png.buffer.asUint8List())).single;
+    final net = OnnxAgeNet(dir);
+    for (var round = 0; round < 2; round++) {
+      final t = Stopwatch()..start();
+      final r = await agePicture(net, p);
+      debugPrint(
+        'age: round $round ${t.elapsedMilliseconds} ms '
+        '${r.guess.age.name} ${r.guess.sure} ${r.full}',
+      );
+      expect(r.guess.age, Age.ordinary);
+      expect(r.full, isTrue);
+    }
+    await net.close();
+  }, timeout: const Timeout(Duration(minutes: 8)));
 
   // The browser window needs a phone too.
   web.main();

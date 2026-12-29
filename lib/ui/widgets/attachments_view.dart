@@ -63,6 +63,8 @@ import 'audio_player.dart';
 import 'now_playing.dart';
 import 'quiet_builder.dart';
 import 'marked_field.dart';
+import '../ages/age_gate.dart';
+import '../ages/age_mark.dart';
 
 /// One line of «Сведения».
 Widget infoRow(IconData icon, String label, String value) => Padding(
@@ -357,6 +359,12 @@ class _EncryptedImageState extends State<EncryptedImage> {
 
   @override
   Widget build(BuildContext context) {
+    if (ageOut(context, widget.attachmentId)) {
+      final h = widget.height;
+      return h == null
+          ? const AgeCover()
+          : SizedBox(width: h * 0.75, height: h, child: const AgeCover());
+    }
     return FutureBuilder<Uint8List>(
       future: _f,
       builder: (c, s) {
@@ -532,14 +540,14 @@ class AttachmentsView extends StatelessWidget {
   void _openAll(BuildContext context, [Attachment? pick]) => openGalleryScreen(
     context,
     node,
-    items: (n) => shown(n, noImages: noImages),
+    items: (n) => agesIn(context.vault, shown(n, noImages: noImages)),
     gallery: noImages,
     pick: pick,
   );
 
   @override
   Widget build(BuildContext context) {
-    final all = shown(node, noImages: noImages);
+    final all = agesIn(context.vault, shown(node, noImages: noImages));
     final images = all.where((a) => a.kind == AttachmentKind.image).toList();
     final videos = all.where((a) => a.kind == AttachmentKind.video).toList();
     final others = all.where((a) => !isPicture(a)).toList();
@@ -796,7 +804,11 @@ class AttachmentsView extends StatelessWidget {
                   onTap: () => Navigator.pop(c, 'comic'),
                 ),
               if (isBookFile(a) && !isStory(node)) ?_allBooksTile(c, node),
-              if (shown(node, noImages: noImages).length > 1)
+              if (agesIn(
+                    context.vault,
+                    shown(node, noImages: noImages),
+                  ).length >
+                  1)
                 ListTile(
                   key: const Key('attPick'),
                   leading: const Icon(Icons.checklist),
@@ -1676,7 +1688,7 @@ class ImageViewer extends StatefulWidget {
 }
 
 class _ImageViewerState extends State<ImageViewer> {
-  late final _page = PageController(initialPage: widget.initial);
+  late final _page = PageController(initialPage: _index);
   late int _index = widget.initial;
   final _thumbs = ScrollController();
 
@@ -1697,11 +1709,21 @@ class _ImageViewerState extends State<ImageViewer> {
     super.didChangeDependencies();
     if (_noted) return;
     _noted = true;
-    addRecent(
-      context.vault,
-      widget.owners?[_index] ?? widget.node,
-      file: widget.images[_index].id,
-    );
+    _dropOut();
+    if (_images.isEmpty) return;
+    addRecent(context.vault, _owner(_index), file: _images[_index].id);
+  }
+
+  /// Those left out for their age are not among the pages.
+  void _dropOut() {
+    final here = _images[_index].id;
+    for (var i = _images.length - 1; i >= 0; i--) {
+      if (!ageOut(context, _images[i].id)) continue;
+      _images.removeAt(i);
+      _owners?.removeAt(i);
+    }
+    final at = _images.indexWhere((a) => a.id == here);
+    _index = at < 0 ? 0 : at;
   }
 
   @override
@@ -1957,6 +1979,9 @@ class _ImageViewerState extends State<ImageViewer> {
 
   @override
   Widget build(BuildContext context) {
+    if (_images.isEmpty) {
+      return Scaffold(appBar: AppBar(), body: const AgeCover());
+    }
     final a = _images[_index];
     final many = _images.length > 1;
     final fade = (1 - _drag.abs() / 400).clamp(0.3, 1.0);
@@ -1997,6 +2022,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   'album' => pickAlbumFor(context, [(_owner(_index), a)]),
                   'who' => markWhoFor(context, [(_owner(_index), a)]),
                   'tags' => editFileTags(context, [a]),
+                  'age' => markAgeFor(context, [a]),
                   'like' => searchLike(context, a),
                   'words' => _words(a),
                   'wall' => _wallpaper(),
@@ -2046,6 +2072,11 @@ class _ImageViewerState extends State<ImageViewer> {
                     key: Key('viewerWho'),
                     value: 'who',
                     child: Text('Кто на фото'),
+                  ),
+                  const PopupMenuItem(
+                    key: Key('viewerAge'),
+                    value: 'age',
+                    child: Text('Возраст'),
                   ),
                   const PopupMenuItem(
                     key: Key('viewerLike'),

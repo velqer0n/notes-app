@@ -178,6 +178,37 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('mosaic and blur have a button of their own', (tester) async {
+    final (_, n) = await photos(tester, 1);
+    openGallery(tester.element(find.byType(Scaffold).last), n, 0);
+    await pumpIo(tester);
+    await openEditor(tester);
+    await tester.tap(find.byKey(const Key('tool_draw')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pen_mosaic')), findsNothing);
+    final hide = find.byKey(const Key('tool_hide'));
+    await tester.ensureVisible(hide);
+    await tester.pumpAndSettle();
+    await tester.tap(hide);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pen_mosaic')), findsOneWidget);
+    expect(find.byKey(const Key('pen_blur')), findsOneWidget);
+    expect(find.byKey(const Key('pen_pen')), findsNothing);
+    final c = find.byKey(const Key('editorCanvas'));
+    await tester.dragFrom(
+      tester.getCenter(c) - const Offset(40, 0),
+      const Offset(80, 0),
+    );
+    await tester.pumpAndSettle();
+    // It can be taken back: something was covered.
+    await tester.tap(find.byKey(const Key('editorUndo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editorClose')));
+    await pumpIo(tester);
+    expect(find.byKey(const Key('leaveKeep')), findsNothing);
+    await settle(tester);
+  });
+
   testWidgets('the frame fills the screen; numbers are typed', (tester) async {
     final (_, n) = await photos(tester, 1);
     openGallery(tester.element(find.byType(Scaffold).last), n, 0);

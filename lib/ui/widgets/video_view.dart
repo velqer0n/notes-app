@@ -30,6 +30,7 @@ import '../manga/comic_words_ui.dart' show keepMadePicture, photoWords;
 import '../ocr.dart' show ocrFile;
 import '../who/photo_search.dart' show openPhotoSearch;
 import 'media_gallery.dart' show pickAlbumFor;
+import '../ages/age_gate.dart';
 
 /// A video in a grid: its first frame (or a film icon), its name and
 /// length. The round button in the middle plays it right there, with
@@ -122,6 +123,7 @@ class _VideoThumbState extends State<VideoThumb> {
 
   @override
   Widget build(BuildContext context) {
+    if (ageOut(context, widget.attachment.id)) return const AgeCover();
     final c = _c;
     final ready = c != null && c.value.isInitialized;
     final playing = ready && c.value.isPlaying;
@@ -580,6 +582,7 @@ class _VideoStillState extends State<VideoStill> {
 
   @override
   Widget build(BuildContext context) {
+    if (ageOut(context, widget.attachment.id)) return const AgeCover();
     _look();
     final s = _still;
     return s == null
@@ -613,7 +616,7 @@ class VideoViewer extends StatefulWidget {
 enum VideoRepeat { off, one, all }
 
 class _VideoViewerState extends State<VideoViewer> {
-  late final _page = PageController(initialPage: widget.initial);
+  late final _page = PageController(initialPage: _index);
   late int _index = widget.initial;
   late final _videos = [...widget.videos];
   late final _owners = widget.owners == null ? null : [...widget.owners!];
@@ -651,11 +654,21 @@ class _VideoViewerState extends State<VideoViewer> {
     super.didChangeDependencies();
     if (!_noted) {
       _noted = true;
-      addRecent(
-        context.vault,
-        _owners?[_index] ?? widget.node,
-        file: _videos[_index].id,
-      );
+      final here = _videos[_index].id;
+      for (var i = _videos.length - 1; i >= 0; i--) {
+        if (!ageOut(context, _videos[i].id)) continue;
+        _videos.removeAt(i);
+        _owners?.removeAt(i);
+      }
+      final at = _videos.indexWhere((a) => a.id == here);
+      _index = at < 0 ? 0 : at;
+      if (_videos.isNotEmpty) {
+        addRecent(
+          context.vault,
+          _owners?[_index] ?? widget.node,
+          file: _videos[_index].id,
+        );
+      }
     }
     final land = MediaQuery.orientationOf(context) == Orientation.landscape;
     if (land != _landscape) {

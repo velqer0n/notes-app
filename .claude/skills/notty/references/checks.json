@@ -354,7 +354,8 @@
    "lib/data/ole.dart",
    "lib/data/table_file.dart",
    "lib/ui/share_in.dart",
-   "lib/ui/widgets/key_view.dart"
+   "lib/ui/widgets/key_view.dart",
+   "lib/data/file_date.dart"
   ]
  },
  "скачивание с сайтов и без сети": {
@@ -515,6 +516,18 @@
    "lib/ui/widgets/row_focus.dart",
    "lib/ui/widgets/sheet_room.dart",
    "lib/ui/widgets/toasts.dart"
+  ]
+ },
+ "фильтр по возрасту": {
+  "always": true,
+  "clean": 0,
+  "last": null,
+  "day": null,
+  "bugs": [],
+  "files": [
+   "lib/data/age*.dart",
+   "lib/services/age_*.dart",
+   "lib/ui/ages/*"
   ]
  }
 }

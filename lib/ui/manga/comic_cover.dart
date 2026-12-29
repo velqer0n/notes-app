@@ -32,7 +32,7 @@ Future<int> coverComics(
   bool Function()? stopped,
 }) async {
   var n = 0;
-  for (final t in v.allNotes().toList()) {
+  for (final t in v.everyNote.toList()) {
     if (!_bare(t)) continue;
     if (BackgroundWork.instance.running || (stopped?.call() ?? false)) break;
     try {

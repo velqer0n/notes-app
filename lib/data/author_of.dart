@@ -69,7 +69,7 @@ List<Node> authoredIn(Vault v, Iterable<String> ids) {
     final n = v.get(id);
     if (n == null) continue;
     for (final x in n.isFolder ? v.notesUnder(id) : [n]) {
-      if (!v.isHidden(x) && !v.isBehindLock(x) && authoredKind(x) != null) {
+      if (!v.isHidden(x) && !v.isClosed(x) && authoredKind(x) != null) {
         out[x.id] = x;
       }
     }

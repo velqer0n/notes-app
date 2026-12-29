@@ -29,6 +29,7 @@ import 'trash_rules.dart';
 import 'templates.dart';
 import 'title_parts.dart';
 import 'translate_text.dart';
+import 'ages.dart';
 import 'vault_store.dart';
 
 class VaultException implements Exception {
@@ -310,6 +311,89 @@ class Vault extends ChangeNotifier {
     return _anyAbove(n.parentId, needsUnlock);
   }
 
+  void openFolderByOwner(Node f) {
+    unlockedFolders.add(f.id);
+    notifyListeners();
+  }
+
+  // ----------------------------------------------------------------- ages
+
+  /// Which ages are shown, kept over restarts.
+  static const agesKey = 'agesShown';
+  Set<Age> get agesShown => switch (settings.views[agesKey]) {
+    final List l => {
+      for (final a in Age.values)
+        if (l.contains(a.name)) a,
+    },
+    _ => {...Age.values},
+  };
+
+  int _agesVersion = -1;
+  AgeView _agesNow = AgeView.all;
+
+  /// What is left out by «Что показывать».
+  AgeView get ages {
+    if (_agesVersion != _version) {
+      final shown = agesShown;
+      _agesNow = shown.isEmpty || shown.length == Age.values.length
+          ? AgeView.all
+          : AgeView.of(shown, all, media);
+      _agesVersion = _version;
+    }
+    return _agesNow;
+  }
+
+  /// Not shown now for its age.
+  bool isAgeOut(Node n) => ages.nodes.contains(n.id);
+
+  /// Not to be seen now: behind a password or left out for its age. What
+  /// changes notes or looks for doubles asks [isBehindLock] instead, or it
+  /// would take such a note for one that is not there.
+  bool isClosed(Node n) => isBehindLock(n) || isAgeOut(n);
+
+  /// Something in these [ids], however deep, is left out for its age: told
+  /// before it is deleted or sent along.
+  bool agesHideIn(Iterable<String> ids) {
+    final v = ages;
+    if (v.files.isEmpty && v.nodes.isEmpty) return false;
+    final roots = ids.toSet();
+    return all.any(
+      (n) =>
+          (v.nodes.contains(n.id) ||
+              n.attachments.any((a) => v.files.contains(a.id))) &&
+          _anyAbove(n.id, (x) => roots.contains(x.id)),
+    );
+  }
+
+  Future<void> setAge(Iterable<String> files, Age? age) async {
+    for (final id in files) {
+      final sum = media.ages[id]?.sum ?? '';
+      if (age != null) {
+        media.ages[id] = AgeMark(age, AgeBy.own, full: true, sum: sum);
+      } else {
+        media.ages.remove(id);
+      }
+      if (sum.isEmpty) continue;
+      // The same picture elsewhere.
+      for (final e in media.ages.entries.toList()) {
+        if (e.value.sum != sum || e.key == id) continue;
+        if (age != null) {
+          media.ages[e.key] = media.ages[id]!;
+        } else if (e.value.by == AgeBy.own) {
+          media.ages.remove(e.key);
+        }
+      }
+    }
+    await saveMedia();
+  }
+
+  Future<void> setAgeOfNotes(Iterable<String> ids, Age? age) async {
+    for (final id in ids) {
+      age == null ? media.ageNotes.remove(id) : media.ageNotes[id] = age;
+    }
+    await saveMedia();
+  }
+
   bool needsUnlock(Node folder) =>
       folder.isLocked && !unlockedFolders.contains(folder.id);
 
@@ -351,8 +435,11 @@ class Vault extends ChangeNotifier {
   }
 
   List<Node> children(String? parentId) {
+    final off = ages.nodes;
     final list = _nodes.values
-        .where((n) => n.parentId == parentId && !n.isTrashed)
+        .where(
+          (n) => n.parentId == parentId && !n.isTrashed && !off.contains(n.id),
+        )
         .toList();
     sortNodes(list, sortFor(parentId), settings);
     return list;
@@ -362,15 +449,16 @@ class Vault extends ChangeNotifier {
   /// skipping locked folders that are not open; sorted like that folder.
   List<Node> notesUnder(String? folderId) {
     final list = _nodes.values.where((n) {
-      if (n.isFolder || isHidden(n) || isBehindLock(n)) return false;
+      if (n.isFolder || isHidden(n) || isClosed(n)) return false;
       return folderId == null || _anyAbove(n.parentId, (a) => a.id == folderId);
     }).toList();
     sortNodes(list, sortFor(folderId), settings);
     return list;
   }
 
-  int childCount(String id) =>
-      _nodes.values.where((n) => n.parentId == id && !n.isTrashed).length;
+  int childCount(String id) => _nodes.values
+      .where((n) => n.parentId == id && !n.isTrashed && !isAgeOut(n))
+      .length;
 
   static const _typeOrder = {
     NodeType.folder: 0,
@@ -424,7 +512,13 @@ class Vault extends ChangeNotifier {
 
   /// Visible, reachable notes (not folders) outside locked folders.
   Iterable<Node> _reachable() =>
-      _nodes.values.where((n) => !isHidden(n) && !isBehindLock(n));
+      _nodes.values.where((n) => !isHidden(n) && !isClosed(n));
+
+  /// All notes outside locked folders, those left out for their age too: for
+  /// what looks for doubles or works on the notes by itself.
+  Iterable<Node> get everyNote => _nodes.values.where(
+    (n) => !n.isFolder && !isHidden(n) && !isBehindLock(n),
+  );
 
   List<Node> allNotes() {
     final l = _reachable().where((n) => !n.isFolder).toList()
@@ -608,7 +702,7 @@ class Vault extends ChangeNotifier {
         (_linksTo[id] ?? const <String>{})
             .map(get)
             .whereType<Node>()
-            .where((n) => !isHidden(n) && !isBehindLock(n))
+            .where((n) => !isHidden(n) && !isClosed(n))
             .toList()
           ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return l;
@@ -616,7 +710,7 @@ class Vault extends ChangeNotifier {
 
   // ----------------------------------------------------------- relations
 
-  bool _visible(Node? n) => n != null && !isHidden(n) && !isBehindLock(n);
+  bool _visible(Node? n) => n != null && !isHidden(n) && !isClosed(n);
 
   /// Every relation of [n], both the ones stored on it and the ones other
   /// notes have with it (shown inverted: "родитель" there = "ребёнок" here).
@@ -1778,6 +1872,7 @@ class Vault extends ChangeNotifier {
         ),
       );
     }
+    media.copyAge(a.id, id);
     for (final x in [n, if (everywhere) ...others]) {
       await _putInstead(x, a.id, now);
     }
@@ -2160,6 +2255,7 @@ class Vault extends ChangeNotifier {
   (Node, Attachment)? resolveMedia(MediaRef r) {
     final n = get(r.node);
     if (n == null || isHidden(n) || isBehindLock(n)) return null;
+    if (ages.files.contains(r.att)) return null;
     for (final a in n.attachments) {
       if (a.id == r.att) return (n, a);
     }
@@ -2308,6 +2404,7 @@ class Vault extends ChangeNotifier {
       media.marks.remove(id);
       media.who.remove(id);
       media.whoNot.remove(id);
+      media.ages.remove(id);
     }
     for (final al in media.albums) {
       al.items.removeWhere((r) => ids.contains(r.att));
@@ -2382,14 +2479,23 @@ class Vault extends ChangeNotifier {
     return ok;
   }
 
+  /// The owner showed a finger to the phone.
+  void openAlbumByOwner(MediaAlbum a) {
+    unlockedAlbums.add(a.id);
+    notifyListeners();
+  }
+
   bool albumOpen(MediaAlbum a) => !a.isLocked || unlockedAlbums.contains(a.id);
 
   /// Attachments inside hidden albums that are not open: kept out of the
   /// common gallery.
-  Set<String> get hiddenMedia => {
+  Set<String> get closedMedia => {
     for (final a in media.albums)
       if (!albumOpen(a)) ...media.filesOf(a),
   };
+
+  /// The same with what is left out for its age: not to be shown anywhere.
+  Set<String> get hiddenMedia => {...closedMedia, ...ages.files};
 
   /// What stands in [a] and can be shown: in its order, then what it
   /// gathered itself, the oldest first.

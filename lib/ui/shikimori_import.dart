@@ -123,7 +123,7 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   if (item == null || !context.mounted) return null;
   final twins = {
     ...vault.sameTitles(title, names: [item.title, item.name]),
-    ...vault.allNotes().where(
+    ...vault.everyNote.where(
       (n) => n.id != title.id && n.data['shiki'] == item.ref.key,
     ),
   }.toList();
@@ -1339,7 +1339,7 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
   /// Characters of this title already in the notebook (by name or id).
   List<String> _known(Iterable<ShikiCharacter> list) {
     final names = <String>{};
-    for (final n in context.vault.allNotes()) {
+    for (final n in context.vault.everyNote) {
       if (n.data['template'] != 'character') continue;
       names.add(n.title.trim().toLowerCase());
       for (final a in (n.data['aliases'] as List?) ?? const []) {
@@ -2809,7 +2809,7 @@ Future<ShikiReport> applyShiki(
           for (final c in want) c.id,
         ], kind: 'characters')
       : const <int, String>{};
-  final everyone = vault.allNotes().where(
+  final everyone = vault.everyNote.where(
     (n) => n.data['template'] == 'character',
   );
   // The same title saved twice: its characters move here.

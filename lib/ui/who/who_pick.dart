@@ -23,7 +23,7 @@ List<String> everyone(Vault v) {
                   n.type == NodeType.person) &&
               !have.contains(n.id) &&
               !v.isHidden(n) &&
-              !v.isBehindLock(n))
+              !v.isClosed(n))
             n,
       ]..sort(
         (a, b) => a.displayTitle.toLowerCase().compareTo(

@@ -51,6 +51,8 @@ import 'bodies/account_body.dart' show clipboardLabel;
 import '../widgets/quiet_builder.dart';
 import 'net_screen.dart';
 import 'slow_screen.dart';
+import '../ages/ages_screen.dart';
+import '../ages/prove.dart';
 
 /// Settings, in sections: the first screen lists them (with what is set
 /// now) and finds any setting by its words; [section] shows one.
@@ -1037,6 +1039,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 setState(() {});
               },
       ),
+    ),
+    _I(
+      _Sec.security,
+      _Tile(
+        title: 'Где спрашивать отпечаток или пароль',
+        subtitle: 'Папки, скрытое, удаление навсегда, выгрузка',
+        onTap: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const AskAtScreen()),
+        ),
+      ),
+      words: 'лицо палец подтверждение',
+    ),
+    _I(
+      _Sec.security,
+      _Tile(
+        title: 'Что показывать',
+        subtitle: 'Обычное, 16+, 18+ и «Показать другому»',
+        onTap: () => openAges(context),
+      ),
+      words: 'фильтр возраст скрыть взрослое',
     ),
     _I(
       _Sec.security,

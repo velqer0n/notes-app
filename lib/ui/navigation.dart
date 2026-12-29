@@ -47,6 +47,7 @@ import 'story/reader_screen.dart';
 import 'story/story_add.dart';
 import 'story/writer_screen.dart';
 import 'loved.dart';
+import 'ages/age_mark.dart';
 
 /// [around]: the notes shown next to [node] (a folder's list), in that
 /// order: a character's swipe goes through these.
@@ -61,6 +62,8 @@ Future<void> openNode(
   final target = node.isFolder ? node : vault.get(node.parentId);
   if (target != null && !await ensureFolderOpen(context, vault, target)) return;
   if (!context.mounted) return;
+  // By a link from another note: left out for its age.
+  if (vault.isAgeOut(node)) return showSnack(context, 'Сейчас не показывается');
   if (node.isFolder) {
     await Navigator.push(context, folderRoute(node.id));
   } else if (node.isSmart) {
@@ -839,6 +842,15 @@ Future<void> showItemActions(
       'about': _action(c, 'about', Icons.notes, 'Описание папки'),
     if (!node.isFolder)
       'icon': _action(c, 'icon', Icons.palette, 'Значок и цвет'),
+    'age': _action(
+      c,
+      'age',
+      Icons.eighteen_up_rating_outlined,
+      switch (vault.media.ageNotes[node.id]) {
+        null => 'Возраст',
+        final a => 'Возраст · ${a.label}',
+      },
+    ),
     'info': _action(c, 'info', Icons.info_outline, 'Сведения'),
     if (node.isFolder || node.attachments.any(canShrink))
       'shrink': _action(
@@ -1050,6 +1062,8 @@ Future<void> showItemActions(
       await editFolderAbout(context, node);
     case 'icon':
       if (await pickNoteIcon(context, node)) await vault.save(node);
+    case 'age':
+      await markAgeOfNotes(context, [node]);
     case 'info':
       if (node.isFolder) {
         await showSelectionInfo(context, [node.id], title: node.displayTitle);
@@ -1319,12 +1333,13 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
       : 'Удалить «${nodes.first.displayTitle}»?';
   final message =
       '${folders.isEmpty ? '' : 'Всё содержимое тоже попадёт в корзину. '}'
-      'Восстановить можно в течение ${vault.settings.trashDays} дней.';
+      'Восстановить можно в течение ${vault.settings.trashDays} дней.'
+      '${vault.agesHideIn(ids) ? '\n\n$agesInside удалится тоже.' : ''}';
   // Files inside that other notes show too.
   final inside = <String, Node>{
     for (final n in nodes)
       for (final x in n.isFolder ? vault.notesUnder(n.id) : [n])
-        if (!vault.isHidden(x) && !vault.isBehindLock(x)) x.id: x,
+        if (!vault.isHidden(x) && !vault.isClosed(x)) x.id: x,
   };
   final shared = SharedFiles.of(vault, [
     for (final n in inside.values)
@@ -1345,7 +1360,7 @@ Future<void> deleteItems(BuildContext context, List<String> ids) async {
     );
     if (r == null) return;
     if (r == DeleteFrom.everywhere) also = shared.rest;
-  } else if (folders.isNotEmpty || loved.isNotEmpty) {
+  } else if (folders.isNotEmpty || loved.isNotEmpty || vault.agesHideIn(ids)) {
     final ok = await confirmLoved(
       context,
       title,

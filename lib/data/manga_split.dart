@@ -153,7 +153,7 @@ List<Node> takenOutWith(Vault v, Node n) {
     n,
     if (name != null)
       ...[
-        for (final x in v.allNotes())
+        for (final x in v.everyNote)
           if (x.id != n.id &&
               x.parentId == n.parentId &&
               nameBeforeTail(x) == name)

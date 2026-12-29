@@ -16,6 +16,7 @@ import '../../data/vault.dart';
 import '../theme.dart';
 import '../widgets/item_icon.dart';
 import '../widgets/toasts.dart';
+import '../ages/prove.dart';
 
 export '../widgets/toasts.dart' show ToastAction, Toasts;
 
@@ -275,6 +276,13 @@ Future<bool> ensureFolderOpen(
   for (final f in vault.path(folder.id)) {
     if (!vault.needsUnlock(f)) continue;
     if (!context.mounted) return false;
+    if (AskAt.folders.on(context)) {
+      if (await askFinger(context, 'Открыть «${f.displayTitle}»') ?? false) {
+        vault.openFolderByOwner(f);
+        continue;
+      }
+      if (!context.mounted) return false;
+    }
     final pw = await promptText(
       context,
       'Папка «${f.displayTitle}» под паролем',
@@ -642,7 +650,7 @@ class _FolderPickerState extends State<_FolderPicker> {
     final v = widget.vault;
     final needle = q.toLowerCase();
     final out = v.all.where((f) {
-      if (!f.isFolder || v.isHidden(f)) return false;
+      if (!f.isFolder || v.isHidden(f) || v.isAgeOut(f)) return false;
       if (!f.displayTitle.toLowerCase().contains(needle)) return false;
       return !v.path(f.parentId).any(v.needsUnlock);
     }).toList();

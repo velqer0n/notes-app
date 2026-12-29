@@ -37,6 +37,7 @@ class _TitlePickerState extends State<TitlePickerDialog> {
                   n.template?.id == 'title' &&
                   n.id != widget.near.id &&
                   !v.isHidden(n) &&
+                  !v.isAgeOut(n) &&
                   !v.path(n.parentId).any(v.needsUnlock),
             )
             .toList()

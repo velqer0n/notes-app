@@ -28,7 +28,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
     ];
     final rows = <Widget>[];
     void add(Node f, int depth) {
-      final kids = vault.isBehindLock(f) || vault.needsUnlock(f)
+      final kids = vault.isClosed(f) || vault.needsUnlock(f)
           ? const <Node>[]
           : folders(f.id);
       final open = _open.contains(f.id);
@@ -63,7 +63,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
                     n.isFolder &&
                     !n.isTrashed &&
                     !vault.isHidden(n) &&
-                    !vault.isBehindLock(n) &&
+                    !vault.isClosed(n) &&
                     n.displayTitle.toLowerCase().contains(q),
               )
               .toList()

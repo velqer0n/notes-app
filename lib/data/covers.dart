@@ -28,7 +28,7 @@ bool _private(Node n) =>
 
 /// Pictures of [n] in their order, the gallery first; the films apart.
 (List<Attachment>, List<Attachment>) picturesOf(Vault v, Node n) {
-  final hidden = v.media.albums.isEmpty ? const <String>{} : v.hiddenMedia;
+  final hidden = v.media.albums.isEmpty ? v.ages.files : v.hiddenMedia;
   final by = {
     for (final a in n.attachments)
       if (!hidden.contains(a.id)) a.id: a,
@@ -51,7 +51,8 @@ Cover? coverOf(Vault v, Node n) {
   if (n.isFolder) return null;
   var how = n.data[coverKey] as String?;
   if (how == null) {
-    if (n.data['photoId'] case final String id) {
+    if (n.data['photoId'] case final String id
+        when !v.ages.files.contains(id)) {
       return (id: id, att: n.attachments.where((a) => a.id == id).firstOrNull);
     }
     // A picture of the set chosen by hand says enough.

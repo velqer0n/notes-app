@@ -42,14 +42,14 @@ class KinGraph {
     final up = kind == TreeKind.family ? 'parent' : 'mentor';
     final down = kind == TreeKind.family ? 'child' : 'student';
     for (final o in v.all) {
-      if (o.isTrashed || v.isHidden(o) || v.isBehindLock(o)) continue;
+      if (o.isTrashed || v.isHidden(o) || v.isClosed(o)) continue;
       for (final r in o.relations) {
         final t = v.get(r.targetId);
         if (t == null ||
             t.id == o.id ||
             t.isTrashed ||
             v.isHidden(t) ||
-            v.isBehindLock(t)) {
+            v.isClosed(t)) {
           continue;
         }
         if (r.type == up) {

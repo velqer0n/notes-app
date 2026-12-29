@@ -20,6 +20,7 @@ import 'screens/trash_screen.dart';
 import 'widgets/gallery_home.dart';
 import 'theme.dart';
 import 'widgets/relations_view.dart' show openGraph;
+import 'ages/ages_screen.dart';
 
 /// One line of the side menu. [open] is called after the menu has closed.
 class DrawerItem {
@@ -67,6 +68,13 @@ final drawerItems = <DrawerItem>[
     const Color(0xFF90CAF9),
     'Недавнее',
     (c) => _push(c, const RecentScreen()),
+  ),
+  DrawerItem(
+    'ages',
+    Icons.visibility_outlined,
+    const Color(0xFFA5D6A7),
+    'Что показывать',
+    openAges,
   ),
   DrawerItem(
     'folders',

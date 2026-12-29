@@ -47,7 +47,7 @@ List<Loved> lovedIn(Vault v, Iterable<Node> roots, {bool trashed = false}) {
   }
 
   for (final n in roots) {
-    look(n, v.isBehindLock(n));
+    look(n, v.isClosed(n));
   }
   return out;
 }

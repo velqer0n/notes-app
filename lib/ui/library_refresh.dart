@@ -146,7 +146,7 @@ Future<LibraryReport> refreshLibrary(
       n.data['template'] == 'title' &&
       (ShikiRef.parse(n.data['shiki'])?.manga == false);
   final titles = [
-    for (final n in only ?? vault.allNotes())
+    for (final n in only ?? vault.everyNote)
       if (anime(n)) n,
   ];
   // Everything about all of them: a request per [shikiTextBatch] anime.

@@ -14,6 +14,7 @@ import '../dialogs/dialogs.dart';
 import '../story/voices_screen.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
+import '../../services/age_net.dart';
 
 /// «Дополнительные части»: heavy things that are not in the app itself —
 /// each is got and removed here.
@@ -42,6 +43,7 @@ class _PartsScreenState extends State<PartsScreen> {
     VoiceStore.instance,
     SpeechStore.instance,
     DrawnStore.instance,
+    AgePart.instance,
     ExtraPart.cut,
     ExtraPart.text,
     ExtraPart.pages,
@@ -64,6 +66,7 @@ class _PartsScreenState extends State<PartsScreen> {
     await VoiceStore.instance.look(s);
     await SpeechStore.instance.look(s);
     await DrawnStore.instance.look(s);
+    await AgePart.instance.look(s);
     await ExtraPart.cut.look(s);
     await ExtraPart.text.look(s);
     await ExtraPart.pages.look(s);
@@ -182,6 +185,7 @@ class _PartsScreenState extends State<PartsScreen> {
               extra(ExtraPart.text, Icons.document_scanner_outlined),
               extra(ExtraPart.pages, Icons.auto_stories_outlined),
               extra(ExtraPart.cut, Icons.content_cut),
+              extra(AgePart.instance, Icons.eighteen_up_rating_outlined),
               who(fine: false),
               who(fine: true),
               Padding(

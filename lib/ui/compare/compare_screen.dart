@@ -286,7 +286,7 @@ Future<void> compareWith(BuildContext context, CompareSide a) async {
         exclude: a.note?.id ?? '',
         filter: (n) =>
             !n.isFolder &&
-            !vault.isBehindLock(n) &&
+            !vault.isClosed(n) &&
             sidesOf(n).any((s) => s.kind == a.kind),
         hint: 'В какой заметке второй файл',
       ),

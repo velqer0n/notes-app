@@ -128,7 +128,7 @@ class PhotoIndex extends ChangeNotifier {
   /// password.
   /// [where]: only of these notes.
   Map<String, Attachment> photos({bool Function(Node)? where}) {
-    final off = vault.hiddenMedia;
+    final off = vault.closedMedia;
     return {
       for (final n in vault.all)
         if (!n.isFolder &&

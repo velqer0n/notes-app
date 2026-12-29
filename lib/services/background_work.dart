@@ -43,6 +43,10 @@ class WorkTask {
   /// «СЕЙЧАС»: does not wait for the charger.
   bool now = false;
 
+  /// Its own, whatever is chosen for the rest: some work is only for the
+  /// night.
+  WorkWait? wait;
+
   /// How it ended, shown in the bar until closed.
   String? result;
 
@@ -152,14 +156,15 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Whether [t] is to wait for the charger or the night.
   Future<bool> _held(WorkTask t) async {
-    if (_wait == WorkWait.no || t.now) return false;
+    final wait = t.wait ?? _wait;
+    if (wait == WorkWait.no || t.now) return false;
     final h = clock().hour;
-    if (_wait == WorkWait.night && h >= 7 && h < 23) return true;
+    if (wait == WorkWait.night && h >= 7 && h < 23) return true;
     // Nobody to ask: better to do it than to wait for ever.
     return await _services?.charging() == false;
   }
 
-  String get _heldLine => _wait == WorkWait.night
+  String _heldLine(WorkTask t) => (t.wait ?? _wait) == WorkWait.night
       ? 'Ждёт ночи и зарядки'
       : 'Ждёт, когда поставите на зарядку';
 
@@ -202,9 +207,11 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     while (t.running && !t.stopping) {
       final held = await _held(t);
       if (!t.running || t.stopping) break;
-      final first = queue.first == t;
+      // What waits for the night by itself holds up nobody.
+      final first =
+          queue.where((x) => t.wait != null || x.wait == null).first == t;
       if (first && !held) break;
-      final line = first ? _heldLine : 'Ждёт очереди';
+      final line = first ? _heldLine(t) : 'Ждёт очереди';
       if (!t.waiting || t.line != line) {
         t
           ..waiting = true

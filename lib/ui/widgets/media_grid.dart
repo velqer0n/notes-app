@@ -13,6 +13,7 @@ import 'pinch.dart';
 import 'note_media.dart' show AttachmentRow, iconOf;
 import 'toasts.dart';
 import 'video_view.dart';
+import '../ages/age_chip.dart';
 
 /// A photo, video or sound and the note it is in.
 typedef MediaItem = (Node, Attachment);
@@ -399,6 +400,11 @@ class _MediaGridState extends State<MediaGrid> {
                             bottom: 4,
                             child: CaptionMark(),
                           ),
+                        Positioned(
+                          right: a.caption.isEmpty ? 4 : 26,
+                          bottom: 4,
+                          child: AgeBadge(widget.items[i].$1, a),
+                        ),
                         if (fav)
                           const Positioned(
                             left: 4,

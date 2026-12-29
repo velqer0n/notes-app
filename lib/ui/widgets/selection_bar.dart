@@ -20,6 +20,7 @@ import '../navigation.dart';
 import '../story/say_bar.dart' show listenInRow;
 import 'attachments_view.dart' show NotePickerDialog;
 import 'relations_view.dart' show addToGroup;
+import '../ages/age_mark.dart';
 
 /// What can be done with several notes at once: the bar of a folder and of
 /// the lists of the side menu while something is chosen.
@@ -115,6 +116,12 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
           onSelected: (v) async {
             final ids = selected.toList();
             switch (v) {
+              case 'age':
+                if (await markAgeOfNotes(screen, [
+                  for (final id in ids) ?vault.get(id),
+                ])) {
+                  _clear();
+                }
               case 'info':
                 await showSelectionInfo(screen, ids);
               case 'shrink':
@@ -203,6 +210,11 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                 value: 'compare',
                 child: Text('Сравнить файлы двух заметок'),
               ),
+            const PopupMenuItem(
+              key: Key('selAge'),
+              value: 'age',
+              child: Text('Возраст'),
+            ),
             const PopupMenuItem(
               key: Key('selStar'),
               value: 'star',

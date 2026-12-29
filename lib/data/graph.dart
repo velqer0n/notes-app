@@ -121,7 +121,7 @@ RelGraph buildGraph(
   bool ok(Node? n) =>
       n != null &&
       !v.isHidden(n) &&
-      !v.isBehindLock(n) &&
+      !v.isClosed(n) &&
       (n.id == centerId ||
           roots.contains(n.id) ||
           !hide.contains(graphKind(n)));

@@ -41,6 +41,9 @@ import 'video_view.dart' show VideoStill;
 import 'quiet_builder.dart';
 import '../loved.dart';
 import '../poster_clean.dart' show notePickedPoster;
+import '../../data/age_states.dart';
+import '../ages/age_chip.dart';
+import '../ages/age_gate.dart';
 
 bool isPicture(Attachment a) =>
     a.kind == AttachmentKind.image || a.kind == AttachmentKind.video;
@@ -278,6 +281,7 @@ class NoteMediaScreen extends StatefulWidget {
 class _NoteMediaScreenState extends State<NoteMediaScreen> {
   /// null = all.
   AttachmentKind? _kind;
+  AgeState? _age;
 
   /// Kept while the app runs.
   static bool _list = false;
@@ -329,7 +333,11 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
   );
 
   Widget _page(BuildContext context) {
-    final all = widget.items(node);
+    final v = context.vault;
+    final every = widget.items(node);
+    final all = agesIn(v, every);
+    // Put in order only with all of it in sight.
+    final whole = all.length == every.length && _age == null;
     final counts = <AttachmentKind, int>{};
     for (final a in all) {
       counts.update(_tabOf(a), (n) => n + 1, ifAbsent: () => 1);
@@ -337,7 +345,9 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
     final kind = counts.containsKey(_kind) ? _kind : null;
     final shown = [
       for (final a in all)
-        if (kind == null || _tabOf(a) == kind) a,
+        if ((kind == null || _tabOf(a) == kind) &&
+            (_age == null || ageStateOf(v, node, a) == _age))
+          a,
     ];
     final items = [for (final a in shown) (node, a)];
     final episodes = shown.any((a) => episodeOf(a) != null);
@@ -356,21 +366,30 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
         onSelected: (_) => setState(() => _kind = k),
       ),
     );
-    final chips = counts.length < 2
+    final chips = counts.length < 2 && !all.any(isPicture)
         ? null
         : SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
             child: Row(
               children: [
-                chip('all', 'Всё ${all.length}', null),
+                if (counts.length > 1) chip('all', 'Всё ${all.length}', null),
                 for (final (k, t) in const [
                   (AttachmentKind.image, 'Фото'),
                   (AttachmentKind.video, 'Видео'),
                   (AttachmentKind.audio, 'Звук'),
                   (AttachmentKind.file, 'Файлы'),
                 ])
-                  if (counts[k] case final n?) chip(k.name, '$t $n', k),
+                  if (counts[k] case final n? when counts.length > 1)
+                    chip(k.name, '$t $n', k),
+                if (all.any(isPicture))
+                  AgeChip(
+                    value: _age,
+                    onChanged: (x) => setState(() {
+                      _sel.clear();
+                      _age = x;
+                    }),
+                  ),
               ],
             ),
           );
@@ -423,7 +442,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                             ),
                             onPressed: () => setState(() => _list = !_list),
                           ),
-                        if (counts.values.any((n) => n > 1))
+                        if (whole && counts.values.any((n) => n > 1))
                           IconButton(
                             key: const Key('mediaOrder'),
                             tooltip: 'Порядок',
@@ -508,7 +527,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 empty: Padding(
                   padding: const EdgeInsets.all(32),
                   child: Text(
-                    'Вложений нет',
+                    _age == null ? 'Вложений нет' : 'Ничего не нашлось',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: NColors.textDim),
                   ),

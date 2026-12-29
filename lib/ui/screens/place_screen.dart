@@ -253,8 +253,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
                             'Всё из неё удалится навсегда: '
                                 '${formatSize(trashed)}.',
                             () async {
-                              await vault.emptyTrash();
-                              await vault.purgeMedia([...vault.media.trash]);
+                              await vault.purgeTrashed(trash);
                             },
                           ),
                         ),
@@ -589,7 +588,7 @@ class _BigFilesScreenState extends State<BigFilesScreen> {
         final notes = <Node, (int, int)>{};
         final list = <MediaItem>[];
         for (final n in vault.all) {
-          if (n.isTrashed || vault.isHidden(n) || vault.isBehindLock(n)) {
+          if (n.isTrashed || vault.isHidden(n) || vault.isClosed(n)) {
             continue;
           }
           if (only != null && n.id != only) continue;

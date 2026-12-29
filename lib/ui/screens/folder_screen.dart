@@ -25,6 +25,8 @@ import 'translator_screen.dart';
 import '../widgets/toasts.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/gone_page.dart';
+import '../../data/age_states.dart';
+import '../../data/vault.dart';
 
 /// The main screen: a grid of folders and notes. `folderId == null` is home.
 class FolderScreen extends StatefulWidget {
@@ -92,6 +94,18 @@ class _FolderScreenState extends State<FolderScreen> {
     super.dispose();
   }
 
+  static const _ageKey = 'age_', _ageField = 'Возраст';
+
+  /// The age is not a field of the note: it comes from what is in it.
+  bool _fits(Vault v, Node n) {
+    final ages = {
+      for (final f in _filters)
+        if (f.key == _ageKey) f.value,
+    };
+    return (ages.isEmpty || ages.contains(noteAgeState(v, n).name)) &&
+        matchesAll(n, _filters.where((f) => f.key != _ageKey));
+  }
+
   Future<void> _drop(List<String> ids, String? folderId) async {
     await dropInto(context, ids, folderId);
     if (mounted) setState(_selected.clear);
@@ -118,13 +132,15 @@ class _FolderScreenState extends State<FolderScreen> {
         final scope = deep ? vault.notesUnder(widget.folderId) : all;
         final available = facets(scope);
         _filters.removeWhere(
-          (f) => !available.entries.any(
-            (e) => e.key.key == f.key && e.value.containsKey(f.value),
-          ),
+          (f) =>
+              f.key != _ageKey &&
+              !available.entries.any(
+                (e) => e.key.key == f.key && e.value.containsKey(f.value),
+              ),
         );
         final unfiltered = _filters.isEmpty
             ? all
-            : scope.where((n) => matchesAll(n, _filters)).toList();
+            : scope.where((n) => _fits(vault, n)).toList();
         // Kinds chips when a folder mixes several (a universe: titles,
         // characters, organisations, events…). A kind gathers its notes from
         // the subfolders too, without copies; folders stay this folder's own.
@@ -282,7 +298,7 @@ class _FolderScreenState extends State<FolderScreen> {
                           key: const Key('activeFilter'),
                           avatar: const Icon(Icons.filter_alt, size: 18),
                           label: Text(
-                            '${_filters.map((f) => vault.get(f.value)?.displayTitle ?? f.value).join(', ')}'
+                            '${_filters.map((f) => f.key == _ageKey ? AgeState.values.byName(f.value).label : vault.get(f.value)?.displayTitle ?? f.value).join(', ')}'
                             '${deep ? ' · во всех папках' : ''} (${items.length})',
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -554,11 +570,39 @@ class _FolderScreenState extends State<FolderScreen> {
                           value: deep,
                           onChanged: (v) => apply(() => _deep = v),
                         ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 4),
+                          child: Text(
+                            _ageField,
+                            style: TextStyle(color: NColors.textDim),
+                          ),
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (final x in ageStates)
+                              if (FieldFilter(_ageKey, _ageField, x.name)
+                                  case final f)
+                                FilterChip(
+                                  key: Key('folderAge_${x.name}'),
+                                  label: Text(
+                                    '${x.label}  ${scope.where((n) => noteAgeState(vault, n) == x).length}',
+                                  ),
+                                  selected: _filters.contains(f),
+                                  onSelected: (on) => apply(
+                                    () => on
+                                        ? _filters.add(f)
+                                        : _filters.remove(f),
+                                  ),
+                                ),
+                          ],
+                        ),
                         if (available.isEmpty)
                           Padding(
                             padding: const EdgeInsets.all(12),
                             child: Text(
-                              'Здесь нечего фильтровать: нет меток, типов, ролей.',
+                              'Других меток, типов и ролей здесь нет.',
                               style: TextStyle(color: NColors.textDim),
                             ),
                           ),

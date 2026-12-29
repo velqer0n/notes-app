@@ -74,6 +74,7 @@ enum _Tool {
   filter(Icons.auto_awesome, 'Фильтры'),
   tone(Icons.tune, 'Цвет'),
   draw(Icons.brush, 'Кисть'),
+  hide(Icons.grid_on, 'Мозаика'),
   text(Icons.title, 'Текст'),
   sticker(Icons.emoji_emotions, 'Наклейки'),
   heal(Icons.healing, 'Пятна'),
@@ -170,7 +171,11 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
   /// The user has already mended a cut by a tap: no need to tell of it.
   static bool _knowsTap = false;
   bool _maskSending = false;
-  LayerKind _pen = LayerKind.pen;
+  LayerKind _penKind = LayerKind.pen, _coverKind = LayerKind.mosaic;
+
+  /// Mosaic and blur have a button of their own below.
+  LayerKind get _pen => _tool == _Tool.hide ? _coverKind : _penKind;
+  bool get _pens => _tool == _Tool.draw || _tool == _Tool.hide;
   bool _rubber = false;
   Color _penColor = swatches[2];
   double _penSize = 0.012;
@@ -698,7 +703,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
           _maskAt = q;
           _brushMask(q);
         }
-      case _Tool.draw:
+      case _Tool.draw || _Tool.hide:
         if (_rubber) {
           _rub(q);
         } else {
@@ -819,7 +824,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         } else if (_maskWork != null) {
           _brushMask(q);
         }
-      case _Tool.draw:
+      case _Tool.draw || _Tool.hide:
         if (_rubber) return _rub(q);
         final l = _drawing;
         if (l == null) return;
@@ -894,7 +899,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         } else if (_lasso.isNotEmpty) {
           unawaited(_finishLasso());
         }
-      case _Tool.draw:
+      case _Tool.draw || _Tool.hide:
         final l = _drawing;
         _drawing = null;
         if (_rubber) {
@@ -933,7 +938,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (_tool == _Tool.filter ||
         _tool == _Tool.tone ||
         _tool == _Tool.frame ||
-        _tool == _Tool.draw && !_rubber) {
+        _pens && !_rubber) {
       final now = DateTime.now();
       final twice = now.difference(_tapped).inMilliseconds < 350;
       _tapped = twice ? DateTime(0) : now;
@@ -953,7 +958,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         } else {
           _addSpot(q);
         }
-      case _Tool.draw:
+      case _Tool.draw || _Tool.hide:
         if (_rubber) {
           _rub(q);
           _done();
@@ -2062,7 +2067,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
       _Tool.cut => _cutPanel(),
       _Tool.filter => _filterPanel(),
       _Tool.tone => _tonePanel(),
-      _Tool.draw => _drawPanel(),
+      _Tool.draw || _Tool.hide => _drawPanel(),
       _Tool.text || _Tool.sticker => _layerPanel(),
       _Tool.heal => _healPanel(),
       _Tool.spot => _spotPanel(),
@@ -2718,15 +2723,18 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     children: [
       ToolRow(
         children: [
-          for (final (k, icon, label) in const [
-            (LayerKind.pen, Icons.edit, 'Ручка'),
-            (LayerKind.marker, Icons.border_color, 'Маркер'),
-            (LayerKind.arrow, Icons.north_east, 'Стрелка'),
-            (LayerKind.line, Icons.horizontal_rule, 'Линия'),
-            (LayerKind.rect, Icons.crop_square, 'Рамка'),
-            (LayerKind.oval, Icons.circle_outlined, 'Круг'),
-            (LayerKind.blur, Icons.blur_on, 'Размыть'),
-            (LayerKind.mosaic, Icons.grid_on, 'Мозаика'),
+          for (final (k, icon, label) in [
+            if (_tool == _Tool.draw) ...const [
+              (LayerKind.pen, Icons.edit, 'Ручка'),
+              (LayerKind.marker, Icons.border_color, 'Маркер'),
+              (LayerKind.arrow, Icons.north_east, 'Стрелка'),
+              (LayerKind.line, Icons.horizontal_rule, 'Линия'),
+              (LayerKind.rect, Icons.crop_square, 'Рамка'),
+              (LayerKind.oval, Icons.circle_outlined, 'Круг'),
+            ] else ...const [
+              (LayerKind.mosaic, Icons.grid_on, 'Мозаика'),
+              (LayerKind.blur, Icons.blur_on, 'Размыть'),
+            ],
           ])
             ToolButton(
               key: Key('pen_${k.name}'),
@@ -2735,7 +2743,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
               width: 66,
               on: !_rubber && _pen == k,
               onTap: () => setState(() {
-                _pen = k;
+                _tool == _Tool.hide ? _coverKind = k : _penKind = k;
                 _rubber = false;
               }),
             ),

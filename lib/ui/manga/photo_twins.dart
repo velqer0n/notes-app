@@ -44,7 +44,7 @@ List<MediaItem> _photos(Vault v, Set<String> comics) {
           !n.isTrashed &&
           !comics.contains(n.id) &&
           !v.isHidden(n) &&
-          !v.isBehindLock(n))
+          !v.isClosed(n))
         for (final a in n.attachments)
           if (a.kind == AttachmentKind.image &&
               a.hasBlob &&

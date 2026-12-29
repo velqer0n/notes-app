@@ -228,7 +228,7 @@ Future<Returned> takeBack(
       if (l is Map) '${l['id']}',
   };
   final now = [
-    for (final n in v.allNotes())
+    for (final n in v.everyNote)
       if (!v.isBehindLock(n) && chaptersOf(n).any((c) => sent.contains(c.id)))
         n,
   ];

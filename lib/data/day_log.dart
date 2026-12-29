@@ -216,7 +216,7 @@ bool isSecret(Vault v, Node n) =>
 List<Node> lastFolders(Vault v, {int most = 3}) => [
   for (final id in v.log.folders)
     if (v.get(id) case final f?
-        when f.isFolder && !v.isHidden(f) && !isSecret(v, f))
+        when f.isFolder && !v.isHidden(f) && !isSecret(v, f) && !v.isAgeOut(f))
       f,
 ].take(most).toList();
 
@@ -301,7 +301,7 @@ List<DayEntry> shownLog(Vault v) => [
     if (e.notes.keys.any((id) => v.get(id) != null) &&
         !e.notes.keys.any((id) {
           final n = v.get(id);
-          return n != null && isSecret(v, n);
+          return n != null && (isSecret(v, n) || v.isAgeOut(n));
         }))
       e,
 ];
@@ -417,7 +417,9 @@ List<RecentShown> recentOf(Vault v) {
   for (final r in v.log.recent) {
     if (out.length == recentMost) break;
     final n = v.get(r.note);
-    if (n == null || v.isHidden(n) || isSecret(v, n)) continue;
+    if (n == null || v.isHidden(n) || isSecret(v, n) || v.isAgeOut(n)) {
+      continue;
+    }
     final f = n.attachments.where((a) => a.id == r.file).firstOrNull;
     if (r.file.isNotEmpty &&
         (f == null || v.media.hidden.contains(f.id) || off.contains(f.id))) {

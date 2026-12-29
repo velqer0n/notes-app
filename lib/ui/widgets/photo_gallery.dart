@@ -15,6 +15,7 @@ import 'media_gallery.dart' show openGalleryScreen, trashMedia;
 import '../who/who_pick.dart' show markWhoFor;
 import 'note_media.dart' show attachmentAction;
 import 'title_header.dart' show choosePicture;
+import '../ages/age_chip.dart';
 
 /// Templates whose notes get a photo gallery at the top.
 const galleryTemplates = {
@@ -190,7 +191,11 @@ class PhotoGallery extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ids = node.gallery;
+    final off = context.vault.ages.files;
+    final ids = [
+      for (final id in node.gallery)
+        if (!off.contains(id)) id,
+    ];
     if (ids.isEmpty) {
       if (readOnly || compact) return const SizedBox.shrink();
       return Padding(
@@ -226,7 +231,7 @@ class PhotoGallery extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 6),
                 child: GestureDetector(
                   key: Key('galleryThumb_$i'),
-                  onTap: () => openGallery(context, node, i),
+                  onTap: () => openGallery(context, node, i, ids: ids),
                   onLongPress: readOnly ? null : () => _menu(context, id),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(6),
@@ -603,6 +608,10 @@ class _PhotoGridState extends State<PhotoGrid> {
       fit: StackFit.expand,
       children: [
         _picture(id),
+        if (!_order)
+          if (node.attachments.where((a) => a.id == id).firstOrNull
+              case final a?)
+            Positioned(right: 4, bottom: 4, child: AgeBadge(node, a)),
         if (i == 0) Positioned(left: 4, top: 4, child: _star(context)),
         if (_order)
           Positioned(
@@ -660,7 +669,12 @@ class _PhotoGridState extends State<PhotoGrid> {
 
   @override
   Widget build(BuildContext context) {
-    final ids = allPhotoIds(node);
+    final every = allPhotoIds(node), off = context.vault.ages.files;
+    final ids = [
+      for (final id in every)
+        if (!off.contains(id)) id,
+    ];
+    final by = {for (final a in node.attachments) a.id: a};
     final dim = TextStyle(color: NColors.textDim, fontSize: 13);
     if (ids.isEmpty) {
       return Padding(
@@ -703,7 +717,9 @@ class _PhotoGridState extends State<PhotoGrid> {
                   icon: const Icon(Icons.grid_view),
                   onPressed: () => openGalleryScreen(context, node),
                 ),
-              if (!widget.readOnly && ids.length > 1)
+              if (!widget.readOnly &&
+                  ids.length > 1 &&
+                  ids.length == every.length)
                 TextButton.icon(
                   key: const Key('photoOrder'),
                   icon: Icon(_order ? Icons.check : Icons.swap_horiz, size: 18),
@@ -747,6 +763,8 @@ class _PhotoGridState extends State<PhotoGrid> {
                   fit: StackFit.expand,
                   children: [
                     _picture(ids.first, main: true),
+                    if (by[ids.first] case final a?)
+                      Positioned(right: 8, bottom: 8, child: AgeBadge(node, a)),
                     if (ids.length > 1)
                       Positioned(
                         left: 8,

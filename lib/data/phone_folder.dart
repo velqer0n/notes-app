@@ -932,7 +932,7 @@ Future<Node?> _translated(Vault v, FoundItem i, bool Function() stop) async {
   final langs = {for (final x in (i.own!['langs'] as List?) ?? const []) '$x'};
   if (langs.isEmpty || !i.isArchive || i.isForeign || i.pages < 3) return null;
   final its = _Pages(i);
-  for (final n in v.allNotes()) {
+  for (final n in v.everyNote) {
     if (n.data['template'] != 'title' || v.isBehindLock(n)) continue;
     final had = {for (final x in (n.data['langs'] as List?) ?? const []) '$x'};
     if (had.intersection(langs).isNotEmpty) continue;
@@ -1547,7 +1547,7 @@ Node? titleFor(Vault v, String name) {
   final key = titleKey(name);
   if (key.isEmpty) return null;
   final all = [
-    for (final n in v.allNotes())
+    for (final n in v.everyNote)
       if (n.data['template'] == 'title' &&
           !v.isBehindLock(n) &&
           const {'', 'Манга', 'Манхва'}.contains(n.str('kind')) &&

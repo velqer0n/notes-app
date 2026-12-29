@@ -486,7 +486,7 @@ Node? sameStory(
   final name = plainName(title ?? b.title);
   parts ??= findParts(b.text);
   final begins = parts.isEmpty ? '' : _start(parts.first.text);
-  for (final n in vault.allNotes()) {
+  for (final n in vault.everyNote) {
     if (!isStory(n) || n.id == but?.id) continue;
     if (b.source.isNotEmpty && sourceOf(n)?.url == b.source) return n;
     final first = n.sections.where((s) => s.text.trim().isNotEmpty).firstOrNull;

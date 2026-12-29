@@ -48,7 +48,7 @@ class ShikiCharOptions {
 
 /// Characters already in the notes, by Shikimori id.
 Map<int, Node> shikiCharNotes(Vault vault) => {
-  for (final n in vault.allNotes())
+  for (final n in vault.everyNote)
     if (n.data['template'] == 'character' && n.data['shikiChar'] is int)
       n.data['shikiChar'] as int: n,
 };

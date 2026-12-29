@@ -48,7 +48,7 @@ Future<(String, Map<String, dynamic>)?> editComicAbout(
 Map<String, Set<String>> knownAbout(Vault v) {
   final known = {for (final k in comicFields.keys) k: <String>{}};
   for (final o in v.allNotes()) {
-    if (o.data['template'] != 'title' || v.isBehindLock(o)) continue;
+    if (o.data['template'] != 'title' || v.isClosed(o)) continue;
     known.forEach((k, to) {
       final x = comicField(o, k);
       to.addAll([

@@ -1,3 +1,4 @@
+import 'ages.dart';
 import 'models.dart';
 
 /// A photo, video or sound of a note, pointed at from an album: no copy of
@@ -357,6 +358,32 @@ class MediaLibrary {
     if (whoNot[from] case final w?) whoNot[to] = {...w};
   }
 
+  /// «Обычное», «16+», «18+» of files (see ages.dart), and what the user
+  /// said of whole notes and folders.
+  final Map<String, AgeMark> ages;
+  final Map<String, Age> ageNotes;
+
+  /// The mark a picture with this content has already: the user's before
+  /// the app's.
+  AgeMark? ageBySum(String sum) {
+    if (sum.isEmpty) return null;
+    AgeMark? found;
+    for (final m in ages.values) {
+      if (m.sum != sum) continue;
+      if (m.by == AgeBy.own) return m;
+      if (found == null || m.full && !found.full) found = m;
+    }
+    return found;
+  }
+
+  /// [to] is [from] saved anew. The user's word goes along; the app looks
+  /// at the changed picture itself.
+  void copyAge(String from, String to) {
+    if (ages[from] case final m? when m.by == AgeBy.own) {
+      ages[to] = m.withSum('');
+    }
+  }
+
   /// «note title · file name» of every file referred to above: when a pack
   /// is put in again its files are new, and these names find them.
   final Map<String, String> names;
@@ -369,6 +396,8 @@ class MediaLibrary {
     ...marks.keys,
     ...hidden,
     ...who.keys,
+    for (final e in ages.entries)
+      if (e.value.by == AgeBy.own) e.key,
   };
 
   /// Moves everything from old file ids to new ones ([to]: old → (note,
@@ -395,6 +424,11 @@ class MediaLibrary {
       for (final (k, v) in l) {
         (m[k] ??= {}).addAll(v);
       }
+    }
+    final old = [for (final e in ages.entries) (id(e.key), e.value)];
+    ages.clear();
+    for (final (k, m) in old) {
+      if (ages[k]?.by != AgeBy.own) ages[k] = m;
     }
     final taken = <String>{};
     for (final f in frames) {
@@ -446,7 +480,11 @@ class MediaLibrary {
     List<PictureFrame>? frames,
     Map<String, String>? scenes,
     Set<String>? alone,
+    Map<String, AgeMark>? ages,
+    Map<String, Age>? ageNotes,
   }) : looks = looks ?? {},
+       ages = ages ?? {},
+       ageNotes = ageNotes ?? {},
        frames = frames ?? [],
        scenes = scenes ?? {},
        alone = alone ?? {},
@@ -478,6 +516,10 @@ class MediaLibrary {
     if (frames.isNotEmpty) 'frames': [for (final f in frames) f.toJson()],
     if (scenes.isNotEmpty) 'scenes': scenes,
     if (alone.isNotEmpty) 'alone': alone.toList(),
+    if (ages.isNotEmpty)
+      'ages': {for (final e in ages.entries) e.key: e.value.toJson()},
+    if (ageNotes.isNotEmpty)
+      'ageNotes': {for (final e in ageNotes.entries) e.key: e.value.index},
   };
 
   static Map<String, List<String>> _sets(Map<String, Set<String>> m) => {
@@ -530,6 +572,15 @@ class MediaLibrary {
         if (e.value is String) e.key as String: e.value as String,
     },
     alone: {...((j['alone'] as List?) ?? const []).whereType<String>()},
+    ages: {
+      for (final e in ((j['ages'] as Map?) ?? const {}).entries)
+        '${e.key}': ?AgeMark.fromJson(e.value),
+    },
+    ageNotes: {
+      for (final e in ((j['ageNotes'] as Map?) ?? const {}).entries)
+        if (e.value case final int i when i >= 0 && i < Age.values.length)
+          '${e.key}': Age.values[i],
+    },
     whoNames: {
       for (final e in ((j['whoNames'] as Map?) ?? const {}).entries)
         if (e.value is String) e.key as String: e.value as String,

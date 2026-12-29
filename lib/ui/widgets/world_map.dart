@@ -580,7 +580,8 @@ class OnMapsChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = mapsShowing(context.vault.all, node.id);
+    final v = context.vault;
+    final list = mapsShowing(v.all.where((n) => !v.isAgeOut(n)), node.id);
     if (list.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),

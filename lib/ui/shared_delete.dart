@@ -50,7 +50,7 @@ class SharedFiles {
             if (files.containsKey(a.id) && !from.contains((n.id, a.id))) a.id,
         ];
         if (here.isEmpty || v.isHidden(n)) continue;
-        if (v.isBehindLock(n)) {
+        if (v.isClosed(n)) {
           shut.addAll(here);
           continue;
         }
@@ -191,7 +191,7 @@ Future<DeleteFrom?> askShared(
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      'Есть и в папках под паролем: ${shared.shut.length}. '
+                      'Есть и там, где сейчас не показано: ${shared.shut.length}. '
                       'Там останется',
                       style: dim,
                     ),

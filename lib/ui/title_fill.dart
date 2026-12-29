@@ -82,7 +82,7 @@ Future<bool> fillTitleOnline(BuildContext context, Node t) async {
     applyTitleInfo(t, got, take, replace: replace);
     if (take.contains('fandom')) {
       final f = got.fandom.toLowerCase();
-      final match = vault.allNotes().where(
+      final match = vault.everyNote.where(
         (n) =>
             n.id != t.id &&
             n.data['template'] == 'title' &&
