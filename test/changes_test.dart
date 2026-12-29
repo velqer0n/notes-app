@@ -98,4 +98,23 @@ void main() {
     expect(find.byKey(const Key('changesStrip')), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
+
+  testWidgets('a note just made is not told as changed', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final v = app.vault;
+    final n = await io(tester, () async {
+      final n = await v.createNode(NodeType.note, null);
+      await v.snapshot(n.clone());
+      n.title = 'Новая';
+      await v.save(n);
+      return n;
+    });
+    v.clock = () => DateTime.now().add(const Duration(days: 3));
+    openNode(tester.element(find.byType(Scaffold).last), n).ignore();
+    await pumpUntil(tester, find.text('Новая'));
+    await pumpIo(tester, rounds: 20);
+    expect(find.byKey(const Key('changesStrip')), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
 }

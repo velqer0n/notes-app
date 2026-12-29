@@ -461,12 +461,17 @@ class FakeServices extends PlatformServices {
   /// Files "saved to the phone": name → bytes.
   final saved = <String, List<int>>{};
 
+  /// The date each saved file was given.
+  final savedAt = <String, DateTime?>{};
+
   @override
   Future<SavedFile> saveToDevice(
     File f,
     String name, {
     required bool image,
+    DateTime? at,
   }) async {
+    savedAt[name] = at;
     if (failSave != null) throw SaveError(failSave!);
     saved[name] = await f.readAsBytes();
     return SavedFile(
@@ -501,8 +506,14 @@ class FakeServices extends PlatformServices {
   final savedSealed = <String>[];
 
   @override
-  Future<SavedFile?> saveSealed(File sealed, List<int> key, String name) async {
+  Future<SavedFile?> saveSealed(
+    File sealed,
+    List<int> key,
+    String name, {
+    DateTime? at,
+  }) async {
     if (!opensSealed) return null;
+    savedAt[name] = at;
     savedSealed.add(name);
     return SavedFile(
       place: 'Загрузки › Notty',

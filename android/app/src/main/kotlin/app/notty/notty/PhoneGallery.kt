@@ -252,6 +252,7 @@ class PhoneGallery(private val activity: Activity) {
         try {
             val input = resolver.openInputStream(uri) ?: return null
             input.use { i -> out.outputStream().use { i.copyTo(it) } }
+            MainActivity.dateOf(activity, uri)?.let { out.setLastModified(it) }
             return out.path
         } catch (e: Exception) {
             out.delete()

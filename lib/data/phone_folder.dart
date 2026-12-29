@@ -15,6 +15,7 @@ import 'comic_info.dart';
 import 'comic_name.dart';
 import 'episodes.dart';
 import 'title_parts.dart';
+import 'file_date.dart';
 import 'manga.dart';
 import 'models.dart';
 import 'odd_pictures.dart' show isOddPicture;
@@ -1665,6 +1666,7 @@ Future<void> _takeFiles(
             name: name,
             size: got.size,
             createdAt: v.clock(),
+            madeAt: await madeAtOf(f.file),
           ),
         ], gallery: gallery);
         r.files++;

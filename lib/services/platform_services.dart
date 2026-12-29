@@ -439,16 +439,23 @@ abstract class PlatformServices {
   /// Copies [f] into the phone's public Pictures/Notty ([image]) or
   /// Download/Notty folder as [name]. Returns where it went, null on error.
   /// Copies [f] into the phone's public Pictures/Notty or Download/Notty.
-  /// Throws [SaveError] with the reason when the phone refuses.
-  Future<SavedFile> saveToDevice(File f, String name, {required bool image});
+  /// Throws [SaveError] with the reason when the phone refuses. [at]: the
+  /// date it gets there, today's when null.
+  Future<SavedFile> saveToDevice(
+    File f,
+    String name, {
+    required bool image,
+    DateTime? at,
+  });
 
   /// The same for a file of the vault, no picture, opened on the way: no
   /// room is needed for a copy between. Null: the phone cannot.
   Future<SavedFile?> saveSealed(
     File sealed,
     List<int> key,
-    String name,
-  ) async => null;
+    String name, {
+    DateTime? at,
+  }) async => null;
 
   /// Opens a file saved by [saveToDevice] in the phone's own viewer.
   Future<bool> openSaved(SavedFile f) async => false;
@@ -1363,36 +1370,50 @@ class RealPlatformServices extends PlatformServices {
   }
 
   @override
-  Future<SavedFile> saveToDevice(File f, String name, {required bool image}) =>
-      _save(f, name, image);
+  Future<SavedFile> saveToDevice(
+    File f,
+    String name, {
+    required bool image,
+    DateTime? at,
+  }) => _save(f, name, image, at: at);
 
   @override
-  Future<SavedFile?> saveSealed(File sealed, List<int> key, String name) =>
-      _save(sealed, name, false, Uint8List.fromList(key));
+  Future<SavedFile?> saveSealed(
+    File sealed,
+    List<int> key,
+    String name, {
+    DateTime? at,
+  }) => _save(sealed, name, false, key: Uint8List.fromList(key), at: at);
 
-  Future<SavedFile> _save(File f, String name, bool image, [Uint8List? key]) =>
-      whileBusy(() async {
-        try {
-          final r = await _window.invokeMethod<String>('saveToPublic', {
-            'path': f.path,
-            'name': name,
-            'mime': _mimeOf(name),
-            'image': image,
-            'key': ?key,
-          });
-          final parts = (r ?? '').split('\n');
-          return SavedFile(
-            place: parts[0],
-            uri: parts.length > 1 ? parts[1] : '',
-            mime: parts.length > 2 ? parts[2] : _mimeOf(name),
-            name: parts.length > 3 ? parts[3] : name,
-          );
-        } on PlatformException catch (e) {
-          throw SaveError(e.message ?? e.code);
-        } on MissingPluginException {
-          throw const SaveError('нужна новая версия приложения');
-        }
+  Future<SavedFile> _save(
+    File f,
+    String name,
+    bool image, {
+    Uint8List? key,
+    DateTime? at,
+  }) => whileBusy(() async {
+    try {
+      final r = await _window.invokeMethod<String>('saveToPublic', {
+        'path': f.path,
+        'name': name,
+        'mime': _mimeOf(name),
+        'image': image,
+        'key': ?key,
+        'at': ?at?.millisecondsSinceEpoch,
       });
+      final parts = (r ?? '').split('\n');
+      return SavedFile(
+        place: parts[0],
+        uri: parts.length > 1 ? parts[1] : '',
+        mime: parts.length > 2 ? parts[2] : _mimeOf(name),
+        name: parts.length > 3 ? parts[3] : name,
+      );
+    } on PlatformException catch (e) {
+      throw SaveError(e.message ?? e.code);
+    } on MissingPluginException {
+      throw const SaveError('нужна новая версия приложения');
+    }
+  });
 
   @override
   Future<ApkInfo?> apkInfo(File f) async {

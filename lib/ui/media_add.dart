@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'pdf/scan.dart';
 import '../core/crypto.dart';
+import '../data/file_date.dart';
 import '../data/models.dart';
 import '../data/move_in.dart';
 import '../data/phone_folder.dart' show kindOfName;
@@ -436,6 +437,7 @@ class MediaAdder extends ChangeNotifier {
         name: rec.name,
         size: rec.size,
         createdAt: v.clock(),
+        madeAt: rec.madeAt,
       );
       await v.attachAll(n, [a], gallery: rec.gallery);
       b.added.add(a);
@@ -570,6 +572,8 @@ class MediaAdder extends ChangeNotifier {
       }
       if (j.cancelled) throw const FileStoppedException();
       final was = await j.file.stat();
+      // Read from the file as it came: a smaller one has lost it.
+      final madeAt = await madeAtOf(j.file, j.name);
       // What is kept is the very file, not one made smaller.
       final own = file.path == j.file.path && await s.isOriginal(j.file);
       Future<void> kept(String id) async {
@@ -585,7 +589,7 @@ class MediaAdder extends ChangeNotifier {
       }
       if (same != null && same.$1.id != b.node.id) {
         // One file for both notes.
-        final a = Attachment.fromJson(same.$2.toJson());
+        final a = Attachment.fromJson(same.$2.toJson())..madeAt ??= madeAt;
         await _put(b, a);
         b.shared++;
         await kept(a.id);
@@ -608,6 +612,7 @@ class MediaAdder extends ChangeNotifier {
             size: size,
             kind: j.kind,
             gallery: b.gallery,
+            madeAt: madeAt,
           );
           if (j.kind == AttachmentKind.video) {
             try {
@@ -645,6 +650,7 @@ class MediaAdder extends ChangeNotifier {
         name: name,
         size: got.size,
         createdAt: v.clock(),
+        madeAt: madeAt,
       );
       if (j.kind == AttachmentKind.video) {
         // Its preview at once, while the video lies here unpacked.

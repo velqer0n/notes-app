@@ -27,6 +27,10 @@ class Attachment {
   final String? targetId;
   final DateTime createdAt;
 
+  /// When the photo was taken or the file made, long before it came here;
+  /// null: not known.
+  DateTime? madeAt;
+
   /// Fingerprint of the content, for files that came with a pack: a newer
   /// pack finds the ones already here by it.
   final String? sha;
@@ -66,6 +70,7 @@ class Attachment {
     this.was,
     this.still,
     this.caption = '',
+    this.madeAt,
     List<String>? tags,
     DateTime? createdAt,
   }) : tags = tags ?? [],
@@ -94,6 +99,7 @@ class Attachment {
     if (caption.isNotEmpty) 'caption': caption,
     if (tags.isNotEmpty) 'tags': tags,
     'createdAt': createdAt.millisecondsSinceEpoch,
+    if (madeAt != null) 'madeAt': madeAt!.millisecondsSinceEpoch,
   };
 
   factory Attachment.fromJson(Map<String, dynamic> j) => Attachment(
@@ -114,6 +120,10 @@ class Attachment {
     still: (j['still'] as num?)?.toInt(),
     caption: (j['caption'] as String?) ?? '',
     tags: [...((j['tags'] as List?) ?? const []).whereType<String>()],
+    madeAt: switch (j['madeAt']) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+      _ => null,
+    },
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (j['createdAt'] as int?) ?? 0,
     ),

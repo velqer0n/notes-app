@@ -42,7 +42,10 @@ class _ChangesStripState extends State<ChangesStrip> {
     final v = await vault.unseenChange(_now);
     if (v == null || !mounted) return;
     // Only a mark or an order was changed: nothing to show in words.
-    if (!hasChanges(vault, v.asNode(_now), _now)) return;
+    final was = v.asNode(_now);
+    if (!hasChanges(vault, was, _now)) return;
+    // It was still empty: the note was being made, not changed.
+    if (exportText(was, vault: vault).trim().isEmpty) return;
     setState(() => _was = v);
     await vault.changeSeen(_now);
   }

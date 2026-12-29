@@ -61,7 +61,21 @@ class MainActivity : AudioServiceFragmentActivity() {
                 out.delete()
                 throw e
             }
+            dateOf(context, uri)?.let { out.setLastModified(it) }
             return mapOf("path" to out.path, "name" to name, "mime" to mime)
+        }
+
+        /** When what [uri] points at was made; null when nobody says. */
+        fun dateOf(context: Context, uri: Uri): Long? {
+            fun ask(column: String): Long = try {
+                context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+                } ?: 0L
+            } catch (e: Exception) {
+                0L
+            }
+            return listOf(ask("datetaken"), ask("last_modified"), ask("date_modified") * 1000)
+                .firstOrNull { it > 0 }
         }
     }
 
@@ -646,6 +660,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                                 call.argument<String>("mime")!!,
                                 call.argument<Boolean>("image") == true,
                                 call.argument<ByteArray>("key"),
+                                call.argument<Number>("at")?.toLong(),
                             );
                             { result.success(r) }
                         } catch (e: Exception) {
@@ -782,7 +797,7 @@ class MainActivity : AudioServiceFragmentActivity() {
      * Returns "place\nuri\nmime\nname".
      */
     private fun saveToPublic(
-        path: String, name0: String, mime0: String, image0: Boolean, key: ByteArray?,
+        path: String, name0: String, mime0: String, image0: Boolean, key: ByteArray?, at: Long?,
     ): String {
         val src = File(path)
         val write: (java.io.OutputStream) -> Unit = { o ->
@@ -808,10 +823,10 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         if (Build.VERSION.SDK_INT >= 29) {
             return try {
-                insertMedia(write, name, mime, image)
+                insertMedia(write, name, mime, image, at)
             } catch (e: Exception) {
                 if (!image) throw e
-                insertMedia(write, name, mime, false)
+                insertMedia(write, name, mime, false, at)
             }
         }
         val top = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
@@ -830,18 +845,38 @@ class MainActivity : AudioServiceFragmentActivity() {
             out.delete()
             throw e
         }
+        if (at != null) out.setLastModified(at)
         MediaScannerConnection.scanFile(this, arrayOf(out.path), arrayOf(mime), null)
         val place = if (image) "Галерея, альбом «Notty» (Pictures/Notty)" else "Файлы › Загрузки › Notty (Download/Notty)"
         return "$place\n${Uri.fromFile(out)}\n$mime\n${out.name}"
     }
 
-    private fun insertMedia(write: (java.io.OutputStream) -> Unit, name: String, mime: String, image: Boolean): String {
+    /**
+     * Gives a saved file the time it had. The gallery sorts by the time the
+     * phone's list holds, so the list looks at the file again after.
+     */
+    private fun redate(uri: Uri, mime: String, at: Long) {
+        try {
+            val path = contentResolver.query(uri, arrayOf("_data"), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            } ?: return
+            if (!File(path).setLastModified(at)) return
+            val seen = java.util.concurrent.CountDownLatch(1)
+            MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, _ -> seen.countDown() }
+            seen.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            // The file is saved, only its date is today's.
+        }
+    }
+
+    private fun insertMedia(write: (java.io.OutputStream) -> Unit, name: String, mime: String, image: Boolean, at: Long?): String {
         val top = if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH, "$top/Notty")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
+            if (at != null) put(MediaStore.MediaColumns.DATE_TAKEN, at)
         }
         val collection = if (image)
             MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -864,6 +899,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) shown = c.getString(0) ?: name
         }
+        if (at != null) redate(uri, mime, at)
         val place = if (image) "Галерея, альбом «Notty» (Pictures/Notty)" else "Файлы › Загрузки › Notty (Download/Notty)"
         return "$place\n$uri\n$mime\n$shown"
     }

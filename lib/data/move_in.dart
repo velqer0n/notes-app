@@ -25,6 +25,7 @@ class MoveRecord {
   final int size;
   final AttachmentKind kind;
   final bool gallery;
+  final DateTime? madeAt;
   const MoveRecord({
     required this.id,
     required this.path,
@@ -33,6 +34,7 @@ class MoveRecord {
     required this.size,
     required this.kind,
     this.gallery = false,
+    this.madeAt,
   });
 
   Map<String, dynamic> toJson() => {
@@ -43,6 +45,7 @@ class MoveRecord {
     'size': size,
     'kind': kind.name,
     if (gallery) 'gallery': true,
+    'made': ?madeAt?.millisecondsSinceEpoch,
   };
 
   factory MoveRecord.fromJson(Map j) => MoveRecord(
@@ -53,6 +56,9 @@ class MoveRecord {
     size: j['size'] as int,
     kind: AttachmentKind.values.asNameMap()[j['kind']] ?? AttachmentKind.file,
     gallery: j['gallery'] == true,
+    madeAt: j['made'] is int
+        ? DateTime.fromMillisecondsSinceEpoch(j['made'] as int)
+        : null,
   );
 
   /// Called so while it is being cut: no gallery shows half a video, and it

@@ -60,6 +60,9 @@ class AppSettings {
   /// Photos are chosen in the window of this app, not in the phone's gallery.
   final bool ownPicker;
 
+  /// Files saved to the phone get the date they had, not today's.
+  final bool keepFileDate;
+
   /// The last choice for big videos: the shorter side, 0 — as they are.
   final int videoSide;
 
@@ -191,6 +194,7 @@ class AppSettings {
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = false,
     this.ownPicker = false,
+    this.keepFileDate = true,
     this.videoSide = 0,
     this.rootList = false,
     this.trashList = false,
@@ -246,6 +250,7 @@ class AppSettings {
     SortSpec? rootSort,
     bool? compressImages,
     bool? ownPicker,
+    bool? keepFileDate,
     int? videoSide,
     bool? rootList,
     bool? trashList,
@@ -299,6 +304,7 @@ class AppSettings {
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
     ownPicker: ownPicker ?? this.ownPicker,
+    keepFileDate: keepFileDate ?? this.keepFileDate,
     videoSide: videoSide ?? this.videoSide,
     rootList: rootList ?? this.rootList,
     trashList: trashList ?? this.trashList,
@@ -354,6 +360,7 @@ class AppSettings {
     // Not «ownPicker»: that one stayed on after a single try and hid the
     // gallery behind one more button.
     'ownPicker2': ownPicker,
+    'keepFileDate': keepFileDate,
     if (videoSide > 0) 'videoSide': videoSide,
     'rootList': rootList,
     'trashList': trashList,
@@ -418,6 +425,7 @@ class AppSettings {
       // true by itself, so it says nothing of what was chosen.
       compressImages: (j['shrinkPhotos'] as bool?) ?? d.compressImages,
       ownPicker: (j['ownPicker2'] as bool?) ?? d.ownPicker,
+      keepFileDate: (j['keepFileDate'] as bool?) ?? d.keepFileDate,
       videoSide: (j['videoSide'] as num?)?.toInt() ?? 0,
       rootList: (j['rootList'] as bool?) ?? d.rootList,
       trashList: (j['trashList'] as bool?) ?? d.trashList,

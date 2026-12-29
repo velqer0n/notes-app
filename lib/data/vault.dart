@@ -16,6 +16,7 @@ import 'custom_templates.dart';
 import 'media_library.dart';
 import 'day_log.dart';
 import 'folder_rules.dart';
+import 'file_date.dart';
 import 'models.dart';
 import 'odd_pictures.dart';
 import 'orgs.dart';
@@ -1456,8 +1457,10 @@ class Vault extends ChangeNotifier {
     File source, {
     required AttachmentKind kind,
     String? name,
+    DateTime? madeAt,
   }) async {
     final id = newId();
+    final made = madeAt ?? await madeAtOf(source, name);
     final size = await _enqueue(
       () => store.importAttachment(cipher, source, id),
     );
@@ -1467,6 +1470,7 @@ class Vault extends ChangeNotifier {
       name: name ?? source.uri.pathSegments.last,
       size: size,
       createdAt: clock(),
+      madeAt: made,
     );
     n.attachments.add(a);
     await save(n);
@@ -1637,6 +1641,7 @@ class Vault extends ChangeNotifier {
       name: name ?? old.name,
       size: size,
       createdAt: old.createdAt,
+      madeAt: old.madeAt,
       caption: old.caption,
       tags: [...old.tags],
       orig: old.orig,
@@ -1689,7 +1694,13 @@ class Vault extends ChangeNotifier {
     AttachmentKind? kind,
   }) async {
     final g = n.gallery;
-    final now = await addFileAttachment(n, f, kind: kind ?? a.kind, name: name);
+    final now = await addFileAttachment(
+      n,
+      f,
+      kind: kind ?? a.kind,
+      name: name,
+      madeAt: a.madeAt,
+    );
     final i = g.indexOf(a.id);
     if (now.kind == AttachmentKind.image && i >= 0) {
       n.gallery = g..insert(i + 1, now.id);
@@ -1738,6 +1749,7 @@ class Vault extends ChangeNotifier {
       size: a.origSize ?? a.size,
       sha: a.was ?? a.sha,
       createdAt: a.createdAt,
+      madeAt: a.madeAt,
       caption: a.caption,
       tags: [...a.tags],
     );
@@ -1751,6 +1763,7 @@ class Vault extends ChangeNotifier {
       origSize: keep ? old.size : null,
       was: old.sha,
       createdAt: a.createdAt,
+      madeAt: a.madeAt,
       caption: a.caption,
       tags: [...a.tags],
     );
@@ -1842,6 +1855,7 @@ class Vault extends ChangeNotifier {
         origSize: keep.origSize,
         was: keep.was,
         createdAt: mine.createdAt,
+        madeAt: mine.madeAt ?? keep.madeAt,
         caption: mine.caption.isEmpty ? keep.caption : mine.caption,
         tags: {...mine.tags, ...keep.tags}.toList(),
       );
@@ -1887,6 +1901,7 @@ class Vault extends ChangeNotifier {
       size: a.origSize ?? a.size,
       sha: a.was,
       createdAt: a.createdAt,
+      madeAt: a.madeAt,
       caption: a.caption,
       tags: [...a.tags],
     );
@@ -1923,6 +1938,7 @@ class Vault extends ChangeNotifier {
       name: a.name,
       size: a.size,
       createdAt: a.createdAt,
+      madeAt: a.madeAt,
       caption: a.caption,
       tags: [...a.tags],
       was: a.was,

@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/file_date.dart';
+import '../../data/page_zip.dart' show SealedSource;
 import '../../data/file_place.dart';
 import '../../data/pdf_pages.dart' show PdfPlace, isPdf;
 import '../pdf/pdf_reader.dart';
@@ -137,6 +139,12 @@ Future<bool> showFileFacts(
                 'Добавлено',
                 DateFormat('d MMM y, HH:mm', 'ru').format(a.createdAt),
               ),
+              if (a.madeAt case final at?)
+                infoRow(
+                  Icons.history,
+                  'Дата файла',
+                  DateFormat('d MMM y, HH:mm', 'ru').format(at),
+                ),
               infoRow(Icons.sd_storage, 'Весит', formatSize(a.size)),
               FutureBuilder(
                 future: facts,
@@ -960,6 +968,19 @@ Future<File> decryptToTemp(BuildContext context, Attachment a) async {
   return vault.exportAttachment(a.id, f);
 }
 
+/// The date [a] gets in the phone; null: today's, as chosen in settings.
+/// Of one attached before dates were kept it is looked for in the file and
+/// its name, and else is the day it was attached.
+Future<DateTime?> dateFor(Vault v, Attachment a) async {
+  if (!v.settings.keepFileDate) return null;
+  final at =
+      a.madeAt ??
+      await madeInside(SealedSource(v.cipher, v.store.attachmentFile(a.id))) ??
+      madeInName(a.name) ??
+      a.createdAt;
+  return at.year < 1990 ? null : at;
+}
+
 /// Saves attachments into the phone's Pictures/Notty or Download/Notty.
 Future<void> downloadAttachments(
   BuildContext context,
@@ -986,6 +1007,7 @@ Future<void> downloadAttachments(
           v.store.attachmentFile(a.id),
           v.rawKey,
           a.name,
+          at: await dateFor(v, a),
         );
         if (s != null) {
           done.add(s);
@@ -994,11 +1016,13 @@ Future<void> downloadAttachments(
         if (!context.mounted) return;
       }
       final f = await decryptToTemp(context, a);
+      if (!context.mounted) return;
       done.add(
         await services.saveToDevice(
           f,
           a.name,
           image: a.kind == AttachmentKind.image,
+          at: await dateFor(context.vault, a),
         ),
       );
     } catch (e) {

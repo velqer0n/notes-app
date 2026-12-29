@@ -890,6 +890,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.storage,
+      SwitchListTile(
+        key: const Key('keepFileDate'),
+        title: const Text('Скачивать с прежней датой'),
+        subtitle: const Text(
+          'Фото или файл из заметки встанет в галерее на свой день, как до '
+          'вложения. Выключено: дата будет сегодняшняя',
+        ),
+        value: s.keepFileDate,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(keepFileDate: v)),
+      ),
+      words: 'сохранить на телефон дата время скриншот галерея сегодня',
+    ),
+    _I(
+      _Sec.storage,
       ListTile(
         key: const Key('compressExisting'),
         leading: const Icon(Icons.compress),
