@@ -72,6 +72,8 @@ flutter:
   assets:
     # Samples of the voices that read aloud, and where «ё» is written «е».
     - assets/say/
+    # The engine of the light translator (Bergamot, MPL-2.0).
+    - assets/translate/
     # Fonts for PDF export (Cyrillic).
     - assets/fonts/
 

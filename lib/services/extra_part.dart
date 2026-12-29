@@ -14,12 +14,13 @@ const _repo =
 /// works without the internet, can be removed.
 class ExtraPart extends ChangeNotifier {
   final String id, name, what;
+  @protected
   @visibleForTesting
   List<VoiceFile> files;
-  ExtraPart._(this.id, this.name, this.what, this.files);
+  ExtraPart(this.id, this.name, this.what, this.files);
 
   /// Cutting a figure out of a photo (MobileSAM).
-  static final cut = ExtraPart._(
+  static final cut = ExtraPart(
     'cut',
     'Точное вырезание фигур',
     'В редакторе фото, «Вырезать»: само находит края персонажа. Без него '
@@ -41,7 +42,7 @@ class ExtraPart extends ChangeNotifier {
   );
 
   /// Reading words off a photo (Tesseract).
-  static final text = ExtraPart._(
+  static final text = ExtraPart(
     'tessdata',
     'Текст с фото',
     'Читает русский и английский со снимков и сканов',

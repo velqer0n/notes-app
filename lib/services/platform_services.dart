@@ -25,6 +25,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/boxes.dart';
 import '../data/models.dart';
+import 'light_translator.dart';
 import 'web_page.dart';
 import '../data/odd_pictures.dart' show isOddBytes, isOddPicture;
 
@@ -232,6 +233,9 @@ abstract class PlatformServices {
 
   /// A site inside the app; null where there is no browser.
   WebPage? openWeb() => null;
+
+  /// The light translator; null where it can't work.
+  LightTranslator? get lightTranslator => null;
 
   /// A file of a site, asked for as the page it was seen on would.
   Future<WebAnswer> fetchWeb(
@@ -703,6 +707,11 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   WebPage? openWeb() => Platform.isAndroid ? AndroidWebPage() : null;
+
+  @override
+  late final LightTranslator? lightTranslator = Platform.isAndroid
+      ? PageLightTranslator()
+      : null;
 
   @override
   Future<WebAnswer> fetchWeb(
