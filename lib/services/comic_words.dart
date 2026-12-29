@@ -93,6 +93,11 @@ Future<void> saveWords(
       if (e.key != lang) e.key: e.value,
     lang: ?fresh?.id,
   };
+  c.by = {
+    for (final e in c.by.entries)
+      if (e.key != lang) e.key: e.value,
+    if (w != null && w.by != 'light') lang: w.by,
+  };
   if (fresh != null) {
     fresh.name = wordsFileName(c, lang);
     now.attachments.add(fresh);
@@ -192,8 +197,14 @@ class ComicTranslator extends ChangeNotifier {
   static ComicTranslator of(Vault v) => _of[v] ??= ComicTranslator._(v);
 
   final Vault vault;
-  WorkTask? task;
-  bool get working => task?.running ?? false;
+
+  /// Of each comic its own: they wait for one another in the queue.
+  final _tasks = <String, WorkTask>{};
+  WorkTask? lastOf(Node n) => _tasks[n.id];
+  WorkTask? taskOf(Node n) => switch (_tasks[n.id]) {
+    final t? when t.running => t,
+    _ => null,
+  };
 
   /// A translation was put right or taken away: shown anew.
   void changed() => notifyListeners();
@@ -209,11 +220,10 @@ class ComicTranslator extends ChangeNotifier {
     String from = '',
     required String to,
   }) async {
-    final maker = WordsMaker.open(s)?.on(s);
-    if (working || maker == null) return;
+    if (taskOf(n) != null) return;
     var stop = false;
     final work = BackgroundWork.instance;
-    final t = task = work.start(
+    final t = _tasks[n.id] = work.start(
       s,
       'Перевожу «${n.displayTitle}»',
       onStop: () => stop = true,
@@ -221,7 +231,13 @@ class ComicTranslator extends ChangeNotifier {
     bool ended() => stop || vault.isDisposed;
     var pages = 0, said = 0, same = 0, bad = 0;
     final need = <String>{};
+    WordsMaker? maker;
     try {
+      await work.turn(t);
+      maker = WordsMaker.open(s)?.on(s);
+      if (maker == null && !ended()) {
+        throw StateError('нет файлов распознавания');
+      }
       for (final (at, c) in chapters.indexed) {
         if (ended()) break;
         if (c.away) continue;
@@ -245,6 +261,9 @@ class ComicTranslator extends ChangeNotifier {
             if (ended()) break;
             final key = wordsKey(e);
             if (w.pages.containsKey(key)) continue;
+            await work.turn(t);
+            if (ended()) break;
+            now = c.id;
             work.update(
               t,
               line:
@@ -263,7 +282,7 @@ class ComicTranslator extends ChangeNotifier {
               bad++;
               continue;
             }
-            final l = await maker.read(p, from: from.isEmpty ? null : from);
+            final l = await maker!.read(p, from: from.isEmpty ? null : from);
             if (ended()) break;
             final lang = from.isEmpty
                 ? WordsMaker.langOf(l, known: w.from)
@@ -289,6 +308,7 @@ class ComicTranslator extends ChangeNotifier {
                 said += l.length;
               }
             }
+            w.madeBy('light');
             w.pages[key] = l;
             pages++;
             unsaved++;
@@ -334,7 +354,7 @@ class ComicTranslator extends ChangeNotifier {
     } finally {
       now = null;
       SealedSource.forget();
-      unawaited(maker.close());
+      if (maker != null) unawaited(maker.close());
       if (!vault.isDisposed) notifyListeners();
     }
   }

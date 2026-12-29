@@ -2,6 +2,7 @@
 /// way back, the last things looked at, and «так и надо» of «Разобрать».
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'manga.dart';
@@ -123,6 +124,9 @@ class DayLog {
 
   /// Where photos and texts are searched: «photo», «text».
   Map<String, SearchPlaces> places;
+
+  /// Folders chosen last to put something in, newest first.
+  List<String> folders;
   DayLog({
     List<DayEntry>? entries,
     List<RecentItem>? recent,
@@ -132,6 +136,7 @@ class DayLog {
     this.searchPins = const [],
     this.saved = const [],
     this.places = const {},
+    this.folders = const [],
   }) : entries = entries ?? [],
        recent = recent ?? [],
        read = read ?? {} {
@@ -146,6 +151,7 @@ class DayLog {
     if (searches.isNotEmpty) 'searches': searches,
     if (searchPins.isNotEmpty) 'pins': searchPins,
     if (saved.isNotEmpty) 'saved': [for (final s in saved) s.toJson()],
+    if (folders.isNotEmpty) 'folders': folders,
     if (places.isNotEmpty)
       'places': {for (final e in places.entries) e.key: e.value.toJson()},
   };
@@ -174,6 +180,7 @@ class DayLog {
           for (final e in j['saved'] as List? ?? const [])
             SavedSearch.fromJson((e as Map).cast()),
         ],
+        folders: [...(j['folders'] as List? ?? const []).cast<String>()],
         places: {
           for (final e in (j['places'] as Map? ?? const {}).entries)
             '${e.key}': SearchPlaces.fromJson(e.value),
@@ -189,6 +196,24 @@ class DayLog {
 /// the lists of what was done, opened or is to be sorted.
 bool isSecret(Vault v, Node n) =>
     n.isLocked || v.path(n.parentId).any((a) => a.isLocked);
+
+/// The last folders something was put in, for «Сюда же».
+List<Node> lastFolders(Vault v, {int most = 3}) => [
+  for (final id in v.log.folders)
+    if (v.get(id) case final f?
+        when f.isFolder && !v.isHidden(f) && !isSecret(v, f))
+      f,
+].take(most).toList();
+
+void keepFolder(Vault v, String? id) {
+  final f = v.get(id);
+  if (f == null || !f.isFolder || isSecret(v, f)) return;
+  v.log.folders = [
+    f.id,
+    ...v.log.folders.where((x) => x != f.id),
+  ].take(8).toList();
+  unawaited(v.saveLog());
+}
 
 // ------------------------------------------------------------------- done
 

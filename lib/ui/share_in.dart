@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'manga/manga_archive_ui.dart' show takeBackFiles;
 import 'manga/phone_folder_screen.dart';
+import '../data/day_log.dart' show keepFolder, lastFolders;
 import '../data/folder_pack.dart' show packExtension;
 import '../data/book_reader.dart';
 import '../data/models.dart';
@@ -196,6 +197,17 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
               title: const Text('Новая заметка на Главной'),
               onTap: () => Navigator.pop(c, 'new'),
             ),
+            for (final f in lastFolders(vault))
+              ListTile(
+                key: Key('shareIn_${f.id}'),
+                leading: const Icon(Icons.folder_open),
+                title: Text(
+                  'Новая заметка в «${f.displayTitle}»',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => Navigator.pop(c, 'in:${f.id}'),
+              ),
             ListTile(
               key: const Key('shareFolder'),
               leading: const Icon(Icons.create_new_folder),
@@ -288,7 +300,10 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     maybe = true;
   } else {
     String? parent;
-    if (r == 'folder') {
+    if (r.startsWith('in:')) {
+      parent = r.substring(3);
+      keepFolder(vault, parent);
+    } else if (r == 'folder') {
       final p = await pickFolder(context, vault, title: 'В какую папку?');
       if (p == null || !p.$1) {
         await d.giveUp();

@@ -177,6 +177,7 @@ class PageLooks extends ChangeNotifier {
           final z = await PageZip.open(sealed(vault, a.id));
           final out = <Grey?>[];
           for (final e in z.pages()) {
+            await work.turn(t);
             if (stop || vault.isDisposed) break;
             work.update(t, line: '$done из $total', progress: done / total);
             Pixels? p;

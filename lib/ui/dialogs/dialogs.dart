@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/day_log.dart' show keepFolder, lastFolders;
 import '../../data/folder_rules.dart';
 import '../app_scope.dart';
 import 'folder_rules_sheet.dart';
@@ -575,9 +576,11 @@ Future<(bool, String?)?> pickFolder(
   String title = 'Переместить в…',
   String? start,
   String okLabel = 'СЮДА',
-}) {
+  // To put something in, not to look in: remembered for «Сюда же».
+  bool puts = true,
+}) async {
   start ??= moving.isEmpty ? null : vault.get(moving.first)?.parentId;
-  return showDialog<(bool, String?)>(
+  final r = await showDialog<(bool, String?)>(
     context: context,
     builder: (_) => _FolderPicker(
       vault: vault,
@@ -585,8 +588,11 @@ Future<(bool, String?)?> pickFolder(
       title: title,
       start: start,
       okLabel: okLabel,
+      puts: puts,
     ),
   );
+  if (puts && r != null && r.$1) keepFolder(vault, r.$2);
+  return r;
 }
 
 class _FolderPicker extends StatefulWidget {
@@ -595,12 +601,14 @@ class _FolderPicker extends StatefulWidget {
   final String title;
   final String? start;
   final String okLabel;
+  final bool puts;
   const _FolderPicker({
     required this.vault,
     required this.moving,
     required this.title,
     this.start,
     this.okLabel = 'СЮДА',
+    this.puts = true,
   });
   @override
   State<_FolderPicker> createState() => _FolderPickerState();
@@ -813,6 +821,39 @@ class _FolderPickerState extends State<_FolderPicker> {
                 ],
               ),
             ),
+            // One tap: where the last things went.
+            if (widget.puts && _search.text.trim().isEmpty)
+              if ([
+                    for (final f in lastFolders(v))
+                      if (_allowed(f.id) && !_alreadyThere(f.id)) f,
+                  ]
+                  case final last when last.isNotEmpty)
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      Center(
+                        child: Text(
+                          'Сюда же: ',
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                      ),
+                      for (final f in last)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ActionChip(
+                            key: Key('pickLast_${f.id}'),
+                            visualDensity: VisualDensity.compact,
+                            label: Text(f.displayTitle),
+                            onPressed: () =>
+                                Navigator.pop(context, (true, f.id)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
             const Divider(height: 1),
             Expanded(
               child: Builder(

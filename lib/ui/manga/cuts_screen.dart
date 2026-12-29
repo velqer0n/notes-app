@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/chapter_cuts.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../services/background_work.dart';
 import '../../services/chapter_finder.dart';
 import '../../services/extra_part.dart';
 import '../app_scope.dart';
@@ -380,7 +381,8 @@ class _CutsScreenState extends State<CutsScreen> {
                         value: finder.task!.progress,
                       ),
                       trailing: TextButton(
-                        onPressed: () => finder.task!.onStop?.call(),
+                        onPressed: () =>
+                            BackgroundWork.instance.stop(finder.task!),
                         child: const Text('СТОП'),
                       ),
                     )

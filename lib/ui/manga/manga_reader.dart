@@ -292,7 +292,18 @@ class MangaReaderState extends State<MangaReader>
     return w == null ? null : w[wordsKey(o.pages[page])];
   }
 
+  Chapter _nowOf(Chapter c) => _all.where((x) => x.id == c.id).firstOrNull ?? c;
+
+  /// A translated one says so: «Глава 1 китайский автоперевод лёгкий».
+  String _title(Chapter c) {
+    final lang = wordsShown(node), now = _nowOf(c);
+    return lang != null && now.words.containsKey(lang)
+        ? wordsTitle(now, lang)
+        : c.label;
+  }
+
   Future<void> _editWords(OpenChapter o, int page) async {
+    final to = wordsShown(node) ?? wordsOf(node).firstOrNull ?? 'ru';
     await editPageWords(
       context,
       node,
@@ -303,7 +314,7 @@ class MangaReaderState extends State<MangaReader>
       onPicture: (png) async {
         await _keepBytes(
           png,
-          '${o.chapter.label}, стр. ${page + 1}, перевод',
+          '${wordsTitle(_nowOf(o.chapter), to)}, стр. ${page + 1}',
           '.png',
           [node],
         );
@@ -1318,7 +1329,7 @@ class MangaReaderState extends State<MangaReader>
                 ),
                 if (c != null)
                   Text(
-                    c.chapter.label,
+                    _title(c.chapter),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white70, fontSize: 13),

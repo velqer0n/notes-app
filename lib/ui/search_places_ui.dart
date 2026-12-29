@@ -53,6 +53,7 @@ class _PlacesState extends State<_Places> {
       title: 'В какой папке искать?',
       start: widget.start,
       okLabel: 'ЗДЕСЬ',
+      puts: false,
     );
     if (r == null || !mounted) return;
     final f = v.get(r.$2);

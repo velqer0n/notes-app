@@ -335,6 +335,7 @@ class PhotoIndex extends ChangeNotifier {
     var done = 0, bad = 0, inRow = 0;
     try {
       for (final a in want) {
+        await work.turn(t);
         if (stop) break;
         work.update(
           t,

@@ -27,6 +27,13 @@ class WorkTask {
   bool running = true;
   bool stopping = false;
 
+  /// Takes the whole phone (translating, compressing): such go one after
+  /// another, see [BackgroundWork.turn].
+  bool heavy = false;
+
+  /// Heavy, and others are before it now.
+  bool waiting = false;
+
   /// How it ended, shown in the bar until closed.
   String? result;
 
@@ -115,6 +122,76 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     return t;
   }
 
+  /// Heavy work in the order it goes.
+  List<WorkTask> get queue => [
+    for (final t in tasks)
+      if (t.heavy && t.running && !t.stopping) t,
+  ];
+
+  Completer<void>? _moved;
+  void _wake() {
+    final c = _moved;
+    _moved = null;
+    c?.complete();
+  }
+
+  /// Called by heavy work before each piece (a page, a file): goes on once
+  /// nothing stands before it in the queue, or when it is stopped. So a
+  /// change of the order takes effect at the next piece.
+  Future<void> turn(WorkTask t) async {
+    if (!t.heavy) {
+      t.heavy = true;
+      _changed();
+    }
+    while (t.running && !t.stopping && queue.first != t) {
+      if (!t.waiting) {
+        t
+          ..waiting = true
+          ..line = 'Ждёт очереди';
+        _changed(force: true);
+      }
+      await (_moved ??= Completer<void>()).future;
+    }
+    if (t.waiting) {
+      t.waiting = false;
+      if (t.running && !t.stopping) t.line = '';
+      _changed(force: true);
+    }
+  }
+
+  /// Puts [t] at place [to] of the queue.
+  void move(WorkTask t, int to) {
+    final q = queue;
+    if (!q.remove(t)) return;
+    q.insert(to.clamp(0, q.length), t);
+    final at = [
+      for (final (i, x) in tasks.indexed)
+        if (q.contains(x)) i,
+    ];
+    for (final (k, i) in at.indexed) {
+      tasks[i] = q[k];
+    }
+    _wake();
+    _changed(force: true);
+  }
+
+  /// Something found with no work seen: a line with a button, until closed.
+  void tell(
+    String title,
+    String result, {
+    required String label,
+    required void Function(BuildContext) action,
+  }) {
+    tasks.add(
+      WorkTask(title)
+        ..running = false
+        ..result = result
+        ..actionLabel = label
+        ..action = action,
+    );
+    notifyListeners();
+  }
+
   void update(WorkTask t, {String? line, double? progress}) {
     if (line != null) t.line = line;
     t.progress = progress;
@@ -127,6 +204,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     t.result = result;
     t.failed = failed;
     t.progress = null;
+    _wake();
     _services?.busy--;
     if (idle) whenIdle?.call();
     note('■ ${t.title}${result == null ? '' : ': $result'}');
@@ -138,6 +216,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     t.stopping = true;
     t.line = 'Останавливаю…';
     t.onStop?.call();
+    _wake();
     _changed(force: true);
   }
 
@@ -290,6 +369,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     inFront = true;
     _noticeOn = false;
     _askedNotes = false;
+    _wake();
     notifyListeners();
   }
 }

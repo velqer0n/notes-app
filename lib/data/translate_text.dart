@@ -33,6 +33,29 @@ String? guessLang(String text) {
   return ru >= en ? 'ru' : 'en';
 }
 
+/// A pair of languages for [text]: what it is written in, whatever was
+/// chosen. When that is the one it goes into, they change places.
+/// [had]: the guess for the text before; what was chosen by hand after it
+/// stays until the writing is another.
+({String? from, String to}) langsFor(
+  String text,
+  String? from,
+  String to, {
+  String? had,
+}) {
+  final g = guessLang(text);
+  if (g == null || g == had && from != null) return (from: from, to: to);
+  // Without kana Japanese looks like Chinese.
+  if (g == 'zh' && from == 'ja' && to != 'ja') return (from: from, to: to);
+  if (g != to) return (from: from == null ? null : g, to: to);
+  final other = from != null && from != g
+      ? from
+      : g == 'ru'
+      ? 'en'
+      : 'ru';
+  return (from: from == null ? null : g, to: other);
+}
+
 /// Translates [text] line by line, empty lines stay in their places.
 /// Lines all in capitals (comics are written so) are given as a sentence:
 /// networks take a shout for names.

@@ -93,6 +93,7 @@ class VideoShrinker {
     var saved = 0, seen = 0;
     try {
       for (final a in videos) {
+        await work.turn(t);
         if (_stop || v.isDisposed) break;
         final n = videos.length > 1 ? '${seen + 1} из ${videos.length} · ' : '';
         void step(String what, [double? part]) {

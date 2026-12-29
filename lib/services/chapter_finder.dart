@@ -173,6 +173,8 @@ class ChapterFinder extends ChangeNotifier {
 
       for (var i = 0; i < pages.length && !ended(); i++) {
         if (f.read.contains(i)) continue;
+        await work.turn(t);
+        if (ended()) break;
         work.update(
           t,
           line: 'страница ${i + 1} из ${pages.length}',
@@ -195,6 +197,7 @@ class ChapterFinder extends ChangeNotifier {
           }
         }
         for (final (k, i) in again.indexed) {
+          await work.turn(t);
           if (ended()) break;
           work.update(
             t,
@@ -377,7 +380,7 @@ Future<CutUndo?> cutChapter(
       final w = e.value;
       if (w == null) continue;
       for (final (i, p) in parts.indexed) {
-        final part = ChapterWords(w.to, from: w.from);
+        final part = ChapterWords(w.to, from: w.from, by: w.by);
         for (final x in pages.sublist(p.page, p.to)) {
           if (w.pages[wordsKey(x)] case final l?) part.pages[wordsKey(x)] = l;
         }
@@ -467,7 +470,9 @@ Future<Chapter?> joinChapters(
     for (final l in c.words.keys) {
       final w = await readWords(v, c, l);
       if (w == null) continue;
-      (words[l] ??= ChapterWords(w.to, from: w.from)).pages.addAll(w.pages);
+      (words[l] ??= ChapterWords(w.to, from: w.from))
+        ..madeBy(w.by)
+        ..pages.addAll(w.pages);
     }
   }
   final now = v.get(n.id);

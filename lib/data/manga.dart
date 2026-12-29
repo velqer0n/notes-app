@@ -28,6 +28,9 @@ class Chapter {
   /// Its translations: a language and the file with the words.
   Map<String, String> words;
 
+  /// Who translated it, by language: «smart», «both»; none: the light one.
+  Map<String, String> by;
+
   Chapter({
     required this.id,
     this.att = '',
@@ -40,6 +43,7 @@ class Chapter {
     this.read = false,
     this.sent = 0,
     this.words = const {},
+    this.by = const {},
   });
 
   /// The pages are not on the phone.
@@ -72,6 +76,7 @@ class Chapter {
     read: read,
     sent: sent,
     words: words,
+    by: by,
   );
 
   /// What is the same chapter, wherever it came from.
@@ -91,6 +96,7 @@ class Chapter {
     if (read) 'read': true,
     if (sent > 0) 'sent': sent,
     if (words.isNotEmpty) 'words': words,
+    if (by.isNotEmpty) 'by': by,
   };
 
   factory Chapter.fromJson(Map j) => Chapter(
@@ -104,6 +110,10 @@ class Chapter {
     strip: j['strip'] == true,
     read: j['read'] == true,
     sent: (j['sent'] as num?)?.toInt() ?? 0,
+    by: {
+      for (final e in ((j['by'] as Map?) ?? const {}).entries)
+        '${e.key}': '${e.value}',
+    },
     words: {
       if (j['words'] case final Map m)
         for (final e in m.entries) '${e.key}': '${e.value}',

@@ -9,6 +9,7 @@ import '../../data/models.dart';
 import '../../data/page_words.dart';
 import '../../data/translate_text.dart';
 import '../../data/vault.dart';
+import '../../services/background_work.dart';
 import '../../services/comic_words.dart';
 import '../../services/extra_part.dart';
 import '../../services/light_translator.dart';
@@ -30,9 +31,18 @@ Future<void> showWords(Vault v, Node n, String? lang) async {
 /// Languages [n] has translations into.
 Set<String> wordsOf(Node n) => {for (final c in chaptersOf(n)) ...c.words.keys};
 
-/// «Русский · автоперевод».
-String wordsLabel(Chapter c) =>
-    [for (final l in c.words.keys) translateLangs[l] ?? l].join(', ');
+/// «китайский автоперевод лёгкий».
+String wordsLabel(Chapter c, String lang) =>
+    '${(translateLangs[lang] ?? lang).toLowerCase()} автоперевод '
+    '${switch (c.by[lang]) {
+      'smart' => 'умный',
+      'both' => 'лёгкий и умный',
+      _ => 'лёгкий',
+    }}';
+
+/// «Глава 1 китайский автоперевод лёгкий».
+String wordsTitle(Chapter c, String lang) =>
+    '${c.label} ${wordsLabel(c, lang)}';
 
 /// Everything about the translation of [n]: what to translate, whether it
 /// is shown, names, deleting. [now]: the chapter that is open, [chosen]:
@@ -244,13 +254,14 @@ class _WordsSheetState extends State<_WordsSheet> {
                 ),
               ),
               if (_looking) const LinearProgressIndicator(),
-              if (job.working)
+              if (job.taskOf(n) != null)
                 ListTile(
                   key: const Key('wordsWorking'),
                   leading: const Icon(Icons.hourglass_top),
-                  title: Text('Уже перевожу: ${job.task!.line}'),
+                  title: Text('Уже перевожу: ${job.taskOf(n)!.line}'),
                   trailing: TextButton(
-                    onPressed: () => job.task!.onStop?.call(),
+                    onPressed: () =>
+                        BackgroundWork.instance.stop(job.taskOf(n)!),
                     child: const Text('СТОП'),
                   ),
                 )
@@ -304,7 +315,7 @@ class _WordsSheetState extends State<_WordsSheet> {
                 subtitle: const Text('Одинаково во всём комиксе'),
                 onTap: () => _names(n),
               ),
-              if (have.contains(to) && !job.working)
+              if (have.contains(to) && job.taskOf(n) == null)
                 ListTile(
                   key: const Key('wordsDrop'),
                   leading: const Icon(Icons.delete_outline),

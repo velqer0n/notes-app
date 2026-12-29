@@ -32,6 +32,17 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
   List<Translated> _past = [];
   bool _asked = false, _busy = false;
 
+  /// What the text was taken for last.
+  String? _had;
+
+  /// The languages follow what is written.
+  void _follow() {
+    final l = langsFor(_in.text, _from, _to, had: _had);
+    _from = l.from;
+    _to = l.to;
+    _had = guessLang(_in.text);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -46,6 +57,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     setState(() {
       _past = l;
       if (l.isNotEmpty) _to = l.first.to;
+      _follow();
     });
   }
 
@@ -117,6 +129,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     }
     _from = _from == null ? null : _to;
     _to = from;
+    _had = guessLang(_in.text);
   });
 
   void _show(Translated x) => setState(() {
@@ -124,6 +137,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     _out.text = x.result;
     _from = null;
     _to = x.to;
+    _had = guessLang(x.text);
   });
 
   Future<void> _toNote() async {
@@ -200,11 +214,21 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
           underline: const SizedBox(),
           items: [
             if (any)
-              const DropdownMenuItem(value: null, child: Text('Сам определит')),
+              DropdownMenuItem(
+                value: null,
+                child: Text(switch (guessLang(_in.text)) {
+                  final g? => 'Сам: ${translateLangs[g]!.toLowerCase()}',
+                  _ => 'Сам определит',
+                }),
+              ),
             for (final e in translateLangs.entries)
               DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
-          onChanged: (x) => setState(() => set(x)),
+          onChanged: (x) => setState(() {
+            set(x);
+            _out.clear();
+            _had = guessLang(_in.text);
+          }),
         ),
       );
 
@@ -245,7 +269,10 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
               key: const Key('trIn'),
               controller: _in,
               // The old translation is not of this text.
-              onChanged: (_) => _out.clear(),
+              onChanged: (_) => setState(() {
+                _out.clear();
+                _follow();
+              }),
               minLines: 4,
               maxLines: 10,
               decoration: const InputDecoration(
@@ -264,7 +291,11 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                     final d = await Clipboard.getData(Clipboard.kTextPlain);
                     final t = d?.text ?? '';
                     if (t.isNotEmpty && mounted) {
-                      setState(() => _in.text = t);
+                      setState(() {
+                        _in.text = t;
+                        _out.clear();
+                        _follow();
+                      });
                     }
                   },
                 ),

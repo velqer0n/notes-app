@@ -150,6 +150,7 @@ Future<void> lookForPhotoTwins(
     onStop: () => stop = true,
   );
   try {
+    await work.turn(task);
     final found = await photoTwins(
       v,
       chapters,

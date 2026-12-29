@@ -175,6 +175,10 @@ void main() {
     await tester.tap(find.byKey(const Key('searchGallery')));
     await pumpUntil(tester, find.byKey(const Key('searchWho_Аля')));
     expect(find.byKey(const Key('searchWho_Юки')), findsNothing);
+    expect(
+      find.textContaining('Персонажей на картинке: 1, узнал: Аля'),
+      findsOneWidget,
+    );
     await tester.binding.handlePopRoute();
     await pumpIo(tester);
     await tester.pump(const Duration(seconds: 1));

@@ -18,6 +18,7 @@ import '../data/vault.dart';
 import '../editor/video_pick.dart' show pickOwnMedia;
 import '../services/background_work.dart';
 import '../services/platform_services.dart';
+import 'alike_added.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'ink/ink_screen.dart';
@@ -310,6 +311,7 @@ class MediaAdder extends ChangeNotifier {
         mine.every((j) => j.state == AddState.failed)) {
       b._tried.complete();
       _say(b, mine.length);
+      unawaited(sayAlikeAdded(b.vault, b.services, b.node, [...b.added]));
     }
     if (mine.isEmpty && b.repeats.isEmpty && !b._gone.isCompleted) {
       b._gone.complete();

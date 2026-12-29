@@ -97,14 +97,25 @@ class ChapterWords {
   /// Of the pages, once it is known.
   String from;
   final Map<String, List<PageBubble>> pages;
-  ChapterWords(this.to, {this.from = '', Map<String, List<PageBubble>>? pages})
-    : pages = pages ?? {};
+
+  /// Who translated: «light», «smart», or «both» when the pages differ.
+  String by;
+  ChapterWords(
+    this.to, {
+    this.from = '',
+    this.by = 'light',
+    Map<String, List<PageBubble>>? pages,
+  }) : pages = pages ?? {};
+
+  /// Another page is there, made by [who].
+  void madeBy(String who) => by = pages.isEmpty || by == who ? who : 'both';
 
   Uint8List toBytes() => utf8.encode(
     jsonEncode({
       'notty': 'words',
       'to': to,
       'from': from,
+      if (by != 'light') 'by': by,
       'pages': {
         for (final e in pages.entries)
           e.key: [for (final b in e.value) b.toJson()],
@@ -117,6 +128,7 @@ class ChapterWords {
     return ChapterWords(
       '${j['to']}',
       from: '${j['from'] ?? ''}',
+      by: '${j['by'] ?? 'light'}',
       pages: {
         for (final e in ((j['pages'] as Map?) ?? const {}).entries)
           '${e.key}': [

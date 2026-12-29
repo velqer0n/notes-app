@@ -111,6 +111,9 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
 
   /// Null: a photograph, or the networks are not here.
   bool? _drawn;
+
+  /// How many drawn faces were found on it.
+  int _faceCount = 0;
   List<String> _same = const [];
   List<(String, double)> _who = const [];
   List<String> _like = const [];
@@ -309,6 +312,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     try {
       final f = await drawnFaces(net, p);
       _drawn = f != null;
+      _faceCount = f?.length ?? 0;
       if (f == null || f.isEmpty) return;
       final mine = [for (final (b, l) in f) Face('', b, l)];
       final here = _places.everywhere
@@ -408,8 +412,19 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                               else if (_drawn == false)
                                 'Это фотография: ищу только сам кадр, людей '
                                     'по лицу не сличаю'
-                              else if (who.isEmpty)
-                                'Никого из известных не узнаю',
+                              else if (_faceCount == 0)
+                                'Рисованных лиц на картинке не нашёл'
+                              else
+                                [
+                                  'Персонажей на картинке: $_faceCount',
+                                  if (who.isEmpty)
+                                    'никого из известных не узнаю'
+                                  else ...[
+                                    'узнал: ${[for (final (id, _) in who) v.whoName(id)!].join(', ')}',
+                                    if (_faceCount > who.length)
+                                      'не узнал: ${_faceCount - who.length}',
+                                  ],
+                                ].join(', '),
                             ].join('.\n\n'),
                       key: const Key('searchSays'),
                     ),

@@ -114,6 +114,23 @@ void main() {
     expect(await l.translate(Directory('x'), ['en-ru'], ['yes']), ['да']);
   });
 
+  test('the languages follow what is written', () {
+    // Russian into Chinese was chosen, English is written.
+    expect(langsFor('Hello', 'ru', 'zh'), (from: 'en', to: 'zh'));
+    expect(langsFor('こんにちは', 'ru', 'zh'), (from: 'ja', to: 'zh'));
+    expect(langsFor('Привет', 'en', 'ja'), (from: 'ru', to: 'ja'));
+    // Written in the one it goes into: they change places.
+    expect(langsFor('你好', 'ru', 'zh'), (from: 'zh', to: 'ru'));
+    expect(langsFor('Привет', 'en', 'ru'), (from: 'ru', to: 'en'));
+    expect(langsFor('Привет', null, 'ru'), (from: null, to: 'en'));
+    expect(langsFor('Hello', null, 'en'), (from: null, to: 'ru'));
+    // Chosen by hand after it was written: stays while it is the same.
+    expect(langsFor('Hello!', 'ru', 'zh', had: 'en'), (from: 'ru', to: 'zh'));
+    // Japanese without kana is not taken for Chinese; nothing to go by.
+    expect(langsFor('東京', 'ja', 'ru'), (from: 'ja', to: 'ru'));
+    expect(langsFor('123', 'ja', 'ru'), (from: 'ja', to: 'ru'));
+  });
+
   test('the history: no doubles, not without end', () {
     var l = <Translated>[];
     for (var i = 0; i < 130; i++) {
@@ -166,8 +183,15 @@ void main() {
       utf8.decode(f.readAsBytesSync(), allowMalformed: true),
       isNot(contains('最高')),
     );
-    // A Russian text can't go into Russian: English is taken.
+    // A Russian text can't go into Russian: English is taken, and it is
+    // seen before the button.
     await t.enterText(find.byKey(const Key('trIn')), 'Привет');
+    await t.pump();
+    expect(find.text('Сам: русский'), findsOneWidget);
+    expect(
+      t.widget<DropdownButton<String?>>(find.byKey(const Key('trTo'))).value,
+      'en',
+    );
     await t.tap(find.byKey(const Key('trGo')));
     await pumpUntil(t, find.text('ru-en: Привет'));
     // Turned over.

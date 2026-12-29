@@ -30,7 +30,8 @@ class WorkBar extends StatelessWidget {
       listenable: w,
       builder: (context, _) {
         final t =
-            w.tasks.where((t) => t.running).lastOrNull ?? w.tasks.lastOrNull;
+            w.tasks.where((t) => t.running && !t.waiting).lastOrNull ??
+            w.tasks.lastOrNull;
         // Under the keyboard it is not seen, only pushes the page up.
         final show = t != null && w.covered == 0 && !typing(context);
         return Column(
@@ -180,13 +181,85 @@ class WorkBar extends StatelessWidget {
 class WorkScreen extends StatelessWidget {
   const WorkScreen({super.key});
 
+  /// What takes the whole phone goes one after another: the order is here.
+  List<Widget> _queue(BuildContext context, BackgroundWork w) => [
+    Text(
+      'По очереди, сверху вниз. Порядок меняется перетаскиванием, сделанное '
+      'не пропадает',
+      style: TextStyle(color: NColors.textDim, fontSize: 13),
+    ),
+    ReorderableListView(
+      key: const Key('workQueue'),
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      onReorderItem: (a, b) => w.move(w.queue[a], b),
+      children: [
+        for (final (i, t) in w.queue.indexed)
+          Card(
+            key: ObjectKey(t),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 0, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.title, style: const TextStyle(fontSize: 15)),
+                        const SizedBox(height: 4),
+                        Text(
+                          i > 0 && !t.waiting && t.line.isEmpty
+                              ? 'Ждёт очереди'
+                              : t.line,
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                        if (t.progress != null) ...[
+                          const SizedBox(height: 8),
+                          LinearProgressIndicator(value: t.progress),
+                        ],
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (i > 0)
+                              TextButton(
+                                key: Key('workNow_$i'),
+                                onPressed: () => w.move(t, 0),
+                                child: const Text('СЕЙЧАС'),
+                              ),
+                            TextButton(
+                              key: Key('workStop_$i'),
+                              onPressed: () => w.stop(t),
+                              child: const Text('СТОП'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Icon(Icons.drag_handle),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+    const SizedBox(height: 8),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final w = BackgroundWork.instance;
     return Scaffold(
       key: const Key('workScreen'),
       appBar: AppBar(
-        title: const Text('Загрузки'),
+        title: const Text('Очередь и загрузки'),
         actions: [
           // «Стоп» on a card stops that one only; this stops them all.
           ListenableBuilder(
@@ -228,47 +301,49 @@ class WorkScreen extends StatelessWidget {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(12),
           children: [
+            if (w.queue.length > 1) ..._queue(context, w),
             for (final t in w.tasks.reversed)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(t.title, style: const TextStyle(fontSize: 15)),
-                      const SizedBox(height: 4),
-                      Text(
-                        t.running ? t.line : (t.result ?? 'Готово'),
-                        style: TextStyle(color: NColors.textDim),
-                      ),
-                      if (t.running && t.progress != null) ...[
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(value: t.progress),
-                      ],
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          if (t.running)
-                            TextButton(
-                              onPressed: t.stopping ? null : () => w.stop(t),
-                              child: const Text('СТОП'),
-                            ),
-                          if (!t.running && t.retry.isNotEmpty)
-                            TextButton(
-                              onPressed: () => w.retryFailed(t),
-                              child: Text('ПОВТОРИТЬ (${t.retry.length})'),
-                            ),
-                          if (!t.running)
-                            TextButton(
-                              onPressed: () => w.dismiss(t),
-                              child: const Text('УБРАТЬ'),
-                            ),
+              if (w.queue.length < 2 || !w.queue.contains(t))
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.title, style: const TextStyle(fontSize: 15)),
+                        const SizedBox(height: 4),
+                        Text(
+                          t.running ? t.line : (t.result ?? 'Готово'),
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                        if (t.running && t.progress != null) ...[
+                          const SizedBox(height: 8),
+                          LinearProgressIndicator(value: t.progress),
                         ],
-                      ),
-                    ],
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (t.running)
+                              TextButton(
+                                onPressed: t.stopping ? null : () => w.stop(t),
+                                child: const Text('СТОП'),
+                              ),
+                            if (!t.running && t.retry.isNotEmpty)
+                              TextButton(
+                                onPressed: () => w.retryFailed(t),
+                                child: Text('ПОВТОРИТЬ (${t.retry.length})'),
+                              ),
+                            if (!t.running)
+                              TextButton(
+                                onPressed: () => w.dismiss(t),
+                                child: const Text('УБРАТЬ'),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             const SizedBox(height: 12),
             Text(
               'Журнал загрузки',

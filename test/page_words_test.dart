@@ -19,6 +19,7 @@ import 'package:notty/services/comic_words.dart';
 import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/light_translator.dart';
 import 'package:notty/services/text_eyes.dart';
+import 'package:notty/ui/manga/chapters_screen.dart';
 import 'package:notty/ui/manga/comic_words_ui.dart';
 import 'package:notty/ui/manga/manga_page.dart';
 import 'package:notty/ui/manga/manga_reader.dart';
@@ -203,10 +204,10 @@ void main() {
     final job = ComicTranslator.of(v);
     for (var i = 0; i < 60; i++) {
       await pumpIo(t);
-      if (job.task != null && !job.working) break;
+      if (job.lastOf(n) != null && job.taskOf(n) == null) break;
     }
-    expect(job.task!.result, 'Переведено страниц: 4');
-    expect(job.task!.failed, false);
+    expect(job.lastOf(n)!.result, 'Переведено страниц: 4');
+    expect(job.lastOf(n)!.failed, false);
     await pumpIo(t, rounds: 20);
 
     // Beside the pages, which are as they were; not among the files.
@@ -225,14 +226,56 @@ void main() {
     final asked = Dict.count;
     await io(t, () => job.run(s, n, list, to: 'ru'));
     expect(Dict.count, asked);
-    expect(job.task!.result, 'Всё уже было переведено');
+    expect(job.lastOf(n)!.result, 'Всё уже было переведено');
 
-    // One phrase by hand, one name everywhere.
     nav.popUntil((r) => r.isFirst);
     await t.pump(const Duration(seconds: 1));
+
+    // A line of its own in the list, by the language and the translator.
+    unawaited(openChapters(nav.context, n));
+    await pumpIo(t);
+    await rest(t);
+    final a = list.first;
+    final line = '${a.label} русский автоперевод лёгкий';
+    expect(find.text(line), findsOneWidget);
+    // The chapter itself is read as it is, its line — translated.
+    await t.tap(find.byKey(Key('chapter_${a.id}')));
+    await pumpUntil(t, find.byType(PagePicture));
+    await pumpIo(t);
+    expect(wordsShown(n), null);
+    expect(shown().words, null);
+    nav.pop();
+    await rest(t);
+    await t.tap(find.byKey(Key('chapterWords_${a.id}_ru')));
+    await pumpUntil(t, find.byType(PagePicture));
+    await pumpIo(t);
+    expect(wordsShown(n), 'ru');
+    if (find.byKey(const Key('mangaWords')).evaluate().isEmpty) {
+      await t.tapAt(t.getCenter(find.byType(MangaReader)));
+      await rest(t);
+    }
+    expect(find.text(line), findsOneWidget);
+    nav.pop();
+    await rest(t);
+    // Deleted from the list: the chapter stays.
+    final b = list.last;
+    await t.tap(find.byKey(Key('chapterWordsDrop_${b.id}_ru')));
+    await rest(t);
+    await t.tap(find.text('УДАЛИТЬ'));
+    await pumpIo(t);
+    await rest(t);
+    expect(find.byKey(Key('chapterWords_${b.id}_ru')), findsNothing);
+    expect(chaptersOf(n).length, list.length);
+    expect(wordsShown(n), 'ru');
+    await io(t, () => job.run(s, n, chaptersOf(n), to: 'ru'));
+    expect(chaptersOf(n).last.words.keys, ['ru']);
+    nav.popUntil((r) => r.isFirst);
+    await t.pump(const Duration(seconds: 1));
+
+    // One phrase by hand, one name everywhere.
     late ChapterWords w;
     await io(t, () async {
-      w = (await readWords(v, list.first, 'ru'))!;
+      w = (await readWords(v, chaptersOf(n).first, 'ru'))!;
     });
     final key = w.pages.keys.first;
     unawaited(

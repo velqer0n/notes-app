@@ -22,6 +22,7 @@ import 'comic_check_screen.dart';
 import 'comic_words_ui.dart';
 import 'cuts_screen.dart';
 import '../../services/chapter_finder.dart';
+import '../../services/comic_words.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
 import 'pages_screen.dart';
@@ -264,6 +265,66 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     super.dispose();
   }
 
+  /// The line touched says how it is read: as it is, or translated.
+  Future<void> _read(Node n, Chapter c, String? lang) async {
+    if (wordsShown(n) != lang && c.words.isNotEmpty) {
+      await showWords(context.vault, n, lang);
+      if (!mounted) return;
+    }
+    await readManga(context, n, c);
+  }
+
+  Future<void> _dropWords(Node n, Chapter c, String lang) async {
+    final v = context.vault, s = context.services;
+    if (!await confirm(
+      context,
+      'Удалить перевод?',
+      message:
+          '«${wordsTitle(c, lang)}». Сама глава останется, как есть; '
+          'исправления в этом переводе пропадут',
+      ok: 'УДАЛИТЬ',
+    )) {
+      return;
+    }
+    await saveWords(v, s, n, c.id, lang, null);
+    if (wordsShown(n) == lang && !wordsOf(n).contains(lang)) {
+      await showWords(v, n, null);
+    }
+    ComicTranslator.of(v).changed();
+  }
+
+  Widget _wordsRow(
+    Node n,
+    Chapter c,
+    String lang, {
+    required bool on,
+    required bool some,
+  }) => ListTile(
+    key: Key('chapterWords_${c.id}_$lang'),
+    selected: on,
+    contentPadding: const EdgeInsets.only(left: 32, right: 8),
+    leading: Icon(
+      Icons.translate,
+      size: 20,
+      color: on ? context.accent : NColors.textDim,
+    ),
+    title: Text(
+      wordsTitle(c, lang),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 14.5),
+    ),
+    trailing: some
+        ? null
+        : IconButton(
+            key: Key('chapterWordsDrop_${c.id}_$lang'),
+            tooltip: 'Удалить перевод',
+            icon: Icon(Icons.close, size: 20, color: NColors.textDim),
+            onPressed: () => _dropWords(n, c, lang),
+          ),
+    onTap: some ? () => _toggle(c.id) : () => unawaited(_read(n, c, lang)),
+  );
+
   void _toggle(String id) => setState(
     () => _chosen.contains(id) ? _chosen.remove(id) : _chosen.add(id),
   );
@@ -373,6 +434,15 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
           for (final c in _back ? all.reversed : all)
             if (!_fresh || !c.read) c,
         ];
+        // A translation stands as a line of its own under its chapter.
+        final rows = <(Chapter, String?)>[
+          for (final c in list) ...[
+            (c, null),
+            if (!widget.pick && !c.away)
+              for (final l in c.words.keys) (c, l),
+          ],
+        ];
+        final lang = n == null ? null : wordsShown(n);
         final now = widget.now ?? (n == null ? null : nextChapter(n)?.id);
         _chosen.removeWhere((id) => !all.any((c) => c.id == id));
         if (n != null) unawaited(_lookInside(n, all));
@@ -381,7 +451,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
         final here = picked.where((c) => !c.away).toList();
         _scroll ??= ScrollController(
           initialScrollOffset:
-              (list.indexWhere((c) => c.id == now) - 3).clamp(0, 1 << 20) *
+              (rows.indexWhere((r) => r.$1.id == now) - 3).clamp(0, 1 << 20) *
               _row,
         );
         return PopScope(
@@ -676,9 +746,18 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           padding: const EdgeInsets.only(bottom: 84),
                           controller: _scroll,
                           itemExtent: _row,
-                          itemCount: list.length,
+                          itemCount: rows.length,
                           itemBuilder: (context, i) {
-                            final c = list[i];
+                            final (c, words) = rows[i];
+                            if (words != null) {
+                              return _wordsRow(
+                                n!,
+                                c,
+                                words,
+                                on: c.id == now && lang == words,
+                                some: some,
+                              );
+                            }
                             final on = _chosen.contains(c.id);
                             return ListTile(
                               key: Key('chapter_${c.id}'),
@@ -710,8 +789,6 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                   if (c.pages > 0) '${c.pages} стр.',
                                   c.away ? 'в архиве' : packSize(c.size),
                                   if (c.read) 'прочитано',
-                                  if (c.words.isNotEmpty)
-                                    'перевод: ${wordsLabel(c)}',
                                   if (!c.away && c.sent > 0)
                                     'есть копия в архиве',
                                 ].join(' · '),
@@ -731,7 +808,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                   ? () => unawaited(explainAway(context, n!, c))
                                   : widget.pick
                                   ? () => Navigator.pop(context, c)
-                                  : () => unawaited(readManga(context, n!, c)),
+                                  : () => unawaited(_read(n!, c, null)),
                               onLongPress: () => _toggle(c.id),
                             );
                           },
