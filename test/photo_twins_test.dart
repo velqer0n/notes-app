@@ -120,7 +120,7 @@ void main() {
       await pumpIo(t);
     }
     final task = work.tasks.firstWhere((x) => x.actionLabel == 'ПОСМОТРЕТЬ');
-    expect(task.result, contains(': 3. Заметка «Всё подряд»'));
+    expect(task.result, 'Найдено: 3 · «Всё подряд»');
     task.action!(t.element(find.byType(Scaffold).first));
     await pumpUntil(t, find.byType(PhotoTwinsScreen));
     await t.pumpAndSettle();

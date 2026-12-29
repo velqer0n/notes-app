@@ -171,8 +171,8 @@ Future<void> lookForPhotoTwins(
     work.finish(
       task,
       result:
-          'Страниц комикса, которые лежат и как фото: ${found.length}. '
-          '${notes.length == 1 ? 'Заметка «${notes.single}»' : 'Заметок: ${notes.length}'}',
+          'Найдено: ${found.length} · '
+          '${notes.length == 1 ? '«${notes.single}»' : 'заметок: ${notes.length}'}',
     );
   } catch (e) {
     work.finish(task, result: 'Не удалось сверить: $e', failed: true);
