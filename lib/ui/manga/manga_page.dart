@@ -14,6 +14,7 @@ import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show sealed;
 import '../../data/vault.dart';
 import '../../services/platform_services.dart';
+import 'words_paint.dart';
 
 /// Rows of a tall page in one piece: what every phone draws unshrunk.
 const pieceRows = 2400;
@@ -281,6 +282,9 @@ class PagePicture extends StatefulWidget {
   /// A piece of a strip fills its place exactly.
   final bool fill;
 
+  /// A translation laid over the page.
+  final WordsPaint? words;
+
   /// Offered on a page that does not open.
   final VoidCallback? onReplace;
   const PagePicture(
@@ -290,6 +294,7 @@ class PagePicture extends StatefulWidget {
     this.half = 0,
     this.fill = false,
     this.onReplace,
+    this.words,
     this.alignment = Alignment.center,
   });
 
@@ -409,6 +414,12 @@ class _PagePictureState extends State<PagePicture> {
         },
         widget.fill,
         widget.alignment,
+        widget.words,
+        widget.image.piece == 0
+            ? 0
+            : widget.image.piece *
+                  pieceRows /
+                  math.max(1, widget.image.chapter.sizes[widget.image.page].$1),
       ),
     );
   }
@@ -419,7 +430,18 @@ class _Paint extends CustomPainter {
   final Rect part;
   final bool fill;
   final Alignment alignment;
-  const _Paint(this.image, this.part, this.fill, this.alignment);
+  final WordsPaint? words;
+
+  /// Where the piece begins on the page, in shares of its width.
+  final double from;
+  const _Paint(
+    this.image,
+    this.part,
+    this.fill,
+    this.alignment,
+    this.words,
+    this.from,
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -443,6 +465,23 @@ class _Paint extends CustomPainter {
         ..filterQuality = FilterQuality.medium
         ..isAntiAlias = !fill,
     );
+    final words = this.words;
+    if (words == null || src.width <= 0) return;
+    final k = to.width / src.width;
+    final wide = image.width * k;
+    canvas
+      ..save()
+      ..clipRect(to);
+    words.paint(
+      canvas,
+      Rect.fromLTWH(
+        to.left - src.left * k,
+        to.top - src.top * k - from * wide,
+        wide,
+        wide,
+      ),
+    );
+    canvas.restore();
   }
 
   @override
@@ -450,5 +489,7 @@ class _Paint extends CustomPainter {
       o.image != image ||
       o.part != part ||
       o.fill != fill ||
+      !identical(o.words, words) ||
+      o.from != from ||
       o.alignment != alignment;
 }

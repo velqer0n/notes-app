@@ -207,6 +207,9 @@ Future<UndoMove> moveChapters(
     keys.add(c.key);
     there.add(c);
     if (!c.away) names[c.att] = '${c.label}.cbz';
+    for (final e in c.words.entries) {
+      names[e.value] = wordsFileName(c, e.key);
+    }
   }
 
   for (final a in [

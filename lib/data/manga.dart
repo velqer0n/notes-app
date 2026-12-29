@@ -25,6 +25,9 @@ class Chapter {
   /// When it was sent to the archive (milliseconds), 0 = never.
   int sent;
 
+  /// Its translations: a language and the file with the words.
+  Map<String, String> words;
+
   Chapter({
     required this.id,
     this.att = '',
@@ -36,6 +39,7 @@ class Chapter {
     this.strip = false,
     this.read = false,
     this.sent = 0,
+    this.words = const {},
   });
 
   /// The pages are not on the phone.
@@ -67,6 +71,7 @@ class Chapter {
     strip: strip,
     read: read,
     sent: sent,
+    words: words,
   );
 
   /// What is the same chapter, wherever it came from.
@@ -85,6 +90,7 @@ class Chapter {
     if (strip) 'strip': true,
     if (read) 'read': true,
     if (sent > 0) 'sent': sent,
+    if (words.isNotEmpty) 'words': words,
   };
 
   factory Chapter.fromJson(Map j) => Chapter(
@@ -98,6 +104,10 @@ class Chapter {
     strip: j['strip'] == true,
     read: j['read'] == true,
     sent: (j['sent'] as num?)?.toInt() ?? 0,
+    words: {
+      if (j['words'] case final Map m)
+        for (final e in m.entries) '${e.key}': '${e.value}',
+    },
   );
 }
 
@@ -135,8 +145,10 @@ void setChapters(Node n, List<Chapter> list) {
 
 /// Files of [n] that are its chapters, not to be listed among the others.
 Set<String> chapterFiles(Node n) => {
-  for (final c in chaptersOf(n))
+  for (final c in chaptersOf(n)) ...[
     if (c.att.isNotEmpty) c.att,
+    ...c.words.values,
+  ],
 };
 
 // ---------------------------------------------------------------- place
@@ -559,3 +571,7 @@ Map<String, List<int>> seriesOf(List<String> names, {int least = 2}) {
       if (l.length >= least) t: l..sort(),
   };
 }
+
+/// «Глава 3, перевод ru.json».
+String wordsFileName(Chapter c, String lang) =>
+    '${c.label}, перевод $lang.json';

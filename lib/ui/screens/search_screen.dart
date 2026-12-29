@@ -18,13 +18,16 @@ import '../widgets/quiet_builder.dart';
 class SearchScreen extends StatefulWidget {
   /// Opened from inside this folder: the search can stay within it.
   final String? folderId;
-  const SearchScreen({super.key, this.folderId});
+
+  /// Looked for at once.
+  final String query;
+  const SearchScreen({super.key, this.folderId, this.query = ''});
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  final _q = TextEditingController();
+  late final _q = TextEditingController(text: widget.query);
 
   /// Search everywhere instead of only in [SearchScreen.folderId].
   bool _everywhere = false;

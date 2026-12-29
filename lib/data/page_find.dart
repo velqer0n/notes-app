@@ -28,13 +28,14 @@ Grey pageLook(Pixels p, {Box? box, int wide = lookWide}) {
   );
 }
 
-/// Sums over any rectangle of a picture at once.
+/// Sums over any rectangle of a picture at once. Of squares there is more
+/// than 32 bits hold: a white page 200 points wide is enough.
 class _Sums {
   final Grey g;
-  final Int32List s, q;
+  final Int64List s, q;
   _Sums(this.g)
-    : s = Int32List((g.w + 1) * (g.h + 1)),
-      q = Int32List((g.w + 1) * (g.h + 1)) {
+    : s = Int64List((g.w + 1) * (g.h + 1)),
+      q = Int64List((g.w + 1) * (g.h + 1)) {
     final w = g.w + 1;
     for (var y = 0; y < g.h; y++) {
       var a = 0, b = 0;
@@ -44,19 +45,17 @@ class _Sums {
         b += v * v;
         final o = (y + 1) * w + x + 1;
         s[o] = s[o - w] + a;
-        // Wraps around on long strips; the difference still comes right.
         q[o] = q[o - w] + b;
       }
     }
   }
 
-  int _of(Int32List t, int x, int y, int w, int h) {
+  int _of(Int64List t, int x, int y, int w, int h) {
     final k = g.w + 1;
-    return (t[(y + h) * k + x + w] -
-            t[y * k + x + w] -
-            t[(y + h) * k + x] +
-            t[y * k + x])
-        .toSigned(32);
+    return t[(y + h) * k + x + w] -
+        t[y * k + x + w] -
+        t[(y + h) * k + x] +
+        t[y * k + x];
   }
 }
 

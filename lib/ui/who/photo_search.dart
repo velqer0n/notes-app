@@ -11,6 +11,7 @@ import '../../data/photo_index.dart';
 import '../../data/photo_look.dart';
 import '../../services/drawn_net.dart';
 import '../app_scope.dart';
+import '../manga/comic_words_ui.dart' show photoWords;
 import '../manga/found_page.dart';
 import '../theme.dart';
 import '../widgets/gallery_home.dart' show AlbumScreen;
@@ -324,14 +325,27 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('searchPiece'),
-                  onPressed: _bad ? null : _piece,
-                  icon: const Icon(Icons.crop_free),
-                  label: const Text('ИСКАТЬ ПО КУСКУ'),
-                ),
+              child: Wrap(
+                children: [
+                  TextButton.icon(
+                    key: const Key('searchPiece'),
+                    onPressed: _bad ? null : _piece,
+                    icon: const Icon(Icons.crop_free),
+                    label: const Text('ИСКАТЬ ПО КУСКУ'),
+                  ),
+                  TextButton.icon(
+                    key: const Key('searchWords'),
+                    onPressed: _bad
+                        ? null
+                        : () => photoWords(
+                            context,
+                            () async => _bytes,
+                            look: true,
+                          ),
+                    icon: const Icon(Icons.text_fields),
+                    label: const Text('ПО СЛОВАМ'),
+                  ),
+                ],
               ),
             ),
             if (_looking) const LinearProgressIndicator(),

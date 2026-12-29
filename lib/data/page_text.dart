@@ -450,15 +450,32 @@ TextBlock _block(List<TextLine> g) {
         : rows.add([x]);
   }
   final out = <TextLine>[];
-  var s = '';
   for (final r in rows) {
     r.sort((a, b) => along(a.box).compareTo(along(b.box)));
-    for (final x in r) {
-      out.add(x);
-      s = joinLines(s, x.text);
-    }
+    out.addAll(r);
   }
-  return TextBlock(out, s);
+  return TextBlock(
+    out,
+    evenCapitals([for (final x in out) x.text]).fold('', joinLines),
+  );
+}
+
+final _small = RegExp(r'\p{Ll}', unicode: true);
+final _tall = RegExp('[АБЕРУФабеуфр]');
+
+/// Many Russian letters look the same small and capital: a line of nothing
+/// but them («КОНЧИТСЯ») among small ones is small too.
+List<String> evenCapitals(List<String> l) {
+  final low = l.where(_small.hasMatch).length;
+  return [
+    for (final s in l)
+      low > 0 &&
+              !_small.hasMatch(s) &&
+              !_tall.hasMatch(s) &&
+              RegExp('[А-ЯЁ]{4}').hasMatch(s)
+          ? s.toLowerCase()
+          : s,
+  ];
 }
 
 /// [b] said right after [a]: «ex-» and «ample» are one word, signs of the

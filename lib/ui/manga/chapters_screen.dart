@@ -19,6 +19,7 @@ import '../theme.dart';
 import '../../data/page_fix.dart' show oldPagesOf;
 import 'comic_about.dart';
 import 'comic_check_screen.dart';
+import 'comic_words_ui.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
 import 'pages_screen.dart';
@@ -465,6 +466,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             quiet: false,
                           ),
                           'check' => checkComic(context, n!),
+                          'words' => comicWordsSheet(context, n!),
                           'old' => askDropOldPages(context, n!, {
                             ...oldPagesOf(n).keys,
                           }),
@@ -476,6 +478,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               key: Key('chaptersSave'),
                               value: 'save',
                               child: Text('Скачать все главы'),
+                            ),
+                          if (all.any((c) => !c.away))
+                            const PopupMenuItem(
+                              key: Key('chaptersWords'),
+                              value: 'words',
+                              child: Text('Перевод на другой язык'),
                             ),
                           if (all.any((c) => !c.away))
                             const PopupMenuItem(
@@ -590,6 +598,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             if (c.pages > 0) '${c.pages} стр.',
                             c.away ? 'в архиве' : packSize(c.size),
                             if (c.read) 'прочитано',
+                            if (c.words.isNotEmpty) 'перевод: ${wordsLabel(c)}',
                             if (!c.away && c.sent > 0) 'есть копия в архиве',
                           ].join(' · '),
                           maxLines: 1,
@@ -638,6 +647,20 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                   final l = [...here];
                                   setState(_chosen.clear);
                                   unawaited(saveChapters(context, n!, l));
+                                },
+                        ),
+                        _act(
+                          'chWords',
+                          Icons.translate,
+                          'Перевести',
+                          here.isEmpty
+                              ? null
+                              : () {
+                                  final l = [...here];
+                                  setState(_chosen.clear);
+                                  unawaited(
+                                    comicWordsSheet(context, n!, chosen: l),
+                                  );
                                 },
                         ),
                         _act(

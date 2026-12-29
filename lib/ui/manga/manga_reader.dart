@@ -33,7 +33,10 @@ import 'manga_look.dart';
 import 'manga_page.dart';
 import 'page_info.dart';
 import '../widgets/reading_line.dart';
+import 'comic_words_ui.dart';
 import 'page_thumbs.dart';
+import 'words_paint.dart';
+import '../../services/comic_words.dart';
 import 'pages_screen.dart';
 import '../widgets/phone_buttons.dart';
 import '../who/photo_search.dart' show openPhotoSearch;
@@ -130,6 +133,7 @@ class MangaReaderState extends State<MangaReader>
     WidgetsBinding.instance.addObserver(this);
     _keys.set(_look.keys);
     _app.beforeLock.add(_flush);
+    _job.addListener(_readWords);
     _clock.touch();
     unawaited(_services.keepScreenOn(true));
     unawaited(_services.underCutout(true));
@@ -161,6 +165,7 @@ class MangaReaderState extends State<MangaReader>
     _clock.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_flush);
+    _job.removeListener(_readWords);
     _saveTimer?.cancel();
     unawaited(_services.keepScreenOn(false));
     unawaited(_services.underCutout(false));
@@ -236,6 +241,7 @@ class MangaReaderState extends State<MangaReader>
         _restart();
       });
       _remember();
+      unawaited(_readWords());
       unawaited(_prepareNext());
     } catch (e) {
       if (!mounted || turn != _opening) return;
@@ -245,6 +251,76 @@ class MangaReaderState extends State<MangaReader>
         _failed = c;
       });
     }
+  }
+
+  // ----------------------------------------------------------- translation
+
+  late final _job = ComicTranslator.of(_vault);
+  final _words = <String, Map<String, WordsPaint>>{};
+  int _wordsAsk = 0;
+
+  /// Reads the translations of the chapters that are open.
+  Future<void> _readWords() async {
+    final ask = ++_wordsAsk;
+    if (_vault.isDisposed) return;
+    final lang = wordsShown(node);
+    final now = {for (final c in _all) c.id: c};
+    final got = <String, Map<String, WordsPaint>>{};
+    if (lang != null) {
+      for (final o in [..._run]) {
+        final c = now[o.chapter.id];
+        final w = c == null ? null : await readWords(_vault, c, lang);
+        if (w == null) continue;
+        got[o.chapter.id] = {
+          for (final e in w.pages.entries)
+            if (e.value.isNotEmpty) e.key: WordsPaint(e.value),
+        };
+      }
+    }
+    if (!mounted || ask != _wordsAsk) return;
+    if (got.isEmpty && _words.isEmpty) return;
+    setState(() {
+      _words
+        ..clear()
+        ..addAll(got);
+    });
+  }
+
+  WordsPaint? _wordsOn(OpenChapter o, int page) {
+    final w = _words[o.chapter.id];
+    return w == null ? null : w[wordsKey(o.pages[page])];
+  }
+
+  Future<void> _editWords(OpenChapter o, int page) async {
+    await editPageWords(
+      context,
+      node,
+      o.chapter,
+      page,
+      wordsKey(o.pages[page]),
+      () => o.zip.read(o.pages[page]),
+      onPicture: (png) async {
+        await _keepBytes(
+          png,
+          '${o.chapter.label}, стр. ${page + 1}, перевод',
+          '.png',
+          [node],
+        );
+        Toasts.instance.show('Картинка с переводом — в файлах заметки');
+      },
+    );
+    await _readWords();
+  }
+
+  Future<void> _wordsSheet() async {
+    final o = _run.isEmpty ? null : _run[_chapter];
+    await comicWordsSheet(
+      context,
+      node,
+      now: o?.chapter,
+      onPage: o == null ? null : () => _editWords(o, _page),
+    );
+    await _readWords();
   }
 
   int _opening = 0;
@@ -583,6 +659,7 @@ class MangaReaderState extends State<MangaReader>
                     Expanded(
                       child: PagePicture(
                         PageImage(o, p),
+                        words: _wordsOn(o, p),
                         crop: _look.shown.crop,
                         half: c.half,
                         onReplace: () => unawaited(_fix(o, replace: p)),
@@ -782,6 +859,7 @@ class MangaReaderState extends State<MangaReader>
               PageImage(o, c.pages.first, c.piece),
               key: Key('strip_${o.chapter.id}_${c.pages.first}_${c.piece}'),
               fill: true,
+              words: _wordsOn(o, c.pages.first),
               onReplace: c.piece > 0
                   ? null
                   : () => unawaited(_fix(o, replace: c.pages.first)),
@@ -991,6 +1069,7 @@ class MangaReaderState extends State<MangaReader>
                 ('cover', Icons.image_outlined, 'Сделать обложкой тайтла'),
                 ('save', Icons.download, 'Скачать на телефон'),
                 ('share', Icons.share, 'Поделиться'),
+                ('words', Icons.translate, 'Перевод и слова на странице'),
                 ('like', Icons.image_search, 'Найти похожее у себя'),
                 ('info', Icons.info_outline, 'Сведения'),
                 ('edit', Icons.edit_outlined, 'Изменить в редакторе'),
@@ -1019,6 +1098,8 @@ class MangaReaderState extends State<MangaReader>
           facts: lookAtPage(PageSource.of(o.zip, e)),
           more: chapterInfo(node, o.chapter),
         );
+      case 'words':
+        return _editWords(o, page);
       case 'like':
         return _findLike(o, page);
       case 'edit':
@@ -1114,6 +1195,15 @@ class MangaReaderState extends State<MangaReader>
       final n = o.pages[page].name;
       ext = n.substring(n.lastIndexOf('.')).toLowerCase();
     }
+    return _keepBytes(bytes, name, ext, to);
+  }
+
+  Future<Attachment> _keepBytes(
+    Uint8List bytes,
+    String name,
+    String ext,
+    List<Node> to,
+  ) async {
     // Asked for twice, it is the same picture.
     final had = node.attachments
         .where((a) => a.name == '$name$ext' && a.size == bytes.length)
@@ -1220,6 +1310,13 @@ class MangaReaderState extends State<MangaReader>
                   ),
               ],
             ),
+          ),
+          IconButton(
+            key: const Key('mangaWords'),
+            tooltip: 'Перевод',
+            color: _words.isEmpty ? Colors.white : context.accent,
+            icon: const Icon(Icons.translate),
+            onPressed: _wordsSheet,
           ),
           IconButton(
             key: const Key('mangaList'),

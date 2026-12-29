@@ -72,7 +72,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('partDrop_tessdata')), findsOneWidget);
     expect(find.byKey(const Key('partGet_cut')), findsOneWidget);
-    expect(find.byKey(const Key('partGet_whoFine')), findsOneWidget);
+    // The list is longer than the screen.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('partGet_whoFine')),
+      200,
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('partDrop_tessdata')),
+      -200,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('partDrop_tessdata')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('УДАЛИТЬ'));

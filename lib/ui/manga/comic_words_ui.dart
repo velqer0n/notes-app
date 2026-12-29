@@ -1,0 +1,433 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart' show Uint8List;
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/manga.dart';
+import '../../data/models.dart';
+import '../../data/page_words.dart';
+import '../../data/translate_text.dart';
+import '../../data/vault.dart';
+import '../../services/comic_words.dart';
+import '../../services/extra_part.dart';
+import '../../services/light_translator.dart';
+import '../../services/platform_services.dart';
+import '../app_scope.dart';
+import '../dialogs/dialogs.dart';
+import '../parts.dart';
+import 'page_words_screen.dart';
+
+/// Into which language [n] is shown translated; null: as it is.
+String? wordsShown(Node n) =>
+    n.data['wordsLang'] is String ? n.data['wordsLang'] as String : null;
+
+Future<void> showWords(Vault v, Node n, String? lang) async {
+  lang == null ? n.data.remove('wordsLang') : n.data['wordsLang'] = lang;
+  await v.save(n, touch: false);
+}
+
+/// Languages [n] has translations into.
+Set<String> wordsOf(Node n) => {for (final c in chaptersOf(n)) ...c.words.keys};
+
+/// «Русский · автоперевод».
+String wordsLabel(Chapter c) =>
+    [for (final l in c.words.keys) translateLangs[l] ?? l].join(', ');
+
+/// Everything about the translation of [n]: what to translate, whether it
+/// is shown, names, deleting. [now]: the chapter that is open, [chosen]:
+/// those marked in the list.
+Future<void> comicWordsSheet(
+  BuildContext context,
+  Node n, {
+  Chapter? now,
+  List<Chapter>? chosen,
+  Future<void> Function()? onPage,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) =>
+      _WordsSheet(n.id, outer: context, now: now, chosen: chosen, page: onPage),
+);
+
+class _WordsSheet extends StatefulWidget {
+  final String node;
+  final BuildContext outer;
+  final Chapter? now;
+  final List<Chapter>? chosen;
+  final Future<void> Function()? page;
+  const _WordsSheet(
+    this.node, {
+    required this.outer,
+    this.now,
+    this.chosen,
+    this.page,
+  });
+
+  @override
+  State<_WordsSheet> createState() => _WordsSheetState();
+}
+
+class _WordsSheetState extends State<_WordsSheet> {
+  static String _from = '';
+  String? _to;
+
+  Vault get _v => context.vault;
+
+  Future<void> _start(Node n, List<Chapter> l) async {
+    final s = context.services;
+    final v = _v;
+    final to = _to!;
+    if (s.lightTranslator == null) {
+      showSnack(context, 'Переводчик работает только на телефоне с Android');
+      return;
+    }
+    if (!await partReady(context, ExtraPart.pages) || !mounted) return;
+    var from = _from;
+    if (from.isEmpty) {
+      // Asked for the files before the long work, not in the middle of it.
+      from = await _guess(n, l) ?? '';
+      if (!mounted) return;
+    }
+    if (from == to) {
+      showSnack(context, 'Здесь и так ${translateLangs[to]!.toLowerCase()}');
+      return;
+    }
+    if (from.isNotEmpty &&
+        (!await partReady(context, LightPart(lightWays(from, to))) ||
+            !mounted)) {
+      return;
+    }
+    Navigator.pop(context);
+    if (wordsShown(n) != to) await showWords(v, n, to);
+    unawaited(ComicTranslator.of(v).run(s, n, l, from: _from, to: to));
+    Toasts.instance.show(
+      'Перевожу. Можно читать дальше: готовые страницы появятся сами',
+    );
+  }
+
+  bool _looking = false;
+  Future<String?> _guess(Node n, List<Chapter> l) async {
+    setState(() => _looking = true);
+    try {
+      return await guessComicLang(_v, context.services, l);
+    } finally {
+      if (mounted) setState(() => _looking = false);
+    }
+  }
+
+  Future<void> _names(Node n) async {
+    final l = [...fixesOf(n)];
+    final gone = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Имена и слова'),
+        content: l.isEmpty
+            ? const Text(
+                'Нажмите на надпись в «Исправить на странице» и выберите '
+                '«Слово везде»: оно заменится во всём комиксе и в новых '
+                'переводах',
+              )
+            : SizedBox(
+                width: double.maxFinite,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final (i, (a, b)) in l.indexed)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('$a → $b'),
+                        trailing: IconButton(
+                          tooltip: 'Больше не заменять',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(c, i),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('ЗАКРЫТЬ'),
+          ),
+        ],
+      ),
+    );
+    if (gone == null) return;
+    setFixes(n, l..removeAt(gone));
+    await _v.save(n, touch: false);
+  }
+
+  Future<void> _drop(Node n, List<Chapter> l) async {
+    final v = _v, s = context.services;
+    final to = _to!;
+    final some = [
+      for (final c in l)
+        if (c.words.containsKey(to)) c,
+    ];
+    if (!await confirm(
+          context,
+          'Удалить перевод?',
+          message:
+              '${translateLangs[to]}, ${some.length == 1 ? some.first.label : 'глав: ${some.length}'}. '
+              'Вместе с исправленным вами. Оригинал останется',
+          ok: 'УДАЛИТЬ',
+        ) ||
+        !mounted) {
+      return;
+    }
+    for (final c in some) {
+      await saveWords(v, s, n, c.id, to, null);
+    }
+    if (wordsShown(n) == to && !wordsOf(n).contains(to)) {
+      await showWords(v, n, null);
+    }
+    ComicTranslator.of(v).changed();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = _v.get(widget.node);
+    if (n == null) return const SizedBox();
+    final have = wordsOf(n);
+    _to ??= wordsShown(n) ?? have.firstOrNull ?? 'ru';
+    final to = _to!;
+    final all = [
+      for (final c in chaptersOf(n))
+        if (!c.away) c,
+    ];
+    final now = widget.now == null
+        ? null
+        : all.where((c) => c.id == widget.now!.id).firstOrNull;
+    final chosen = widget.chosen;
+    final job = ComicTranslator.of(_v);
+    return ListenableBuilder(
+      listenable: job,
+      builder: (context, _) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text('Перевод комикса'),
+                subtitle: Text(
+                  'Переводит сам, прямо на телефоне: ничего никуда не '
+                  'отправляется. Бывает неточным, фразы можно исправить. '
+                  'Страницы оригинала не меняются',
+                ),
+              ),
+              if (have.contains(to))
+                SwitchListTile(
+                  key: const Key('wordsShow'),
+                  title: const Text('Показывать перевод'),
+                  value: wordsShown(n) == to,
+                  onChanged: (on) async {
+                    await showWords(_v, n, on ? to : null);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    LangLine(
+                      'С какого',
+                      _from,
+                      (v) => setState(() => _from = v),
+                      any: true,
+                    ),
+                    LangLine('На какой', to, (v) => setState(() => _to = v)),
+                  ],
+                ),
+              ),
+              if (_looking) const LinearProgressIndicator(),
+              if (job.working)
+                ListTile(
+                  key: const Key('wordsWorking'),
+                  leading: const Icon(Icons.hourglass_top),
+                  title: Text('Уже перевожу: ${job.task!.line}'),
+                  trailing: TextButton(
+                    onPressed: () => job.task!.onStop?.call(),
+                    child: const Text('СТОП'),
+                  ),
+                )
+              else ...[
+                if (chosen != null)
+                  ListTile(
+                    key: const Key('wordsChosen'),
+                    enabled: !_looking,
+                    leading: const Icon(Icons.translate),
+                    title: Text('Перевести выбранные главы: ${chosen.length}'),
+                    onTap: () => _start(n, chosen),
+                  )
+                else ...[
+                  if (now != null && all.length > 1)
+                    ListTile(
+                      key: const Key('wordsChapter'),
+                      enabled: !_looking,
+                      leading: const Icon(Icons.translate),
+                      title: const Text('Перевести эту главу'),
+                      subtitle: Text('${now.label}, ${now.pages} стр.'),
+                      onTap: () => _start(n, [now]),
+                    ),
+                  ListTile(
+                    key: const Key('wordsAll'),
+                    enabled: !_looking,
+                    leading: const Icon(Icons.auto_stories_outlined),
+                    title: const Text('Перевести весь комикс'),
+                    subtitle: Text(
+                      '${all.length > 1 ? 'Глав: ${all.length}, ' : ''}'
+                      'страниц: ${all.fold(0, (a, c) => a + c.pages)}. '
+                      'Можно остановить и продолжить',
+                    ),
+                    onTap: () => _start(n, all),
+                  ),
+                ],
+              ],
+              if (widget.page != null)
+                ListTile(
+                  key: const Key('wordsEdit'),
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Исправить на этой странице'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    unawaited(widget.page!());
+                  },
+                ),
+              ListTile(
+                key: const Key('wordsNames'),
+                leading: const Icon(Icons.find_replace),
+                title: const Text('Имена и слова'),
+                subtitle: const Text('Одинаково во всём комиксе'),
+                onTap: () => _names(n),
+              ),
+              if (have.contains(to) && !job.working)
+                ListTile(
+                  key: const Key('wordsDrop'),
+                  leading: const Icon(Icons.delete_outline),
+                  title: Text(
+                    'Удалить перевод: ${translateLangs[to]!.toLowerCase()}',
+                  ),
+                  onTap: () => _drop(n, chosen ?? all),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the words of the page [page] of [c]: [bytes] is the page, [key] of
+/// it as in [wordsKey].
+Future<void> editPageWords(
+  BuildContext context,
+  Node n,
+  Chapter c,
+  int page,
+  String key,
+  Future<Uint8List> Function() bytes, {
+  required Future<void> Function(Uint8List png) onPicture,
+}) async {
+  final v = context.vault, s = context.services;
+  final to = wordsShown(n) ?? wordsOf(n).firstOrNull ?? 'ru';
+  Chapter? live() =>
+      chaptersOf(v.get(n.id) ?? n).where((x) => x.id == c.id).firstOrNull;
+  final w = await readWords(v, live() ?? c, to);
+  if (!context.mounted) return;
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => PageWordsScreen(
+        title: 'Страница ${page + 1}',
+        bytes: bytes,
+        words: w?.pages[key],
+        from: w?.from ?? '',
+        to: to,
+        fixes: fixesOf(n),
+        onPicture: onPicture,
+        onSave: (l, from) async {
+          final at = live();
+          if (at == null) return;
+          final all = await readWords(v, at, to) ?? ChapterWords(to);
+          if (all.from.isEmpty) all.from = from;
+          all.pages[key] = l;
+          await saveWords(v, s, n, c.id, to, all);
+          final now = v.get(n.id);
+          if (now != null && wordsShown(now) != to) await showWords(v, now, to);
+          ComicTranslator.of(v).changed();
+        },
+        onFix: (was, to2) async {
+          final now = v.get(n.id);
+          if (now == null) return;
+          setFixes(now, [
+            for (final (a, b) in fixesOf(now))
+              if (a.toLowerCase() != was.toLowerCase()) (a, b),
+            (was, to2),
+          ]);
+          await v.save(now, touch: false);
+          var many = 0;
+          for (final x in chaptersOf(now)) {
+            final all = await readWords(v, x, to);
+            if (all == null) continue;
+            var some = 0;
+            for (final b in all.pages.values.expand((l) => l)) {
+              final r = withFixes(b.out, [(was, to2)]);
+              if (r == b.out) continue;
+              b.out = r;
+              some++;
+            }
+            if (some > 0) await saveWords(v, s, now, x.id, to, all);
+            many += some;
+          }
+          ComicTranslator.of(v).changed();
+          Toasts.instance.show(
+            many == 0
+                ? 'Запомнено для новых переводов'
+                : 'Заменено, фраз ещё: $many. В новых переводах будет так же',
+          );
+        },
+      ),
+    ),
+  );
+}
+
+/// Puts a picture just made among the photos of [n].
+Future<void> keepMadePicture(
+  Vault v,
+  PlatformServices s,
+  Node n,
+  Uint8List png,
+  String name,
+) async {
+  final dir = await s.tempDir();
+  final f = File('${dir.path}/made_${newId()}.png');
+  try {
+    await f.writeAsBytes(png);
+    await v.addFileAttachment(n, f, kind: AttachmentKind.image, name: name);
+  } finally {
+    if (await f.exists()) await f.delete();
+  }
+}
+
+/// Reads what is written on a photo and translates it; the result can be
+/// kept as a picture beside it. [look]: only to search by the words.
+Future<void> photoWords(
+  BuildContext context,
+  Future<Uint8List> Function() bytes, {
+  bool look = false,
+  Future<void> Function(Uint8List png)? onPicture,
+}) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (_) => PageWordsScreen(
+      title: look ? 'Слова на картинке' : 'Перевод с картинки',
+      bytes: bytes,
+      look: look,
+      onPicture: onPicture,
+    ),
+  ),
+);

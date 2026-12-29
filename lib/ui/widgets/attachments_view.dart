@@ -41,6 +41,7 @@ import '../navigation.dart';
 import '../theme.dart';
 import '../../data/ink_sheet.dart';
 import '../ink/ink_screen.dart';
+import '../manga/comic_words_ui.dart' show keepMadePicture, photoWords;
 import '../who/photo_search.dart' show searchLike;
 import '../who/who_pick.dart' show markWhoFor;
 import '../ocr.dart';
@@ -1808,6 +1809,21 @@ class _ImageViewerState extends State<ImageViewer> {
     setState(() => _ui = true);
   }
 
+  Future<void> _words(Attachment a) async {
+    final v = context.vault, s = context.services;
+    final n = _owner(_index);
+    await photoWords(
+      context,
+      () => v.readAttachment(a.id),
+      onPicture: (png) async {
+        final dot = a.name.lastIndexOf('.');
+        final name = dot > 0 ? a.name.substring(0, dot) : a.name;
+        await keepMadePicture(v, s, n, png, '$name, перевод.png');
+        Toasts.instance.show('Картинка с переводом — в этой же заметке');
+      },
+    );
+  }
+
   Future<void> _caption() async {
     await editCaption(context, _images[_index]);
     if (mounted) setState(() {});
@@ -1913,6 +1929,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   'album' => pickAlbumFor(context, [(_owner(_index), a)]),
                   'who' => markWhoFor(context, [(_owner(_index), a)]),
                   'like' => searchLike(context, a),
+                  'words' => _words(a),
                   'wall' => _wallpaper(),
                   'ocr' => ocrAttachment(context, _owner(_index), a),
                   'sign' => signPaper(context, _owner(_index), a),
@@ -1974,6 +1991,11 @@ class _ImageViewerState extends State<ImageViewer> {
                       child: Text('Водяной знак на копию'),
                     ),
                   ],
+                  const PopupMenuItem(
+                    key: Key('viewerWords'),
+                    value: 'words',
+                    child: Text('Перевести надписи'),
+                  ),
                   const PopupMenuItem(
                     key: Key('viewerOcr'),
                     value: 'ocr',

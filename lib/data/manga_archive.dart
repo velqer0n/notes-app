@@ -317,7 +317,7 @@ Future<void> deleteChapters(Vault v, Node t, Set<String> ids) async {
   final list = chaptersOf(t);
   final gone = [
     for (final c in list)
-      if (ids.contains(c.id) && !c.away) c.att,
+      if (ids.contains(c.id)) ...[if (!c.away) c.att, ...c.words.values],
   ];
   setChapters(t, [
     for (final c in list)

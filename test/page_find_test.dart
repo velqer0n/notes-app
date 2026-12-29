@@ -84,10 +84,11 @@ void main() {
       final page = (await pagePixels(await _png(seed), wideFor(all.first.$2)))!;
       final at = await layOpened(page, q, all.first.$2);
       expect(worthShowing([at.sure, 0.6]), 1);
-      // The white edges of the crop were left out.
-      expect(at.x * 600, closeTo(cut.left + 10, 15));
-      expect(at.y * 600, closeTo(cut.top + 10, 15));
-      expect(at.wide * 600, closeTo(cut.width - 10, 25));
+      // Even edges of the crop were left out: what stayed is looked for.
+      final b = insideOf(p);
+      expect(at.x * 600, closeTo(cut.left + b.l, 12), reason: '$seed');
+      expect(at.y * 600, closeTo(cut.top + b.t, 12), reason: '$seed');
+      expect(at.wide * 600, closeTo(b.w, 12), reason: '$seed');
     }
     // A page that is not there is not made up.
     final q = await askedLook((await pagePixels(await _png(77), 900))!);

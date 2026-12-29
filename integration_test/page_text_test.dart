@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:notty/data/page_text.dart';
 import 'package:notty/data/photo_look.dart' show Pixels;
+import 'package:notty/services/comic_words.dart';
 import 'package:notty/services/extra_part.dart';
+import 'package:notty/services/light_translator.dart';
 import 'package:notty/services/net_gate.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/services/text_eyes.dart';
@@ -70,6 +72,27 @@ void main() {
     }
     await eyes.close();
   }, timeout: const Timeout(Duration(minutes: 10)));
+
+  testWidgets('a page all the way into Russian', (t) async {
+    final s = RealPlatformServices();
+    await t.pumpWidget(const SizedBox());
+    expect(await ExtraPart.pages.install(s), true);
+    for (final (from, said, up) in [
+      ('en', ['Where is my hat?\nI left it here'], false),
+      ('ja', ['私の帽子はどこですか'], true),
+    ]) {
+      expect(await LightPart(lightWays(from, 'ru')).install(s), true);
+      final maker = WordsMaker.open(s)!.on(s);
+      final l = await maker.read(await page(said, upright: up));
+      expect(l.length, 1);
+      expect(l.single.on, true);
+      expect(WordsMaker.langOf(l), from);
+      await maker.translate(l, from: from, to: 'ru');
+      debugPrint('translate: page $from-ru: ${l.single.out}');
+      expect(l.single.out.toLowerCase(), contains('шляп'));
+      await maker.close();
+    }
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   testWidgets('shut, nothing is got', (t) async {
     NetGate.instance.closed = true;
