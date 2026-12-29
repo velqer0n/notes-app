@@ -353,6 +353,19 @@ class PageZip {
         final s = imageSize(head);
         if (s != null && s.$1 > 0 && s.$2 > 0) return s;
       }
+      // Packed: only its beginning is unpacked. All pages of a chapter
+      // unpacked whole held the screen for a second.
+      if (!e.locked && e.method == 8 && e.packed > 1 << 16) {
+        final head = await source.read(await _start(e), 1 << 16);
+        final f = RawZLibFilter.inflateFilter(raw: true)
+          ..process(head, 0, head.length);
+        final out = BytesBuilder(copy: false);
+        for (List<int>? b; (b = f.processed(end: false)) != null;) {
+          out.add(b!);
+        }
+        final s = imageSize(out.takeBytes());
+        if (s != null && s.$1 > 0 && s.$2 > 0) return s;
+      }
       final s = imageSize(await read(e));
       return s == null || s.$1 <= 0 || s.$2 <= 0 ? null : s;
     } catch (_) {

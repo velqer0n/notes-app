@@ -37,8 +37,14 @@ class OpenChapter {
     final zip = await PageZip.open(sealed(v, c.att));
     final pages = zip.pages();
     final sizes = <(int, int)>[];
+    final held = Stopwatch()..start();
     for (final e in pages) {
       sizes.add(await zip.sizeOf(e) ?? (800, 1200));
+      // Pieces read already come at once: the screen gets its turn too.
+      if (held.elapsedMilliseconds > 8) {
+        await Future<void>.delayed(Duration.zero);
+        held.reset();
+      }
     }
     return OpenChapter(c, zip, pages, sizes, services);
   }
