@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'page_fix.dart';
+import 'variants.dart' show Change, FrameLook, changesOf;
 
 /// What came of laying one picture over the other.
 class PictureDiff {
@@ -26,6 +27,9 @@ class PictureDiff {
 
   /// Byte for byte the same file.
   final bool same;
+
+  /// A small detail differs, seen only when looked at closely.
+  final bool detail;
   const PictureDiff({
     required this.across,
     required this.down,
@@ -34,6 +38,7 @@ class PictureDiff {
     this.shape = false,
     this.same = false,
     this.byLines = false,
+    this.detail = false,
   });
 
   /// Farther apart than packing alone makes them.
@@ -43,6 +48,32 @@ class PictureDiff {
   /// a picture saved smaller or packed harder strays by some 30.
   static const sure = 60;
 
+  /// The same, with these places (parts of the picture) told of even when
+  /// they are faint.
+  PictureDiff withPlaces(List<ui.Rect> places) {
+    if (places.isEmpty) return this;
+    final f = Uint8List.fromList(fields);
+    for (final p in places) {
+      final r = math.min(across, (p.right * across).ceil());
+      final b = math.min(down, (p.bottom * down).ceil());
+      for (var y = (p.top * down).floor(); y < b; y++) {
+        for (var x = (p.left * across).floor(); x < r; x++) {
+          final i = y * across + x;
+          if (f[i] >= 4) f[i] = math.max(f[i], far + 12);
+        }
+      }
+    }
+    return PictureDiff(
+      across: across,
+      down: down,
+      fields: f,
+      sharper: sharper,
+      shape: shape,
+      byLines: byLines,
+      detail: true,
+    );
+  }
+
   double get share =>
       fields.isEmpty ? 0 : fields.where((x) => x > far).length / fields.length;
 
@@ -51,6 +82,7 @@ class PictureDiff {
   bool get partly =>
       !other &&
       (share > (byLines ? 0.02 : 0.002) ||
+          detail ||
           !byLines && fields.any((x) => x > sure));
   bool get alike => !other && !partly;
 
@@ -329,14 +361,24 @@ Future<PictureDiff?> comparePictures(
       // A touch of colour on an almost black and white page: as usual.
       if (!d.other) return d;
     }
-    return diffPixels(
+    // Bars around the drawing (a screenshot) must not hide a small detail.
+    final finer = math.max(
+      FrameLook.from(pa, w, h).finer,
+      FrameLook.from(pb, w, h).finer,
+    );
+    final d = diffPixels(
       pa,
       pb,
       w,
       h,
-      field: math.max(4, math.max(w, h) ~/ 90),
+      field: math.max(4, math.max(w, h) ~/ (90 * finer)),
       shape: shape,
     );
+    if (shape || d.other || fa.coloured != fb.coloured) return d;
+    // A slight one: another shade of a dress, a thing of a few points.
+    return d.withPlaces([
+      for (final c in (await changesOf(a, b))?.places ?? const <Change>[]) c.a,
+    ]);
   } catch (_) {
     return null;
   }

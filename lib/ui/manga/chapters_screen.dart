@@ -17,6 +17,7 @@ import '../save_chapters.dart';
 import '../folder_pack_ui.dart' show packSize;
 import '../theme.dart';
 import '../../data/page_fix.dart' show oldPagesOf;
+import 'comic_about.dart';
 import 'comic_check_screen.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
@@ -452,6 +453,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           'back' => takeBackFromFile(context),
                           'split' => openSplit(context, n!),
                           'one' => makeOwnComic(context, n!),
+                          'about' => editAboutOf(context, n!),
                           'check' => checkComic(context, n!),
                           'old' => askDropOldPages(context, n!, {
                             ...oldPagesOf(n).keys,
@@ -476,6 +478,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               key: Key('chaptersOld'),
                               value: 'old',
                               child: Text('Убрать прежние страницы'),
+                            ),
+                          if (n?.data['template'] == 'title')
+                            const PopupMenuItem(
+                              key: Key('chaptersAbout'),
+                              value: 'about',
+                              child: Text('Автор, художник, перевод'),
                             ),
                           const PopupMenuItem(
                             key: Key('chaptersSend'),

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
+import '../../data/comic_name.dart' show sameInOtherWords;
 import '../../data/manga.dart';
 import '../../data/manga_split.dart' show comicsApart;
 import '../../data/models.dart';
@@ -28,6 +29,7 @@ import '../navigation.dart' show openNode;
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'chapters_screen.dart' show chaptersWord;
+import 'comic_about.dart';
 import 'file_browser.dart';
 
 String _files(int n) => '$n ${manyWord(n, 'файл', 'файла', 'файлов')}';
@@ -283,6 +285,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       given: given,
       look: pdf ? lookAtPdf : null,
       boxes: unboxer(_services, await _services.tempDir()),
+      authors: _known('author'),
       report: (n) {
         if (mounted && !_stop) setState(() => _count = n);
         return !_stop;
@@ -306,6 +309,38 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     });
     if (r != null) unawaited(_lookApart(r));
   }
+
+  /// What titles here have in the field [key], to choose from.
+  Set<String> _known(String key) => {
+    for (final n in _vault.allNotes())
+      if (n.data['template'] == 'title' && !_vault.isBehindLock(n))
+        if (n.data[key] case final v?)
+          for (final x in v is List ? v : [v])
+            if ('$x'.trim().isNotEmpty) '$x'.trim(),
+  };
+
+  /// The one beside [g] that is the same comic in another language.
+  FoundGroup? _inOtherWords(FoundGroup g) {
+    if (g.kind != FoundKind.chapters || g.items.length != 1) return null;
+    for (final o in _found!.groups) {
+      if (o == g) return null;
+      if (o.kind == FoundKind.chapters &&
+          o.items.length == 1 &&
+          !_apartWords.contains(o) &&
+          sameInOtherWords(
+            g.about,
+            g.items.single.pages,
+            o.about,
+            o.items.single.pages,
+          )) {
+        return o;
+      }
+    }
+    return null;
+  }
+
+  /// Said to be two different ones.
+  final _apartWords = <FoundGroup>{};
 
   Future<void> _pickFiles() async {
     final files = await _services.pickFiles();
@@ -853,9 +888,45 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         : null;
     final open = _open.contains(g);
     final key = '${g.folder}/${g.kind.name}/${g.title}';
+    final about = _aboutWords(g);
+    final twin = _title == null ? _inOtherWords(g) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (twin != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            child: Column(
+              key: const Key('foundTwin'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Похоже, «${twin.title}» и «${g.title}» — один комикс на '
+                  'разных языках',
+                  style: TextStyle(color: context.accent, fontSize: 13),
+                ),
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      key: const Key('twinApart'),
+                      onPressed: () => setState(() => _apartWords.add(twin)),
+                      child: const Text('ОТДЕЛЬНО'),
+                    ),
+                    TextButton(
+                      key: const Key('twinJoin'),
+                      onPressed: () => setState(() {
+                        twin.joinLanguage(g);
+                        _found!.groups.remove(g);
+                        _open.add(twin);
+                      }),
+                      child: const Text('ВМЕСТЕ'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ListTile(
           key: Key('found_$key'),
           leading: Checkbox(
@@ -885,6 +956,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
           ),
           subtitle: Text(
             [
+              if (about.isNotEmpty && title == null) about,
               '$what · ${packSize(g.bytes)}',
               if (g.kind == FoundKind.chapters)
                 [
@@ -904,6 +976,12 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
             itemBuilder: (_) => [
               if (g.kind != FoundKind.other)
                 const PopupMenuItem(value: 'name', child: Text('Название…')),
+              if (g.kind == FoundKind.chapters && _title == null)
+                const PopupMenuItem(
+                  key: Key('foundAbout'),
+                  value: 'about',
+                  child: Text('Автор, художник, перевод…'),
+                ),
               if (g.kind == FoundKind.chapters)
                 PopupMenuItem(
                   value: 'strip',
@@ -985,6 +1063,13 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       ],
     );
   }
+
+  static String _aboutWords(FoundGroup g) => [
+    for (final MapEntry(:key, value: label) in comicFields.entries)
+      if (g.about[key] case final v?)
+        if (v is List ? v.join(', ') : '$v' case final t when t.isNotEmpty)
+          '$label: $t',
+  ].join('\n');
 
   static String _span(FoundGroup g) {
     final a = g.items.first.chapter!.number, b = g.items.last.chapter!.number;
@@ -1091,6 +1176,18 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         required: true,
       );
       if (t != null && t.trim().isNotEmpty) g.title = t.trim();
+    } else if (v == 'about') {
+      final r = await editComicAbout(
+        context,
+        g.title,
+        g.about,
+        known: {for (final k in comicFields.keys) k: _known(k)},
+      );
+      if (r != null) {
+        g
+          ..title = r.$1
+          ..about = r.$2;
+      }
     } else if (v == 'strip') {
       g.strip = !g.strip;
     } else if (v == 'split') {

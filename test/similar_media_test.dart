@@ -35,7 +35,12 @@ Future<Uint8List> _picture(int w, int h, {bool flip = false}) async {
 }
 
 /// One drawing; [eye] is the small thing that differs between variants.
-Future<Uint8List> _variant(int w, int h, Color eye) async {
+Future<Uint8List> _variant(
+  int w,
+  int h,
+  Color eye, {
+  bool shade = false,
+}) async {
   final rec = ui.PictureRecorder();
   final c = Canvas(rec)..scale(w / 900, h / 600);
   c.drawRect(
@@ -54,6 +59,12 @@ Future<Uint8List> _variant(int w, int h, Color eye) async {
     );
   }
   c.drawRect(const Rect.fromLTWH(500, 480, 26, 20), Paint()..color = eye);
+  if (shade) {
+    c.drawRect(
+      const Rect.fromLTWH(200, 120, 150, 110),
+      Paint()..color = const Color(0x18000000),
+    );
+  }
   final img = await rec.endRecording().toImage(w, h);
   final png = await img.toByteData(format: ui.ImageByteFormat.png);
   return png!.buffer.asUint8List();
@@ -74,6 +85,8 @@ void main() {
         await _variant(900, 600, Colors.white),
         await _variant(450, 300, Colors.white),
         await _variant(900, 600, Colors.black),
+        // Only a slightly other shade, over a bigger part.
+        await _variant(900, 600, Colors.white, shade: true),
       ];
       prints = [for (final p in pics) await pictureHash(p)];
       final facts = [
@@ -100,6 +113,7 @@ void main() {
     await pumpUntil(t, find.byKey(Key('samePick_${ids[0]}')));
     expect(find.byKey(Key('samePick_${ids[1]}')), findsOneWidget);
     expect(find.byKey(Key('samePick_${ids[2]}')), findsNothing);
+    expect(find.byKey(Key('samePick_${ids[3]}')), findsNothing);
   });
 
   testWidgets('the same picture in two sizes is one group', (tester) async {

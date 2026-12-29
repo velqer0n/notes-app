@@ -286,6 +286,32 @@ const templates = <NoteTemplate>[
       ),
       TemplateField('year', 'Год', FieldKind.number),
       TemplateField('author', 'Студия / автор', FieldKind.text),
+      TemplateField(
+        'artists',
+        'Художник',
+        FieldKind.tags,
+        onlyKinds: ['Манга', 'Манхва', 'Ранобэ'],
+      ),
+      TemplateField(
+        'translators',
+        'Переводчик',
+        FieldKind.tags,
+        onlyKinds: ['Манга', 'Манхва', 'Ранобэ', 'Книга', 'Фанфик'],
+      ),
+      TemplateField(
+        'langs',
+        'Язык',
+        FieldKind.tags,
+        options: [
+          'Русский',
+          'Английский',
+          'Китайский',
+          'Японский',
+          'Корейский',
+          'Без слов',
+        ],
+        onlyKinds: ['Манга', 'Манхва', 'Ранобэ', 'Книга', 'Фанфик'],
+      ),
       // Films, series, dramas.
       TemplateField(
         'director',

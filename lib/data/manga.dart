@@ -399,6 +399,11 @@ ChapterName? parseChapterName(String file) {
   return _parse(bare) ?? (bare == file ? null : _parse(file));
 }
 
+/// «2024-2025.9», «2019–21» at the end: years, not a chapter.
+final _years = RegExp(
+  r'(?:^|\D)(?:19|20)\d\d\s*[-–—]\s*(?:(?:19|20)\d\d(?:[.,]\d{1,2})?|\d\d)$',
+);
+
 ChapterName? _parse(String file) {
   var s = file.replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   // A team or a site in front: «[Команда] …».
@@ -417,6 +422,7 @@ ChapterName? _parse(String file) {
     // Only the site it is from: «glava-1_[Site.com]».
     if (_site.hasMatch(name)) name = '';
   } else {
+    if (v == null && _years.hasMatch(s)) return null;
     final m = _last.firstMatch(s);
     if (m == null || v != null && m.start < v.end && m.end > v.start) {
       // Only a volume: it is what is read then.
@@ -498,6 +504,7 @@ ChapterName? splitSeries(String file) {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim()
       .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '');
+  if (_years.hasMatch(s)) return null;
   // A word like «большой» is no number: the next place is looked at.
   for (var from = 0; from < s.length;) {
     final m = _series.firstMatch(s.substring(from));

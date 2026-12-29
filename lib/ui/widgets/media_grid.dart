@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../app_scope.dart';
+import '../frames/frames.dart' show FrameCount;
 import '../theme.dart';
 import 'attachments_view.dart';
 import 'pinch.dart';
@@ -132,6 +133,10 @@ class MediaGrid extends StatefulWidget {
   /// Lines with names instead of tiles.
   final bool list;
 
+  /// What stands behind a tile (the variants of a drawing), itself with it:
+  /// picked together. By the file's id.
+  final Map<String, List<Attachment>> stacks;
+
   const MediaGrid({
     super.key,
     required this.items,
@@ -141,6 +146,7 @@ class MediaGrid extends StatefulWidget {
     this.onOpen,
     this.empty,
     this.list = false,
+    this.stacks = const {},
   });
 
   @override
@@ -215,6 +221,8 @@ class _MediaGridState extends State<MediaGrid> {
     return null;
   }
 
+  List<Attachment> _all(Attachment a) => widget.stacks[a.id] ?? [a];
+
   void _startPick(int i) {
     final sel = widget.selection;
     _dragFrom = i;
@@ -223,7 +231,7 @@ class _MediaGridState extends State<MediaGrid> {
       for (final it in widget.items)
         if (sel.has(it.$2)) it.$2.id,
     };
-    sel.set([widget.items[i].$2], _dragOn);
+    sel.set(_all(widget.items[i].$2), _dragOn);
   }
 
   /// At the top or the bottom the grid goes on by itself while the finger
@@ -281,7 +289,7 @@ class _MediaGridState extends State<MediaGrid> {
     for (final (i, it) in widget.items.indexed) {
       final inside = i >= lo && i <= hi;
       final want = inside ? _dragOn : _before.contains(it.$2.id);
-      if (sel.has(it.$2) != want) sel.set([it.$2], want);
+      if (sel.has(it.$2) != want) sel.set(_all(it.$2), want);
     }
   }
 
@@ -311,7 +319,7 @@ class _MediaGridState extends State<MediaGrid> {
         key: Key('gridTile_${a.id}'),
         onTap: () {
           if (sel.active) {
-            sel.toggle(a);
+            sel.set(_all(a), !picked);
           } else {
             (widget.onOpen ?? (x) => openMediaItem(context, widget.items, x))(
               it,
@@ -378,6 +386,12 @@ class _MediaGridState extends State<MediaGrid> {
                               color: Colors.white,
                               size: 20,
                             ),
+                          ),
+                        if (_all(a).length > 1)
+                          Positioned(
+                            right: 4,
+                            top: 4,
+                            child: FrameCount(_all(a).length),
                           ),
                         if (a.caption.isNotEmpty)
                           const Positioned(
@@ -469,7 +483,9 @@ class _MediaGridState extends State<MediaGrid> {
         builder: (context, _) {
           columns = c;
           _pinching = pinching;
-          final gap = widget.selection.between(items);
+          final gap = widget.stacks.isEmpty
+              ? widget.selection.between(items)
+              : const <Attachment>[];
           return Stack(
             children: [
               Positioned.fill(
@@ -500,7 +516,8 @@ class _MediaGridState extends State<MediaGrid> {
                               count: to - from,
                               selection: widget.selection,
                               items: [
-                                for (final it in items.sublist(from, to)) it.$2,
+                                for (final it in items.sublist(from, to))
+                                  ..._all(it.$2),
                               ],
                             ),
                           ),

@@ -1,0 +1,162 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/data/comic_name.dart';
+import 'package:notty/data/manga.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/models.dart';
+import 'package:notty/data/phone_folder.dart';
+import 'package:notty/ui/manga/comic_about.dart';
+
+import 'fakes.dart';
+
+void main() {
+  test('who made it, the two titles, the language and who translated', () {
+    final a = comicName(
+      'Blue Pond (kano) Mizu no Oto - Sound of Water [English]',
+    );
+    expect(a.author, 'Blue Pond');
+    expect(a.artists, ['kano']);
+    expect(a.title, 'Mizu no Oto');
+    expect(a.other, 'Sound of Water');
+    expect(a.language, 'Английский');
+
+    final b = comicName(
+      '(C99) [Blue Pond (kano, tori)] Mizu no Oto [Chinese] [某某个人翻译] [Digital]',
+    );
+    expect(b.author, 'Blue Pond');
+    expect(b.artists, ['kano', 'tori']);
+    expect(b.language, 'Китайский');
+    expect(b.translators, ['某某个人翻译']);
+    // What is not understood is not lost.
+    expect(b.title, 'Mizu no Oto (C99) [Digital]');
+
+    expect(comicName('river stone').title, 'river stone');
+    expect(comicName('river stone').tells, isFalse);
+    expect(comicName('Дом - Сад').title, 'Дом - Сад');
+    expect(comicName('Дом [abc]').title, 'Дом [abc]');
+  });
+
+  test('an author there is already is known without brackets', () {
+    const file = 'Kano collection 2024-2025.9';
+    expect(comicName(file).author, '');
+    final c = comicName(file, authors: ['Ka', 'kano']);
+    expect(c.author, 'kano');
+    expect(c.title, 'collection 2024-2025.9');
+    expect(comicName('Kanoko', authors: ['Kano']).author, '');
+  });
+
+  test('years are no chapter', () {
+    expect(parseChapterName('Kano collection 2024-2025.9'), isNull);
+    expect(splitSeries('Kano collection 2024-2025.9'), isNull);
+    expect(parseChapterName('Кит 2019–21'), isNull);
+    expect(parseChapterName('Кит 12-13')?.number, isNotNull);
+    expect(parseChapterName('Кит 79')?.number, '79');
+  });
+
+  Future<FoundFolder> scan(String folder, List<String> names) async {
+    final top = await Directory.systemTemp.createTemp('names');
+    addTearDown(() => top.delete(recursive: true));
+    final d = await Directory('${top.path}/$folder').create();
+    for (final n in names) {
+      final a = Archive();
+      for (var i = 1; i < 6; i++) {
+        a.addFile(ArchiveFile.bytes('00$i.jpg', List.filled(3000 + i, i)));
+      }
+      await File('${d.path}/$n').writeAsBytes(ZipEncoder().encode(a));
+    }
+    return (await scanFolder(d))!;
+  }
+
+  test('in the downloads each is a comic of its own', () async {
+    final f = await scan('Download', [
+      'Kano collection 2024-2025.9.zip',
+      'Blue Pond (kano) Mizu no Oto - Sound of Water [English].zip',
+      '[Blue Pond (kano)] Mizu no Ne [Chinese] [某].zip',
+      'river stone.cbz',
+      'STONES.cbz',
+    ]);
+    expect(
+      {for (final g in f.groups) g.title},
+      {
+        'Kano collection 2024-2025.9',
+        'Mizu no Oto',
+        'Mizu no Ne',
+        'river stone',
+        'STONES',
+      },
+    );
+    final en = f.groups.firstWhere((g) => g.title == 'Mizu no Oto');
+    final cn = f.groups.firstWhere((g) => g.title == 'Mizu no Ne');
+    expect(en.about['artists'], ['kano']);
+    expect(sameInOtherWords(en.about, 5, cn.about, 5), isTrue);
+    expect(sameInOtherWords(en.about, 5, cn.about, 40), isFalse);
+    en.joinLanguage(cn);
+    expect(
+      [for (final i in en.items) i.chapter!.name],
+      ['Английский', 'Китайский'],
+    );
+    expect(en.about['aliases'], ['Sound of Water', 'Mizu no Ne']);
+    expect(en.about['langs'], ['Английский', 'Китайский']);
+  });
+
+  test('in a folder of its own they are chapters, as before', () async {
+    final f = await scan('Кит', ['Начало.cbz', 'Конец.cbz']);
+    expect(f.groups.single.title, 'Кит');
+    expect(f.groups.single.items, hasLength(2));
+  });
+
+  testWidgets('a comic that is here already: taken apart, then by hand', (
+    t,
+  ) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node n, other;
+    await io(t, () async {
+      other = await v.createNode(NodeType.note, null, title: 'Другой');
+      other.data.addAll({
+        'template': 'title',
+        'translators': ['Ветер'],
+      });
+      await v.save(other);
+      n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Blue Pond (kano) Mizu no Oto - Sound of Water [English]',
+      );
+      n.data.addAll({'template': 'title', 'author': 'Мой автор'});
+      await v.save(n);
+    });
+    await t.pumpAndSettle();
+    unawaited(editAboutOf(t.element(find.byType(Scaffold).first), n));
+    await t.pumpAndSettle();
+    String at(String k) =>
+        t.widget<TextField>(find.byKey(Key('about_$k'))).controller!.text;
+    expect(at('title'), 'Mizu no Oto');
+    expect(at('artists'), 'kano');
+    expect(at('langs'), 'Английский');
+    // What was written by hand is not replaced.
+    expect(at('author'), 'Мой автор');
+    // Nothing is changed before it is saved.
+    expect(n.title, startsWith('Blue Pond'));
+    await t.enterText(find.byKey(const Key('about_translators')), 'Вет');
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('about_translators_Ветер')));
+    await t.tap(find.byKey(const Key('about_translators_Ветер')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('about_artists')), 'kano, tori');
+    await t.ensureVisible(find.byKey(const Key('aboutSave')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('aboutSave')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(n.title, 'Mizu no Oto');
+    expect(n.data['artists'], ['kano', 'tori']);
+    expect(n.data['translators'], ['Ветер']);
+    expect(n.data['aliases'], ['Sound of Water']);
+    await t.pump(const Duration(seconds: 12));
+  });
+}

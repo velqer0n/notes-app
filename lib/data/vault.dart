@@ -1752,6 +1752,7 @@ class Vault extends ChangeNotifier {
       }
       if (media.favorites.contains(a.id)) media.favorites.add(id);
       media.copyWho(a.id, id);
+      media.copyFrame(a.id, id);
     }
     _touchFile(id);
     await saveMedia();
@@ -1873,6 +1874,7 @@ class Vault extends ChangeNotifier {
       }
       if (media.favorites.remove(a.id)) media.favorites.add(orig);
       media.copyWho(a.id, orig);
+      media.copyFrame(a.id, orig);
       if (!usedFiles().contains(a.id)) {
         await _enqueue(() => store.deleteAttachment(a.id));
       }
@@ -2211,6 +2213,7 @@ class Vault extends ChangeNotifier {
     }..removeAll(usedFiles());
     media.favorites.removeAll(ids);
     media.hidden.removeAll(ids);
+    media.forgetFrames(ids);
     for (final id in ids) {
       media.hashes.remove(id);
       media.resume.remove(id);

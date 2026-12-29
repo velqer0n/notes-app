@@ -394,6 +394,13 @@ class TitleHeader extends StatelessWidget {
       else if (_partsYear(node).isNotEmpty)
         _partsYear(node),
       if (node.str('author').isNotEmpty) node.str('author'),
+      for (final (k, before) in const [
+        ('artists', 'рис. '),
+        ('translators', 'перевод '),
+        ('langs', ''),
+      ])
+        if (node.data[k] case final List l when l.isNotEmpty)
+          '$before${l.join(', ')}',
     ].join(' · ');
     final genres = [
       for (final g in (node.data['genres'] as List?) ?? const []) '$g',

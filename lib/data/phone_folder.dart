@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../core/crypto.dart';
 import '../core/image_size.dart';
 import '../core/natural_sort.dart';
+import 'comic_name.dart';
 import 'episodes.dart';
 import 'title_parts.dart';
 import 'manga.dart';
@@ -166,6 +167,9 @@ class FoundGroup {
 
   /// The very title it goes to, whatever its name.
   Node? to;
+
+  /// Who made it and in what language, for the title's fields.
+  Map<String, dynamic> about = {};
   FoundGroup(
     this.folder,
     this.kind,
@@ -207,7 +211,48 @@ class FoundGroup {
   FoundGroup split(String name) {
     final out = items.where((i) => i.on).toList();
     items.removeWhere((i) => i.on);
-    return FoundGroup(folder, kind, name, out, strip: strip);
+    return FoundGroup(folder, kind, name, out, strip: strip)
+      ..about = {...about};
+  }
+
+  /// The same comic in another language ([sameInOtherWords]): each becomes a
+  /// chapter called by its language.
+  void joinLanguage(FoundGroup o) {
+    List<FoundItem> named(FoundGroup g) => [
+      for (final i in g.items)
+        FoundItem(
+          i.files,
+          chapter: (
+            title: title,
+            volume: '',
+            number: '',
+            name: '${(g.about['langs'] as List).first}',
+          ),
+          dir: i.dir,
+          pages: i.pages,
+        )..on = i.on,
+    ];
+    final all = [...named(this), ...named(o)];
+    List<String> of(FoundGroup g, String k) => [
+      for (final x in (g.about[k] as List?) ?? const []) '$x',
+    ];
+    about = {
+      ...o.about,
+      ...about,
+      for (final k in const ['langs', 'translators', 'artists'])
+        if ({...of(this, k), ...of(o, k)}.toList() case final l
+            when l.isNotEmpty)
+          k: l,
+      'aliases': {
+        ...of(this, 'aliases'),
+        if (titleKey(o.title) != titleKey(title)) o.title,
+        ...of(o, 'aliases'),
+      }.toList(),
+    };
+    items
+      ..clear()
+      ..addAll(all);
+    covers.addAll(o.covers);
   }
 
   /// All of [o] comes here.
@@ -352,7 +397,9 @@ Future<FoundFolder?> scanFolder(
   Future<PdfLook> Function(File pdf)? look,
   bool Function(int files)? report,
   Unboxer? boxes,
+  Iterable<String> authors = const [],
 }) async {
+  final heap = _heaps.contains(p.basename(root.path).toLowerCase());
   final by = <String, List<FoundFile>>{};
   var known = 0, count = 0, foreign = 0;
   Future<bool> walk(Directory d, String rel, int depth, bool every) async {
@@ -538,16 +585,20 @@ Future<FoundFolder?> scanFolder(
       final better = b.dir == null && n.title.isEmpty && n.number.isEmpty
           ? names[i]
           : null;
-      // A comic by itself is a title of its own.
+      // A comic by itself is a title of its own: a PDF, one whose name tells
+      // who made it, any that lies among the phone's downloads.
+      final bare = better == null && b.dir == null && n.title.isEmpty;
+      final whole = bare && n.number.isEmpty
+          ? comicName(n.name, authors: authors)
+          : null;
+      final alone =
+          whole != null && (b.isPdf || whole.tells || rel.isEmpty && heap);
       final c =
           better ??
-          (b.isPdf && n.title.isEmpty && n.number.isEmpty
-              ? (title: n.name, volume: '', number: '1', name: '')
-              : n);
-      chapters(
-        rel,
-        c.title.isEmpty ? nameOf(rel) : c.title,
-      ).items.add(FoundItem(b.files, chapter: c, dir: b.dir, pages: b.pages));
+          (alone ? (title: whole.title, volume: '', number: '1', name: '') : n);
+      final g = chapters(rel, c.title.isEmpty ? nameOf(rel) : c.title);
+      if (alone) g.about = {...whole.data, ...g.about};
+      g.items.add(FoundItem(b.files, chapter: c, dir: b.dir, pages: b.pages));
     }
     final here = groups
         .where((g) => g.folder == rel && g.kind == FoundKind.chapters)
@@ -628,6 +679,13 @@ bool _isYear(ChapterName n) {
   final v = int.tryParse(n.number) ?? 0;
   return n.title.isEmpty && v >= 1900 && v < 2100;
 }
+
+/// Folders where all sorts of things lie: their names name nothing.
+const _heaps = {
+  'download', 'downloads', 'documents', 'загрузки', 'документы', 'файлы', //
+  'telegram', 'telegram documents', 'comics', 'комиксы', 'манга', 'manga',
+  'bluetooth', 'whatsapp documents', '0', '',
+};
 
 /// The phone's own folders called as the phone calls them.
 String folderTitle(String path) => switch (p.basename(path)) {
@@ -869,6 +927,15 @@ Future<TakenIn> takeIn(
             template: 'title',
           );
       if (t.str('kind').isEmpty) t.data['kind'] = g.strip ? 'Манхва' : 'Манга';
+      // What is written there already stays as it is.
+      if (given == null) {
+        for (final e in g.about.entries) {
+          final was = t.data[e.key];
+          if (was == null || was == '' || was is List && was.isEmpty) {
+            t.data[e.key] = e.value;
+          }
+        }
+      }
       r.firstNode ??= t.id;
       final used = <String, int>{};
       for (final i in g.chosen) {

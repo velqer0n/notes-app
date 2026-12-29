@@ -20,7 +20,11 @@ import '../../data/models.dart';
 import '../../data/story.dart' show isStory;
 import '../../editor/sound_editor_screen.dart' show revertFile;
 import '../app_scope.dart';
+import '../frames/framed_grid.dart';
+import '../frames/frames.dart';
+import '../frames/sort_frames_screen.dart';
 import '../manga/file_to_comic.dart' show fileToComic;
+import '../manga/make_comic.dart' show canBeComic, makeComic;
 import '../dialogs/dialogs.dart';
 import '../media_add.dart';
 import '../theme.dart';
@@ -335,6 +339,10 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
     ];
     final items = [for (final a in shown) (node, a)];
     final episodes = shown.any((a) => episodeOf(a) != null);
+    final framed = hasFrames(context.vault.media, items);
+    final tiles = framed && context.app.settings.views['albumFrames'] == true
+        ? frameTiles(context.vault.media, items)
+        : null;
     // Only names and sizes tell sounds and files apart.
     final list = _list || !shown.any(isPicture);
     Widget chip(String key, String label, AttachmentKind? k) => Padding(
@@ -439,11 +447,45 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                             gallery: widget.gallery,
                           ),
                         ),
+                        if (shown
+                                .where((a) => a.kind == AttachmentKind.image)
+                                .length >
+                            1)
+                          PopupMenuButton<String>(
+                            key: const Key('mediaMore'),
+                            onSelected: (x) async {
+                              final app = context.app;
+                              if (x == 'frames') {
+                                app.keepView('albumFrames', tiles == null);
+                              } else if (await sortFrames(context, items)) {
+                                app.keepView('albumFrames', true);
+                              }
+                              if (mounted) setState(() {});
+                            },
+                            itemBuilder: (_) => [
+                              if (framed)
+                                CheckedPopupMenuItem(
+                                  key: const Key('albumFrames'),
+                                  value: 'frames',
+                                  checked: tiles != null,
+                                  child: const Text(
+                                    'Вариации — одной картинкой',
+                                  ),
+                                ),
+                              const PopupMenuItem(
+                                key: Key('albumSortFrames'),
+                                value: 'sort',
+                                child: Text('Разложить по вариациям'),
+                              ),
+                            ],
+                          ),
                       ],
               ),
         body: _order
             ? _ordering(context, shown)
-            : MediaGrid(
+            : framedGrid(
+                context,
+                tiles,
                 items: items,
                 selection: _sel,
                 list: list,
@@ -561,6 +603,14 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 await downloadAttachments(context, blobs);
               case 'compare' when blobs.length == 2:
                 await compareMedia(context, (node, blobs[0]), (node, blobs[1]));
+              case 'frames':
+                if (!await framesMenu(context, [
+                  for (final a in picked) (node, a),
+                ])) {
+                  return;
+                }
+              case 'comic':
+                if (!await makeComic(context, _sel.inOrder(items))) return;
               case 'books':
                 await bookFilesToStory(context, node, picked);
               case 'move':
@@ -618,6 +668,11 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
             if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
             if (picked.every((a) => a.kind == AttachmentKind.image))
               item('pdf', 'Собрать в PDF'),
+            if (canBeComic([for (final a in picked) (node, a)]))
+              item('comic', 'Собрать в комикс'),
+            if (canFrames([for (final a in blobs) (node, a)]) &&
+                blobs.length == picked.length)
+              item('frames', 'Вариации и группы'),
             item('move', 'Перенести в заметку'),
             if (blobs.length == picked.length)
               item('also', 'Добавить и в другую заметку'),

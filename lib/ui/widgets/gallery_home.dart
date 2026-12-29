@@ -14,6 +14,10 @@ import '../../data/vault.dart';
 import '../../editor/photo_sets.dart';
 import '../../editor/video_editor_screen.dart';
 import '../app_scope.dart';
+import '../frames/framed_grid.dart';
+import '../frames/frames.dart';
+import '../frames/sort_frames_screen.dart';
+import '../manga/make_comic.dart' show canBeComic, makeComic;
 import '../dialogs/dialogs.dart';
 import '../../data/trash_rules.dart';
 import '../trash_filter_ui.dart';
@@ -370,6 +374,12 @@ PreferredSizeWidget mediaSelectionBar(
                   () => unawaited(vault.markWho(ids, who)),
                 ),
               );
+            case 'frames':
+              if (!await framesMenu(context, picked)) return;
+            case 'comic':
+              if (!await makeComic(context, eachOnce(sel.inOrder(items)))) {
+                return;
+              }
             case 'look':
               if (!await lookForAll(context, picked)) return;
             case 'collage':
@@ -398,6 +408,18 @@ PreferredSizeWidget mediaSelectionBar(
             value: 'who',
             child: Text('Кто на фото'),
           ),
+          if (canFrames(picked))
+            const PopupMenuItem(
+              key: Key('pickFrames'),
+              value: 'frames',
+              child: Text('Вариации и группы'),
+            ),
+          if (canBeComic(picked))
+            const PopupMenuItem(
+              key: Key('pickComic'),
+              value: 'comic',
+              child: Text('Собрать в комикс'),
+            ),
           if (who != null)
             PopupMenuItem(
               key: const Key('pickNotWho'),
@@ -1557,6 +1579,15 @@ class _AlbumScreenState extends State<AlbumScreen> {
       final on = context.app.settings.views['albumList'] == true;
       return context.app.keepView('albumList', !on);
     }
+    if (v == 'frames') {
+      final on = context.app.settings.views['albumFrames'] == true;
+      return context.app.keepView('albumFrames', !on);
+    }
+    if (v == 'sortFrames') {
+      final app = context.app;
+      if (await sortFrames(context, items)) app.keepView('albumFrames', true);
+      return;
+    }
     if (widget.who case final who? when v.startsWith('who_')) {
       return whoAction(context, v.substring(4), who);
     }
@@ -1667,6 +1698,10 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ? (shown, null)
             : sortMedia(shown, sort, DateSplit.of(context));
         final items = back ? inOrder.reversed.toList() : inOrder;
+        final framed = hasFrames(v.media, items);
+        final tiles = framed && views['albumFrames'] == true
+            ? frameTiles(v.media, items)
+            : null;
         final bar = _sel.active
             ? mediaSelectionBar(
                 context,
@@ -1774,6 +1809,19 @@ class _AlbumScreenState extends State<AlbumScreen> {
                           checked: asList,
                           child: const Text('Списком, с названиями'),
                         ),
+                        if (framed)
+                          CheckedPopupMenuItem(
+                            key: const Key('albumFrames'),
+                            value: 'frames',
+                            checked: tiles != null,
+                            child: const Text('Вариации — одной картинкой'),
+                          ),
+                        if (count(AttachmentKind.image) > 1)
+                          const PopupMenuItem(
+                            key: Key('albumSortFrames'),
+                            value: 'sortFrames',
+                            child: Text('Разложить по вариациям'),
+                          ),
                         if (widget.who case final who?) ...[
                           const PopupMenuDivider(),
                           const PopupMenuItem(
@@ -1873,7 +1921,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
             appBar: bar,
             body: _order && al != null
                 ? _OrderList(album: al, items: all)
-                : MediaGrid(
+                : framedGrid(
+                    context,
+                    tiles,
                     items: items,
                     selection: _sel,
                     groupOf: groupOf,

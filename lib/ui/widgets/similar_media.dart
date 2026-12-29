@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../compare/compare_screen.dart' show compareMedia;
+import '../../data/variants.dart' show FrameLook, longSide, samePicture;
 import '../../data/models.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -59,15 +60,32 @@ Future<int?> pictureHash(Uint8List bytes) async {
 class CloseLook {
   final int across, down;
   final Uint8List colours;
-  const CloseLook(this.across, this.down, this.colours);
+  const CloseLook(this.across, this.down, this.colours, {this.closer});
 
   static const _fields = 96, _points = 4;
 
+  /// Twice as fine, when the picture is big enough for it.
+  final CloseLook? closer;
+
   static Future<CloseLook?> of(Uint8List bytes) async {
+    final finer = (await FrameLook.of(bytes))?.finer ?? 1;
+    final fine = await longSide(bytes) >= 2 * _fields * finer * 3.3;
+    return _of(
+      bytes,
+      _fields * finer,
+      closer: fine ? await _of(bytes, 2 * _fields * finer) : null,
+    );
+  }
+
+  static Future<CloseLook?> _of(
+    Uint8List bytes,
+    num fields, {
+    CloseLook? closer,
+  }) async {
     try {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       final about = await ui.ImageDescriptor.encoded(buffer);
-      final k = _fields / math.max(about.width, about.height);
+      final k = fields / math.max(about.width, about.height);
       final across = math.max(1, (about.width * k).round());
       final down = math.max(1, (about.height * k).round());
       final w = across * _points, h = down * _points;
@@ -95,6 +113,7 @@ class CloseLook {
         across,
         down,
         Uint8List.fromList([for (final x in sums) x ~/ (_points * _points)]),
+        closer: closer,
       );
     } catch (_) {
       return null;
@@ -102,10 +121,15 @@ class CloseLook {
   }
 
   /// Saved smaller or packed harder, a picture strays by some 30 in its
-  /// worst field; a changed detail by 75 and more.
-  static const _far = 45;
+  /// worst field (40 looked at closer); a changed detail by 75 and more.
+  static const _far = 45, _farCloser = 60;
 
   bool sameAs(CloseLook o) {
+    final a = closer, b = o.closer;
+    return _same(o, _far) && (a == null || b == null || a._same(b, _farCloser));
+  }
+
+  bool _same(CloseLook o, int far) {
     // Rounding of the size may cost one field.
     if ((across - o.across).abs() > 1 || (down - o.down).abs() > 1) {
       return false;
@@ -126,7 +150,7 @@ class CloseLook {
       for (var x = 0; x < w; x++) {
         for (var c = 0; c < 3; c++) {
           final v = d(x, y, c);
-          if (math.min(v.abs(), (v - tint[c]).abs()) > _far) return false;
+          if (math.min(v.abs(), (v - tint[c]).abs()) > far) return false;
         }
       }
     }
@@ -351,7 +375,68 @@ class _SimilarScreenState extends State<SimilarScreen> {
       _looks[id] = l;
       if (mounted) setState(() => _done++);
     }
+    // What still seems a copy is laid one over the other: a dress of a
+    // slightly other shade must not go for a copy.
+    final last = [
+      for (final a in _alike())
+        if (_byPrint(a.first))
+          for (final g in onlyCopies(a, _looks))
+            if (g.any((it) => !_copyOf.containsKey(it.$2.id))) g,
+    ];
+    if (mounted) {
+      setState(() {
+        _done = 0;
+        _todo = last.length;
+      });
+    }
+    for (final g in last) {
+      if (!_working || !mounted) break;
+      await _prove(g);
+      if (mounted) setState(() => _done++);
+    }
     if (mounted) setState(() => _working = false);
+  }
+
+  /// The picture each is a copy of, itself for the first one.
+  final _copyOf = <String, String>{};
+
+  Future<void> _prove(List<MediaItem> g) async {
+    final firsts = <String, Uint8List>{};
+    for (final it in g) {
+      final id = it.$2.id;
+      if (!_working || !mounted) return;
+      final had = _copyOf[id];
+      if (had != null && firsts.containsKey(had)) continue;
+      Uint8List bytes;
+      try {
+        bytes = await _vault.readAttachment(id);
+      } catch (_) {
+        continue;
+      }
+      var home = had;
+      if (home == null) {
+        for (final e in firsts.entries) {
+          if (await samePicture(e.value, bytes)) {
+            home = e.key;
+            break;
+          }
+        }
+      }
+      _copyOf[id] = home ?? id;
+      firsts.putIfAbsent(home ?? id, () => bytes);
+    }
+  }
+
+  List<List<MediaItem>> _proved(List<MediaItem> g) {
+    final by = <String, List<MediaItem>>{};
+    for (final it in g) {
+      final of = _copyOf[it.$2.id];
+      if (of != null) (by[of] ??= []).add(it);
+    }
+    return [
+      for (final l in by.values)
+        if (l.length > 1) l,
+    ];
   }
 
   List<MediaItem> _files() =>
@@ -374,7 +459,8 @@ class _SimilarScreenState extends State<SimilarScreen> {
         : null;
     return [
       for (final a in _alike())
-        for (final g in _byPrint(a.first) ? onlyCopies(a, _looks) : [a])
+        for (final g
+            in _byPrint(a.first) ? onlyCopies(a, _looks).expand(_proved) : [a])
           if (!fine.containsKey(_groupKey(g)) &&
               (here == null || g.any((it) => here.contains(it.$2.id))))
             g,

@@ -132,6 +132,23 @@ class TrashedMedia {
   );
 }
 
+/// One drawing in its variants, first the one that stands for all; of a
+/// picture without variants — only itself, when it is in a scene.
+class PictureFrame {
+  final String id;
+  List<String> files;
+
+  /// Frames of one story go together ([MediaLibrary.scenes]).
+  String? scene;
+  PictureFrame(this.id, this.files, {this.scene});
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'f': files,
+    if (scene != null) 's': scene,
+  };
+}
+
 /// Albums, playlists, favourites and the media trash of a vault; kept
 /// encrypted next to the notes (media.bin).
 class MediaLibrary {
@@ -150,6 +167,151 @@ class MediaLibrary {
 
   /// A small fingerprint of each picture, for «Похожие» (made once).
   final Map<String, int> hashes;
+
+  /// Variants of drawings, by files: the same in every album and note.
+  final List<PictureFrame> frames;
+
+  /// Names of the scenes, in their order.
+  final Map<String, String> scenes;
+
+  /// Said to be variants of nothing: not offered again.
+  final Set<String> alone;
+
+  PictureFrame? frameOf(String file) =>
+      frames.where((f) => f.files.contains(file)).firstOrNull;
+
+  /// These are variants of one drawing from now on.
+  PictureFrame joinFrame(List<String> files) {
+    final at = frames.indexWhere((f) => f.files.any(files.contains));
+    final old = at < 0 ? null : frames[at];
+    final f = PictureFrame(
+      newId(),
+      {...files}.toList(),
+      scene: [for (final x in files) ?frameOf(x)?.scene].firstOrNull,
+    );
+    alone.removeAll(files);
+    for (final o in frames) {
+      o.files.removeWhere(files.contains);
+    }
+    // Where it stood; the emptied one goes with [_tidyFrames].
+    old == null ? frames.add(f) : frames.insert(frames.indexOf(old), f);
+    _tidyFrames();
+    return f;
+  }
+
+  /// Each of these is a drawing of its own.
+  void partFrame(Iterable<String> files) {
+    for (final x in files.toList()) {
+      final f = frameOf(x);
+      alone.add(x);
+      if (f == null || f.files.length == 1) continue;
+      f.files.remove(x);
+      // Still of the same story.
+      if (f.scene != null) {
+        frames.insert(
+          frames.indexOf(f) + 1,
+          PictureFrame(newId(), [x], scene: f.scene),
+        );
+      }
+    }
+    _tidyFrames();
+  }
+
+  /// The drawings with these files go into [scene], null = into none.
+  void putInScene(Iterable<String> files, String? scene) {
+    for (final x in files.toList()) {
+      final f = frameOf(x);
+      if (f != null) {
+        f.scene = scene;
+      } else if (scene != null) {
+        frames.add(PictureFrame(newId(), [x], scene: scene));
+      }
+    }
+    _tidyFrames();
+  }
+
+  /// [to] is [from] saved anew: a variant next to it.
+  void copyFrame(String from, String to) {
+    final f = frameOf(from);
+    if (f == null || frameOf(to) != null) return;
+    f.files.insert(f.files.indexOf(from) + 1, to);
+  }
+
+  /// The variant that stands for the drawing.
+  void firstOfFrame(String file) {
+    final f = frameOf(file);
+    f?.files = [file, ...f.files.where((x) => x != file)];
+  }
+
+  /// The drawings in their order within a scene.
+  List<PictureFrame> ofScene(String scene) => [
+    for (final f in frames)
+      if (f.scene == scene) f,
+  ];
+
+  /// [order]: drawings of one scene, as they are to go.
+  void orderScene(List<PictureFrame> order) {
+    if (order.isEmpty) return;
+    final at = [
+      for (final (i, f) in frames.indexed)
+        if (order.contains(f)) i,
+    ];
+    for (final (n, i) in at.indexed) {
+      frames[i] = order[n];
+    }
+  }
+
+  /// What of the frames concerns [files], to go along with a note.
+  List<Map<String, dynamic>> framesToSend(Set<String> files) => [
+    for (final f in frames)
+      if ([
+            for (final x in f.files)
+              if (files.contains(x)) x,
+          ]
+          case final l when l.length > 1 || l.isNotEmpty && f.scene != null)
+        {'f': l, 's': ?f.scene, 'name': ?scenes[f.scene]},
+  ];
+
+  /// Frames that came with a note; [ids]: what its files are called here.
+  /// What is parted here already stays as it is.
+  bool takeFrames(Object? sent, String? Function(String id) ids) {
+    final news = <String, String>{};
+    var any = false;
+    for (final j in sent is List ? sent : const []) {
+      if (j is! Map || j['f'] is! List) continue;
+      final l = {for (final x in j['f'] as List) ?ids('$x')}
+          .where((x) => frameOf(x) == null)
+          .toList();
+      final was = j['s'], name = j['name'];
+      String? scene;
+      if (was is String && name is String && l.isNotEmpty) {
+        scene = news[was] ??= newId();
+        scenes[scene] = name;
+      }
+      if (l.length < 2 && scene == null || l.isEmpty) continue;
+      frames.add(PictureFrame(newId(), l, scene: scene));
+      any = true;
+    }
+    return any;
+  }
+
+  void forgetFrames(Iterable<String> files) {
+    if (frames.isEmpty && alone.isEmpty) return;
+    final gone = files.toSet();
+    alone.removeAll(gone);
+    for (final f in frames) {
+      f.files.removeWhere(gone.contains);
+    }
+    _tidyFrames();
+  }
+
+  void _tidyFrames() {
+    frames.removeWhere(
+      (f) => f.files.isEmpty || f.files.length == 1 && f.scene == null,
+    );
+    final live = {for (final f in frames) f.scene};
+    scenes.removeWhere((k, _) => !live.contains(k));
+  }
 
   /// Own looks of the photo editor: name and what it sets.
   final Map<String, Map<String, dynamic>> looks;
@@ -228,6 +390,18 @@ class MediaLibrary {
         (m[k] ??= {}).addAll(v);
       }
     }
+    final taken = <String>{};
+    for (final f in frames) {
+      f.files = [
+        for (final x in f.files)
+          if (taken.add(id(x))) id(x),
+      ];
+    }
+    _tidyFrames();
+    final single = {for (final x in alone) id(x)};
+    alone
+      ..clear()
+      ..addAll(single);
     final fav = {for (final x in favorites) id(x)};
     favorites
       ..clear()
@@ -263,7 +437,13 @@ class MediaLibrary {
     Map<String, Set<String>>? who,
     Map<String, Set<String>>? whoNot,
     Map<String, String>? whoNames,
+    List<PictureFrame>? frames,
+    Map<String, String>? scenes,
+    Set<String>? alone,
   }) : looks = looks ?? {},
+       frames = frames ?? [],
+       scenes = scenes ?? {},
+       alone = alone ?? {},
        who = who ?? {},
        whoNot = whoNot ?? {},
        whoNames = whoNames ?? {},
@@ -289,6 +469,9 @@ class MediaLibrary {
     if (who.isNotEmpty) 'who': _sets(who),
     if (whoNot.isNotEmpty) 'whoNot': _sets(whoNot),
     if (whoNames.isNotEmpty) 'whoNames': whoNames,
+    if (frames.isNotEmpty) 'frames': [for (final f in frames) f.toJson()],
+    if (scenes.isNotEmpty) 'scenes': scenes,
+    if (alone.isNotEmpty) 'alone': alone.toList(),
   };
 
   static Map<String, List<String>> _sets(Map<String, Set<String>> m) => {
@@ -329,6 +512,18 @@ class MediaLibrary {
     },
     who: _fromSets(j['who']),
     whoNot: _fromSets(j['whoNot']),
+    frames: [
+      for (final f in (j['frames'] as List?) ?? const [])
+        if (f is Map && f['id'] is String && f['f'] is List)
+          PictureFrame(f['id'] as String, [
+            ...(f['f'] as List).whereType<String>(),
+          ], scene: f['s'] as String?),
+    ],
+    scenes: {
+      for (final e in ((j['scenes'] as Map?) ?? const {}).entries)
+        if (e.value is String) e.key as String: e.value as String,
+    },
+    alone: {...((j['alone'] as List?) ?? const []).whereType<String>()},
     whoNames: {
       for (final e in ((j['whoNames'] as Map?) ?? const {}).entries)
         if (e.value is String) e.key as String: e.value as String,

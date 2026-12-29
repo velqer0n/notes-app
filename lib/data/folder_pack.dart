@@ -216,6 +216,13 @@ Future<File> exportFolder(
       if (same.isNotEmpty) 'same': same,
       'sha': sha,
       if (complete) 'complete': true,
+      // Which of the photos are variants of one drawing.
+      if (v.media.framesToSend({
+            for (final n in nodes)
+              for (final a in n.attachments) a.id,
+          })
+          case final l when l.isNotEmpty)
+        'frames': l,
       'base': ?base,
       // Own templates the notes use, so they look the same elsewhere.
       'templates': [
@@ -802,6 +809,12 @@ Future<Node> importFolder(
     // A pack put in again: albums and hearts move to its new files.
     await v.relinkMedia();
     final used = v.usedFiles();
+    if (v.media.takeFrames(body['frames'], (x) {
+      final id = ids[x];
+      return id != null && used.contains(id) ? id : null;
+    })) {
+      await v.saveMedia();
+    }
     later.removeWhere((_, id) => !used.contains(id));
     await PackWaiting.begin(v, m, src, rootNew, later);
     done.waiting = later.length;
