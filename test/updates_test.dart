@@ -278,4 +278,29 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(s.openedFiles.single, endsWith('notty-1.0.15.apk'));
   });
+
+  testWidgets('the installer does not open: said so, and not as a cut line', (
+    tester,
+  ) async {
+    final s = await pumpSection(tester, 12);
+    s.web[releasesApi] = release(15);
+    s.openError = Exception('deaf');
+    await tap(tester, 'updateCheck');
+    await tap(tester, 'updateInstall');
+    await tester.pump(const Duration(seconds: 3));
+    final said = find.descendant(
+      of: find.byType(UpdateSection),
+      matching: find.textContaining('установщик не открылся'),
+    );
+    expect(said, findsOneWidget);
+    // Again: heard, and told again.
+    await tap(tester, 'updateRetry');
+    await tester.pump(const Duration(seconds: 3));
+    expect(said, findsOneWidget);
+    s.openError = null;
+    await tap(tester, 'updateRetry');
+    await tester.pump(const Duration(seconds: 3));
+    expect(s.downloads, hasLength(1));
+    expect(s.openedFiles, hasLength(1));
+  });
 }

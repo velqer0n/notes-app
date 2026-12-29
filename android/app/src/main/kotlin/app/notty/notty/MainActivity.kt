@@ -449,6 +449,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread { result.success(r) }
                     }.start()
+                } else if (call.method == "openFile") {
+                    result.success(OpenFile.run(this, call.argument<String>("path")!!))
                 } else if (call.method == "abis") {
                     result.success(Build.SUPPORTED_ABIS.toList())
                 } else if (call.method == "installParts") {

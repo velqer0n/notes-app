@@ -16,7 +16,6 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
@@ -1697,8 +1696,11 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<String?> openFile(File f) => whileBusy(() async {
-    final r = await OpenFilex.open(f.path);
-    return r.type == ResultType.done ? null : r.message;
+    try {
+      return await _window.invokeMethod<String>('openFile', {'path': f.path});
+    } catch (e) {
+      return '$e';
+    }
   });
 
   final _notes = FlutterLocalNotificationsPlugin();

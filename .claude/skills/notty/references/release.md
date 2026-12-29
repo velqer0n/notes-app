@@ -20,3 +20,6 @@ gh api "repos/velqer0n/notes-app/actions/runs?branch=<ветка>&per_page=1" \
   выпустить коммит, у которого файлы сборок другие, чем в конце ветки (403
   «Resource not accessible by integration» на шаге release; повтор не поможет,
   нужен новый пуш).
+
+- «Что нового» в приложении — это `whats_new.md` целиком: перед каждой сборкой переписать его по-русски, для пользователя.
+- `Opened again` (`again.yml`, `tool/again.sh`): закрывает и открывает приложение на эмуляторе; снимки в artifact `again`.

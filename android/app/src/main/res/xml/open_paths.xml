@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What may be handed to another app: only the one file that is opened. -->
+<paths>
+    <cache-path name="cache" path="."/>
+    <files-path name="files" path="."/>
+    <external-cache-path name="ext_cache" path="."/>
+    <external-files-path name="ext_files" path="."/>
+    <external-path name="phone" path="."/>
+    <root-path name="root" path="."/>
+</paths>

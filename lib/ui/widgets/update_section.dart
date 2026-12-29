@@ -228,11 +228,19 @@ class UpdateJob extends ChangeNotifier {
 
   Future<void> _open(PlatformServices services, File apk) async {
     _set(() => stage = UpdateStage.ready);
-    final err = await services.openFile(apk);
+    // Not a failure of the download: the file is here whole.
+    String? err;
+    try {
+      err = await services.openFile(apk);
+    } catch (e) {
+      err = '$e';
+    }
     if (err != null) {
       _set(() {
         stage = UpdateStage.failed;
-        error = 'Не удалось открыть установщик: $err';
+        error =
+            'Файл скачан целиком, но установщик не открылся ($err). '
+            '«Повторить» откроет его ещё раз, без загрузки';
       });
     }
   }

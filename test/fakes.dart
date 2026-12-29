@@ -660,10 +660,13 @@ class FakeServices extends PlatformServices {
 
   @override
   Future<String?> openFile(File f) async {
+    if (openError case final e?) throw e;
     openedFiles.add(f.path);
     return null;
   }
 
+  /// The installer (or another app) cannot be opened.
+  Object? openError;
   final openedFiles = <String>[];
 
   /// What the shade showed: «start …», «show …», «hide», «done …».

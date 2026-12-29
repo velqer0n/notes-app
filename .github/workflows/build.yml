@@ -142,9 +142,9 @@ jobs:
             Сборка из ветки `${{ github.ref_name }}`.
             Скачайте APK на телефон и установите (разрешите установку из этого источника).
 
-      # What changed: the latest commit's subject and body (shown in the app).
+      # What changed, in the words of whats_new.md (shown in the app).
       - name: Release notes
-        run: git log -1 --format='%B' | grep -v -E '^(Co-Authored-By|Claude-Session):' > notes.md
+        run: cp whats_new.md notes.md
 
       # The app checks this public repository for updates (the code stays
       # private). Needs the RELEASES_TOKEN secret: a token that may write
