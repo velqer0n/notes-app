@@ -3,6 +3,7 @@ import 'dart:async';
 import 'data/small_pictures.dart';
 import 'services/slow_log.dart';
 import 'data/move_in.dart';
+import 'ui/manga/comic_cover.dart';
 import 'ui/media_add.dart' show MediaAdder;
 import 'data/lifestyle.dart';
 
@@ -296,8 +297,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _attachSounds(v);
     ReadAloud.instance.unlocked(v);
     unawaited(VoiceStore.instance.look(services).catchError((_) {}));
-    void clean() =>
-        unawaited(cleanPosters(v, stopped: () => !identical(_vault, v)));
+    void clean() => unawaited(() async {
+      bool gone() => !identical(_vault, v);
+      await cleanPosters(v, stopped: gone);
+      // Comics that came without a poster.
+      await coverComics(v, services, stopped: gone).catchError((_) => 0);
+    }());
     clean();
     // What a fill from Shikimori left behind goes at once.
     BackgroundWork.instance.whenIdle = clean;

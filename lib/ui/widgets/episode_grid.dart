@@ -816,7 +816,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                   backgroundColor: NColors.background,
                 ),
                 if (single || n <= 0)
-                  Icon(partIcon(part?.kind ?? 'Сезон'), size: 18)
+                  Icon(
+                    partIcon(part?.kind ?? (isRead(t) ? 'Том' : 'Сезон')),
+                    size: 18,
+                  )
                 else
                   Text(
                     part == null && _guess ? '$w' : '$w/$n',

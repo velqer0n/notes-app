@@ -45,6 +45,7 @@
 | `story/writer_screen.dart`, `story_sheets.dart`, `story_import.dart` | единый экран добавления и письма (ряд частей, вставка, предложения); оглавление, поиск, выделение; .txt и заметка → рассказ |
 | `save_chapters.dart`, `data/epub_write.dart` | «Скачать» главы: комикс — .cbz по одной или .zip (`saveChapters`); книга — экран выбора частей, epub/txt/pdf (`openSaveParts`, `saveParts`); запись .epub |
 | `manga/file_to_comic.dart` | архив-вложение → комикс (`fileToComic`), кнопки под файлом (`ComicFileButtons`, `isComicFile`) |
+| `manga/comic_cover.dart` | постер комиксам без него: `coverComics` при входе и после фоновой работы |
 | `screens/bodies/template_body.dart` (1550) | поля шаблона, «Подробнее», `pickTags`, сворачивание описания |
 | `widgets/title_header.dart` (1460) | шапка тайтла: постер, статус, жанры, «+ Другое название», оценка; карточка «Смотрю дальше / Просмотрено» (`continueCard`, `_mayStillAir`) |
 | `poster_clean.dart` | постеры, которые больше нигде не стоят, и копии одной картинки → корзина фото; уборка при входе и после фоновых загрузок |

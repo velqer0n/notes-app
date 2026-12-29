@@ -1221,6 +1221,23 @@ Future<void> _takeFiles(
   }
 }
 
+/// [f] as the poster of [t]. Not an edit: the note keeps its date.
+Future<void> keepCover(Vault v, Node t, File f, [String? name]) async {
+  final got = await v.importFile(f);
+  t.attachments.add(
+    Attachment(
+      id: got.id,
+      kind: AttachmentKind.image,
+      name: name ?? 'Обложка${p.extension(f.path)}',
+      size: got.size,
+      createdAt: v.clock(),
+    ),
+  );
+  t.gallery = [...t.gallery, got.id];
+  t.data['coverMade'] = true;
+  await v.save(t, touch: false);
+}
+
 /// A title without a picture gets the first page of its first chapter.
 Future<void> firstPageCover(Vault v, Node t, Directory temp) async {
   final c = chaptersOf(t).where((c) => !c.away).firstOrNull;
@@ -1233,16 +1250,7 @@ Future<void> firstPageCover(Vault v, Node t, Directory temp) async {
       if (s == null || s.$2 > s.$1 * 2) continue;
       f = File(p.join(temp.path, 'cover_${newId()}'));
       await f.writeAsBytes(await z.read(e));
-      final got = await v.importFile(f);
-      await v.attachAll(t, [
-        Attachment(
-          id: got.id,
-          kind: AttachmentKind.image,
-          name: 'Обложка${p.extension(e.name)}',
-          size: got.size,
-          createdAt: v.clock(),
-        ),
-      ], gallery: true);
+      await keepCover(v, t, f, 'Обложка${p.extension(e.name)}');
       return;
     }
   } catch (_) {

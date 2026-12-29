@@ -8,6 +8,9 @@ import 'package:notty/app_state.dart';
 import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/page_zip.dart';
+import 'package:notty/data/phone_folder.dart';
+import 'package:notty/ui/manga/comic_cover.dart';
+import 'package:image/image.dart' as img;
 import 'package:notty/services/background_work.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/services/platform_services.dart';
@@ -183,6 +186,40 @@ void main() {
     await _done(t);
     final made = app.vault.allNotes().firstWhere((x) => x.title == 'Кит');
     expect(made.parentId, folder.id);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('a poster comes from long pages too, and once only', (t) async {
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    await io(t, () async {
+      final v = app.vault;
+      // A page four times as tall as it is wide.
+      final page = img.encodePng(img.Image(width: 60, height: 240));
+      final f = File('${(await tempDir()).path}/a.zip');
+      final z = await ZipOut.create(f);
+      await z.addBytes('1.png', page);
+      await z.close();
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Кит',
+        template: 'title',
+      );
+      n.data['kind'] = 'Манга';
+      final got = await v.importFile(f);
+      await putChapter(v, n, Chapter(id: 'c', number: '1'), got);
+      await firstPageCover(v, n, await tempDir());
+      expectSync(n.gallery, isEmpty);
+      final day = n.updatedAt;
+      expectSync(await coverComics(v, s), 1);
+      expectSync(n.gallery, hasLength(1));
+      expectSync(n.updatedAt, day);
+      // Taken off by hand: not put back.
+      await v.removeAttachment(n, n.gallery.single);
+      expectSync(await coverComics(v, s), 0);
+      expectSync(n.gallery, isEmpty);
+    });
     await t.pump(const Duration(seconds: 30));
   });
 }
