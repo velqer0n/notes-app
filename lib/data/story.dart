@@ -230,6 +230,14 @@ List<Run> parseRuns(String line, {bool bold = false, bool italic = false}) {
 }
 
 /// The text without the marks: as it is read.
+/// Enough of [s] for a few lines of it: laid out for five of them, a whole
+/// book held the screen all the same.
+String beginningOf(String s, [int most = 2000]) {
+  if (s.length <= most) return s;
+  final end = s.lastIndexOf(RegExp(r'\s'), most);
+  return s.substring(0, end > 0 ? end : most);
+}
+
 String plainText(String s) =>
     s.split('\n').map((l) => parseRuns(l).map((r) => r.text).join()).join('\n');
 

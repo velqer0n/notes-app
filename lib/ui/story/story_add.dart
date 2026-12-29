@@ -120,9 +120,13 @@ Future<Book?> bookFromAsked(BuildContext context) async {
   return bookFromLink(context, url.trim());
 }
 
-/// A big book is taken apart off the screen's thread.
+/// Smaller ones are read right away. The limit is low: two hundred pages of
+/// .docx weigh less than 200 KB.
+const bookApart = 12 << 10;
+
+/// A book is taken apart off the screen's thread.
 Future<Book> parseBook(Uint8List b, {String name = '', String type = ''}) =>
-    b.length < 200 << 10
+    b.length < bookApart
     ? Future.sync(() => readBook(b, name: name, type: type))
     : Isolate.run(() => readBook(b, name: name, type: type));
 
@@ -928,7 +932,7 @@ class _KeepScreenState extends State<_KeepScreen> {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
-                plainText(book.text),
+                plainText(beginningOf(book.text)),
                 maxLines: 14,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(height: 1.4),

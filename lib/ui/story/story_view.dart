@@ -430,7 +430,9 @@ class _StoryViewState extends State<StoryView> {
               ),
             ),
           Text(
-            s.isBlank ? 'Пусто — нажмите, чтобы писать' : plainText(s.text),
+            s.isBlank
+                ? 'Пусто — нажмите, чтобы писать'
+                : plainText(beginningOf(s.text)),
             maxLines: 5,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(height: 1.4, color: NColors.textDim),
