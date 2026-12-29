@@ -62,16 +62,23 @@ class OpenChapter {
     }();
   }
 
+  /// Pages that move (GIF, some WebP).
+  final _moving = <int>{};
+  bool moves(int page) => _moving.contains(page);
+
+  /// A page of one piece, with all its frames.
+  Future<ui.Codec> codecOf(int page) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(
+      await zip.read(pages[page]),
+    );
+    final codec = await ui.instantiateImageCodecFromBuffer(buffer);
+    if (codec.frameCount > 1) _moving.add(page);
+    return codec;
+  }
+
+  /// A piece of a tall page.
   Future<ui.Image> decode(int page, int piece) async {
     final bytes = await zip.read(pages[page]);
-    final pieces = piecesOf(page);
-    if (pieces == 1) {
-      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      final codec = await ui.instantiateImageCodecFromBuffer(buffer);
-      final f = await codec.getNextFrame();
-      codec.dispose();
-      return f.image;
-    }
     final top = piece * pieceRows;
     final got = await services.imagePart(bytes, top, pieceRows);
     if (got != null) {
@@ -224,21 +231,24 @@ class PageImage extends ImageProvider<PageImage> {
       SynchronousFuture(this);
 
   @override
-  ImageStreamCompleter loadImage(PageImage key, ImageDecoderCallback decode) =>
-      OneFrameImageStreamCompleter(
-        chapter
-            .decode(page, piece)
-            .then(
-              (i) => ImageInfo(image: i),
-              onError: (Object e, StackTrace s) {
-                // Asked for again it may work (memory was short).
-                scheduleMicrotask(
-                  () => PaintingBinding.instance.imageCache.evict(key),
-                );
-                Error.throwWithStackTrace(e, s);
-              },
-            ),
-      );
+  ImageStreamCompleter loadImage(PageImage key, ImageDecoderCallback decode) {
+    Never again(Object e, StackTrace s) {
+      // Asked for again it may work (memory was short).
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      Error.throwWithStackTrace(e, s);
+    }
+
+    return chapter.piecesOf(page) == 1
+        ? MultiFrameImageStreamCompleter(
+            codec: chapter.codecOf(page).then((c) => c, onError: again),
+            scale: 1,
+          )
+        : OneFrameImageStreamCompleter(
+            chapter
+                .decode(page, piece)
+                .then((i) => ImageInfo(image: i), onError: again),
+          );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -309,8 +319,9 @@ class _PagePictureState extends State<PagePicture> {
 
   Future<void> _got(ImageInfo i, bool _) async {
     var part = const Rect.fromLTWH(0, 0, 1, 1);
-    if (widget.crop) {
-      final c = widget.image.chapter;
+    final c = widget.image.chapter;
+    // Of a moving page the first frame does not tell what is empty.
+    if (widget.crop && !c.moves(widget.image.page)) {
       part =
           c.cropOf(widget.image.page) ??
           await c.findCrop(widget.image.page, i.image);

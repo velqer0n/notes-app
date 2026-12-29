@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/gestures.dart';
@@ -8,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/data/folder_pack.dart' show packIterations;
 import 'package:notty/data/manga.dart';
+import 'package:notty/editor/gif.dart';
+import 'package:notty/ui/manga/manga_page.dart';
 import 'package:notty/data/page_zip.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/phone_folder.dart';
@@ -798,6 +801,50 @@ void main() {
     expect(chaptersOf(app.vault.get(n.id)!).map((c) => c.id), ids);
     expect(chaptersOf(app.vault.get(n.id)!).any((c) => c.away), isFalse);
     expect(app.vault.allNotes(), hasLength(1));
+    await _close(tester);
+  });
+
+  testWidgets('a GIF among the pages moves', (tester) async {
+    final (app, _) = await startApp(tester);
+    await setupVault(tester);
+    final n = await io(tester, () async {
+      Uint8List plain(int grey) => Uint8List.fromList([
+        for (var i = 0; i < 30 * 45; i++) ...[grey, grey, grey, 255],
+      ]);
+      final gif =
+          (GifWriter(30, 45)
+                ..add(plain(0), 10)
+                ..add(plain(255), 10))
+              .finish();
+      final a = Archive()..addFile(ArchiveFile('1.gif', gif.length, gif));
+      final root = await tempDir();
+      File('${root.path}/Кит 1.zip').writeAsBytesSync(ZipEncoder().encode(a));
+      await takeIn(app.vault, (await scanFolder(root))!, null, await tempDir());
+      return app.vault.allNotes().single;
+    });
+    unawaited(readManga(tester.element(find.byType(Scaffold).last), n));
+    await _settle(tester);
+    // Both frames are seen, again and again.
+    final page = tester.widget<PagePicture>(find.byType(PagePicture).first);
+    expect(page.image.chapter.moves(0), isTrue);
+    final seen = <int>[];
+    final stream = page.image.resolve(ImageConfiguration.empty);
+    final l = ImageStreamListener((i, _) {
+      unawaited(
+        i.image.toByteData().then((d) {
+          seen.add(d!.getUint8(0));
+          i.dispose();
+        }),
+      );
+    });
+    stream.addListener(l);
+    for (var i = 0; i < 40 && seen.length < 5; i++) {
+      await pumpIo(tester, rounds: 2);
+      await tester.pump(const Duration(milliseconds: 110));
+    }
+    stream.removeListener(l);
+    expect(seen.length, greaterThan(3));
+    expect(seen.toSet().length, 2);
     await _close(tester);
   });
 }
