@@ -31,6 +31,10 @@ class MainActivity : AudioServiceFragmentActivity() {
         /** What the app asked for last, kept for as long as it runs. */
         private var secure = true
 
+        /** Since when Flutter has been starting; 0: its first screen came. */
+        private var startingSince = 0L
+        private const val TOO_LONG = 25_000L
+
         /** What another app shared and Flutter hasn't picked up yet. */
         private var pendingShare: Map<String, Any?>? = null
         private var running: WeakReference<MainActivity>? = null
@@ -80,6 +84,42 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readShare(intent)
+    }
+
+    private val watch = android.os.Handler(android.os.Looper.getMainLooper())
+
+    override fun onResume() {
+        super.onResume()
+        watch.postDelayed(::lookAtStart, TOO_LONG)
+    }
+
+    override fun onPause() {
+        watch.removeCallbacksAndMessages(null)
+        super.onPause()
+    }
+
+    /** An empty window instead of the app: started anew, once in ten minutes
+     *  at most. */
+    private fun lookAtStart() {
+        val since = startingSince
+        if (since == 0L) return
+        val left = TOO_LONG - (android.os.SystemClock.elapsedRealtime() - since)
+        if (left > 0) {
+            watch.postDelayed(::lookAtStart, left)
+            return
+        }
+        val kept = getSharedPreferences("start", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - kept.getLong("again", 0) in 0..600_000) return
+        kept.edit().putLong("again", now).commit()
+        android.util.Log.w("notty", "the first screen never came: again")
+        restart()
+    }
+
+    private fun restart() {
+        val i = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        startActivity(Intent.makeRestartActivityTask(i.component))
+        Runtime.getRuntime().exit(0)
     }
 
     @Deprecated("Deprecated in Java")
@@ -449,6 +489,12 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread { result.success(r) }
                     }.start()
+                } else if (call.method == "startIs") {
+                    startingSince = if (call.arguments == "starting") android.os.SystemClock.elapsedRealtime() else 0
+                    result.success(null)
+                } else if (call.method == "restart") {
+                    result.success(null)
+                    restart()
                 } else if (call.method == "openFile") {
                     result.success(OpenFile.run(this, call.argument<String>("path")!!))
                 } else if (call.method == "abis") {

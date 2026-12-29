@@ -164,11 +164,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // Side by side: the phone takes its time over each, and the first screen
     // waits for them all.
     await Future.wait([
-      _applySecure(),
-      _cleanOldTemp(),
-      services
-          .initNotifications(_onNotificationTap)
-          .then((id) => pendingOpenId = id),
+      _soon(_applySecure(), null, 'защита экрана'),
+      _soon(_cleanOldTemp(), null, 'уборка'),
+      _soon(
+        services.initNotifications(_onNotificationTap),
+        null,
+        'уведомления',
+      ).then((id) => pendingOpenId = id),
     ]);
     // Listened to first: big files may arrive at any moment.
     services.onSharedArrived = () async {
@@ -178,16 +180,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       pendingShare = d;
       notifyListeners();
     };
-    if (await services.takeShared() case final d?) pendingShare = d;
+    if (await _soon(services.takeShared(), null, 'поделиться') case final d?) {
+      pendingShare = d;
+    }
     if (await store.exists()) {
       biometricsReady =
           settings.biometrics &&
-          await services.biometricsAvailable() &&
-          await services.readBiometricKey() != null;
+          await _soon(services.biometricsAvailable(), false, 'отпечаток') &&
+          await _soon(services.readBiometricKey(), null, 'ключ') != null;
       status = LockStatus.locked;
       // Auto-lock "Никогда": open straight away, even after a restart.
       if (settings.autoLockSeconds < 0) {
-        final key = await services.readSessionKey();
+        final key = await _soon(services.readSessionKey(), null, 'ключ');
         if (key != null) {
           try {
             await _open(key);
@@ -201,6 +205,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       status = LockStatus.needsSetup;
     }
     notifyListeners();
+  }
+
+  /// The phone's answer, or [other] when it keeps silent or fails: the first
+  /// screen must come whatever happens.
+  static Future<T> _soon<T>(Future<T> f, T other, String what) async {
+    try {
+      return await f.timeout(const Duration(seconds: 8));
+    } catch (e) {
+      BackgroundWork.instance.note('Запуск: $what — нет ответа ($e)');
+      return other;
+    }
   }
 
   Future<void> setup(String password) async {

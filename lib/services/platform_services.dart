@@ -676,6 +676,20 @@ abstract class PlatformServices {
 
 class RealPlatformServices extends PlatformServices {
   static const _window = MethodChannel('notty/window');
+
+  /// 'starting' and 'drawn', for MainActivity.
+  static Future<void> startIs(String how) async {
+    try {
+      await _window.invokeMethod<void>('startIs', how);
+    } catch (_) {}
+  }
+
+  Future<void> restart() async {
+    try {
+      await _window.invokeMethod<void>('restart');
+    } catch (_) {}
+  }
+
   @override
   Future<DateTime?> copiedAt() async {
     try {

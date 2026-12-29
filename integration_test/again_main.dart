@@ -41,6 +41,14 @@ Future<void> main() async {
     );
     _say('made');
   }
+  // Asked for from outside: a start that never ends.
+  final stuck = File('${root.path}/stuck');
+  if (await stuck.exists()) {
+    await stuck.delete();
+    _say('stuck');
+    await RealPlatformServices.startIs('starting');
+    return;
+  }
   await notty.main();
   _say('running');
   WidgetsBinding.instance.addPostFrameCallback((_) => _say('drawn'));

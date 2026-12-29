@@ -33,6 +33,9 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Told of the first screen too: when it never comes, Android starts the
+  // app anew instead of showing an empty window.
+  unawaited(RealPlatformServices.startIs('starting'));
   // cryptography_flutter registers itself: native AES/PBKDF2 on Android.
   await initializeDateFormatting('ru');
   // Every download writes a line into the journal of background work.
@@ -43,10 +46,71 @@ Future<void> main() async {
   final app = AppState(services);
   WidgetsBinding.instance.addObserver(app);
   final sw = Stopwatch()..start();
-  await app.init();
+  Object? wrong;
+  try {
+    await app.init();
+  } catch (e) {
+    wrong = e;
+  }
   app.entry = app.entry.copyWith(start: sw.elapsed);
   unawaited(startAudioService());
-  runApp(NottyApp(app: app));
+  runApp(
+    wrong == null || app.status != LockStatus.loading
+        ? NottyApp(app: app)
+        : StartTrouble(wrong: wrong, onAgain: services.restart),
+  );
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => unawaited(RealPlatformServices.startIs('drawn')),
+  );
+}
+
+/// The app could not start: said in words, not with an empty screen.
+class StartTrouble extends StatelessWidget {
+  final Object wrong;
+  final Future<void> Function() onAgain;
+  const StartTrouble({super.key, required this.wrong, required this.onAgain});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildTheme(NColors.yellow),
+    home: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                const Text(
+                  'Notty не смогла открыться',
+                  style: TextStyle(fontSize: 20),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Заметки на месте. Не удаляйте приложение и не очищайте '
+                  'его данные — перезапустите.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const Key('startAgain'),
+                  onPressed: onAgain,
+                  child: const Text('Перезапустить'),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '$wrong',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class NottyApp extends StatefulWidget {

@@ -19,7 +19,7 @@ adb logcat -c
 open; look 1_first 40
 adb shell input keyevent BACK; sleep 3; open; look 2_back
 adb shell input keyevent HOME; sleep 3; open; look 3_home
-for w in 0 1 4 12; do adb shell am stack remove "$(task)"; sleep $w; open; look "4_swiped_$w" 12; done
+for w in 0 0.3 0.7 1 2 4 12; do adb shell am stack remove "$(task)"; sleep $w; open; look "4_swiped_$w" 12; done
 adb shell settings put global always_finish_activities 1
 for w in 0 1 5; do adb shell input keyevent HOME; sleep $w; open; look "5_dropped_$w" 12; done
 adb shell settings put global always_finish_activities 0
@@ -27,10 +27,14 @@ adb shell settings put global always_finish_activities 0
 adb shell am stack remove "$(task)"; sleep 6
 adb shell am startservice -n $A/com.ryanheise.audioservice.AudioService; sleep 6
 open; look 6_service 12
-# The activity was made anew: the installer opens all the same.
+# A start that hangs ends by itself.
+adb shell run-as $A touch app_flutter/stuck
+adb shell am force-stop $A; open; look 7_stuck 45
+# The activity is made anew over the same engine: the installer opens all
+# the same.
 adb shell run-as $A touch app_flutter/open_apk
-adb shell input keyevent HOME; sleep 2; open; sleep 8
-adb exec-out screencap -p > again/7_installer.png
+adb shell am stack remove "$(task)"; open; sleep 12
+adb exec-out screencap -p > again/8_installer.png
 adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | tee -a again/result.txt
 adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | grep -qi installer || { echo "installer: NOT OPEN" | tee -a again/result.txt; bad=1; }
 adb logcat -d > again/logcat.txt
