@@ -49,6 +49,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'bodies/account_body.dart' show clipboardLabel;
 import '../widgets/quiet_builder.dart';
+import 'net_screen.dart';
 import 'slow_screen.dart';
 
 /// Settings, in sections: the first screen lists them (with what is set
@@ -927,6 +928,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
             app.updateSettings(vault.settings.copyWith(notificationTitles: v)),
       ),
     ),
+    _I(
+      _Sec.security,
+      SwitchListTile(
+        key: const Key('offline'),
+        secondary: Icon(s.offline ? Icons.public_off : Icons.public),
+        title: const Text('Без интернета'),
+        subtitle: const Text(
+          'Приложение никуда не обращается: ни постеров, ни обновлений, ни '
+          'скачивания, ни связи с компьютером. Ссылка из заметки откроется в '
+          'браузере телефона',
+        ),
+        value: s.offline,
+        onChanged: (v) =>
+            app.updateSettings(vault.settings.copyWith(offline: v)),
+      ),
+      words: 'Интернет сеть связь офлайн запретить данные отправка',
+    ),
+    // In the decoy it would tell of the real one.
+    if (!app.isDecoy)
+      _I(
+        _Sec.security,
+        ListTile(
+          key: const Key('netLog'),
+          leading: const Icon(Icons.travel_explore),
+          title: const Text('Куда обращалось приложение'),
+          subtitle: const Text('Какие сайты, зачем и когда'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(builder: (_) => const NetScreen()),
+          ),
+        ),
+        words: 'Интернет сайты журнал связь данные отправка',
+      ),
     _I(
       _Sec.security,
       _Tile(

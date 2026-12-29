@@ -23,6 +23,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'net_gate.dart';
 import '../data/boxes.dart';
 import '../data/models.dart';
 import 'light_translator.dart';
@@ -974,6 +975,8 @@ class RealPlatformServices extends PlatformServices {
 
   @override
   Future<List<File>> scanSheets() => whileBusy(() async {
+    // Google's own part: it sends Google how it worked.
+    if (NetGate.instance.closed) throw const OfflineException();
     final scanner = DocumentScanner(
       options: DocumentScannerOptions(pageLimit: 50, isGalleryImport: true),
     );
@@ -2176,6 +2179,8 @@ class RealPlatformServices extends PlatformServices {
         if (stop()) break;
         await part.rename(target.path);
         return;
+      } on OfflineException {
+        rethrow;
       } on _Refused {
         rethrow;
       } on _Cancelled {
@@ -2262,6 +2267,8 @@ class RealPlatformServices extends PlatformServices {
         _pieceHosts[host] = _grown(host, piece);
         onProgress?.call(have, total);
         if (total < 0) return; // the site did not say how much: take it
+      } on OfflineException {
+        rethrow;
       } on _Refused {
         rethrow;
       } on _Cancelled {

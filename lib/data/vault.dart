@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../services/net_gate.dart';
 import 'lifestyle.dart';
 
 import 'dart:convert';
@@ -1061,6 +1062,16 @@ class Vault extends ChangeNotifier {
     if (_disposed) return;
     final json = [for (final x in l) x.toJson()];
     await _enqueue(() => store.writeTranslated(cipher, json));
+  }
+
+  /// Which sites the app asked and when (see NetGate).
+  Future<List<NetRow>> readNet() async => [
+    for (final x in await store.readNet(cipher)) ?NetRow.of(x),
+  ];
+  Future<void> saveNet(List<NetRow> l) async {
+    if (_disposed) return;
+    final json = [for (final x in l) x.toJson()];
+    await _enqueue(() => store.writeNet(cipher, json));
   }
 
   Future<void> rename(String id, String title) async {

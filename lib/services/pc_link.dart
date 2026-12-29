@@ -16,6 +16,7 @@ import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'net_gate.dart';
 import '../data/page_zip.dart' show ByteSource;
 import '../data/vault.dart';
 import 'background_work.dart';
@@ -70,6 +71,9 @@ class _Upload {
 class PcLink extends ChangeNotifier {
   PcLink._();
   static final instance = PcLink._();
+  void _gate() {
+    if (NetGate.instance.closed) unawaited(stop());
+  }
 
   /// Files not taken anywhere are deleted after this.
   static const keep = Duration(days: 14);
@@ -125,6 +129,9 @@ class PcLink extends ChangeNotifier {
   /// Null when it runs, else why not.
   Future<String?> start(PlatformServices services, Vault vault) async {
     if (on) return null;
+    if (NetGate.instance.closed) {
+      return 'Включено «Без интернета»: связь с компьютером тоже закрыта';
+    }
     final ip = await findAddress();
     if (ip == null) {
       return 'Телефон не в сети Wi-Fi. Подключите его к тому же Wi-Fi, '
@@ -144,6 +151,7 @@ class PcLink extends ChangeNotifier {
     }
     if (s == null) return 'Не удалось открыть связь';
     _server = s;
+    NetGate.instance.addListener(_gate);
     s.idleTimeout = const Duration(seconds: 30);
     address = '${s.address.address}:${s.port}';
     code = _digits();
@@ -171,6 +179,7 @@ class PcLink extends ChangeNotifier {
     final s = _server;
     if (s == null) return;
     _server = null;
+    NetGate.instance.removeListener(_gate);
     _idle?.cancel();
     address = null;
     joined = false;

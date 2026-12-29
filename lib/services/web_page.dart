@@ -11,6 +11,8 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import 'net_gate.dart';
+
 abstract class WebPage {
   /// Where it is now, and how much of it has come (100 = all).
   final address = ValueNotifier<String>('');
@@ -52,6 +54,7 @@ class AndroidWebPage extends WebPage {
   var _gone = false;
 
   AndroidWebPage() {
+    NetGate.instance.addListener(_gate);
     unawaited(_c.setJavaScriptMode(JavaScriptMode.unrestricted));
     unawaited(
       _c.setNavigationDelegate(
@@ -65,7 +68,8 @@ class AndroidWebPage extends WebPage {
           },
           // A site may only open pages: no other apps («vk://…»), no files.
           onNavigationRequest: (r) =>
-              RegExp('^(https?|about|data|blob):').hasMatch(r.url)
+              RegExp('^(https?|about|data|blob):').hasMatch(r.url) &&
+                  _may(r.url)
               ? NavigationDecision.navigate
               : NavigationDecision.prevent,
         ),
@@ -80,12 +84,37 @@ class AndroidWebPage extends WebPage {
     }
   }
 
+  /// The page is a browser of its own: asked for at its door, not at each
+  /// picture.
+  static bool _may(String url) {
+    final u = Uri.tryParse(url);
+    if (u == null || !u.isScheme('http') && !u.isScheme('https')) return true;
+    try {
+      NetGate.instance.ask(u.host);
+      return true;
+    } on OfflineException {
+      return false;
+    }
+  }
+
+  void _gate() {
+    if (NetGate.instance.closed && !_gone) {
+      unawaited(_c.loadRequest(Uri.parse('about:blank')));
+    }
+  }
+
   @override
   Widget view() => WebViewWidget(controller: _c);
   @override
-  Future<void> open(String url) => _c.loadRequest(Uri.parse(url));
+  Future<void> open(String url) async {
+    if (_may(url)) await _c.loadRequest(Uri.parse(url));
+  }
+
   @override
-  Future<void> reload() => _c.reload();
+  Future<void> reload() async {
+    if (_may(address.value)) await _c.reload();
+  }
+
   @override
   Future<bool> back() async {
     if (!await _c.canGoBack()) return false;
@@ -107,6 +136,7 @@ class AndroidWebPage extends WebPage {
   @override
   void dispose() {
     _gone = true;
+    NetGate.instance.removeListener(_gate);
     // Nothing goes on playing or loading behind.
     unawaited(_c.loadRequest(Uri.parse('about:blank')).catchError((_) {}));
     super.dispose();

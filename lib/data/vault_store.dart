@@ -597,21 +597,27 @@ class VaultStore {
   // ---------------- translations ----------------
 
   File get translatedFile => File(p.join(root.path, 'translated.bin'));
+  File get netFile => File(p.join(root.path, 'net.bin'));
 
-  Future<List<Object?>> readTranslated(Cipher c) async {
+  Future<List<Object?>> readTranslated(Cipher c) =>
+      _readList(translatedFile, c);
+  Future<void> writeTranslated(Cipher c, List<Object?> l) =>
+      _writeList(translatedFile, c, l);
+  Future<List<Object?>> readNet(Cipher c) => _readList(netFile, c);
+  Future<void> writeNet(Cipher c, List<Object?> l) => _writeList(netFile, c, l);
+
+  Future<List<Object?>> _readList(File f, Cipher c) async {
     try {
-      if (await translatedFile.exists()) {
-        return jsonDecode(
-          await c.decryptString(await translatedFile.readAsBytes()),
-        ) as List;
+      if (await f.exists()) {
+        return jsonDecode(await c.decryptString(await f.readAsBytes())) as List;
       }
     } catch (_) {}
     return const [];
   }
 
-  Future<void> writeTranslated(Cipher c, List<Object?> l) async => l.isEmpty
-      ? (await translatedFile.exists() ? await translatedFile.delete() : null)
-      : await writeAtomic(translatedFile, await c.encryptString(jsonEncode(l)));
+  Future<void> _writeList(File f, Cipher c, List<Object?> l) async => l.isEmpty
+      ? (await f.exists() ? await f.delete() : null)
+      : await writeAtomic(f, await c.encryptString(jsonEncode(l)));
 
   // ---------------- settings ----------------
 

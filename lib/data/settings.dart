@@ -39,6 +39,9 @@ class AppSettings {
   /// Blur notes that first appear after the episode reached in their title.
   final bool hideSpoilers;
 
+  /// Nothing of the app goes to the internet (see NetGate).
+  final bool offline;
+
   /// Names of the title's characters in episode notes shown as links.
   final bool linkNames;
   final SecureMode secureMode;
@@ -178,6 +181,7 @@ class AppSettings {
     this.openInViewMode = false,
     this.reopenLast = true,
     this.hideSpoilers = false,
+    this.offline = false,
     this.linkNames = true,
     this.secureMode = SecureMode.sensitive,
     this.relockOnLeave = true,
@@ -232,6 +236,7 @@ class AppSettings {
     bool? openInViewMode,
     bool? reopenLast,
     bool? hideSpoilers,
+    bool? offline,
     bool? linkNames,
     SecureMode? secureMode,
     bool? relockOnLeave,
@@ -284,6 +289,7 @@ class AppSettings {
     openInViewMode: openInViewMode ?? this.openInViewMode,
     reopenLast: reopenLast ?? this.reopenLast,
     hideSpoilers: hideSpoilers ?? this.hideSpoilers,
+    offline: offline ?? this.offline,
     linkNames: linkNames ?? this.linkNames,
     secureMode: secureMode ?? this.secureMode,
     relockOnLeave: relockOnLeave ?? this.relockOnLeave,
@@ -336,6 +342,7 @@ class AppSettings {
     'openInViewMode': openInViewMode,
     'reopenLast': reopenLast,
     'hideSpoilers': hideSpoilers,
+    if (offline) 'offline': true,
     'linkNames': linkNames,
     'secureMode': secureMode.name,
     'relockOnLeave': relockOnLeave,
@@ -392,6 +399,7 @@ class AppSettings {
       openInViewMode: (j['openInViewMode'] as bool?) ?? d.openInViewMode,
       reopenLast: (j['reopenLast'] as bool?) ?? d.reopenLast,
       hideSpoilers: (j['hideSpoilers'] as bool?) ?? d.hideSpoilers,
+      offline: j['offline'] == true,
       linkNames: (j['linkNames'] as bool?) ?? d.linkNames,
       secureMode: SecureMode.values.firstWhere(
         (m) => m.name == j['secureMode'],

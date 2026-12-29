@@ -1,14 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:notty/data/translate_text.dart';
 import 'package:notty/services/light_translator.dart';
+import 'package:notty/services/net_gate.dart';
 import 'package:notty/services/platform_services.dart';
 
 /// The real networks on Android: got, unpacked, every language into every
 /// other. Needs the network for the files only.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // As in the app: every file comes through the gate.
+  HttpOverrides.global = GatedHttp();
 
   testWidgets('any language into any other', (t) async {
     final s = RealPlatformServices();

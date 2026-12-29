@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/net_gate.dart';
 import '../../services/extra_part.dart';
 import '../parts.dart';
 import '../../data/models.dart';
@@ -24,15 +25,18 @@ Future<List<File>?> scanSheets(BuildContext context) async {
   final services = context.services;
   try {
     return await services.scanSheets();
-  } catch (_) {
+  } catch (e) {
     if (!context.mounted) return null;
     if (!await confirm(
       context,
-      'Сканер не открылся',
-      message:
-          'Он работает через сервисы Google Play и в первый раз '
-          'докачивается: нужен интернет. Можно снять обычной камерой, но '
-          'края и тени тогда останутся.',
+      e is OfflineException ? 'Сканер закрыт' : 'Сканер не открылся',
+      message: e is OfflineException
+          ? 'Включено «Без интернета», а сканер — часть Google и сообщает '
+                'ему, как работал (снимки не отправляет). Можно снять '
+                'обычной камерой, но края и тени тогда останутся.'
+          : 'Он работает через сервисы Google Play и в первый раз '
+                'докачивается: нужен интернет. Можно снять обычной камерой, но '
+                'края и тени тогда останутся.',
       ok: 'ОБЫЧНОЙ КАМЕРОЙ',
     )) {
       return null;

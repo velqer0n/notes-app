@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- Only for "Обновление": checking GitHub and downloading the new APK.
          Notes never leave the phone. -->
@@ -161,6 +162,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/open_paths"/>
         </provider>
+        <!-- ML Kit (the scanner) would send Google how often it is used:
+             without this service it has nothing to send with -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

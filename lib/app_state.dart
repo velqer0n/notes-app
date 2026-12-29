@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'services/net_gate.dart';
 import 'data/small_pictures.dart';
 import 'services/slow_log.dart';
 import 'data/move_in.dart';
@@ -155,6 +156,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     decoyStore = VaultStore(Directory('${base.path}/spare'));
     final settings = AppSettings.fromJson(await store.readSettings());
     _settingsBeforeUnlock = settings;
+    NetGate.instance.closed = settings.offline;
     // Copies of picked files left in the cache (a pack picked earlier took
     // gigabytes there).
     unawaited(services.clearPickerCache());
@@ -334,6 +336,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     v.addListener(_onVaultChanged);
     posterSources = v.settings.posterSources;
     tmdbKey = v.settings.tmdbKey;
+    NetGate.instance
+      ..closed = v.settings.offline
+      ..unlocked(_decoy ? null : v);
     notifyListeners();
     await _syncSessionKey();
     await _applySecure();
@@ -755,6 +760,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // A sound playing goes on, but nothing more is read or kept.
     NowPlaying.instance.lockUp();
     ReadAloud.instance.lockUp();
+    NetGate.instance.closed = _settingsBeforeUnlock!.offline;
     status = LockStatus.locked;
     _secureHolds = 0;
     notifyListeners();
@@ -815,6 +821,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await vault.saveSettings(s);
     posterSources = s.posterSources;
     tmdbKey = s.tmdbKey;
+    NetGate.instance.closed = s.offline;
     await _syncSessionKey();
     await _applySecure();
     notifyListeners(); // accent colour, etc.

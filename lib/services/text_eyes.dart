@@ -91,9 +91,7 @@ Future<List<TextLine>> readPage(TextEyes eyes, Pixels p, {String? lang}) async {
     final (w, h) = findSize(p.w, high);
     final px = await _find(p, top, high, w, h);
     final map = await eyes.find(px, w, h);
-    found.addAll(
-      await _lines(map, w, h, p.w, high, top),
-    );
+    found.addAll(await _lines(map, w, h, p.w, high, top));
   }
   final boxes = pieces.length > 1 ? withoutDoubles(found) : found;
   if (boxes.isEmpty) return const [];
