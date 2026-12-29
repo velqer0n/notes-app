@@ -74,7 +74,7 @@ void main() {
     expect(find.text('• Бой · 3'), findsOne);
     expect(find.text('• Моменты · 1'), findsOne);
     expect(find.textContaining('• Тайна'), findsNothing);
-    expect(find.textContaining('под паролем: 1'), findsOne);
+    expect(find.textContaining('где сейчас не показано: 1'), findsOne);
     // The one behind the password frees nothing.
     final s0 = SharedFiles.of(v, [for (final a in all) (main_, a)]);
     expect((s0.bytesHere, s0.bytesAll), (4000, 10000));

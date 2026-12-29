@@ -154,6 +154,8 @@ void main() {
       expect(v.media.ages[files[i].id]!.age, Age.teen);
     }
     expect(find.text('Разбирать нечего'), findsOneWidget);
+    // Under load the write before the toast takes longer.
+    await pumpUntil(t, find.text('ОТМЕНИТЬ'));
     await t.tap(find.text('ОТМЕНИТЬ'));
     await pumpIo(t, rounds: 6);
     expect(v.media.ages[files[3].id]!.by, AgeBy.unsure);

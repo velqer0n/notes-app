@@ -123,6 +123,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).last,
       );
+      await t.ensureVisible(find.byKey(Key('quickOn_$id')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(Key('quickOn_$id')));
       await _settle(t);
     }

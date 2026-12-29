@@ -1042,27 +1042,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
-      _Tile(
-        title: 'Где спрашивать отпечаток или пароль',
-        subtitle: 'Папки, скрытое, удаление навсегда, выгрузка',
-        onTap: () => Navigator.push<void>(
-          context,
-          MaterialPageRoute(builder: (_) => const AskAtScreen()),
-        ),
-      ),
-      words: 'лицо палец подтверждение',
-    ),
-    _I(
-      _Sec.security,
-      _Tile(
-        title: 'Что показывать',
-        subtitle: 'Обычное, 16+, 18+ и «Показать другому»',
-        onTap: () => openAges(context),
-      ),
-      words: 'фильтр возраст скрыть взрослое',
-    ),
-    _I(
-      _Sec.security,
       ListTile(
         key: const Key('autoLock'),
         title: const Text('Автоблокировка'),
@@ -1108,6 +1087,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         onTap: _pickClipboard,
       ),
+    ),
+    _I(
+      _Sec.security,
+      _Tile(
+        title: 'Где спрашивать отпечаток или пароль',
+        subtitle: 'Папки, скрытое, удаление навсегда, выгрузка',
+        onTap: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => const AskAtScreen()),
+        ),
+      ),
+      words: 'лицо палец подтверждение',
+    ),
+    _I(
+      _Sec.security,
+      _Tile(
+        title: 'Что показывать',
+        subtitle: 'Обычное, 16+, 18+ и «Показать другому»',
+        onTap: () => openAges(context),
+      ),
+      words: 'фильтр возраст скрыть взрослое',
     ),
     _I(
       _Sec.backup,
