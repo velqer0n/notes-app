@@ -11,11 +11,13 @@ import '../data/models.dart';
 import '../data/pack_parts.dart';
 import '../data/pack_resume.dart';
 import '../data/parts.dart';
+import '../data/smart.dart' show SmartNode;
 import '../data/story.dart' show manyWord;
 import '../services/background_work.dart';
 import '../services/platform_services.dart';
 import 'navigation.dart';
 import 'app_scope.dart';
+import 'theme.dart';
 import 'dialogs/dialogs.dart';
 import 'parts/join_flow.dart';
 import 'parts/split_screen.dart';
@@ -58,6 +60,10 @@ String _fileName(String title) {
 Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   final vault = context.vault;
   final services = context.services;
+  if (folder.isFolder && !await ensureFolderOpen(context, vault, folder)) {
+    return;
+  }
+  if (!context.mounted) return;
   final alone = !folder.isFolder;
   final count = packContents(vault, folder).length - 1;
   final pw = await askNewPassword(
@@ -86,41 +92,194 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
     );
     // Kept a day: it can be sent or saved again from «Выгруженные файлы».
     final kept = await keepExport(await services.appDir(), folder.id, f);
-    final size = await kept.length();
-    if (size > twoGb && context.mounted) {
-      final r = await showDialog<String>(
-        context: context,
-        builder: (c) => AlertDialog(
-          key: const Key('packBig'),
-          title: Text('Файл готов: ${packSize(size)}'),
-          content: const Text(
-            'Telegram берёт файлы до 2 ГБ, с Premium до 4 ГБ. Можно '
-            'разделить на части: при загрузке они снова станут целым.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, 'whole'),
-              child: const Text('ОТПРАВИТЬ ЦЕЛИКОМ'),
-            ),
-            TextButton(
-              key: const Key('packBigSplit'),
-              onPressed: () => Navigator.pop(c, 'split'),
-              child: const Text('РАЗДЕЛИТЬ'),
-            ),
-          ],
-        ),
-      );
-      if (r == null || !context.mounted) return;
-      if (r == 'split') {
-        return await splitFile(context, PickedFile(kept, () async {}));
-      }
-    }
-    await services.shareFile(
+    if (!context.mounted) return;
+    await _hand(
+      context,
       kept,
-      text: '${alone ? 'Заметка' : 'Папка'} Notty: ${folder.displayTitle}',
+      '${alone ? 'Заметка' : 'Папка'} Notty: ${folder.displayTitle}',
     );
   } catch (e) {
     if (context.mounted) showSnack(context, 'Не удалось: $e');
+  }
+}
+
+/// Gives [kept] away; one too big for Telegram may be cut first.
+Future<void> _hand(BuildContext context, File kept, String text) async {
+  final services = context.services;
+  final size = await kept.length();
+  if (size > twoGb && context.mounted) {
+    final r = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('packBig'),
+        title: Text('Файл готов: ${packSize(size)}'),
+        content: const Text(
+          'Telegram берёт файлы до 2 ГБ, с Premium до 4 ГБ. Можно '
+          'разделить на части: при загрузке они снова станут целым.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, 'whole'),
+            child: const Text('ОТПРАВИТЬ ЦЕЛИКОМ'),
+          ),
+          TextButton(
+            key: const Key('packBigSplit'),
+            onPressed: () => Navigator.pop(c, 'split'),
+            child: const Text('РАЗДЕЛИТЬ'),
+          ),
+        ],
+      ),
+    );
+    if (r == null || !context.mounted) return;
+    if (r == 'split') {
+      return await splitFile(context, PickedFile(kept, () async {}));
+    }
+  }
+  await services.shareFile(kept, text: text);
+}
+
+/// Several chosen: in one file, or each in its own. Null = changed one's
+/// mind.
+Future<bool?> askTogether(BuildContext context, int count, String title) =>
+    showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(title), subtitle: Text('Выбрано: $count')),
+            ListTile(
+              key: const Key('outTogether'),
+              leading: Icon(Icons.inventory_2_outlined, color: c.accent),
+              title: const Text('Одним файлом'),
+              subtitle: const Text('всё выбранное вместе'),
+              onTap: () => Navigator.pop(c, true),
+            ),
+            ListTile(
+              key: const Key('outApart'),
+              leading: Icon(Icons.file_copy_outlined, color: c.accent),
+              title: const Text('По отдельности'),
+              subtitle: Text('файлов будет $count, по одному на каждое'),
+              onTap: () => Navigator.pop(c, false),
+            ),
+          ],
+        ),
+      ),
+    );
+
+/// Those of [ids] that can go out: a folder with a password asks for it,
+/// smart folders hold nothing of their own. Null = changed one's mind.
+Future<List<Node>?> chosenToGoOut(
+  BuildContext context,
+  Iterable<String> ids,
+) async {
+  final vault = context.vault;
+  final tops = [
+    for (final n in packTops(vault, ids))
+      if (!n.isSmart) n,
+  ];
+  for (final n in tops) {
+    if (!n.isFolder) continue;
+    if (!context.mounted || !await ensureFolderOpen(context, vault, n)) {
+      return null;
+    }
+  }
+  if (tops.isEmpty && context.mounted) {
+    showSnack(context, 'Среди выбранного нечего выгружать');
+  }
+  return tops.isEmpty ? null : tops;
+}
+
+/// How what was chosen in [from] is called as one thing.
+String chosenName(Node? from, int count) =>
+    '${from?.displayTitle ?? 'Выбранное'} — $count шт';
+
+/// "Выгрузить в файл" of several notes and folders. Returns whether it was
+/// done.
+Future<bool> exportSeveralFlow(
+  BuildContext context,
+  Iterable<String> ids, {
+  Node? from,
+}) async {
+  final vault = context.vault;
+  final services = context.services;
+  final tops = await chosenToGoOut(context, ids);
+  if (tops == null || !context.mounted) return false;
+  if (tops.length == 1) {
+    await exportFolderFlow(context, tops.single);
+    return true;
+  }
+  final together = await askTogether(
+    context,
+    tops.length,
+    'Выгрузить в файл (с паролем)',
+  );
+  if (together == null || !context.mounted) return false;
+  final pw = await askNewPassword(
+    context,
+    together ? 'Пароль для файла' : 'Пароль для файлов',
+    hint: together
+        ? 'его спросят при загрузке'
+        : 'один на все, его спросят при загрузке',
+    again: 'Повторите пароль',
+    ok: 'ВЫГРУЗИТЬ',
+  );
+  if (pw == null || !context.mounted) return false;
+  try {
+    final dir = await services.tempDir();
+    final app = await services.appDir();
+    if (!context.mounted) return false;
+    if (together) {
+      final all = Node(
+        id: newId(),
+        type: NodeType.folder,
+        title: chosenName(from, tops.length),
+        parentId: from?.id,
+      );
+      final f = await _busy(
+        context,
+        'Упаковываю «${all.title}»…',
+        () => exportFolder(
+          vault,
+          all,
+          pw,
+          File('${dir.path}/${_fileName(all.title)}'),
+          dir,
+          tops: tops,
+        ),
+      );
+      final kept = await keepExport(app, all.id, f);
+      if (!context.mounted) return false;
+      await _hand(context, kept, 'Папка Notty: ${all.title}');
+      return true;
+    }
+    final names = <String>{};
+    final out = await _busy(context, 'Упаковываю: ${tops.length}…', () async {
+      final out = <File>[];
+      for (final n in tops) {
+        // Two notes may be called the same.
+        var name = _fileName(n.displayTitle);
+        for (var i = 2; !names.add(name.toLowerCase()); i++) {
+          name = _fileName('${n.displayTitle} $i');
+        }
+        final f = await exportFolder(
+          vault,
+          n,
+          pw,
+          File('${dir.path}/$name'),
+          dir,
+        );
+        out.add(await keepExport(app, n.id, f));
+      }
+      return out;
+    });
+    await services.shareFiles(out);
+    return true;
+  } catch (e) {
+    if (context.mounted) showSnack(context, 'Не удалось: $e');
+    return false;
   }
 }
 

@@ -116,6 +116,19 @@ List<Node> packContents(Vault v, Node folder) {
   return out;
 }
 
+/// Of the chosen [ids] those that lie in no other chosen folder: what lies
+/// in one goes with it.
+List<Node> packTops(Vault v, Iterable<String> ids) {
+  final all = {...ids};
+  return [
+    for (final id in all)
+      if (v.get(id) case final n?
+          when !n.isTrashed &&
+              !v.path(n.parentId).any((f) => all.contains(f.id)))
+        n,
+  ];
+}
+
 Future<File> exportFolder(
   Vault v,
   Node folder,
@@ -123,6 +136,9 @@ Future<File> exportFolder(
   File target,
   Directory temp, {
   int? iterations,
+  // Several notes and folders in one file: [folder] is made up for them, it
+  // is not in the vault, and they lie in it on the other side.
+  List<Node>? tops,
   // For packs that get updated: all notes are here (those an earlier one
   // had and this one lacks go), what the pack before it brought, and the
   // files the receiver has already.
@@ -131,7 +147,10 @@ Future<File> exportFolder(
   Set<String> known = const {},
 }) async {
   iterations ??= packIterations;
-  final nodes = packContents(v, folder);
+  final nodes = tops == null
+      ? packContents(v, folder)
+      : [folder, for (final n in tops) ...packContents(v, n)];
+  final inside = {for (final n in tops ?? const <Node>[]) n.id};
   final salt = randomBytes(16);
   final cipher = await Cipher.fromBytes(
     await Cipher.deriveKey(password, salt, iterations),
@@ -183,6 +202,7 @@ Future<File> exportFolder(
       'nodes': [
         for (final n in nodes)
           n.toJson()
+            ..addAll({if (inside.contains(n.id)) 'parentId': folder.id})
             ..['attachments'] = [
               for (final a in n.attachments)
                 // The untouched file of an edited one stays here.

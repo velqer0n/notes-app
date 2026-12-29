@@ -167,6 +167,7 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Куда ляжет папка из файла: `packPlace` в `lib/data/folder_pack.dart`, вопрос — `_whereTo` в `folder_pack_ui.dart`.
 - Одинаковые файлы: `SimilarScreen(only: ids)` / `openSimilar` в `lib/ui/widgets/similar_media.dart` (строка меню `same`).
 - Меню открытой папки (⋮) — тот же `showItemActions(inside: true)`; строки, полезные и папке, и заметке, держать в обоих меню (`test/same_in_menus_test.dart`).
+- Выгрузка нескольких: `exportSeveralFlow` (`folder_pack_ui.dart`), `sharePdfOfSeveral` (`pdf_export.dart`), вопрос `askTogether`; папку под паролем сперва открывает `ensureFolderOpen`.
 - Одна заметка в файл: тот же `exportFolder`, корень — сама заметка (`packOut` в `showItemActions`, кроме умных папок).
 - Открыть файл другим приложением и установщик: `OpenFile.kt` (`openFile` в MainActivity). Зависший запуск: `startIs` из `main.dart`, сторож `lookAtStart` в MainActivity, экран `StartTrouble`; проверка на эмуляторе — `tool/again.sh`.
 - Экран, чья заметка или папка пропала: `GonePage` (`lib/ui/widgets/gone_page.dart`), никогда не пустой `Scaffold`.

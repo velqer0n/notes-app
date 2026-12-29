@@ -15,6 +15,7 @@ import '../data/vault.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'export_text.dart';
+import 'folder_pack_ui.dart' show askTogether, chosenName, chosenToGoOut;
 import 'widgets/item_icon.dart' show templateColor;
 
 /// Fonts with Cyrillic; tests may hand their own.
@@ -537,6 +538,92 @@ List<pw.Widget> _styled(String text, PdfFonts fonts) => [
 String _plain(String s) =>
     _glyphs(s.replaceAllMapped(wikiLinkRe, (m) => m.group(1)!));
 
+/// "PDF" of several notes and folders: one file or one for each. Returns
+/// whether it was done.
+Future<bool> sharePdfOfSeveral(
+  BuildContext context,
+  Iterable<String> ids, {
+  Node? from,
+}) async {
+  final vault = context.vault;
+  final services = context.services;
+  final tops = await chosenToGoOut(context, ids);
+  if (tops == null || !context.mounted) return false;
+  if (tops.length == 1) {
+    await sharePdf(context, tops.single);
+    return true;
+  }
+  final together = await askTogether(context, tops.length, 'Сохранить в PDF');
+  if (together == null || !context.mounted) return false;
+  Toasts.instance.show('Делаю PDF…');
+  try {
+    final dir = await services.tempDir();
+    final fonts = await PdfFonts.load();
+    List<(String, Node)> of(Node n) => !n.isFolder
+        ? [('', n)]
+        : [
+            for (final (path, x) in pdfContents(vault, n))
+              (path.isEmpty ? n.displayTitle : '${n.displayTitle} / $path', x),
+          ];
+    if (together) {
+      final title = chosenName(from, tops.length);
+      // Notes on their own first: a heading of a folder goes on till the
+      // next one.
+      final notes = [
+        for (final n in tops)
+          if (!n.isFolder) ('', n),
+        for (final n in tops)
+          if (n.isFolder) ...of(n),
+      ];
+      if (notes.isEmpty) {
+        Toasts.instance.show('В папках нет записей');
+        return false;
+      }
+      await services.shareFile(
+        await buildPdf(
+          vault,
+          notes,
+          File('${dir.path}/${_fileName(title)}'),
+          title: title,
+          fonts: fonts,
+          cover: true,
+        ),
+        text: title,
+      );
+      return true;
+    }
+    final names = <String>{};
+    final out = <File>[];
+    for (final n in tops) {
+      final notes = n.isFolder ? pdfContents(vault, n) : [('', n)];
+      if (notes.isEmpty) continue;
+      var name = _fileName(n.displayTitle);
+      for (var i = 2; !names.add(name.toLowerCase()); i++) {
+        name = _fileName('${n.displayTitle} $i');
+      }
+      out.add(
+        await buildPdf(
+          vault,
+          notes,
+          File('${dir.path}/$name'),
+          title: n.displayTitle,
+          fonts: fonts,
+          cover: n.isFolder,
+        ),
+      );
+    }
+    if (out.isEmpty) {
+      Toasts.instance.show('В папках нет записей');
+      return false;
+    }
+    await services.shareFiles(out);
+    return true;
+  } catch (e) {
+    Toasts.instance.show('Не удалось сделать PDF: $e');
+    return false;
+  }
+}
+
 String _fileName(String title) {
   final clean = title
       .replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ')
@@ -550,6 +637,7 @@ Future<void> sharePdf(BuildContext context, Node node) async {
   final vault = context.vault;
   final services = context.services;
   try {
+    if (node.isFolder && !await ensureFolderOpen(context, vault, node)) return;
     final dir = await services.tempDir();
     final fonts = await PdfFonts.load();
     final isFolder = node.isFolder;

@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'similar_media.dart' show openSimilar;
 import '../compare/compare_screen.dart';
+import '../folder_pack_ui.dart' show exportSeveralFlow;
 import '../folder_shrink.dart';
+import '../pdf_export.dart' show sharePdfOfSeveral;
 import '../../data/models.dart';
 import '../../data/suggest.dart';
 import '../../data/templates.dart';
@@ -116,6 +118,31 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                 await showSelectionInfo(screen, ids);
               case 'shrink':
                 await openFolderShrink(screen, ids);
+              case 'packOut':
+                if (await exportSeveralFlow(
+                  screen,
+                  ids,
+                  from: vault.get(folderId ?? ''),
+                )) {
+                  _clear();
+                }
+              case 'pdf':
+                if (await sharePdfOfSeveral(
+                  screen,
+                  ids,
+                  from: vault.get(folderId ?? ''),
+                )) {
+                  _clear();
+                }
+              case 'pin':
+                final pinned = ids.every(
+                  (id) => vault.get(id)?.pinned ?? false,
+                );
+                for (final id in ids) {
+                  if (vault.get(id)?.pinned == pinned) {
+                    await vault.togglePin(id);
+                  }
+                }
               case 'same':
                 await openSimilar(screen, ids);
               case 'compare':
@@ -172,6 +199,21 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
               key: Key('selStar'),
               value: 'star',
               child: Text('В избранное / убрать'),
+            ),
+            const PopupMenuItem(
+              key: Key('selPin'),
+              value: 'pin',
+              child: Text('Закрепить / открепить'),
+            ),
+            const PopupMenuItem(
+              key: Key('selPackOut'),
+              value: 'packOut',
+              child: Text('Выгрузить в файл (с паролем)'),
+            ),
+            const PopupMenuItem(
+              key: Key('selPdf'),
+              value: 'pdf',
+              child: Text('Сохранить в PDF'),
             ),
             const PopupMenuItem(
               key: Key('selListen'),
