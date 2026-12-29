@@ -35,3 +35,16 @@
 Вырезание фигур (MobileSAM, Apache 2.0, см. `cut/NOTICE.txt`) и чтение текста
 (Tesseract, Apache 2.0). Раньше лежали внутри APK, теперь скачиваются по кнопке
 (`lib/services/extra_part.dart`).
+
+# models/ocr
+
+Чтение текста на страницах комиксов (русский, английский, японский, китайский,
+в том числе столбцами). Скачивается по кнопке.
+
+- Откуда: [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) в формате ONNX
+  из [RapidOCR](https://github.com/RapidAI/RapidOCR) 3.10: `PP-OCRv6_det_small`
+  (`find.onnx`, без изменений), `PP-OCRv6_rec_small` (`read.onnx`),
+  `cyrillic_PP-OCRv5_rec_mobile` (`read_ru.onnx`).
+- Лицензия: Apache 2.0.
+- Что изменено: у двух читающих моделей на выходе сразу самый вероятный знак и
+  уверенность в нём, а список знаков лежит рядом в `.txt`.
