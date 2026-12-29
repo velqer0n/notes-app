@@ -4,8 +4,12 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/comic_info.dart';
 import '../../data/comic_name.dart' show comicLanguages, comicName;
+import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/page_zip.dart';
+import '../../data/phone_folder.dart' show sealed;
 import '../../data/vault.dart';
 import '../app_scope.dart';
 import '../theme.dart';
@@ -18,7 +22,11 @@ const comicFields = {
   'translators': 'Перевод',
   'langs': 'Язык',
   'aliases': 'Другое название',
+  'tags': 'Теги',
 };
+
+/// What [n] has in the field [key]: its tags are the note's own.
+Object? comicField(Node n, String key) => key == 'tags' ? n.tags : n.data[key];
 
 /// The title and the fields as they were left; null = nothing changed.
 /// [known]: what other titles have, offered under the field.
@@ -42,7 +50,7 @@ Map<String, Set<String>> knownAbout(Vault v) {
   for (final o in v.allNotes()) {
     if (o.data['template'] != 'title' || v.isBehindLock(o)) continue;
     known.forEach((k, to) {
-      final x = o.data[k];
+      final x = comicField(o, k);
       to.addAll([
         for (final y in x is List ? x : [x])
           if ('${y ?? ''}'.trim().isNotEmpty) '$y'.trim(),
@@ -58,27 +66,67 @@ Future<void> editAboutOf(BuildContext context, Node n) async {
   final v = context.vault;
   final known = knownAbout(v);
   final name = comicName(n.title, authors: known['author']!);
-  final had = {for (final k in comicFields.keys) k: ?n.data[k]};
+  final had = {for (final k in comicFields.keys) k: ?comicField(n, k)};
   bool empty(Object? x) => x == null || x is List && x.isEmpty || x == '';
+  final info = await comicInfoOf(v, n, authors: known['author']!);
+  if (!context.mounted) return;
+  final about = <String, dynamic>{...had}..removeWhere((_, x) => empty(x));
+  final before = about.length;
+  fillAbout(about, info?.data ?? const {});
+  final told = about.length > before;
+  fillAbout(about, name.data);
   final r = await editComicAbout(
     context,
     name.tells ? name.title : n.title,
-    {
-      ...name.data,
-      for (final e in had.entries)
-        if (!empty(e.value)) e.key: e.value,
-    },
+    about,
     known: known,
-    note: name.tells ? 'Разобрано из названия: ${n.title}' : null,
+    note: [
+      if (told) 'Пустое заполнено из файла, который лежит со страницами',
+      if (name.tells) 'Разобрано из названия: ${n.title}',
+    ].join('\n'),
   );
   if (r == null) return;
   n.title = r.$1;
   for (final k in comicFields.keys) {
     final x = r.$2[k];
-    empty(x) ? n.data.remove(k) : n.data[k] = x;
+    if (k == 'tags') {
+      n.tags = [for (final t in x as List? ?? const []) '$t'];
+    } else {
+      empty(x) ? n.data.remove(k) : n.data[k] = x;
+    }
   }
   await v.save(n);
   Toasts.instance.show('Сохранено');
+}
+
+/// What the first chapter of [n], or a file lying in the note, says of it.
+Future<ComicInfo?> comicInfoOf(
+  Vault v,
+  Node n, {
+  Iterable<String> authors = const [],
+}) async {
+  try {
+    final c = chaptersOf(n).where((c) => !c.away).firstOrNull;
+    if (c != null) {
+      final z = await PageZip.open(sealed(v, c.att));
+      final i = await comicInfoIn(z, authors: authors);
+      if (i != null) return i;
+    }
+    for (final a in n.attachments) {
+      if (!isComicInfo(a.name) || !a.hasBlob || a.size > comicInfoMost) {
+        continue;
+      }
+      final i = readComicInfo(
+        a.name,
+        await v.readAttachment(a.id),
+        authors: authors,
+      );
+      if (i != null) return i;
+    }
+  } catch (_) {
+    // Only a hint: the window opens without it.
+  }
+  return null;
 }
 
 class _About extends StatefulWidget {
@@ -187,13 +235,13 @@ class _AboutState extends State<_About> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ?widget.head,
-            if (widget.note case final t?)
+            if (widget.note case final t? when t.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(
                   t,
                   key: const Key('aboutNote'),
-                  maxLines: 3,
+                  maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: NColors.textDim, fontSize: 12),
                 ),
@@ -209,6 +257,7 @@ class _AboutState extends State<_About> {
               TextField(
                 key: Key('about_$key'),
                 controller: _by[key],
+                maxLines: key == 'tags' ? null : 1,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: label,

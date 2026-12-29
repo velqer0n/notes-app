@@ -285,7 +285,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       given: given,
       look: pdf ? lookAtPdf : null,
       boxes: unboxer(_services, await _services.tempDir()),
-      authors: _known('author'),
+      authors: knownAbout(_vault)['author']!,
       report: (n) {
         if (mounted && !_stop) setState(() => _count = n);
         return !_stop;
@@ -309,15 +309,6 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     });
     if (r != null) unawaited(_lookApart(r));
   }
-
-  /// What titles here have in the field [key], to choose from.
-  Set<String> _known(String key) => {
-    for (final n in _vault.allNotes())
-      if (n.data['template'] == 'title' && !_vault.isBehindLock(n))
-        if (n.data[key] case final v?)
-          for (final x in v is List ? v : [v])
-            if ('$x'.trim().isNotEmpty) '$x'.trim(),
-  };
 
   /// The one beside [g] that is the same comic in another language.
   FoundGroup? _inOtherWords(FoundGroup g) {
@@ -957,6 +948,10 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
           subtitle: Text(
             [
               if (about.isNotEmpty && title == null) about,
+              for (final i in g.items)
+                if (i.missing > 0)
+                  'Скачан не полностью: страниц ${i.pages}, а должно быть '
+                      '${i.info!.pages}',
               '$what · ${packSize(g.bytes)}',
               if (g.kind == FoundKind.chapters)
                 [
@@ -1181,7 +1176,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         context,
         g.title,
         g.about,
-        known: {for (final k in comicFields.keys) k: _known(k)},
+        known: knownAbout(_vault),
       );
       if (r != null) {
         g

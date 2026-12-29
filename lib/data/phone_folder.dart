@@ -11,6 +11,7 @@ import '../core/crypto.dart';
 import '../core/image_size.dart';
 import '../core/natural_sort.dart';
 import 'author_of.dart';
+import 'comic_info.dart';
 import 'comic_name.dart';
 import 'episodes.dart';
 import 'title_parts.dart';
@@ -121,8 +122,17 @@ class FoundItem {
   /// The folder of the pages inside an archive that holds several chapters.
   final String? dir;
   final int pages;
+
+  /// What a file by its pages says of it.
+  final ComicInfo? info;
   bool on = true;
-  FoundItem(this.files, {this.chapter, this.dir, this.pages = 0});
+  FoundItem(this.files, {this.chapter, this.dir, this.pages = 0, this.info});
+
+  /// Fewer pages than there must be: how many are missing.
+  int get missing =>
+      info == null || !info!.whole || pages == 0 || pages >= info!.pages
+      ? 0
+      : info!.pages - pages;
 
   int get bytes => files.fold(0, (a, f) => a + f.size);
   bool get isArchive =>
@@ -231,6 +241,7 @@ class FoundGroup {
           ),
           dir: i.dir,
           pages: i.pages,
+          info: i.info,
         )..on = i.on,
     ];
     final all = [...named(this), ...named(o)];
@@ -240,7 +251,7 @@ class FoundGroup {
     about = {
       ...o.about,
       ...about,
-      for (final k in const ['langs', 'translators', 'artists'])
+      for (final k in const ['langs', 'translators', 'artists', 'tags'])
         if ({...of(this, k), ...of(o, k)}.toList() case final l
             when l.isNotEmpty)
           k: l,
@@ -309,7 +320,7 @@ class FoundGroup {
   }
 
   /// All its pictures are the pages of one chapter.
-  void asChapter() {
+  void asChapter([ComicInfo? info]) {
     final files = [for (final i in items) ...i.files];
     final n = parseChapterName(title);
     items
@@ -319,6 +330,7 @@ class FoundGroup {
           files,
           chapter: n ?? (title: title, volume: '', number: '1', name: ''),
           pages: files.length,
+          info: info,
         ),
       );
     if (n != null && n.title.isNotEmpty) title = n.title;
@@ -491,8 +503,11 @@ Future<FoundFolder?> scanFolder(
   // Folders full of pages, named by a number, beside others alike.
   final paged = <String, ChapterName>{};
   for (final MapEntry(:key, :value) in by.entries) {
-    if (key.isEmpty || !value.every((f) => isPageName(f.name))) continue;
-    if (value.length < 2) continue;
+    if (key.isEmpty ||
+        !value.every((f) => isPageName(f.name) || isComicInfo(f.name))) {
+      continue;
+    }
+    if (value.where((f) => isPageName(f.name)).length < 2) continue;
     final n = parseChapterName(p.posix.basename(key));
     if (n == null || _isYear(n)) continue;
     paged[key] = n;
@@ -508,12 +523,42 @@ Future<FoundFolder?> scanFolder(
 
   for (final rel in by.keys.toList()..sort(naturalCompare)) {
     final files = by[rel]!..sort((a, b) => naturalCompare(a.path, b.path));
+    // «Кит.json» is of «Кит.cbz»; one by itself is of all there is here.
+    final papers = [
+      for (final f in files)
+        if (isComicInfo(f.name)) f,
+    ];
+    final said = <String, ComicInfo>{};
+    for (final f in papers.take(50)) {
+      if (f.size > comicInfoMost) continue;
+      try {
+        final i = readComicInfo(
+          f.name,
+          await f.file.readAsBytes(),
+          authors: authors,
+        );
+        if (i != null) said[p.basenameWithoutExtension(f.name)] = i;
+      } catch (_) {
+        // Not read: it is only a hint.
+      }
+    }
+    final info = said.length == 1 ? said.values.single : null;
     if (paged[rel] case final n?) {
       final from = up(rel);
-      chapters(
-        from,
-        n.title.isEmpty ? nameOf(from) : n.title,
-      ).items.add(FoundItem(files, chapter: n, pages: files.length));
+      final pages = [
+        for (final f in files)
+          if (!papers.contains(f)) f,
+      ];
+      chapters(from, n.title.isEmpty ? nameOf(from) : n.title).items.add(
+        FoundItem(pages, chapter: n, pages: pages.length, info: info),
+      );
+      if (papers.isNotEmpty) {
+        groups.add(
+          FoundGroup(rel, FoundKind.other, nameOf(rel), [
+            for (final f in papers) FoundItem([f]),
+          ], on: false),
+        );
+      }
       continue;
     }
     final pictures = <FoundFile>[];
@@ -539,7 +584,7 @@ Future<FoundFolder?> scanFolder(
         books.addAll(found);
         if (report?.call(count) == false) return null;
       } else if (_archives.contains(ext)) {
-        final found = await _lookInto(f);
+        final found = await _lookInto(f, authors);
         if (found.isEmpty) {
           other.add(f);
           continue;
@@ -583,6 +628,26 @@ Future<FoundFolder?> scanFolder(
     ]);
     for (final (i, b) in books.indexed) {
       final n = b.chapter!;
+      final info =
+          b.info ??
+          (b.dir != null
+              ? null
+              : said[p.basenameWithoutExtension(b.files.single.name)] ??
+                    (books.length == 1 && said.length == 1
+                        ? said.values.single
+                        : null));
+      // It says itself what it is, whatever the file is called.
+      if (info != null && info.whole && b.dir == null) {
+        final t = info.title.isEmpty ? nameOf(rel) : info.title;
+        final own = (title: t, volume: '', number: '1', name: '');
+        final g = chapters(rel, t);
+        fillAbout(g.about, info.data);
+        fillAbout(g.about, comicName(n.name, authors: authors).data);
+        g.items.add(
+          FoundItem(b.files, chapter: own, pages: b.pages, info: info),
+        );
+        continue;
+      }
       final better = b.dir == null && n.title.isEmpty && n.number.isEmpty
           ? names[i]
           : null;
@@ -599,7 +664,10 @@ Future<FoundFolder?> scanFolder(
           (alone ? (title: whole.title, volume: '', number: '1', name: '') : n);
       final g = chapters(rel, c.title.isEmpty ? nameOf(rel) : c.title);
       if (alone) g.about = {...whole.data, ...g.about};
-      g.items.add(FoundItem(b.files, chapter: c, dir: b.dir, pages: b.pages));
+      if (info != null) fillAbout(g.about, info.data);
+      g.items.add(
+        FoundItem(b.files, chapter: c, dir: b.dir, pages: b.pages, info: info),
+      );
     }
     final here = groups
         .where((g) => g.folder == rel && g.kind == FoundKind.chapters)
@@ -647,6 +715,20 @@ Future<FoundFolder?> scanFolder(
       }
     }
 
+    if (info != null && info.whole && books.isEmpty && pictures.length > 1) {
+      // Pages lying as they are, with a file that tells of them.
+      groups.add(
+        FoundGroup(
+            rel,
+            FoundKind.pictures,
+            info.title.isEmpty ? nameOf(rel) : info.title,
+            one(pictures),
+          )
+          ..asChapter(info)
+          ..about = {...info.data},
+      );
+      pictures.clear();
+    }
     put(FoundKind.pictures, pictures, 3);
     put(FoundKind.files, rest, 2);
     if (other.isNotEmpty) {
@@ -700,17 +782,17 @@ String folderTitle(String path) => switch (p.basename(path)) {
 };
 
 /// Chapters in an archive: itself, or each folder of pages inside it.
-Future<List<FoundItem>> _lookInto(FoundFile f) async {
+Future<List<FoundItem>> _lookInto(FoundFile f, Iterable<String> authors) async {
   final PageZip z;
   try {
     z = await PageZip.open(FileSource(f.file));
   } catch (_) {
     return const [];
   }
-  return _chaptersIn(z, f);
+  return _chaptersIn(z, f, await comicInfoIn(z, authors: authors));
 }
 
-List<FoundItem> _chaptersIn(PageZip z, FoundFile f) {
+List<FoundItem> _chaptersIn(PageZip z, FoundFile f, [ComicInfo? info]) {
   final pages = z.pages();
   final all = z.entries.where((e) => !e.name.endsWith('/')).length;
   if (pages.isEmpty || pages.length * 2 < all || pages.first.locked) {
@@ -741,6 +823,7 @@ List<FoundItem> _chaptersIn(PageZip z, FoundFile f) {
             ),
             dir: d,
             pages: z.pages(d).length,
+            info: info?.whole ?? true ? null : info,
           ),
       ];
     }
@@ -750,6 +833,7 @@ List<FoundItem> _chaptersIn(PageZip z, FoundFile f) {
       [f],
       chapter: own ?? (title: '', volume: '', number: '', name: base),
       pages: pages.length,
+      info: info,
     ),
   ];
 }
@@ -883,6 +967,8 @@ Future<TakenIn> takeIn(
                 o.folder.startsWith('${g.folder}/')),
       ) &&
       (g.kind != FoundKind.chapters ||
+          // Its own file names it, not the folder.
+          g.items.length == 1 && (g.items.single.info?.whole ?? false) ||
           titleKey(g.title) == titleKey(p.posix.basename(g.folder)));
 
   bool stop() => r.stopped = stopped?.call() ?? false;
@@ -930,11 +1016,11 @@ Future<TakenIn> takeIn(
       if (t.str('kind').isEmpty) t.data['kind'] = g.strip ? 'Манхва' : 'Манга';
       // What is written there already stays as it is.
       if (given == null) {
-        for (final e in g.about.entries) {
-          final was = t.data[e.key];
-          if (was == null || was == '' || was is List && was.isEmpty) {
-            t.data[e.key] = e.value;
-          }
+        fillAbout(t.data, {...g.about}..remove('tags'));
+        if (t.tags.isEmpty) {
+          t.tags = [
+            for (final x in (g.about['tags'] as List?) ?? const []) '$x',
+          ];
         }
         final a = authorHere(v, t.parentId);
         if (a.isNotEmpty && t.str('author').isEmpty) t.data['author'] = a;

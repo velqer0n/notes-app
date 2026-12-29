@@ -25,7 +25,7 @@ void main() {
       Directionality(textDirection: TextDirection.ltr, child: page.view()),
     );
     const album = 'https://vk.com/album-22822305_126315661';
-    await page.open(album);
+    await page.open(phoneAddress(album));
     final g = WebGathering();
     var idle = 0, tall = 0;
     for (var i = 0; i < 120 && idle < (g.length == 0 ? 60 : 6); i++) {
@@ -65,6 +65,7 @@ void main() {
     }
     expect(g.length, greaterThan(100));
     expect(idle, greaterThan(5));
+    expect(g.title.length, greaterThan(4));
     final agent = await page.agent();
     final jar = await browserCookies(Uri.parse(page.address.value));
     debugPrint('web: agent $agent, cookies ${jar.length}');

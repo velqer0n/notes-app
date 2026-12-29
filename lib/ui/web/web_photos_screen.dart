@@ -97,7 +97,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     _focus.unfocus();
     _field.text = u;
     setState(() => _opened = true);
-    await _page.open(u);
+    await _page.open(phoneAddress(u));
   }
 
   Future<void> _paste() async {

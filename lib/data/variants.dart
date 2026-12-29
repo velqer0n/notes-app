@@ -672,7 +672,81 @@ Future<(SmallPicture, SmallPicture)?> changePixels(
 /// does not open.
 Future<Changes?> changesOf(Uint8List a, Uint8List b) async {
   final both = await changePixels(a, b);
-  return both == null ? null : _apart(both.$1, both.$2);
+  if (both == null) return null;
+  final c = await _apart(both.$1, both.$2);
+  if (c.other || c.moved || c.places.isNotEmpty) return c;
+  // Made small they are alike: a spot of a few points may still differ.
+  final la = await longSide(a);
+  if (la <= math.max(both.$1.w, both.$1.h) || la != await longSide(b)) return c;
+  final side = math.min(la, 2560);
+  final p = await smallPixels(a, side), q = await smallPixels(b, side);
+  if (p == null || q == null || p.w != q.w || p.h != q.h) return c;
+  final spots = await _spotsOf(p, q);
+  return spots.isEmpty
+      ? c
+      : Changes([for (final r in spots) (a: r, b: r)], share: c.share);
+}
+
+Future<List<ui.Rect>> _spotsOf(SmallPicture p, SmallPicture q) =>
+    Isolate.run(() => findSpots(p, q));
+
+/// Small places where two pictures of one size differ, whatever the packing
+/// and the light. Means of 4×4 points: another packing moves such a mean by
+/// 11 at most, a line drawn anew by 50 and more.
+List<ui.Rect> findSpots(SmallPicture a, SmallPicture b) {
+  const n = 4;
+  final w = a.w ~/ n, h = a.h ~/ n;
+  Float64List means(SmallPicture p) {
+    final out = Float64List(w * h);
+    for (var y = 0; y < h * n; y++) {
+      for (var x = 0; x < w * n; x++) {
+        out[y ~/ n * w + x ~/ n] += _grey(p.rgba, (y * p.w + x) * 4) / (n * n);
+      }
+    }
+    return out;
+  }
+
+  final p = means(a), q = means(b);
+  // The light of the whole: q is about p * k + m.
+  var sp = 0.0, sq = 0.0, spp = 0.0, spq = 0.0;
+  for (var i = 0; i < p.length; i++) {
+    sp += p[i];
+    sq += q[i];
+    spp += p[i] * p[i];
+    spq += p[i] * q[i];
+  }
+  final c = p.length, vp = spp - sp * sp / c;
+  final k = vp < 1 ? 1.0 : (spq - sp * sq / c) / vp, m = (sq - k * sp) / c;
+  final off = <int>{
+    for (var i = 0; i < c; i++)
+      if ((q[i] - p[i] * k - m).abs() > 20) i,
+  };
+  // All over the picture: sharpened or drawn with other curves, no spot.
+  if (off.length > c / 200) return const [];
+  final out = <ui.Rect>[];
+  while (off.isNotEmpty) {
+    final near = [off.first];
+    off.remove(near.first);
+    for (var i = 0; i < near.length; i++) {
+      final x = near[i] % w, y = near[i] ~/ w;
+      for (var yy = math.max(0, y - 3); yy <= math.min(h - 1, y + 3); yy++) {
+        for (var xx = math.max(0, x - 3); xx <= math.min(w - 1, x + 3); xx++) {
+          if (off.remove(yy * w + xx)) near.add(yy * w + xx);
+        }
+      }
+    }
+    if (near.length < 3) continue;
+    final xs = near.map((i) => i % w), ys = near.map((i) => i ~/ w);
+    out.add(
+      ui.Rect.fromLTRB(
+        math.max(0, xs.reduce(math.min) - 1) / w,
+        math.max(0, ys.reduce(math.min) - 1) / h,
+        math.min(w, xs.reduce(math.max) + 2) / w,
+        math.min(h, ys.reduce(math.max) + 2) / h,
+      ),
+    );
+  }
+  return out;
 }
 
 Future<Changes> _apart(SmallPicture p, SmallPicture q) =>

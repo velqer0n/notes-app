@@ -33,6 +33,11 @@ void main() {
     // What is not understood is not lost.
     expect(b.title, 'Mizu no Oto (C99) [Digital]');
 
+    expect(comicName('［kano］石の歌').author, 'kano');
+    expect(comicName('［kano］石の歌').title, '石の歌');
+    final c = comicName('[(Tori, Kano)] Blue Pond 2 [English]');
+    expect(c.author, 'Tori');
+    expect(c.artists, ['Kano']);
     expect(comicName('river stone').title, 'river stone');
     expect(comicName('river stone').tells, isFalse);
     expect(comicName('Дом - Сад').title, 'Дом - Сад');

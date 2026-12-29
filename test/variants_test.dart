@@ -290,6 +290,31 @@ void main() {
     });
   });
 
+  testWidgets('a spot of a few points on a big page is no copy', (t) async {
+    await t.runAsync(() async {
+      const all = Rect.fromLTWH(0, 0, 900, 600);
+      final base = await drawing(1);
+      final a = await _over(base, (_) {}, scale: 2);
+      const spot = Rect.fromLTWH(500, 300, 9, 2.5);
+      final b = await _over(
+        base,
+        (c) => c.drawRect(spot, Paint()..color = Colors.white),
+        scale: 2,
+      );
+      expect(await samePicture(a, b), isFalse);
+      final at = (await changesOf(a, b))!.places.single.a;
+      expect(at.contains(const Offset(504.5 / 900, 301.2 / 600)), isTrue);
+      expect(at.width, lessThan(.03));
+      // Darker as a whole and with less in the shadows: still the same.
+      final c = await _over(
+        base,
+        (c) => c.drawRect(all, Paint()..color = const Color(0x28000000)),
+        scale: 2,
+      );
+      expect(await samePicture(a, c), isTrue);
+    });
+  });
+
   testWidgets('half of it covered, a cage, a window with a detail: one group', (
     t,
   ) async {

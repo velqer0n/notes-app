@@ -179,6 +179,30 @@ void main() {
     ]);
   });
 
+  test('a page for a phone; a name that says something', () {
+    expect(
+      phoneAddress('https://vk.com/album-1_2?rev=1'),
+      'https://m.vk.com/album-1_2?rev=1',
+    );
+    for (final u in ['https://m.vk.com/a', 'https://vk.com.site/a']) {
+      expect(phoneAddress(u), u);
+    }
+    final g = WebGathering();
+    PageLook look(String t, {bool photo = false}) => PageLook.of(
+      jsonEncode({
+        ..._look([if (photo) 1], {if (photo) 1: _photo(1)}),
+        'title': t,
+      }),
+    )!;
+    g.take(look('VK'));
+    expect(g.title, '');
+    g.take(look('Вход'));
+    g.take(look('Море | VK', photo: true));
+    expect(g.title, 'Море');
+    g.take(look('Другое'));
+    expect(g.title, 'Море');
+  });
+
   test('photos keep the order of the page, also those that came late', () {
     final g = WebGathering();
     PageLook look(Map<String, Object?> m) => PageLook.of(jsonEncode(m))!;

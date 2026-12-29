@@ -1578,7 +1578,7 @@ class _RatingRow extends StatelessWidget {
   }
 }
 
-class _TagsRow extends StatelessWidget {
+class _TagsRow extends StatefulWidget {
   final Node node;
   final bool readOnly;
   final VoidCallback onChanged;
@@ -1589,22 +1589,39 @@ class _TagsRow extends StatelessWidget {
   });
 
   @override
+  State<_TagsRow> createState() => _TagsRowState();
+}
+
+class _TagsRowState extends State<_TagsRow> {
+  /// A comic may come with thirty of them.
+  static const _few = 8;
+  bool _all = false;
+
+  @override
   Widget build(BuildContext context) {
+    final tags = widget.node.tags;
+    final shut = !_all && tags.length > _few + 2;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Wrap(
         spacing: 6,
         runSpacing: 4,
         children: [
-          for (final t in node.tags)
+          for (final t in shut ? tags.take(_few) : tags)
             InputChip(
               label: Text('#$t'),
-              onDeleted: readOnly
+              onDeleted: widget.readOnly
                   ? null
                   : () {
-                      node.tags.remove(t);
-                      onChanged();
+                      tags.remove(t);
+                      widget.onChanged();
                     },
+            ),
+          if (shut)
+            ActionChip(
+              key: const Key('tagsMore'),
+              label: Text('Ещё ${tags.length - _few}'),
+              onPressed: () => setState(() => _all = true),
             ),
         ],
       ),

@@ -53,7 +53,8 @@ const comicLanguages = {
   'Без слов': ['textless', 'speechless', 'text cleaned', 'без слов'],
 };
 
-String _language(String s) {
+/// One of [comicLanguages], '' = it is no language.
+String comicLanguage(String s) {
   final w = s.trim().toLowerCase();
   for (final e in comicLanguages.entries) {
     if (e.value.contains(w)) return e.key;
@@ -85,7 +86,15 @@ List<String> _people(String s) => [
 /// [file] without its ending; [authors]: those there are already, «Leveen
 /// collection» begins with one of them.
 ComicName comicName(String file, {Iterable<String> authors = const []}) {
-  var s = file.replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  var s = file
+      .replaceAll('_', ' ')
+      // The wide ones of a Chinese or a Japanese keyboard.
+      .replaceAll(RegExp('[［【]'), '[')
+      .replaceAll(RegExp('[］】]'), ']')
+      .replaceAll('（', '(')
+      .replaceAll('）', ')')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
   // A copy the phone made: «… (1)».
   s = s.replaceFirst(RegExp(r'(?<=\S)\s*\(\d\)$'), '');
   final kept = <String>[];
@@ -103,7 +112,7 @@ ComicName comicName(String file, {Iterable<String> authors = const []}) {
   }
   final who = <String>[];
   for (final t in tails) {
-    final l = _language(t);
+    final l = comicLanguage(t);
     if (l.isNotEmpty && language.isEmpty) {
       language = l;
     } else if (_made.hasMatch(t)) {
@@ -124,13 +133,18 @@ ComicName comicName(String file, {Iterable<String> authors = const []}) {
     if (_circle.firstMatch(m[1]!) case final c?) {
       author = c[1]!.trim();
       artists = _people(c[2]!);
+    } else if (RegExp(r'^\((.+)\)$').firstMatch(m[1]!.trim()) case final c?) {
+      // «[(kano, tori)]»: several, without a circle.
+      final l = _people(c[1]!);
+      author = l.firstOrNull ?? '';
+      artists = l.skip(1).toList();
     } else {
       author = m[1]!.trim();
     }
     s = s.substring(m.end);
   } else if (language.isNotEmpty) {
     final m = _bareFront.firstMatch(s);
-    if (m != null && !_made.hasMatch(m[2]!) && _language(m[2]!).isEmpty) {
+    if (m != null && !_made.hasMatch(m[2]!) && comicLanguage(m[2]!).isEmpty) {
       author = m[1]!.trim();
       artists = _people(m[2]!);
       s = s.substring(m.end);

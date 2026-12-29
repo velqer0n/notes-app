@@ -108,6 +108,8 @@ const collectScript = r'''
     var one = page && a.querySelectorAll('img').length < 2;
     var key = one ? page.split('#')[0].split('?')[0] : url.split('#')[0].split('?')[0];
     if (one && page.indexOf('?') > 0 && !/\/photo-?\d/.test(page)) key = page.split('#')[0];
+    // One photo, whichever of the site's addresses it was opened by.
+    key = key.replace(/^https?:\/\/(m\.|www\.)?vk\.(com|ru)\//, 'https://vk.com/');
     if (here[key]) return;
     here[key] = 1;
     if (!(key in S.ids)) {
@@ -231,7 +233,9 @@ class WebGathering {
   /// True = something new.
   bool take(PageLook l) {
     if (l.first) _ids = {};
-    if (title.isEmpty) title = tidyPageTitle(l.title);
+    // Before the photos the page may still be called otherwise.
+    final t = tidyPageTitle(l.title);
+    if (title.isEmpty || _order.isEmpty && t.isNotEmpty) title = t;
     final by = <String, WebPhoto>{};
     for (final e in l.fresh.entries) {
       _ids[e.key] = e.value.key;
@@ -280,7 +284,19 @@ String tidyPageTitle(String s) => s
       ),
       '',
     )
+    // The site's name alone says nothing of the album.
+    .replaceFirst(
+      RegExp(r'^\s*(ВКонтакте|VK|VK\.com)\s*$', caseSensitive: false),
+      '',
+    )
     .trim();
+
+/// The same page drawn for a phone, where the site has one: the wide one
+/// comes out tiny.
+String phoneAddress(String url) => url.replaceFirst(
+  RegExp(r'^https?://(www\.)?vk\.(com|ru)(?=/|$)', caseSensitive: false),
+  'https://m.vk.com',
+);
 
 /// Where a bigger copy of [url] usually lies, the best first, [url] itself
 /// last. Only addresses the sites give openly for the same picture.

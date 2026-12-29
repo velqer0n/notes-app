@@ -87,7 +87,7 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
   String? note;
   if (one != null) {
     for (final k in comicFields.keys) {
-      final x = one.data[k];
+      final x = comicField(one, k);
       if (x != null && k != 'aliases') about[k] = x;
     }
     final folder = authorHere(v, one.parentId);
@@ -186,7 +186,8 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
       );
       to.data
         ..['kind'] = 'Манга'
-        ..addAll(said.$2);
+        ..addAll({...said.$2}..remove('tags'));
+      to.tags = [for (final x in said.$2['tags'] as List? ?? const []) '$x'];
       await v.save(to);
     }
     // A number that is a word is the name of the chapter.
