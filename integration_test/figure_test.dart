@@ -102,15 +102,16 @@ void main() {
     final png = (await img.toByteData(format: ui.ImageByteFormat.png))!;
     final p = (await agePictures(png.buffer.asUint8List())).single;
     final net = OnnxAgeNet(dir);
-    for (var round = 0; round < 2; round++) {
+    // At a glance twice, then piece by piece.
+    for (var round = 0; round < 3; round++) {
       final t = Stopwatch()..start();
-      final r = await agePicture(net, p);
+      final r = await agePicture(net, p, parts: round == 2);
       debugPrint(
         'age: round $round ${t.elapsedMilliseconds} ms '
         '${r.guess.age.name} ${r.guess.sure} ${r.full}',
       );
       expect(r.guess.age, Age.ordinary);
-      expect(r.full, isTrue);
+      expect(r.full, round == 2);
     }
     await net.close();
   }, timeout: const Timeout(Duration(minutes: 8)));
