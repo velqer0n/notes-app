@@ -240,10 +240,15 @@ void main() {
       l.count('Поиск', [16, 16, 40, 300], now: DateTime(2026, 1, d));
     }
     l.count('Плеер', [16, 60000], now: DateTime(2026, 1, 8));
+    l.about['Запись'] = () => 'файлов 900';
+    l.count('Запись', [4200, 300], now: DateTime(2026, 1, 8));
+    l.about.clear();
+    l.count('Запись', [200], now: DateTime(2026, 1, 8));
     final rows = {for (final (n, r) in l.rows()) n: r.toJson()};
     expect(rows, {
       'Поиск': [28, 14, 7, 300],
       'Плеер': [1, 0, 0, 0],
+      'Запись': [3, 3, 3, 4200, 'файлов 900'],
     });
     final was = l.write();
     l.clear().ignore();

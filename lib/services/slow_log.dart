@@ -17,18 +17,42 @@ class SlowRow {
 
   /// The longest stop, in milliseconds.
   int worst;
-  SlowRow([this.frames = 0, this.late = 0, this.stops = 0, this.worst = 0]);
+
+  /// How much there was on the screen at that stop, '' = not known.
+  String what;
+  SlowRow([
+    this.frames = 0,
+    this.late = 0,
+    this.stops = 0,
+    this.worst = 0,
+    this.what = '',
+  ]);
 
   void add(SlowRow o) {
     frames += o.frames;
     late += o.late;
     stops += o.stops;
-    if (o.worst > worst) worst = o.worst;
+    if (o.worst > worst) {
+      worst = o.worst;
+      what = o.what;
+    }
   }
 
-  List<int> toJson() => [frames, late, stops, worst];
-  static SlowRow? of(Object? j) => j is List && j.length == 4
-      ? SlowRow(j[0] as int, j[1] as int, j[2] as int, j[3] as int)
+  List<Object> toJson() => [
+    frames,
+    late,
+    stops,
+    worst,
+    if (what.isNotEmpty) what,
+  ];
+  static SlowRow? of(Object? j) => j is List && j.length >= 4
+      ? SlowRow(
+          j[0] as int,
+          j[1] as int,
+          j[2] as int,
+          j[3] as int,
+          j.length > 4 ? '${j[4]}' : '',
+        )
       : null;
 }
 
@@ -66,6 +90,10 @@ class SlowLog extends NavigatorObserver {
     );
   }
 
+  /// What a screen open now can say of its size: numbers, never words of
+  /// the notes.
+  final about = <String, String Function()>{};
+
   /// Nobody has touched the screen for [d].
   bool still(Duration d) => DateTime.now().difference(_touched) > d;
 
@@ -85,7 +113,11 @@ class SlowLog extends NavigatorObserver {
       if (t >= lateMs) row.late++;
       if (t < stopMs) continue;
       row.stops++;
-      if (t > row.worst) row.worst = t;
+      if (t > row.worst) {
+        row
+          ..worst = t
+          ..what = about[screen]?.call() ?? '';
+      }
     }
     while (_days.length > days) {
       _days.remove((_days.keys.toList()..sort()).first);

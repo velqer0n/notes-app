@@ -448,6 +448,11 @@ class AttachmentsView extends StatelessWidget {
   /// Up to this many photos and videos are shown whole; more go into a
   /// strip and the gallery.
   static const _gridMax = 4;
+
+  /// Up to this many other files have their cards in the note: they are all
+  /// built at once, and a thousand of them held the screen for seconds. The
+  /// rest are a tap away.
+  static const filesMax = 20;
   final Node node;
   final bool readOnly;
 
@@ -521,6 +526,14 @@ class AttachmentsView extends StatelessWidget {
     final images = all.where((a) => a.kind == AttachmentKind.image).toList();
     final videos = all.where((a) => a.kind == AttachmentKind.video).toList();
     final others = all.where((a) => !isPicture(a)).toList();
+    // One left over is shown rather than counted.
+    final cards = others.length > filesMax + 1
+        ? others.sublist(0, filesMax)
+        : others;
+    final sounds = [
+      for (final a in others)
+        if (a.kind == AttachmentKind.audio) a,
+    ];
     final strip = images.length + videos.length > _gridMax;
     Widget tile(Attachment a, List<Attachment> same, int i) => GestureDetector(
       key: Key(
@@ -656,26 +669,16 @@ class AttachmentsView extends StatelessWidget {
                 ],
               ),
             ),
-          if (others.where((a) => a.kind == AttachmentKind.audio).length > 1)
-            PlayAllButton(
-              sounds: [
-                for (final a in others)
-                  if (a.kind == AttachmentKind.audio) a,
-              ],
-              from: node.title,
-              noteId: node.id,
-            ),
-          for (final a in others)
+          if (sounds.length > 1)
+            PlayAllButton(sounds: sounds, from: node.title, noteId: node.id),
+          for (final a in cards)
             switch (a.kind) {
               AttachmentKind.audio => AudioTile(
                 key: ValueKey(a.id),
                 attachment: a,
                 from: node.title,
                 noteId: node.id,
-                siblings: [
-                  for (final s in others)
-                    if (s.kind == AttachmentKind.audio) s,
-                ],
+                siblings: sounds,
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
               ),
               _ => OtherTile(
@@ -684,6 +687,15 @@ class AttachmentsView extends StatelessWidget {
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
               ),
             },
+          if (cards.length < others.length)
+            TextButton(
+              key: const Key('filesAll'),
+              onPressed: () => _openAll(context),
+              child: Text(
+                'Ещё ${others.length - cards.length} '
+                '${manyWord(others.length - cards.length, 'файл', 'файла', 'файлов')}',
+              ),
+            ),
         ],
       ),
     );

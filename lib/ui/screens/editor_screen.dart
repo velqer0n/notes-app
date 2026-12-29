@@ -25,6 +25,7 @@ import '../widgets/world_map.dart';
 import '../../data/vault.dart';
 import '../../data/vault_store.dart';
 import '../app_scope.dart';
+import '../../services/slow_log.dart';
 import '../dialogs/dialogs.dart';
 import '../export_text.dart';
 import '../pdf_export.dart';
@@ -242,6 +243,30 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  /// For «Где притормаживает»: how big this note is, without a word of it.
+  String _size() {
+    if (_vault.isBehindLock(node) ||
+        _vault.path(node.parentId).any((f) => f.isLocked)) {
+      return '';
+    }
+    final seen = node.attachments
+        .where(
+          (a) =>
+              a.kind == AttachmentKind.image || a.kind == AttachmentKind.video,
+        )
+        .length;
+    final files = node.attachments.length - seen;
+    final parts = node.sections;
+    final letters = parts.fold(node.text.length, (n, s) => n + s.text.length);
+    return [
+      node.template?.name ?? 'обычная',
+      if (seen > 0) 'фото и видео $seen',
+      if (files > 0) 'файлов $files',
+      if (parts.isNotEmpty) 'частей ${parts.length}',
+      'знаков $letters',
+    ].join(', ');
+  }
+
   /// Writes pending edits immediately (used right before the app locks).
   void _flushNow() {
     _debounce?.cancel();
@@ -254,6 +279,8 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   void dispose() {
     _app.beforeLock.remove(_flushNow);
+    final about = SlowLog.instance.about;
+    if (about['Запись'] == _size) about.remove('Запись');
     if (_app.closing && !_viewMode && recipeFilled(node)) _writingOn = node.id;
     _app.leavePlace(node.id);
     _debounce?.cancel();
@@ -429,6 +456,7 @@ class _EditorScreenState extends State<EditorScreen> {
         if (_vault.get(node.id) == null || _vault.isHidden(node)) {
           return const GonePage();
         }
+        SlowLog.instance.about['Запись'] = _size;
         final parent = _vault.get(node.parentId);
         final secret =
             node.type == NodeType.account ||

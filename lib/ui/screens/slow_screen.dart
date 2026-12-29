@@ -12,6 +12,7 @@ String slowWords(SlowRow r) {
   return [
     if (r.stops > 0)
       'замирал: ${r.stops}, дольше всего ${_seconds(r.worst)}'
+          '${r.what.isEmpty ? '' : ' (${r.what})'}'
     else
       'не замирал',
     'рывков: $late%',
