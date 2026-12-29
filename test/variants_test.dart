@@ -290,6 +290,92 @@ void main() {
     });
   });
 
+  testWidgets('half of it covered, a cage, a window with a detail: one group', (
+    t,
+  ) async {
+    await t.runAsync(() async {
+      final a = await drawing(1, eye: Colors.white);
+      final blurred = Paint()..color = const Color(0xffe8d8d8);
+      // Someone stands before the left part, up to the top and the bottom.
+      void other(Canvas c) {
+        c.drawRect(const Rect.fromLTWH(0, 0, 330, 600), blurred);
+        for (var i = 0; i < 9; i++) {
+          c.drawOval(
+            Rect.fromLTWH(20.0 + i * 25, 10.0 + i * 60, 210, 90),
+            Paint()..color = Color(0xff303050 + i * 0x101810),
+          );
+        }
+      }
+
+      void cage(Canvas c) {
+        for (var x = 60.0; x < 900; x += 90) {
+          c.drawRect(
+            Rect.fromLTWH(x, 0, 14, 600),
+            Paint()..color = Colors.grey,
+          );
+        }
+      }
+
+      void window(Canvas c) {
+        c.drawRect(
+          const Rect.fromLTWH(560, 20, 320, 260),
+          Paint()..color = const Color(0xff606068),
+        );
+        c.drawOval(
+          const Rect.fromLTWH(600, 50, 200, 190),
+          Paint()..color = const Color(0xffe0b0a0),
+        );
+      }
+
+      final all = [
+        a,
+        await drawing(3),
+        await _over(a, other),
+        await drawing(4),
+        await _over(a, (c) {
+          cage(c);
+          window(c);
+        }),
+        await drawing(5),
+        await _over(a, (c) {
+          other(c);
+          cage(c);
+        }),
+      ];
+      final looks = [for (final p in all) (await FrameLook.of(p))!];
+      for (final i in [2, 4, 6]) {
+        expect(fieldsAlike(looks[0], looks[i]), greaterThan(sameFields));
+      }
+      for (final i in [1, 3, 5]) {
+        expect(fieldsAlike(looks[0], looks[i]), lessThan(0.1));
+      }
+      // In whatever order they lie.
+      for (final o in [
+        [0, 1, 2, 3, 4, 5, 6],
+        [6, 5, 4, 3, 2, 1, 0],
+        [2, 1, 4, 3, 6, 5, 0],
+      ]) {
+        final r = storiesOf([for (final i in o) looks[i]]);
+        final group = r.stories.firstWhere(
+          (s) => s.any((n) => r.frames[n].any((i) => o[i] == 0)),
+        );
+        expect({
+          for (final n in group) ...r.frames[n].map((i) => o[i]),
+        }, containsAll([0, 2, 4, 6]));
+      }
+      // Put apart by hand, they stay so.
+      final r = storiesOf(
+        [looks[0], looks[2]],
+        known: [
+          [0],
+          [1],
+        ],
+        scenes: ['a', 'b'],
+      );
+      expect(r.stories, hasLength(2));
+    });
+  });
+
   testWidgets('sorted, shown one by one, picked whole, sent with the note', (
     t,
   ) async {

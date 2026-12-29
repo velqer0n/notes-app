@@ -43,6 +43,10 @@ class FrameLook {
         : 2.5;
   }
 
+  /// How big it was with the bars.
+  (int, int) get _whole =>
+      ((w / (right - left)).round(), (h / (bottom - top)).round());
+
   static Future<FrameLook?> of(Uint8List bytes) async {
     final p = await smallPixels(bytes, side);
     return p == null ? null : FrameLook.from(p.rgba, p.w, p.h);
@@ -412,6 +416,168 @@ List<List<int>> pagesOf(
   return [
     for (final c in cores) [for (final i in c.toList()..sort()) order[i]],
   ];
+}
+
+/// `stories`: numbers of frames that belong together, all of them as they
+/// stand in the album.
+typedef Stories = ({List<List<int>> frames, List<List<int>> stories});
+
+/// [looks] parted into frames, and frames into stories. [scenes]: which
+/// story each of the [known] frames is in.
+Stories storiesOf(
+  List<FrameLook?> looks, {
+  List<List<int>> known = const [],
+  Set<int> alone = const {},
+  List<String?> scenes = const [],
+}) {
+  final (:frames, :links) = framesOf(looks, known: known, alone: alone);
+  final to = [for (var i = 0; i < frames.length; i++) i];
+  int root(int i) {
+    while (to[i] != i) {
+      i = to[i];
+    }
+    return i;
+  }
+
+  void join(int a, int b) {
+    // Two put apart by hand stay so.
+    if (a < known.length && b < known.length && scenes[a] != scenes[b]) {
+      return;
+    }
+    to[root(a)] = root(b);
+  }
+
+  for (var a = 0; a < known.length; a++) {
+    for (var b = 0; b < a; b++) {
+      if (scenes[a] != null && scenes[a] == scenes[b]) join(a, b);
+    }
+  }
+  links.forEach(join);
+  for (final (a, b) in _kin(looks, frames, alone, known.length)) {
+    if (root(a) != root(b)) join(a, b);
+  }
+  // Drawings standing side by side, of the same colours: one story.
+  final many = [
+    for (var i = 0; i < frames.length; i++)
+      if (frames[i].length > 1) i,
+  ]..sort((a, b) => frames[a].first.compareTo(frames[b].first));
+  for (final story in pagesOf(looks, frames, alone)) {
+    for (final n in story.skip(1)) {
+      join(n, story.first);
+    }
+  }
+  for (var i = 1; i < many.length; i++) {
+    final a = many[i - 1], b = many[i];
+    if (a < known.length && b < known.length) continue;
+    final p = looks[frames[a].last], q = looks[frames[b].first];
+    if (p != null && q != null && coloursAlike(p, q) >= sameScene) {
+      join(b, a);
+    }
+  }
+  final order = [for (var i = 0; i < frames.length; i++) i]
+    ..sort((a, b) {
+      // What is in order already keeps it.
+      final p = a < known.length, q = b < known.length;
+      if (p && q && scenes[a] != null && scenes[a] == scenes[b]) return a - b;
+      return frames[a].first.compareTo(frames[b].first);
+    });
+  final stories = <int, List<int>>{};
+  for (final i in order) {
+    (stories[root(i)] ??= []).add(i);
+  }
+  return (frames: frames, stories: [...stories.values]);
+}
+
+/// Pairs of frames with enough of the drawing left the same, wherever they
+/// lie: someone stands before it, a cage, a window with a detail.
+Iterable<(int, int)> _kin(
+  List<FrameLook?> looks,
+  List<List<int>> frames,
+  Set<int> alone,
+  int known,
+) sync* {
+  for (var a = math.max(1, known); a < frames.length; a++) {
+    for (var b = 0; b < a; b++) {
+      final f = frames[a], g = frames[b];
+      if (alone.contains(f.first) || alone.contains(g.first)) continue;
+      // The first and the last of each stand for all.
+      pair:
+      for (final i in {f.first, f.last}) {
+        for (final j in {g.first, g.last}) {
+          final p = looks[i], q = looks[j];
+          if (p == null || q == null || coloursAlike(p, q) < 0.7) continue;
+          if (fieldsAlike(p, q) > sameFields) {
+            yield (a, b);
+            break pair;
+          }
+        }
+      }
+    }
+  }
+}
+
+/// One drawing, however much of it is covered: 0,24 and more. Another pose
+/// or another drawing: up to 0,1.
+const sameFields = 0.18;
+
+/// What part of the small fields with something drawn is the same in both.
+/// Unlike [alikeInPlace] one big change does not spoil the rest.
+double fieldsAlike(FrameLook a, FrameLook b) {
+  var best = 0.0;
+  // Of one canvas: where they were on it. What is drawn at the very edge
+  // changes how much of an even background counts as bars.
+  final (w, h) = a._whole;
+  if (b._whole == (w, h)) {
+    best = _fields(
+      a,
+      b,
+      ((a.left - b.left) * w).round(),
+      ((a.top - b.top) * h).round(),
+    );
+  }
+  if (best > 0.5 ||
+      (a.w - b.w).abs() > 4 ||
+      (a.h - b.h).abs() > 4 ||
+      alikeInPlace(a, b) < 0.4) {
+    return best;
+  }
+  // Bars may be cut off a point sooner or later.
+  for (var dy = -1; dy <= 1; dy++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      best = math.max(best, _fields(a, b, dx, dy));
+    }
+  }
+  return best;
+}
+
+/// A point x of [a] is x + [dx] of [b].
+double _fields(FrameLook a, FrameLook b, int dx, int dy) {
+  const n = 8, m = n * n;
+  final x1 = math.min(a.w, b.w - dx) - 2, y1 = math.min(a.h, b.h - dy) - 2;
+  var all = 0, same = 0;
+  for (var ty = math.max(0, -dy) + 2; ty + n <= y1; ty += n) {
+    for (var tx = math.max(0, -dx) + 2; tx + n <= x1; tx += n) {
+      var sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+      for (var y = ty; y < ty + n; y++) {
+        var i = y * a.w + tx, j = (y + dy) * b.w + tx + dx;
+        for (var x = 0; x < n; x++, i++, j++) {
+          final p = a.grey[i], q = b.grey[j];
+          sa += p;
+          sb += q;
+          saa += p * p;
+          sbb += q * q;
+          sab += p * q;
+        }
+      }
+      final va = saa - sa * sa / m, vb = sbb - sb * sb / m;
+      if (va < m * 64 && vb < m * 64) continue;
+      all++;
+      // Lighter or darker as a whole is still the same.
+      if (va + vb - 2 * (sab - sa * sb / m) < 0.05 * (va + vb)) same++;
+    }
+  }
+  // A few fields may meet by chance.
+  return all > 11 ? same / all : 0;
 }
 
 // ------------------------------------------------------- what has changed

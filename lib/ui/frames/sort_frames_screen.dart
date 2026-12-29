@@ -125,68 +125,15 @@ class _SortFramesScreenState extends State<SortFramesScreen> {
     setState(() => _rows = rows);
   }
 
-  /// Away from the screen's thread: thousands of pairs. `stories`: frames
-  /// that belong together, all of them as they stand in the album.
-  static Future<({List<List<int>> frames, List<List<int>> stories})> _compare(
+  /// Away from the screen's thread: thousands of pairs.
+  static Future<Stories> _compare(
     List<FrameLook?> looks,
     List<List<int>> known,
     Set<int> alone,
     List<String?> scenes,
-  ) => Isolate.run(() {
-    final (:frames, :links) = framesOf(looks, known: known, alone: alone);
-    final to = [for (var i = 0; i < frames.length; i++) i];
-    int root(int i) {
-      while (to[i] != i) {
-        i = to[i];
-      }
-      return i;
-    }
-
-    void join(int a, int b) {
-      // Two put apart by hand stay so.
-      if (a < known.length && b < known.length && scenes[a] != scenes[b]) {
-        return;
-      }
-      to[root(a)] = root(b);
-    }
-
-    for (var a = 0; a < known.length; a++) {
-      for (var b = 0; b < a; b++) {
-        if (scenes[a] != null && scenes[a] == scenes[b]) join(a, b);
-      }
-    }
-    links.forEach(join);
-    // Drawings standing side by side, of the same colours: one story.
-    final many = [
-      for (var i = 0; i < frames.length; i++)
-        if (frames[i].length > 1) i,
-    ]..sort((a, b) => frames[a].first.compareTo(frames[b].first));
-    for (final story in pagesOf(looks, frames, alone)) {
-      for (final n in story.skip(1)) {
-        join(n, story.first);
-      }
-    }
-    for (var i = 1; i < many.length; i++) {
-      final a = many[i - 1], b = many[i];
-      if (a < known.length && b < known.length) continue;
-      final p = looks[frames[a].last], q = looks[frames[b].first];
-      if (p != null && q != null && coloursAlike(p, q) >= sameScene) {
-        join(b, a);
-      }
-    }
-    final order = [for (var i = 0; i < frames.length; i++) i]
-      ..sort((a, b) {
-        // What is in order already keeps it.
-        final p = a < known.length, q = b < known.length;
-        if (p && q && scenes[a] != null && scenes[a] == scenes[b]) return a - b;
-        return frames[a].first.compareTo(frames[b].first);
-      });
-    final stories = <int, List<int>>{};
-    for (final i in order) {
-      (stories[root(i)] ??= []).add(i);
-    }
-    return (frames: frames, stories: [...stories.values]);
-  });
+  ) => Isolate.run(
+    () => storiesOf(looks, known: known, alone: alone, scenes: scenes),
+  );
 
   Future<void> _save() async {
     final m = _vault.media;
