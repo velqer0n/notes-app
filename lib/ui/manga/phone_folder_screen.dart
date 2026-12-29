@@ -30,6 +30,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'chapters_screen.dart' show chaptersWord;
 import 'comic_about.dart';
+import 'photo_twins.dart';
 import 'file_browser.dart';
 
 String _files(int n) => '$n ${manyWord(n, 'файл', 'файла', 'файлов')}';
@@ -495,6 +496,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         ].join(', '),
         failed: r.failed.isNotEmpty,
       );
+      unawaited(lookForPhotoTwins(services, vault, r.fresh));
     } catch (e) {
       work.finish(task, result: 'Не удалось: $e', failed: true);
     } finally {

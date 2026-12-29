@@ -22,6 +22,7 @@ import '../screens/editor_screen.dart';
 import '../story/story_add.dart' show isBookFile;
 import '../widgets/attachments_view.dart' show formatSize;
 import 'chapters_screen.dart' show chaptersWord;
+import 'photo_twins.dart';
 
 /// May turn out to be a comic: an archive that is no book.
 bool mayBeComic(Attachment a) =>
@@ -265,6 +266,7 @@ Future<void> fileToComic(BuildContext context, Node node, Attachment a) async {
       ].join(', '),
       failed: r.failed.isNotEmpty,
     );
+    unawaited(lookForPhotoTwins(services, vault, r.fresh));
   } catch (e) {
     work.finish(task, result: 'Не удалось: $e', failed: true);
   } finally {

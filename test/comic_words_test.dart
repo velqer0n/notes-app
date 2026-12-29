@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -55,8 +56,18 @@ Future<Uint8List> _page(int seed, int words) async {
       .asUint8List();
 }
 
-Future<File> _cbz(Directory d, String name, List<int> seeds, int words) async {
+Future<File> _cbz(
+  Directory d,
+  String name,
+  List<int> seeds,
+  int words, {
+  Map<String, Object?>? meta,
+}) async {
   final a = Archive();
+  if (meta != null) {
+    final b = utf8.encode(jsonEncode(meta));
+    a.addFile(ArchiveFile('meta.json', b.length, b));
+  }
   for (final (i, s) in seeds.indexed) {
     a.addFile(ArchiveFile.bytes('${100 + i}.png', await _page(s, words)));
   }
@@ -136,6 +147,63 @@ void main() {
     final hill = all.firstWhere((n) => n.title == 'Dry Hill');
     expect(names(hill), ['Английский', 'Русский']);
     expect(hill.data['langs'], ['Русский', 'Английский']);
+  });
+
+  testWidgets('files that tell the original name; a later one is known by its '
+      'drawings', (t) async {
+    final (app, services) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late List<Node> all;
+    Map<String, Object?> meta(String title, String lang, int pages) => {
+      'title': {'english': '[Kano] $title [$lang]', 'japanese': '[カノ] 青い池'},
+      'num_pages': pages,
+      'tags': [
+        {'type': 'language', 'name': lang.toLowerCase()},
+        {'type': 'artist', 'name': 'kano'},
+      ],
+    };
+    await io(t, () async {
+      final temp = await services.tempDir();
+      Future<void> take(String at, Future<void> Function(Directory) put) async {
+        final d = Directory('${temp.path}/$at/Download')
+          ..createSync(recursive: true);
+        await put(d);
+        await takeIn(v, (await scanFolder(d))!, null, temp);
+      }
+
+      await take('1', (d) async {
+        await _cbz(d, '1', pond, 1, meta: meta('Blue Pond', 'English', 6));
+        // Half of the pages are of an afterword.
+        await _cbz(
+          d,
+          '2',
+          [
+            ...pond, 71, 72, 73, 74, 75, 76, //
+          ],
+          2,
+          meta: meta('Синий пруд', 'Russian', 12),
+        );
+      });
+      // No file inside, another name, later.
+      await take('2', (d) => _cbz(d, '[Kano] 蓝池 [Chinese]', pond, 3));
+      // By the same author, of the same length.
+      await take(
+        '3',
+        (d) => _cbz(d, '[Kano] Dry Hill [Korean]', [81, 82, 83, 84, 85, 86], 3),
+      );
+      all = v.allNotes().where((n) => n.data['template'] == 'title').toList();
+    });
+    expect(all, hasLength(2));
+    final one = all.firstWhere((n) => n.title != 'Dry Hill');
+    expect(
+      [for (final c in chaptersOf(one)) c.label],
+      ['Английский', 'Китайский', 'Русский'],
+    );
+    expect(
+      {one.title, ...one.data['aliases'] as List},
+      {'Blue Pond', 'Синий пруд', '青い池', '蓝池'},
+    );
   });
 
   testWidgets('put together by itself, taken apart by hand', (t) async {

@@ -884,10 +884,17 @@ Future<Set<(FoundGroup, FoundGroup)>> joinTranslations(
       final g = groups[a], o = groups[b];
       if (!_whole(g) || !_whole(o)) continue;
       final p = g.items.first, q = o.items.first;
-      if ((p.pages - q.pages).abs() > 3) continue;
       final lg = langs(g), lo = langs(o);
       // Of one language: the same thing twice, for the user to look at.
       if (lg.isEmpty && lo.isEmpty || lg.intersection(lo).isNotEmpty) continue;
+      // Both tell a name in common, the original one as a rule.
+      if (_oneWork(g, o)) {
+        g.joinLanguage(o);
+        groups.removeAt(b);
+        b--;
+        break;
+      }
+      if ((p.pages - q.pages).abs() > 3) continue;
       if (go?.call() == false) return differ;
       final same = await (looks[p] ??= _Pages(
         p,
@@ -906,21 +913,57 @@ Future<Set<(FoundGroup, FoundGroup)>> joinTranslations(
   return differ;
 }
 
+/// Of one author and with a name in common, each in its own language.
+bool _oneWork(FoundGroup a, FoundGroup b) {
+  Set<String> names(FoundGroup g) => {
+    titleKey(g.title),
+    for (final x in (g.about['aliases'] as List?) ?? const []) titleKey('$x'),
+  }.where((k) => k.length > 1).toSet();
+  final x = titleKey('${a.about['author'] ?? ''}');
+  final y = titleKey('${b.about['author'] ?? ''}');
+  return x.isNotEmpty && x == y && names(a).intersection(names(b)).isNotEmpty;
+}
+
+/// The comic here of which [i] is a translation, by its drawings; those
+/// behind a lock are not told of.
+Future<Node?> _translated(Vault v, FoundItem i, bool Function() stop) async {
+  final langs = {for (final x in (i.own!['langs'] as List?) ?? const []) '$x'};
+  if (langs.isEmpty || !i.isArchive || i.isForeign || i.pages < 3) return null;
+  final its = _Pages(i);
+  for (final n in v.allNotes()) {
+    if (n.data['template'] != 'title' || v.isBehindLock(n)) continue;
+    final had = {for (final x in (n.data['langs'] as List?) ?? const []) '$x'};
+    if (had.intersection(langs).isNotEmpty) continue;
+    final list = chaptersOf(n);
+    final c = list.where((c) => !c.away).firstOrNull;
+    // A comic of many chapters is a series: its chapters go by numbers.
+    if (c == null ||
+        list.length > 1 && list.any((c) => c.number.isNotEmpty) ||
+        (c.pages - i.pages).abs() > 3) {
+      continue;
+    }
+    if (stop()) return null;
+    if (await its.sameAs(_Pages.of(c.pages, () => sealed(v, c.att))) ?? false) {
+      return n;
+    }
+  }
+  return null;
+}
+
 /// Pages of a comic, looked at as they are asked for.
 class _Pages {
-  final FoundItem item;
+  final int length;
+  final ByteSource Function() _open;
   PageZip? _zip;
   final _looks = <int, FrameLook?>{};
-  _Pages(this.item);
-
-  int get length => item.pages;
+  _Pages.of(this.length, this._open);
+  _Pages(FoundItem item)
+    : this.of(item.pages, () => FileSource(item.files.single.readable));
 
   Future<FrameLook?> _at(int i) async {
     if (_looks.containsKey(i)) return _looks[i];
     try {
-      final z = _zip ??= await PageZip.open(
-        FileSource(item.files.single.readable),
-      );
+      final z = _zip ??= await PageZip.open(_open());
       return _looks[i] = await FrameLook.of(await z.read(z.pages()[i]));
     } catch (_) {
       return _looks[i] = null;
@@ -1093,6 +1136,9 @@ class TakenIn {
   /// made lighter.
   final changed = <FoundFile>[];
 
+  /// Chapters that came: the title and the chapter.
+  final fresh = <(String, String)>[];
+
   /// Where it went: the first title or note.
   String? firstNode;
   bool stopped = false;
@@ -1208,6 +1254,9 @@ Future<TakenIn> takeIn(
       final t =
           given ??
           titleFor(v, g.title) ??
+          (g.items.every((i) => i.own != null)
+              ? _byOtherName(v, g) ?? await _translated(v, g.chosen.first, stop)
+              : null) ??
           await v.createNode(
             NodeType.note,
             parent,
@@ -1257,17 +1306,32 @@ Future<TakenIn> takeIn(
           final its = [
             for (final x in (t.data['langs'] as List?) ?? const []) '$x',
           ];
-          final had = list.where((o) => o.key == c.key).firstOrNull;
-          if (had != null && its.isNotEmpty && !its.contains(lang)) {
-            if (list.length == 1 && its.length == 1 && had.name.isEmpty) {
+          // A series goes by its numbers.
+          if (list.isNotEmpty &&
+              !its.contains(lang) &&
+              (list.length == 1 || list.every((o) => o.number.isEmpty)) &&
+              !await _same(v, i, list.first)) {
+            final one = list.first;
+            if (list.length == 1 && its.length == 1 && one.name.isEmpty) {
               setChapters(t, [
-                had.renamed(volume: '', number: '', name: its.single),
+                one.renamed(volume: '', number: '', name: its.single),
               ]);
             }
             c = Chapter(id: c.id, name: lang, strip: g.strip);
           }
         }
         if (given == null && lang.isNotEmpty) {
+          final keys = titleKeys(t);
+          final names = [
+            g.title,
+            for (final x in (i.own!['aliases'] as List?) ?? const []) '$x',
+          ].where((x) => !keys.contains(titleKey(x)));
+          if (names.isNotEmpty) {
+            t.data['aliases'] = [
+              ...(t.data['aliases'] as List?) ?? const [],
+              ...names,
+            ];
+          }
           t.data['langs'] = {
             for (final x in (t.data['langs'] as List?) ?? const []) '$x',
             for (final x in i.own!['langs'] as List) '$x',
@@ -1345,6 +1409,7 @@ Future<TakenIn> takeIn(
               ..strip = g.strip,
             got,
           );
+          r.fresh.add((t.id, (had ?? c).id));
           r.chapters++;
           (i.isPdf || i.isForeign ? r.changed : r.sources).addAll(i.files);
           if (i.dir == null) {
@@ -1463,6 +1528,17 @@ Set<String> titleKeys(Node n) => {
   ])
     titleKey(s),
 };
+
+/// The comic here that has another name of [g], if it is not of someone else.
+Node? _byOtherName(Vault v, FoundGroup g) {
+  final by = titleKey('${g.about['author'] ?? ''}');
+  for (final x in (g.about['aliases'] as List?) ?? const []) {
+    final n = titleFor(v, '$x');
+    final its = titleKey(n?.str('author') ?? '');
+    if (n != null && by.isNotEmpty && by == its) return n;
+  }
+  return null;
+}
 
 /// The title [name] speaks of, if it is here: by its name or another one.
 Node? titleFor(Vault v, String name) {

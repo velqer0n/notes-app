@@ -27,6 +27,7 @@ import 'split_screen.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/watch_day.dart';
 import '../../data/title_parts.dart' show isRead;
+import 'photo_twins.dart';
 
 String chaptersWord(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
 
@@ -454,6 +455,15 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           'split' => openSplit(context, n!),
                           'one' => makeOwnComic(context, n!),
                           'about' => editAboutOf(context, n!),
+                          'twins' => lookForPhotoTwins(
+                            context.services,
+                            context.vault,
+                            [
+                              for (final c in all)
+                                if (!c.away) (n!.id, c.id),
+                            ],
+                            quiet: false,
+                          ),
                           'check' => checkComic(context, n!),
                           'old' => askDropOldPages(context, n!, {
                             ...oldPagesOf(n).keys,
@@ -472,6 +482,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               key: Key('chaptersCheck'),
                               value: 'check',
                               child: Text('Проверить и заменить страницы'),
+                            ),
+                          if (all.any((c) => !c.away))
+                            const PopupMenuItem(
+                              key: Key('chaptersTwins'),
+                              value: 'twins',
+                              child: Text('Те же фото в заметках'),
                             ),
                           if (n != null && oldPagesOf(n).isNotEmpty)
                             const PopupMenuItem(
