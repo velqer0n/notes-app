@@ -20,6 +20,8 @@ import '../../data/page_fix.dart' show oldPagesOf;
 import 'comic_about.dart';
 import 'comic_check_screen.dart';
 import 'comic_words_ui.dart';
+import 'cuts_screen.dart';
+import '../../services/chapter_finder.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
 import 'pages_screen.dart';
@@ -309,6 +311,56 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     await deleteChapters(vault, n, ids);
   }
 
+  /// The longest chapter: it may be several in one file.
+  static Chapter? _long(List<Chapter> all) {
+    Chapter? best;
+    for (final c in all) {
+      if (!c.away && c.pages >= 4 && c.pages > (best?.pages ?? 0)) best = c;
+    }
+    return best;
+  }
+
+  /// How many chapters the files say are in the only long one.
+  int _inside = 0;
+  String _lookedAt = '';
+  Future<void> _lookInside(Node n, List<Chapter> all) async {
+    final c = _long(all);
+    if (c == null || c.pages < 40 || all.length > 2 || _lookedAt == c.att) {
+      return;
+    }
+    _lookedAt = c.att;
+    try {
+      final f = await ChapterFinder.of(context.vault).look(n, c);
+      final many = f.cuts.where((c) => c.on).length;
+      if (mounted && many > 1) setState(() => _inside = many);
+    } catch (_) {
+      // Only a hint.
+    }
+  }
+
+  Future<void> _join(Node n, List<Chapter> l) async {
+    final v = context.vault, s = context.services;
+    if (!await confirm(
+      context,
+      'Соединить ${chaptersWord(l.length)} в одну?',
+      message:
+          'Получится «${l.first.label}», ${l.fold(0, (a, c) => a + c.pages)} '
+          'стр. Страницы пойдут в том же порядке и не изменятся',
+      ok: 'СОЕДИНИТЬ',
+    )) {
+      return;
+    }
+    Toasts.instance.show('Соединяю…');
+    try {
+      final c = await joinChapters(v, s, n, [for (final c in l) c.id]);
+      Toasts.instance.show(
+        c == null ? 'Главы с тех пор изменились' : 'Теперь это «${c.label}»',
+      );
+    } catch (e) {
+      Toasts.instance.show('Не соединилось, главы остались: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
@@ -323,6 +375,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
         ];
         final now = widget.now ?? (n == null ? null : nextChapter(n)?.id);
         _chosen.removeWhere((id) => !all.any((c) => c.id == id));
+        if (n != null) unawaited(_lookInside(n, all));
         final some = _chosen.isNotEmpty;
         final picked = all.where((c) => _chosen.contains(c.id)).toList();
         final here = picked.where((c) => !c.away).toList();
@@ -394,6 +447,33 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               ..addAll([for (final c in all.take(at)) c.id]);
                             unawaited(_mark(n!, true));
                           },
+                        ),
+                      if (here.length == picked.length &&
+                          (picked.length > 1 || picked.single.pages > 1))
+                        PopupMenuButton<bool>(
+                          key: const Key('chaptersPicked'),
+                          onSelected: (join) {
+                            final l = [...here];
+                            setState(_chosen.clear);
+                            unawaited(
+                              join
+                                  ? _join(n!, l)
+                                  : openCuts(context, n!, l.single),
+                            );
+                          },
+                          itemBuilder: (_) => [
+                            picked.length > 1
+                                ? const PopupMenuItem(
+                                    key: Key('chaptersJoin'),
+                                    value: true,
+                                    child: Text('Соединить в одну главу'),
+                                  )
+                                : const PopupMenuItem(
+                                    key: Key('chaptersCut'),
+                                    value: false,
+                                    child: Text('Разбить на главы'),
+                                  ),
+                          ],
                         ),
                       IconButton(
                         key: const Key('chaptersAll'),
@@ -467,6 +547,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           ),
                           'check' => checkComic(context, n!),
                           'words' => comicWordsSheet(context, n!),
+                          'cuts' => openCuts(context, n!, _long(all)!),
                           'old' => askDropOldPages(context, n!, {
                             ...oldPagesOf(n).keys,
                           }),
@@ -484,6 +565,18 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               key: Key('chaptersWords'),
                               value: 'words',
                               child: Text('Перевод на другой язык'),
+                            ),
+                          if (_long(all) case final c?)
+                            PopupMenuItem(
+                              key: const Key('chaptersCuts'),
+                              value: 'cuts',
+                              child: Text(
+                                all.length == 1
+                                    ? 'Разбить на главы'
+                                    : 'Разбить «${c.label}» на главы',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           if (all.any((c) => !c.away))
                             const PopupMenuItem(
@@ -558,67 +651,94 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                     ),
                     onPressed: () => unawaited(readManga(context, n)),
                   ),
-            body: list.isEmpty && all.isNotEmpty
-                ? const Center(child: Text('Всё прочитано'))
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 84),
-                    controller: _scroll,
-                    itemExtent: _row,
-                    itemCount: list.length,
-                    itemBuilder: (context, i) {
-                      final c = list[i];
-                      final on = _chosen.contains(c.id);
-                      return ListTile(
-                        key: Key('chapter_${c.id}'),
-                        selected: on || c.id == now,
-                        leading: Icon(
-                          on
-                              ? Icons.check_circle
-                              : c.read
-                              ? Icons.done_all
-                              : c.id == now
-                              ? Icons.play_arrow
-                              : Icons.circle_outlined,
-                          color: on || c.id == now
-                              ? context.accent
-                              : c.read
-                              ? NColors.textDim
-                              : NColors.textDim.withValues(alpha: 0.4),
-                        ),
-                        title: Text(
-                          c.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: c.read || c.away
-                              ? TextStyle(color: NColors.textDim)
-                              : null,
-                        ),
-                        subtitle: Text(
-                          [
-                            if (c.pages > 0) '${c.pages} стр.',
-                            c.away ? 'в архиве' : packSize(c.size),
-                            if (c.read) 'прочитано',
-                            if (c.words.isNotEmpty) 'перевод: ${wordsLabel(c)}',
-                            if (!c.away && c.sent > 0) 'есть копия в архиве',
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12.5),
-                        ),
-                        trailing: c.away
-                            ? Icon(Icons.cloud_outlined, color: NColors.textDim)
-                            : null,
-                        onTap: some
-                            ? () => _toggle(c.id)
-                            : c.away
-                            ? () => unawaited(explainAway(context, n!, c))
-                            : widget.pick
-                            ? () => Navigator.pop(context, c)
-                            : () => unawaited(readManga(context, n!, c)),
-                        onLongPress: () => _toggle(c.id),
-                      );
-                    },
+            body: Column(
+              children: [
+                if (_inside > 1 &&
+                    !some &&
+                    !widget.pick &&
+                    _long(all)?.att == _lookedAt)
+                  ListTile(
+                    key: const Key('chaptersInside'),
+                    leading: const Icon(Icons.content_cut),
+                    title: Text(
+                      'Похоже, здесь ${chaptersWord(_inside)} в одном файле',
+                    ),
+                    trailing: Text(
+                      'РАЗБИТЬ',
+                      style: TextStyle(color: context.accent),
+                    ),
+                    onTap: () => openCuts(context, n!, _long(all)!),
                   ),
+                Expanded(
+                  child: list.isEmpty && all.isNotEmpty
+                      ? const Center(child: Text('Всё прочитано'))
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(bottom: 84),
+                          controller: _scroll,
+                          itemExtent: _row,
+                          itemCount: list.length,
+                          itemBuilder: (context, i) {
+                            final c = list[i];
+                            final on = _chosen.contains(c.id);
+                            return ListTile(
+                              key: Key('chapter_${c.id}'),
+                              selected: on || c.id == now,
+                              leading: Icon(
+                                on
+                                    ? Icons.check_circle
+                                    : c.read
+                                    ? Icons.done_all
+                                    : c.id == now
+                                    ? Icons.play_arrow
+                                    : Icons.circle_outlined,
+                                color: on || c.id == now
+                                    ? context.accent
+                                    : c.read
+                                    ? NColors.textDim
+                                    : NColors.textDim.withValues(alpha: 0.4),
+                              ),
+                              title: Text(
+                                c.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: c.read || c.away
+                                    ? TextStyle(color: NColors.textDim)
+                                    : null,
+                              ),
+                              subtitle: Text(
+                                [
+                                  if (c.pages > 0) '${c.pages} стр.',
+                                  c.away ? 'в архиве' : packSize(c.size),
+                                  if (c.read) 'прочитано',
+                                  if (c.words.isNotEmpty)
+                                    'перевод: ${wordsLabel(c)}',
+                                  if (!c.away && c.sent > 0)
+                                    'есть копия в архиве',
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                              trailing: c.away
+                                  ? Icon(
+                                      Icons.cloud_outlined,
+                                      color: NColors.textDim,
+                                    )
+                                  : null,
+                              onTap: some
+                                  ? () => _toggle(c.id)
+                                  : c.away
+                                  ? () => unawaited(explainAway(context, n!, c))
+                                  : widget.pick
+                                  ? () => Navigator.pop(context, c)
+                                  : () => unawaited(readManga(context, n!, c)),
+                              onLongPress: () => _toggle(c.id),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
             bottomNavigationBar: !some
                 ? null
                 : BottomAppBar(

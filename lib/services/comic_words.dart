@@ -124,6 +124,11 @@ class WordsMaker {
   @visibleForTesting
   static TextEyes Function()? makeEyes;
 
+  /// Only to read; null: its files are not on the phone.
+  static TextEyes? openEyes() =>
+      makeEyes?.call() ??
+      (ExtraPart.pages.dir == null ? null : OnnxTextEyes(ExtraPart.pages.dir!));
+
   static WordsMaker? open(PlatformServices s) {
     final engine = s.lightTranslator;
     if (engine == null) return null;

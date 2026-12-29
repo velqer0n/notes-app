@@ -13,15 +13,16 @@ import 'manga_page.dart';
 Future<int?> pickPage(
   BuildContext context,
   OpenChapter chapter, {
-  required int now,
+  int now = 0,
   bool rtl = false,
+  String? title,
 }) => showModalBottomSheet<int>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   builder: (c) => FractionallySizedBox(
     heightFactor: 0.85,
-    child: _Thumbs(chapter, now: now, rtl: rtl),
+    child: _Thumbs(chapter, now: now, rtl: rtl, title: title),
   ),
 );
 
@@ -29,7 +30,13 @@ class _Thumbs extends StatefulWidget {
   final OpenChapter chapter;
   final int now;
   final bool rtl;
-  const _Thumbs(this.chapter, {required this.now, required this.rtl});
+  final String? title;
+  const _Thumbs(
+    this.chapter, {
+    required this.now,
+    required this.rtl,
+    this.title,
+  });
 
   @override
   State<_Thumbs> createState() => _ThumbsState();
@@ -51,8 +58,9 @@ class _ThumbsState extends State<_Thumbs> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         child: Text(
-          '${widget.chapter.chapter.label} · страница ${widget.now + 1} из '
-          '${widget.chapter.pages.length}',
+          widget.title ??
+              '${widget.chapter.chapter.label} · страница ${widget.now + 1} '
+                  'из ${widget.chapter.pages.length}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

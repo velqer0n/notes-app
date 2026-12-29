@@ -72,7 +72,7 @@ const _word =
     r'chapitre|épisode|cap[ií]tulo|episodio|kapitel|folge|'
     r'エピソード|チャプター';
 // A digit is easily taken for a letter like it.
-const _digits = r'[0-9０-９][0-9０-９lIOОoЗз|]{0,3}(?:[.,][0-9]{1,2})?';
+const _digits = r'[lI|]?[0-9０-９][0-9０-９lIOОoЗз|]{0,3}(?:[.,][0-9]{1,2})?';
 final _named = RegExp(
   '^[^\\p{L}\\p{N}]*($_word)(?=[^\\p{L}]|\\p{N})[\\s.:#№°\\-–—]*'
   '($_digits|[lI|]{1,2}(?![\\p{L}])|[ivxIVX]{1,6}(?![\\p{L}])|\\p{L}+)(.*)\$',
@@ -88,6 +88,11 @@ final _turned = RegExp(
 final _east = RegExp(
   r'第\s*([0-9０-９lIOo.]{1,6}|[〇零一二三四五六七八九十百]{1,6})\s*'
   r'([話话章回集幕])(?:目)?(.*)$',
+);
+// Its last sign was not read. Alone it may be «the first», so it only fills
+// a gap between chapters that are sure.
+final _eastBare = RegExp(
+  r'^\W*第\s*([0-9]{1,4}|[一二三四五六七八九十百]{1,6})[\s\-–—ー.]*$',
 );
 final _ended = RegExp(
   r'^[^\p{L}]*(?:(?:the\s+)?end\s+of\s+(?:the\s+)?|конец\s+|fin\s+(?:du|de)\s+)'
@@ -170,6 +175,26 @@ String _title(String s) {
   return t.length < 2 && !RegExp(r'[\u3040-\u9fff]').hasMatch(t) ? '' : t;
 }
 
+// Badly read by a letter: «pisode 18», «Глaва 5», «CHAPIER 7».
+final _slipped = RegExp(
+  '^[^\\p{L}\\p{N}]*(\\p{L}{4,9})[\\s.:#№]*($_digits)(?!\\p{L})(.*)\$',
+  unicode: true,
+);
+const _whole = ['chapter', 'episode', 'chapitre', 'глава', 'эпизод'];
+
+/// Whether [a] is [b] but for one letter.
+bool _near(String a, String b) {
+  if ((a.length - b.length).abs() > 1) return false;
+  var i = 0;
+  while (i < a.length && i < b.length && a[i] == b[i]) {
+    i++;
+  }
+  final x = a.length >= b.length ? i + 1 : i;
+  final y = b.length >= a.length ? i + 1 : i;
+  return a.substring(math.min(x, a.length)) ==
+      b.substring(math.min(y, b.length));
+}
+
 /// What one line says; null: nothing of chapters.
 Heading? headingOf(String line) {
   final s = line.trim();
@@ -193,6 +218,10 @@ Heading? headingOf(String line) {
         ? (number: n, name: '', ends: true, said: s)
         : (number: n, name: _title(m[3]!), ends: false, said: s);
   }
+  if (_eastBare.firstMatch(s) case final m?) {
+    final n = _number(m[1]!);
+    return n == null ? null : (number: n, name: '', ends: false, said: s);
+  }
   if (_next.hasMatch(s)) return null;
   String? n;
   var rest = '';
@@ -203,6 +232,17 @@ Heading? headingOf(String line) {
     if (m[1]!.length < 3 && !RegExp(r'\d').hasMatch(m[2]!)) return null;
   } else if (_turned.firstMatch(s) case final m?) {
     n = _number(m[1]!);
+    rest = m[3]!;
+  }
+  if (n == null) {
+    final m = _slipped.firstMatch(s);
+    final w = m?[1]!.toLowerCase();
+    // «Chapters 5», «главы 5»: spoken of, not misread.
+    if (w == null || RegExp(r'^(chapters|episodes|глав[^а])$').hasMatch(w)) {
+      return null;
+    }
+    if (!_whole.any((x) => _near(w, x))) return null;
+    n = _number(m![2]!);
     rest = m[3]!;
   }
   if (n == null) return null;
@@ -308,14 +348,13 @@ List<Cut> cutsBySaid(Map<int, Heading> said, {Map<String, String>? names}) {
   final pages = said.keys.toList()..sort();
   final all = <(int, Heading)>[];
   final ends = <(int, Heading)>[];
-  final had = <String>{};
+  final bare = <(int, Heading)>[];
   for (final p in pages) {
     final h = said[p]!;
     if (h.ends) {
       ends.add((p, h));
-      // The same number at the head of every page: the first counts.
-    } else if (_value(h.number) != null && had.add(h.number)) {
-      all.add((p, h));
+    } else if (_value(h.number) != null) {
+      (_eastBare.hasMatch(h.said) ? bare : all).add((p, h));
     }
   }
   // The longest run that grows: what falls out of it was read or meant
@@ -340,13 +379,36 @@ List<Cut> cutsBySaid(Map<int, Heading> said, {Map<String, String>? names}) {
   for (var i = top; i >= 0; i = from[i]) {
     run.add(i);
   }
-  final out = <Cut>[
+  // The same number at the head of every page: the first of the run counts.
+  final had = {for (final i in run) all[i].$2.number};
+  final kept = <(int, Heading, bool)>[
     for (final (i, (p, h)) in all.indexed)
+      if (run.contains(i))
+        (p, h, true)
+      else if (had.add(h.number))
+        (p, h, false),
+  ];
+  for (final (p, h) in bare) {
+    final v = _value(h.number)!;
+    final sure = kept.where((k) => k.$3);
+    final a = sure.where((k) => k.$1 < p).lastOrNull;
+    final b = sure.where((k) => k.$1 > p).firstOrNull;
+    if (a == null || _value(a.$2.number)! >= v) continue;
+    if (b != null && _value(b.$2.number)! <= v) continue;
+    if (b == null && _value(a.$2.number)! + 1 != v) continue;
+    kept
+      ..removeWhere((k) => k.$2.number == h.number)
+      ..add((p, h, true))
+      ..sort((x, y) => x.$1.compareTo(y.$1));
+    had.add(h.number);
+  }
+  final out = <Cut>[
+    for (final (p, h, ok) in kept)
       Cut(
         p,
         number: h.number,
         name: h.name.isNotEmpty ? h.name : names?[h.number] ?? '',
-        why: run.contains(i) ? CutWhy.heading : CutWhy.order,
+        why: ok ? CutWhy.heading : CutWhy.order,
         said: h.said,
       ),
   ];
@@ -609,6 +671,8 @@ List<Cut> joinCuts(List<List<Cut>> all) {
     final o = same.first;
     if (o.number.isEmpty) o.number = c.number;
     if (o.name.isEmpty) o.name = c.name;
+    // The words may stand on the second page; the files know the first.
+    if (o.why == CutWhy.heading && c.why.sure) o.page = c.page;
   }
   out.sort((a, b) => a.page.compareTo(b.page));
   if (out.isEmpty) return out;
@@ -637,3 +701,69 @@ List<Cut> cutsEvery(int pages, int each) => [
   for (var i = 0; i < pages; i += each)
     Cut(i, number: '${i ~/ each + 1}', why: CutWhy.hand),
 ];
+
+/// The chapters [cuts] make, each with a number so that they stand in the
+/// order of their pages: what has none gets the one that fits between its
+/// neighbours. [made]: the number is such a guess.
+List<({int page, int to, String number, String name, bool made})> chaptersBy(
+  List<Cut> cuts,
+  int pages,
+) {
+  final on = [
+    for (final c in cuts)
+      if (c.on && c.page < pages) c,
+  ]..sort((a, b) => a.page.compareTo(b.page));
+  if (on.isEmpty || on.first.page > 0) {
+    on.insert(0, Cut(0, why: CutWhy.hand));
+  }
+  // Numbers that do not grow would mix the pages up.
+  final no = <double?>[];
+  var last = double.negativeInfinity;
+  for (final c in on) {
+    final v = _value(c.number);
+    final ok = v != null && v > last;
+    no.add(ok ? v : null);
+    if (ok) last = v;
+  }
+  final made = [for (final v in no) v == null];
+  for (var i = 0; i < no.length;) {
+    if (no[i] != null) {
+      i++;
+      continue;
+    }
+    var k = i;
+    while (k < no.length && no[k] == null) {
+      k++;
+    }
+    final n = k - i;
+    final a = i == 0 ? null : no[i - 1], b = k == no.length ? null : no[k];
+    for (var j = 0; j < n; j++) {
+      no[i + j] = a == null
+          ? (b == null
+                ? j + 1.0
+                // «Глава 5» is the first said: before it are 3 and 4.
+                : b - n >= 1
+                ? b.ceilToDouble() - n + j
+                : b * (j + 1) / (n + 1))
+          : b == null
+          ? a.floorToDouble() + 1 + j
+          : b - a > n
+          ? a.floorToDouble() + 1 + j
+          : a + (b - a) * (j + 1) / (n + 1);
+    }
+    i = k;
+  }
+  String say(double v) => v == v.roundToDouble()
+      ? '${v.round()}'
+      : v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+  return [
+    for (final (i, c) in on.indexed)
+      (
+        page: c.page,
+        to: i + 1 < on.length ? on[i + 1].page : pages,
+        number: say(no[i]!),
+        name: c.name,
+        made: made[i],
+      ),
+  ];
+}

@@ -34,6 +34,7 @@ import 'manga_page.dart';
 import 'page_info.dart';
 import '../widgets/reading_line.dart';
 import 'comic_words_ui.dart';
+import 'cuts_screen.dart';
 import 'page_thumbs.dart';
 import 'words_paint.dart';
 import '../../services/comic_words.dart';
@@ -310,6 +311,17 @@ class MangaReaderState extends State<MangaReader>
       },
     );
     await _readWords();
+  }
+
+  Future<void> _cutHere(OpenChapter o, int page) async {
+    if (o.pages.length < 2) {
+      return showSnack(context, 'Здесь одна страница');
+    }
+    await openCuts(context, node, o.chapter, begin: page);
+    // Cut: the chapter read is not here any more.
+    if (mounted && !_all.any((c) => c.id == o.chapter.id)) {
+      Navigator.pop(context);
+    }
   }
 
   Future<void> _wordsSheet() async {
@@ -1074,6 +1086,7 @@ class MangaReaderState extends State<MangaReader>
                 ('info', Icons.info_outline, 'Сведения'),
                 ('edit', Icons.edit_outlined, 'Изменить в редакторе'),
                 ('swap', Icons.find_replace, 'Заменить страницу'),
+                ('begin', Icons.content_cut, 'Глава начинается здесь'),
                 ('pages', Icons.auto_stories_outlined, 'Все страницы главы'),
               ])
                 ListTile(
@@ -1104,6 +1117,8 @@ class MangaReaderState extends State<MangaReader>
         return _findLike(o, page);
       case 'edit':
         return _editPage(o, page);
+      case 'begin':
+        return _cutHere(o, page);
       case 'swap':
         return _fix(o, replace: page);
       case 'pages':
