@@ -1,9 +1,9 @@
 {
  "вход и пароли": {
   "always": true,
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/core/crypto.dart",
@@ -20,9 +20,11 @@
  "сохранность заметок": {
   "always": true,
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: работа после замка затирала альбомы, сердечки, настройки"
+  ],
   "files": [
    "lib/data/vault*.dart",
    "lib/data/models.dart",
@@ -33,9 +35,11 @@
  "копии и перенос": {
   "always": true,
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: восстановление копии; выгрузка молчала о невошедших файлах"
+  ],
   "files": [
    "lib/data/backup*",
    "lib/data/copy_parts.dart",
@@ -54,9 +58,11 @@
  "удаление и корзина": {
   "always": true,
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: одна заметка навсегда без вопроса; удалённое из-под пароля видно"
+  ],
   "files": [
    "lib/ui/shared_delete.dart",
    "lib/ui/loved.dart",
@@ -68,9 +74,9 @@
  },
  "обновление приложения": {
   "always": true,
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/services/apk_update.dart",
@@ -83,9 +89,11 @@
  },
  "главная, папки, меню": {
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: полоска «Продолжить» при крупных буквах"
+  ],
   "files": [
    "lib/ui/screens/folder*",
    "lib/ui/screens/app_drawer.dart",
@@ -120,9 +128,9 @@
   ]
  },
  "поиск и поиск мест": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/screens/search*",
@@ -136,9 +144,9 @@
   ]
  },
  "галерея и альбомы": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/widgets/gallery_home.dart",
@@ -159,9 +167,9 @@
   ]
  },
  "похожие фото и персонажи": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/widgets/similar_media.dart",
@@ -180,9 +188,9 @@
   ]
  },
  "видео": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/widgets/video_view.dart",
@@ -194,9 +202,9 @@
   ]
  },
  "звук и диктофон": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/widgets/audio_player.dart",
@@ -213,17 +221,19 @@
  },
  "редакторы фото, видео, звука": {
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: подписи при крупных буквах"
+  ],
   "files": [
    "lib/editor/*"
   ]
  },
  "место и сжатие": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/screens/place*",
@@ -236,9 +246,9 @@
   ]
  },
  "комиксы: чтение": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/manga/manga_*",
@@ -257,9 +267,11 @@
  },
  "комиксы: главы, сборка, авторы": {
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: одно название разных авторов склеивалось; авторы списком в json"
+  ],
   "files": [
    "lib/ui/manga/chapters*",
    "lib/ui/manga/comic_about.dart",
@@ -285,9 +297,11 @@
  },
  "перевод надписей и текста": {
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: название модели не помещалось"
+  ],
   "files": [
    "lib/services/*translat*",
    "lib/services/comic_words.dart",
@@ -306,9 +320,9 @@
   ]
  },
  "голоса и чтение вслух": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/services/voice*",
@@ -322,9 +336,9 @@
   ]
  },
  "рассказы и книги": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/story/*",
@@ -337,9 +351,9 @@
   ]
  },
  "файлы, архивы, PDF, рукопись": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/files/*",
@@ -359,9 +373,9 @@
   ]
  },
  "скачивание с сайтов и без сети": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/web/*",
@@ -373,9 +387,11 @@
  },
  "фоновые работы": {
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: имена из закрытых папок в уведомлениях"
+  ],
   "files": [
    "lib/services/background_work.dart",
    "lib/ui/widgets/work_bar.dart",
@@ -385,9 +401,9 @@
   ]
  },
  "тайтлы, серии, Shikimori": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/widgets/title_*",
@@ -415,9 +431,9 @@
   ]
  },
  "персонажи, связи, события": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/widgets/character*",
@@ -453,9 +469,11 @@
  },
  "заметки, рецепты, разделы": {
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: длинные числа, срок карты; обновление закрытого экрана"
+  ],
   "files": [
    "lib/ui/widgets/block*",
    "lib/ui/widgets/sections_view.dart",
@@ -482,9 +500,11 @@
  },
  "статистика и календарь": {
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: плитки не во всю ширину"
+  ],
   "files": [
    "lib/ui/screens/stats*",
    "lib/ui/screens/year*",
@@ -499,9 +519,9 @@
   ]
  },
  "настройки и вид": {
-  "clean": 0,
-  "last": null,
-  "day": null,
+  "clean": 1,
+  "last": "d7feb91",
+  "day": "2026-12-30",
   "bugs": [],
   "files": [
    "lib/ui/screens/settings*",
@@ -521,9 +541,11 @@
  "фильтр по возрасту": {
   "always": true,
   "clean": 0,
-  "last": null,
-  "day": null,
-  "bugs": [],
+  "last": "d7feb91",
+  "day": "2026-12-30",
+  "bugs": [
+   "2026-12-30: поиск по комиксам показывал скрытое; своя метка терялась при перепроверке"
+  ],
   "files": [
    "lib/data/age*.dart",
    "lib/services/age_*.dart",
