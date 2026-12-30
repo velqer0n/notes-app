@@ -207,6 +207,7 @@ class SectionsViewState extends State<SectionsView> {
         for (final img in s.images) {
           await vault.removeAttachment(widget.node, img);
         }
+        if (!mounted) return;
         _sections = widget.node.namedSections;
         setState(() {});
     }

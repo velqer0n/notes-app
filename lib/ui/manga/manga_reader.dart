@@ -170,6 +170,7 @@ class MangaReaderState extends State<MangaReader>
     _going?.dispose();
     _keys.dispose();
     _clock.dispose();
+    _sideways.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_flush);
     _job.removeListener(_readWords);

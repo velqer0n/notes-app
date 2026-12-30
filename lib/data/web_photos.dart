@@ -364,10 +364,7 @@ List<String> biggerOf(String url) {
 
 /// A copy of [url] just big enough for a tile, when the site has one.
 String smallerOf(String url) {
-  final u = Uri.tryParse(url);
-  return u != null &&
-          u.queryParameters.containsKey('as') &&
-          u.queryParameters.containsKey('cs')
+  return RegExp(r'[?&]as=').hasMatch(url) && RegExp(r'[?&]cs=').hasMatch(url)
       ? url.replaceFirst(RegExp(r'(?<=[?&]cs=)\d+x\d+'), '360x0')
       : url;
 }

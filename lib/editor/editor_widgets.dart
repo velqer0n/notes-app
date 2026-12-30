@@ -177,11 +177,26 @@ class ValueSlider extends StatelessWidget {
               padding: const EdgeInsets.only(left: 14),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  label,
-                  maxLines: 2,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                ),
+                // A long word gets smaller with big letters, not broken.
+                child: label.contains(' ')
+                    ? Text(
+                        label,
+                        maxLines: 2,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                      )
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),

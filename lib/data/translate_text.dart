@@ -169,7 +169,7 @@ String _namesIn(List<String> lines, List<(String, String)> names) {
 List<String?> smartAnswer(String said, int count) {
   final got = <int, String>{};
   for (final m in RegExp(
-    r'^[\s*]*(\d+)[.)][\s*]*(.+?)\s*$',
+    r'^[ \t*]*(\d+)[.)][ \t*]*(.+?)[ \t\r]*$',
     multiLine: true,
   ).allMatches(said)) {
     got.putIfAbsent(int.tryParse(m[1]!) ?? 0, () => m[2]!);
