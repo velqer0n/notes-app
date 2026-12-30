@@ -144,7 +144,7 @@ class _CommonDataScreenState extends State<CommonDataScreen> {
           '${more > 0 ? ' и разное' : ''}';
     }
     return [
-      'разное: ${[for (final (x, n) in values.take(3)) '${said(x)} · $n'].join(', ')}'
+      '${values.length > 1 ? 'разное: ' : ''}${[for (final (x, n) in values.take(3)) '${said(x)} · $n'].join(', ')}'
           '${values.length > 3 ? '…' : ''}',
       if (empty > 0) 'пусто у $empty',
     ].join(', ');

@@ -6,7 +6,9 @@ import '../../data/kind_groups.dart';
 import '../../data/orgs.dart' show OrgIndex;
 import '../widgets/universe_hub.dart';
 import '../../data/templates.dart';
+import '../../data/note_filter.dart';
 import '../app_scope.dart';
+import '../filter/filter_bar.dart';
 import '../home_blocks.dart';
 import '../navigation.dart';
 import '../../services/read_aloud.dart' show storiesToHear, shareCast;
@@ -98,6 +100,10 @@ class _FolderScreenState extends State<FolderScreen> {
 
   static const _ageKey = 'age_', _ageField = 'Возраст';
 
+  /// The score, who made it, how long, when… Not kept for the next time.
+  final _more = NoteFilter();
+  bool get _filtering => _filters.isNotEmpty || !_more.isEmpty;
+
   /// The age is not a field of the note: it comes from what is in it.
   bool _fits(Vault v, Node n) {
     final ages = {
@@ -106,6 +112,14 @@ class _FolderScreenState extends State<FolderScreen> {
     };
     return (ages.isEmpty || ages.contains(noteAgeState(v, n).name)) &&
         matchesAll(n, _filters.where((f) => f.key != _ageKey));
+  }
+
+  List<Node> _found(Vault v, List<Node> scope) {
+    final l = [
+      for (final n in scope)
+        if ((_more.isEmpty || !n.isFolder) && _fits(v, n)) n,
+    ];
+    return _more.isEmpty ? l : FilterPool(v, l).found(_more);
   }
 
   Future<void> _drop(List<String> ids, String? folderId) async {
@@ -140,15 +154,13 @@ class _FolderScreenState extends State<FolderScreen> {
                 (e) => e.key.key == f.key && e.value.containsKey(f.value),
               ),
         );
-        final unfiltered = _filters.isEmpty
-            ? all
-            : scope.where((n) => _fits(vault, n)).toList();
+        final unfiltered = !_filtering ? all : _found(vault, scope);
         // Kinds chips when a folder mixes several (a universe: titles,
         // characters, organisations, events…). A kind gathers its notes from
         // the subfolders too, without copies; folders stay this folder's own.
         final deepPool = deep
             ? scope
-            : _filters.isEmpty
+            : !_filtering
             ? vault.notesUnder(widget.folderId)
             : scope.where((n) => !n.isFolder).toList();
         final byKind = <String, List<Node>>{};
@@ -212,7 +224,7 @@ class _FolderScreenState extends State<FolderScreen> {
                   ],
                 ),
               );
-        final blocks = !isRoot || _selecting || _filters.isNotEmpty
+        final blocks = !isRoot || _selecting || _filtering
             ? const <HomeBlock>[]
             : [
                 for (final (b, on) in homeBlocks(vault.settings))
@@ -238,7 +250,7 @@ class _FolderScreenState extends State<FolderScreen> {
                       items: items,
                       selected: _selected,
                       folderId: widget.folderId,
-                      filtered: _filters.isNotEmpty,
+                      filtered: _filtering,
                       onChanged: () {
                         if (mounted) setState(() {});
                       },
@@ -256,12 +268,12 @@ class _FolderScreenState extends State<FolderScreen> {
                       onOpen: (id) => goToFolder(context, id),
                       onDrop: _drop,
                     ),
-                  if (folder != null && !_selecting && _filters.isEmpty)
+                  if (folder != null && !_selecting && !_filtering)
                     FolderAbout(folder),
                   if (folder != null &&
                       folder.isUniverse &&
                       !_selecting &&
-                      _filters.isEmpty)
+                      !_filtering)
                     UniverseHub(folder: folder),
                   if (!isRoot && !_selecting)
                     if (_stories(items) case final l when l.length > 1)
@@ -291,7 +303,7 @@ class _FolderScreenState extends State<FolderScreen> {
                         ),
                       ),
                   if (!isRoot) ?kinds,
-                  if (_filters.isNotEmpty)
+                  if (_filtering)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
                       child: Align(
@@ -300,12 +312,15 @@ class _FolderScreenState extends State<FolderScreen> {
                           key: const Key('activeFilter'),
                           avatar: const Icon(Icons.filter_alt, size: 18),
                           label: Text(
-                            '${_filters.map((f) => f.key == _ageKey ? AgeState.values.byName(f.value).label : vault.get(f.value)?.displayTitle ?? f.value).join(', ')}'
+                            '${[..._filters.map((f) => f.key == _ageKey ? AgeState.values.byName(f.value).label : vault.get(f.value)?.displayTitle ?? f.value), ..._more.said.map((x) => x.said)].join(', ')}'
                             '${deep ? ' · во всех папках' : ''} (${items.length})',
                             overflow: TextOverflow.ellipsis,
                           ),
                           onPressed: () => _pickFilter(),
-                          onDeleted: () => setState(_filters.clear),
+                          onDeleted: () => setState(() {
+                            _filters.clear();
+                            _more.clear();
+                          }),
                         ),
                       ),
                     ),
@@ -321,7 +336,7 @@ class _FolderScreenState extends State<FolderScreen> {
                       after: [
                         if (blocks.isNotEmpty)
                           for (final b in blocks.skip(here + 1)) _block(b),
-                        if (folder != null && !_selecting && _filters.isEmpty)
+                        if (folder != null && !_selecting && !_filtering)
                           if (collectionsOf(vault, folder) case final l
                               when l.isNotEmpty)
                             InCollections(l),
@@ -404,7 +419,7 @@ class _FolderScreenState extends State<FolderScreen> {
   /// Stories here or, when there are only folders of them, deeper.
   List<Node> _stories(List<Node> items) {
     final l = storiesToHear(items);
-    if (l.length > 1 || _filters.isNotEmpty) return l;
+    if (l.length > 1 || _filtering) return l;
     return storiesToHear(context.vault.notesUnder(widget.folderId));
   }
 
@@ -468,7 +483,7 @@ class _FolderScreenState extends State<FolderScreen> {
             tooltip: 'Фильтр',
             icon: Icon(
               Icons.filter_alt,
-              color: _filters.isEmpty ? null : NColors.yellow,
+              color: !_filtering ? null : NColors.yellow,
             ),
             onPressed: _pickFilter,
           ),
@@ -547,10 +562,13 @@ class _FolderScreenState extends State<FolderScreen> {
                             style: TextStyle(fontSize: 16),
                           ),
                         ),
-                        if (_filters.isNotEmpty)
+                        if (_filtering)
                           TextButton(
                             key: const Key('filterReset'),
-                            onPressed: () => apply(_filters.clear),
+                            onPressed: () => apply(() {
+                              _filters.clear();
+                              _more.clear();
+                            }),
                             child: const Text('СБРОСИТЬ'),
                           ),
                         TextButton(
@@ -560,6 +578,15 @@ class _FolderScreenState extends State<FolderScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  FilterBar(
+                    filter: _more,
+                    pool: FilterPool(vault, [
+                      for (final n in scope)
+                        if (!n.isFolder && _fits(vault, n)) n,
+                    ]),
+                    order: false,
+                    onChanged: () => apply(() {}),
                   ),
                   Flexible(
                     child: ListView(

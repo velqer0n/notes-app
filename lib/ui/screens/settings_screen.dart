@@ -116,8 +116,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (section != null) {
             return ListView(
               children: [
-                for (final i in items)
-                  if (i.sec == section) i.child,
+                for (final g in _groupsOf(section, items)) ...[
+                  if (g.isNotEmpty) _Header(g),
+                  for (final i in items)
+                    if (i.sec == section && i.group == g) i.child,
+                ],
               ],
             );
           }
@@ -174,6 +177,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
         },
       ),
     );
+  }
+
+  /// The headings of [sec]: what stands without one goes first.
+  List<String> _groupsOf(SettingsSection sec, List<_I> items) {
+    final had = {
+      for (final i in items)
+        if (i.sec == sec) i.group,
+    };
+    final order = switch (sec) {
+      SettingsSection.look => const ['', 'Заметки и папки'],
+      SettingsSection.menus => const ['Главная', 'Меню'],
+      SettingsSection.notes => const ['Как открывать', 'Что в заметке'],
+      SettingsSection.security => const [
+        'Вход',
+        'Что видят другие',
+        'Интернет',
+      ],
+      SettingsSection.backup => const ['Копии', 'Перенос'],
+      SettingsSection.storage => const ['Место', 'Корзина', 'История версий'],
+      _ => const [''],
+    };
+    return [
+      ...order.where(had.contains),
+      ...had.difference({...order}),
+    ];
   }
 
   /// Settings whose words have every word of [q], under their sections.
@@ -252,19 +280,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ThemeChoice.system => 'Как в телефоне',
             }} тема · текст ${(s.textScale * 100).round()}% · '
             '${s.gridColumns} колонки',
-      SettingsSection.menus =>
-        'Меню «+», боковое меню, свои шаблоны (${vault.ownTemplates.length}), '
-            'критерии оценок',
+      SettingsSection.menus => 'Блоки Главной, меню «+», боковое меню',
       SettingsSection.notes =>
-        'История версий ${s.history ? 'по ${s.historyKeep}' : 'выкл'} · '
-            'корзина ${s.trashDays} дн. · '
-            'просмотр при открытии ${on(s.openInViewMode)}',
+        'Просмотр при открытии ${on(s.openInViewMode)} · кнопки, '
+            'свои шаблоны (${vault.ownTemplates.length}), критерии оценок',
       SettingsSection.anime =>
         'Постеры: ${posterSourcesLabel(s)} · '
             'спойлеры ${s.hideSpoilers ? 'скрыты' : 'видны'}',
+      SettingsSection.photos =>
+        'Сжатие фото ${on(s.compressImages)} · выбор, дата, '
+            'сжать уже добавленные',
+      SettingsSection.voices =>
+        'Языки перевода, голоса, текст с фото и другие части',
       SettingsSection.storage =>
-        'Сжатие фото ${on(s.compressImages)}'
-            '${_storageBytes == null ? '' : ' · занято ${formatSize(_storageBytes!)}'}',
+        '${_storageBytes == null ? '' : 'Занято ${formatSize(_storageBytes!)} · '}'
+            'корзина ${s.trashDays} дн. · '
+            'версий ${s.history ? 'по ${s.historyKeep}' : 'не храню'}',
       SettingsSection.reminders =>
         'Дни рождения ${on(s.birthdayReminders)} · '
             'персонажей ${on(s.characterBirthdays)}',
@@ -310,6 +341,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ) => [
     _I(
       _Sec.storage,
+      group: 'Место',
       ListTile(
         key: const Key('place'),
         leading: const Icon(Icons.pie_chart_outline),
@@ -392,7 +424,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.look,
+      _Sec.menus,
+      group: 'Главная',
       SwitchListTile(
         title: const Text('Главная списком'),
         subtitle: const Text(
@@ -405,6 +438,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.look,
+      group: 'Заметки и папки',
       ListTile(
         key: const Key('noteCovers'),
         title: const Text('Обложка заметок'),
@@ -432,6 +466,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.look,
+      group: 'Заметки и папки',
       SwitchListTile(
         key: const Key('folderCovers'),
         title: const Text('Картинки на папках'),
@@ -446,6 +481,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.look,
+      group: 'Заметки и папки',
       ListTile(
         title: const Text('Колонок в сетке'),
         trailing: SegmentedButton<int>(
@@ -462,6 +498,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.menus,
+      group: 'Меню',
       ListTile(
         key: const Key('createMenuSettings'),
         title: const Text('Меню «+»'),
@@ -477,7 +514,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.menus,
+      _Sec.notes,
+      group: 'Что в заметке',
       ListTile(
         key: const Key('ownTemplates'),
         title: const Text('Свои шаблоны'),
@@ -497,6 +535,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.menus,
+      group: 'Меню',
       ListTile(
         key: const Key('drawerSettings'),
         title: const Text('Боковое меню'),
@@ -513,6 +552,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.menus,
+      group: 'Главная',
       ListTile(
         key: const Key('homeBlocks'),
         title: const Text('Блоки Главной'),
@@ -531,7 +571,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       words: 'главная порядок продолжить сегодня выходит напоминания недавнее',
     ),
     _I(
-      _Sec.menus,
+      _Sec.notes,
+      group: 'Что в заметке',
       ListTile(
         key: const Key('noteQuickSet'),
         title: const Text('Кнопки в заметке'),
@@ -546,7 +587,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     for (final m in OwnMenu.values)
       _I(
-        _Sec.menus,
+        _Sec.notes,
+        group: 'Что в заметке',
         ListTile(
           key: Key(m.key),
           title: Text(m.title),
@@ -557,7 +599,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         words: 'меню пункты порядок ещё',
       ),
     _I(
-      _Sec.menus,
+      _Sec.notes,
+      group: 'Что в заметке',
       ListTile(
         key: const Key('criteriaSettings'),
         title: const Text('Критерии оценок'),
@@ -573,6 +616,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.notes,
+      group: 'Как открывать',
       SwitchListTile(
         title: const Text('Открывать заметки в режиме просмотра'),
         subtitle: const Text('Изменить можно после нажатия на карандаш'),
@@ -583,6 +627,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.notes,
+      group: 'Как открывать',
       SwitchListTile(
         key: const Key('reopenLast'),
         title: const Text('Открывать там, где остановились'),
@@ -596,7 +641,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.notes,
+      _Sec.anime,
       SwitchListTile(
         key: const Key('linkNames'),
         title: const Text('Имена в заметках серий — ссылками'),
@@ -610,7 +655,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.notes,
+      _Sec.storage,
+      group: 'Корзина',
       ListTile(
         title: const Text('Хранить удалённое в корзине'),
         subtitle: Text('${s.trashDays} дней'),
@@ -629,7 +675,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.notes,
+      _Sec.storage,
+      group: 'Корзина',
       ListTile(
         key: const Key('trashRules'),
         title: const Text('Правила корзины'),
@@ -647,7 +694,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       words: 'Правила корзины фильтр срок удалять видео фото размер',
     ),
     _I(
-      _Sec.notes,
+      _Sec.storage,
+      group: 'История версий',
       SwitchListTile(
         title: const Text('Хранить прошлые версии заметок'),
         subtitle: const Text('Зашифрованы. Меню ⋮ → «История версий»'),
@@ -657,7 +705,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.notes,
+      _Sec.storage,
+      group: 'История версий',
       ListTile(
         key: const Key('historyKeep'),
         enabled: s.history,
@@ -691,7 +740,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     if (s.history)
       _I(
-        _Sec.notes,
+        _Sec.storage,
+        group: 'История версий',
         SwitchListTile(
           key: const Key('showChanges'),
           title: const Text('Показывать, что изменилось'),
@@ -706,7 +756,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     _I(
-      _Sec.notes,
+      _Sec.storage,
+      group: 'История версий',
       ListTile(
         key: const Key('historyDays'),
         title: const Text('Удалять старую историю сама'),
@@ -720,7 +771,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.notes,
+      _Sec.voices,
       ListTile(
         key: const Key('extraParts'),
         title: const Text('Дополнительные части'),
@@ -738,7 +789,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'голоса речь персонажи текст фото вырезать',
     ),
     _I(
-      _Sec.notes,
+      _Sec.voices,
       ListTile(
         key: const Key('voices'),
         title: const Text('Голоса для чтения вслух'),
@@ -814,7 +865,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       words: 'ключ TMDB api постеры',
     ),
     _I(
-      _Sec.look,
+      _Sec.menus,
+      group: 'Главная',
       SwitchListTile(
         key: const Key('homeTranslateOn'),
         title: const Text('Значок переводчика на главной'),
@@ -827,7 +879,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       words: 'переводчик перевод главная значок',
     ),
     _I(
-      _Sec.anime,
+      _Sec.menus,
+      group: 'Главная',
       SwitchListTile(
         key: const Key('homeNext'),
         title: const Text('«Продолжить» на главной'),
@@ -842,7 +895,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     if (offHomeForGood(vault.allNotes()) case final off when off.isNotEmpty)
       _I(
-        _Sec.anime,
+        _Sec.menus,
+        group: 'Главная',
         ListTile(
           key: const Key('homeBack'),
           title: Text('Вернуть в «Продолжить»: ${off.length}'),
@@ -856,7 +910,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         words: 'продолжить убранные главная',
       ),
     _I(
-      _Sec.anime,
+      _Sec.reminders,
       SwitchListTile(
         key: const Key('releaseBanner'),
         title: const Text('«Сегодня выходит»'),
@@ -870,7 +924,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.storage,
+      _Sec.photos,
       SwitchListTile(
         title: const Text('Сжимать фото'),
         subtitle: const Text(
@@ -883,7 +937,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.storage,
+      _Sec.photos,
       SwitchListTile(
         key: const Key('ownPicker'),
         title: const Text('Выбирать фото в окне Notty'),
@@ -897,7 +951,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.storage,
+      _Sec.photos,
       SwitchListTile(
         key: const Key('keepFileDate'),
         title: const Text('Скачивать с прежней датой'),
@@ -912,7 +966,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       words: 'сохранить на телефон дата время скриншот галерея сегодня',
     ),
     _I(
-      _Sec.storage,
+      _Sec.photos,
       ListTile(
         key: const Key('compressExisting'),
         leading: const Icon(Icons.compress),
@@ -922,7 +976,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
     _I(
-      _Sec.storage,
+      _Sec.photos,
       ListTile(
         key: const Key('shrinkExisting'),
         leading: const Icon(Icons.video_settings),
@@ -935,6 +989,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.storage,
+      group: 'Место',
       ListTile(
         key: const Key('exportsList'),
         leading: const Icon(Icons.folder_zip),
@@ -982,6 +1037,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      group: 'Интернет',
       SwitchListTile(
         key: const Key('offline'),
         secondary: Icon(s.offline ? Icons.public_off : Icons.public),
@@ -1001,6 +1057,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!app.isDecoy)
       _I(
         _Sec.security,
+        group: 'Интернет',
         ListTile(
           key: const Key('netLog'),
           leading: const Icon(Icons.travel_explore),
@@ -1016,6 +1073,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     _I(
       _Sec.security,
+      group: 'Вход',
       _Tile(
         title: 'Сменить мастер-пароль',
         subtitle: 'Заметки перешифровывать не нужно — это мгновенно',
@@ -1025,11 +1083,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!app.isDecoy)
       _I(
         _Sec.security,
+        group: 'Вход',
         const _DecoyTile(),
         words: 'Ложный пароль второй блокнот',
       ),
     _I(
       _Sec.security,
+      group: 'Вход',
       SwitchListTile(
         title: const Text('Вход по отпечатку'),
         subtitle: Text(
@@ -1049,6 +1109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      group: 'Вход',
       ListTile(
         key: const Key('autoLock'),
         title: const Text('Автоблокировка'),
@@ -1058,6 +1119,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      group: 'Что видят другие',
       SwitchListTile(
         key: const Key('relockOnLeave'),
         title: const Text('Закрывать папку при выходе'),
@@ -1073,6 +1135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      group: 'Что видят другие',
       ListTile(
         key: const Key('secureMode'),
         title: const Text('Запрет скриншотов'),
@@ -1086,6 +1149,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      group: 'Что видят другие',
       ListTile(
         key: const Key('clipboardClear'),
         title: const Text('Очищать буфер после копирования пароля'),
@@ -1097,6 +1161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      group: 'Вход',
       _Tile(
         title: 'Где спрашивать отпечаток или пароль',
         subtitle: 'Папки, скрытое, удаление навсегда, выгрузка',
@@ -1109,6 +1174,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.security,
+      group: 'Что видят другие',
       _Tile(
         title: 'Что показывать',
         subtitle: 'Обычное, 16+, 18+ и «Показать другому»',
@@ -1118,6 +1184,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Перенос',
       ListTile(
         key: const Key('pcLink'),
         leading: const Icon(Icons.computer),
@@ -1134,6 +1201,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Перенос',
       ListTile(
         key: const Key('packImport'),
         leading: const Icon(Icons.download),
@@ -1146,6 +1214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Перенос',
       ListTile(
         key: const Key('splitBig'),
         leading: const Icon(Icons.call_split),
@@ -1159,6 +1228,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Перенос',
       ListTile(
         key: const Key('joinParts'),
         leading: const Icon(Icons.join_full),
@@ -1170,6 +1240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Копии',
       ListTile(
         key: const Key('autoBackup'),
         title: const Text('Автоматическая копия'),
@@ -1180,6 +1251,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (s.autoBackupDays > 0)
       _I(
         _Sec.backup,
+        group: 'Копии',
         ListTile(
           title: const Text('Сколько копий хранить'),
           trailing: SegmentedButton<int>(
@@ -1199,6 +1271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     _I(
       _Sec.backup,
+      group: 'Копии',
       ListTile(
         key: const Key('autoCopyParts'),
         title: const Text('Что класть в автокопию'),
@@ -1221,6 +1294,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Копии',
       ListTile(
         key: const Key('copies'),
         title: const Text('Мои копии'),
@@ -1237,6 +1311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Копии',
       ListTile(
         key: const Key('checkFiles'),
         title: const Text('Проверить фото и файлы'),
@@ -1249,6 +1324,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Копии',
       _Tile(
         title: app.backupRunning ? 'Делаю копию…' : 'Сделать автокопию сейчас',
         subtitle: _backupDir == null ? 'Папка для копий' : 'Папка: $_backupDir',
@@ -1266,6 +1342,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Копии',
       _Tile(
         title: 'Создать резервную копию',
         subtitle:
@@ -1276,6 +1353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
     _I(
       _Sec.backup,
+      group: 'Копии',
       _Tile(
         title: 'Восстановить из копии',
         subtitle: 'Текущие данные будут заменены данными из файла',
@@ -1994,14 +2072,16 @@ class _DaysDialogState extends State<_DaysDialog> {
 }
 
 enum SettingsSection {
-  look('Внешний вид', Icons.palette_outlined),
-  menus('Меню и шаблоны', Icons.menu),
+  look('Вид', Icons.palette_outlined),
+  menus('Главная и меню', Icons.home_outlined),
   notes('Заметки', Icons.notes),
-  anime('Аниме и тайтлы', Icons.movie_outlined),
-  storage('Фото и место', Icons.photo_library_outlined),
-  reminders('Напоминания', Icons.notifications_none),
+  anime('Аниме, комиксы, тайтлы', Icons.movie_outlined),
+  photos('Фото и видео', Icons.photo_library_outlined),
+  voices('Переводчик и голоса', Icons.translate),
+  reminders('Уведомления', Icons.notifications_none),
   security('Безопасность', Icons.lock_outline),
   backup('Копии и перенос', Icons.backup_outlined),
+  storage('Место, корзина, история', Icons.pie_chart_outline),
   about('О приложении и обновление', Icons.info_outline);
 
   const SettingsSection(this.label, this.icon);
@@ -2013,8 +2093,12 @@ typedef _Sec = SettingsSection;
 
 /// One setting: its section and the words search finds it by.
 class _I {
-  _I(this.sec, this.child, {String? words}) : text = words ?? _words(child);
+  _I(this.sec, this.child, {String? words, this.group = ''})
+    : text = words ?? _words(child);
   final SettingsSection sec;
+
+  /// The heading it stands under in its section.
+  final String group;
   final Widget child;
   final String text;
 

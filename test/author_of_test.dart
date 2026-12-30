@@ -93,7 +93,7 @@ void main() {
       'kano',
     );
     expect(find.text('Комиксы и книги · 2'), findsOneWidget);
-    expect(find.text('разное: tori · 1, пусто у 2'), findsOneWidget);
+    expect(find.text('tori · 1, пусто у 2'), findsOneWidget);
     await t.enterText(find.byKey(const Key('common_langs')), 'Русский');
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('commonSave')));

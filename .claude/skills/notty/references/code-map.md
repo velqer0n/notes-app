@@ -67,7 +67,8 @@
 | `shikimori_import.dart` (2430) | окно поиска Shikimori (`ShikiSearchDialog`), загрузка `loadShiki`, окно «Заполнить из Shikimori» (`ShikiOptionsDialog`), применение |
 | `shiki_list_import.dart` | импорт списка Shikimori |
 | `screens/folder_screen.dart` | главная и папки (`folderId == null` — главная), фильтры |
-| `screens/search_screen.dart` | поиск + жанры/метки (несколько сразу, AND) |
+| `screens/search_screen.dart` | поиск, фильтр, «#теги», последние фильтры |
+| `filter/filter_bar.dart` | кнопки фильтра и их листы (поиск, папка); отбор, счётчики, порядок, история — `lib/data/note_filter.dart` (`NoteFilter`, `FilterPool`, `keepFilter`, `splitTags`), тесты `note_filter_test`, `search_marks_test` |
 | `widgets/item_tile.dart` | плитка в списке, `nodeSummary` |
 | `widgets/continue_strip.dart` | «Продолжить» на главной; `homeOff` в `data` — убрано вручную (`all` или место, на котором убрали) |
 | `widgets/toasts.dart` | сообщения внизу с «ОТМЕНИТЬ» |

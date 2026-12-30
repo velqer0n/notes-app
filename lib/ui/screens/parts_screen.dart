@@ -7,6 +7,7 @@ import '../../data/translate_text.dart' show translateLangs;
 import '../../services/extra_part.dart';
 import '../../services/light_translator.dart';
 import '../../services/smart_translator.dart';
+import '../../services/platform_services.dart';
 import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../app_scope.dart';
@@ -26,17 +27,89 @@ class PartsScreen extends StatefulWidget {
 }
 
 class _PartsScreenState extends State<PartsScreen> {
+  /// Every way between two languages, those into Russian first. Without
+  /// English at either end it takes two steps: «zh → en → ru».
   static final _light = [
-    for (final w in lightFiles.keys)
-      LightPart(
-        [w],
-        name: 'Переводчик: ${_way(w)}',
-        what: 'Переводит на телефоне, без интернета',
-      ),
+    for (final to in translateLangs.keys)
+      for (final from in translateLangs.keys)
+        if (from != to)
+          LightPart(
+            lightWays(from, to),
+            name:
+                '${translateLangs[from]} → ${translateLangs[to]!.toLowerCase()}',
+            what: from == 'en' || to == 'en' ? 'Напрямую' : 'Через английский',
+          ),
   ];
-  static String _way(String w) {
-    final [a, b] = w.split('-');
-    return '${translateLangs[a]} → ${translateLangs[b]!.toLowerCase()}';
+
+  /// The step that only this language needs: the second one serves others.
+  static LightPart _own(LightPart p) => LightPart([p.ways.first]);
+
+  Widget _lightLine(LightPart p, PlatformServices s) {
+    final [from, to] = p.ways.length == 1
+        ? p.ways.single.split('-')
+        : [p.ways.first.split('-').first, p.ways.last.split('-').last];
+    final all = p.ways
+        .expand((w) => lightFiles[w]!)
+        .fold(0, (a, f) => a + f.size);
+    final left = p.size;
+    final busy = _light.any(
+      (x) => x != p && x.loading && x.ways.any(p.ways.contains),
+    );
+    return ListTile(
+      key: Key('part_light_$from-$to'),
+      contentPadding: const EdgeInsets.only(left: 32, right: 16),
+      title: Text(p.name),
+      subtitle: Text(
+        '${p.ready
+            ? 'На телефоне · ${formatSize(all)}'
+            : p.loading
+            ? 'Скачивается · ${formatSize(left)}'
+            : left < all
+            ? 'Докачать ${formatSize(left)}'
+            : 'Скачать ${formatSize(all)}'} · ${p.what.toLowerCase()}',
+      ),
+      trailing: p.loading || busy
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : p.ready
+          ? IconButton(
+              key: Key('partDrop_light_$from-$to'),
+              tooltip: 'Удалить',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () async {
+                final own = _own(p);
+                if (!await confirm(
+                  context,
+                  'Удалить «${p.name}»?',
+                  message:
+                      '${from == 'en' ? 'Переводить на этот язык с других тоже '
+                                'станет нечем' : 'Переводить с этого языка на '
+                                'другие тоже станет нечем'}. '
+                      'Освободится ${formatSize(lightFiles[own.ways.single]!.fold(0, (a, f) => a + f.size))}, '
+                      'скачать можно снова.',
+                  ok: 'УДАЛИТЬ',
+                  danger: true,
+                )) {
+                  return;
+                }
+                await own.look(s);
+                await own.remove(s);
+                await _look();
+              },
+            )
+          : IconButton(
+              key: Key('partGet_light_$from-$to'),
+              tooltip: 'Скачать',
+              icon: const Icon(Icons.download),
+              onPressed: () async {
+                await p.install(s);
+                if (mounted) await _look();
+              },
+            ),
+    );
   }
 
   late final _all = Listenable.merge([
@@ -72,7 +145,7 @@ class _PartsScreenState extends State<PartsScreen> {
     await ExtraPart.pages.look(s);
     await SmartPart.instance.look(s);
     for (final p in _light) {
-      await p.look(s);
+      if (!p.loading) await p.look(s);
     }
     final n = await VoiceStore.instance.size();
     if (mounted) setState(() => _voices = n);
@@ -221,11 +294,11 @@ class _PartsScreenState extends State<PartsScreen> {
                 ),
                 title: const Text('Лёгкий переводчик'),
                 subtitle: Text(
-                  'Языков на телефоне: '
+                  'Русский, английский, японский, китайский. Готово: '
                   '${_light.where((p) => p.ready).length} из ${_light.length}. '
-                  'Нужные скачиваются сами при первом переводе',
+                  'Нужное скачивается само при первом переводе',
                 ),
-                children: [for (final p in _light) extra(p, Icons.translate)],
+                children: [for (final p in _light) _lightLine(p, s)],
               ),
               ListTile(
                 key: const Key('part_voices'),

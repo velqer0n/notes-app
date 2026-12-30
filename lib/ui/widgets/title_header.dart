@@ -20,6 +20,9 @@ import '../theme.dart';
 import '../screens/bodies/template_body.dart' show pickTags, tagDialog;
 import '../manga/comic_about.dart' show editAboutOf;
 import '../../data/media_tags.dart' show knownTags;
+import '../../data/note_filter.dart';
+import '../dialogs/dialogs.dart' show promptText;
+import '../screens/search_screen.dart' show openFound;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 import 'star_rating.dart';
@@ -208,7 +211,7 @@ class TitleHeader extends StatelessWidget {
     child: InkWell(
       key: key,
       borderRadius: BorderRadius.circular(12),
-      onTap: viewMode ? null : onTap ?? () => _genres(context),
+      onTap: onTap ?? (viewMode ? null : () => _genres(context)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         child: Text(
@@ -234,8 +237,51 @@ class TitleHeader extends StatelessWidget {
 
   /// Who made it, the language and the rest, in one window.
   Future<void> _about(BuildContext context) async {
-    await editAboutOf(context, node);
+    if (readKinds.contains(node.str('kind')) || chaptersOf(node).isNotEmpty) {
+      await editAboutOf(context, node);
+    } else {
+      final a = await promptText(
+        context,
+        'Студия или автор',
+        initial: node.str('author'),
+      );
+      if (a == null) return;
+      a.trim().isEmpty
+          ? node.data.remove('author')
+          : node.data['author'] = a.trim();
+    }
     onChanged();
+  }
+
+  /// All by the same author, artist or studio.
+  Future<void> _byPeople(BuildContext context) async {
+    final l = FilterPool(context.vault, [node]).has(node, Facet.people);
+    if (l.isEmpty) return;
+    var who = l.first;
+    if (l.length > 1) {
+      final x = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(
+                title: Text('Показать всё, что сделал'),
+                dense: true,
+              ),
+              for (final x in l)
+                ListTile(title: Text(x), onTap: () => Navigator.pop(c, x)),
+            ],
+          ),
+        ),
+      );
+      if (x == null || !context.mounted) return;
+      who = x;
+    }
+    openFound(context, NoteFilter.of(Facet.people, [who]));
   }
 
   Future<void> _tags(BuildContext context) async {
@@ -529,7 +575,13 @@ class TitleHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (info.isNotEmpty) Text(info, style: dim),
+                if (info.isNotEmpty)
+                  InkWell(
+                    key: const Key('titleInfo'),
+                    onTap: () =>
+                        viewMode ? _byPeople(context) : _about(context),
+                    child: Text(info, style: dim),
+                  ),
                 if (aliases.isNotEmpty)
                   InkWell(
                     onTap: viewMode ? null : () => _aliases(context),
@@ -580,7 +632,18 @@ class TitleHeader extends StatelessWidget {
                     runSpacing: 4,
                     children: [
                       for (final g in genres.take(genres.length > 4 ? 3 : 4))
-                        _pill(context, g, null),
+                        _pill(
+                          context,
+                          g,
+                          Key('genre_$g'),
+                          // Read, not written: all with this genre.
+                          onTap: viewMode
+                              ? () => openFound(
+                                  context,
+                                  NoteFilter.of(Facet.marks, [g]),
+                                )
+                              : null,
+                        ),
                       if (genres.length > 4)
                         _pill(
                           context,
@@ -596,15 +659,13 @@ class TitleHeader extends StatelessWidget {
                           const Key('aliasesAdd'),
                           onTap: () => _aliases(context),
                         ),
-                      if (!viewMode && readKinds.contains(kind)) ...[
-                        if (node.str('author').isEmpty)
-                          _pill(
-                            context,
-                            '+ Автор',
-                            const Key('authorAdd'),
-                            onTap: () => _about(context),
-                          ),
-                      ],
+                      if (!viewMode && node.str('author').isEmpty)
+                        _pill(
+                          context,
+                          readKinds.contains(kind) ? '+ Автор' : '+ Студия',
+                          const Key('authorAdd'),
+                          onTap: () => _about(context),
+                        ),
                       if (!viewMode && node.tags.isEmpty)
                         _pill(
                           context,

@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'manga.dart';
 import 'models.dart';
+import 'note_filter.dart' show NoteFilter;
 import 'search_places.dart';
 import 'vault.dart';
 
@@ -122,6 +123,12 @@ class DayLog {
   /// Searches kept whole, under a name.
   List<SavedSearch> saved;
 
+  /// The last filters of the search, newest first.
+  List<NoteFilter> filters;
+
+  /// Note → the minute it was opened last.
+  Map<String, int> opened;
+
   /// Where photos and texts are searched: «photo», «text».
   Map<String, SearchPlaces> places;
 
@@ -141,12 +148,15 @@ class DayLog {
     this.searches = const [],
     this.searchPins = const [],
     this.saved = const [],
+    this.filters = const [],
+    Map<String, int>? opened,
     this.places = const {},
     this.folders = const [],
     this.left = const {},
     this.names = const {},
   }) : entries = entries ?? [],
        recent = recent ?? [],
+       opened = opened ?? {},
        read = read ?? {} {
     if (fine.isEmpty) fine = {};
   }
@@ -159,6 +169,8 @@ class DayLog {
     if (searches.isNotEmpty) 'searches': searches,
     if (searchPins.isNotEmpty) 'pins': searchPins,
     if (saved.isNotEmpty) 'saved': [for (final s in saved) s.toJson()],
+    if (filters.isNotEmpty) 'filters': [for (final f in filters) f.toJson()],
+    if (opened.isNotEmpty) 'opened': opened,
     if (folders.isNotEmpty) 'folders': folders,
     if (left.isNotEmpty) 'left': left,
     if (names.isNotEmpty) 'names': names,
@@ -190,6 +202,11 @@ class DayLog {
           for (final e in j['saved'] as List? ?? const [])
             SavedSearch.fromJson((e as Map).cast()),
         ],
+        filters: [
+          for (final e in j['filters'] as List? ?? const [])
+            NoteFilter.fromJson(e as Map),
+        ],
+        opened: {...(j['opened'] as Map? ?? const {}).cast<String, int>()},
         folders: [...(j['folders'] as List? ?? const []).cast<String>()],
         left: {...(j['left'] as Map? ?? const {}).cast<String, int>()},
         names: {
@@ -393,6 +410,10 @@ void forgetChange(Vault v, DayEntry? e) {
 void addRecent(Vault v, Node n, {String file = '', String chapter = ''}) {
   if (n.isFolder || v.isGuest(n) || isSecret(v, n)) return;
   final r = RecentItem(n.id, v.clock(), file: file, chapter: chapter);
+  v.log.opened[n.id] = v.clock().millisecondsSinceEpoch ~/ 60000;
+  if (v.log.opened.length > 5000) {
+    v.log.opened.removeWhere((id, _) => v.get(id) == null);
+  }
   final top = v.log.recent.firstOrNull;
   // Opened again: back in «Продолжить».
   final back = v.log.left.containsKey(file.isEmpty ? n.id : file);

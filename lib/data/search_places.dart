@@ -1,3 +1,4 @@
+import 'note_filter.dart' show NoteFilter;
 import 'day_log.dart' show isSecret;
 import 'models.dart';
 import 'vault.dart';
@@ -66,11 +67,13 @@ class SavedSearch {
   final String name, query;
   final List<String> marks;
   final SearchPlaces places;
+  final NoteFilter? filter;
   const SavedSearch(
     this.name,
     this.query, {
     this.marks = const [],
     this.places = const SearchPlaces(),
+    this.filter,
   });
 
   Map<String, dynamic> toJson() => {
@@ -78,11 +81,13 @@ class SavedSearch {
     'q': query,
     if (marks.isNotEmpty) 'm': marks,
     if (!places.everywhere) 'p': places.toJson(),
+    'f': ?filter?.toJson(),
   };
   factory SavedSearch.fromJson(Map<String, dynamic> j) => SavedSearch(
     '${j['n'] ?? ''}',
     '${j['q'] ?? ''}',
     marks: [for (final m in j['m'] as List? ?? const []) '$m'],
     places: SearchPlaces.fromJson(j['p']),
+    filter: j['f'] is Map ? NoteFilter.fromJson(j['f'] as Map) : null,
   );
 }

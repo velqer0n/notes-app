@@ -134,6 +134,8 @@
   "bugs": [],
   "files": [
    "lib/ui/screens/search*",
+   "lib/data/note_filter.dart",
+   "lib/ui/filter/filter_bar.dart",
    "lib/data/search*",
    "lib/ui/search_places_ui.dart",
    "lib/data/mentions.dart",

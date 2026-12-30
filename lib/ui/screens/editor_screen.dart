@@ -67,6 +67,8 @@ import 'org_sort_screen.dart';
 import '../widgets/org_tree.dart';
 import 'bodies/note_body.dart';
 import 'bodies/person_body.dart';
+import '../../data/note_filter.dart';
+import 'search_screen.dart' show openFound;
 import 'bodies/template_body.dart';
 import 'replace_screen.dart';
 import '../shikimori_import.dart';
@@ -1673,6 +1675,8 @@ class _TagsRowState extends State<_TagsRow> {
           for (final t in shut ? tags.take(_few) : tags)
             InputChip(
               label: Text('#$t'),
+              onPressed: () =>
+                  openFound(context, NoteFilter.of(Facet.marks, [t])),
               onDeleted: widget.readOnly
                   ? null
                   : () {

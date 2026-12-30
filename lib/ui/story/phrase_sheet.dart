@@ -135,7 +135,10 @@ class _PhraseSheetState extends State<_PhraseSheet> {
     final (role, voice) = voiceOf(own, widget.cast);
     final store = VoiceStore.instance;
     if (!store.ready || voice == null) {
-      showSnack(context, 'Сначала скачайте голоса в «Настройки → Заметки»');
+      showSnack(
+        context,
+        'Сначала скачайте голоса в «Настройки → Переводчик и голоса»',
+      );
       return;
     }
     setState(() => _busy = true);

@@ -10,17 +10,26 @@ import '../../data/day_log.dart' show DayLog, isSecret;
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../story/reader_screen.dart';
+import '../../data/note_filter.dart';
 import '../../data/search_places.dart';
 import '../../data/search_query.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../filter/filter_bar.dart';
 import '../navigation.dart';
 import '../search_places_ui.dart';
 import '../theme.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/quiet_builder.dart';
 import '../who/photo_search.dart' show searchByPhoto;
-import '../../data/age_states.dart';
+
+/// All that fits [f], in the search, where more can be asked.
+void openFound(BuildContext context, NoteFilter f) => unawaited(
+  Navigator.push<void>(
+    context,
+    MaterialPageRoute(builder: (_) => SearchScreen(filter: f)),
+  ),
+);
 
 class SearchScreen extends StatefulWidget {
   /// Opened from inside this folder: the search can stay within it.
@@ -28,7 +37,10 @@ class SearchScreen extends StatefulWidget {
 
   /// Looked for at once.
   final String query;
-  const SearchScreen({super.key, this.folderId, this.query = ''});
+
+  /// Asked for at once: all by an author, all with a tag.
+  final NoteFilter? filter;
+  const SearchScreen({super.key, this.folderId, this.query = '', this.filter});
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
@@ -36,7 +48,8 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   late final _q = TextEditingController(text: widget.query);
 
-  late final _comics = ComicSearch.of(context.vault);
+  late final _vault = context.vault;
+  late final _comics = ComicSearch.of(_vault);
   void _more() {
     if (mounted) setState(() {});
   }
@@ -59,6 +72,7 @@ class _SearchScreenState extends State<SearchScreen> {
     super.didChangeDependencies();
     if (_had) return;
     _had = true;
+    if (widget.filter case final f?) _filter.setTo(f);
     _comics.addListener(_more);
     // Only read when something is looked for.
     _q.addListener(_readComics);
@@ -69,12 +83,49 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  /// Genres / tags that must all be there: «Романтика» + «Комедия».
-  /// Kept while the app is open.
-  static final Set<String> _marks = {};
+  /// Empty each time the search is opened; the last ones are kept apart.
+  final _filter = NoteFilter();
+
+  void _keepFilter() {
+    final folder = _vault.get(widget.folderId);
+    if (folder != null && isSecret(_vault, folder)) return;
+    keepFilter(_vault, _filter);
+  }
+
+  /// Whole tags typed after «#» go to the filter; what is being typed stays.
+  void _typed({bool done = false}) {
+    final t = splitTags(_q.text, done: done);
+    if (t.yes.isEmpty && t.no.isEmpty) return;
+    final p = FilterPool(context.vault, context.vault.allNotes());
+    _filter.pick(Facet.marks)
+      ..yes.addAll([for (final x in t.yes) tagWritten(p, x)])
+      ..no.addAll([for (final x in t.no) tagWritten(p, x)]);
+    final text = [
+      t.rest.trim(),
+      if (t.typing != null) '${t.minus ? '-' : ''}#${t.typing}',
+    ].where((x) => x.isNotEmpty).join(' ');
+    _q.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _offer(String tag) {
+    final t = splitTags(_q.text);
+    final p = _filter.pick(Facet.marks);
+    (t.minus ? p.no : p.yes).add(tag);
+    final text = t.rest.trim();
+    setState(
+      () => _q.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+    );
+  }
 
   @override
   void dispose() {
+    _keepFilter();
     _comics.removeListener(_more);
     _q.dispose();
     super.dispose();
@@ -88,11 +139,12 @@ class _SearchScreenState extends State<SearchScreen> {
         title: TextField(
           key: const Key('searchField'),
           controller: _q,
-          autofocus: true,
+          autofocus: widget.filter == null,
           decoration: const InputDecoration(hintText: 'Поиск', filled: false),
           textInputAction: TextInputAction.search,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(_typed),
           onSubmitted: (q) {
+            if (q.contains('#')) return setState(() => _typed(done: true));
             if (vault.search(q).any((n) => !isSecret(vault, n))) _keep();
           },
         ),
@@ -102,7 +154,7 @@ class _SearchScreenState extends State<SearchScreen> {
               icon: const Icon(Icons.clear),
               onPressed: () => setState(_q.clear),
             ),
-          if (_q.text.trim().isNotEmpty || _marks.isNotEmpty)
+          if (_q.text.trim().isNotEmpty || !_filter.isEmpty)
             IconButton(
               key: const Key('searchSave'),
               tooltip: 'Сохранить поиск',
@@ -125,28 +177,29 @@ class _SearchScreenState extends State<SearchScreen> {
           final places = _places.shown(vault);
           final byPlaces = !places.everywhere;
           final inFolder = folder != null && !_everywhere && !byPlaces;
-          final counts = <String, int>{};
+          bool here(Node n) =>
+              !n.isFolder &&
+              (!inFolder ||
+                  (n.id != folder.id &&
+                      vault.isDescendantOrSelf(n.id, folder.id))) &&
+              (!byPlaces || places.stepOf(vault, n) >= 0);
+          // A tag being typed is not looked for in the text yet.
+          final typed = splitTags(_q.text);
+          final text = typed.rest.trim();
           // Only what search may show: nothing behind a lock or hidden.
-          final notes = vault.allNotes();
-          for (final n in notes) {
-            for (final m in _marksOf(n)) {
-              counts[m] = (counts[m] ?? 0) + 1;
-            }
-          }
-          _marks.removeWhere((m) => !counts.containsKey(m));
-          final byMarks = _q.text.trim().isEmpty && _marks.isNotEmpty;
-          final results = [
-            for (final n in byMarks ? notes : vault.search(_q.text))
-              if ((!inFolder ||
-                      (n.id != folder.id &&
-                          vault.isDescendantOrSelf(n.id, folder.id))) &&
-                  !n.isFolder &&
-                  _marksOf(n).containsAll(_marks))
-                n,
-          ];
-          if (byMarks) {
+          final pool = FilterPool(vault, [
+            for (final n
+                in text.isEmpty ? vault.allNotes() : vault.search(text))
+              if (here(n)) n,
+          ]);
+          final byFilter = text.isEmpty && !_filter.isEmpty;
+          final results = text.isEmpty && _filter.isEmpty
+              ? <Node>[]
+              : pool.found(_filter);
+          if (byFilter) {
             results.sort((a, b) => b.rating.compareTo(a.rating));
           }
+          pool.sort(results, _filter);
           // Folder after folder, each with what was found in it.
           final heads = <int, String>{};
           if (byPlaces) {
@@ -166,46 +219,16 @@ class _SearchScreenState extends State<SearchScreen> {
           }
           // What is written on the pages of comics, after the notes.
           final comics = ComicSearch.of(vault);
-          final said = byMarks || _q.text.trim().length < 2
+          final said = text.length < 2
               ? const <ComicHit>[]
-              : comics.find(
-                  _q.text,
-                  (n) =>
-                      (!inFolder ||
-                          vault.isDescendantOrSelf(n.id, folder.id)) &&
-                      (!byPlaces || places.stepOf(vault, n) >= 0) &&
-                      _marksOf(n).containsAll(_marks),
-                );
-          final marks = counts.keys.toList()
-            ..sort((a, b) {
-              final s =
-                  (_marks.contains(b) ? 1 : 0) - (_marks.contains(a) ? 1 : 0);
-              return s != 0 ? s : counts[b]!.compareTo(counts[a]!);
-            });
-          final markRow = marks.isEmpty
+              : comics.find(text, (n) => here(n) && pool.fits(n, _filter));
+          final bar = FilterBar(filter: _filter, pool: pool, onChanged: _more);
+          final offers = typed.typing == null
               ? null
-              : SizedBox(
-                  key: const Key('searchMarks'),
-                  height: 44,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                    children: [
-                      for (final m in marks)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: FilterChip(
-                            key: Key('mark_$m'),
-                            label: Text('$m · ${counts[m]}'),
-                            visualDensity: VisualDensity.compact,
-                            selected: _marks.contains(m),
-                            onSelected: (on) => setState(
-                              () => on ? _marks.add(m) : _marks.remove(m),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+              : _Offers(
+                  tagOffers(pool, _filter, typed.typing!),
+                  minus: typed.minus,
+                  onTap: _offer,
                 );
           final scope = Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -250,7 +273,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           );
           // What the query was understood as: "Персонажи", "★ 9+"…
-          final q = parseSearch(_q.text);
+          final q = parseSearch(text);
           final understood = q.labels.isEmpty
               ? null
               : Padding(
@@ -270,15 +293,17 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 );
           Widget withScope(Widget body) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               scope,
-              ?markRow,
+              bar,
+              ?offers,
               ?understood,
               Expanded(child: body),
             ],
           );
-          if (_q.text.trim().isEmpty && _marks.isEmpty) {
-            final past = _past();
+          if (text.isEmpty && _filter.isEmpty) {
+            final past = [..._pastFilters(pool), ..._past()];
             return withScope(
               ListView(
                 padding: const EdgeInsets.only(top: 8, bottom: 24),
@@ -292,8 +317,8 @@ class _SearchScreenState extends State<SearchScreen> {
                       0,
                     ),
                     child: Text(
-                      'Жанры и метки сверху можно выбрать сразу несколько — '
-                      'найдутся тайтлы, где есть все.\n'
+                      'Кнопки сверху отбирают по типу, оценке, жанрам, автору '
+                      'и другому. «#» покажет теги, «-#драма» уберёт драму.\n'
                       'Ищет в названиях (и других названиях), тексте, списках, логинах, записях о людях и тегах.\n'
                       'Понимает и что ищете: «персонаж кагуя», «фильм 2019», '
                       '«аниме оценка 9+», «брошено», '
@@ -309,18 +334,16 @@ class _SearchScreenState extends State<SearchScreen> {
           }
           if (results.isEmpty && said.isEmpty) {
             return withScope(
-              Center(
-                child: Text(
-                  _marks.isNotEmpty
-                      ? 'Нет ничего, где есть сразу ${_marks.join(' + ')}'
-                      : byPlaces && !places.rest
-                      ? 'В этих папках ничего не найдено'
-                      : comics.loading
-                      ? 'Смотрю надписи комиксов…'
-                      : inFolder
-                      ? 'В этой папке ничего не найдено'
-                      : 'Ничего не найдено',
-                ),
+              _Nothing(
+                byPlaces && !places.rest
+                    ? 'В этих папках ничего не найдено'
+                    : comics.loading && text.length > 1
+                    ? 'Смотрю надписи комиксов…'
+                    : inFolder
+                    ? 'В этой папке ничего не найдено'
+                    : 'Ничего не найдено',
+                pool.easier(_filter, words: text.isNotEmpty),
+                onDrop: _more,
               ),
             );
           }
@@ -345,10 +368,10 @@ class _SearchScreenState extends State<SearchScreen> {
                   subtitle: Text(
                     [
                       pathLabel(vault, n),
-                      if (!n.isFolder && _q.text.trim().isNotEmpty)
-                        _snippet(n, _q.text)
-                      else if (_marks.isNotEmpty)
-                        _marksOf(n).join(' · '),
+                      if (text.isNotEmpty)
+                        _snippet(n, text)
+                      else
+                        _about(pool, n),
                     ].where((s) => s.isNotEmpty).join('\n'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -462,22 +485,27 @@ class _SearchScreenState extends State<SearchScreen> {
       'Название поиска',
       initial: [
         if (q.isNotEmpty) q,
-        ..._marks,
+        for (final x in _filter.said) x.said,
         if (!p.everywhere) '· ${v.get(p.folders.first)?.displayTitle}',
       ].join(' '),
       required: true,
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
-    final s = SavedSearch(name.trim(), q, marks: [..._marks], places: p);
+    final s = SavedSearch(
+      name.trim(),
+      q,
+      places: p,
+      filter: NoteFilter()..setTo(_filter),
+    );
     _log.saved = [s, ..._log.saved.where((x) => x.name != s.name)];
     _save();
     showSnack(context, 'Поиск сохранён: он сверху, когда строка пустая');
   }
 
   void _goSaved(SavedSearch s) => setState(() {
-    _marks
-      ..clear()
-      ..addAll(s.marks);
+    _filter
+      ..setTo(s.filter ?? NoteFilter.of(Facet.marks, s.marks))
+      ..seed = DateTime.now().millisecond + 1;
     _places = s.places;
     _everywhere = s.places.everywhere;
     _q.text = s.query;
@@ -620,18 +648,80 @@ class _SearchScreenState extends State<SearchScreen> {
     ];
   }
 
-  /// A note's genres and tags, as the chips show them.
-  /// Told only once something is marked at all.
-  Set<String> _marksOf(Node n) => {
-    if (context.vault.media.ages.isNotEmpty ||
-        context.vault.media.ageNotes.isNotEmpty)
-      noteAgeState(context.vault, n).label,
-    for (final g in (n.data['genres'] as List?) ?? const []) '$g',
-    ...n.tags,
-  };
+  /// What a filtered note is, to tell why it is here.
+  String _about(FilterPool p, Node n) => [
+    if (n.rating > 0) '★ ${n.rating}',
+    p.has(n, Facet.kind).first,
+    if (p.number(n, Range.parts) case final x?) '$x сер./гл.',
+    ...p.has(n, Facet.people).take(2),
+    ...p.has(n, Facet.marks).take(4),
+  ].join(' · ');
+
+  /// The last filters, to be put on again.
+  List<Widget> _pastFilters(FilterPool p) {
+    final l = filtersShown(p);
+    if (l.isEmpty) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Последние фильтры',
+                style: TextStyle(color: NColors.textDim, fontSize: 13),
+              ),
+            ),
+            TextButton(
+              key: const Key('filtersClear'),
+              onPressed: () {
+                _log.filters = const [];
+                _save();
+              },
+              child: const Text('Очистить'),
+            ),
+          ],
+        ),
+      ),
+      for (final (i, f) in l.indexed)
+        ListTile(
+          key: Key('pastFilter_$i'),
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: Icon(Icons.tune, size: 20, color: NColors.textDim),
+          title: Text(
+            [
+              for (final x in f.said) x.said,
+              if (f.order != FoundOrder.best) '⇅ ${f.order.label}',
+            ].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16),
+          ),
+          trailing: IconButton(
+            key: Key('pastFilterDrop_$i'),
+            tooltip: 'Убрать',
+            icon: Icon(Icons.close, size: 20, color: NColors.textDim),
+            onPressed: () {
+              _log.filters = [..._log.filters]..remove(f);
+              _save();
+            },
+          ),
+          onTap: () {
+            FocusScope.of(context).unfocus();
+            setState(
+              () => _filter
+                ..setTo(f)
+                ..seed = DateTime.now().millisecond + 1,
+            );
+          },
+        ),
+    ];
+  }
 
   /// A story opens right at the found words.
   void _open(Node n) {
+    _keepFilter();
     if (!isSecret(context.vault, n)) _keep();
     final q = _q.text.trim();
     final parts = isStory(n) && q.isNotEmpty ? storyParts(n) : <Section>[];
@@ -662,4 +752,87 @@ class _SearchScreenState extends State<SearchScreen> {
     final end = (i + 60).clamp(0, text.length);
     return '${start > 0 ? '…' : ''}${text.substring(start, end)}${end < text.length ? '…' : ''}';
   }
+}
+
+/// Tags for what is typed after «#», with how many notes have each.
+class _Offers extends StatelessWidget {
+  final List<(String, int)> tags;
+  final bool minus;
+  final void Function(String tag) onTap;
+  const _Offers(this.tags, {required this.minus, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.35,
+    ),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Wrap(
+        key: const Key('tagOffers'),
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          if (tags.isEmpty)
+            Text(
+              'Такого тега или жанра здесь нет',
+              style: TextStyle(color: NColors.textDim),
+            ),
+          for (final (t, n) in tags)
+            ActionChip(
+              key: Key('offer_$t'),
+              label: Text('${minus ? '−' : ''}#$t · $n'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => onTap(t),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Nothing found: what of the filter is in the way.
+class _Nothing extends StatelessWidget {
+  final String said;
+  final List<({String said, int gives, void Function() drop})> easier;
+  final VoidCallback onDrop;
+  const _Nothing(this.said, this.easier, {required this.onDrop});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(said, textAlign: TextAlign.center),
+          if (easier.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Если убрать условие:',
+              style: TextStyle(color: NColors.textDim),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final e in easier.take(6))
+                  ActionChip(
+                    key: Key('easier_${e.said}'),
+                    avatar: const Icon(Icons.close, size: 16),
+                    label: Text('${e.said} → ${e.gives}'),
+                    onPressed: () {
+                      e.drop();
+                      onDrop();
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
 }

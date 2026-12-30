@@ -671,7 +671,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('settingsSearch')), 'постер');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('posterSourcesTile')), findsOneWidget);
-    expect(find.text('Аниме и тайтлы'), findsOneWidget);
+    expect(find.text('Аниме, комиксы, тайтлы'), findsOneWidget);
     expect(find.byKey(const Key('section_look')), findsNothing);
     await tester.enterText(find.byKey(const Key('settingsSearch')), 'щщщ');
     await tester.pumpAndSettle();
