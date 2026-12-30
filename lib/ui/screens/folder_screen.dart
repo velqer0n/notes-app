@@ -19,6 +19,8 @@ import '../widgets/node_grid.dart';
 import '../widgets/selection_bar.dart';
 import '../widgets/continue_strip.dart';
 import '../widgets/release_banner.dart';
+import '../../data/author_of.dart' show collectionsOf;
+import '../manga/in_collections.dart';
 import 'app_drawer.dart';
 import 'search_screen.dart';
 import 'translator_screen.dart';
@@ -319,6 +321,10 @@ class _FolderScreenState extends State<FolderScreen> {
                       after: [
                         if (blocks.isNotEmpty)
                           for (final b in blocks.skip(here + 1)) _block(b),
+                        if (folder != null && !_selecting && _filters.isEmpty)
+                          if (collectionsOf(vault, folder) case final l
+                              when l.isNotEmpty)
+                            InCollections(l),
                       ],
                       onDropInto: _drop,
                       onDropOnNote: (ids, note) async {

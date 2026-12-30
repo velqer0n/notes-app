@@ -936,7 +936,9 @@ bool ofOthers(Map a, Map b) {
   Set<String> who(Map m) => {
     for (final x in [m['author'], ...(m['artists'] as List?) ?? const []])
       for (final s in '${x ?? ''}'.split(RegExp(r'[,;&+/()\[\]]')))
-        if (titleKey(s) case final k when k.isNotEmpty) k,
+        if (titleKey(s) case final k
+            when k.isNotEmpty && k != titleKey(manyAuthors))
+          k,
   };
   final x = who(a), y = who(b);
   // «Кано» and «Kano» may well be one.
@@ -1234,6 +1236,8 @@ Map<FoundGroup, AuthorShelf> authorShelves(
   for (final g in live) {
     if (g.kind != FoundKind.chapters || g.to != null) continue;
     final a = titleKey('${g.about['author'] ?? ''}');
+    // A book of many lies where it is put; folders of its people point to it.
+    if (a == titleKey(manyAuthors)) continue;
     if (a.isEmpty || titleFor(v, g.title, by: g.about) != null) continue;
     (by['${_placeOf(g, live)}/$a'] ??= []).add(g);
   }

@@ -98,12 +98,16 @@ ComicInfo? _xml(String t) {
   if (!t.contains('<ComicInfo')) return null;
   final writers = _list(_xmlOf(t, 'Writer'));
   final artists = _list(_xmlOf(t, 'Penciller'));
-  final d = _fields(
-    author: writers.firstOrNull ?? artists.firstOrNull ?? '',
-    artists: {...writers.skip(1), ...artists},
-    translators: _list(_xmlOf(t, 'Translator')),
-    languages: [_xmlOf(t, 'LanguageISO')],
-    tags: [..._list(_xmlOf(t, 'Genre')), ..._list(_xmlOf(t, 'Tags'))],
+  final d = asCollection(
+    _fields(
+      author: writers.firstOrNull ?? artists.firstOrNull ?? '',
+      artists: {...writers.skip(1), ...artists},
+      translators: _list(_xmlOf(t, 'Translator')),
+      languages: [_xmlOf(t, 'LanguageISO')],
+      tags: [..._list(_xmlOf(t, 'Genre')), ..._list(_xmlOf(t, 'Tags'))],
+    ),
+    _xmlOf(t, 'Series'),
+    circle: writers.isNotEmpty,
   );
   return d.isEmpty
       ? null
@@ -256,24 +260,32 @@ ComicInfo? _json(Object? j, Iterable<String> authors) {
       n.author;
   final others = {...artists.isEmpty ? n.artists : artists, ...groups}
     ..removeWhere((x) => x.toLowerCase() == author.toLowerCase());
-  final d = _fields(
-    author: author,
-    artists: others,
-    translators: {...?by['translator'], ...?by['scanlator'], ...n.translators},
-    languages: [...?by['language'], n.language],
-    aliases: [
-      n.other,
-      if (n2 != null) ...[n2.title, n2.other],
-    ].where((x) => titleKey(x) != titleKey(n.title)),
-    tags: [
-      for (final e in by.entries)
-        if (!const {
-          'artist', 'group', 'circle', 'author', 'language', 'translator', //
-          'scanlator', 'category', 'reclass', 'uploader',
-        }.contains(e.key))
-          for (final x in e.value)
-            if (e.key != 'parody' || x.toLowerCase() != 'original') x,
-    ],
+  final d = asCollection(
+    _fields(
+      author: author,
+      artists: others,
+      translators: {
+        ...?by['translator'],
+        ...?by['scanlator'],
+        ...n.translators,
+      },
+      languages: [...?by['language'], n.language],
+      aliases: [
+        n.other,
+        if (n2 != null) ...[n2.title, n2.other],
+      ].where((x) => titleKey(x) != titleKey(n.title)),
+      tags: [
+        for (final e in by.entries)
+          if (!const {
+            'artist', 'group', 'circle', 'author', 'language', 'translator', //
+            'scanlator', 'category', 'reclass', 'uploader',
+          }.contains(e.key))
+            for (final x in e.value)
+              if (e.key != 'parody' || x.toLowerCase() != 'original') x,
+      ],
+    ),
+    '$title $second',
+    circle: groups.isNotEmpty || n.circle,
   );
   final pages = int.tryParse(
     '${any(const ['num_pages', 'pages', 'count', 'page_count', 'filecount']) ?? ''}',

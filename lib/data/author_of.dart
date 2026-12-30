@@ -1,6 +1,8 @@
 /// One author for all that lies in a folder named after them.
 library;
 
+import '../core/natural_sort.dart';
+import 'comic_name.dart' show manyAuthors;
 import 'day_log.dart' show isSecret;
 import 'manga.dart';
 import 'models.dart';
@@ -21,7 +23,7 @@ String authorHere(Vault v, String? folderId) {
 /// behind a password.
 List<Node> authorFolders(Vault v, String author, {int most = 2}) {
   final a = author.trim().toLowerCase();
-  if (a.isEmpty) return const [];
+  if (a.isEmpty || a == manyAuthors.toLowerCase()) return const [];
   final said = <Node>[], named = <Node>[];
   for (final f in v.all) {
     if (!f.isFolder || v.isHidden(f) || v.isAgeOut(f) || isSecret(v, f)) {
@@ -34,6 +36,30 @@ List<Node> authorFolders(Vault v, String author, {int most = 2}) {
     }
   }
   return [...said, ...named].take(most).toList();
+}
+
+/// Books of many ([manyAuthors]) that have a story by the author of [folder]
+/// and lie elsewhere: shown there, not copied.
+List<Node> collectionsOf(Vault v, Node folder) {
+  final names = {
+    for (final s in [folder.str('author'), folder.title])
+      if (titleKey(s) case final k when k.isNotEmpty) k,
+  };
+  if (!folder.isFolder || names.isEmpty) return const [];
+  return [
+    for (final n in v.all)
+      if (n.data['author'] == manyAuthors &&
+          !n.isFolder &&
+          !n.isTrashed &&
+          ((n.data['artists'] as List?) ?? const []).any(
+            (x) => names.contains(titleKey('$x')),
+          ) &&
+          !v.isHidden(n) &&
+          !v.isAgeOut(n) &&
+          !isSecret(v, n) &&
+          !v.path(n.parentId).any((f) => f.id == folder.id))
+        n,
+  ]..sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
 }
 
 enum AuthoredKind { comic, story, photos }

@@ -5,6 +5,54 @@ library;
 
 import 'manga.dart' show titleKey;
 
+/// The author of a book of stories by different people; they themselves are
+/// its artists.
+const manyAuthors = 'Сборник';
+
+final _various = RegExp(
+  r'^(?:various|various artists|various authors|anthology|v\.?a\.?|'
+  r'アンソロジー|разные авторы|разные|сборник)$',
+  caseSensitive: false,
+);
+final _collection = RegExp(
+  r'\banthology\b|アンソロジー|антологи|сборник',
+  caseSensitive: false,
+);
+
+/// [about] of a comic, with [manyAuthors] when it is such a book: it says so
+/// and names several, or three and more made it and no [circle] is named.
+Map<String, dynamic> asCollection(
+  Map<String, dynamic> about,
+  String title, {
+  required bool circle,
+}) {
+  final author = '${about['author'] ?? ''}'.trim();
+  final had = <String>{};
+  final all = [
+    for (final x in [author, ...(about['artists'] as List?) ?? const []])
+      if ('$x'.trim() case final s when s.isNotEmpty) s,
+  ];
+  final people = [
+    for (final x in all)
+      if (!_various.hasMatch(x) && had.add(x.toLowerCase())) x,
+  ];
+  final says =
+      _collection.hasMatch(title) ||
+      ((about['tags'] as List?) ?? const []).any(
+        (t) => _collection.hasMatch('$t'),
+      );
+  if (!all.any(_various.hasMatch) &&
+      !(says && people.length > 1) &&
+      !(!circle && people.length > 2)) {
+    return about;
+  }
+  return {
+    ...about,
+    'author': manyAuthors,
+    if (people.isNotEmpty) 'artists': people,
+  }..removeWhere((k, _) => k == 'artists' && people.isEmpty);
+}
+
 class ComicName {
   final String title;
 
@@ -14,6 +62,9 @@ class ComicName {
   final List<String> artists;
   final String language;
   final List<String> translators;
+
+  /// [author] is a circle, not one of those who drew it.
+  final bool circle;
   const ComicName({
     required this.title,
     this.other = '',
@@ -21,6 +72,7 @@ class ComicName {
     this.artists = const [],
     this.language = '',
     this.translators = const [],
+    this.circle = false,
   });
 
   /// More than a bare title: such a name is of a whole comic.
@@ -28,13 +80,17 @@ class ComicName {
       author.isNotEmpty || artists.isNotEmpty || language.isNotEmpty;
 
   /// As the fields of a title keep it.
-  Map<String, dynamic> get data => {
-    if (author.isNotEmpty) 'author': author,
-    if (artists.isNotEmpty) 'artists': artists,
-    if (translators.isNotEmpty) 'translators': translators,
-    if (language.isNotEmpty) 'langs': [language],
-    if (other.isNotEmpty) 'aliases': [other],
-  };
+  Map<String, dynamic> get data => asCollection(
+    {
+      if (author.isNotEmpty) 'author': author,
+      if (artists.isNotEmpty) 'artists': artists,
+      if (translators.isNotEmpty) 'translators': translators,
+      if (language.isNotEmpty) 'langs': [language],
+      if (other.isNotEmpty) 'aliases': [other],
+    },
+    '$title $other',
+    circle: circle,
+  );
 }
 
 const comicLanguages = {
@@ -140,10 +196,12 @@ ComicName comicName(String file, {Iterable<String> authors = const []}) {
 
   var author = '';
   var artists = <String>[];
+  var circle = false;
   if (_front.firstMatch(s) case final m?) {
     if (_circle.firstMatch(m[1]!) case final c?) {
       author = c[1]!.trim();
       artists = _people(c[2]!);
+      circle = true;
     } else if (RegExp(r'^\((.+)\)$').firstMatch(m[1]!.trim()) case final c?) {
       // «[(kano, tori)]»: several, without a circle.
       final l = _people(c[1]!);
@@ -158,6 +216,7 @@ ComicName comicName(String file, {Iterable<String> authors = const []}) {
     if (m != null && !_made.hasMatch(m[2]!) && comicLanguage(m[2]!).isEmpty) {
       author = m[1]!.trim();
       artists = _people(m[2]!);
+      circle = true;
       s = s.substring(m.end);
     }
   }
@@ -165,7 +224,7 @@ ComicName comicName(String file, {Iterable<String> authors = const []}) {
     final low = s.toLowerCase();
     final known = [
       for (final a in authors)
-        if (a.trim().length > 2) a.trim(),
+        if (a.trim().length > 2 && a.trim() != manyAuthors) a.trim(),
     ]..sort((a, b) => b.length.compareTo(a.length));
     for (final a in known) {
       if (!low.startsWith(a.toLowerCase())) continue;
@@ -196,6 +255,7 @@ ComicName comicName(String file, {Iterable<String> authors = const []}) {
     artists: artists,
     language: language,
     translators: who,
+    circle: circle,
   );
 }
 
@@ -213,6 +273,8 @@ bool sameInOtherWords(
       la != lb &&
       of(a['author']).isNotEmpty &&
       of(a['author']) == of(b['author']) &&
+      // Not one author, only one word for many.
+      a['author'] != manyAuthors &&
       pagesA > 0 &&
       // A page of thanks more or less.
       (pagesA - pagesB).abs() <= 2;

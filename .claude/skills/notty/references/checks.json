@@ -281,6 +281,7 @@
    "lib/ui/manga/make*",
    "lib/ui/manga/file_*",
    "lib/ui/manga/folder_author.dart",
+   "lib/ui/manga/in_collections.dart",
    "lib/ui/manga/phone_folder*",
    "lib/ui/save_chapters.dart",
    "lib/data/manga_*",

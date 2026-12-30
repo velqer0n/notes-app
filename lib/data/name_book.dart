@@ -1,3 +1,4 @@
+import 'comic_name.dart' show manyAuthors;
 import 'day_log.dart';
 import 'models.dart';
 import 'page_words.dart';
@@ -29,7 +30,7 @@ List<String> authorsOf(Node n) => [
       null => const [],
       final o => [o],
     })
-      if ('$x'.trim().isNotEmpty) '$x'.trim(),
+      if ('$x'.trim() case final a when a.isNotEmpty && a != manyAuthors) a,
 ];
 
 Fixes authorFixes(Vault v, String author) =>
