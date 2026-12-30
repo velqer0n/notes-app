@@ -746,7 +746,8 @@ Set<String> episodePhotoIds(Node n) => {
 List<(int, int)> parseRanges(String text) {
   final out = <(int, int)>[];
   for (final m in RegExp(r'(\d+)\s*(?:[-–—]\s*(\d+))?').allMatches(text)) {
-    final a = int.parse(m.group(1)!);
+    // Twenty digits pasted by mistake are no number.
+    final a = int.tryParse(m.group(1)!) ?? 0;
     final b = int.tryParse(m.group(2) ?? '') ?? a;
     if (a > 0 && b >= a && b - a <= 3000) out.add((a, b));
   }

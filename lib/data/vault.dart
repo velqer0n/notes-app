@@ -650,13 +650,28 @@ class Vault extends ChangeNotifier {
   final _gists = <String, _Gist>{};
   _Gist _gistOf(Node n) => _gists[n.id] ??= _Gist(n);
 
+  /// [Node.searchText] with the names of the notes a top or a tier list
+  /// holds, but not of those that are not to be seen now.
+  String searchTextOf(Node n) {
+    final names = [
+      for (final e in linkedEntries(n))
+        if (get(e.targetId) case final t? when !isHidden(t))
+          if (isClosed(t)) null else t.displayTitle
+        else
+          e.text,
+    ].nonNulls.toSet();
+    return names.isEmpty
+        ? n.searchText
+        : '${n.searchText}\n${names.join('\n')}';
+  }
+
   /// Texts as the search compares them, up to [_hayMax] letters in all.
   final _hays = <String, String>{};
   int _haySize = 0;
   static const _hayMax = 24000000;
   String _hayOf(Node n) {
     if (_hays[n.id] case final h?) return h;
-    final h = _norm(n.searchText);
+    final h = _norm(searchTextOf(n));
     if (_haySize + h.length <= _hayMax) {
       _haySize += h.length;
       _hays[n.id] = h;

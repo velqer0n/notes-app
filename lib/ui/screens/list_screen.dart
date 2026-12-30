@@ -224,7 +224,8 @@ class _ListScreenState extends State<ListScreen> {
             .toList();
         final nodes = [
           for (final n in all)
-            if (words.isEmpty || words.every(normSearch(n.searchText).contains))
+            if (words.isEmpty ||
+                words.every(normSearch(vault.searchTextOf(n)).contains))
               n,
         ];
         final had = {for (final n in all) n.id};

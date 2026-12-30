@@ -1162,6 +1162,8 @@ extension TemplateNode on Node {
   }
 
   /// Text of template fields for search.
+  /// Without the names of the notes that places of a top or a tier list stand
+  /// for: those only [Vault.searchTextOf] can tell, or not.
   String get templateSearchText {
     final t = template;
     if (t == null) return '';
@@ -1171,11 +1173,11 @@ extension TemplateNode on Node {
       if (f.kind == FieldKind.tiers) {
         for (final row in tierRows(this)) {
           for (final e in row.items) {
-            b.writeln(e.text);
+            if (e.targetId == null) b.writeln(e.text);
           }
         }
         for (final e in tierPool(this)) {
-          b.writeln(e.text);
+          if (e.targetId == null) b.writeln(e.text);
         }
         continue;
       }
@@ -1185,7 +1187,9 @@ extension TemplateNode on Node {
       if (v is List) {
         for (final e in v) {
           if (e is String) b.writeln(e);
-          if (e is Map && e['text'] is String) b.writeln(e['text']);
+          if (e is Map && e['text'] is String && e['targetId'] == null) {
+            b.writeln(e['text']);
+          }
           if (e is Map && e['comment'] is String) b.writeln(e['comment']);
           if (e is Map && e['note'] is String) b.writeln(e['note']);
           if (e is Map && e['name'] is String) b.writeln(e['name']);
@@ -1195,6 +1199,19 @@ extension TemplateNode on Node {
     return b.toString();
   }
 }
+
+/// The places of tops and tier lists of [n] that stand for other notes.
+List<RankEntry> linkedEntries(Node n) => [
+  for (final f in n.template?.fields ?? const <TemplateField>[])
+    ...switch (f.kind) {
+      FieldKind.ranking => rankEntries(n, f.key),
+      FieldKind.tiers => [
+        for (final row in tierRows(n)) ...row.items,
+        ...tierPool(n),
+      ],
+      _ => const <RankEntry>[],
+    }.where((e) => e.targetId != null),
+];
 
 /// Filter options among [nodes]: field label → value → how many items have it.
 Map<TemplateField, Map<String, int>> facets(Iterable<Node> nodes) {

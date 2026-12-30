@@ -1,12 +1,17 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:notty/app_state.dart';
 import 'package:notty/data/ages.dart';
+import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/media_tags.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/trash_rules.dart';
 import 'package:notty/data/vault.dart';
+import 'package:notty/ui/pdf_export.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -157,5 +162,82 @@ void main() {
     expect(trashShown(v), isEmpty);
     // The term goes on all the same.
     expect(trashOf(v, all: true), hasLength(1));
+  });
+
+  test('a pack says what is not in it, and is not made short', () async {
+    final (_, v) = await newVault();
+    final f = await v.createFolder(null, 'Море');
+    final n = await v.createNode(NodeType.note, f.id, title: 'Кит');
+    final dir = await tempDir();
+    for (final (i, name) in ['a.jpg', 'b.jpg'].indexed) {
+      await v.addFileAttachment(
+        n,
+        File('${dir.path}/$name')..writeAsBytesSync([1, i]),
+        kind: AttachmentKind.image,
+      );
+    }
+    await v.store.attachmentFile(n.attachments.first.id).delete();
+    var lost = 0;
+    Future<File> pack(Directory temp) => exportFolder(
+      v,
+      f,
+      'пароль',
+      File('${dir.path}/out.notty'),
+      temp,
+      iterations: testIterations,
+      onLost: (n) => lost = n,
+    );
+    await pack(dir);
+    expect(lost, 1);
+    // The place it is made in is gone half-way: no pack, not a short one.
+    final gone = Directory('${dir.path}/t')..createSync();
+    final made = pack(gone);
+    for (var i = 0; i < 400; i++) {
+      final work = gone.listSync().firstOrNull;
+      if (work != null) {
+        gone.deleteSync(recursive: true);
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    await expectLater(made, throwsA(isA<FileSystemException>()));
+  });
+
+  test('a picture left out for its age is not in the PDF', () async {
+    final (_, v) = await newVault();
+    final n = await v.createNode(NodeType.note, null, title: 'Whale');
+    final dir = await tempDir();
+    final png = img.encodePng(img.Image(width: 8, height: 8));
+    final a = await v.addFileAttachment(
+      n,
+      File('${dir.path}/a.png')..writeAsBytesSync(png),
+      kind: AttachmentKind.image,
+    );
+    n.gallery = [a.id];
+    await v.save(n);
+    final font = pw.Font.helvetica();
+    Future<bool> pictured() async {
+      final f = await buildPdf(
+        v,
+        [('', n)],
+        File('${dir.path}/a.pdf'),
+        title: 'Whale',
+        fonts: PdfFonts(font, font, font),
+      );
+      return latin1
+          .decode(await f.readAsBytes())
+          .contains(RegExp(r'/Subtype\s*/Image\b'));
+    }
+
+    await v.setAge([a.id], Age.adult);
+    expect(await pictured(), isTrue);
+    await v.saveSettings(
+      v.settings.copyWith(
+        views: {
+          Vault.agesKey: ['ordinary'],
+        },
+      ),
+    );
+    expect(await pictured(), isFalse);
   });
 }

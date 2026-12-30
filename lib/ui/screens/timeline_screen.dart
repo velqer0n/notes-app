@@ -112,7 +112,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
               if (words.isEmpty) return true;
               final hay = normSearch(
                 [
-                  n.searchText,
+                  vault.searchTextOf(n),
                   for (final r in vault.relationsOf(n)) r.other.displayTitle,
                 ].join(' '),
               );

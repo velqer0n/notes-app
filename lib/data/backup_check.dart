@@ -180,6 +180,9 @@ Future<BackupReport> checkBackup(
   }
 }
 
+const _shut = 'в закрытой папке';
+const _aged = 'из скрытого по возрасту';
+
 /// Opens every photo, sound, video and file that [v] keeps to the last byte.
 /// [BackupReport.lost]: not on the phone any more; [BackupReport.badFiles]:
 /// spoiled. Each is named with the note it lies in.
@@ -194,7 +197,9 @@ Future<BackupReport> checkFiles(
     r.notes++;
     // The name of what lies behind a password is not told.
     final name = v.isHidden(n) || v.isBehindLock(n)
-        ? 'в закрытой папке'
+        ? _shut
+        : v.isAgeOut(n)
+        ? _aged
         : '«${n.displayTitle}»';
     for (final a in n.attachments) {
       if (!a.hasBlob) continue;
@@ -212,7 +217,7 @@ Future<BackupReport> checkFiles(
   var done = 0;
   for (final MapEntry(key: id, value: a) in files.entries) {
     final place = where[id];
-    final name = place == 'в закрытой папке'
+    final name = place == _shut || place == _aged
         ? 'файл $place'
         : '${a.name} — ${place ?? 'в корзине'}';
     if (sizes[id]! < 0) {

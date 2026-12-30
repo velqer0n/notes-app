@@ -74,7 +74,7 @@ class _TreeScreenState extends State<TreeScreen> {
 
   Future<Uint8List?> _photo(Vault v, Node n) {
     final id = n.data['photoId'] as String?;
-    if (id == null) return Future.value(null);
+    if (id == null || v.ages.files.contains(id)) return Future.value(null);
     return _photos.putIfAbsent(id, () async {
       try {
         return await v.readAttachment(id);

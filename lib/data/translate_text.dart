@@ -172,7 +172,7 @@ List<String?> smartAnswer(String said, int count) {
     r'^[\s*]*(\d+)[.)][\s*]*(.+?)\s*$',
     multiLine: true,
   ).allMatches(said)) {
-    got.putIfAbsent(int.parse(m[1]!), () => m[2]!);
+    got.putIfAbsent(int.tryParse(m[1]!) ?? 0, () => m[2]!);
   }
   // One line alone may come without its number.
   if (count == 1 && got.isEmpty) {

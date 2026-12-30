@@ -79,7 +79,8 @@ Future<File> buildPdf(
   );
   final doc = pw.Document(title: title, creator: 'Notty', theme: theme);
   Future<pw.ImageProvider?> image(String? id) async {
-    if (id == null) return null;
+    // Left out for its age: not in the paper either.
+    if (id == null || v.ages.files.contains(id)) return null;
     try {
       return pw.MemoryImage(await v.readAttachment(id));
     } catch (_) {

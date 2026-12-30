@@ -145,11 +145,19 @@ Future<File> exportFolder(
   bool complete = false,
   Map<String, dynamic>? base,
   Set<String> known = const {},
+  // Files that do not open or are not here: the pack goes without them.
+  void Function(int files)? onLost,
 }) async {
   iterations ??= packIterations;
-  final nodes = tops == null
-      ? packContents(v, folder)
-      : [folder, for (final n in tops) ...packContents(v, n)];
+  // As they are now: a photo put in while a big folder is packed must not
+  // stop it, nor be named in it without its file.
+  final nodes = [
+    for (final n
+        in tops == null
+            ? packContents(v, folder)
+            : [folder, for (final n in tops) ...packContents(v, n)])
+      n.clone(),
+  ];
   final inside = {for (final n in tops ?? const <Node>[]) n.id};
   final salt = randomBytes(16);
   final cipher = await Cipher.fromBytes(
@@ -166,10 +174,13 @@ Future<File> exportFolder(
     final same = <String, String>{};
     final sha = <String, String>{};
     var fix = false;
+    final lost = <String>{};
     for (final n in nodes) {
       for (final a in n.attachments) {
         // A file several notes show is one file.
-        if (!a.hasBlob || sha.containsKey(a.id)) continue;
+        if (!a.hasBlob || sha.containsKey(a.id) || lost.contains(a.id)) {
+          continue;
+        }
         final plain = File(p.join(work.path, 'plain.tmp'));
         try {
           await v.exportAttachment(a.id, plain);
@@ -190,13 +201,22 @@ Future<File> exportFolder(
             File(p.join(work.path, 'files', '${a.id}.bin')),
           );
           files++;
-        } catch (_) {
+        } catch (e) {
+          // No space and the like: a pack without half its files would be
+          // taken for a whole one.
+          if (e is FileSystemException &&
+              await v.store.attachmentFile(a.id).exists()) {
+            rethrow;
+          }
           // A missing blob is left out; the note keeps its other content.
+          sha.remove(a.id);
+          lost.add(a.id);
         } finally {
           if (await plain.exists()) await plain.delete();
         }
       }
     }
+    if (lost.isNotEmpty) onLost?.call(lost.length);
     final body = jsonEncode({
       'root': folder.id,
       'nodes': [

@@ -647,7 +647,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   String _snippet(Node n, String q) {
     final word = q.trim().split(RegExp(r'\s+')).first.toLowerCase();
-    var text = n.searchText;
+    var text = context.vault.searchTextOf(n);
     // Only what stands around the word is tidied, not a whole book.
     final at = text.toLowerCase().indexOf(word);
     if (at < 0) return '';

@@ -413,9 +413,14 @@ class _CardPicture extends StatelessWidget {
                     ),
                   ),
                   if (node.str('expiry').isNotEmpty)
-                    Text(
-                      node.str('expiry'),
-                      style: const TextStyle(letterSpacing: 1),
+                    // Four digits, but a pack may bring anything.
+                    Flexible(
+                      child: Text(
+                        node.str('expiry'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(letterSpacing: 1),
+                      ),
                     ),
                 ],
               ),

@@ -291,7 +291,8 @@ int _natural(String a, String b) {
   if (na != null && nb != null && na.start == nb.start) {
     final pa = a.substring(0, na.start), pb = b.substring(0, nb.start);
     if (pa == pb) {
-      final d = int.parse(na.group(1)!).compareTo(int.parse(nb.group(1)!));
+      final d = BigInt.parse(na.group(1)!)
+          .compareTo(BigInt.parse(nb.group(1)!));
       if (d != 0) return d;
     }
   }

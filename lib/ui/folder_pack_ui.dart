@@ -59,6 +59,15 @@ String _fileName(String title) {
   return '${clean.isEmpty ? 'folder' : clean}.$packExtension';
 }
 
+void _sayLost(BuildContext context, int files) {
+  if (files == 0) return;
+  showSnack(
+    context,
+    'Файлов не вошло: $files. В приложении они не открываются или ещё не '
+    'докачаны, остальное в файле есть',
+  );
+}
+
 /// "Выгрузить в файл", a folder or a note alone: asks a password (twice) and shares the file.
 Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   final vault = context.vault;
@@ -83,6 +92,7 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   try {
     final dir = await services.tempDir();
     if (!context.mounted) return;
+    var lost = 0;
     final f = await _busy(
       context,
       'Упаковываю «${folder.displayTitle}»…',
@@ -92,11 +102,13 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
         pw,
         File('${dir.path}/${_fileName(folder.displayTitle)}'),
         dir,
+        onLost: (n) => lost += n,
       ),
     );
     // Kept a day: it can be sent or saved again from «Выгруженные файлы».
     final kept = await keepExport(await services.appDir(), folder.id, f);
     if (!context.mounted) return;
+    _sayLost(context, lost);
     await _hand(
       context,
       kept,
@@ -259,6 +271,7 @@ Future<bool> exportSeveralFlow(
     final dir = await services.tempDir();
     final app = await services.appDir();
     if (!context.mounted) return false;
+    var lost = 0;
     if (together) {
       final all = Node(
         id: newId(),
@@ -276,10 +289,12 @@ Future<bool> exportSeveralFlow(
           File('${dir.path}/${_fileName(all.title)}'),
           dir,
           tops: tops,
+          onLost: (n) => lost += n,
         ),
       );
       final kept = await keepExport(app, all.id, f);
       if (!context.mounted) return false;
+      _sayLost(context, lost);
       await _hand(context, kept, 'Папка Notty: ${all.title}');
       return true;
     }
@@ -298,11 +313,13 @@ Future<bool> exportSeveralFlow(
           pw,
           File('${dir.path}/$name'),
           dir,
+          onLost: (n) => lost += n,
         );
         out.add(await keepExport(app, n.id, f));
       }
       return out;
     });
+    if (context.mounted) _sayLost(context, lost);
     await services.shareFiles(out);
     return true;
   } catch (e) {
