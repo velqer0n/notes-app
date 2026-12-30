@@ -339,6 +339,7 @@ class TitleHeader extends StatelessWidget {
       for (final f in vault.all)
         if (f.isFolder &&
             !vault.isHidden(f) &&
+            !vault.isClosed(f) &&
             statusOfFolderName(f.title) == status)
           f,
     ];

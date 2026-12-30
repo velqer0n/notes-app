@@ -99,7 +99,9 @@ class AgeCheck extends ChangeNotifier {
     if (!part.ready || working || vault.isDisposed) return;
     final l = [
       for (final (_, a, _) in files().values)
-        if (!a.createdAt.isBefore(since) && _toLook(a)) a.id,
+        if ((!a.createdAt.isBefore(since) || vault.newLooks.contains(a.id)) &&
+            _toLook(a))
+          a.id,
     ];
     if (l.isEmpty) return;
     // A few at once with all their parts, a shelf of them in passing.

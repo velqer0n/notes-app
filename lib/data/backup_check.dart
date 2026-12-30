@@ -119,14 +119,16 @@ Future<BackupReport> checkBackup(
       if (e.name.endsWith('.top')) continue;
       try {
         final j = jsonDecode(await c.decryptString(e.readBytes()!)) as Map;
-        final top = bytes(e.name.replaceFirst('.bin', '.top'));
+        Object? top;
+        try {
+          if (bytes(e.name.replaceFirst('.bin', '.top')) case final b?) {
+            top = jsonDecode(await c.decryptString(b));
+          }
+        } catch (_) {
+          // Spoiled: the note opens as it was before, like in the app.
+        }
         nodes.add(
-          Node.fromJson(
-            VaultStore.joinTop(
-              j.cast<String, dynamic>(),
-              top == null ? null : jsonDecode(await c.decryptString(top)),
-            ),
-          ),
+          Node.fromJson(VaultStore.joinTop(j.cast<String, dynamic>(), top)),
         );
         r.notes++;
       } catch (_) {

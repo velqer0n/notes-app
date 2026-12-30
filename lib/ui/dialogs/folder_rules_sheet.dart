@@ -104,7 +104,7 @@ class _RulesSheetState extends State<_RulesSheet> {
     final t = await tagDialog(
       context,
       title: 'Теги новых записей',
-      options: {for (final n in v.all) ...n.tags},
+      options: {for (final n in v.inSight) ...n.tags},
       current: _r.tags,
     );
     if (t != null) setState(() => _r = _r.copyWith(tags: t));
@@ -127,8 +127,8 @@ class _RulesSheetState extends State<_RulesSheet> {
       context,
       title: 'Группа / франшиза',
       options: {
-        for (final n in v.all)
-          if (!n.isTrashed && n.str('franchise').isNotEmpty) n.str('franchise'),
+        for (final n in v.inSight)
+          if (n.str('franchise').isNotEmpty) n.str('franchise'),
       },
       current: [if (_r.group.isNotEmpty) _r.group],
     );
@@ -173,7 +173,7 @@ class _RulesSheetState extends State<_RulesSheet> {
             ),
       onTap: onTap,
     );
-    String name(String? id) => v.get(id)?.displayTitle ?? '';
+    String name(String? id) => v.nameOf(id);
     String tags(List<String> t) => t.map((x) => '#$x').join(' ');
     return SafeArea(
       child: SingleChildScrollView(

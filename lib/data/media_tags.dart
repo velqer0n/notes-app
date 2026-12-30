@@ -6,11 +6,10 @@ import 'vault.dart';
 
 /// All tags in sight, of notes and of files.
 Set<String> knownTags(Vault v) => {
-  for (final n in v.all)
-    if (!v.isHidden(n)) ...[
-      ...n.tags,
-      for (final a in n.attachments) ...a.tags,
-    ],
+  for (final n in v.inSight) ...[
+    ...n.tags,
+    for (final a in n.attachments) ...a.tags,
+  ],
 };
 
 /// The tags all of [files] have.

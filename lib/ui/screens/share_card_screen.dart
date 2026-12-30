@@ -153,7 +153,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              if (vault.get(e.targetId) case final t?)
+              if (vault.get(e.targetId) case final t? when !vault.isClosed(t))
                 SizedBox(
                   width: 40,
                   height: 40,
@@ -167,7 +167,9 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      vault.get(e.targetId)?.displayTitle ?? e.text,
+                      vault.get(e.targetId) == null
+                          ? e.text
+                          : vault.nameOf(e.targetId),
                       style: const TextStyle(fontSize: 16),
                     ),
                     if (e.comment.isNotEmpty)

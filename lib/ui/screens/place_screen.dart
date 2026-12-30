@@ -288,7 +288,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
                         subtitle: Text(
                           [
                             for (final (id, b) in _voiced.take(5))
-                              '${vault.get(id)?.displayTitle}: ${formatSize(b)}',
+                              '${vault.nameOf(id)}: ${formatSize(b)}',
                             if (_voiced.length > 5)
                               'и ещё ${_voiced.length - 5}',
                           ].join('\n'),

@@ -557,7 +557,7 @@ class _TemplateBodyState extends State<TemplateBody> {
             factChip(
               key: const Key('eventArc'),
               icon: Icons.auto_stories,
-              label: arc.displayTitle,
+              label: vault.nameOf(arc.id),
               onTap: () => openNode(context, arc),
             ),
         ],
@@ -879,8 +879,8 @@ class _TemplateBodyState extends State<TemplateBody> {
     // Own values typed in other notes of this kind come back as chips
     // (e.g. a role "Шиноби" added once is offered for every character).
     final used = <String, int>{};
-    for (final n in context.vault.all) {
-      if (n.isTrashed || n.template?.id != widget.template.id) continue;
+    for (final n in context.vault.inSight) {
+      if (n.template?.id != widget.template.id) continue;
       final v = n.data[f.key];
       if (v is String && v.isNotEmpty && !f.options.contains(v)) {
         used[v] = (used[v] ?? 0) + 1;
@@ -1312,7 +1312,7 @@ class _TemplateBodyState extends State<TemplateBody> {
               size: 18,
               color: Color(0xFF90CAF9),
             ),
-            label: Text(target.displayTitle),
+            label: Text(vault.nameOf(target.id)),
             onPressed: () => openNode(context, target),
             onDeleted: widget.viewMode
                 ? null
@@ -1391,6 +1391,7 @@ class _TemplateBodyState extends State<TemplateBody> {
       final e = entries[i];
       final target = vault.get(e.targetId);
       final linked = target != null && !vault.isHidden(target);
+      final closed = linked && vault.isClosed(target);
       return Container(
         key: ValueKey(e.id),
         margin: const EdgeInsets.only(bottom: 4),
@@ -1416,7 +1417,7 @@ class _TemplateBodyState extends State<TemplateBody> {
                           children: [
                             Flexible(
                               child: Text(
-                                target.displayTitle,
+                                vault.nameOf(target.id),
                                 style: const TextStyle(
                                   fontSize: 16,
                                   color: Color(0xFF90CAF9),
@@ -1424,7 +1425,7 @@ class _TemplateBodyState extends State<TemplateBody> {
                                 ),
                               ),
                             ),
-                            if (target.rating > 0) ...[
+                            if (target.rating > 0 && !closed) ...[
                               const SizedBox(width: 6),
                               const Icon(
                                 Icons.star,
@@ -1658,7 +1659,7 @@ Future<List<String>?> pickTags(
 ) {
   final used = <String>{};
   final kind = node.str('kind');
-  for (final n in context.vault.all) {
+  for (final n in context.vault.inSight) {
     if (n.template?.id == node.template?.id &&
         f.sameOptions(kind, n.str('kind'))) {
       used.addAll(n.fieldValues(f));

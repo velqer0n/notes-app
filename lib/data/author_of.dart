@@ -24,7 +24,9 @@ List<Node> authorFolders(Vault v, String author, {int most = 2}) {
   if (a.isEmpty) return const [];
   final said = <Node>[], named = <Node>[];
   for (final f in v.all) {
-    if (!f.isFolder || v.isHidden(f) || isSecret(v, f)) continue;
+    if (!f.isFolder || v.isHidden(f) || v.isAgeOut(f) || isSecret(v, f)) {
+      continue;
+    }
     if (f.str('author').trim().toLowerCase() == a) {
       said.add(f);
     } else if (f.displayTitle.trim().toLowerCase() == a) {

@@ -157,6 +157,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final base = root ?? await services.appDir();
     _main = VaultStore(Directory('${base.path}/vault'));
     decoyStore = VaultStore(Directory('${base.path}/spare'));
+    for (final x in [_main, decoyStore]) {
+      try {
+        await x.recover();
+      } catch (_) {
+        // Tried again at the next start; nothing is deleted till it is done.
+      }
+    }
     final settings = AppSettings.fromJson(await store.readSettings());
     _settingsBeforeUnlock = settings;
     NetGate.instance.closed = settings.offline;
@@ -558,12 +565,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await rescheduleReminders();
   }
 
+  static bool _timerNamed(Vault v, CookTimer t) {
+    final n = v.get(t.noteId);
+    return v.settings.notificationTitles &&
+        (n == null || !v.isInLocked(n) && !v.isAgeOut(n));
+  }
+
   /// What should be scheduled right now.
   List<ScheduledNote> plannedNotifications() {
     final v = _vault;
     if (v == null) return const [];
     final s = v.settings;
     final now = clock();
+    // Seen by anyone on a locked phone: no names from a folder with a
+    // password or of what is not shown now.
+    bool named(Node n) =>
+        s.notificationTitles && !v.isInLocked(n) && !v.isAgeOut(n);
     final out = <ScheduledNote>[];
     var id = 1;
     cookTimers.removeWhere((_, t) => !t.at.isAfter(now));
@@ -572,8 +589,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         ScheduledNote(
           id: id++,
           at: t.at,
-          title: s.notificationTitles ? '⏱ ${t.title}' : 'Таймер',
-          body: s.notificationTitles ? t.body : 'Время вышло',
+          title: _timerNamed(v, t) ? '⏱ ${t.title}' : 'Таймер',
+          body: _timerNamed(v, t) ? t.body : 'Время вышло',
           payload: t.noteId,
         ),
       );
@@ -585,8 +602,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           id: id++,
           at: at,
           repeat: r.repeat,
-          title: s.notificationTitles ? n.displayTitle : 'Напоминание',
-          body: s.notificationTitles
+          title: named(n) ? n.displayTitle : 'Напоминание',
+          body: named(n)
               ? (r.text.isEmpty ? 'Напоминание' : r.text)
               : 'Откройте Notty',
           payload: n.id,
@@ -598,15 +615,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     for (final n in v.all) {
       if (n.template?.id != 'med' || v.isHidden(n)) continue;
       final plan = medSchedule(n, now);
-      final body = s.notificationTitles
+      final body = named(n)
           ? [
               n.str('dose'),
               n.str('when'),
             ].where((x) => x.isNotEmpty).join(' · ')
           : 'Откройте Notty';
-      final title = s.notificationTitles
-          ? '💊 ${n.displayTitle}'
-          : 'Напоминание';
+      final title = named(n) ? '💊 ${n.displayTitle}' : 'Напоминание';
       for (final at in plan.daily) {
         out.add(
           ScheduledNote(
@@ -645,8 +660,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             ScheduledNote(
               id: id++,
               at: at,
-              title: s.notificationTitles ? n.displayTitle : 'Напоминание',
-              body: s.notificationTitles
+              title: named(n) ? n.displayTitle : 'Напоминание',
+              body: named(n)
                   ? '${d.text}${soon ? ' — осталось ${d.field.remindDays} дн.' : ' — сегодня'}'
                   : 'Откройте Notty',
               payload: n.id,
@@ -673,7 +688,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             at: at,
             repeat: Repeat.year,
             title: 'День рождения',
-            body: s.notificationTitles
+            body: named(n)
                 ? '${n.displayTitle} — ${DateFormat('d MMMM', 'ru').format(at)}'
                 : 'Откройте Notty',
             payload: n.id,
@@ -697,8 +712,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         .join('\n');
     if (sig == _scheduledSignature) return;
     _scheduledSignature = sig;
-    await services.replaceNotifications(plan);
+    // One after another: two at once mixed, and an old reminder came back.
+    // Of those waiting only the last one matters.
+    return _planning = _planning.then((_) async {
+      if (sig == _scheduledSignature) await services.replaceNotifications(plan);
+    });
   }
+
+  Future<void> _planning = Future.value();
 
   // -------------------------------------------------------------- backup
 
@@ -713,7 +734,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (!autoBackupAllowed) return null;
       if (s.autoBackupDays <= 0) return null;
       final last = DateTime.fromMillisecondsSinceEpoch(s.lastAutoBackup);
-      if (clock().difference(last) < Duration(days: s.autoBackupDays)) {
+      // Abs: one made while the phone was set to next year.
+      if (clock().difference(last).abs() < Duration(days: s.autoBackupDays)) {
         return null;
       }
     }
@@ -820,12 +842,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Locking by hand (or for any reason) always asks for the password next
   /// time, also with "Никогда".
-  Future<void> lock() async {
+  Future<void> lock() =>
+      _locking ??= _lock().whenComplete(() => _locking = null);
+  Future<void>? _locking;
+
+  Future<void> _lock() async {
     final v = _vault;
     if (v == null) return;
     await services.clearSessionKey();
     for (final f in v.beforeClose.toList()) {
-      await f();
+      try {
+        await f();
+      } catch (_) {
+        // A work that ends badly must not leave the notebook open.
+      }
     }
     _flushEditors();
     // Screens closing now must not count as the user leaving them.
@@ -975,8 +1005,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         'Сначала дождитесь, пока файл с телефона перенесётся до конца',
       );
     }
-    await vault.flush();
-    await store.importBackup(backup, password, mine: vault.rawKey);
+    final v = vault;
+    _flushEditors();
+    await v.flush();
+    await v.seal();
+    try {
+      await store.importBackup(backup, password, mine: v.rawKey);
+    } catch (_) {
+      await v.unseal();
+      rethrow;
+    }
     if (!_decoy) {
       // The stored key belongs to the real notebook only.
       await services.clearBiometricKey();

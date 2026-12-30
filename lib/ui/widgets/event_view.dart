@@ -63,7 +63,7 @@ class EventHub extends StatelessWidget {
               if (n.isEvent &&
                   n.data['arcId'] == event.id &&
                   !vault.isHidden(n) &&
-                  !vault.isAgeOut(n))
+                  !vault.isClosed(n))
                 n,
           ]..sort(compareEvents))
         : const <Node>[];

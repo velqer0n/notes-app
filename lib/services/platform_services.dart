@@ -1972,24 +1972,28 @@ class RealPlatformServices extends PlatformServices {
         ),
       );
       for (final n in items) {
-        await _notes.zonedSchedule(
-          id: n.id,
-          title: n.title,
-          body: n.body,
-          payload: n.payload,
-          scheduledDate: tz.TZDateTime.from(n.at, tz.local),
-          notificationDetails: details,
-          androidScheduleMode: exact
-              ? AndroidScheduleMode.exactAllowWhileIdle
-              : AndroidScheduleMode.inexactAllowWhileIdle,
-          matchDateTimeComponents: switch (n.repeat) {
-            Repeat.none => null,
-            Repeat.day => DateTimeComponents.time,
-            Repeat.week => DateTimeComponents.dayOfWeekAndTime,
-            Repeat.month => DateTimeComponents.dayOfMonthAndTime,
-            Repeat.year => DateTimeComponents.dateAndTime,
-          },
-        );
+        try {
+          await _notes.zonedSchedule(
+            id: n.id,
+            title: n.title,
+            body: n.body,
+            payload: n.payload,
+            scheduledDate: tz.TZDateTime.from(n.at, tz.local),
+            notificationDetails: details,
+            androidScheduleMode: exact
+                ? AndroidScheduleMode.exactAllowWhileIdle
+                : AndroidScheduleMode.inexactAllowWhileIdle,
+            matchDateTimeComponents: switch (n.repeat) {
+              Repeat.none => null,
+              Repeat.day => DateTimeComponents.time,
+              Repeat.week => DateTimeComponents.dayOfWeekAndTime,
+              Repeat.month => DateTimeComponents.dayOfMonthAndTime,
+              Repeat.year => DateTimeComponents.dateAndTime,
+            },
+          );
+        } catch (_) {
+          // One that cannot be (its minute has just passed) stops no other.
+        }
       }
     } catch (_) {}
   }

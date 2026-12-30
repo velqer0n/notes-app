@@ -2585,7 +2585,7 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
         ];
         final trash = [for (final x in found) x.media!];
         String title(TrashedMedia t) =>
-            v.get(t.nodeId)?.displayTitle ?? '(удалена)';
+            v.get(t.nodeId) == null ? '(удалена)' : v.nameOf(t.nodeId);
         int newest(TrashedMedia a, TrashedMedia b) =>
             b.deletedAt.compareTo(a.deletedAt);
         switch (_sort) {

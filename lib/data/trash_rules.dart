@@ -43,32 +43,36 @@ class Trashed {
       AttachmentKind.audio => 'audio',
       _ => 'file',
     },
-    name: '${t.attachment.name} ${v.get(t.nodeId)?.displayTitle ?? ''}',
+    name: '${t.attachment.name} ${v.nameOf(t.nodeId)}',
     bytes: t.attachment.size,
     at: t.deletedAt,
   );
 }
 
-/// Everything in the trash. A folder weighs with all that is in it.
 /// Deleted files that may be seen now: one of 18+ or not looked at is not
-/// among them while such are left out.
+/// among them while such are left out, and one of a folder with a password
+/// waits, like the notes of it, until the folder is opened.
 List<TrashedMedia> trashShown(Vault v) {
   final shown = v.ages.shown;
-  if (shown.length == Age.values.length) return v.media.trash;
+  final all = shown.length == Age.values.length;
   return [
     for (final t in v.media.trash)
-      if (shown.contains(
-        v.media.ages[t.attachment.id]?.counted ??
-            (t.attachment.kind == AttachmentKind.image ||
-                    t.attachment.kind == AttachmentKind.video
-                ? Age.adult
-                : Age.ordinary),
-      ))
-        t,
+      if (v.get(t.nodeId) case final n when n == null || !v.isBehindLock(n))
+        if (all ||
+            shown.contains(
+              v.media.ages[t.attachment.id]?.counted ??
+                  (t.attachment.kind == AttachmentKind.image ||
+                          t.attachment.kind == AttachmentKind.video
+                      ? Age.adult
+                      : Age.ordinary),
+            ))
+          t,
   ];
 }
 
-List<Trashed> trashOf(Vault v) {
+/// Everything in the trash. A folder weighs with all that is in it.
+/// [all]: what is not shown now too, for the term that holds for it as well.
+List<Trashed> trashOf(Vault v, {bool all = false}) {
   final inside = <String?, List<Node>>{};
   for (final n in v.all) {
     (inside[n.parentId] ??= []).add(n);
@@ -86,9 +90,9 @@ List<Trashed> trashOf(Vault v) {
   }
 
   return [
-    // What is left out for its age is neither shown nor purged from here.
+    // What is left out for its age is neither shown nor purged by hand.
     for (final n in v.trashed())
-      if (!v.isAgeOut(n))
+      if (all || !v.isAgeOut(n))
         Trashed(
           node: n,
           kind: n.isFolder ? 'folder' : 'note',
@@ -96,7 +100,7 @@ List<Trashed> trashOf(Vault v) {
           bytes: weigh(n, {}),
           at: n.deletedAt!,
         ),
-    for (final t in trashShown(v)) Trashed.file(v, t),
+    for (final t in all ? v.media.trash : trashShown(v)) Trashed.file(v, t),
   ];
 }
 
@@ -218,7 +222,7 @@ List<Trashed> expired(Vault v, [AppSettings? settings]) {
   final now = v.clock();
   final rules = trashRules(s);
   return [
-    for (final t in trashOf(v))
+    for (final t in trashOf(v, all: true))
       if (keepDays(t, s, rules, now) case final d when d > 0)
         if (t.at.isBefore(now.subtract(Duration(days: d)))) t,
   ];

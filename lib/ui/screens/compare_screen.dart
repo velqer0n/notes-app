@@ -88,7 +88,7 @@ List<CompareRow> compareRows(Vault v, List<Node> nodes) {
         final raw = x.data[f.key];
         if (raw == null) return '';
         return switch (f.kind) {
-          FieldKind.link => v.get('$raw')?.displayTitle ?? '',
+          FieldKind.link => v.nameOf('$raw'),
           FieldKind.tags => raw is List ? raw.join(', ') : '$raw',
           FieldKind.text ||
           FieldKind.number ||

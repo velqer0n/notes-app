@@ -344,7 +344,7 @@ class CharacterHeader extends StatelessWidget {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  source.displayTitle,
+                                  vault.nameOf(source.id),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: accent, fontSize: 13),

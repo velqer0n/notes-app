@@ -533,14 +533,28 @@ class VaultStore {
 
   File get templatesFile => File(p.join(root.path, 'templates.bin'));
 
-  Future<List<dynamic>> readTemplates(Cipher c) async {
-    try {
-      if (await templatesFile.exists()) {
-        final s = await c.decryptString(await templatesFile.readAsBytes());
-        return (jsonDecode(s) as List?) ?? const [];
+  Future<List<dynamic>> readTemplates(Cipher c) async =>
+      switch (await _readKept(templatesFile, c)) {
+        final List l => l,
+        _ => const [],
+      };
+
+  /// Null when there is none. One that cannot be read is copied aside: the
+  /// next change writes it anew, and all that was in it would be gone.
+  Future<Object?> _readKept(File f, Cipher c) async {
+    if (!await f.exists()) return null;
+    for (var i = 0; ; i++) {
+      try {
+        return jsonDecode(await c.decryptString(await f.readAsBytes()));
+      } catch (_) {
+        // The phone may have failed to give it just now.
+        if (i == 0) continue;
+        try {
+          await f.copy('${f.path}.bad');
+        } catch (_) {}
+        return null;
       }
-    } catch (_) {}
-    return const [];
+    }
   }
 
   Future<void> writeTemplates(Cipher c, List<Map<String, dynamic>> t) async =>
@@ -564,15 +578,11 @@ class VaultStore {
 
   File get mediaFile => File(p.join(root.path, 'media.bin'));
 
-  Future<Map<String, dynamic>> readMedia(Cipher c) async {
-    try {
-      if (await mediaFile.exists()) {
-        final s = await c.decryptString(await mediaFile.readAsBytes());
-        return (jsonDecode(s) as Map?)?.cast<String, dynamic>() ?? {};
-      }
-    } catch (_) {}
-    return {};
-  }
+  Future<Map<String, dynamic>> readMedia(Cipher c) async =>
+      switch (await _readKept(mediaFile, c)) {
+        final Map m => m.cast<String, dynamic>(),
+        _ => {},
+      };
 
   Future<void> writeMedia(Cipher c, Map<String, dynamic> m) async =>
       writeAtomic(mediaFile, await c.encryptString(jsonEncode(m)));
@@ -731,6 +741,44 @@ class VaultStore {
     return target;
   }
 
+  Directory get _aside =>
+      Directory(p.join(root.parent.path, '${p.basename(root.path)}_old'));
+
+  /// Files of the notebook set aside that the new one still needs.
+  static const _carryList = 'carry';
+
+  /// The app may be closed while a copy takes the place of the notebook:
+  /// then the start ends that. Called before anything is read.
+  Future<void> recover() async {
+    final old = _aside;
+    if (!await File(p.join(old.path, 'meta.json')).exists()) return;
+    if (!await exists()) {
+      // Between the two: back to how it was.
+      if (await root.exists()) {
+        if (await nodesDir.exists()) return;
+        await root.delete(recursive: true);
+      }
+      await old.rename(root.path);
+      await _drop(File(p.join(root.path, _carryList)));
+      return;
+    }
+    await _carry(old);
+    await old.delete(recursive: true);
+  }
+
+  Future<void> _carry(Directory old) async {
+    final list = File(p.join(old.path, _carryList));
+    if (!await list.exists()) return;
+    final before = VaultStore(old);
+    for (final id in await list.readAsLines()) {
+      if (id.isEmpty) continue;
+      final f = before.attachmentFile(id);
+      if (!await f.exists() || await attachmentFile(id).exists()) continue;
+      await filesDir.create(recursive: true);
+      await f.rename(attachmentFile(id).path);
+    }
+  }
+
   /// Replaces this vault with the contents of [backup] after checking that
   /// [password] opens it. The current vault is kept until the very end, so a
   /// broken backup never destroys existing data. What its notes show but it
@@ -778,19 +826,22 @@ class VaultStore {
           : const <String, Attachment>{};
       final info = File(p.join(staging.path, copyInfo));
       if (await info.exists()) await info.delete();
-      final old = Directory(
-        p.join(parent.path, '${p.basename(root.path)}_old'),
-      );
+      final old = _aside;
       if (await old.exists()) await old.delete(recursive: true);
-      if (await root.exists()) await root.rename(old.path);
-      await staging.rename(root.path);
-      final before = VaultStore(old);
-      for (final id in wanted.keys) {
-        final f = before.attachmentFile(id);
-        if (!await f.exists() || await attachmentFile(id).exists()) continue;
-        await filesDir.create(recursive: true);
-        await f.rename(attachmentFile(id).path);
+      if (await root.exists()) {
+        await File(p.join(root.path, _carryList))
+            .writeAsString(wanted.keys.join('\n'), flush: true);
+        await root.rename(old.path);
       }
+      try {
+        await staging.rename(root.path);
+      } catch (_) {
+        if (!await root.exists() && await old.exists()) {
+          await old.rename(root.path);
+        }
+        rethrow;
+      }
+      await _carry(old);
       if (await old.exists()) await old.delete(recursive: true);
     } finally {
       if (await staging.exists()) await staging.delete(recursive: true);

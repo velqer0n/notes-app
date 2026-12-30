@@ -123,6 +123,27 @@ class Vault extends ChangeNotifier {
     return c.future;
   }
 
+  /// Another notebook is taking the place of this one on the disk: nothing
+  /// of this one may be written over it. What was not written meanwhile is,
+  /// when that came to nothing.
+  bool _sealed = false;
+  final _held = <Future<void> Function()>[];
+  Future<void> _write(Future<void> Function() job) => _enqueue(() async {
+    if (_sealed) {
+      _held.add(job);
+    } else {
+      await job();
+    }
+  });
+  Future<void> seal() => _enqueue(() async => _sealed = true);
+  Future<void> unseal() => _enqueue(() async {
+    _sealed = false;
+    for (final job in _held) {
+      await job();
+    }
+    _held.clear();
+  });
+
   /// Waits until every pending write has reached the disk.
   Future<void> flush() => _enqueue(() async {});
 
@@ -136,7 +157,7 @@ class Vault extends ChangeNotifier {
     final snapshot = n.clone();
     final parts = n.data['sections'];
     if (!VaultStore.isLong(n)) {
-      return _enqueue(() => store.writeNode(cipher, snapshot));
+      return _write(() => store.writeNode(cipher, snapshot));
     }
     if (_waiting[id] case final w?) {
       w
@@ -145,7 +166,7 @@ class Vault extends ChangeNotifier {
       return w.done;
     }
     final w = _waiting[id] = _Waiting(snapshot, parts);
-    return w.done = _enqueue(() async {
+    return w.done = _write(() async {
       if (!identical(_waiting[id], w)) return; // deleted for good meanwhile
       _waiting.remove(id);
       await store.writeNode(cipher, w.node, parts: w.parts);
@@ -161,7 +182,7 @@ class Vault extends ChangeNotifier {
       ..addAll(list);
     notifyListeners();
     final json = [for (final t in list) t.toJson()];
-    await _enqueue(() => store.writeTemplates(cipher, json));
+    await _write(() => store.writeTemplates(cipher, json));
   }
 
   /// Adds templates brought by an imported folder that this vault lacks.
@@ -175,7 +196,7 @@ class Vault extends ChangeNotifier {
   Future<void> saveSettings(AppSettings s) async {
     settings = s;
     notifyListeners();
-    await _enqueue(() => store.writeSettings(s.toJson()));
+    await _write(() => store.writeSettings(s.toJson()));
   }
 
   /// A node whose parent disappeared (e.g. a partially restored backup) is
@@ -311,6 +332,9 @@ class Vault extends ChangeNotifier {
     return _anyAbove(n.parentId, needsUnlock);
   }
 
+  /// In a folder with a password, open now or not.
+  bool isInLocked(Node n) => _anyAbove(n.id, (a) => a.isFolder && a.isLocked);
+
   void openFolderByOwner(Node f) {
     unlockedFolders.add(f.id);
     notifyListeners();
@@ -350,6 +374,22 @@ class Vault extends ChangeNotifier {
   /// changes notes or looks for doubles asks [isBehindLock] instead, or it
   /// would take such a note for one that is not there.
   bool isClosed(Node n) => isBehindLock(n) || isAgeOut(n);
+
+  /// Notes and folders that may be seen now. What only offers words to pick
+  /// from asks this too: a tag of a note behind a password tells of it.
+  Iterable<Node> get inSight =>
+      _nodes.values.where((n) => !isHidden(n) && !isClosed(n));
+
+  /// What stands in place of a name that is not to be seen now.
+  static const closedName = 'Скрыто';
+
+  /// The name of the note [id] where another one speaks of it: empty when
+  /// there is none, [closedName] when it is not to be seen now.
+  String nameOf(String? id) {
+    final n = get(id);
+    if (n == null) return '';
+    return isClosed(n) ? closedName : n.displayTitle;
+  }
 
   /// Something in these [ids], however deep, is left out for its age: told
   /// before it is deleted or sent along.
@@ -1146,7 +1186,7 @@ class Vault extends ChangeNotifier {
   Future<void> saveLog() async {
     if (_disposed) return;
     final json = log.toJson();
-    await _enqueue(() => store.writeLog(cipher, json));
+    await _write(() => store.writeLog(cipher, json));
   }
 
   /// What was translated last, the newest first.
@@ -1156,7 +1196,7 @@ class Vault extends ChangeNotifier {
   Future<void> saveTranslated(List<Translated> l) async {
     if (_disposed) return;
     final json = [for (final x in l) x.toJson()];
-    await _enqueue(() => store.writeTranslated(cipher, json));
+    await _write(() => store.writeTranslated(cipher, json));
   }
 
   /// Which sites the app asked and when (see NetGate).
@@ -1166,7 +1206,7 @@ class Vault extends ChangeNotifier {
   Future<void> saveNet(List<NetRow> l) async {
     if (_disposed) return;
     final json = [for (final x in l) x.toJson()];
-    await _enqueue(() => store.writeNet(cipher, json));
+    await _write(() => store.writeNet(cipher, json));
   }
 
   Future<void> rename(String id, String title) async {
@@ -1261,8 +1301,16 @@ class Vault extends ChangeNotifier {
     copy.attachments = [...copy.attachments];
     _nodes[copy.id] = copy;
     await _persist(copy);
-    for (final child in children(id).toList()) {
-      if (child.id == copy.id) continue;
+    if (media.ageNotes[id] case final age?) {
+      media.ageNotes[copy.id] = age;
+      await saveMedia();
+    }
+    // Those not shown now too: a copy is whole.
+    final inside = [
+      for (final n in _nodes.values)
+        if (n.parentId == id && !n.isTrashed && n.id != copy.id) n,
+    ];
+    for (final child in inside) {
       await duplicate(child.id, target: copy.id, rename: false);
     }
     notifyListeners();
@@ -1496,7 +1544,7 @@ class Vault extends ChangeNotifier {
     Duration minGap = const Duration(minutes: 10),
   }) async {
     final v = NoteVersion.of(before, clock()).toJson();
-    await _enqueue(
+    await _write(
       () => store.addVersion(
         cipher,
         before.id,
@@ -1872,7 +1920,7 @@ class Vault extends ChangeNotifier {
         ),
       );
     }
-    media.copyAge(a.id, id);
+    _newLook(a.id, id);
     for (final x in [n, if (everywhere) ...others]) {
       await _putInstead(x, a.id, now);
     }
@@ -1890,6 +1938,18 @@ class Vault extends ChangeNotifier {
     _touchFile(id);
     await saveMedia();
     return now;
+  }
+
+  /// Files with another picture in them than the one that was looked at.
+  final newLooks = <String>{};
+
+  /// [to] shows [from] changed. The user's word stays, but what the app said
+  /// was of the picture before: with the mosaic, say.
+  void _newLook(String from, String to) {
+    media.copyAge(from, to);
+    if (from != to) return;
+    if (media.ages[to]?.by != AgeBy.own) media.ages.remove(to);
+    newLooks.add(to);
   }
 
   /// [now] stands where the file [id] stood in [n], everything that pointed
@@ -2016,6 +2076,7 @@ class Vault extends ChangeNotifier {
         await _enqueue(() => store.deleteAttachment(a.id));
       }
     }
+    _newLook(a.id, now.id);
     await writeEdit(a.id, null);
     await dropEditPictures(a.id);
     _touchFile(a.id);
@@ -2195,7 +2256,7 @@ class Vault extends ChangeNotifier {
     notifyListeners();
     _rememberNames();
     final json = media.toJson();
-    await _enqueue(() => store.writeMedia(cipher, json));
+    await _write(() => store.writeMedia(cipher, json));
   }
 
   static String _nameKey(Node n, Attachment a) => '${n.title}\u0001${a.name}';
@@ -2539,7 +2600,7 @@ class Vault extends ChangeNotifier {
   String? whoName(String id) {
     final n = get(id);
     if (n == null) return media.whoNames[id];
-    return isHidden(n) || isBehindLock(n) ? null : n.displayTitle;
+    return isHidden(n) || isClosed(n) ? null : n.displayTitle;
   }
 
   /// Everyone marked on something that can be seen now, by name, with

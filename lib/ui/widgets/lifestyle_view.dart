@@ -233,7 +233,7 @@ class _ExercisesViewState extends State<ExercisesView> {
 
   /// The best weight for [name] in other workouts.
   double _best(String name) {
-    final others = context.vault.all.where(
+    final others = context.vault.inSight.where(
       (n) => n.template?.id == 'workout' && n.id != widget.node.id,
     );
     var best = 0.0;
@@ -399,7 +399,7 @@ class _ExercisesViewState extends State<ExercisesView> {
 Future<void> showExerciseHistory(BuildContext context, String name) {
   final vault = context.vault;
   final hist = exerciseHistory(
-    vault.all.where((n) => n.template?.id == 'workout' && !vault.isHidden(n)),
+    vault.inSight.where((n) => n.template?.id == 'workout'),
     name,
   );
   final best = hist.fold<double>(
@@ -999,7 +999,7 @@ class LocationHub extends StatelessWidget {
               n.template?.id == 'location' &&
               n.data['partOf'] == node.id &&
               !vault.isHidden(n) &&
-              !vault.isAgeOut(n),
+              !vault.isClosed(n),
         )
         .toList();
     return Column(

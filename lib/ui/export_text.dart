@@ -26,7 +26,7 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
     if (s.trim().isNotEmpty) line('$label: ${s.trim()}');
   }
 
-  String titleOf(String? id) => vault?.get(id)?.displayTitle ?? '';
+  String titleOf(String? id) => vault?.nameOf(id) ?? '';
 
   if (n.title.trim().isNotEmpty) {
     line(n.title.trim());

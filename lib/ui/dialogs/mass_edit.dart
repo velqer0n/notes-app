@@ -96,7 +96,7 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
     change = (n) =>
         color == 0 ? n.data.remove('color') : n.data['color'] = color;
   } else if (r == '#tags') {
-    final values = {for (final n in vault.all) ...n.tags}.toList()..sort();
+    final values = {for (final n in vault.inSight) ...n.tags}.toList()..sort();
     final edit = await _pickTags(context, 'Теги', values);
     if (edit == null) return;
     change = (n) {
@@ -111,7 +111,7 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
         final used = <String>{
           ...f.allOptions,
           if (f.key == 'archetype') ...archetypes.keys,
-          for (final n in vault.all) ...n.fieldValues(f),
+          for (final n in vault.inSight) ...n.fieldValues(f),
         }.toList()..sort();
         final edit = await _pickTags(context, f.label, used);
         if (edit == null) return;
@@ -141,7 +141,7 @@ Future<void> massEdit(BuildContext context, List<Node> nodes) async {
       default:
         final used = <String>{
           ...f.options,
-          for (final n in vault.all)
+          for (final n in vault.inSight)
             if (n.str(f.key).isNotEmpty) n.str(f.key),
         }.toList();
         if (!context.mounted) return;

@@ -20,9 +20,8 @@ Future<void> toUniverse(BuildContext context, List<String> ids) async {
   final vault = context.vault;
   final nodes = [for (final id in ids) ?vault.get(id)];
   if (nodes.isEmpty) return;
-  final universes =
-      vault.all.where((n) => n.isUniverse && !n.isTrashed).toList()
-        ..sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
+  final universes = vault.inSight.where((n) => n.isUniverse).toList()
+    ..sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   final r = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,

@@ -79,7 +79,7 @@ String _subOf(Vault v, Node n) {
   if (n.template?.id == 'title') return n.str('kind');
   if (n.template?.id == 'character') {
     final src = v.get(n.data['sourceId'] as String?);
-    if (src == null || v.isHidden(src)) return '';
+    if (src == null || v.isHidden(src) || v.isClosed(src)) return '';
     final g = src.str('franchise').trim();
     return g.isNotEmpty ? g : src.displayTitle;
   }

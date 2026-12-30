@@ -289,8 +289,11 @@ DayEntry? logChange(
 
 /// «Перенос в «Аниме»: Кит, Лис и ещё 3».
 String movedWords(Vault v, List<String> ids, String? to) {
-  final names = [for (final id in ids) ?v.get(id)?.displayTitle];
-  return 'Перенос в «${v.get(to)?.displayTitle ?? 'Главная'}»: '
+  final names = [
+    for (final id in ids)
+      if (v.get(id) != null) v.nameOf(id),
+  ];
+  return 'Перенос в «${v.get(to) == null ? 'Главная' : v.nameOf(to)}»: '
       '${names.take(3).join(', ')}'
       '${names.length > 3 ? ' и ещё ${names.length - 3}' : ''}';
 }

@@ -129,7 +129,9 @@ class _ExportsScreenState extends State<ExportsScreen> {
                   key: Key('export_${p.folderId}'),
                   leading: const Icon(Icons.folder_zip),
                   title: Text(
-                    vault.get(p.folderId)?.displayTitle ?? p.name,
+                    vault.get(p.folderId) == null
+                        ? p.name
+                        : vault.nameOf(p.folderId),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -155,7 +157,7 @@ class _ExportsScreenState extends State<ExportsScreen> {
                           p.file,
                           text:
                               'Папка Notty: '
-                              '${vault.get(p.folderId)?.displayTitle ?? p.name}',
+                              '${vault.get(p.folderId) == null ? p.name : vault.nameOf(p.folderId)}',
                         ),
                       ),
                       IconButton(

@@ -140,7 +140,7 @@ class _CriteriaRatingsState extends State<CriteriaRatings> {
     final rated = values.entries.where((e) => e.value > 0).toList();
     final list = widget.readOnly
         ? [for (final e in rated) e.key]
-        : criteriaFor(node, context.vault.all, settings);
+        : criteriaFor(node, context.vault.inSight, settings);
     final setId = setIdOf(node);
     final set = criteriaSet(setId);
     final waifu = setId == 'waifu';

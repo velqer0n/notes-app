@@ -327,10 +327,7 @@ String nodeSummary(Vault v, Node n) {
             ...((n.data['genres'] as List?) ?? []).whereType<String>().take(3),
           ]);
         case 'character':
-          return join([
-            v.get(n.data['sourceId'] as String?)?.displayTitle ?? '',
-            n.str('role'),
-          ]);
+          return join([v.nameOf(n.data['sourceId'] as String?), n.str('role')]);
         case 'group':
           return join([n.str('kind'), '${v.membersOf(n).length} участн.']);
         case 'card':
@@ -396,16 +393,16 @@ String nodeSummary(Vault v, Node n) {
         case 'technique':
           return join([
             n.str('meaning'),
-            v.get(n.data['sourceId'] as String?)?.displayTitle ?? '',
+            v.nameOf(n.data['sourceId'] as String?),
             n.str('kind'),
             if (n.str('rank').isNotEmpty) 'ранг ${n.str('rank')}',
           ]);
         case 'location':
           return join([
             n.str('kind'),
-            v.get(n.data['partOf'] as String?)?.displayTitle ??
-                v.get(n.data['sourceId'] as String?)?.displayTitle ??
-                '',
+            v.get(n.data['partOf'] as String?) == null
+                ? v.nameOf(n.data['sourceId'] as String?)
+                : v.nameOf(n.data['partOf'] as String?),
           ]);
       }
       return n.readText.trim().split('\n').first;

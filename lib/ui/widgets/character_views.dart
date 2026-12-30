@@ -21,7 +21,7 @@ import 'relations_view.dart' show addRelationFlow, openGraph, relColor;
 List<Node> characterTitles(BuildContext context, Node ch) {
   final vault = context.vault;
   final src = vault.get(ch.data['sourceId'] as String?);
-  if (src == null || src.isTrashed) return const [];
+  if (src == null || src.isTrashed || vault.isClosed(src)) return const [];
   return [src, ...vault.relatedTitles(src).where((t) => t.id != src.id)];
 }
 

@@ -239,7 +239,7 @@ class _TierListViewState extends State<TierListView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: Text(linked ? target.displayTitle : e.text),
+                title: Text(linked ? vault.nameOf(target.id) : e.text),
                 subtitle: e.comment.isEmpty ? null : Text(e.comment),
               ),
               if (linked)
@@ -640,7 +640,7 @@ class _TierListViewState extends State<TierListView> {
     final vault = context.vault;
     final target = vault.get(e.targetId);
     final linked = target != null && !vault.isHidden(target);
-    final label = linked ? target.displayTitle : e.text;
+    final label = linked ? vault.nameOf(target.id) : e.text;
     final chip = Container(
       key: Key('tierItem_$label'),
       width: 66,
@@ -653,7 +653,13 @@ class _TierListViewState extends State<TierListView> {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Positioned.fill(child: _cover(linked, target, label)),
+                Positioned.fill(
+                  child: _cover(
+                    linked && !vault.isClosed(target),
+                    target,
+                    label,
+                  ),
+                ),
                 if (e.pinned && _hasAuto && !widget.forImage)
                   const Positioned(
                     right: 0,
@@ -795,8 +801,7 @@ class _TierListViewState extends State<TierListView> {
         ),
     };
     final marks = <String>{waifuMark};
-    for (final n in v.all) {
-      if (n.isTrashed) continue;
+    for (final n in v.inSight) {
       for (final m in [...((n.data['traits'] as List?) ?? []), ...n.tags]) {
         if (m is String && m.trim().isNotEmpty) marks.add(m.trim());
       }
@@ -837,7 +842,9 @@ class _TierListViewState extends State<TierListView> {
                           key: const Key('tierFolder_pick'),
                           avatar: const Icon(Icons.folder, size: 18),
                           label: Text(
-                            v.get(folder)?.displayTitle ?? 'Выбрать…',
+                            v.get(folder) == null
+                                ? 'Выбрать…'
+                                : v.nameOf(folder),
                           ),
                           onPressed: () async {
                             final p = await pickFolder(
