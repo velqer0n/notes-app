@@ -1161,6 +1161,9 @@ class TakenIn {
 
   /// Chapters and files that were here already.
   int repeats = 0;
+
+  /// The comics these are in.
+  final repeatsIn = <String>{};
   final failed = <String>[];
 
   /// Files copied and compared with the copy, byte by byte.
@@ -1494,8 +1497,30 @@ Future<TakenIn> takeIn(
             had = chaptersOf(t).where((o) => o.key == c.key).firstOrNull;
           }
         }
+        if (given == null &&
+            had != null &&
+            !had.away &&
+            i.own != null &&
+            !await _same(v, i, had)) {
+          // A whole comic of the same name with other pages: not lost as a
+          // repeat, it lies beside under the name of its file.
+          final file = p.basenameWithoutExtension(i.files.first.name);
+          final list = chaptersOf(t);
+          had = null;
+          for (final o in list) {
+            if (!o.away && await _same(v, i, o)) had = o;
+          }
+          if (had == null) {
+            var name = file;
+            for (var k = 2; list.any((o) => o.name == name); k++) {
+              name = '$file ($k)';
+            }
+            c = Chapter(id: c.id, name: name, strip: g.strip);
+          }
+        }
         if (had != null && !had.away) {
           r.repeats++;
+          r.repeatsIn.add(t.id);
           if (await _same(v, i, had)) {
             r.sources.addAll(i.files);
             if (i.dir == null) {

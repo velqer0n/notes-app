@@ -554,7 +554,14 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
             'добавлено: ${[if (r.chapters > 0) chaptersWord(r.chapters), if (r.files > 0) _files(r.files)].join(', ')}',
           if (moved.isNotEmpty) 'с телефона убрано ${moved.length}',
           if (stuck > 0) 'с телефона не удалилось $stuck',
-          if (r.repeats > 0) 'уже было ${r.repeats}',
+          if (r.repeats > 0)
+            [
+              'уже было ${r.repeats}',
+              // Where: else it looks lost.
+              if (r.repeatsIn.isNotEmpty && !vault.isDisposed)
+                'в ${[for (final id in r.repeatsIn.take(3)) '«${vault.nameOf(id)}»'].join(', ')}'
+                    '${r.repeatsIn.length > 3 ? '…' : ''}',
+            ].join(' '),
           if (r.failed.isNotEmpty)
             'не прочиталось ${r.failed.length}: '
                 '${r.failed.take(3).map(p.basename).join(', ')}'

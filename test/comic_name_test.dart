@@ -308,4 +308,36 @@ void main() {
     await take(['[Kano] Deep Well'], into: lock.id);
     expect(at('Deep Well'), 'Замок');
   });
+
+  test(
+    'a comic of a name that is here, with other pages, is not lost',
+    () async {
+      final (_, v) = await newVault();
+      Future<TakenIn> take(String file, int pages) async {
+        final root = await tempDir();
+        final a = Archive();
+        for (var i = 0; i < pages; i++) {
+          final b = img.encodePng(
+            img.fill(
+              img.Image(width: 60, height: 90),
+              color: img.ColorRgb8(i * 20, 90, 40),
+            ),
+          );
+          a.addFile(ArchiveFile('$i.png', b.length, b));
+        }
+        File('${root.path}/$file.zip').writeAsBytesSync(ZipEncoder().encode(a));
+        return takeIn(v, (await scanFolder(root))!, null, await tempDir());
+      }
+
+      expect((await take('[Kano] Red Hill', 4)).chapters, 1);
+      final more = await take('[Kano] Red Hill', 9);
+      expect((more.chapters, more.repeats), (1, 0));
+      final n = v.everyNote.single;
+      expect(chaptersOf(n).map((c) => c.pages).toSet(), {4, 9});
+      // The very same once more: known, and said where it is.
+      final again = await take('[Kano] Red Hill', 9);
+      expect((again.chapters, again.repeats), (0, 1));
+      expect(again.repeatsIn, {n.id});
+    },
+  );
 }

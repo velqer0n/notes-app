@@ -70,6 +70,15 @@ Future<List<PhotoTwin>> photoTwins(
     for (final (_, a) in photos)
       if (!v.media.hashes.containsKey(a.id)) a.id,
   };
+  // A photo and a page take about the same: the line goes evenly.
+  final pages = chapters.fold(0, (a, x) {
+    final n = v.get(x.$1);
+    final c = n == null
+        ? null
+        : chaptersOf(n).where((c) => c.id == x.$2).firstOrNull;
+    return a + (c?.pages ?? 0);
+  });
+  final first = bare.length / (bare.length + pages).clamp(1, 1 << 40);
   var done = 0;
   for (final id in bare) {
     if (stop()) return const [];
@@ -82,7 +91,7 @@ Future<List<PhotoTwin>> photoTwins(
     if (++done % 50 == 0) await v.saveMedia();
     progress?.call(
       'Смотрю фото: $done из ${bare.length}',
-      done / bare.length * 0.5,
+      done / bare.length * first,
     );
   }
   if (bare.isNotEmpty) await v.saveMedia();
@@ -102,7 +111,7 @@ Future<List<PhotoTwin>> photoTwins(
         if (stop()) return const [];
         progress?.call(
           n.displayTitle,
-          0.5 + 0.5 * (at + i / z.pages().length) / chapters.length,
+          first + (1 - first) * (at + i / z.pages().length) / chapters.length,
         );
         final page = await z.read(e);
         final print = await pictureHash(page) ?? 0;
