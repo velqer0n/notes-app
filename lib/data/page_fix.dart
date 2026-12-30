@@ -293,10 +293,12 @@ class PageNorm {
 /// Pages that do not open are found by their neighbours. The second is false
 /// when the two hardly look alike: then it goes by the count, if at all.
 /// [like]: another measure than the look, up to 20; below 0 is no pair.
+/// [few]: only the ends may overlap, what was found is given as it is.
 (List<int?>, bool) matchPages(
   List<int?> mine,
   List<int?> theirs, {
   double Function(int i, int j)? like,
+  bool few = false,
 }) {
   final n = mine.length, m = theirs.length;
   // The best way through both in order: a like pair is worth more the more
@@ -339,7 +341,7 @@ class PageNorm {
     }
   }
   final seen = mine.nonNulls.length;
-  if (seen > 0 && alike * 2 >= math.min(seen, theirs.nonNulls.length)) {
+  if (few || seen > 0 && alike * 2 >= math.min(seen, theirs.nonNulls.length)) {
     return (out, true);
   }
   // Nothing to go by but the count.

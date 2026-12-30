@@ -292,6 +292,8 @@
    "lib/data/name_book.dart",
    "lib/data/phone_folder.dart",
    "lib/services/chapter_finder.dart",
+   "lib/data/whole_comic.dart",
+   "lib/services/whole_comic_maker.dart",
    "lib/ui/names_sheet.dart"
   ]
  },

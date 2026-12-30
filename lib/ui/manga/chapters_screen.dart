@@ -22,7 +22,9 @@ import 'comic_about.dart';
 import 'comic_check_screen.dart';
 import 'comic_words_ui.dart';
 import 'cuts_screen.dart';
+import '../../services/background_work.dart';
 import '../../services/chapter_finder.dart';
+import '../../services/whole_comic_maker.dart';
 import '../../services/comic_words.dart';
 import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
@@ -35,6 +37,26 @@ import '../../data/title_parts.dart' show isRead;
 import 'photo_twins.dart';
 
 String chaptersWord(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
+
+/// What came of putting a whole comic together.
+String wholeSaid(WholeMade r) {
+  final o = r.order;
+  String names(List<int> l) =>
+      [for (final i in l) '«${r.from[i].label}»'].join(', ');
+  return [
+    if (r.chapter case final c?)
+      '«${c.name}»: ${c.pages} стр. из файлов: ${o.files.length}. Прежние '
+          'главы на месте'
+    else if (o.files.length > 1)
+      'Всё уже есть в ${names([o.files.first])}, остальные можно удалить'
+    else
+      'Собирать не из чего',
+    if (o.changed > 0) 'с отличиями, оставлены обе: ${o.changed}',
+    if (o.doubtful > 0) 'проверьте порядок, мест: ${o.doubtful}',
+    if (o.apart.isNotEmpty) 'нет общих страниц: ${names(o.apart)}',
+    if (o.editions.isNotEmpty) 'другой язык или версия: ${names(o.editions)}',
+  ].join('; ');
+}
 
 /// More chapters from the phone, right into [n].
 Future<void> addChapters(BuildContext context, Node n) =>
@@ -423,6 +445,47 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     }
   }
 
+  Future<void> _whole(Node n, List<Chapter> l) async {
+    final v = context.vault, s = context.services;
+    if (!await confirm(
+      context,
+      'Собрать целый комикс?',
+      message:
+          'Для неполных файлов одного комикса. Порядок берётся из общих '
+          'страниц, повторы не попадут, страницы с отличиями останутся обе. '
+          'Получится новая глава, выбранные не изменятся',
+      ok: 'СОБРАТЬ',
+    )) {
+      return;
+    }
+    final work = BackgroundWork.instance;
+    var stop = false;
+    final task = work.start(
+      s,
+      'Собираю целый комикс',
+      onStop: () => stop = true,
+    );
+    try {
+      await work.turn(task);
+      final r = await makeWhole(
+        v,
+        s,
+        n,
+        [for (final c in l) c.id],
+        progress: (t, x) => work.update(task, line: t, progress: x),
+        stopped: () => stop,
+      );
+      work.finish(
+        task,
+        result: r == null
+            ? (stop ? 'Остановлено' : 'Главы с тех пор изменились')
+            : wholeSaid(r),
+      );
+    } catch (e) {
+      work.finish(task, result: 'Не собралось: $e', failed: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
@@ -528,6 +591,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             setState(_chosen.clear);
                             unawaited(switch (k) {
                               'join' => _join(n!, l),
+                              'whole' => _whole(n!, l),
                               'cut' => openCuts(context, n!, l.single),
                               _ => shareChapters(context, n!, l),
                             });
@@ -539,13 +603,18 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               child: Text('Поделиться'),
                             ),
                             if (here.length == picked.length)
-                              if (picked.length > 1)
-                                const PopupMenuItem(
+                              if (picked.length > 1) ...const [
+                                PopupMenuItem(
                                   key: Key('chaptersJoin'),
                                   value: 'join',
                                   child: Text('Соединить в одну главу'),
-                                )
-                              else if (picked.single.pages > 1)
+                                ),
+                                PopupMenuItem(
+                                  key: Key('chaptersWhole'),
+                                  value: 'whole',
+                                  child: Text('Собрать целый из неполных'),
+                                ),
+                              ] else if (picked.single.pages > 1)
                                 const PopupMenuItem(
                                   key: Key('chaptersCut'),
                                   value: 'cut',
