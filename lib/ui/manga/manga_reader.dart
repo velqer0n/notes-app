@@ -214,7 +214,7 @@ class MangaReaderState extends State<MangaReader>
   // --------------------------------------------------------------- chapters
 
   bool get _strip => stripOf(node) ?? _run.firstOrNull?.chapter.strip ?? false;
-  bool get _rtl => !_look.ltr;
+  bool get _rtl => !ltrOf(node, _look);
 
   List<Chapter> get _all => chaptersOf(node);
 

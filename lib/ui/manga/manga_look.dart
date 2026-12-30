@@ -173,6 +173,13 @@ bool? stripOf(Node n) => switch (n.data['mangaMode']) {
   _ => null,
 };
 
+/// Which way the pages of [n] go: its own way, else the one for all.
+bool ltrOf(Node n, MangaLook l) => switch (n.data['mangaWay']) {
+  'ltr' => true,
+  'rtl' => false,
+  _ => l.ltr,
+};
+
 /// The sheet of settings; [onLook] and [onTitle] act at once.
 Future<void> showMangaLook(
   BuildContext context, {
@@ -218,7 +225,7 @@ Future<void> showMangaLook(
                     selected: {
                       isStrip
                           ? 0
-                          : l.ltr
+                          : ltrOf(node, l)
                           ? 2
                           : 1,
                     },
@@ -226,8 +233,15 @@ Future<void> showMangaLook(
                       set(() => isStrip = s.first == 0);
                       node.data['mangaMode'] = isStrip ? 'strip' : 'pages';
                       if (!isStrip) {
-                        // Chosen once, for every title.
-                        put(l.copyWith(ltr: s.first == 2));
+                        // Chosen once, for every title without its own way.
+                        final ltr = s.first == 2;
+                        if (node.data.containsKey('mangaWay')) {
+                          set(() {
+                            node.data['mangaWay'] = ltr ? 'ltr' : 'rtl';
+                          });
+                        } else {
+                          put(l.copyWith(ltr: ltr));
+                        }
                       }
                       onTitle();
                     },

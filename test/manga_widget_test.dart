@@ -600,6 +600,18 @@ void main() {
     expect(MangaLook.fromJson(const {}).ltr, isFalse);
     final l = const MangaLook().copyWith(ltr: true);
     expect(MangaLook.fromJson(l.toJson()).ltr, isTrue);
+    // A comic with its own way does not ask what is chosen for all.
+    final n = Node(
+      id: 'n',
+      type: NodeType.note,
+      createdAt: DateTime(2020),
+      updatedAt: DateTime(2020),
+    );
+    expect(ltrOf(n, l), isTrue);
+    n.data['mangaWay'] = 'rtl';
+    expect(ltrOf(n, l), isFalse);
+    n.data['mangaWay'] = 'ltr';
+    expect(ltrOf(n, const MangaLook()), isTrue);
   });
 
   testWidgets(

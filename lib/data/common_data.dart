@@ -38,6 +38,11 @@ const commonFieldsOfAll = [
     'Как читать',
     choice: {'pages': 'Страницами', 'strip': 'Лентой'},
   ),
+  CommonField(
+    'mangaWay',
+    'Куда листать страницы',
+    choice: {'rtl': 'Справа налево', 'ltr': 'Слева направо'},
+  ),
 ];
 
 /// The kinds a selection may be of, each can be left out.
@@ -62,7 +67,7 @@ enum CommonKind {
 bool fieldSuits(CommonField f, Node n) => switch (f.key) {
   'tags' => true,
   'author' => CommonKind.of(n) != CommonKind.other,
-  'mangaMode' => chaptersOf(n).isNotEmpty,
+  'mangaMode' || 'mangaWay' => chaptersOf(n).isNotEmpty,
   'artists' ||
   'translators' ||
   'langs' => CommonKind.of(n) == CommonKind.comics,
