@@ -243,7 +243,6 @@ void main() {
       List<String> names, {
       String? into,
       bool by = true,
-      bool anywhere = false,
     }) async {
       final root = await tempDir();
       for (final (no, name) in names.indexed) {
@@ -265,7 +264,6 @@ void main() {
         into,
         await tempDir(),
         byAuthor: by,
-        anywhere: anywhere,
       );
       expect(r.failed, isEmpty);
     }
@@ -294,7 +292,10 @@ void main() {
     final kano = v.all.firstWhere((n) => n.isFolder && n.title == 'Kano');
     await take(['[Kano] Long Road', '[Kano] White Sea'], into: kano.id);
     expect(at('Long Road'), 'Полка/Kano');
-    await take(['[Kano] Night Rain'], anywhere: true);
+    // From another place too: it may have been forgotten.
+    final far = await v.createNode(NodeType.folder, null, title: 'Дальняя');
+    await take(['[Kano] Night Rain', '[Kano] Dry Leaf'], into: far.id);
+    expect(at('Dry Leaf'), 'Полка/Kano');
     expect(at('Night Rain'), 'Полка/Kano');
     expect(folders('Kano'), 1);
     // As before when it is switched off.
@@ -304,7 +305,7 @@ void main() {
     // From behind a password nothing goes out into an open folder.
     final lock = await v.createNode(NodeType.folder, null, title: 'Замок');
     await v.setFolderPassword(lock.id, 'secret');
-    await take(['[Kano] Deep Well'], into: lock.id, anywhere: true);
+    await take(['[Kano] Deep Well'], into: lock.id);
     expect(at('Deep Well'), 'Замок');
   });
 }

@@ -1,3 +1,5 @@
+import 'package:notty/ui/ages/age_mark.dart';
+
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -343,5 +345,32 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       await pumpIo(t, rounds: 4);
     }
+  });
+
+  testWidgets('«Проверить, что внутри» of a note: own marks stay', (t) async {
+    await start(t);
+    final net = await io(t, useColourNet);
+    addTearDown(dropColourNet);
+    await io(t, () => v.setAge([files[2].id], Age.teen));
+    unawaited(markAgeOfNotes(at(t), [v.get(n.id)!]));
+    await pumpIo(t, rounds: 4);
+    await t.pump(const Duration(milliseconds: 400));
+    await tap(t, 'age_look');
+    for (var i = 0; i < 60 && v.media.ages[files[5].id] == null; i++) {
+      await t.pump(const Duration(milliseconds: 200));
+      await pumpIo(t, rounds: 2);
+    }
+    expect(v.media.ages[files[5].id], isNotNull);
+    expect(v.media.ages[files[2].id]!.by, AgeBy.own);
+    expect(v.media.ages[files[1].id]!.age, Age.teen);
+    expect(net.looks, greaterThan(0));
+    await pumpIo(t, rounds: 6);
+    // All is looked at: only anew.
+    unawaited(markAgeOfNotes(at(t), [v.get(n.id)!]));
+    await pumpIo(t, rounds: 4);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('age_look')), findsNothing);
+    expect(find.byKey(const Key('age_again')), findsOneWidget);
+    await t.pump(const Duration(seconds: 11));
   });
 }

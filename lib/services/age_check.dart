@@ -84,6 +84,28 @@ class AgeCheck extends ChangeNotifier {
     return (first: first, parts: parts);
   }
 
+  /// What there is to look at in [nodes] and in the folders of them: not
+  /// looked at yet, and with a mark of the app. The user's own marks stay.
+  ({Set<String> fresh, Set<String> known}) inside(Iterable<Node> nodes) {
+    final top = {for (final n in nodes) n.id};
+    final fresh = <String>{}, known = <String>{};
+    final under = <String, bool>{};
+    for (final (n, a, _) in files().values) {
+      if (!(under[n.id] ??=
+          top.contains(n.id) ||
+          vault.path(n.parentId).any((f) => top.contains(f.id)))) {
+        continue;
+      }
+      final m = vault.media.ages[a.id];
+      if (m?.by == AgeBy.own ||
+          !vault.store.attachmentFile(a.id).existsSync()) {
+        continue;
+      }
+      (m == null || !m.full ? fresh : known).add(a.id);
+    }
+    return (fresh: fresh, known: known);
+  }
+
   /// Waiting for the user's word.
   List<(Node, Attachment)> unsure() => [
     for (final (n, a, _) in files().values)
@@ -110,13 +132,15 @@ class AgeCheck extends ChangeNotifier {
 
   /// Looks at what was not looked at yet; [parts]: then piece by piece at
   /// what was seen only as a whole. [only]: at these files. [again]: even
-  /// if they have a mark. [night]: waits for the night and the charger;
+  /// if they have a mark. [chosen]: by the user, so videos too, and those
+  /// that did not open. [night]: waits for the night and the charger;
   /// [now]: for nothing.
   Future<void> run(
     PlatformServices s, {
     bool parts = true,
     Set<String>? only,
     bool again = false,
+    bool chosen = false,
     bool night = false,
     bool now = false,
   }) async {
@@ -129,10 +153,13 @@ class AgeCheck extends ChangeNotifier {
       for (final e in all.values)
         if (only == null || only.contains(e.$2.id)) e,
     ];
-    if (again) _failed.removeAll(mine.map((e) => e.$2.id));
+    if (again || chosen) _failed.removeAll(mine.map((e) => e.$2.id));
     final first = [
       for (final e in mine)
-        if (again || _toLook(e.$2)) e,
+        if (again ||
+            _toLook(e.$2) ||
+            chosen && vault.media.ages[e.$2.id] == null)
+          e,
     ];
     final second = [
       if (parts)

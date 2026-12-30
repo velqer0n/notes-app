@@ -294,6 +294,26 @@ void main() {
       expect(v.media.ages[q.id]!.by, AgeBy.unsure);
     });
 
+    test('only what is chosen, folders with all in them', () async {
+      final f = await v.createFolder(null, 'Полка');
+      final deep = await v.createFolder(f.id, 'Ещё');
+      final n = await v.createNode(NodeType.note, deep.id, title: 'Кит');
+      final m = await v.createNode(NodeType.note, null, title: 'Лис');
+      final a = await picture(n, ColourNet.adult);
+      final own = await picture(n, ColourNet.adult, side: 320);
+      final other = await picture(m, ColourNet.teen);
+      await v.setAge([own.id], Age.ordinary);
+      final c = AgeCheck.of(v);
+      expect(c.inside([f]).fresh, {a.id});
+      expect(c.inside([m]).fresh, {other.id});
+      await c.run(s, only: c.inside([f]).fresh, chosen: true, now: true);
+      expect(v.media.ages[a.id]!.age, Age.adult);
+      expect(v.media.ages[own.id]!.by, AgeBy.own);
+      expect(v.media.ages[other.id], isNull);
+      expect(c.inside([f]).fresh, isEmpty);
+      expect(c.inside([f]).known, {a.id});
+    });
+
     test('the same picture elsewhere takes the mark', () async {
       final n = await v.createNode(NodeType.note, null, title: 'Кит');
       final m = await v.createNode(NodeType.note, null, title: 'Лис');

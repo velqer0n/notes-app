@@ -1198,19 +1198,29 @@ String _placeOf(FoundGroup g, List<FoundGroup> live) {
   return d == '.' ? '' : d;
 }
 
+/// Of several folders of one author the one with most in it.
+Node? _fullest(Vault v, List<Node> folders) {
+  Node? best;
+  var most = -1;
+  for (final f in folders) {
+    final n = v.notesUnder(f.id).length;
+    if (n > most) (best, most) = (f, n);
+  }
+  return best;
+}
+
 /// The author's folder a comic goes to; no [folder] = it is to be made.
 typedef AuthorShelf = ({String author, Node? folder});
 
 /// Which comics of [found] go into folders of their authors: those of whom
-/// two or more come at once, or who has a folder already. [into] null = home;
-/// [fresh]: the name of a folder that will be made for it all there. [anywhere]: a folder of the author in
-/// another place does too, never one behind a password.
+/// two or more come at once, or who has a folder already, wherever it is; one
+/// behind a password is passed by. [into] null = home; [fresh]: the name of a
+/// folder that will be made for it all there.
 Map<FoundGroup, AuthorShelf> authorShelves(
   Vault v,
   FoundFolder found,
   String? into, {
   String? fresh,
-  bool anywhere = false,
 }) {
   final live = [
     for (final g in found.groups)
@@ -1258,7 +1268,7 @@ Map<FoundGroup, AuthorShelf> authorShelves(
     // From behind a password nothing is put where anyone sees it.
     final open = !v.path(at).any((f) => isSecret(v, f));
     final folder =
-        own ?? (anywhere && open ? authorFolders(v, author).firstOrNull : null);
+        own ?? (open ? _fullest(v, authorFolders(v, author, most: 20)) : null);
     if (folder == null && l.length < 2) continue;
     for (final g in l) {
       out[g] = (author: author, folder: folder);
@@ -1284,7 +1294,6 @@ Future<TakenIn> takeIn(
   Node? title,
   Unboxer? boxes,
   bool byAuthor = false,
-  bool anywhere = false,
 }) async {
   final r = TakenIn();
   FoundFile? unboxed;
@@ -1331,7 +1340,7 @@ Future<TakenIn> takeIn(
   }
 
   final shelves = byAuthor && title == null
-      ? authorShelves(v, found, into, anywhere: anywhere)
+      ? authorShelves(v, found, into)
       : const <FoundGroup, AuthorShelf>{};
   final made = <String, String>{};
   Future<String?> shelfFor(FoundGroup g, String? parent) async {

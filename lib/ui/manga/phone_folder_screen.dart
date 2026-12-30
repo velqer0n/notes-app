@@ -372,9 +372,6 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
   bool get _makesFolder =>
       _picked == null && !_apart && _own && _linked(_at.path) == null;
 
-  /// Nor is it a folder kept in step with one of the phone.
-  bool get _anywhere => !_makesFolder && (_picked != null || _part);
-
   Map<FoundGroup, AuthorShelf> _shelves(FoundFolder f) {
     if (_title != null) return const {};
     final sign = [
@@ -389,25 +386,32 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       f,
       linked?.id ?? (_apart ? _asked!.parentId : _to),
       fresh: _makesFolder ? folderTitle(f.path) : null,
-      anywhere: _anywhere,
     );
     _shelved = (sign, m);
     return m;
   }
 
   Widget _authors(Map<FoundGroup, AuthorShelf> shelves) {
-    final by = <String, int>{};
+    final by = <AuthorShelf, int>{};
     for (final s in shelves.values) {
-      by[s.author] = (by[s.author] ?? 0) + 1;
+      by[s] = (by[s] ?? 0) + 1;
     }
+    // Where it is may have been forgotten.
+    String at(AuthorShelf s) => switch (s.folder) {
+      null => 'новая папка',
+      final f => _vault.path(f.id).map((n) => n.displayTitle).join(' › '),
+    };
     return SwitchListTile(
       key: const Key('phoneByAuthor'),
       dense: true,
       secondary: const Icon(Icons.folder_shared_outlined),
       title: const Text('По папкам авторов'),
       subtitle: Text(
-        [for (final e in by.entries) '${e.key} (${e.value})'].join(', '),
-        maxLines: 2,
+        [
+          for (final e in by.entries)
+            '${e.key.author} (${e.value}) → ${at(e.key)}',
+        ].join('\n'),
+        maxLines: 6,
         overflow: TextOverflow.ellipsis,
       ),
       value: _byAuthor,
@@ -445,12 +449,14 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     final path = found.path;
     final own = _picked == null;
     final whole = own && !_part;
-    final byAuthor = _byAuthor, anywhere = _anywhere;
+    final byAuthor = _byAuthor;
     var into = whole
         ? _linked(path)
         : _vault.get(_apart ? _asked!.parentId : _to);
+    var made = false;
     if (own && !_apart && (into == null || _part) && (whole || _own)) {
-      into = _own || _to == null
+      made = _own || _to == null;
+      into = made
           ? await vault.createNode(
               NodeType.folder,
               _to,
@@ -505,7 +511,6 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
               },
         title: title,
         byAuthor: byAuthor,
-        anywhere: anywhere,
         boxes: unboxer(services, temp),
         progress: (l, s) => work.update(task, line: l, progress: s),
         stopped: () => stop || vault.isDisposed,
@@ -513,6 +518,13 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       if (whole && target != null && !vault.isDisposed) {
         rememberPhoneFolder(target, path, [...r.sources, ...r.changed]);
         await vault.save(target, touch: false);
+      }
+      if (made && !whole && !vault.isDisposed) {
+        // Made for them, and all went to their authors.
+        final f = vault.get(target!.id);
+        if (f != null && !vault.all.any((n) => n.parentId == f.id)) {
+          await vault.purge(f.id);
+        }
       }
       if (moved.isNotEmpty) {
         r.sources.removeWhere(moved.contains);

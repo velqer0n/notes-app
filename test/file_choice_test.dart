@@ -566,7 +566,7 @@ void main() {
       tester,
       () => find.byKey(const Key('phoneByAuthor')).evaluate().isNotEmpty,
     );
-    expect(find.text('Kano (2)'), findsOneWidget);
+    expect(find.text('Kano (2) → новая папка'), findsOneWidget);
     await tester.tap(find.byKey(const Key('phoneGo')));
     await _until(
       tester,
@@ -580,6 +580,51 @@ void main() {
           n.title: v.get(n.parentId)?.title ?? 'Главная',
       },
       {'Red Hill': 'Kano', 'Blue Pond': 'Kano', 'Old Ship': 'Главная'},
+    );
+    await _close(tester);
+  });
+
+  testWidgets('comics of the phone go to the author, no empty folder is left', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final given = <(File, String)>[];
+    late Node far;
+    await io(tester, () async {
+      final top = await app.vault.createFolder(null, 'Полка');
+      far = await app.vault.createFolder(top.id, 'Kano');
+      final f = File('${services.root.path}/in.zip')
+        ..writeAsBytesSync(_zip(3, 1));
+      given.add((f, '[Kano] Red Hill.zip'));
+    });
+    await _open(
+      tester,
+      PhoneFolderScreen(parentId: null, given: given, givenName: 'Новое'),
+    );
+    await _until(
+      tester,
+      () => find.byKey(const Key('phoneByAuthor')).evaluate().isNotEmpty,
+    );
+    expect(find.text('Kano (1) → Полка › Kano'), findsOneWidget);
+    if (find.byKey(const Key('phoneOwn')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('phoneOwn')));
+      await _settle(tester);
+    }
+    await tester.tap(find.byKey(const Key('phoneGo')));
+    await _until(
+      tester,
+      () => BackgroundWork.instance.tasks.any((t) => !t.running),
+    );
+    await _settle(tester);
+    final v = app.vault;
+    expect(v.allNotes().single.parentId, far.id);
+    expect(
+      {
+        for (final n in v.all)
+          if (n.isFolder) n.title,
+      },
+      {'Полка', 'Kano'},
     );
     await _close(tester);
   });
