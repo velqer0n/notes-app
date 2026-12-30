@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/author_of.dart';
+import 'package:notty/data/common_data.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/ui/navigation.dart';
 
 import 'fakes.dart';
+import 'helpers.dart';
 
 void main() {
   testWidgets('all in a folder gets the author it is named after', (t) async {
@@ -53,7 +55,7 @@ void main() {
       );
       unawaited(done);
       await t.pumpAndSettle();
-      final line = find.text('Автор всему внутри');
+      final line = find.text('Общие данные для всего внутри');
       if (line.evaluate().isEmpty) {
         await t.ensureVisible(find.text('Ещё').last);
         await t.tap(find.text('Ещё').last);
@@ -65,43 +67,119 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    Future<void> tapAt(String key) async {
+      final f = find.byKey(Key(key));
+      await t.scrollUntilVisible(
+        f,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('commonData')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
     await open();
     expect(
-      t.widget<TextField>(find.byKey(const Key('authorName'))).controller!.text,
+      t
+          .widget<TextField>(find.byKey(const Key('common_author')))
+          .controller!
+          .text,
       'kano',
     );
-    expect(
-      find.text('Здесь комиксы и книги: 2, заметки с фото: 1'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Пруд — tori'), findsOneWidget);
-    await t.tap(find.byKey(const Key('authorSave')));
-    await pumpUntil(t, find.text('Автор «kano»: 2'));
+    expect(find.text('Комиксы и книги · 2'), findsOneWidget);
+    expect(find.text('разное: tori · 1, пусто у 2'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('common_langs')), 'Русский');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('commonSave')));
+    await pumpUntil(t, find.text('Изменено: 3, своё осталось у 1'));
     expect(photos.str('author'), 'kano');
     expect(comic.str('author'), 'kano');
     // Another author stays until told; a studio and a list are not touched.
     expect(other.str('author'), 'tori');
+    expect(other.data['langs'], ['Русский']);
+    expect(photos.data.containsKey('langs'), isFalse);
     expect(anime.str('author'), '');
     expect(plain.str('author'), '');
     expect(authorHere(v, sub.id), 'kano');
     expect(v.search('kano').map((n) => n.id), contains(photos.id));
+    // What comes in later gets it too, its own goes first.
+    final late1 =
+        Node(
+            id: 'x',
+            type: NodeType.note,
+            parentId: sub.id,
+            createdAt: v.clock(),
+            updatedAt: v.clock(),
+          )
+          ..data.addAll({
+            'template': 'title',
+            'langs': ['Китайский'],
+          });
+    fillFromFolders(v, late1);
+    expect(
+      (late1.str('author'), late1.data['langs'].single),
+      ('kano', 'Китайский'),
+    );
 
     await t.tap(find.text('ОТМЕНИТЬ'));
     await pumpIo(t);
     expect(photos.data.containsKey('author'), isFalse);
-    expect(comic.data.containsKey('author'), isFalse);
+    expect(comic.data.containsKey('langs'), isFalse);
     expect(authorHere(v, sub.id), '');
     await t.pump(const Duration(seconds: 12));
     await t.pumpAndSettle();
 
     await open();
-    await t.tap(find.byKey(const Key('authorReplace')));
-    await t.tap(find.byKey(const Key('authorLater')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('authorSave')));
-    await pumpUntil(t, find.text('Автор «kano»: 3'));
+    await tapAt('commonReplace');
+    await tapAt('commonLater');
+    await t.tap(find.byKey(const Key('commonSave')));
+    await pumpUntil(t, find.text('Изменено: 3'));
     expect(other.str('author'), 'kano');
     expect(authorHere(v, folder.id), '');
     await t.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets('several at once: lists grow, the rest only where empty', (
+    t,
+  ) async {
+    await t.runAsync(() async {
+      final (_, v) = await newVault();
+      Future<Node> add(Map<String, dynamic> d, List<String> tags) async {
+        final n = await v.createNode(NodeType.note, null, title: 'x');
+        n.data.addAll({'template': 'title', 'kind': 'Манга', ...d});
+        n.tags = tags;
+        await v.save(n);
+        return n;
+      }
+
+      final a = await add(
+        {
+          'genres': ['Драма'],
+          'year': '2020',
+        },
+        ['море'],
+      );
+      final b = await add({}, []);
+      final put = {
+        'genres': ['драма', 'Школа'],
+        'year': ['2021'],
+        'tags': ['море', 'лето'],
+      };
+      final done = await giveCommon(v, [a, b], put);
+      expect(a.data['genres'], ['Драма', 'Школа']);
+      expect((a.str('year'), b.str('year'), done.kept), ('2020', '2021', 1));
+      expect(a.tags, ['море', 'лето']);
+      await takeCommonBack(v, done);
+      expect(a.tags, ['море']);
+      expect(b.data.containsKey('genres'), isFalse);
+      await giveCommon(v, [a, b], put, replace: true);
+      expect((a.str('year'), a.data['genres'].length), ('2021', 2));
+    });
   });
 }

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'widgets/similar_media.dart' show openSimilar;
 import 'pdf/scan.dart';
-import 'manga/folder_author.dart' show giveAuthorTo;
+import 'screens/common_data_screen.dart';
 import 'web/web_photos_screen.dart' show checkSite, openWebPhotos, sitesOf;
 import '../data/shrink_plan.dart' show canShrink;
 import 'folder_shrink.dart';
@@ -872,8 +872,8 @@ Future<void> showItemActions(
       'authorAll': _action(
         c,
         'authorAll',
-        Icons.brush_outlined,
-        'Автор всему внутри',
+        Icons.edit_note,
+        'Общие данные для всего внутри',
       ),
     if (node.isFolder && hasShikiAnime(vault, node.id))
       'shikiRefresh': _action(
@@ -1073,7 +1073,7 @@ Future<void> showItemActions(
     case 'shrink':
       await openFolderShrink(context, [node.id]);
     case 'authorAll':
-      await giveAuthorTo(context, [node.id]);
+      await openCommonData(context, [node.id]);
     case 'same':
       await openSimilar(context, [node.id]);
     case 'packLast':

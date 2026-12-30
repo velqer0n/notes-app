@@ -145,6 +145,16 @@ const storyStatuses = [
 /// Watched on a screen with actors: films, series, dramas.
 const screenKinds = ['Фильм', 'Сериал', 'Дорама', 'Мультфильм'];
 
+const titleStatuses = [
+  'Может быть',
+  'Хочу',
+  'В процессе',
+  'Жду',
+  'Завершено',
+  'Отложено',
+  'Брошено',
+];
+
 const titleKinds = [
   'Аниме',
   'Фильм',
@@ -260,15 +270,7 @@ const templates = <NoteTemplate>[
         'status',
         'Статус',
         FieldKind.choice,
-        options: [
-          'Может быть',
-          'Хочу',
-          'В процессе',
-          'Жду',
-          'Завершено',
-          'Отложено',
-          'Брошено',
-        ],
+        options: titleStatuses,
       ),
       TemplateField('rating', 'Оценка', FieldKind.rating),
       TemplateField(

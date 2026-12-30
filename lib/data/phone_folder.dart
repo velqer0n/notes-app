@@ -12,6 +12,7 @@ import '../core/image_size.dart';
 import '../core/natural_sort.dart';
 import 'day_log.dart' show isSecret;
 import 'author_of.dart';
+import 'common_data.dart' show fillFromFolders;
 import 'comic_info.dart';
 import 'comic_name.dart';
 import 'episodes.dart';
@@ -1409,8 +1410,7 @@ Future<TakenIn> takeIn(
             for (final x in (g.about['tags'] as List?) ?? const []) '$x',
           ];
         }
-        final a = authorHere(v, t.parentId);
-        if (a.isNotEmpty && t.str('author').isEmpty) t.data['author'] = a;
+        fillFromFolders(v, t);
       }
       r.firstNode ??= t.id;
       final used = <String, int>{};

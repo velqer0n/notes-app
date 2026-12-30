@@ -17,23 +17,15 @@ import '../app_scope.dart';
 import '../poster_clean.dart';
 import '../poster_offers.dart';
 import '../theme.dart';
-import '../screens/bodies/template_body.dart' show pickTags;
+import '../screens/bodies/template_body.dart' show pickTags, tagDialog;
+import '../manga/comic_about.dart' show editAboutOf;
+import '../../data/media_tags.dart' show knownTags;
 import 'attachments_view.dart' show EncryptedImage, openImageViewer;
 import 'episode_grid.dart' show episodeLabel, episodeWord;
 import 'star_rating.dart';
 import 'mark_watched.dart';
 import 'watch_day.dart';
 import 'toasts.dart' show Toasts, ToastAction;
-
-const titleStatuses = [
-  'Может быть',
-  'Хочу',
-  'В процессе',
-  'Жду',
-  'Завершено',
-  'Отложено',
-  'Брошено',
-];
 
 /// Status as said for the kind: "Смотрю", "Читаю", "Играю"…
 String statusLabel(String status, String kind) {
@@ -237,6 +229,24 @@ class TitleHeader extends StatelessWidget {
     } else {
       node.data['genres'] = picked;
     }
+    onChanged();
+  }
+
+  /// Who made it, the language and the rest, in one window.
+  Future<void> _about(BuildContext context) async {
+    await editAboutOf(context, node);
+    onChanged();
+  }
+
+  Future<void> _tags(BuildContext context) async {
+    final picked = await tagDialog(
+      context,
+      title: 'Теги',
+      options: knownTags(context.vault),
+      current: node.tags,
+    );
+    if (picked == null) return;
+    node.tags = picked;
     onChanged();
   }
 
@@ -585,6 +595,22 @@ class TitleHeader extends StatelessWidget {
                           '+ Другое название',
                           const Key('aliasesAdd'),
                           onTap: () => _aliases(context),
+                        ),
+                      if (!viewMode && readKinds.contains(kind)) ...[
+                        if (node.str('author').isEmpty)
+                          _pill(
+                            context,
+                            '+ Автор',
+                            const Key('authorAdd'),
+                            onTap: () => _about(context),
+                          ),
+                      ],
+                      if (!viewMode && node.tags.isEmpty)
+                        _pill(
+                          context,
+                          '+ Теги',
+                          const Key('tagsAdd'),
+                          onTap: () => _tags(context),
                         ),
                     ],
                   ),

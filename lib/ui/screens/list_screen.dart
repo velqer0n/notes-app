@@ -15,8 +15,7 @@ import '../widgets/node_grid.dart';
 import '../widgets/selection_bar.dart';
 import 'folder_screen.dart' show pickSort;
 import '../widgets/status_card.dart' show hookLevel;
-import '../widgets/title_header.dart'
-    show statusIcon, statusLabel, titleStatuses;
+import '../widgets/title_header.dart' show statusIcon, statusLabel;
 import 'app_drawer.dart' show WithDrawer;
 import '../widgets/quiet_builder.dart';
 
