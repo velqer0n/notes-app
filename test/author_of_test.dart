@@ -85,13 +85,10 @@ void main() {
     }
 
     await open();
-    expect(
-      t
-          .widget<TextField>(find.byKey(const Key('common_author')))
-          .controller!
-          .text,
-      'kano',
-    );
+    // The name of the folder is offered, not written by itself.
+    expect(find.text('Заполните хотя бы одно поле'), findsOneWidget);
+    await t.tap(find.byKey(const Key('common_author_kano')));
+    await t.pumpAndSettle();
     expect(find.text('Комиксы и книги · 2'), findsOneWidget);
     expect(find.text('tori · 1, пусто у 2'), findsOneWidget);
     await t.enterText(find.byKey(const Key('common_langs')), 'Русский');
@@ -136,6 +133,7 @@ void main() {
     await t.pumpAndSettle();
 
     await open();
+    await t.tap(find.byKey(const Key('common_author_kano')));
     await tapAt('commonReplace');
     await tapAt('commonLater');
     await t.tap(find.byKey(const Key('commonSave')));

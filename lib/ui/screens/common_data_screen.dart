@@ -54,13 +54,10 @@ class _CommonDataScreenState extends State<CommonDataScreen> {
     final only = widget.ids.length == 1 ? v.get(widget.ids.single) : null;
     if (only != null && only.isFolder) {
       _folder = only;
-      // What it gives already; a folder new to it is likely called so.
+      // What it gives already.
       final given = givenBy(only);
       for (final MapEntry(:key, :value) in given.entries) {
         _by[key]?.text = value.join(', ');
-      }
-      if (given.isEmpty && _kinds.contains(CommonKind.comics)) {
-        _by['author']!.text = only.title.trim();
       }
       // An author of drawings is no studio.
       if (_kinds.length > 1) _off.add(CommonKind.screen);
@@ -68,7 +65,19 @@ class _CommonDataScreenState extends State<CommonDataScreen> {
     for (final f in commonFieldsOfAll) {
       _offers[f.key] = commonOffers(v, f);
     }
+    // A folder is often called after the author: offered, not written.
+    final name = _folder?.title.trim() ?? '';
+    if (name.isNotEmpty) {
+      _offers['author'] = [
+        name,
+        for (final x in _offers['author']!)
+          if (x.toLowerCase() != name.toLowerCase()) x,
+      ];
+    }
   }
+
+  /// The folder gives something to what comes in.
+  bool get _gives => _folder != null && givenBy(_folder!).isNotEmpty;
 
   Set<CommonKind> get _kinds => {for (final n in _notes) CommonKind.of(n)};
 
@@ -345,12 +354,12 @@ class _CommonDataScreenState extends State<CommonDataScreen> {
           ),
           child: FilledButton(
             key: const Key('commonSave'),
-            onPressed: _busy || values.isEmpty && _folder == null
-                ? null
-                : _save,
+            onPressed: _busy || values.isEmpty && !_gives ? null : _save,
             child: Text(
-              values.isEmpty && _folder == null
-                  ? 'Заполните хотя бы одно поле'
+              values.isEmpty
+                  ? _gives
+                        ? 'Больше не давать новым'
+                        : 'Заполните хотя бы одно поле'
                   : 'Записать: ${notes.length}',
             ),
           ),
