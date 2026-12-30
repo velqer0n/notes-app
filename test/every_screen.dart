@@ -24,16 +24,20 @@ const _long = 'Очень длинное название, которое не �
 const shutWord = 'Запертое';
 const agedWord = 'Взрослое';
 
-Future<void> _font(String family, List<String> files) async {
-  const dir = '/opt/sdk/flutter/bin/cache/artifacts/material_fonts';
+/// Whether the letters were found; else they are drawn as squares, wider, and
+/// what sticks out tells nothing.
+Future<bool> _font(String family, List<String> files) async {
+  // `flutter test` says where it is itself.
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '/opt/sdk/flutter';
+  final dir = '$root/bin/cache/artifacts/material_fonts';
   final l = FontLoader(family);
   for (final f in files) {
     final file = File('$dir/$f');
-    // Elsewhere the letters of the tests are drawn as squares: wider.
-    if (!file.existsSync()) return;
+    if (!file.existsSync()) return false;
     l.addFont(Future.value(ByteData.view(file.readAsBytesSync().buffer)));
   }
   await l.load();
+  return true;
 }
 
 /// A note of each kind with every field filled in.
@@ -166,8 +170,9 @@ Future<void> visitAll(
   // More things for the notebook.
   Future<void> Function(Vault v, Directory dir)? prepare,
 }) async {
+  var letters = false;
   await tester.runAsync(() async {
-    await _font('Roboto', [
+    letters = await _font('Roboto', [
       'Roboto-Regular.ttf',
       'Roboto-Medium.ttf',
       'Roboto-Bold.ttf',
@@ -195,6 +200,7 @@ Future<void> visitAll(
   var now = '';
   final was = FlutterError.onError;
   FlutterError.onError = (d) {
+    if (!letters && d.exceptionAsString().contains('overflowed')) return;
     final at = RegExp(
       r'(lib/[\w/]+\.dart:\d+)|package:notty/([\w/]+\.dart:\d+)',
     ).firstMatch('$d');
