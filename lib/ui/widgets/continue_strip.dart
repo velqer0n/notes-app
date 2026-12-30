@@ -178,7 +178,8 @@ class _ContinueStripState extends State<ContinueStrip> {
             ),
           ),
           SizedBox(
-            height: 92,
+            // Two lines of the name and one more, whatever the letters.
+            height: 32 + MediaQuery.textScalerOf(context).scale(60),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 8),

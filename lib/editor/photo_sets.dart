@@ -466,11 +466,14 @@ class _CollageScreenState extends State<CollageScreen> {
                       ),
                     ),
                   ),
-                  const Text(
-                    'Двигайте фото внутри ячейки, двумя пальцами — крупнее. '
-                    'Зажмите и перетащите, чтобы поменять местами',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      'Двигайте фото внутри ячейки, двумя пальцами — крупнее. '
+                      'Зажмите и перетащите, чтобы поменять местами',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
                   ),
                   SizedBox(
                     height: 66,

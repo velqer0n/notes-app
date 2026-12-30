@@ -162,8 +162,10 @@ Future<List<Node>> _fill(Vault v, Directory dir, Node shut) async {
 /// Visits the screens that [which] names out of the notebook.
 Future<void> visitAll(
   WidgetTester tester,
-  Map<String, Widget Function()> Function(List<Node> notes) which,
-) async {
+  Map<String, Widget Function()> Function(List<Node> notes) which, {
+  // More things for the notebook.
+  Future<void> Function(Vault v, Directory dir)? prepare,
+}) async {
   await tester.runAsync(() async {
     await _font('Roboto', [
       'Roboto-Regular.ttf',
@@ -182,6 +184,7 @@ Future<void> visitAll(
     await pumpIo(tester);
   }
   final notes = await io(tester, () => _fill(v, dir, shut));
+  if (prepare != null) await io(tester, () => prepare(v, dir));
   await tester.pump();
   tester.view.physicalSize = const Size(360, 640);
   tester.view.devicePixelRatio = 1;
@@ -238,6 +241,11 @@ Future<void> visitAll(
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
     unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => make())));
     await settle();
+    // Something is still being opened.
+    final wait = find.byType(CircularProgressIndicator);
+    for (var i = 0; i < 12 && wait.evaluate().isNotEmpty; i++) {
+      await pumpIo(tester);
+    }
     look();
     await shoot(name);
     final lists = find.byWidgetPredicate(

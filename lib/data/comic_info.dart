@@ -189,6 +189,15 @@ ComicInfo? _json(Object? j, Iterable<String> authors) {
   ]) {
     if (m[k] != null) put(k, _list(m[k]));
   }
+  for (final k in const [
+    'artist', 'group', 'circle', 'author', 'language', 'translator', //
+  ]) {
+    if (m['${k}s'] case final List l) {
+      put(k, [
+        for (final x in l) ...x is Map ? _list(x[k] ?? x['name']) : _list(x),
+      ]);
+    }
+  }
   final galleryLike = [
     'num_pages',
     'gallery_id',

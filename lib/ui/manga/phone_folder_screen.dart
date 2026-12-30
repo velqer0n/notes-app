@@ -878,10 +878,18 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       ),
     };
     final title = g.kind == FoundKind.chapters && _title == null
-        ? g.to ?? titleFor(_vault, g.title)
+        ? g.to ?? titleFor(_vault, g.title, by: g.about)
         : null;
     final open = _open.contains(g);
-    final key = '${g.folder}/${g.kind.name}/${g.title}';
+    // Two of one name by different people lie here side by side.
+    final same = _found!.groups
+        .takeWhile((o) => o != g)
+        .where(
+          (o) => o.folder == g.folder && o.kind == g.kind && o.title == g.title,
+        )
+        .length;
+    final key =
+        '${g.folder}/${g.kind.name}/${g.title}${same == 0 ? '' : '/$same'}';
     final about = _aboutWords(g);
     final twin = _title == null ? _inOtherWords(g) : null;
     return Column(

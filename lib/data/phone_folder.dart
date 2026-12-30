@@ -559,13 +559,14 @@ Future<FoundFolder?> scanFolder(
   final strips = <String, bool>{};
   String nameOf(String rel) =>
       rel.isEmpty ? folderTitle(root.path) : p.posix.basename(rel);
-  FoundGroup chapters(String rel, String title) {
+  FoundGroup chapters(String rel, String title, [Map? about]) {
     final key = titleKey(title);
     return groups.firstWhere(
       (g) =>
           g.folder == rel &&
           g.kind == FoundKind.chapters &&
-          titleKey(g.title) == key,
+          titleKey(g.title) == key &&
+          !(about != null && ofOthers(g.about, about)),
       orElse: () {
         final g = FoundGroup(rel, FoundKind.chapters, title, []);
         groups.add(g);
@@ -714,19 +715,18 @@ Future<FoundFolder?> scanFolder(
       // It says itself what it is, whatever the file is called.
       if (info != null && info.whole && b.dir == null) {
         final t = info.title.isEmpty ? nameOf(rel) : info.title;
-        final own = (title: t, volume: '', number: '1', name: '');
-        final g = chapters(rel, t);
-        fillAbout(g.about, info.data);
-        fillAbout(g.about, comicName(n.name, authors: authors).data);
+        final own = fillAbout({
+          ...info.data,
+        }, comicName(n.name, authors: authors).data);
+        final g = chapters(rel, t, own);
+        fillAbout(g.about, own);
         g.items.add(
           FoundItem(
             b.files,
-            chapter: own,
+            chapter: (title: t, volume: '', number: '1', name: ''),
             pages: b.pages,
             info: info,
-            own: fillAbout({
-              ...info.data,
-            }, comicName(n.name, authors: authors).data),
+            own: own,
           ),
         );
         continue;
@@ -745,7 +745,22 @@ Future<FoundFolder?> scanFolder(
       final c =
           better ??
           (alone ? (title: whole.title, volume: '', number: '1', name: '') : n);
-      final g = chapters(rel, c.title.isEmpty ? nameOf(rel) : c.title);
+      // What the file says of itself goes before the name of the folder.
+      final told = b.info?.title ?? '';
+      final title = c.title.isNotEmpty
+          ? c.title
+          : told.isNotEmpty
+          ? told
+          : nameOf(rel);
+      final g = chapters(
+        rel,
+        title,
+        alone
+            ? whole.data
+            : told.isNotEmpty
+            ? b.info!.data
+            : null,
+      );
       if (alone) g.about = {...whole.data, ...g.about};
       if (info != null) fillAbout(g.about, info.data);
       g.items.add(
@@ -913,6 +928,22 @@ Future<Set<(FoundGroup, FoundGroup)>> joinTranslations(
     }
   }
   return differ;
+}
+
+/// Who made it is known of both, and nobody made the two of them.
+bool ofOthers(Map a, Map b) {
+  Set<String> who(Map m) => {
+    for (final x in [m['author'], ...(m['artists'] as List?) ?? const []])
+      for (final s in '${x ?? ''}'.split(RegExp(r'[,;&+/()\[\]]')))
+        if (titleKey(s) case final k when k.isNotEmpty) k,
+  };
+  final x = who(a), y = who(b);
+  // «Кано» and «Kano» may well be one.
+  bool cyrillic(Set<String> l) => l.any((s) => s.contains(RegExp('[а-я]')));
+  return x.isNotEmpty &&
+      y.isNotEmpty &&
+      cyrillic(x) == cyrillic(y) &&
+      x.intersection(y).isEmpty;
 }
 
 /// Of one author and with a name in common, each in its own language.
@@ -1255,7 +1286,7 @@ Future<TakenIn> takeIn(
     if (g.kind == FoundKind.chapters) {
       final t =
           given ??
-          titleFor(v, g.title) ??
+          titleFor(v, g.title, by: g.about) ??
           (g.items.every((i) => i.own != null)
               ? _byOtherName(v, g) ?? await _translated(v, g.chosen.first, stop)
               : null) ??
@@ -1543,7 +1574,8 @@ Node? _byOtherName(Vault v, FoundGroup g) {
 }
 
 /// The title [name] speaks of, if it is here: by its name or another one.
-Node? titleFor(Vault v, String name) {
+/// [by]: what is known of who made it: one of somebody else is not it.
+Node? titleFor(Vault v, String name, {Map? by}) {
   final key = titleKey(name);
   if (key.isEmpty) return null;
   final all = [
@@ -1551,7 +1583,8 @@ Node? titleFor(Vault v, String name) {
       if (n.data['template'] == 'title' &&
           !v.isBehindLock(n) &&
           const {'', 'Манга', 'Манхва'}.contains(n.str('kind')) &&
-          titleKeys(n).contains(key))
+          titleKeys(n).contains(key) &&
+          !(by != null && ofOthers(n.data, by)))
         n,
   ];
   return all.where((n) => chaptersOf(n).isNotEmpty).firstOrNull ??

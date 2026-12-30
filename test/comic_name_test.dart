@@ -1,3 +1,6 @@
+import 'package:image/image.dart' as img;
+
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 
@@ -11,6 +14,8 @@ import 'package:notty/data/phone_folder.dart';
 import 'package:notty/ui/manga/comic_about.dart';
 
 import 'fakes.dart';
+
+import 'helpers.dart';
 
 void main() {
   test('who made it, the two titles, the language and who translated', () {
@@ -177,5 +182,58 @@ void main() {
     expect(comicName('2024 - Blue Pond').title, '2024 - Blue Pond');
     expect(isGalleryName('Ливень-1024 - 5'), isFalse);
     expect(isGalleryName('site-1024 - Blue Pond 5'), isFalse);
+  });
+
+  test('comics of one name by different people stay apart', () async {
+    final root = await tempDir();
+    var no = 0;
+    void zip(String name, [Map<String, Object>? meta]) {
+      final a = Archive();
+      no++;
+      for (var i = 0; i < 4; i++) {
+        final b = img.encodePng(
+          img.fill(
+            img.Image(width: 60, height: 90),
+            color: img.ColorRgb8(no * 30, i * 40, 90),
+          ),
+        );
+        a.addFile(ArchiveFile('$i.png', b.length, b));
+      }
+      if (meta != null) {
+        final b = utf8.encode(jsonEncode(meta));
+        a.addFile(ArchiveFile('meta.json', b.length, b));
+      }
+      File('${root.path}/$name.zip').writeAsBytesSync(ZipEncoder().encode(a));
+    }
+
+    // Told by the file inside, whatever the name is, or by the name.
+    zip('111', {
+      'title': 'Blue Pond',
+      'artists': ['Kano'],
+    });
+    zip('222', {
+      'title': 'Blue Pond',
+      'artists': [
+        {'artist': 'tori', 'url': 'x'},
+      ],
+    });
+    zip('[Kano] Green Way');
+    zip('[Tori] Green Way');
+    zip('[Tori] Old Ship');
+    final (_, v) = await newVault();
+    await takeIn(v, (await scanFolder(root))!, null, await tempDir());
+    expect(
+      {
+        for (final n in v.everyNote)
+          '${n.title}, ${n.str('author')}: ${chaptersOf(n).length}',
+      },
+      {
+        'Blue Pond, Kano: 1',
+        'Blue Pond, Tori: 1',
+        'Green Way, Kano: 1',
+        'Green Way, Tori: 1',
+        'Old Ship, Tori: 1',
+      },
+    );
   });
 }
