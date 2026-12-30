@@ -627,7 +627,6 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               for (final c in all)
                                 if (!c.away) (n!.id, c.id),
                             ],
-                            quiet: false,
                           ),
                           'check' => checkComic(context, n!),
                           'words' => comicWordsSheet(context, n!),

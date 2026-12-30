@@ -109,6 +109,22 @@ void main() {
     await pumpUntil(t, find.byKey(const Key('phoneGo')));
     await t.tap(find.byKey(const Key('phoneGo')));
     final work = BackgroundWork.instance;
+    Node? came;
+    for (var i = 0; i < 80 && came == null; i++) {
+      await pumpIo(t);
+      if (work.running) continue;
+      came = v.everyNote.where((n) => chaptersOf(n).isNotEmpty).firstOrNull;
+    }
+    // Nobody asked yet: nothing is looked through by itself.
+    expect(
+      work.tasks.where((x) => x.title == 'Те же фото в заметках'),
+      isEmpty,
+    );
+    unawaited(
+      lookForPhotoTwins(services, v, [
+        for (final c in chaptersOf(came!)) (came.id, c.id),
+      ]),
+    );
     for (
       var i = 0;
       i < 80 &&

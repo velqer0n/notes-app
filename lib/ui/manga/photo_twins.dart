@@ -141,16 +141,14 @@ Future<List<PhotoTwin>> photoTwins(
   return out;
 }
 
-/// Looks for them in the background and tells if there are any. [quiet]:
-/// nobody asked, so nothing is said when there are none.
+/// Looks for them in the background and tells what came of it. Only when
+/// asked: with thousands of photos it is long.
 Future<void> lookForPhotoTwins(
   PlatformServices s,
   Vault v,
-  List<(String, String)> chapters, {
-  bool quiet = true,
-}) async {
+  List<(String, String)> chapters,
+) async {
   if (v.isDisposed || chapters.isEmpty) return;
-  if (quiet && _photos(v, {for (final (n, _) in chapters) n}).isEmpty) return;
   final work = BackgroundWork.instance;
   var stop = false;
   final task = work.start(
@@ -168,7 +166,6 @@ Future<void> lookForPhotoTwins(
     );
     if (found.isEmpty) {
       work.finish(task, result: stop ? 'Остановлено' : 'Таких нет');
-      if (quiet) work.dismiss(task);
       return;
     }
     final notes = {for (final t in found) t.photo.$1.displayTitle};
