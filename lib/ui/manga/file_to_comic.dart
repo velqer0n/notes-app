@@ -221,6 +221,7 @@ Future<void> fileToComic(BuildContext context, Node node, Attachment a) async {
       node.parentId,
       top,
       title: here ? node : null,
+      byAuthor: !here,
       boxes: unboxer(services, top),
       // The very same file is the chapter now: not kept twice.
       onExact: !here

@@ -364,6 +364,57 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
 
   // -------------------------------------------------------------------- go
 
+  /// Comics of one author go into a folder of that author.
+  bool _byAuthor = true;
+  (String, Map<FoundGroup, AuthorShelf>)? _shelved;
+
+  /// A folder is made for all of it: the authors' ones are inside.
+  bool get _makesFolder =>
+      _picked == null && !_apart && _own && _linked(_at.path) == null;
+
+  /// Nor is it a folder kept in step with one of the phone.
+  bool get _anywhere => !_makesFolder && (_picked != null || _part);
+
+  Map<FoundGroup, AuthorShelf> _shelves(FoundFolder f) {
+    if (_title != null) return const {};
+    final sign = [
+      _to, _own, _apart, _picked?.path, //
+      for (final g in f.groups)
+        '${g.title}/${g.about['author']}/${g.chosen.length}/${g.to?.id}',
+    ].join('|');
+    if (_shelved case (final s, final m) when s == sign) return m;
+    final linked = _picked == null && !_part ? _linked(f.path) : null;
+    final m = authorShelves(
+      _vault,
+      f,
+      linked?.id ?? (_apart ? _asked!.parentId : _to),
+      fresh: _makesFolder ? folderTitle(f.path) : null,
+      anywhere: _anywhere,
+    );
+    _shelved = (sign, m);
+    return m;
+  }
+
+  Widget _authors(Map<FoundGroup, AuthorShelf> shelves) {
+    final by = <String, int>{};
+    for (final s in shelves.values) {
+      by[s.author] = (by[s.author] ?? 0) + 1;
+    }
+    return SwitchListTile(
+      key: const Key('phoneByAuthor'),
+      dense: true,
+      secondary: const Icon(Icons.folder_shared_outlined),
+      title: const Text('По папкам авторов'),
+      subtitle: Text(
+        [for (final e in by.entries) '${e.key} (${e.value})'].join(', '),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      value: _byAuthor,
+      onChanged: (v) => setState(() => _byAuthor = v),
+    );
+  }
+
   Future<void> _go() async {
     final found = _found!;
     // Given files go one by one as they are taken: room for the biggest.
@@ -394,6 +445,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     final path = found.path;
     final own = _picked == null;
     final whole = own && !_part;
+    final byAuthor = _byAuthor, anywhere = _anywhere;
     var into = whole
         ? _linked(path)
         : _vault.get(_apart ? _asked!.parentId : _to);
@@ -452,6 +504,8 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                 gone > 0 ? moved.add(f) : stuck++;
               },
         title: title,
+        byAuthor: byAuthor,
+        anywhere: anywhere,
         boxes: unboxer(services, temp),
         progress: (l, s) => work.update(task, line: l, progress: s),
         stopped: () => stop || vault.isDisposed,
@@ -674,6 +728,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
       (g) => g.kind == FoundKind.pictures && g.chosen.isNotEmpty,
     );
     final name = folderTitle(f.path);
+    final shelves = _shelves(f);
     if (f.groups.isEmpty) {
       return Center(
         child: Padding(
@@ -780,6 +835,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
             ],
           ),
         ),
+        if (shelves.isNotEmpty) _authors(shelves),
         if (_picked == null && widget.given == null)
           SwitchListTile(
             key: const Key('phoneMove'),

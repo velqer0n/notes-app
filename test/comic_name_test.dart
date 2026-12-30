@@ -236,4 +236,75 @@ void main() {
       },
     );
   });
+
+  test('two comics of an author go into a folder of that author', () async {
+    final (_, v) = await newVault();
+    Future<void> take(
+      List<String> names, {
+      String? into,
+      bool by = true,
+      bool anywhere = false,
+    }) async {
+      final root = await tempDir();
+      for (final (no, name) in names.indexed) {
+        final a = Archive();
+        for (var i = 0; i < 4; i++) {
+          final b = img.encodePng(
+            img.fill(
+              img.Image(width: 60, height: 90),
+              color: img.ColorRgb8(no * 30, i * 40, name.hashCode % 255),
+            ),
+          );
+          a.addFile(ArchiveFile('$i.png', b.length, b));
+        }
+        File('${root.path}/$name.zip').writeAsBytesSync(ZipEncoder().encode(a));
+      }
+      final r = await takeIn(
+        v,
+        (await scanFolder(root))!,
+        into,
+        await tempDir(),
+        byAuthor: by,
+        anywhere: anywhere,
+      );
+      expect(r.failed, isEmpty);
+    }
+
+    String at(String title) => v
+        .path(v.everyNote.firstWhere((n) => n.title == title).parentId)
+        .map((n) => n.title)
+        .join('/');
+    int folders(String name) =>
+        v.all.where((n) => n.isFolder && n.title == name).length;
+
+    final shelf = await v.createNode(NodeType.folder, null, title: 'Полка');
+    await take([
+      '[Kano] Red Hill',
+      '[Kano] Blue Pond',
+      '[Tori] Old Ship',
+    ], into: shelf.id);
+    expect(at('Red Hill'), 'Полка/Kano');
+    expect(at('Blue Pond'), 'Полка/Kano');
+    expect(at('Old Ship'), 'Полка', reason: 'one of an author lies as it did');
+
+    // The folder is there: one goes in too, and no second is made.
+    await take(['[kano] Green Way'], into: shelf.id);
+    expect(at('Green Way'), 'Полка/Kano');
+    // Into the author's folder itself: none inside it.
+    final kano = v.all.firstWhere((n) => n.isFolder && n.title == 'Kano');
+    await take(['[Kano] Long Road', '[Kano] White Sea'], into: kano.id);
+    expect(at('Long Road'), 'Полка/Kano');
+    await take(['[Kano] Night Rain'], anywhere: true);
+    expect(at('Night Rain'), 'Полка/Kano');
+    expect(folders('Kano'), 1);
+    // As before when it is switched off.
+    await take(['[Moss] First Snow', '[Moss] Last Snow'], by: false);
+    expect(at('First Snow'), '');
+
+    // From behind a password nothing goes out into an open folder.
+    final lock = await v.createNode(NodeType.folder, null, title: 'Замок');
+    await v.setFolderPassword(lock.id, 'secret');
+    await take(['[Kano] Deep Well'], into: lock.id, anywhere: true);
+    expect(at('Deep Well'), 'Замок');
+  });
 }

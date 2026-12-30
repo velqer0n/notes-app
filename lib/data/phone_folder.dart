@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../core/crypto.dart';
 import '../core/image_size.dart';
 import '../core/natural_sort.dart';
+import 'day_log.dart' show isSecret;
 import 'author_of.dart';
 import 'comic_info.dart';
 import 'comic_name.dart';
@@ -1177,8 +1178,98 @@ class TakenIn {
   bool stopped = false;
 }
 
+/// The folder [g] is put into, from the chosen one. A folder with one thing
+/// in it is that thing, not a folder around it.
+String _placeOf(FoundGroup g, List<FoundGroup> live) {
+  final alone =
+      g.folder.isNotEmpty &&
+      !live.any(
+        (o) =>
+            o != g &&
+            (o.folder == g.folder && !_sameNote(o, g) ||
+                o.folder.startsWith('${g.folder}/')),
+      ) &&
+      (g.kind != FoundKind.chapters ||
+          // Its own file names it, not the folder.
+          g.items.length == 1 && (g.items.single.info?.whole ?? false) ||
+          titleKey(g.title) == titleKey(p.posix.basename(g.folder)));
+  if (!alone) return g.folder;
+  final d = p.posix.dirname(g.folder);
+  return d == '.' ? '' : d;
+}
+
+/// The author's folder a comic goes to; no [folder] = it is to be made.
+typedef AuthorShelf = ({String author, Node? folder});
+
+/// Which comics of [found] go into folders of their authors: those of whom
+/// two or more come at once, or who has a folder already. [into] null = home;
+/// [fresh]: the name of a folder that will be made for it all there. [anywhere]: a folder of the author in
+/// another place does too, never one behind a password.
+Map<FoundGroup, AuthorShelf> authorShelves(
+  Vault v,
+  FoundFolder found,
+  String? into, {
+  String? fresh,
+  bool anywhere = false,
+}) {
+  final live = [
+    for (final g in found.groups)
+      if (g.chosen.isNotEmpty) g,
+  ];
+  final out = <FoundGroup, AuthorShelf>{};
+  final by = <String, List<FoundGroup>>{};
+  for (final g in live) {
+    if (g.kind != FoundKind.chapters || g.to != null) continue;
+    final a = titleKey('${g.about['author'] ?? ''}');
+    if (a.isEmpty || titleFor(v, g.title, by: g.about) != null) continue;
+    (by['${_placeOf(g, live)}/$a'] ??= []).add(g);
+  }
+  for (final MapEntry(:key, value: l) in by.entries) {
+    final author = '${l.first.about['author']}'.trim(), a = titleKey(author);
+    final rel = key.substring(0, key.lastIndexOf('/'));
+    // It lies in the author's folder as it is.
+    if (rel.split('/').any((s) => titleKey(s) == a)) continue;
+    var there = fresh == null;
+    var at = into;
+    for (final s in rel.split('/')) {
+      if (s.isEmpty || !there) continue;
+      final n = _child(v, at, s, (n) => n.isFolder);
+      n == null ? there = false : at = n.id;
+    }
+    if (titleKey(fresh ?? '') == a ||
+        v
+            .path(at)
+            .any(
+              (f) => titleKey(f.str('author')) == a || titleKey(f.title) == a,
+            )) {
+      continue;
+    }
+    final own = there
+        ? v
+              .children(at)
+              .where(
+                (f) =>
+                    f.isFolder &&
+                    !v.isClosed(f) &&
+                    (titleKey(f.str('author')) == a || titleKey(f.title) == a),
+              )
+              .firstOrNull
+        : null;
+    // From behind a password nothing is put where anyone sees it.
+    final open = !v.path(at).any((f) => isSecret(v, f));
+    final folder =
+        own ?? (anywhere && open ? authorFolders(v, author).firstOrNull : null);
+    if (folder == null && l.length < 2) continue;
+    for (final g in l) {
+      out[g] = (author: author, folder: folder);
+    }
+  }
+  return out;
+}
+
 /// Where [groups] go: [into] is the folder of the app, null = home. With
 /// [title] all of it goes into that title, whatever the files are called.
+/// [byAuthor]: comics go as [authorShelves] says.
 Future<TakenIn> takeIn(
   Vault v,
   FoundFolder found,
@@ -1192,6 +1283,8 @@ Future<TakenIn> takeIn(
   Future<void> Function(FoundFile f)? onExact,
   Node? title,
   Unboxer? boxes,
+  bool byAuthor = false,
+  bool anywhere = false,
 }) async {
   final r = TakenIn();
   FoundFile? unboxed;
@@ -1237,19 +1330,22 @@ Future<TakenIn> takeIn(
     return folders[rel] = n.id;
   }
 
-  // A folder with one thing in it is that thing, not a folder around it.
-  bool alone(FoundGroup g) =>
-      g.folder.isNotEmpty &&
-      !live.any(
-        (o) =>
-            o != g &&
-            (o.folder == g.folder && !_sameNote(o, g) ||
-                o.folder.startsWith('${g.folder}/')),
-      ) &&
-      (g.kind != FoundKind.chapters ||
-          // Its own file names it, not the folder.
-          g.items.length == 1 && (g.items.single.info?.whole ?? false) ||
-          titleKey(g.title) == titleKey(p.posix.basename(g.folder)));
+  final shelves = byAuthor && title == null
+      ? authorShelves(v, found, into, anywhere: anywhere)
+      : const <FoundGroup, AuthorShelf>{};
+  final made = <String, String>{};
+  Future<String?> shelfFor(FoundGroup g, String? parent) async {
+    final s = shelves[g];
+    if (s == null) return parent;
+    if (s.folder case final f?) return f.id;
+    final key = '$parent/${titleKey(s.author)}';
+    if (made[key] case final id?) return id;
+    final n = await v.createNode(NodeType.folder, parent, title: s.author);
+    // What comes into it later is of this author too.
+    n.data['author'] = s.author;
+    await v.save(n, touch: false);
+    return made[key] = n.id;
+  }
 
   bool stop() => r.stopped = stopped?.call() ?? false;
   void step(String line, int bytes) =>
@@ -1274,15 +1370,7 @@ Future<TakenIn> takeIn(
   for (final g in live) {
     if (stop()) break;
     final given = g.to ?? title;
-    final parent = given != null
-        ? null
-        : await folderFor(
-            alone(g)
-                ? (p.posix.dirname(g.folder) == '.'
-                      ? ''
-                      : p.posix.dirname(g.folder))
-                : g.folder,
-          );
+    final parent = given != null ? null : await folderFor(_placeOf(g, live));
     if (g.kind == FoundKind.chapters) {
       final t =
           given ??
@@ -1292,7 +1380,7 @@ Future<TakenIn> takeIn(
               : null) ??
           await v.createNode(
             NodeType.note,
-            parent,
+            await shelfFor(g, parent),
             title: g.title,
             template: 'title',
           );

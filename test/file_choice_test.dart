@@ -543,4 +543,44 @@ void main() {
     expect(find.byType(MangaReader), findsOneWidget);
     await _close(tester);
   });
+
+  testWidgets('shared comics: two of an author go into the author\'s folder', (
+    tester,
+  ) async {
+    final (app, services) = await startApp(tester);
+    await setupVault(tester);
+    final files = <(File, String)>[];
+    await io(tester, () async {
+      for (final (i, name) in const [
+        '[Kano] Red Hill',
+        '[Kano] Blue Pond',
+        '[Tori] Old Ship',
+      ].indexed) {
+        final f = File('${services.root.path}/in_$i.zip')
+          ..writeAsBytesSync(_zip(3, i + 1));
+        files.add((f, '$name.zip'));
+      }
+    });
+    await _open(tester, PhoneFolderScreen(parentId: null, files: files));
+    await _until(
+      tester,
+      () => find.byKey(const Key('phoneByAuthor')).evaluate().isNotEmpty,
+    );
+    expect(find.text('Kano (2)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('phoneGo')));
+    await _until(
+      tester,
+      () => BackgroundWork.instance.tasks.any((t) => !t.running),
+    );
+    await _settle(tester);
+    final v = app.vault;
+    expect(
+      {
+        for (final n in v.allNotes())
+          n.title: v.get(n.parentId)?.title ?? 'Главная',
+      },
+      {'Red Hill': 'Kano', 'Blue Pond': 'Kano', 'Old Ship': 'Главная'},
+    );
+    await _close(tester);
+  });
 }
