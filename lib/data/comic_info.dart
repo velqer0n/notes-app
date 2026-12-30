@@ -211,6 +211,20 @@ ComicInfo? _json(Object? j, Iterable<String> authors) {
   final n2 = second.isEmpty ? null : comicName(second);
   // «kano» is written «Kano» where the title says it so.
   String cased(String s) {
+    // «kano» of the tags is «Kanox5» of the title: a site cuts such names.
+    final said = [
+      for (final c in [n, ?n2]) ...[c.author, ...c.artists],
+    ];
+    final low = s.toLowerCase();
+    if (low.length > 2 && !said.any((x) => x.toLowerCase() == low)) {
+      for (final x in said) {
+        if (x.toLowerCase().startsWith(low) &&
+            RegExp(r'^[a-z]?\d+$')
+                .hasMatch(x.toLowerCase().substring(low.length))) {
+          return x;
+        }
+      }
+    }
     if (s != s.toLowerCase()) return s;
     for (final from in ['$title $second', ...authors]) {
       final at = from.toLowerCase().indexOf(s);

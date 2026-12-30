@@ -224,4 +224,31 @@ void main() {
     expect(pond.str('author'), 'Мой автор');
     await t.pump(const Duration(seconds: 12));
   });
+
+  test('a name the tags cut short is taken from the title', () {
+    String author(String title, String type, String name) {
+      final i = readComicInfo(
+        'meta.json',
+        utf8.encode(
+          jsonEncode({
+            'id': 1,
+            'title': {'english': title},
+            'num_pages': 46,
+            'tags': [
+              {'id': 2, 'type': type, 'name': name},
+            ],
+          }),
+        ),
+      );
+      return '${i!.data['author']}';
+    }
+
+    expect(author('[Kanox5] Red Hill [English]', 'artist', 'kano'), 'Kanox5');
+    expect(author('[Kanox5] Red Hill [English]', 'artist', 'kanox5'), 'Kanox5');
+    expect(author('[KN-FC] Red Hill [English]', 'group', 'kn-fc'), 'KN-FC');
+    // No author among the tags: the title tells.
+    expect(author('[KN-FC] Red Hill [English]', 'tag', 'sea'), 'KN-FC');
+    // Another person, not a cut name.
+    expect(author('[Kanoko] Red Hill [English]', 'artist', 'kano'), 'Kano');
+  });
 }
