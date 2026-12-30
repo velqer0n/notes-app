@@ -230,6 +230,7 @@ class PageLooks extends ChangeNotifier {
     final by = <String, (Node, Chapter, int)>{};
     for (final (n, c, a) in chapters()) {
       if (stop()) return const [];
+      if (vault.isAgeOut(n) || vault.ages.files.contains(a.id)) continue;
       if (where != null && !where(n)) continue;
       for (final (i, g) in (await _read(a) ?? const <Grey?>[]).indexed) {
         if (g == null || not == (a.id, i)) continue;

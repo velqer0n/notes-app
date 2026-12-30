@@ -240,4 +240,36 @@ void main() {
     );
     expect(await pictured(), isFalse);
   });
+
+  test('work that goes on after the lock spoils nothing', () async {
+    final (store, v) = await newVault();
+    final dir = await tempDir();
+    final f = File('${dir.path}/a.txt')..writeAsStringSync('one');
+    final n = await v.createNode(NodeType.note, null, title: 'Whale');
+    final a = await v.addFileAttachment(n, f, kind: AttachmentKind.file);
+    await v.flush();
+    v.dispose();
+
+    final now = await reopen(store);
+    now.media.favorites.add(a.id);
+    await now.saveMedia();
+    await now.saveSettings(now.settings.copyWith(offline: true));
+
+    // The old one knows nothing of that.
+    await v.saveMedia();
+    await v.saveSettings(v.settings.copyWith(offline: false));
+    await v.purge(n.id);
+    await v.flush();
+    await expectLater(v.importFile(f), throwsA(isA<VaultClosedException>()));
+    await expectLater(
+      v.insertNodes([Node(id: 'x', type: NodeType.note)]),
+      throwsA(isA<VaultClosedException>()),
+    );
+
+    final later = await reopen(store);
+    expect(later.media.favorites, contains(a.id));
+    expect(later.settings.offline, isTrue);
+    expect(later.get(n.id)?.title, 'Whale');
+    expect(await store.attachmentFile(a.id).exists(), isTrue);
+  });
 }

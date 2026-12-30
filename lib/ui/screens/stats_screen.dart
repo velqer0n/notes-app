@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -166,9 +168,7 @@ class _StatsScreenState extends State<StatsScreen> {
             ),
         ],
       ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      _Tiles(
         children: [
           _Tile('Серий', p.watched, key: const Key('statsEpisodes')),
           if (p.read > 0)
@@ -288,9 +288,7 @@ class _StatsScreenState extends State<StatsScreen> {
           ),
         ),
       // Headline numbers are tiles, not charts.
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      _Tiles(
         children: [
           _Tile('Тайтлов', s.titles),
           _Tile('Персонажей', s.characters),
@@ -380,6 +378,27 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 }
 
+/// The tiles in rows as wide as the screen.
+class _Tiles extends StatelessWidget {
+  final List<_Tile> children;
+  const _Tiles({required this.children});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      // Grows with the font so a long word is never broken mid-word.
+      final least = MediaQuery.textScalerOf(context).scale(108);
+      final n = math.max(1, (box.maxWidth + 8) ~/ (least + 8));
+      final width = (box.maxWidth - 8 * (n - 1)) / n - .01;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [for (final t in children) SizedBox(width: width, child: t)],
+      );
+    },
+  );
+}
+
 class _Tile extends StatelessWidget {
   final String label;
   final int value;
@@ -396,8 +415,6 @@ class _Tile extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         onTap: tap,
         child: Container(
-          // Grows with the font so a long word is never broken mid-word.
-          width: MediaQuery.textScalerOf(context).scale(108),
           padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

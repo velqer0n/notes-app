@@ -103,9 +103,13 @@ class RecentScreen extends StatelessWidget {
           final list = recentOf(v);
           if (list.isEmpty) {
             return Center(
-              child: Text(
-                'Здесь будет то, что вы открывали последним',
-                style: TextStyle(color: NColors.textDim),
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(
+                  'Здесь будет то, что вы открывали последним',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: NColors.textDim),
+                ),
               ),
             );
           }

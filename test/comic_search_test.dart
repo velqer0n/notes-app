@@ -7,6 +7,8 @@ import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/manga.dart';
 import 'package:notty/data/phone_folder.dart';
+import 'package:notty/data/vault.dart';
+import 'package:notty/services/comic_search.dart';
 import 'package:notty/services/comic_words.dart';
 import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/light_translator.dart';
@@ -83,6 +85,23 @@ void main() {
     await pumpUntil(t, find.byKey(const Key('comicHit_0')));
     nav.pop();
     await t.pump(const Duration(seconds: 1));
+
+    // Not looked at yet, it counts as 18+: found only when that is shown.
+    Future<void> show(List<String> ages) => io(
+      t,
+      () => v.saveSettings(
+        v.settings.copyWith(views: {...v.settings.views, Vault.agesKey: ages}),
+      ),
+    );
+    int hits() => ComicSearch.of(v).find('шляпа', (_) => true).length;
+    for (var i = 0; i < 40 && hits() == 0; i++) {
+      await pumpIo(t);
+    }
+    expect(hits(), 2);
+    await show(['ordinary']);
+    expect(hits(), 0);
+    await show(['ordinary', 'teen', 'adult']);
+    expect(hits(), 2);
 
     // Saved with the words on the pages; the comic itself is as it was.
     final was = (c().att, c().size);

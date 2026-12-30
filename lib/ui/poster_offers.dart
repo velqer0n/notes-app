@@ -208,7 +208,7 @@ class _PosterOffersScreenState extends State<PosterOffersScreen> {
 
   List<(Node, PosterOffer)> _all(Vault v) => [
     for (final n in widget.notes ?? v.everyNote)
-      if (v.get(n.id) case final t?)
+      if (v.get(n.id) case final t? when !v.isClosed(t))
         for (final o in posterOffers(t)) (t, o),
   ];
 

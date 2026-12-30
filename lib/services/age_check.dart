@@ -203,7 +203,8 @@ class AgeCheck extends ChangeNotifier {
             if (vault.isDisposed) break;
             // Asked to look anew at one marked by hand: that is what is
             // wanted, unless the hand came in between.
-            if (vault.media.ages[a.id]?.by != AgeBy.own || again) {
+            final at = vault.media.ages[a.id];
+            if (at?.by != AgeBy.own || again && identical(at, was)) {
               vault.media.ages[a.id] = m;
             }
             if (m.sum.isNotEmpty) known[m.sum] = m;

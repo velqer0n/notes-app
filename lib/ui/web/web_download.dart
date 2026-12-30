@@ -172,6 +172,7 @@ WorkTask downloadWebPhotos(
     onStop: () => stop = true,
     beforeRetry: () => stop = false,
   );
+  v.stopAtLock(() => stop = true);
   final from = (n.attachments.length);
   final gallery = n.data['template'] != null && n.gallery.isNotEmpty;
 

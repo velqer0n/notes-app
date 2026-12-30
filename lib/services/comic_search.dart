@@ -92,6 +92,8 @@ class ComicSearch extends ChangeNotifier {
     if (q.length < 2) return const [];
     final out = <ComicHit>[];
     for (final (n, c) in _all) {
+      // Read all the same: the ages shown may be changed at any time.
+      if (_v.isAgeOut(n) || _v.ages.files.contains(c.att)) continue;
       if (!where(n)) continue;
       final pages = <String>{};
       for (final id in c.words.values) {

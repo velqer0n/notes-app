@@ -2556,6 +2556,9 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
   }
 
   Future<void> _purge(List<TrashedMedia> list) async {
+    if (!await proveIf(context, AskAt.purge, 'Удалить навсегда') || !mounted) {
+      return;
+    }
     if (!await confirmLoved(
       context,
       list.length == 1

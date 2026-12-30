@@ -972,6 +972,7 @@ Future<void> runLibraryRefresh(
   final services = context.services;
   // Its own «Стоп»: a fill running beside it goes on.
   final run = ShikiRun();
+  vault.stopAtLock(run.stop);
   BackgroundWork.instance.run<LibraryReport>(
     services,
     'Обновление из Shikimori',

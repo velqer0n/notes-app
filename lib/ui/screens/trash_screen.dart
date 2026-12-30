@@ -16,6 +16,7 @@ import '../widgets/node_grid.dart';
 import '../widgets/note_media.dart' show iconOf;
 import '../widgets/quiet_builder.dart';
 import '../loved.dart';
+import '../ages/age_gate.dart';
 import '../ages/prove.dart';
 
 class TrashScreen extends StatefulWidget {
@@ -286,14 +287,16 @@ class _TrashScreenState extends State<TrashScreen> {
                                       color: NColors.danger,
                                     ),
                                     onPressed: () async {
-                                      if (await confirmLoved(
-                                        context,
-                                        'Удалить навсегда?',
-                                        loved: lovedIn(vault, [
-                                          n,
-                                        ], trashed: true),
-                                        message: n.displayTitle,
-                                      )) {
+                                      if (await _prove(context) &&
+                                          context.mounted &&
+                                          await confirmLoved(
+                                            context,
+                                            'Удалить навсегда?',
+                                            loved: lovedIn(vault, [
+                                              n,
+                                            ], trashed: true),
+                                            message: n.displayTitle,
+                                          )) {
                                         await vault.purge(n.id);
                                       }
                                     },
@@ -319,6 +322,9 @@ class _TrashScreenState extends State<TrashScreen> {
       if (inside > 0) 'внутри: $inside',
     ].join(' · ');
   }
+
+  static Future<bool> _prove(BuildContext context) =>
+      proveIf(context, AskAt.purge, 'Удалить навсегда');
 
   /// A tap in the grid: restore or delete for good.
   Future<void> _actions(BuildContext context, Node n) async {
@@ -376,12 +382,14 @@ class _TrashScreenState extends State<TrashScreen> {
     if (r == 'restore') {
       await vault.restore(n.id);
       if (context.mounted) showSnack(context, 'Восстановлено');
-    } else if (await confirmLoved(
-      context,
-      'Удалить навсегда?',
-      loved: lovedIn(vault, [n], trashed: true),
-      message: n.displayTitle,
-    )) {
+    } else if (await _prove(context) &&
+        context.mounted &&
+        await confirmLoved(
+          context,
+          'Удалить навсегда?',
+          loved: lovedIn(vault, [n], trashed: true),
+          message: n.displayTitle,
+        )) {
       await vault.purge(n.id);
     }
   }
@@ -436,7 +444,9 @@ class TrashPeekScreen extends StatelessWidget {
                   subtitle: n.isFolder
                       ? Text('Папка · внутри $inside')
                       : (n.attachments.isNotEmpty
-                            ? Text('Вложений: ${n.attachments.length}')
+                            ? Text(
+                                'Вложений: ${agesIn(vault, n.attachments).length}',
+                              )
                             : null),
                   trailing: n.isFolder
                       ? Icon(Icons.chevron_right, color: NColors.textDim)
@@ -464,12 +474,13 @@ class _TrashPeekNote extends StatelessWidget {
   Widget build(BuildContext context) {
     // Passwords are not shown on the way to the bin.
     final text = exportText(note, vault: context.vault, secrets: false).trim();
+    final seen = agesIn(context.vault, note.attachments);
     final images = [
-      for (final a in note.attachments)
+      for (final a in seen)
         if (a.kind == AttachmentKind.image) a,
     ];
     final others = [
-      for (final a in note.attachments)
+      for (final a in seen)
         if (a.kind != AttachmentKind.image) a,
     ];
     return Scaffold(

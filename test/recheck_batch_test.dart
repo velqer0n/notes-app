@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/ages.dart';
+import 'package:notty/data/vault.dart';
 import 'package:notty/app_state.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/settings.dart';
@@ -430,5 +432,71 @@ void main() {
     await t.tap(find.text('Внутри'));
     await t.pumpAndSettle();
     expect(find.textContaining('слова заметки'), findsOneWidget);
+  });
+
+  testWidgets('one note goes for good only after the question, too', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node f, n;
+    await io(t, () async {
+      f = await v.createFolder(null, 'Старое');
+      n = await v.createNode(NodeType.note, f.id, title: 'Внутри');
+      final file = File('${(await tempDir()).path}/shown.txt')
+        ..writeAsStringSync('x');
+      await v.addFileAttachment(n, file, kind: AttachmentKind.file);
+      final film = await v.addFileAttachment(
+        n,
+        file,
+        name: 'not to be seen.mp4',
+        kind: AttachmentKind.video,
+      );
+      final calm = await v.addFileAttachment(
+        n,
+        file,
+        name: 'calm.mp4',
+        kind: AttachmentKind.video,
+      );
+      await v.setAge([film.id], Age.adult);
+      await v.setAge([calm.id], Age.ordinary);
+      await v.trash(f.id);
+      await v.saveSettings(
+        v.settings.copyWith(
+          views: {
+            'askPurge': true,
+            Vault.agesKey: ['ordinary'],
+          },
+        ),
+      );
+    });
+    unawaited(
+      Navigator.of(t.element(find.byType(Scaffold).first))
+          .push(MaterialPageRoute<void>(builder: (_) => const TrashScreen())),
+    );
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    // A look inside does not tell of what is left out for its age.
+    await t.tap(find.text('Старое'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('trashPeek')));
+    await t.pumpAndSettle();
+    expect(find.text('Вложений: 2'), findsOneWidget);
+    await t.tap(find.text('Внутри'));
+    await t.pumpAndSettle();
+    expect(find.text('shown.txt'), findsOneWidget);
+    expect(find.text('calm.mp4'), findsOneWidget);
+    expect(find.text('not to be seen.mp4'), findsNothing);
+    Navigator.of(t.element(find.byType(Scaffold).last))
+      ..pop()
+      ..pop();
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Старое'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('trashDelete')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(find.text('Пароль от Notty'), findsOneWidget);
+    expect(v.get(n.id), isNotNull);
   });
 }

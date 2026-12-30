@@ -236,13 +236,24 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
             if (any)
               DropdownMenuItem(
                 value: null,
-                child: Text(switch (guessLang(_in.text)) {
-                  final g? => 'Сам: ${translateLangs[g]!.toLowerCase()}',
-                  _ => 'Сам определит',
-                }),
+                child: Text(
+                  switch (guessLang(_in.text)) {
+                    final g? => 'Сам: ${translateLangs[g]!.toLowerCase()}',
+                    _ => 'Сам определит',
+                  },
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             for (final e in translateLangs.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
+              DropdownMenuItem(
+                value: e.key,
+                child: Text(
+                  e.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
           ],
           onChanged: (x) => setState(() {
             set(x);

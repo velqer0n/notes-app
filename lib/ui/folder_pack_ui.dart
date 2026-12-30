@@ -448,6 +448,7 @@ Future<void> importFolderFlow(
       '«${info.title}» · из файла',
       onStop: () => stop = true,
     );
+    vault.stopAtLock(() => stop = true);
     handed = true;
     unawaited(() async {
       var done = PackReport();

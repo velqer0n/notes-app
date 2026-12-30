@@ -113,6 +113,7 @@ Future<bool> lookForAll(BuildContext context, List<MediaItem> items) async {
   var stop = false;
   final work = BackgroundWork.instance;
   final t = work.start(services, 'Фильтр для фото', onStop: () => stop = true);
+  vault.stopAtLock(() => stop = true);
   var done = 0, failed = 0;
   for (final (i, (n, a)) in photos.indexed) {
     await work.turn(t);

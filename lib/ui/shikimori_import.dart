@@ -161,6 +161,7 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
     onStop: run.stop,
     beforeRetry: () => run._stopped = false,
   );
+  vault.stopAtLock(run.stop);
   unawaited(
     run.run(() async {
       try {
@@ -3804,6 +3805,7 @@ Future<void> enrichTitleCharacters(BuildContext context, Node t) async {
   );
   if (go != true || !context.mounted) return;
   final run = ShikiRun();
+  context.vault.stopAtLock(run.stop);
   BackgroundWork.instance.run<ShikiReport>(
     services,
     'Дополняю персонажей: ${t.displayTitle}',

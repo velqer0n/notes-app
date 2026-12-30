@@ -1,6 +1,9 @@
 // Helper of the tests every_screen_test.dart and every_note_test.dart.
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -206,6 +209,23 @@ Future<void> visitAll(
     }
   }
 
+  // For the eye: NOTTY_SHOTS=folder keeps a picture of each screen.
+  final shots = Platform.environment['NOTTY_SHOTS'];
+  var count = 0;
+  Future<void> shoot(String name) async {
+    if (shots == null) return;
+    final ro = tester.binding.renderViews.first;
+    final layer = ro.debugLayer! as OffsetLayer;
+    await tester.runAsync(() async {
+      final img = await layer.toImage(ro.paintBounds);
+      final png = await img.toByteData(format: ui.ImageByteFormat.png);
+      final no = '${++count}'.padLeft(3, '0');
+      File('$shots/$no ${name.replaceAll('/', '-')}.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(png!.buffer.asUint8List());
+    });
+  }
+
   Future<void> settle() async {
     await pumpIo(tester, rounds: 6);
     for (var i = 0; i < 4; i++) {
@@ -219,6 +239,7 @@ Future<void> visitAll(
     unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => make())));
     await settle();
     look();
+    await shoot(name);
     final lists = find.byWidgetPredicate(
       (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
     );

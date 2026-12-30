@@ -16,6 +16,7 @@ import 'package:notty/ui/who/photo_search.dart';
 
 import 'package:notty/data/models.dart';
 import 'package:notty/data/search_places.dart';
+import 'package:notty/data/vault.dart';
 
 import 'fakes.dart';
 import 'helpers.dart';
@@ -167,6 +168,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.widget<MangaReader>(find.byType(MangaReader)).page, 2);
     await tester.pumpWidget(const SizedBox());
+
+    // Left out for its age (not looked at yet) it is not found.
+    Future<int> found() async => (await tester.runAsync(
+      () async =>
+          (await PageLooks.of(app.vault).find((await pagePixels(asked, 900))!))
+              .length,
+    ))!;
+    expect(await found(), 1);
+    await io(
+      tester,
+      () => app.vault.saveSettings(
+        app.vault.settings.copyWith(
+          views: {
+            Vault.agesKey: ['ordinary'],
+          },
+        ),
+      ),
+    );
+    expect(await found(), 0);
 
     // In the bin it is not found.
     await io(tester, () => app.vault.trash(n.id));

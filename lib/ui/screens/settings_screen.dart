@@ -413,8 +413,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: SegmentedButton<String>(
             showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: 'first', label: Text('Первое фото')),
-              ButtonSegment(value: 'last', label: Text('Последнее')),
+              ButtonSegment(
+                value: 'first',
+                label: FittedBox(child: Text('Первое фото')),
+              ),
+              ButtonSegment(
+                value: 'last',
+                label: FittedBox(child: Text('Последнее')),
+              ),
               ButtonSegment(value: 'none', label: Text('Нет')),
             ],
             selected: {s.views[noteCoversKey] as String? ?? 'first'},
@@ -965,7 +971,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SwitchListTile(
         title: const Text('Название заметки в уведомлении'),
         subtitle: const Text(
-          'Если выключить — будет просто «Напоминание». '
+          'Если выключить — будет просто «Напоминание». Из папок с '
+          'паролем и скрытого по возрасту — всегда так. '
           'На экране блокировки текст и так скрыт',
         ),
         value: s.notificationTitles,

@@ -39,6 +39,13 @@ class VaultException implements Exception {
   String toString() => message;
 }
 
+/// Work that went on after the notebook was locked.
+class VaultClosedException implements Exception {
+  const VaultClosedException();
+  @override
+  String toString() => 'Блокнот закрыт';
+}
+
 /// The unlocked vault: all nodes decrypted in memory, every change written
 /// back encrypted. UI listens to it as a [ChangeNotifier].
 class Vault extends ChangeNotifier {
@@ -128,13 +135,25 @@ class Vault extends ChangeNotifier {
   /// when that came to nothing.
   bool _sealed = false;
   final _held = <Future<void> Function()>[];
-  Future<void> _write(Future<void> Function() job) => _enqueue(() async {
-    if (_sealed) {
-      _held.add(job);
-    } else {
-      await job();
-    }
-  });
+  Future<void> _write(Future<void> Function() job) async {
+    // Closed: the notebook may be open anew by now, and what a late work
+    // remembers here is older than what is written there.
+    if (_disposed) return;
+    await _enqueue(() async {
+      if (_sealed) {
+        _held.add(job);
+      } else {
+        await job();
+      }
+    });
+  }
+
+  /// Nothing new is brought into a closed notebook: it would lie there with
+  /// no note to show it.
+  void _mustBeOpen() {
+    if (_disposed) throw const VaultClosedException();
+  }
+
   Future<void> seal() => _enqueue(() async => _sealed = true);
   Future<void> unseal() => _enqueue(() async {
     _sealed = false;
@@ -1350,6 +1369,7 @@ class Vault extends ChangeNotifier {
 
   /// Deletes forever, with everything inside and all attachment files.
   Future<void> purge(String id) async {
+    if (_disposed) return;
     final n = get(id);
     if (n == null) return;
     final doomed = <Node>[];
@@ -1469,6 +1489,9 @@ class Vault extends ChangeNotifier {
 
   /// Work that writes here and has to stop before it is locked.
   final beforeClose = <Future<void> Function()>{};
+
+  /// [stop] is called when the notebook is being locked.
+  void stopAtLock(void Function() stop) => beforeClose.add(() async => stop());
 
   /// Bytes [n] takes on the phone: the note itself, its files, its history.
   Future<({int note, int files, int history})> storageOf(Node n) async {
@@ -1641,6 +1664,7 @@ class Vault extends ChangeNotifier {
     File source, {
     bool Function(int done, int all)? onPart,
   }) async {
+    _mustBeOpen();
     final id = newId();
     final size = await store.importAttachment(
       cipher,
@@ -1878,6 +1902,7 @@ class Vault extends ChangeNotifier {
     bool keep = true,
   }) async {
     await flush();
+    _mustBeOpen();
     final others = [
       for (final x in notesWith(a.id))
         if (x.id != n.id) x,
@@ -2055,6 +2080,7 @@ class Vault extends ChangeNotifier {
     final orig = a.orig;
     if (orig == null) return null;
     await flush();
+    _mustBeOpen();
     // Another note may show the untouched file itself: then it is shared,
     // not moved.
     final shared = notesWith(orig).isNotEmpty;
@@ -2172,6 +2198,8 @@ class Vault extends ChangeNotifier {
       _deleteFiles({id}.difference(usedFiles()));
 
   Future<void> _deleteFiles(Iterable<String> ids) => _enqueue(() async {
+    // What a closed notebook knows of who uses them is out of date.
+    if (_disposed) return;
     for (final id in ids) {
       if (await store.attachmentFile(_editId(id, true)).exists() ||
           await store.attachmentFile(_editId(id, false)).exists()) {
@@ -2840,6 +2868,7 @@ class Vault extends ChangeNotifier {
 
   /// Adds nodes made elsewhere (folder import); parents first.
   Future<void> insertNodes(List<Node> nodes) async {
+    _mustBeOpen();
     for (final n in nodes) {
       _nodes[n.id] = n;
     }
