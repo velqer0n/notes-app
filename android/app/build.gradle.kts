@@ -94,5 +94,7 @@ dependencies {
     implementation("androidx.media3:media3-inspector:$media3")
     // Looks into rar, 7z and tar.
     implementation("me.zhanghai.android.libarchive:library:1.1.6")
+    // AVIF the phone's own decoder shows green (ten bits a colour).
+    implementation("org.aomedia.avif.android:avif:1.3.0.841110fd")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../../core/avif.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/page_zip.dart';
@@ -99,7 +100,7 @@ Future<ui.Image> _top(
     }
   }
   if (all == null) {
-    final codec = await ui.instantiateImageCodec(bytes);
+    final codec = await ui.instantiateImageCodec(await drawable(bytes));
     all = (await codec.getNextFrame()).image;
     codec.dispose();
   }

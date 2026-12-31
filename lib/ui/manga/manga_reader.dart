@@ -39,11 +39,13 @@ import 'page_thumbs.dart';
 import 'words_paint.dart';
 import '../../services/comic_voice.dart';
 import '../../services/comic_words.dart';
+import '../../services/strip_maker.dart';
 import '../../services/extra_part.dart';
 import '../../data/photo_look.dart' show Box;
 import '../parts.dart';
 import 'comic_voice_ui.dart';
 import 'pages_screen.dart';
+import 'scenes_screen.dart';
 import '../widgets/phone_buttons.dart';
 import '../who/photo_search.dart' show openPhotoSearch;
 
@@ -140,6 +142,7 @@ class MangaReaderState extends State<MangaReader>
     _keys.set(_look.keys);
     _app.beforeLock.add(_flush);
     _job.addListener(_readWords);
+    _scenes.addListener(_recut);
     _voice.addListener(_onVoice);
     _clock.touch();
     unawaited(_services.keepScreenOn(true));
@@ -174,6 +177,7 @@ class MangaReaderState extends State<MangaReader>
     WidgetsBinding.instance.removeObserver(this);
     _app.beforeLock.remove(_flush);
     _job.removeListener(_readWords);
+    _scenes.removeListener(_recut);
     _voice.removeListener(_onVoice);
     if (_speaks) unawaited(Future.microtask(_voice.stop));
     _saveTimer?.cancel();
@@ -269,6 +273,25 @@ class MangaReaderState extends State<MangaReader>
   // ----------------------------------------------------------- translation
 
   late final _job = ComicTranslator.of(_vault);
+  late final _scenes = SceneMaker.of(_vault);
+
+  /// A chapter open here was cut anew: read on from the same picture.
+  void _recut() {
+    if (!mounted || _run.isEmpty || _vault.isDisposed) return;
+    final other = _run.any((o) {
+      final now = _all.where((c) => c.id == o.chapter.id).firstOrNull;
+      return now != null &&
+          (now.size != o.chapter.size || now.pages != o.chapter.pages);
+    });
+    if (!other) return;
+    _stopAuto();
+    _saveTimer?.cancel();
+    final id = _run[_chapter].chapter.id;
+    final at = mangaPlace(node);
+    final here = at?.chapter == id ? at : null;
+    unawaited(_openAt(id, here?.page ?? _page, into: here?.into ?? 0));
+  }
+
   final _words = <String, Map<String, WordsPaint>>{};
   int _wordsAsk = 0;
 
@@ -1159,6 +1182,82 @@ class MangaReaderState extends State<MangaReader>
     await _openAt(c.id, page);
   }
 
+  /// The whole picture in the middle of the screen, looked at and kept as
+  /// one, whatever pages it lies on. What to do with it, and its bytes.
+  Future<(String, Uint8List)?> _sceneOf(OpenChapter o) async {
+    final s = _scroll!;
+    final (i, share) = _lineTops(s.offset + s.position.viewportDimension / 2);
+    final cell = _cells![i];
+    if (cell.pages.isEmpty) return null;
+    final page = cell.pages.first;
+    final all = o.piecesOf(page);
+    final got = wholeScene(
+      _services,
+      o.pages.length,
+      page,
+      (cell.piece + share) / math.max(1, all),
+      (p) => o.zip.read(o.pages[p]),
+    ).catchError((Object _) => null);
+    return showDialog<(String, Uint8List)>(
+      context: context,
+      builder: (c) => Dialog.fullscreen(
+        key: const Key('mangaScene'),
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: FutureBuilder(
+            future: got,
+            builder: (c, x) {
+              if (x.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final b = x.data;
+              return Column(
+                children: [
+                  Row(
+                    children: [
+                      const CloseButton(color: Colors.white),
+                      if (b != null) ...[
+                        const Spacer(),
+                        for (final (k, icon, tip) in const [
+                          ('fav', Icons.favorite_border, 'В избранное'),
+                          ('char', Icons.person_add_alt, 'К персонажу'),
+                          ('album', Icons.photo_album_outlined, 'В альбом'),
+                          ('cover', Icons.image_outlined, 'Обложка тайтла'),
+                          ('save', Icons.download, 'Скачать на телефон'),
+                          ('share', Icons.share, 'Поделиться'),
+                        ])
+                          IconButton(
+                            key: Key('mangaScene_$k'),
+                            tooltip: tip,
+                            color: Colors.white,
+                            icon: Icon(icon),
+                            onPressed: () => Navigator.pop(c, (k, b)),
+                          ),
+                      ],
+                    ],
+                  ),
+                  Expanded(
+                    child: b == null
+                        ? const Center(
+                            child: Text(
+                              'Кадр не собрался',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          )
+                        : InteractiveViewer(
+                            maxScale: 6,
+                            child: Center(child: Image.memory(b)),
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _pageMenu(_Cell cell) async {
     final o = _run[cell.chapter];
     var page = cell.pages.first;
@@ -1167,7 +1266,7 @@ class MangaReaderState extends State<MangaReader>
         ? 'То, что на экране'
         : 'Страница ${page + 1}${cell.pages.length > 1 ? ' (из двух — первая)' : ''}';
     unawaited(HapticFeedback.selectionClick());
-    final v = await showModalBottomSheet<String>(
+    var v = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1177,6 +1276,16 @@ class MangaReaderState extends State<MangaReader>
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(title: Text(o.chapter.label), subtitle: Text(what)),
+              if (strip)
+                ListTile(
+                  key: const Key('mangaPage_scene'),
+                  leading: const Icon(Icons.fit_screen_outlined),
+                  title: const Text('Кадр целиком'),
+                  subtitle: const Text(
+                    'Весь, даже если длиннее экрана или разрезан',
+                  ),
+                  onTap: () => Navigator.pop(c, 'scene'),
+                ),
               for (final (k, icon, label) in const [
                 ('fav', Icons.favorite_border, 'В избранное'),
                 ('char', Icons.person_add_alt, 'Добавить к персонажу…'),
@@ -1204,13 +1313,30 @@ class MangaReaderState extends State<MangaReader>
                   title: Text(label),
                   onTap: () => Navigator.pop(c, k),
                 ),
+              if (stripChapters(node, [_nowOf(o.chapter)]).isNotEmpty)
+                ListTile(
+                  key: const Key('mangaPage_scenes'),
+                  leading: const Icon(Icons.vertical_split_outlined),
+                  title: const Text('Собрать разрезанные кадры'),
+                  onTap: () => Navigator.pop(c, 'scenes'),
+                ),
             ],
           ),
         ),
       ),
     );
     if (v == null || !mounted) return;
+    Uint8List? scene;
+    if (v == 'scene') {
+      final x = await _sceneOf(o);
+      if (x == null || !mounted) return;
+      (v, scene) = x;
+    }
     switch (v) {
+      case 'scenes':
+        _stopAuto();
+        _flush();
+        return openScenes(context, node, [_nowOf(o.chapter)]);
       case 'info':
         final e = o.pages[page];
         return showPageInfo(
@@ -1249,13 +1375,13 @@ class MangaReaderState extends State<MangaReader>
           near: node,
         );
         if (to == null || to.isEmpty || !mounted) return;
-        a = await _keep(o, page, strip, to);
+        a = await _keep(o, page, strip, to, scene: scene);
         Toasts.instance.show(
           'Добавлено: ${to.map((n) => n.displayTitle).join(', ')}',
         );
         return;
       }
-      a = await _keep(o, page, strip, [node]);
+      a = await _keep(o, page, strip, [node], scene: scene);
       owner = node;
     } catch (_) {
       Toasts.instance.show('Страница не сохранилась');
@@ -1310,12 +1436,17 @@ class MangaReaderState extends State<MangaReader>
     OpenChapter o,
     int page,
     bool shot,
-    List<Node> to,
-  ) async {
+    List<Node> to, {
+    Uint8List? scene,
+  }) async {
     final Uint8List bytes;
     var ext = '.png';
     var name = '${o.chapter.label}, стр. ${page + 1}';
-    if (shot) {
+    if (scene != null) {
+      bytes = scene;
+      ext = '.jpg';
+      name = '$name · кадр ${(_into * 100).round()}%';
+    } else if (shot) {
       bytes = await _screenPng();
       name = '$name · ${(_into * 100).round()}%';
     } else {

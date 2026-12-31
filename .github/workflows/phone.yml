@@ -62,7 +62,8 @@ jobs:
             flutter test integration_test/translate_test.dart -d emulator-5554 --reporter expanded > translate.txt 2>&1 || touch failed
             flutter test integration_test/page_text_test.dart -d emulator-5554 --reporter expanded > pages.txt 2>&1 || touch failed
             flutter test integration_test/save_date_test.dart -d emulator-5554 --reporter expanded > dates.txt 2>&1 || touch failed
-            cat phone.txt figure.txt voice.txt translate.txt pages.txt dates.txt
+            flutter test integration_test/avif_test.dart -d emulator-5554 --reporter expanded > avif.txt 2>&1 || touch failed
+            cat phone.txt figure.txt voice.txt translate.txt pages.txt dates.txt avif.txt
             adb pull /sdcard/Download made || true
             adb logcat -d > logcat.txt
 

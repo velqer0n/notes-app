@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart' show Uint8List;
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/light_translator.dart';
+import '../../services/smart_translator.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/name_book.dart';
@@ -105,8 +107,13 @@ class _WordsSheetState extends State<_WordsSheet> {
       showSnack(context, 'Переводчик работает только на телефоне с Android');
       return;
     }
-    if (!await partReady(context, ExtraPart.pages) || !mounted) return;
-    var from = _from;
+    final chosen = _from, smart = smartOn(context);
+    // Closed the window of the download: the rest goes by itself.
+    void later() => unawaited(_onceHere(v, s, n, l, chosen, to, smart));
+    if (!await partReady(context, ExtraPart.pages, later: later) || !mounted) {
+      return;
+    }
+    var from = chosen;
     if (from.isEmpty) {
       // Asked for the files before the long work, not in the middle of it.
       from = await _guess(n, l) ?? '';
@@ -117,18 +124,52 @@ class _WordsSheetState extends State<_WordsSheet> {
       return;
     }
     if ((from.isNotEmpty || smartOn(context)) &&
-        (!await translatorReady(context, from: from, to: to) || !mounted)) {
+        (!await translatorReady(context, from: from, to: to, later: later) ||
+            !mounted)) {
       return;
     }
-    final smart = smartOn(context);
     Navigator.pop(context);
     if (wordsShown(n) != to) await showWords(v, n, to);
     unawaited(
-      ComicTranslator.of(v).run(s, n, l, from: _from, to: to, smart: smart),
+      ComicTranslator.of(v).run(s, n, l, from: chosen, to: to, smart: smart),
     );
     Toasts.instance.show(
       'Перевожу. Можно читать дальше: готовые страницы появятся сами',
     );
+  }
+
+  /// What was asked for goes on once its files are here, whatever screen is
+  /// open by then. The language files may still be missing: said so.
+  static Future<void> _onceHere(
+    Vault v,
+    PlatformServices s,
+    Node n,
+    List<Chapter> l,
+    String from,
+    String to,
+    bool smart,
+  ) async {
+    if (v.isDisposed || v.get(n.id) == null) return;
+    final job = ComicTranslator.of(v);
+    if (job.taskOf(n) != null) return;
+    final lang = from.isNotEmpty ? from : await guessComicLang(v, s, l) ?? '';
+    if (v.isDisposed || lang == to) return;
+    final ExtraPart part = smart
+        ? SmartPart.instance
+        : LightPart.of(lang.isEmpty ? 'en' : lang, to);
+    await part.look(s);
+    if (!part.ready) {
+      Toasts.instance.show(
+        'Чтение страниц скачано. Остался переводчик «${part.name}»: '
+        'нажмите «Перевести» ещё раз',
+      );
+      return;
+    }
+    final now = v.isDisposed ? null : v.get(n.id);
+    if (now == null) return;
+    if (wordsShown(now) != to) await showWords(v, now, to);
+    unawaited(job.run(s, now, l, from: from, to: to, smart: smart));
+    Toasts.instance.show('Всё скачано, перевожу');
   }
 
   bool _looking = false;

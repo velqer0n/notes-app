@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../../data/manga.dart';
 import '../../data/manga_split.dart';
 import '../../data/models.dart';
@@ -810,7 +811,7 @@ class _FirstPageState extends State<_FirstPage> {
     try {
       final z = await PageZip.open(sealed(context.vault, widget.chapter.att));
       final p = z.pages();
-      return p.isEmpty ? null : await z.read(p.first);
+      return p.isEmpty ? null : await drawable(await z.read(p.first));
     } catch (_) {
       return null;
     }

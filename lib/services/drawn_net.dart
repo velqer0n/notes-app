@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
+import '../core/avif.dart';
 import '../data/photo_look.dart';
 import 'background_work.dart';
 import 'platform_services.dart';
@@ -79,7 +80,7 @@ class OnnxDrawnNet implements DrawnNet {
 Future<Pixels?> pixelsOf(Uint8List bytes, {int most = 1400}) async {
   try {
     final codec = await ui.instantiateImageCodecWithSize(
-      await ui.ImmutableBuffer.fromUint8List(bytes),
+      await ui.ImmutableBuffer.fromUint8List(await drawable(bytes)),
       getTargetSize: (w, h) {
         final k = most / math.max(w, h);
         return k >= 1

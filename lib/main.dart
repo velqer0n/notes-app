@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'dart:io' show HttpOverrides;
+import 'dart:io' show HttpOverrides, Platform;
 
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'services/net_gate.dart';
 import 'app_state.dart';
+import 'core/avif.dart';
 import 'core/crypto.dart';
 import 'data/settings.dart';
 import 'services/audio_handler.dart';
@@ -36,6 +37,7 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) avifDecoder = RealPlatformServices.readAvif;
   HttpOverrides.global = GatedHttp();
   NetGate.instance.onRefused = () => Toasts.instance.show(
     'Включено «Без интернета». Выключить: Настройки → Безопасность',

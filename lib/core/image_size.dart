@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'avif.dart';
+
 /// Width and height read from the header of a PNG, JPEG, GIF, BMP or WebP
 /// file, without decoding it. Null when the format is not recognised.
 (int, int)? imageSize(Uint8List b) {
@@ -10,6 +12,7 @@ import 'dart:typed_data';
   int u32le(int o) =>
       b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24);
   if (b.length < 26) return null;
+  if (avifInfo(b) case final a?) return (a.width, a.height);
   // PNG
   if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) {
     return (u32be(16), u32be(20));

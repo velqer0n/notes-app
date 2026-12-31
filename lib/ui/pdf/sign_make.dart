@@ -14,6 +14,7 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Ink;
 
+import '../../core/avif.dart';
 import '../../data/ink.dart';
 import '../../data/models.dart';
 import '../../editor/video_pick.dart' show pickOwnMedia;
@@ -414,7 +415,9 @@ class _LinesPainter extends CustomPainter {
 
 /// Decoded, no side longer than 3000.
 Future<({ui.Image image, Uint8List rgba})> _decode(File f) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(await f.readAsBytes());
+  final buffer = await ui.ImmutableBuffer.fromUint8List(
+    await drawable(await f.readAsBytes()),
+  );
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
     getTargetSize: (w, h) {

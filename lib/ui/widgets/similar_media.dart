@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../compare/compare_screen.dart' show compareMedia;
 import '../../data/variants.dart' show FrameLook, longSide, samePicture;
 import '../../data/models.dart';
@@ -27,7 +28,7 @@ import 'video_view.dart' show VideoStill;
 Future<int?> pictureHash(Uint8List bytes) async {
   try {
     final codec = await ui.instantiateImageCodec(
-      bytes,
+      await drawable(bytes),
       targetWidth: 9,
       targetHeight: 8,
     );
@@ -83,7 +84,9 @@ class CloseLook {
     CloseLook? closer,
   }) async {
     try {
-      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final buffer = await ui.ImmutableBuffer.fromUint8List(
+        await drawable(bytes),
+      );
       final about = await ui.ImageDescriptor.encoded(buffer);
       final k = fields / math.max(about.width, about.height);
       final across = math.max(1, (about.width * k).round());

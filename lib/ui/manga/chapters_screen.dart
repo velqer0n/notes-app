@@ -30,6 +30,7 @@ import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
 import 'pages_screen.dart';
 import 'phone_folder_screen.dart';
+import 'scenes_screen.dart';
 import 'split_screen.dart';
 import '../widgets/quiet_builder.dart';
 import '../widgets/watch_day.dart';
@@ -593,6 +594,11 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               'join' => _join(n!, l),
                               'whole' => _whole(n!, l),
                               'cut' => openCuts(context, n!, l.single),
+                              'scenes' => openScenes(
+                                context,
+                                n!,
+                                stripChapters(n, l),
+                              ),
                               _ => shareChapters(context, n!, l),
                             });
                           },
@@ -602,6 +608,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               value: 'share',
                               child: Text('Поделиться'),
                             ),
+                            if (stripChapters(n!, here).isNotEmpty)
+                              const PopupMenuItem(
+                                key: Key('chaptersScenesOf'),
+                                value: 'scenes',
+                                child: Text('Собрать разрезанные кадры'),
+                              ),
                             if (here.length == picked.length)
                               if (picked.length > 1) ...const [
                                 PopupMenuItem(
@@ -700,6 +712,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           'check' => checkComic(context, n!),
                           'words' => comicWordsSheet(context, n!),
                           'cuts' => openCuts(context, n!, _long(all)!),
+                          'scenes' => openScenes(context, n!, stripChapters(n)),
                           'old' => askDropOldPages(context, n!, {
                             ...oldPagesOf(n).keys,
                           }),
@@ -717,6 +730,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               key: Key('chaptersWords'),
                               value: 'words',
                               child: Text('Перевод на другой язык'),
+                            ),
+                          if (n != null && stripChapters(n).isNotEmpty)
+                            const PopupMenuItem(
+                              key: Key('chaptersScenes'),
+                              value: 'scenes',
+                              child: Text('Собрать разрезанные кадры'),
                             ),
                           if (_long(all) case final c?)
                             PopupMenuItem(

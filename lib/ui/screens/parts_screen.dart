@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/drawn_net.dart';
 import '../../data/translate_text.dart' show translateLangs;
+import '../../services/background_work.dart';
 import '../../services/extra_part.dart';
 import '../../services/light_translator.dart';
 import '../../services/smart_translator.dart';
@@ -41,6 +42,92 @@ class _PartsScreenState extends State<PartsScreen> {
           ),
   ];
 
+  static String? _came(WorkTask? t) =>
+      t == null || !t.running || t.line.isEmpty ? null : t.line;
+
+  /// How far it has come; a tap stops it.
+  Widget _ring(WorkTask? t) => IconButton(
+    tooltip: 'Остановить',
+    onPressed: t == null || !t.running || t.stopping
+        ? null
+        : () => BackgroundWork.instance.stop(t),
+    icon: Stack(
+      alignment: Alignment.center,
+      children: [
+        SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            value: t?.running == true ? t!.progress : null,
+          ),
+        ),
+        if (t?.running == true) const Icon(Icons.stop, size: 14),
+      ],
+    ),
+  );
+
+  /// All it takes to translate comics into Russian, one after another.
+  static final _comics = <ExtraPart>[
+    ExtraPart.pages,
+    for (final p in _light)
+      if (p.ways.last == 'en-ru') p,
+  ];
+
+  /// Without counting twice what two languages share.
+  int get _comicsLeft {
+    final seen = <String>{};
+    return [
+      for (final p in _comics)
+        if (!p.ready)
+          for (final f in p.files)
+            if (seen.add(f.name)) f.size,
+    ].fold(0, (a, b) => a + b);
+  }
+
+  bool _getting = false;
+  Future<void> _getComics() async {
+    if (_getting) return;
+    setState(() => _getting = true);
+    final s = context.services;
+    for (final p in _comics) {
+      await p.look(s);
+      if (!p.ready && !await p.install(s)) break;
+    }
+    _getting = false;
+    if (mounted) await _look();
+  }
+
+  Widget _comicsLine() {
+    final left = _comicsLeft;
+    return ListTile(
+      key: const Key('part_comics'),
+      leading: Icon(
+        left == 0 ? Icons.check_circle_outline : Icons.download_for_offline,
+        color: context.accent,
+      ),
+      title: const Text('Всё для перевода комиксов'),
+      subtitle: Text(
+        left == 0
+            ? 'Есть всё: чтение страниц и перевод на русский. Интернет не нужен'
+            : 'Чтение страниц и перевод на русский с английского, японского '
+                  'и китайского. Осталось ${formatSize(left)}, потом работает '
+                  'без интернета',
+      ),
+      isThreeLine: true,
+      trailing: left == 0
+          ? null
+          : _getting
+          ? _ring(_comics.where((p) => p.loading).firstOrNull?.task)
+          : IconButton(
+              key: const Key('partGet_comics'),
+              tooltip: 'Скачать всё',
+              icon: const Icon(Icons.download),
+              onPressed: _getComics,
+            ),
+    );
+  }
+
   /// The step that only this language needs: the second one serves others.
   static LightPart _own(LightPart p) => LightPart([p.ways.first]);
 
@@ -63,17 +150,13 @@ class _PartsScreenState extends State<PartsScreen> {
         '${p.ready
             ? 'На телефоне · ${formatSize(all)}'
             : p.loading
-            ? 'Скачивается · ${formatSize(left)}'
+            ? 'Скачивается · ${_came(p.task) ?? formatSize(left)}'
             : left < all
             ? 'Докачать ${formatSize(left)}'
             : 'Скачать ${formatSize(all)}'} · ${p.what.toLowerCase()}',
       ),
       trailing: p.loading || busy
-          ? const SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+          ? _ring(p.task)
           : p.ready
           ? IconButton(
               key: Key('partDrop_light_$from-$to'),
@@ -121,6 +204,7 @@ class _PartsScreenState extends State<PartsScreen> {
     ExtraPart.text,
     ExtraPart.pages,
     SmartPart.instance,
+    BackgroundWork.instance,
     ..._light,
   ]);
   bool _asked = false;
@@ -162,25 +246,21 @@ class _PartsScreenState extends State<PartsScreen> {
     required Future<Object?> Function() get,
     required Future<void> Function() drop,
     String kept = '',
+    WorkTask? task,
   }) => ListTile(
     key: Key('part_$id'),
     leading: Icon(icon, color: here ? context.accent : NColors.textDim),
     title: Text(name),
     subtitle: Text(
       '${here
-          ? 'На телефоне'
+          ? 'На телефоне · ${formatSize(size)}'
           : loading
-          ? 'Скачивается'
-          : 'Не скачано'} · '
-      '${formatSize(size)}\n$what',
+          ? 'Скачивается · ${_came(task) ?? formatSize(size)}'
+          : 'Не скачано · ${formatSize(size)}'}\n$what',
     ),
     isThreeLine: true,
     trailing: loading
-        ? const SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
+        ? _ring(task)
         : here
         ? IconButton(
             key: Key('partDrop_$id'),
@@ -225,6 +305,7 @@ class _PartsScreenState extends State<PartsScreen> {
             p.what,
             here: p.ready,
             loading: p.loading,
+            task: p.task,
             size: p.size,
             get: () => p.install(s),
             drop: () => p.remove(s),
@@ -255,6 +336,7 @@ class _PartsScreenState extends State<PartsScreen> {
                   style: TextStyle(color: NColors.textDim),
                 ),
               ),
+              _comicsLine(),
               extra(ExtraPart.text, Icons.document_scanner_outlined),
               extra(ExtraPart.pages, Icons.auto_stories_outlined),
               extra(ExtraPart.cut, Icons.content_cut),

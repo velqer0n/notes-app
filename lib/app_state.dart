@@ -25,6 +25,7 @@ import 'ui/widgets/video_view.dart' show VideoStills;
 import 'data/vault_store.dart';
 import 'services/background_work.dart';
 import 'services/comic_auto.dart';
+import 'services/strip_maker.dart';
 import 'services/platform_services.dart';
 import 'services/read_aloud.dart';
 import 'services/voice_store.dart';
@@ -441,13 +442,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   bool _translating = false;
   void _lookForChapters() {
     final v = _vault;
-    if (v == null || _translating || !anyNewForWords(v)) return;
+    if (v == null ||
+        _translating ||
+        !anyNewForWords(v) && !SceneMaker.of(v).anyNew) {
+      return;
+    }
     // A whole shelf may be coming in: once it is quiet.
     _chapters?.cancel();
     _chapters = Timer(const Duration(seconds: 4), () async {
       if (!identical(v, _vault)) return;
       _translating = true;
       try {
+        // Cut first: joined bubbles are read better.
+        await SceneMaker.of(v).cutNew(services);
         await translateNew(v, services);
       } catch (_) {
         // Told by the work itself.

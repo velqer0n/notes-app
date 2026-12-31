@@ -628,6 +628,31 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread { result.success(r) }
                     }
+                } else if (call.method == "avif") {
+                    val data = call.arguments as ByteArray
+                    pictures.execute {
+                        val r = try {
+                            Avif.bmp(data)
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        runOnUiThread { result.success(r) }
+                    }
+                } else if (call.method == "joinRows") {
+                    pictures.execute {
+                        val r = try {
+                            joinRows(
+                                call.argument<List<Map<String, Any>>>("parts")!!,
+                                call.argument<Int>("width")!!,
+                                call.argument<Int>("height")!!,
+                                call.argument<String>("out")!!,
+                                call.argument<Int>("quality")!!,
+                            )
+                        } catch (e: Throwable) {
+                            false
+                        }
+                        runOnUiThread { result.success(r) }
+                    }
                 } else if (call.method == "charging") {
                     val m = getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
                     result.success(m.isCharging)
@@ -702,7 +727,86 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     private val pictures = java.util.concurrent.Executors.newFixedThreadPool(2)
 
+    /** The last tall AVIF, whole: its pieces are asked for one after another. */
+    private var tall: Pair<Int, Bitmap>? = null
+
+    @Synchronized
+    private fun avifPart(data: ByteArray, top: Int, rows: Int): Map<String, Any>? {
+        val key = data.contentHashCode()
+        val b = tall?.takeIf { it.first == key }?.second ?: run {
+            tall?.second?.recycle()
+            tall = null
+            (Avif.read(data) ?: return null).also { tall = key to it }
+        }
+        val h = minOf(b.height - top, rows)
+        if (h <= 0) return null
+        val whole = java.nio.ByteBuffer.allocate(b.width * h * 4)
+        if (top == 0 && h == b.height && b.rowBytes == b.width * 4) {
+            b.copyPixelsToBuffer(whole)
+        } else {
+            val part = Bitmap.createBitmap(b.width, h, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(part).drawBitmap(b, 0f, -top.toFloat(), null)
+            part.copyPixelsToBuffer(whole)
+            part.recycle()
+        }
+        if (top + h >= b.height) {
+            tall = null
+            b.recycle()
+        }
+        return mapOf("rgba" to whole.array(), "width" to b.width, "height" to h)
+    }
+
+    /**
+     * One tall picture of pieces lying one under another, written to [out].
+     * A piece: its picture, the rows taken of it, and the height they get.
+     */
+    private fun joinRows(parts: List<Map<String, Any>>, width: Int, height: Int, out: String, quality: Int): Boolean {
+        val whole = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(whole)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            var y = 0
+            for (p in parts) {
+                val data = p["data"] as ByteArray
+                val top = p["top"] as Int
+                val rows = p["rows"] as Int
+                val tall = p["height"] as Int
+                val to = android.graphics.Rect(0, y, width, y + tall)
+                if (Avif.isOne(data)) {
+                    val b = Avif.read(data) ?: return false
+                    canvas.drawBitmap(b, android.graphics.Rect(0, top, b.width, top + rows), to, paint)
+                    b.recycle()
+                } else {
+                    @Suppress("DEPRECATION")
+                    val d = android.graphics.BitmapRegionDecoder.newInstance(data, 0, data.size, false) ?: return false
+                    try {
+                        // Two thousand rows at a time: a page lies in memory once.
+                        var done = 0
+                        while (done < rows) {
+                            val n = minOf(2000, rows - done)
+                            val b = d.decodeRegion(android.graphics.Rect(0, top + done, d.width, top + done + n), null)
+                                ?: return false
+                            val a = y + (done.toLong() * tall / rows).toInt()
+                            val z = y + ((done + n).toLong() * tall / rows).toInt()
+                            canvas.drawBitmap(b, null, android.graphics.Rect(0, a, width, z), paint)
+                            b.recycle()
+                            done += n
+                        }
+                    } finally {
+                        d.recycle()
+                    }
+                }
+                y += tall
+            }
+            return File(out).outputStream().use { whole.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+        } finally {
+            whole.recycle()
+        }
+    }
+
     private fun imagePart(data: ByteArray, top: Int, rows: Int): Map<String, Any>? {
+        if (Avif.isOne(data)) return avifPart(data, top, rows)
         @Suppress("DEPRECATION")
         val d = android.graphics.BitmapRegionDecoder.newInstance(data, 0, data.size, false) ?: return null
         try {
@@ -919,8 +1023,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         while (bounds.outWidth / (sample * 2) >= maxSide || bounds.outHeight / (sample * 2) >= maxSide) {
             sample *= 2
         }
-        val decoded = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return path
+        val decoded = Avif.file(path, sample) ?: return path
         var bmp = decoded
         val scale = minOf(1f, maxSide.toFloat() / maxOf(bmp.width, bmp.height))
         if (scale < 1f) {

@@ -9,6 +9,8 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/avif.dart';
+import '../widgets/picture_file.dart';
 import '../../data/author_of.dart';
 import '../../data/models.dart';
 import '../../data/variants.dart' show samePicture;
@@ -249,7 +251,8 @@ class _WebPickScreenState extends State<WebPickScreen> {
       ),
     );
     final web = FutureBuilder(
-      future: _bytes(w.url),
+      future: _bytes(w.url)
+          .then((b) async => b == null ? null : await drawable(b)),
       builder: (_, s) => s.connectionState != ConnectionState.done
           ? const Center(child: CircularProgressIndicator())
           : s.data == null
@@ -451,10 +454,9 @@ class _WebPickScreenState extends State<WebPickScreen> {
                     ? s.connectionState == ConnectionState.done
                           ? const Icon(Icons.image_outlined)
                           : const SizedBox.shrink()
-                    : Image.file(
-                        s.data!,
+                    : Image(
+                        image: PictureFile.of(s.data!, wide: 360),
                         fit: BoxFit.cover,
-                        cacheWidth: 360,
                         errorBuilder: (_, _, _) =>
                             const Icon(Icons.broken_image_outlined),
                       ),

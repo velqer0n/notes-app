@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../../editor/video_stage.dart' show CropFrame;
 
 /// Lets a piece of the picture [bytes] be framed: its place in shares of
@@ -25,7 +26,7 @@ Future<Rect?> pickPiece(
 /// open.
 Future<Uint8List?> cutPiece(Uint8List bytes, Rect r) async {
   try {
-    final codec = await ui.instantiateImageCodec(bytes);
+    final codec = await ui.instantiateImageCodec(await drawable(bytes));
     final im = (await codec.getNextFrame()).image;
     codec.dispose();
     final from = Rect.fromLTRB(

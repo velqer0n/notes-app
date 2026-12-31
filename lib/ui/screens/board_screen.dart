@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../../data/board.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
@@ -385,7 +386,7 @@ class BoardScreenState extends State<BoardScreen> {
       var ratio = 1.0;
       try {
         final b = await _vault!.readAttachment(a.id);
-        final buf = await ui.ImmutableBuffer.fromUint8List(b);
+        final buf = await ui.ImmutableBuffer.fromUint8List(await drawable(b));
         final d = await ui.ImageDescriptor.encoded(buf);
         ratio = d.height / d.width;
         d.dispose();

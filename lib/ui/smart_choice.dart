@@ -23,11 +23,13 @@ Future<bool> translatorReady(
   BuildContext context, {
   required String from,
   required String to,
+  VoidCallback? later,
 }) async {
   if (!smartOn(context)) {
-    return partReady(context, LightPart(lightWays(from, to)));
+    return partReady(context, LightPart.of(from, to), later: later);
   }
-  if (!await partReady(context, SmartPart.instance) || !context.mounted) {
+  if (!await partReady(context, SmartPart.instance, later: later) ||
+      !context.mounted) {
     return false;
   }
   final m = phoneMemory();

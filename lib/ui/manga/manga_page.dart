@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../../data/manga.dart';
 import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show sealed;
@@ -63,7 +64,9 @@ class OpenChapter {
   Future<ui.Image> _all(int page, Uint8List bytes) {
     _whole.removeWhere((k, _) => (k - page).abs() > 1);
     return _whole[page] ??= () async {
-      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final buffer = await ui.ImmutableBuffer.fromUint8List(
+        await drawable(bytes),
+      );
       final codec = await ui.instantiateImageCodecFromBuffer(buffer);
       final f = await codec.getNextFrame();
       codec.dispose();
@@ -78,7 +81,7 @@ class OpenChapter {
   /// A page of one piece, with all its frames.
   Future<ui.Codec> codecOf(int page) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(
-      await zip.read(pages[page]),
+      await drawable(await zip.read(pages[page])),
     );
     final codec = await ui.instantiateImageCodecFromBuffer(buffer);
     if (codec.frameCount > 1) _moving.add(page);
@@ -145,7 +148,7 @@ class OpenChapter {
         }
       }
       final codec = await ui.instantiateImageCodec(
-        bytes,
+        await drawable(bytes),
         targetWidth: math.min(_thumbWide, w),
       );
       final f = await codec.getNextFrame();

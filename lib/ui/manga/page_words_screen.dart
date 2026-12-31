@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../../data/page_text.dart';
 import '../../data/page_words.dart';
 import '../../data/photo_look.dart' show Box, Pixels;
@@ -108,7 +109,7 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
     try {
       final b = await widget.bytes();
       final d = await ui.ImageDescriptor.encoded(
-        await ui.ImmutableBuffer.fromUint8List(b),
+        await ui.ImmutableBuffer.fromUint8List(await drawable(b)),
       );
       p = await readable(b, (d.width, d.height));
       d.dispose();
@@ -498,7 +499,7 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
     setState(() => _busy = 'Сохраняю…');
     try {
       final b = await widget.bytes();
-      final codec = await ui.instantiateImageCodec(b);
+      final codec = await ui.instantiateImageCodec(await drawable(b));
       final im = (await codec.getNextFrame()).image;
       codec.dispose();
       final rec = ui.PictureRecorder();

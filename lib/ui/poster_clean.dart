@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
+import '../core/avif.dart';
 import '../core/image_size.dart';
 import '../data/models.dart';
 import '../data/title_parts.dart';
@@ -229,7 +230,7 @@ Future<Uint8List?> _small(Uint8List bytes) async {
   try {
     // Drawn, not decoded small: the decoder skips lines, and two sizes of
     // one picture come out unlike each other.
-    final codec = await ui.instantiateImageCodec(bytes);
+    final codec = await ui.instantiateImageCodec(await drawable(bytes));
     final img = (await codec.getNextFrame()).image;
     var from = img;
     // By halves, so that every point of the picture counts.

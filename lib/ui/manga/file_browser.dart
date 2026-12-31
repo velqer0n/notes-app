@@ -10,6 +10,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../widgets/picture_file.dart';
 import '../files/apk_sheet.dart';
 import '../../core/natural_sort.dart';
 import '../../data/models.dart';
@@ -406,9 +407,8 @@ class FileBrowserState extends State<FileBrowser> {
             from: all.indexOf(e),
             on: (i) => _on(all[i]),
             tick: (i) => _tick(all[i]),
-            picture: (i) => Image.file(
-              all[i].file!,
-              cacheWidth: 2160,
+            picture: (i) => Image(
+              image: PictureFile.of(all[i].file!, wide: 2160),
               errorBuilder: (_, _, _) => const Text(
                 'Не открывается',
                 style: TextStyle(color: Colors.white),
@@ -821,10 +821,9 @@ class _FileThumbState extends State<FileThumb> {
         },
       }, color: NColors.textDim),
     );
-    Widget picture(File f) => Image.file(
-      f,
+    Widget picture(File f) => Image(
+      image: PictureFile.of(f, wide: widget.side),
       fit: BoxFit.cover,
-      cacheWidth: widget.side,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => sign,
     );

@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'widgets/picture_file.dart';
 import 'pdf/scan.dart';
 import '../core/crypto.dart';
 import '../data/file_date.dart';
@@ -1368,10 +1369,9 @@ class _PendingCard extends StatelessWidget {
               ColoredBox(
                 color: NColors.panel,
                 child: job.kind == AttachmentKind.image
-                    ? Image.file(
-                        job.file,
+                    ? Image(
+                        image: PictureFile.of(job.file, wide: 300),
                         fit: BoxFit.cover,
-                        cacheWidth: 300,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       )
                     : Align(

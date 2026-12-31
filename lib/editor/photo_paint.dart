@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../core/avif.dart';
 import 'photo_edit.dart';
 import 'smart_cut.dart';
 
@@ -44,7 +45,9 @@ class PhotoRenderer extends ChangeNotifier {
 
   /// Decodes [bytes], not longer than [side].
   static Future<ui.Image> decode(Uint8List bytes, {int side = maxSide}) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(
+      await drawable(bytes),
+    );
     final codec = await ui.instantiateImageCodecWithSize(
       buffer,
       getTargetSize: (w, h) {

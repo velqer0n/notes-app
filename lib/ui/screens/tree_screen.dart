@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../../data/family.dart';
 import '../../data/models.dart';
 import '../../data/vault.dart';
@@ -77,7 +78,7 @@ class _TreeScreenState extends State<TreeScreen> {
     if (id == null || v.ages.files.contains(id)) return Future.value(null);
     return _photos.putIfAbsent(id, () async {
       try {
-        return await v.readAttachment(id);
+        return await drawable(await v.readAttachment(id));
       } catch (_) {
         return null;
       }

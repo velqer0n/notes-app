@@ -5,9 +5,11 @@ import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
+import '../../core/avif.dart';
 import '../../data/file_date.dart';
-import '../../data/page_zip.dart' show SealedSource;
+import '../../data/page_zip.dart' show SealedSource, isPageName;
 import '../../data/file_place.dart';
 import '../../data/pdf_pages.dart' show PdfPlace, isPdf;
 import '../pdf/pdf_reader.dart';
@@ -312,7 +314,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
     _small = null;
     final wide = widget.height == null ? widget.cacheWidth : 0;
     if (whole || wide == null || wide > SmallPictures.side * 4 / 3) {
-      return v.readAttachment(id);
+      return v.readAttachment(id).then(drawable);
     }
     return SmallPictures.of(v).read(id, wanted: () => mounted).then((r) {
       if (mounted && id == widget.attachmentId) _small = r.small;
@@ -980,6 +982,28 @@ Future<File> decryptToTemp(BuildContext context, Attachment a) async {
   return vault.exportAttachment(a.id, f);
 }
 
+/// An AVIF of more than eight bits a colour as a .jpg: the phone's own
+/// gallery would show it green. Everything else as it is.
+Future<(File, String)> forPhone(PlatformServices s, File f, String name) async {
+  try {
+    if (!isPageName(name) || await f.length() > 80 << 20) return (f, name);
+    final b = await f.readAsBytes();
+    final about = avifInfo(b);
+    if (about == null || about.depth <= 8) return (f, name);
+    final out = File('${p.withoutExtension(f.path)}.jpg');
+    final ok = await s.joinRows(
+      [(picture: b, top: 0, rows: about.height, height: about.height)],
+      width: about.width,
+      out: out,
+      quality: 96,
+    );
+    if (ok) return (out, '${p.withoutExtension(name)}.jpg');
+  } on FileSystemException {
+    // As it is.
+  }
+  return (f, name);
+}
+
 /// The date [a] gets in the phone; null: today's, as chosen in settings.
 /// Of one attached before dates were kept it is looked for in the file and
 /// its name, and else is the day it was attached.
@@ -1029,10 +1053,12 @@ Future<void> downloadAttachments(
       }
       final f = await decryptToTemp(context, a);
       if (!context.mounted) return;
+      final (ready, name) = await forPhone(services, f, a.name);
+      if (!context.mounted) return;
       done.add(
         await services.saveToDevice(
-          f,
-          a.name,
+          ready,
+          name,
           image: a.kind == AttachmentKind.image,
           at: await dateFor(context.vault, a),
         ),
@@ -1075,7 +1101,7 @@ Future<void> downloadAttachments(
 Future<void> shareAttachment(BuildContext context, Attachment a) async {
   final services = context.services;
   final f = await decryptToTemp(context, a);
-  await services.shareFile(f);
+  await services.shareFile((await forPhone(services, f, a.name)).$1);
 }
 
 /// Several at once; one is shared as before.
@@ -1088,7 +1114,8 @@ Future<void> shareAttachments(
   final files = <File>[];
   for (final a in list) {
     if (!context.mounted) return;
-    files.add(await decryptToTemp(context, a));
+    final f = await decryptToTemp(context, a);
+    files.add((await forPhone(services, f, a.name)).$1);
   }
   await services.shareFiles(files);
 }

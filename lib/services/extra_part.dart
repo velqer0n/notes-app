@@ -18,8 +18,6 @@ const _ocr =
 /// works without the internet, can be removed.
 class ExtraPart extends ChangeNotifier {
   final String id, name, what;
-  @protected
-  @visibleForTesting
   List<VoiceFile> files;
   ExtraPart(this.id, this.name, this.what, this.files);
 
@@ -109,7 +107,7 @@ class ExtraPart extends ChangeNotifier {
   Directory? dir;
   bool ready = false;
   WorkTask? task;
-  bool get loading => task?.running ?? false;
+  bool get loading => _done != null || (task?.running ?? false);
   int get size => files.fold(0, (a, f) => a + f.size);
 
   Future<void> look(PlatformServices s) async {
@@ -124,8 +122,15 @@ class ExtraPart extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> install(PlatformServices s) async {
-    if (loading) return false;
+  /// How the getting that goes on now ends.
+  Future<bool> get done => _done ?? Future.value(ready);
+  Future<bool>? _done;
+
+  Future<bool> install(PlatformServices s) =>
+      _done ??= fetch(s).whenComplete(() => _done = null);
+
+  @protected
+  Future<bool> fetch(PlatformServices s) async {
     await look(s);
     if (ready) return true;
     return VoiceStore.getFiles(

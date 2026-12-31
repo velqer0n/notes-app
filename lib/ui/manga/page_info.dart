@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/avif.dart';
 import '../../data/page_fix.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize, infoRow;
@@ -176,7 +177,7 @@ class _SourceThumbState extends State<SourceThumb> {
 
 /// [bytes] drawn at most [wide] across.
 Future<ui.Image> smallPicture(Uint8List bytes, int wide) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  final buffer = await ui.ImmutableBuffer.fromUint8List(await drawable(bytes));
   final about = await ui.ImageDescriptor.encoded(buffer);
   final codec = await about.instantiateCodec(
     targetWidth: math.min(wide, about.width),

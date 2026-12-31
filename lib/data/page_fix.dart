@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 
 import 'package:path/path.dart' as p;
 
+import '../core/avif.dart';
 import '../core/image_size.dart';
 import '../core/natural_sort.dart';
 import '../services/platform_services.dart' show PlatformServices;
@@ -144,7 +145,7 @@ Future<PageFacts> lookAtPage(PageSource s) async {
     );
   }
   try {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(b);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(await drawable(b));
     final about = await ui.ImageDescriptor.encoded(buffer);
     w = about.width;
     h = about.height;
@@ -159,12 +160,17 @@ Future<PageFacts> lookAtPage(PageSource s) async {
     about.dispose();
     buffer.dispose();
     final (hash, detail) = _lookOf(data!);
+    final fault = cutShort(b)
+        ? 'файл обрезан, часть страницы пропала'
+        : _allGreen(data)
+        ? 'цвета испорчены, страница вся зелёная'
+        : '';
     return PageFacts(
       bytes: b.length,
       width: w,
       height: h,
       format: format,
-      fault: cutShort(b) ? 'файл обрезан, часть страницы пропала' : '',
+      fault: fault,
       detail: detail,
       hash: hash,
       colour: _colourOf(data),
@@ -181,6 +187,21 @@ Future<PageFacts> lookAtPage(PageSource s) async {
 }
 
 const _wide = 90, _tall = 80;
+
+/// What a site makes of a picture it did not understand: green all over, the
+/// white too. A drawing of a wood has something else in it.
+bool _allGreen(ByteData d) {
+  var green = 0;
+  for (var i = 0; i < _wide * _tall; i++) {
+    final (r, g, b) = (
+      d.getUint8(i * 4),
+      d.getUint8(i * 4 + 1),
+      d.getUint8(i * 4 + 2),
+    );
+    if (g > 60 && r < g * 0.45 && b < g * 0.45) green++;
+  }
+  return green >= _wide * _tall * 0.95;
+}
 
 /// The look (brighter than the field to the right, 9×8 fields) and how much
 /// is drawn.

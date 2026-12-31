@@ -12,6 +12,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart' hide Ink;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../core/avif.dart';
 import '../../data/ink.dart';
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart';
@@ -94,7 +95,7 @@ class Paper {
     if (!isPdf(a)) {
       final f = await decryptToTemp(context, a);
       final buffer = await ui.ImmutableBuffer.fromUint8List(
-        await f.readAsBytes(),
+        await drawable(await f.readAsBytes()),
       );
       final codec = await ui.instantiateImageCodecWithSize(
         buffer,

@@ -35,12 +35,24 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
   /// What the text was taken for last.
   String? _had;
 
+  final _warmed = <String>{};
+
+  /// The networks are got ready while the text is typed.
+  void _warm() {
+    if (_in.text.trim().length < 2 || smartOn(context)) return;
+    final from = _source;
+    if (from != _to && _warmed.add('$from-$_to')) {
+      unawaited(warmLight(context.services, from, _to));
+    }
+  }
+
   /// The languages follow what is written.
   void _follow() {
     final l = langsFor(_in.text, _from, _to, had: _had);
     _from = l.from;
     _to = l.to;
     _had = guessLang(_in.text);
+    _warm();
   }
 
   @override

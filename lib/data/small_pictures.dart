@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 
 import 'package:image/image.dart' as img;
 
+import '../core/avif.dart';
 import '../core/image_size.dart';
 import 'vault.dart';
 
@@ -54,7 +55,7 @@ class SmallPictures {
   Future<Picture> read(String id, {bool Function()? wanted}) async {
     if (_v.smallReady(id) case final b?) return _asSmall(b);
     if (_whole.contains(id) || _v.fileLength(id) <= light) {
-      return (bytes: await _v.readAttachment(id), small: null);
+      return (bytes: await drawable(await _v.readAttachment(id)), small: null);
     }
     if (await _v.readSmall(id) case final b?) return _asSmall(b);
     final ask = _going[id] ?? _asked.remove(id) ?? _Ask();
@@ -101,7 +102,7 @@ class SmallPictures {
     }
     if (b != null) return _asSmall(b);
     _whole.add(id);
-    return (bytes: await _v.readAttachment(id), small: null);
+    return (bytes: await drawable(await _v.readAttachment(id)), small: null);
   }
 
   /// Makes the missing ones of [ids] one after another while the phone has
@@ -133,7 +134,7 @@ class SmallPictures {
 
   /// [b] made small; null when it moves or would hardly get lighter.
   static Future<Uint8List?> shrink(Uint8List b) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(b);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(await drawable(b));
     final codec = await ui.instantiateImageCodecWithSize(
       buffer,
       getTargetSize: (w, h) {

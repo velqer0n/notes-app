@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import '../core/avif.dart';
 import '../services/background_work.dart';
 import '../services/platform_services.dart';
 import '../core/crypto.dart' show CorruptDataException;
@@ -35,7 +36,7 @@ class FoundPage {
 Future<Pixels?> pagePixels(Uint8List bytes, int wide) async {
   try {
     final codec = await ui.instantiateImageCodecWithSize(
-      await ui.ImmutableBuffer.fromUint8List(bytes),
+      await ui.ImmutableBuffer.fromUint8List(await drawable(bytes)),
       getTargetSize: (w, h) => w <= wide
           ? const ui.TargetImageSize()
           : ui.TargetImageSize(

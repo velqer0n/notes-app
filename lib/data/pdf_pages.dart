@@ -14,6 +14,7 @@ import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../core/avif.dart';
 import '../core/crypto.dart' show FileStoppedException;
 import 'models.dart';
 import 'page_zip.dart';
@@ -103,7 +104,7 @@ Future<({Uint8List bytes, int width, int height})> pageJpeg(
   int side = 2400,
 }) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(
-    await photo.readAsBytes(),
+    await drawable(await photo.readAsBytes()),
   );
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,

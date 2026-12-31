@@ -211,6 +211,9 @@ typedef GalleryPicker = Future<List<File>> Function({
   void Function()? onCopy,
 });
 
+/// Rows [top]..[top]+[rows] of [picture], [height] of them once written.
+typedef RowsPart = ({Uint8List picture, int top, int rows, int height});
+
 abstract class PlatformServices {
   /// Pickers and other apps put us into background; while this is > 0
   /// auto-lock is suspended.
@@ -378,6 +381,18 @@ abstract class PlatformServices {
     int top,
     int height,
   ) async => null;
+
+  /// Writes one tall JPEG of [parts] lying one under another into [out];
+  /// false when the phone cannot.
+  Future<bool> joinRows(
+    List<RowsPart> parts, {
+    required int width,
+    required File out,
+    int quality = 95,
+  }) async => false;
+
+  /// Whether [url]'s site can be found at all: tells «no internet» at once.
+  Future<bool> reaches(String url) async => true;
 
   /// Free bytes where the vault is kept; null when not known.
   Future<int?> freeSpace() async => null;
@@ -1141,6 +1156,58 @@ class RealPlatformServices extends PlatformServices {
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  /// For [avifDecoder].
+  static Future<Uint8List?> readAvif(Uint8List b) async {
+    try {
+      return await _window.invokeMethod<Uint8List>('avif', b);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> joinRows(
+    List<RowsPart> parts, {
+    required int width,
+    required File out,
+    int quality = 95,
+  }) async {
+    try {
+      return await _window.invokeMethod<bool>('joinRows', {
+            'parts': [
+              for (final p in parts)
+                {
+                  'data': p.picture,
+                  'top': p.top,
+                  'rows': p.rows,
+                  'height': p.height,
+                },
+            ],
+            'width': width,
+            'height': parts.fold(0, (a, p) => a + p.height),
+            'out': out.path,
+            'quality': quality,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> reaches(String url) async {
+    if (NetGate.instance.closed) return false;
+    try {
+      final l = await InternetAddress.lookup(Uri.parse(url).host)
+          .timeout(const Duration(seconds: 6));
+      return l.isNotEmpty;
+    } on TimeoutException {
+      return true; // slow is not none
+    } on SocketException {
+      return false;
     }
   }
 

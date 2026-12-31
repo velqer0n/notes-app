@@ -8,6 +8,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../core/avif.dart';
+
 /// A picture made small, grey, without the even bars around it.
 class FrameLook {
   final int w, h;
@@ -611,7 +613,9 @@ typedef SmallPicture = ({Uint8List rgba, int w, int h});
 /// The longer side in points, 0 = does not open.
 Future<int> longSide(Uint8List bytes) async {
   try {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(
+      await drawable(bytes),
+    );
     final about = await ui.ImageDescriptor.encoded(buffer);
     final n = math.max(about.width, about.height);
     about.dispose();
@@ -624,7 +628,9 @@ Future<int> longSide(Uint8List bytes) async {
 
 Future<SmallPicture?> smallPixels(Uint8List bytes, int side) async {
   try {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(
+      await drawable(bytes),
+    );
     final about = await ui.ImageDescriptor.encoded(buffer);
     final k = side / math.max(about.width, about.height);
     final codec = await about.instantiateCodec(

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../core/avif.dart';
 import 'page_fix.dart';
 import 'variants.dart' show Change, FrameLook, changesOf;
 
@@ -296,7 +297,7 @@ double linesAlike(Float32List a, Float32List b) =>
     _together(a, b, Iterable.generate(a.length));
 
 Future<Uint8List> _pixels(Uint8List bytes, int w, int h) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  final buffer = await ui.ImmutableBuffer.fromUint8List(await drawable(bytes));
   final about = await ui.ImageDescriptor.encoded(buffer);
   final codec = await about.instantiateCodec(targetWidth: w, targetHeight: h);
   final f = await codec.getNextFrame();

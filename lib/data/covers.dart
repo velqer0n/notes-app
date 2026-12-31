@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../core/avif.dart';
 import 'models.dart';
 import 'spoilers.dart';
 import 'templates.dart';
@@ -191,7 +192,7 @@ Future<Uint8List?> coverPicture(Vault v, Cover c) async {
 
   try {
     if (c.att == null || c.att!.size <= _light) {
-      return keep(await v.readAttachment(c.id));
+      return keep(await drawable(await v.readAttachment(c.id)));
     }
     final was = await v.readStill(c.id, 'cover_$mark');
     if (was != null) return keep(was);
@@ -219,7 +220,7 @@ Future<Uint8List?> coverPicture(Vault v, Cover c) async {
 }
 
 Future<Uint8List?> _smaller(Uint8List b) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(b);
+  final buffer = await ui.ImmutableBuffer.fromUint8List(await drawable(b));
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
     // The shorter side: a long strip must not become a thread.

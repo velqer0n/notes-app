@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
+import '../core/avif.dart';
 import '../data/ages.dart';
 import '../data/photo_look.dart';
 import 'extra_part.dart';
@@ -152,7 +153,7 @@ class AgePart extends ExtraPart {
 Future<List<Pixels>> agePictures(Uint8List bytes, {int frames = 4}) async {
   try {
     final codec = await ui.instantiateImageCodecWithSize(
-      await ui.ImmutableBuffer.fromUint8List(bytes),
+      await ui.ImmutableBuffer.fromUint8List(await drawable(bytes)),
       getTargetSize: (w, h) {
         final long = math.max(w, h), short = math.min(w, h);
         // Of a strip the shorter side counts, within reason.

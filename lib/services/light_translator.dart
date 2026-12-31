@@ -11,6 +11,7 @@ import 'package:archive/archive.dart' show ZstdDecoder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
+import '../data/translate_text.dart' show translateLangs;
 import 'extra_part.dart';
 import 'platform_services.dart';
 import 'voice_store.dart' show VoiceFile;
@@ -194,8 +195,33 @@ class LightPart extends ExtraPart {
   }
 
   @override
-  Future<bool> install(PlatformServices s) async {
-    if (!await super.install(s)) return false;
+  Future<bool> fetch(PlatformServices s) async {
+    // Two pairs of languages may need the same files: one after another.
+    final before = _turn;
+    final mine = Completer<void>();
+    _turn = mine.future;
+    await before;
+    try {
+      return await _fetch(s);
+    } finally {
+      mine.complete();
+    }
+  }
+
+  static Future<void> _turn = Future.value();
+  static final _shared = <String, LightPart>{};
+
+  /// One for all who ask for the same: they see it being got.
+  static LightPart of(String from, String to) =>
+      _shared['$from-$to'] ??= LightPart(
+        lightWays(from, to),
+        name:
+            '${translateLangs[from] ?? from} → '
+            '${(translateLangs[to] ?? to).toLowerCase()}',
+      );
+
+  Future<bool> _fetch(PlatformServices s) async {
+    if (!await super.fetch(s)) return false;
     final d = dir!;
     try {
       for (final w in ways) {
@@ -264,6 +290,20 @@ abstract class LightTranslator {
     List<String> texts,
   );
   Future<void> close();
+}
+
+/// The networks of this way got ready while the user still types: the first
+/// phrase waits for them seconds, the next ones do not.
+Future<void> warmLight(PlatformServices s, String from, String to) async {
+  final engine = s.lightTranslator;
+  if (engine is! PageLightTranslator) return;
+  try {
+    final part = LightPart(lightWays(from, to));
+    await part.look(s);
+    if (part.ready) await engine.translate(part.dir!, part.ways, const ['.']);
+  } catch (_) {
+    // The phrase itself will say what is wrong.
+  }
 }
 
 class PageLightTranslator implements LightTranslator {
