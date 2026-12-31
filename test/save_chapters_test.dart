@@ -200,7 +200,9 @@ void main() {
     // Not packed and first: so readers know the file.
     expect(utf8.decode(bytes.sublist(30, 58)), startsWith('mimetype'));
     final z = ZipDecoder().decodeBytes(bytes);
-    expect(z.files.map((f) => f.name), contains('OEBPS/p0.bmp'));
+    // Readers of books need not know a .bmp: it is a real .jpg there.
+    expect(z.files.map((f) => f.name), contains('OEBPS/p0.jpg'));
+    expect(z.findFile('OEBPS/p0.jpg')!.content.take(3), [0xFF, 0xD8, 0xFF]);
     final book = readBook(Uint8List.fromList(bytes), name: 'a.epub');
     expect(book.text, contains('Раз & <два>.'));
     expect(book.text, contains('Конец.'));
