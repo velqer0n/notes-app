@@ -39,12 +39,14 @@ import 'page_thumbs.dart';
 import 'words_paint.dart';
 import '../../services/comic_voice.dart';
 import '../../services/comic_words.dart';
+import '../../data/strip_scenes.dart';
 import '../../services/strip_maker.dart';
 import '../../services/extra_part.dart';
 import '../../data/photo_look.dart' show Box;
 import '../parts.dart';
 import 'comic_voice_ui.dart';
 import 'pages_screen.dart';
+import 'best_frames.dart';
 import 'scenes_screen.dart';
 import 'seam_screen.dart';
 import '../widgets/phone_buttons.dart';
@@ -527,6 +529,13 @@ class MangaReaderState extends State<MangaReader>
     _page = page;
     _into = into;
     _remember();
+    if (show && _strip && _look.frames) {
+      // Ready by the next touch.
+      final o = _run[chapter];
+      for (final p in [page, page + 1]) {
+        if (p < o.pages.length) unawaited(_rowsAt(o, p));
+      }
+    }
     if (chapter == _run.length - 1) unawaited(_prepareNext());
     if (show) {
       _soon();
@@ -682,13 +691,9 @@ class MangaReaderState extends State<MangaReader>
     if (_strip) {
       final s = _scroll;
       if (s == null || !s.hasClients) return;
-      final by = s.position.viewportDimension * 0.85;
       if (!on && s.offset <= 0) return _toPrevious();
-      s.animateTo(
-        (s.offset + (on ? by : -by)).clamp(0, s.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      );
+      if (_look.frames) return unawaited(_turnFrame(on));
+      _stepBy(on, null);
       return;
     }
     final p = _pages;
@@ -701,6 +706,92 @@ class MangaReaderState extends State<MangaReader>
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
     );
+  }
+
+  void _stepBy(bool on, double? to) {
+    final s = _scroll;
+    if (s == null || !s.hasClients) return;
+    final by = s.position.viewportDimension * 0.85;
+    s.animateTo(
+      (to ?? s.offset + (on ? by : -by)).clamp(0, s.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
+  /// Rows of pages looked over, by the file and the number of the page.
+  final _rows = <String, Future<StripRows?>>{};
+  Future<StripRows?> _rowsAt(OpenChapter o, int page) {
+    final k = '${o.chapter.att}_$page';
+    final had = _rows.remove(k);
+    final f = _rows[k] =
+        had ??
+        o.zip
+            .read(o.pages[page])
+            .then((b) => lookAtStrip(_services, b))
+            .then<StripRows?>((x) => x?.rows, onError: (_) => null);
+    while (_rows.length > 12) {
+      _rows.remove(_rows.keys.first);
+    }
+    return f;
+  }
+
+  bool _stepping = false;
+
+  /// To the next picture of the strip, or the one before.
+  Future<void> _turnFrame(bool on) async {
+    if (_stepping) return;
+    _stepping = true;
+    double? to;
+    try {
+      final s = _scroll!, cells = _cells!;
+      final view = s.position.viewportDimension;
+      final a = cells[_cellAt(s.offset)];
+      final b = cells[_cellAt(s.offset + view - 1)];
+      final o = _run[a.chapter];
+      // From the page before to the one after those on the screen.
+      final from = math.max(0, (a.pages.firstOrNull ?? 0) - 1);
+      final last = b.chapter == a.chapter && b.pages.isNotEmpty
+          ? math.min(o.pages.length - 1, b.pages.first + 1)
+          : o.pages.length - 1;
+      if (a.pages.isNotEmpty && last - from < 8) {
+        final rows = await Future.wait([
+          for (var p = from; p <= last; p++) _rowsAt(o, p),
+        ]);
+        if (!mounted || !identical(cells, _cells) || !s.hasClients) return;
+        if (!rows.contains(null)) {
+          final top = <double>[], tall = <double>[];
+          for (var p = from; p <= last; p++) {
+            var y = 0.0, h = 0.0;
+            for (final (i, c) in cells.indexed) {
+              if (c.chapter != a.chapter || c.pages.firstOrNull != p) continue;
+              if (c.piece == 0) y = _tops[i];
+              h += c.height;
+            }
+            top.add(y);
+            tall.add(h);
+          }
+          final l = [for (final r in rows) r!];
+          double at(int page, int row) =>
+              top[page] + tall[page] * row / l[page].height;
+          to = sceneStep(
+            [
+              for (final p in planScenes(l, mode: SceneMode.scenes).pages)
+                if (drawnOf(p, l) case (final a, final b))
+                  (at(a.$1, a.$2), at(b.$1, b.$2)),
+            ],
+            s.offset,
+            view,
+            on,
+          );
+        }
+      }
+    } catch (_) {
+      // A step of a screen then.
+    } finally {
+      _stepping = false;
+    }
+    if (mounted) _stepBy(on, to);
   }
 
   void _toPrevious() {
@@ -1354,6 +1445,13 @@ class MangaReaderState extends State<MangaReader>
                   title: Text(label),
                   onTap: () => Navigator.pop(c, k),
                 ),
+              if (strip)
+                ListTile(
+                  key: const Key('mangaPage_best'),
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  title: const Text('Лучшие кадры главы'),
+                  onTap: () => Navigator.pop(c, 'best'),
+                ),
               if (stripChapters(node, [_nowOf(o.chapter)]).isNotEmpty)
                 ListTile(
                   key: const Key('mangaPage_scenes'),
@@ -1377,6 +1475,9 @@ class MangaReaderState extends State<MangaReader>
       case 'seam':
         final (at, into) = _middle();
         return _seams(o, page: at ?? page, into: into);
+      case 'best':
+        _stopAuto();
+        return openBestFrames(context, node, _nowOf(o.chapter));
       case 'scenes':
         _stopAuto();
         _flush();

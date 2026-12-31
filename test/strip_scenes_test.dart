@@ -136,4 +136,49 @@ void main() {
       (page: 1, top: 0, rows: 82, height: 82),
     ]);
   });
+
+  test('from picture to picture: whole in the middle, tall ones in steps', () {
+    const l = [(0.0, 300.0), (350.0, 700.0), (720.0, 2400.0), (2420.0, 2700.0)];
+    // The first two are seen whole already: on to the tall one.
+    expect(sceneStep(l, 0, 800, true), 720);
+    expect(sceneStep(l, 0, 500, true), 275);
+    expect(sceneStep(l, 720, 800, true), 1400);
+    expect(sceneStep(l, 1400, 800, true), 1600);
+    expect(sceneStep(l, 1600, 800, true), 2160);
+    expect(sceneStep(l, 2160, 800, true), isNull);
+    // And back the same way.
+    expect(sceneStep(l, 2160, 800, false), 1600);
+    expect(sceneStep(l, 1480, 800, false), 800);
+    expect(sceneStep(l, 720, 800, false), 525 - 400);
+    // Never stands still.
+    for (final on in [true, false]) {
+      for (var at = 0.0; at < 2300; at += 7) {
+        final to = sceneStep(l, at, 800, on);
+        if (to != null) expect(on ? to > at : to < at, isTrue, reason: '$at');
+      }
+    }
+  });
+
+  test('a rich picture is worth more than an empty one or words', () {
+    Uint8List px(int Function(int x, int y) f) {
+      final b = Uint8List(100 * 120 * 4);
+      for (var i = 0; i < 100 * 120; i++) {
+        final v = f(i % 100, i ~/ 100);
+        b[i * 4] = v >> 16;
+        b[i * 4 + 1] = v >> 8 & 255;
+        b[i * 4 + 2] = v & 255;
+        b[i * 4 + 3] = 255;
+      }
+      return b;
+    }
+
+    final rich = px(
+      (x, y) => (x * 53 + y * 97) % 200 << 16 | (x ~/ 9 * 40) % 200,
+    );
+    final words = px((x, y) => y > 50 && y < 60 && x.isEven ? 0 : 0xFFFFFF);
+    double worth(Uint8List b, [int to = 120]) => sceneWorth(b, 100, 0, to);
+    expect(worth(rich), greaterThan(worth(words) * 3));
+    expect(worth(rich), greaterThan(worth(rich, 30)));
+    expect(sceneWorth(rich, 100, 5, 5), 0);
+  });
 }

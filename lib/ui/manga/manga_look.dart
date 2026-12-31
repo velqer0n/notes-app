@@ -82,6 +82,9 @@ class MangaLook {
   /// Empty margins of a strip, percent of the screen on each side.
   final int pad;
 
+  /// A touch near the edge of a strip goes to the next picture, not a screen on.
+  final bool frames;
+
   /// For now as in the file: what is changed here waits, not lost.
   final bool plain;
 
@@ -95,6 +98,7 @@ class MangaLook {
   /// The same in dots a second.
   double get perSecond => 20 * math.pow(1.3, speed - 1).toDouble();
   const MangaLook({
+    this.frames = false,
     this.split = false,
     this.pad = 0,
     this.plain = false,
@@ -118,6 +122,7 @@ class MangaLook {
     ltr: j['ltr'] == true,
     clock: j['clock'] == true,
     keys: j['keys'] == true,
+    frames: j['frames'] == true,
     split: j['split'] == true,
     pad: ((j['pad'] as num?)?.toInt() ?? 0).clamp(0, 30),
     plain: j['plain'] == true,
@@ -132,6 +137,7 @@ class MangaLook {
     if (ltr) 'ltr': true,
     if (clock) 'clock': true,
     if (keys) 'keys': true,
+    if (frames) 'frames': true,
     if (split) 'split': true,
     if (pad > 0) 'pad': pad,
     if (plain) 'plain': true,
@@ -148,6 +154,7 @@ class MangaLook {
     int? speed,
     bool? clock,
     bool? keys,
+    bool? frames,
     bool? split,
     int? pad,
     bool? plain,
@@ -157,6 +164,7 @@ class MangaLook {
     plain: plain ?? this.plain,
     clock: clock ?? this.clock,
     keys: keys ?? this.keys,
+    frames: frames ?? this.frames,
     speed: speed ?? this.speed,
     crop: crop ?? this.crop,
     night: night ?? this.night,
@@ -306,6 +314,17 @@ Future<void> showMangaLook(
                     value: l.keys,
                     onChanged: (v) => put(l.copyWith(keys: v)),
                   ),
+                  if (isStrip)
+                    SwitchListTile(
+                      key: const Key('mangaFrames'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Листать по кадрам'),
+                      subtitle: const Text(
+                        'касание внизу или вверху экрана ставит кадр посередине',
+                      ),
+                      value: l.frames,
+                      onChanged: (v) => put(l.copyWith(frames: v)),
+                    ),
                   if (isStrip)
                     Row(
                       children: [

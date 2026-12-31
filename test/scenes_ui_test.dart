@@ -404,4 +404,94 @@ void main() {
     expect(p.height, 410);
     await t.pump(const Duration(seconds: 8));
   });
+
+  testWidgets('from picture to picture by a touch; the best ones are kept', (
+    t,
+  ) async {
+    t.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 2.6;
+    addTearDown(t.view.reset);
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    final n = await io(t, () async {
+      final dir = await Directory.systemTemp.createTemp('scenes');
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Кит',
+        template: 'title',
+      );
+      await _add(v, n, dir, '1');
+      await dir.delete(recursive: true);
+      await app.updateSettings(
+        v.settings.copyWith(manga: {...v.settings.manga, 'frames': true}),
+      );
+      return v.get(n.id)!;
+    });
+    unawaited(
+      Navigator.push(
+        t.element(find.byType(Scaffold).first),
+        MaterialPageRoute<void>(
+          builder: (_) => MangaReader(nodeId: n.id, chapterId: '1'),
+        ),
+      ),
+    );
+    await pumpUntil(t, find.byKey(const Key('mangaCount')));
+    await pumpIo(t);
+    await t.pump(const Duration(seconds: 1));
+    // The buttons go, then the lower edge.
+    await t.tapAt(const Offset(200, 460));
+    await t.pump(const Duration(seconds: 1));
+    double at() => t
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(MangaReader),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    await t.tapAt(const Offset(200, 850));
+    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 30 && at() == 0; i++) {
+      await pumpIo(t);
+    }
+    await t.pump(const Duration(seconds: 1));
+    // The first one had its end cut by the screen; then the second.
+    final first = at();
+    await t.tapAt(const Offset(200, 850));
+    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 30 && at() == first; i++) {
+      await pumpIo(t);
+    }
+    await t.pump(const Duration(seconds: 1));
+    // The second picture lies in the middle of the screen.
+    final dpr = t.view.devicePixelRatio;
+    final wide = 1080 / dpr / 200, view = 2400 / dpr;
+    expect(at(), closeTo((550 + 200) * wide - view / 2, 12));
+
+    await t.longPressAt(const Offset(200, 460));
+    await t.pump(const Duration(seconds: 1));
+    await t.ensureVisible(find.byKey(const Key('mangaPage_best')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const Key('mangaPage_best')));
+    await pumpUntil(t, find.byKey(const Key('best_2')));
+    await t.tap(find.byKey(const Key('bestPick_0')));
+    await t.tap(find.byKey(const Key('bestPick_2')));
+    await t.pump();
+    final was = v.get(n.id)!.attachments.length;
+    await t.tap(find.byKey(const Key('bestNote')));
+    for (var i = 0; i < 60 && v.get(n.id)!.attachments.length < was + 2; i++) {
+      await pumpIo(t);
+    }
+    expect(
+      [for (final a in v.get(n.id)!.attachments.skip(was)) a.name],
+      ['Глава 1, кадр 1.jpg', 'Глава 1, кадр 3.jpg'],
+    );
+    await t.pump(const Duration(seconds: 8));
+  });
 }

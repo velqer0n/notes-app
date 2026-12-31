@@ -628,3 +628,89 @@ ScenePage sceneAt(List<StripRows> pages, int page, int row) {
   _take(s, math.max(from, a - air), math.min(to, b + air), parts);
   return ScenePage(parts);
 }
+
+/// Where the strip is to be moved for the next picture ([on]) or the one
+/// before. [scenes]: their tops and ends in order, [at]: the top of the
+/// screen, [view]: its height. A picture that fits stands in the middle, a
+/// taller one is gone through in steps. Null: none is that way.
+double? sceneStep(
+  List<(double, double)> scenes,
+  double at,
+  double view,
+  bool on,
+) {
+  double middle((double, double) s) => s.$1 - (view - (s.$2 - s.$1)) / 2;
+  bool fits((double, double) s) => s.$2 - s.$1 <= view;
+  const hair = 4.0;
+  if (on) {
+    for (final s in scenes) {
+      if (s.$2 <= at + view + hair) continue;
+      if (fits(s)) return middle(s);
+      // Not begun yet, or in the middle of it.
+      if (s.$1 > at + hair) return s.$1;
+      return math.min(at + view * 0.85, s.$2 - view);
+    }
+    return null;
+  }
+  for (final s in scenes.reversed) {
+    if (s.$1 >= at - hair) continue;
+    if (fits(s)) return middle(s);
+    if (s.$2 < at + view - hair) return s.$2 - view;
+    return math.max(at - view * 0.85, s.$1);
+  }
+  return null;
+}
+
+/// Where the drawn of [scene] begins and ends (a page and a row of it),
+/// without the empty rows around.
+((int, int), (int, int)) drawnOf(ScenePage scene, List<StripRows> pages) {
+  final l = scene.parts;
+  var from = (l.first.page, l.first.top);
+  var to = (l.last.page, l.last.top + l.last.rows);
+  bool drawn(int page, int y) => pages[page].busy[y] > 0;
+  top:
+  for (final x in l) {
+    for (var y = x.top; y < x.top + x.rows; y++) {
+      if (drawn(x.page, y)) {
+        from = (x.page, math.max(x.top, y - 6));
+        break top;
+      }
+    }
+  }
+  end:
+  for (final x in l.reversed) {
+    for (var y = x.top + x.rows - 1; y >= x.top; y--) {
+      if (drawn(x.page, y)) {
+        to = (x.page, math.min(x.top + x.rows, y + 7));
+        break end;
+      }
+    }
+  }
+  return (from, to);
+}
+
+/// How much there is to look at in a picture: big, detailed and coloured
+/// before a small one, an empty one or one of words alone. [rgba]: the small
+/// picture of the strip, [wide] points wide, its rows [from]..[to].
+double sceneWorth(Uint8List rgba, int wide, int from, int to) {
+  to = math.min(to, rgba.length ~/ (wide * 4));
+  if (to - from < 2) return 0;
+  var edges = 0, colour = 0, pale = 0, n = 0;
+  int light(int o) => (rgba[o] * 3 + rgba[o + 1] * 6 + rgba[o + 2]) ~/ 10;
+  for (var y = from; y + 1 < to; y++) {
+    for (var x = 0; x + 1 < wide; x++) {
+      final o = (y * wide + x) * 4;
+      final l = light(o);
+      edges += (l - light(o + 4)).abs() + (l - light(o + wide * 4)).abs();
+      final (r, g, b) = (rgba[o], rgba[o + 1], rgba[o + 2]);
+      final most = math.max(r, math.max(g, b));
+      colour += most - math.min(r, math.min(g, b));
+      if (l > 244 || l < 8) pale++;
+      n++;
+    }
+  }
+  final size = math.min(1.0, (to - from) / (wide * 1.3));
+  return size *
+      (1 - pale / n * 0.9) *
+      (math.min(1, edges / n / 24) * 0.6 + math.min(1, colour / n / 90) * 0.4);
+}

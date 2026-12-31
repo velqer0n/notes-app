@@ -1,17 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/phone_folder.dart';
 import 'package:notty/services/comic_words.dart';
 import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/light_translator.dart';
+import 'package:notty/ui/manga/comic_words_ui.dart';
 import 'package:notty/ui/manga/page_words_screen.dart';
 import 'package:notty/ui/photo_translate.dart';
 import 'package:notty/ui/screens/translator_screen.dart';
 
 import 'fakes.dart';
+import 'helpers.dart';
 import 'page_words_test.dart' show BarEyes, Dict, comicPage;
 
 void main() {
@@ -132,6 +137,44 @@ void main() {
     await io(t, job.run);
     expect(job.photos.first.state, PhotoState.lacks);
     expect(job.lacks, 'en');
+    await t.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('chapters are ticked in the sheet, only they are translated', (
+    t,
+  ) async {
+    final (app, s) = await startApp(t);
+    await setupVault(t);
+    await ready(t, s);
+    final v = app.vault;
+    await io(t, () async {
+      final root = await tempDir();
+      for (var c = 1; c <= 6; c++) {
+        final b = await comicPage(c);
+        final a = Archive()..addFile(ArchiveFile('0.png', b.length, b));
+        File('${root.path}/Кит $c.zip')
+            .writeAsBytesSync(ZipEncoder().encode(a));
+      }
+      await takeIn(v, (await scanFolder(root))!, null, await tempDir());
+    });
+    final n = v.allNotes().single;
+    final all = chaptersOf(n);
+    unawaited(comicWordsSheet(t.element(find.byType(Scaffold).first), n));
+    await t.pumpAndSettle();
+    expect(find.text('Следующие 5 глав'), findsOneWidget);
+    await tap(t, 'wordsPick');
+    await tap(t, 'wordsPick_${all[1].id}');
+    await tap(t, 'wordsPick_${all[3].id}');
+    await tap(t, 'wordsPickGo');
+    final job = ComicTranslator.of(v);
+    for (var i = 0; i < 60; i++) {
+      await pumpIo(t);
+      if (job.lastOf(n) != null && job.taskOf(n) == null) break;
+    }
+    expect(
+      [for (final c in chaptersOf(v.get(n.id)!)) c.words.containsKey('ru')],
+      [false, true, false, true, false, false],
+    );
     await t.pump(const Duration(seconds: 8));
   });
 }

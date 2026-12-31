@@ -381,7 +381,8 @@ class _WordsSheetState extends State<_WordsSheet> {
                     onTap: () => _start(n, all),
                   ),
                   if (all.length > 2) ...[
-                    if (_ahead(n, all, to) case final l when l.isNotEmpty)
+                    if (_ahead(n, all, to) case final l
+                        when l.isNotEmpty && l.length < all.length)
                       ListTile(
                         key: const Key('wordsAhead'),
                         enabled: !_looking,
