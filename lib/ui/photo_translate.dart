@@ -20,7 +20,7 @@ import '../services/platform_services.dart';
 import '../services/smart_translator.dart' show SmartPart;
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
-import 'manga/comic_words_ui.dart' show keepMadePicture, photoWords;
+import 'manga/comic_words_ui.dart' show photoWords;
 import 'manga/page_words_screen.dart';
 import 'parts.dart';
 import 'smart_choice.dart';
@@ -41,7 +41,9 @@ class PhotoIn {
 
   /// With the translation drawn in, .jpg.
   Uint8List? made;
-  bool kept = false;
+
+  /// The attachment the result lies in, beside the original.
+  String? kept;
 }
 
 enum PhotoState {
@@ -125,7 +127,7 @@ class PhotosJob extends ChangeNotifier {
         result: [
           if (_stop) 'Остановлено.',
           'Переведено фото: $done из ${photos.length}',
-          if (photos.any((x) => x.kept)) '— лежат в тех же заметках',
+          if (photos.any((x) => x.kept != null)) '— лежат в тех же заметках',
           if (lacks case final l?)
             '. Не скачан перевод: ${translateLangs[l]?.toLowerCase() ?? l}',
         ].join(' '),
@@ -179,12 +181,24 @@ class PhotosJob extends ChangeNotifier {
     x.made = await pageWithWords(b, imageSize(b)!, x.words);
   }
 
-  /// Beside the original, once.
+  /// Beside the original, once; put right later, it is the same file anew.
   Future<void> keep(PhotoIn x) async {
     final n = vault.isDisposed ? null : vault.get(x.node!.id);
-    if (n == null || x.made == null || x.kept) return;
-    await keepMadePicture(vault, services, n, x.made!, madeName(x.name));
-    x.kept = true;
+    if (n == null || x.made == null) return;
+    final f = File('${(await services.tempDir()).path}/made_${newId()}.jpg');
+    try {
+      await f.writeAsBytes(x.made!);
+      final was = x.kept;
+      if (was != null && await vault.replaceAttachmentFile(n, was, f)) return;
+      x.kept = (await vault.addFileAttachment(
+        n,
+        f,
+        kind: AttachmentKind.image,
+        name: madeName(x.name),
+      )).id;
+    } finally {
+      if (await f.exists()) await f.delete();
+    }
   }
 }
 
@@ -276,7 +290,8 @@ Future<void> translatePhotos(
 );
 
 /// Into the gallery of the phone.
-Future<void> savePhotos(PlatformServices s, List<(String, Uint8List)> l) async {
+/// False: not all of them.
+Future<bool> savePhotos(PlatformServices s, List<(String, Uint8List)> l) async {
   var done = 0;
   String? place;
   try {
@@ -293,8 +308,10 @@ Future<void> savePhotos(PlatformServices s, List<(String, Uint8List)> l) async {
     Toasts.instance.show(
       done == 1 ? 'Сохранено: $place' : 'Сохранено фото: $done. $place',
     );
+    return true;
   } catch (e) {
     Toasts.instance.show('Сохранено фото: $done, дальше не вышло: $e');
+    return false;
   }
 }
 
@@ -322,6 +339,9 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
     smart: smartOn(context),
   );
   late final _bytes = [for (final x in widget.photos) x.bytes()];
+
+  /// Those of the phone are kept nowhere until they are downloaded.
+  bool _saved = false;
   bool get _own => widget.photos.any((x) => x.node != null);
 
   @override
@@ -345,6 +365,7 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
           : await translatorReady(context, from: _job.from, to: _job.to);
       if (!ok || !mounted) return;
     }
+    _saved = false;
     await _job.run();
     // Which language it is is known only now.
     final lang = _job.lacks;
@@ -352,6 +373,13 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
     if (await translatorReady(context, from: lang, to: _job.to) && mounted) {
       unawaited(_go());
     }
+  }
+
+  Future<void> _save(List<PhotoIn> made) async {
+    final ok = await savePhotos(context.services, [
+      for (final x in made) (madeName(x.name), x.made!),
+    ]);
+    if (ok && mounted) setState(() => _saved = true);
   }
 
   Future<void> _open(PhotoIn x) async {
@@ -370,6 +398,8 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
               ..lang = from
               ..state = words.isEmpty ? PhotoState.empty : PhotoState.done;
             await _job.draw(x);
+            _saved = false;
+            if (x.node != null) await _job.keep(x);
           },
         ),
       ),
@@ -389,62 +419,80 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
       final left = l.where(
         (x) => x.state == PhotoState.waits || x.state == PhotoState.lacks,
       );
-      return Scaffold(
-        appBar: AppBar(
-          title: Text('Перевод фото: ${l.length}'),
-          actions: [
-            if (made.isNotEmpty)
-              IconButton(
-                key: const Key('photosSave'),
-                tooltip: 'Скачать переводы на телефон',
-                icon: const Icon(Icons.download),
-                onPressed: () => unawaited(
-                  savePhotos(context.services, [
-                    for (final x in made) (madeName(x.name), x.made!),
-                  ]),
+      return PopScope(
+        canPop: _own || _saved || (made.isEmpty && !_job.running),
+        onPopInvokedWithResult: (did, _) async {
+          if (did) return;
+          if (await confirm(
+                context,
+                'Закрыть без скачивания?',
+                message: 'Переводы этих фото нигде не сохранены',
+                ok: 'Закрыть',
+                danger: true,
+              ) &&
+              context.mounted) {
+            Navigator.pop(context);
+          }
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text('Перевод фото: ${l.length}'),
+            actions: [
+              if (made.isNotEmpty)
+                IconButton(
+                  key: const Key('photosSave'),
+                  tooltip: 'Скачать переводы на телефон',
+                  icon: const Icon(Icons.download),
+                  onPressed: () => unawaited(_save(made)),
                 ),
-              ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
-            if (!_job.running) ...[
-              LangLine(
-                'С какого',
-                _job.from,
-                (v) => setState(() => _job.from = v),
-                any: true,
-              ),
-              LangLine('На какой', _job.to, (v) => setState(() => _job.to = v)),
-              SmartChoice(onChanged: () => mounted ? setState(() {}) : null),
             ],
-            if (_own)
-              Text(
-                'Перевод ляжет в ту же заметку рядом с оригиналом. Оригинал '
-                'не изменится. Экран можно закрыть',
-                style: TextStyle(color: NColors.textDim),
-              ),
-            const SizedBox(height: 8),
-            if (_job.running)
-              OutlinedButton(
-                key: const Key('photosStop'),
-                onPressed: _job.stop,
-                child: const Text('ОСТАНОВИТЬ'),
-              )
-            else if (left.isNotEmpty)
-              FilledButton(
-                key: const Key('photosGo'),
-                onPressed: () => unawaited(_go()),
-                child: Text(
-                  left.length == l.length ? 'ПЕРЕВЕСТИ' : 'ПЕРЕВЕСТИ ОСТАЛЬНЫЕ',
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: [
+              if (!_job.running) ...[
+                LangLine(
+                  'С какого',
+                  _job.from,
+                  (v) => setState(() => _job.from = v),
+                  any: true,
                 ),
-              ),
-            for (final (i, x) in l.indexed) ...[
-              const SizedBox(height: 16),
-              _photo(i, x),
+                LangLine(
+                  'На какой',
+                  _job.to,
+                  (v) => setState(() => _job.to = v),
+                ),
+                SmartChoice(onChanged: () => mounted ? setState(() {}) : null),
+              ],
+              if (_own)
+                Text(
+                  'Перевод ляжет в ту же заметку рядом с оригиналом. Оригинал '
+                  'не изменится. Экран можно закрыть',
+                  style: TextStyle(color: NColors.textDim),
+                ),
+              const SizedBox(height: 8),
+              if (_job.running)
+                OutlinedButton(
+                  key: const Key('photosStop'),
+                  onPressed: _job.stop,
+                  child: const Text('ОСТАНОВИТЬ'),
+                )
+              else if (left.isNotEmpty)
+                FilledButton(
+                  key: const Key('photosGo'),
+                  onPressed: () => unawaited(_go()),
+                  child: Text(
+                    left.length == l.length
+                        ? 'ПЕРЕВЕСТИ'
+                        : 'ПЕРЕВЕСТИ ОСТАЛЬНЫЕ',
+                  ),
+                ),
+              for (final (i, x) in l.indexed) ...[
+                const SizedBox(height: 16),
+                _photo(i, x),
+              ],
             ],
-          ],
+          ),
         ),
       );
     },

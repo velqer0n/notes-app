@@ -93,6 +93,24 @@ void main() {
     }
     expect(find.textContaining('переведено'), findsWidgets);
     expect(find.byKey(const Key('photosGo')), findsNothing);
+    // Not downloaded yet: it asks before all is lost.
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Закрыть без скачивания?'), findsOneWidget);
+    Navigator.pop(t.element(find.byType(AlertDialog)), false);
+    await t.pump(const Duration(milliseconds: 400));
+    await tap(t, 'photosSave');
+    for (var i = 0; i < 20 && s.saved.length < 2; i++) {
+      await pumpIo(t);
+    }
+    expect(s.saved.keys, ['shot0, перевод.jpg', 'shot1, перевод.jpg']);
+    await pumpIo(t);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    expect(find.byType(AlertDialog), findsNothing);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(find.byType(PhotosWordsScreen), findsNothing);
     await t.pump(const Duration(seconds: 8));
   });
 
@@ -131,6 +149,16 @@ void main() {
       [for (final a in n.attachments) a.name],
       ['shot0.png', 'shot1.png', 'shot0, перевод.jpg', 'shot1, перевод.jpg'],
     );
+    // A phrase put right: the same picture anew, not one more.
+    final was = n.attachments[2];
+    await io(t, () async {
+      final x = job.photos.first;
+      x.words.first.out = 'Шапка';
+      await job.draw(x);
+      await job.keep(x);
+      expectSync(await v.readAttachment(was.id), x.made);
+    });
+    expect(v.allNotes().single.attachments.length, 4);
     // A language that is not on the phone is said, not passed over.
     job.photos.first.state = PhotoState.waits;
     job.to = 'ja';
