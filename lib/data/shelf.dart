@@ -83,7 +83,10 @@ ShelfBook? _book(Node n) {
         : parts.where((s) => done.contains(s.id)).length;
     return ShelfBook(n, false, parts.length, read, placeOf(n) != null);
   }
-  final list = chaptersOf(n);
+  final list = [
+    for (final c in chaptersOf(n))
+      if (c.of.isEmpty) c,
+  ];
   if (list.isEmpty) return null;
   return ShelfBook(
     n,

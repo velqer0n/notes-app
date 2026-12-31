@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/manga.dart';
 import '../../data/models.dart';
-import '../../data/page_fix.dart' show oldPagesBack, oldPagesOf;
 import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show sealed;
 import '../../data/story.dart' show manyWord;
@@ -21,7 +20,7 @@ import 'manga_look.dart' show stripOf;
 /// The chapters of [n] read as one strip and kept on the phone.
 List<Chapter> stripChapters(Node n, [Iterable<Chapter>? of]) => [
   for (final c in of ?? chaptersOf(n))
-    if (!c.away && c.pages > 1 && (stripOf(n) ?? c.strip)) c,
+    if (!c.away && c.of.isEmpty && c.pages > 1 && (stripOf(n) ?? c.strip)) c,
 ];
 
 /// Shows how the pages of a strip are cut and cuts them between pictures.
@@ -32,6 +31,51 @@ Future<void> openScenes(BuildContext context, Node n, List<Chapter> l) =>
         builder: (_) => ScenesScreen(n.id, [for (final c in l) c.id]),
       ),
     );
+
+/// Puts new cuttings in place of the old chapters, or throws them away.
+Future<bool> settleTries(
+  BuildContext context,
+  Node n,
+  List<Chapter> l, {
+  required bool take,
+}) async {
+  final v = context.vault, s = context.services;
+  final job = SceneMaker.of(v);
+  if (job.taskOf(n) != null) {
+    showSnack(context, 'Глава ещё собирается, подождите');
+    return false;
+  }
+  final many = l.length > 1;
+  if (!await confirm(
+    context,
+    take
+        ? (many ? 'Заменить главы: ${l.length}?' : 'Заменить старую обрезку?')
+        : (many
+              ? 'Убрать новые обрезки: ${l.length}?'
+              : 'Убрать новую обрезку?'),
+    message: take
+        ? 'Старые страницы удалятся, на их месте будут новые. Место чтения, '
+              'отметка и перевод останутся'
+        : 'Старая глава останется, как была',
+    ok: take ? 'ЗАМЕНИТЬ' : 'УБРАТЬ',
+  )) {
+    return false;
+  }
+  try {
+    final done = await job.settle(s, n, [for (final c in l) c.id], take: take);
+    Toasts.instance.show(
+      done < l.length
+          ? 'Готово: $done из ${l.length}, остальные изменились'
+          : take
+          ? 'Новая обрезка на месте старой'
+          : 'Осталась старая',
+    );
+    return done > 0;
+  } catch (e) {
+    Toasts.instance.show('Не вышло, старая глава на месте: $e');
+    return false;
+  }
+}
 
 class ScenesScreen extends StatefulWidget {
   final String nodeId;
@@ -158,6 +202,8 @@ class _ScenesScreenState extends State<ScenesScreen> {
   Future<void> _go() async {
     final n = _node;
     if (n == null) return;
+    final shown = chaptersOf(n).where((c) => c.id == _shown).firstOrNull;
+    if ((shown, _rows) case (final c?, final l?)) keepStripRows(c, l);
     final ids = widget.chapters;
     await setAutoScenes(
       _vault,
@@ -165,35 +211,9 @@ class _ScenesScreenState extends State<ScenesScreen> {
       _auto ? AutoScenes(_way, {for (final c in chaptersOf(n)) c.id}) : null,
     );
     if (!mounted) return;
-    unawaited(_job.run(_services, n, ids, _way, looked: {_shown: ?_rows}));
+    unawaited(_job.run(_services, n, ids, _way));
     Toasts.instance.show('Собираю в фоне. Скажу, когда готово');
     Navigator.pop(context);
-  }
-
-  Future<void> _back(List<String> ids) async {
-    final n = _node;
-    if (n == null) return;
-    if (!await confirm(
-      context,
-      'Вернуть прежние страницы?',
-      message:
-          'Страницы станут такими, какими были до первого изменения'
-          '${ids.length > 1 ? '. Глав: ${ids.length}' : ''}',
-      ok: 'ВЕРНУТЬ',
-    )) {
-      return;
-    }
-    var done = 0;
-    for (final id in ids) {
-      final now = _node;
-      if (now == null) break;
-      if (await oldPagesBack(_vault, now, id)) done++;
-    }
-    _job.changed();
-    Toasts.instance.show(
-      done == ids.length ? 'Прежние страницы на месте' : 'Вернулось: $done',
-    );
-    if (mounted) await _look();
   }
 
   @override
@@ -208,10 +228,6 @@ class _ScenesScreenState extends State<ScenesScreen> {
       ];
       final plan = _plan, rows = _rows;
       final busy = _job.taskOf(n) != null;
-      final old = [
-        for (final id in widget.chapters)
-          if (oldPagesOf(n).containsKey(id)) id,
-      ];
       final idle =
           plan != null &&
           here.length == 1 &&
@@ -303,10 +319,10 @@ class _ScenesScreenState extends State<ScenesScreen> {
                   RadioListTile(
                     key: const Key('scenesSeamsMode'),
                     value: SceneMode.seams,
-                    title: const Text('Исправить разрезы'),
+                    title: const Text('Умная обрезка'),
                     subtitle: const Text(
-                      'Страницы почти те же, но кончаются между кадрами. '
-                      'Для чтения лентой',
+                      'Страниц примерно столько же, но каждая кончается между '
+                      'кадрами. Короткие кадры остаются вместе',
                     ),
                   ),
                   RadioListTile(
@@ -314,8 +330,8 @@ class _ScenesScreenState extends State<ScenesScreen> {
                     value: SceneMode.scenes,
                     title: const Text('Каждый кадр отдельно'),
                     subtitle: const Text(
-                      'Один кадр с его репликами на страницу. Удобно '
-                      'рассматривать, сохранять и листать',
+                      'Один кадр с его репликами на страницу. Листать '
+                      'дольше, зато удобно рассматривать',
                     ),
                   ),
                 ],
@@ -369,29 +385,10 @@ class _ScenesScreenState extends State<ScenesScreen> {
                 'Они разделятся там, где меньше нарисовано',
               ),
             const _Said(
-              'Прежние страницы сохранятся, их можно вернуть. Пока они '
-              'хранятся, глава занимает примерно вдвое больше. Место чтения '
-              'и перевод перейдут на новые страницы',
+              'Новая обрезка появится рядом со старой главой. Пролистайте её '
+              'и нажмите «Заменить» или «Не надо»: старая удалится только '
+              'после «Заменить». Место чтения и перевод перейдут',
             ),
-            if (old.isNotEmpty && !busy)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: TextButton.icon(
-                    key: const Key('scenesBack'),
-                    icon: const Icon(Icons.undo),
-                    label: Text(
-                      old.length > 1
-                          ? 'Вернуть прежние страницы: '
-                                '${old.length} '
-                                '${manyWord(old.length, 'глава', 'главы', 'глав')}'
-                          : 'Вернуть прежние страницы',
-                    ),
-                    onPressed: () => _back(old),
-                  ),
-                ),
-              ),
           ],
         ),
         bottomNavigationBar: SafeArea(

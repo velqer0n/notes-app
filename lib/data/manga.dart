@@ -31,6 +31,10 @@ class Chapter {
   /// Who translated it, by language: «smart», «both»; none: the light one.
   Map<String, String> by;
 
+  /// The chapter this one is another cutting of, to be looked at and put in
+  /// its place or thrown away; '' = a chapter like any other.
+  String of;
+
   Chapter({
     required this.id,
     this.att = '',
@@ -44,6 +48,7 @@ class Chapter {
     this.sent = 0,
     this.words = const {},
     this.by = const {},
+    this.of = '',
   });
 
   /// The pages are not on the phone.
@@ -77,6 +82,7 @@ class Chapter {
     sent: sent,
     words: words,
     by: by,
+    of: of,
   );
 
   /// What is the same chapter, wherever it came from.
@@ -97,6 +103,7 @@ class Chapter {
     if (sent > 0) 'sent': sent,
     if (words.isNotEmpty) 'words': words,
     if (by.isNotEmpty) 'by': by,
+    if (of.isNotEmpty) 'of': of,
   };
 
   factory Chapter.fromJson(Map j) => Chapter(
@@ -110,6 +117,7 @@ class Chapter {
     strip: j['strip'] == true,
     read: j['read'] == true,
     sent: (j['sent'] as num?)?.toInt() ?? 0,
+    of: '${j['of'] ?? ''}',
     by: {
       for (final e in ((j['by'] as Map?) ?? const {}).entries)
         '${e.key}': '${e.value}',
@@ -190,10 +198,10 @@ Chapter? nextChapter(Node n) {
   final i = at == null ? -1 : list.indexWhere((c) => c.id == at.chapter);
   if (i >= 0 && !list[i].read) return list[i];
   for (final c in list.skip(i + 1)) {
-    if (!c.read) return c;
+    if (!c.read && c.of.isEmpty) return c;
   }
   for (final c in list) {
-    if (!c.read) return c;
+    if (!c.read && c.of.isEmpty) return c;
   }
   return null;
 }

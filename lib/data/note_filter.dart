@@ -250,7 +250,7 @@ int partsOf(Node n) {
   return [
     p.total,
     p.done,
-    chaptersOf(n).length,
+    chaptersOf(n).where((c) => c.of.isEmpty).length,
     if (isStory(n)) storyParts(n).length,
   ].reduce(math.max);
 }

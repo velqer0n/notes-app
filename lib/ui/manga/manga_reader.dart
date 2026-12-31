@@ -46,6 +46,7 @@ import '../parts.dart';
 import 'comic_voice_ui.dart';
 import 'pages_screen.dart';
 import 'scenes_screen.dart';
+import 'seam_screen.dart';
 import '../widgets/phone_buttons.dart';
 import '../who/photo_search.dart' show openPhotoSearch;
 
@@ -223,7 +224,14 @@ class MangaReaderState extends State<MangaReader>
   List<Chapter> get _all => chaptersOf(node);
 
   Chapter? _beside(String id, int step) {
-    final l = _all;
+    final all = _all;
+    final now = all.where((c) => c.id == id).firstOrNull;
+    // One picture story is not read twice: a new cutting stands for its old
+    // chapter while it is open, and is passed by otherwise.
+    final l = [
+      for (final c in all)
+        if (c.id == id || c.of.isEmpty && c.id != now?.of) c,
+    ];
     final i = l.indexWhere((c) => c.id == id);
     final to = i + step;
     return i < 0 || to < 0 || to >= l.length ? null : l[to];
@@ -278,6 +286,20 @@ class MangaReaderState extends State<MangaReader>
   /// A chapter open here was cut anew: read on from the same picture.
   void _recut() {
     if (!mounted || _run.isEmpty || _vault.isDisposed) return;
+    final id = _run[_chapter].chapter.id;
+    if (!_all.any((c) => c.id == id)) {
+      // The new cutting took the place of the old chapter, or was not wanted.
+      final to = _run[_chapter].chapter.of;
+      _saveTimer?.cancel();
+      _saveTimer = null;
+      _dirty = false;
+      if (!_all.any((c) => c.id == to)) return;
+      final at = mangaPlace(node);
+      final here = at?.chapter == to ? at : null;
+      _stopAuto();
+      unawaited(_openAt(to, here?.page ?? 0, into: here?.into ?? 0));
+      return;
+    }
     final other = _run.any((o) {
       final now = _all.where((c) => c.id == o.chapter.id).firstOrNull;
       return now != null &&
@@ -286,7 +308,6 @@ class MangaReaderState extends State<MangaReader>
     if (!other) return;
     _stopAuto();
     _saveTimer?.cancel();
-    final id = _run[_chapter].chapter.id;
     final at = mangaPlace(node);
     final here = at?.chapter == id ? at : null;
     unawaited(_openAt(id, here?.page ?? _page, into: here?.into ?? 0));
@@ -1184,6 +1205,18 @@ class MangaReaderState extends State<MangaReader>
 
   /// The whole picture in the middle of the screen, looked at and kept as
   /// one, whatever pages it lies on. What to do with it, and its bytes.
+  /// The page in the middle of the screen of a strip and how far down it.
+  (int?, double) _middle() {
+    final s = _scroll;
+    if (!_strip || s == null || !s.hasClients) return (null, 0.5);
+    final (i, share) = _lineTops(s.offset + s.position.viewportDimension / 2);
+    final cell = _cells![i];
+    if (cell.pages.isEmpty) return (null, 0.5);
+    final page = cell.pages.first;
+    final all = _run[cell.chapter].piecesOf(page);
+    return (page, (cell.piece + share) / math.max(1, all));
+  }
+
   Future<(String, Uint8List)?> _sceneOf(OpenChapter o) async {
     final s = _scroll!;
     final (i, share) = _lineTops(s.offset + s.position.viewportDimension / 2);
@@ -1276,6 +1309,14 @@ class MangaReaderState extends State<MangaReader>
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(title: Text(o.chapter.label), subtitle: Text(what)),
+              if (o.chapter.of.isNotEmpty)
+                ListTile(
+                  key: const Key('mangaPage_seam'),
+                  leading: const Icon(Icons.report_outlined),
+                  title: const Text('Тут косяк'),
+                  subtitle: const Text('Показать это место и поправить разрез'),
+                  onTap: () => Navigator.pop(c, 'seam'),
+                ),
               if (strip)
                 ListTile(
                   key: const Key('mangaPage_scene'),
@@ -1317,7 +1358,7 @@ class MangaReaderState extends State<MangaReader>
                 ListTile(
                   key: const Key('mangaPage_scenes'),
                   leading: const Icon(Icons.vertical_split_outlined),
-                  title: const Text('Собрать разрезанные кадры'),
+                  title: const Text('Умная обрезка'),
                   onTap: () => Navigator.pop(c, 'scenes'),
                 ),
             ],
@@ -1333,6 +1374,9 @@ class MangaReaderState extends State<MangaReader>
       (v, scene) = x;
     }
     switch (v) {
+      case 'seam':
+        final (at, into) = _middle();
+        return _seams(o, page: at ?? page, into: into);
       case 'scenes':
         _stopAuto();
         _flush();
@@ -1638,6 +1682,67 @@ class MangaReaderState extends State<MangaReader>
   late bool _small = context.app.settings.views['mangaStrip'] != false;
 
   double? _drag;
+  Chapter? _tryFor(OpenChapter o) =>
+      triesOf(node).where((c) => c.of == o.chapter.id).firstOrNull;
+
+  /// The same picture in the other cutting.
+  Future<void> _otherCut(OpenChapter o) async {
+    _stopAuto();
+    final to = await otherPlace(_vault, node, o.chapter.id, _page, _into);
+    if (to == null || !mounted) return;
+    await _openAt(to.chapter, to.page, into: to.into);
+  }
+
+  Future<void> _settle(OpenChapter o, bool take) async {
+    _stopAuto();
+    _flush();
+    await settleTries(context, node, [_nowOf(o.chapter)], take: take);
+  }
+
+  Future<void> _seams(OpenChapter o, {int? page, double into = 0}) async {
+    _stopAuto();
+    _flush();
+    await openSeams(context, node, o.chapter.id, page: page, into: into);
+  }
+
+  Widget _tryBar(OpenChapter o) {
+    final made = o.chapter.of.isNotEmpty;
+    final doubt = made ? tryOf(node, o.chapter.id)?.doubt.length ?? 0 : 0;
+    Widget act(String key, String text, VoidCallback go) =>
+        TextButton(key: Key(key), onPressed: go, child: Text(text));
+    return Material(
+      key: const Key('mangaTry'),
+      color: Colors.black.withValues(alpha: 0.82),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: made
+              ? [
+                  act('tryOther', 'КАК БЫЛО', () => unawaited(_otherCut(o))),
+                  if (doubt > 0)
+                    act(
+                      'tryDoubt',
+                      'ПРОВЕРИТЬ МЕСТА: $doubt',
+                      () => unawaited(_seams(o)),
+                    ),
+                  act('tryNo', 'НЕ НАДО', () => unawaited(_settle(o, false))),
+                  act('tryYes', 'ЗАМЕНИТЬ', () => unawaited(_settle(o, true))),
+                ]
+              : [
+                  act(
+                    'tryOther',
+                    'ПОСМОТРЕТЬ НОВУЮ ОБРЕЗКУ',
+                    () => unawaited(_otherCut(o)),
+                  ),
+                ],
+        ),
+      ),
+    );
+  }
+
   Widget _bottom(OpenChapter c) {
     final last = _last(c);
     final at = (_drag ?? _page.toDouble()).clamp(0.0, last.toDouble());
@@ -1823,6 +1928,9 @@ class MangaReaderState extends State<MangaReader>
                         removeBottom: _bars,
                         child: ComicVoiceBar(node),
                       ),
+                    if (_bars &&
+                        (c.chapter.of.isNotEmpty || _tryFor(c) != null))
+                      _tryBar(c),
                     if (_bars) _bottom(c),
                   ],
                 ),

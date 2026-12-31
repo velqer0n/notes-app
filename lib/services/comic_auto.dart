@@ -56,6 +56,7 @@ List<Chapter> newForWords(Vault v, Node n) {
   return [
     for (final c in chaptersOf(n))
       if (!c.away &&
+          c.of.isEmpty &&
           !a.known.contains(c.id) &&
           !(begun?.contains(c.id) ?? false))
         c,

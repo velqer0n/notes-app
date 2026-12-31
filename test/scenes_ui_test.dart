@@ -6,7 +6,6 @@ import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
-import 'package:notty/data/page_fix.dart';
 import 'package:notty/data/page_words.dart';
 import 'package:notty/data/page_zip.dart';
 import 'package:notty/data/phone_folder.dart' show sealed;
@@ -79,98 +78,131 @@ Future<Chapter> _add(Vault v, Node n, Directory dir, String id) async {
 }
 
 void main() {
-  testWidgets('cut anew: whole pictures, the place, the words, and back', (
-    t,
-  ) async {
-    final (app, services) = await startApp(t);
-    await setupVault(t);
-    final v = app.vault;
-    late Node n;
-    final dir = await io(t, () => Directory.systemTemp.createTemp('scenes'));
-    await io(t, () async {
-      n = await v.createNode(
-        NodeType.note,
-        null,
-        title: 'Кит',
-        template: 'title',
-      );
-      final c = await _add(v, n, dir, '1');
-      setMangaPlace(n, (chapter: '1', page: 1, into: 0.1));
-      final old = (await PageZip.open(sealed(v, c.att))).pages();
-      final w = ChapterWords('ru', from: 'en');
-      const box = Box(0.2, 0.5, 0.6, 0.7);
-      for (final e in old) {
-        w.pages[wordsKey(e)] = [];
-      }
-      w.pages[wordsKey(old[1])] = [
-        PageBubble(
-          lines: const [box],
-          room: box,
-          size: 0.05,
-          text: 'Hi',
-          out: 'Привет',
-        ),
-      ];
-      await saveWords(v, services, n, '1', 'ru', w);
-
-      final r = await recutChapter(
-        v,
-        services,
-        v.get(n.id)!,
-        '1',
-        const SceneWay(SceneMode.scenes),
-      );
-      expectSync((r!.was, r.now, r.cured, r.torn), (3, 3, 2, 0));
-      n = v.get(n.id)!;
-      final now = chaptersOf(n).single;
-      expectSync(now.pages, 3);
-      final z = await PageZip.open(sealed(v, now.att));
-      final pages = [
-        for (final e in z.pages()) img.decodeJpg(await z.read(e))!,
-      ];
-      expectSync([for (final p in pages) p.height], [500, 500, 500]);
-      // One colour each, from its top to its bottom.
-      for (final (i, p) in pages.indexed) {
-        for (final y in [60, 199, 201, 440]) {
-          final q = p.getPixel(100, y);
-          final l = [q.r, q.g, q.b];
-          expectSync(
-            l.indexOf(l.reduce((a, b) => a > b ? a : b)),
-            i,
-            reason: 'page $i row $y',
-          );
+  testWidgets(
+    'cut anew beside the old one: whole pictures, then put in its place',
+    (t) async {
+      final (app, services) = await startApp(t);
+      await setupVault(t);
+      final v = app.vault;
+      late Node n;
+      final dir = await io(t, () => Directory.systemTemp.createTemp('scenes'));
+      await io(t, () async {
+        n = await v.createNode(
+          NodeType.note,
+          null,
+          title: 'Кит',
+          template: 'title',
+        );
+        final c = await _add(v, n, dir, '1');
+        setMangaPlace(n, (chapter: '1', page: 1, into: 0.1));
+        final old = (await PageZip.open(sealed(v, c.att))).pages();
+        final w = ChapterWords('ru', from: 'en');
+        const box = Box(0.2, 0.5, 0.6, 0.7);
+        for (final e in old) {
+          w.pages[wordsKey(e)] = [];
         }
-      }
-      // Row 750 of the strip: page 2, half of it.
-      expectSync(mangaPlace(n), (chapter: '1', page: 1, into: 0.5));
-      final words = (await readWords(v, now, 'ru'))!;
-      final b = words.pages[wordsKey(z.pages()[1])]!.single;
-      expectSync(b.out, 'Привет');
-      expectSync(b.box.t, closeTo((700 + 100 - 500) / 200, 0.001));
-      expectSync(words.pages[wordsKey(z.pages()[0])], isEmpty);
+        w.pages[wordsKey(old[1])] = [
+          PageBubble(
+            lines: const [box],
+            room: box,
+            size: 0.05,
+            text: 'Hi',
+            out: 'Привет',
+          ),
+        ];
+        await saveWords(v, services, n, '1', 'ru', w);
 
-      // Whole already: nothing is written.
-      final size = now.size;
-      final again = await recutChapter(
-        v,
-        services,
-        n,
-        '1',
-        const SceneWay(SceneMode.scenes),
-      );
-      expectSync(
-        (again!.cured, chaptersOf(v.get(n.id)!).single.size),
-        (0, size),
-      );
+        final r = await makeTry(
+          v,
+          services,
+          v.get(n.id)!,
+          '1',
+          const SceneWay(SceneMode.scenes),
+        );
+        expectSync((r!.was, r.now, r.cured, r.torn), (3, 3, 2, 0));
+        n = v.get(n.id)!;
+        // The old one stands as it was, the new one is after it.
+        expectSync(
+          [for (final x in chaptersOf(n)) (x.att == c.att, x.of)],
+          [(true, ''), (false, '1')],
+        );
+        final now = chaptersOf(n).last;
+        expectSync(now.pages, 3);
+        expectSync(nextChapter(n)!.id, '1');
+        final z = await PageZip.open(sealed(v, now.att));
+        final pages = [
+          for (final e in z.pages()) img.decodeJpg(await z.read(e))!,
+        ];
+        expectSync([for (final p in pages) p.height], [500, 500, 500]);
+        // One colour each, from its top to its bottom.
+        for (final (i, p) in pages.indexed) {
+          for (final y in [60, 199, 201, 440]) {
+            final q = p.getPixel(100, y);
+            final l = [q.r, q.g, q.b];
+            expectSync(
+              l.indexOf(l.reduce((a, b) => a > b ? a : b)),
+              i,
+              reason: 'page $i row $y',
+            );
+          }
+        }
+        expectSync(mangaPlace(n)!.chapter, '1');
+        final words = (await readWords(v, now, 'ru'))!;
+        final b = words.pages[wordsKey(z.pages()[1])]!.single;
+        expectSync(b.out, 'Привет');
+        expectSync(b.box.t, closeTo((700 + 100 - 500) / 200, 0.001));
+        expectSync(words.pages[wordsKey(z.pages()[0])], isEmpty);
 
-      expectSync(await oldPagesBack(v, v.get(n.id)!, '1'), isTrue);
-      final back = await PageZip.open(
-        sealed(v, chaptersOf(v.get(n.id)!).single.att),
-      );
-      expectSync(back.pages().map(wordsKey), old.map(wordsKey));
-      await dir.delete(recursive: true);
-    });
-  });
+        // Put right by hand: the first cut is gone, the other is moved.
+        final t1 = tryOf(n, now.id)!;
+        expectSync(t1.cuts, hasLength(2));
+        final by = await makeTry(
+          v,
+          services,
+          n,
+          '1',
+          t1.way,
+          at: [t1.cuts[1] + 10],
+          fine: {t1.cuts[1] + 10},
+        );
+        n = v.get(n.id)!;
+        expectSync((by!.now, chaptersOf(n).last.id), (2, now.id));
+        expectSync(chaptersOf(n).last.words.keys, ['ru']);
+        expectSync(tryOf(n, now.id)!.fine, {t1.cuts[1] + 10});
+        expectSync(v.store.attachmentFile(now.att).existsSync(), isFalse);
+        await makeTry(v, services, n, '1', t1.way, at: t1.cuts);
+        n = v.get(n.id)!;
+
+        // Row 750 of the strip: page 2, half of it, and back again.
+        final to = (await otherPlace(v, n, '1', 1, 0.1))!;
+        expectSync((to.page, to.into), (1, 0.5));
+        final from = (await otherPlace(v, n, to.chapter, to.page, to.into))!;
+        expectSync((from.chapter, from.page), ('1', 1));
+        expectSync(from.into, closeTo(0.1, 0.001));
+
+        expectSync(v.store.attachmentFile(c.att).existsSync(), isTrue);
+        expectSync(await acceptTry(v, services, n, now.id), isTrue);
+        n = v.get(n.id)!;
+        final one = chaptersOf(n).single;
+        expectSync((one.id, one.pages, one.of), ('1', 3, ''));
+        expectSync(mangaPlace(n), (chapter: '1', page: 1, into: 0.5));
+        expectSync(v.store.attachmentFile(c.att).existsSync(), isFalse);
+        expectSync((await readWords(v, one, 'ru'))!.pages, hasLength(3));
+        expectSync(n.data['scenesTry'], isNull);
+
+        // Whole already: nothing is made.
+        final again = await makeTry(
+          v,
+          services,
+          n,
+          '1',
+          const SceneWay(SceneMode.scenes),
+        );
+        expectSync((again!.id, chaptersOf(v.get(n.id)!).length), (null, 1));
+        await dir.delete(recursive: true);
+      });
+    },
+  );
 
   testWidgets('chapters that come later are cut by themselves, once', (
     t,
@@ -200,7 +232,12 @@ void main() {
       expectSync(job.anyNew, isTrue);
       await job.cutNew(services);
       expectSync(job.anyNew, isFalse);
-      expectSync(oldPagesOf(v.get(n.id)!).keys, ['2']);
+      expectSync([for (final c in triesOf(v.get(n.id)!)) c.of], ['2']);
+      // Not wanted: only the old one is left.
+      await job.settle(services, v.get(n.id)!, [
+        triesOf(v.get(n.id)!).single.id,
+      ], take: false);
+      expectSync([for (final c in chaptersOf(v.get(n.id)!)) c.id], ['1', '2']);
       expectSync(autoScenesOf(v.get(n.id)!)!.known, {'1', '2'});
       await dir.delete(recursive: true);
     });
@@ -248,15 +285,74 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('короче на'), findsOneWidget);
     await t.tap(find.byKey(const Key('scenesGo')));
-    for (var i = 0; i < 100 && oldPagesOf(v.get(n.id)!).isEmpty; i++) {
+    for (var i = 0; i < 100 && triesOf(v.get(n.id)!).isEmpty; i++) {
       await pumpIo(t);
     }
     await pumpIo(t);
     await t.pumpAndSettle();
     expect(find.byType(ScenesScreen), findsNothing);
-    expect(chaptersOf(v.get(n.id)!).single.pages, 3);
-    expect(oldPagesOf(v.get(n.id)!), hasLength(1));
+    expect(triesOf(v.get(n.id)!), hasLength(1));
     await t.pumpAndSettle(const Duration(seconds: 8));
+
+    // Read, put right, and put in place, all from the reader.
+    final made = triesOf(v.get(n.id)!).single;
+    unawaited(
+      Navigator.push(
+        t.element(find.byType(Scaffold).first),
+        MaterialPageRoute<void>(
+          builder: (_) => MangaReader(nodeId: n.id, chapterId: made.id),
+        ),
+      ),
+    );
+    await pumpUntil(t, find.byKey(const Key('mangaTry')));
+    await pumpIo(t);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(const Key('tryOther')));
+    await pumpUntil(t, find.text('ПОСМОТРЕТЬ НОВУЮ ОБРЕЗКУ'));
+    await t.tap(find.byKey(const Key('tryOther')));
+    await pumpUntil(t, find.byKey(const Key('tryYes')));
+    await pumpIo(t);
+    await t.pump(const Duration(seconds: 1));
+    await t.longPressAt(const Offset(200, 460));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(const Key('mangaPage_seam')));
+    await pumpUntil(t, find.byKey(const Key('seamLine')));
+    for (var i = 0; i < 30 && find.byType(Image).evaluate().isEmpty; i++) {
+      await pumpIo(t);
+    }
+    final was = tryOf(v.get(n.id)!, made.id)!.cuts;
+    // Into the picture: said so. Better: back into the empty place.
+    await t.drag(find.byKey(const Key('seamPicture')), const Offset(0, 150));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('по рисунку'), findsOneWidget);
+    await t.tap(find.byKey(const Key('seamBetter')));
+    await pumpIo(t);
+    expect(find.textContaining('рисунок цел'), findsOneWidget);
+    await t.tap(find.byKey(const Key('seamJoin')));
+    await pumpIo(t);
+    await t.tap(find.byKey(const Key('seamDone')));
+    for (
+      var i = 0;
+      i < 100 && (tryOf(v.get(n.id)!, made.id)?.cuts ?? was).length == was.length;
+      i++
+    ) {
+      await pumpIo(t);
+    }
+    expect(tryOf(v.get(n.id)!, made.id)!.cuts, hasLength(was.length - 1));
+    for (var i = 0; i < 10; i++) {
+      await pumpIo(t);
+    }
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(const Key('tryYes')));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('ЗАМЕНИТЬ').last);
+    for (var i = 0; i < 100 && triesOf(v.get(n.id)!).isNotEmpty; i++) {
+      await pumpIo(t);
+    }
+    expect(chaptersOf(v.get(n.id)!).single.id, '1');
+    await pumpUntil(t, find.byKey(const Key('mangaCount')));
+    expect(find.byKey(const Key('mangaTry')), findsNothing);
+    await t.pump(const Duration(seconds: 8));
   });
 
   testWidgets('reader: the whole picture, though it is cut', (t) async {

@@ -321,7 +321,8 @@ Future<void> deleteChapters(Vault v, Node t, Set<String> ids) async {
   ];
   setChapters(t, [
     for (final c in list)
-      if (!ids.contains(c.id)) c,
+      // A new cutting of a chapter that is gone is a chapter by itself.
+      if (!ids.contains(c.id)) ids.contains(c.of) ? (c..of = '') : c,
   ]);
   await v.save(t);
   for (final id in gone) {

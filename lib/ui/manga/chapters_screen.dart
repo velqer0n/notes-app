@@ -30,6 +30,7 @@ import 'manga_archive_ui.dart';
 import 'manga_reader.dart';
 import 'pages_screen.dart';
 import 'phone_folder_screen.dart';
+import '../../services/strip_maker.dart' show triesOf;
 import 'scenes_screen.dart';
 import 'split_screen.dart';
 import '../widgets/quiet_builder.dart';
@@ -99,7 +100,10 @@ class ChaptersCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = chaptersOf(node);
+    final list = [
+      for (final c in chaptersOf(node))
+        if (c.of.isEmpty) c,
+    ];
     if (list.isEmpty) return const SizedBox.shrink();
     final next = nextChapter(node);
     final at = mangaPlace(node);
@@ -513,6 +517,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
         _chosen.removeWhere((id) => !all.any((c) => c.id == id));
         if (n != null) unawaited(_lookInside(n, all));
         final some = _chosen.isNotEmpty;
+        final tries = n == null ? const <Chapter>[] : triesOf(n);
         final picked = all.where((c) => _chosen.contains(c.id)).toList();
         final here = picked.where((c) => !c.away).toList();
         _scroll ??= ScrollController(
@@ -612,7 +617,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               const PopupMenuItem(
                                 key: Key('chaptersScenesOf'),
                                 value: 'scenes',
-                                child: Text('Собрать разрезанные кадры'),
+                                child: Text('Умная обрезка'),
                               ),
                             if (here.length == picked.length)
                               if (picked.length > 1) ...const [
@@ -735,7 +740,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             const PopupMenuItem(
                               key: Key('chaptersScenes'),
                               value: 'scenes',
-                              child: Text('Собрать разрезанные кадры'),
+                              child: Text('Умная обрезка'),
                             ),
                           if (_long(all) case final c?)
                             PopupMenuItem(
@@ -849,6 +854,30 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                     ),
                     onTap: () => openCuts(context, n!, _long(all)!),
                   ),
+                if (tries.length > 1 && !some && !widget.pick)
+                  Padding(
+                    key: const Key('triesAll'),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('Новых обрезок: ${tries.length}')),
+                        TextButton(
+                          key: const Key('triesNo'),
+                          onPressed: () => unawaited(
+                            settleTries(context, n!, tries, take: false),
+                          ),
+                          child: const Text('УБРАТЬ ВСЕ'),
+                        ),
+                        TextButton(
+                          key: const Key('triesYes'),
+                          onPressed: () => unawaited(
+                            settleTries(context, n!, tries, take: true),
+                          ),
+                          child: const Text('ЗАМЕНИТЬ ВСЕ'),
+                        ),
+                      ],
+                    ),
+                  ),
                 Expanded(
                   child: list.isEmpty && all.isNotEmpty
                       ? const Center(child: Text('Всё прочитано'))
@@ -910,6 +939,33 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                   ? Icon(
                                       Icons.cloud_outlined,
                                       color: NColors.textDim,
+                                    )
+                                  : !some &&
+                                        !widget.pick &&
+                                        tries.any((x) => x.id == c.id)
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        TextButton(
+                                          key: Key('tryYes_${c.id}'),
+                                          onPressed: () => unawaited(
+                                            settleTries(context, n!, [
+                                              c,
+                                            ], take: true),
+                                          ),
+                                          child: const Text('ЗАМЕНИТЬ'),
+                                        ),
+                                        IconButton(
+                                          key: Key('tryNo_${c.id}'),
+                                          tooltip: 'Не надо, убрать',
+                                          icon: const Icon(Icons.close),
+                                          onPressed: () => unawaited(
+                                            settleTries(context, n!, [
+                                              c,
+                                            ], take: false),
+                                          ),
+                                        ),
+                                      ],
                                     )
                                   : null,
                               onTap: some

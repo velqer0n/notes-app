@@ -19,14 +19,19 @@ class StripRows {
 
   /// The first and the last row, [edgeFields] fields of three colours.
   final Uint8List first, last;
+
+  /// It moves (.gif): joined with others it would stand still, so it stays
+  /// a page of its own.
+  final bool moves;
   const StripRows(
     this.width,
     this.height,
     this.busy,
     this.tone,
     this.first,
-    this.last,
-  );
+    this.last, {
+    this.moves = false,
+  });
 }
 
 const edgeFields = 80;
@@ -95,7 +100,8 @@ StripRows readRows(Uint8List rgba, int w, int h) {
 }
 
 /// Rows read in pieces, from the top down, as one page.
-StripRows joinedRows(List<StripRows> l) => l.length == 1
+StripRows joinedRows(List<StripRows> l, {bool moves = false}) =>
+    l.length == 1 && !moves
     ? l.single
     : StripRows(
         l.first.width,
@@ -104,6 +110,7 @@ StripRows joinedRows(List<StripRows> l) => l.length == 1
         Uint8List.fromList([for (final r in l) ...r.tone]),
         l.first.first,
         l.last.last,
+        moves: moves,
       );
 
 enum SceneMode {
@@ -135,12 +142,22 @@ class ScenePlan {
 
   /// Rows of empty space left out, and of all there were.
   final int dropped, total;
+
+  /// Rows of the whole strip after which a new page begins, and whether a
+  /// picture is parted there.
+  final List<(int, bool)> cuts;
+
+  /// Pages (from 0) whose end should be looked at: a picture is parted there
+  /// or the empty place is narrow.
+  final List<int> doubt;
   const ScenePlan(
     this.width,
     this.pages,
     this.bad, {
     this.dropped = 0,
     this.total = 0,
+    this.cuts = const [],
+    this.doubt = const [],
   });
 
   int get torn => pages.where((p) => p.torn).length;
@@ -232,12 +249,44 @@ class _Strip {
 
   /// The picture goes on from page [i] to the next: the two rows are alike.
   bool goesOn(int i) {
+    if (pages[i].moves || pages[i + 1].moves) return false;
     final a = pages[i].last, b = pages[i + 1].first;
     var off = 0;
     for (var k = 0; k < a.length; k++) {
       off += (a[k] - b[k]).abs();
     }
     return off <= a.length * 24;
+  }
+
+  /// Borders where one thing ends and another begins.
+  late final forced = {
+    for (var i = 0; i + 1 < pages.length; i++)
+      if (!goesOn(i)) starts[i + 1],
+  };
+
+  /// Little room around the cut, or none.
+  bool narrow(int at) {
+    if (forced.contains(at)) return false;
+    final room = math.max(8, width ~/ 40);
+    var a = at, b = at;
+    while (a > 0 && at - a < room && busy[a - 1] == 0) {
+      a--;
+    }
+    while (b < length && b - at < room && busy[b] == 0) {
+      b++;
+    }
+    return b - a < room;
+  }
+
+  /// How good it is to cut in the band [x] in place of [near], less is
+  /// better: a wide place between two groups is worth going further for.
+  double cost((int, int) x, int near) {
+    final far = near < x.$1
+        ? x.$1 - near
+        : near > x.$2
+        ? near - x.$2
+        : 0;
+    return far / width - math.min(x.$2 - x.$1, width * 0.45) / width * 2.5;
   }
 
   bool quiet(int at) {
@@ -278,16 +327,31 @@ List<int> tornAfter(List<StripRows> pages) {
 }
 
 /// How [pages] are to be cut. [gapMost]: empty space taller than so many
-/// widths is made that tall; null: it stays.
+/// widths is made that tall; null: it stays. [at]: cut there and nowhere
+/// else, as it was put right by hand.
 ScenePlan planScenes(
   List<StripRows> pages, {
   SceneMode mode = SceneMode.seams,
   double? gapMost,
+  List<int>? at,
 }) {
   if (pages.isEmpty) return const ScenePlan(0, [], []);
   final s = _Strip(pages);
   final bad = tornAfter(pages);
-  final cuts = mode == SceneMode.seams ? _seams(s, bad) : _scenes(s);
+  final still = [
+    for (final (i, p) in pages.indexed)
+      if (p.moves) (s.starts[i], s.starts[i + 1]),
+  ];
+  bool inStill(int y) => still.any((m) => y > m.$1 && y < m.$2);
+  final cuts = [
+    for (final c
+        in at != null
+            ? _byHand(s, at)
+            : mode == SceneMode.seams
+            ? _seams(s, bad)
+            : _scenes(s))
+      if (!inStill(c.$1)) c,
+  ];
   // Rows to be left out.
   final out = <(int, int)>[];
   if (gapMost != null) {
@@ -295,6 +359,7 @@ ScenePlan planScenes(
     for (final (a, b) in s.bands(most + 1)) {
       // One that turns from dark to light would jump.
       if ((s.tone[a] - s.tone[b - 1]).abs() > 10) continue;
+      if (still.any((m) => a < m.$2 && b > m.$1)) continue;
       final half = most ~/ 2;
       out.add((a + half, b - (most - half)));
     }
@@ -320,7 +385,86 @@ ScenePlan planScenes(
       made.add(ScenePage(parts, torn: torn.contains(end)));
     }
   }
-  return ScenePlan(s.width, made, bad, dropped: dropped, total: s.length);
+  return ScenePlan(
+    s.width,
+    made,
+    bad,
+    dropped: dropped,
+    total: s.length,
+    cuts: cuts,
+    doubt: [
+      // Every page but the last ends at a cut.
+      if (made.length == cuts.length + 1)
+        for (final (i, c) in cuts.indexed)
+          if (s.narrow(c.$1)) i,
+    ],
+  );
+}
+
+List<(int, bool)> _byHand(_Strip s, List<int> at) => [
+  for (final y in {...at}.toList()..sort())
+    if (y > 0 && y < s.length) (y, !s.quiet(y) && !s.forced.contains(y)),
+];
+
+/// The whole strip for putting cuts right by hand.
+class StripSheet {
+  final _Strip _s;
+  StripSheet(List<StripRows> pages) : _s = _Strip(pages);
+  int get width => _s.width;
+  int get length => _s.length;
+
+  /// Row [y] of the whole for row [row] of page [page], and back.
+  int rowOf(int page, double row) {
+    final n = _s.starts[page + 1] - _s.starts[page];
+    return (_s.starts[page] + row * n / _s.pages[page].height).round();
+  }
+
+  (int, double) placeOf(int y) {
+    for (var i = 0; i < _s.pages.length; i++) {
+      if (y < _s.starts[i + 1]) {
+        final n = _s.starts[i + 1] - _s.starts[i];
+        return (i, (y - _s.starts[i]) * _s.pages[i].height / n);
+      }
+    }
+    return (_s.pages.length - 1, _s.pages.last.height - 1);
+  }
+
+  /// Rows [a]..[b] as rows of the pages.
+  List<ScenePart> partsOf(int a, int b) {
+    final out = <ScenePart>[];
+    _take(_s, math.max(0, a), math.min(_s.length, b), out);
+    return out;
+  }
+
+  /// Empty places around [y], the best first: wide and near.
+  List<int> placesNear(int y) {
+    final w = _s.width;
+    final l = [
+      for (final (a, b) in _s.bands(math.max(4, w ~/ 200)))
+        if (a > 0 && b < _s.length && (a + b) ~/ 2 != y)
+          if (((a + b) ~/ 2 - y).abs() <= w * 3) (a, b),
+    ];
+    double cost((int, int) x) => _s.cost(x, y);
+    l.sort((p, q) => cost(p).compareTo(cost(q)));
+    return [for (final (a, b) in l.take(8)) (a + b) ~/ 2];
+  }
+
+  /// [y] moved into the empty place it all but touches.
+  int snap(int y) {
+    final near = _s.width ~/ 25;
+    if (_s.quiet(y)) return y;
+    for (var d = 1; d <= near; d++) {
+      for (final k in [y - d, y + d]) {
+        if (k > 2 && k < _s.length - 2 && _s.quiet(k)) return k;
+      }
+    }
+    return y;
+  }
+
+  bool quiet(int y) => _s.quiet(y);
+
+  /// No page may be taller.
+  int get tallest => _tallest(_s);
 }
 
 /// Rows [a]..[b] of the strip, as rows of its pages.
@@ -363,22 +507,18 @@ List<(int, bool)> _seams(_Strip s, List<int> bad) {
         break;
       }
     }
-    int? up, down;
+    int? best;
+    var worth = double.infinity;
     for (final (a, b) in bands) {
       final mid = (a + b) ~/ 2;
-      if (mid <= c && mid - last() >= least) up = mid;
-      if (mid > c) {
-        if (mid <= stop - 1) down = mid;
-        break;
-      }
+      if (mid - last() < least || mid >= stop || mid - last() > most) continue;
+      final w = s.cost((a, b), c);
+      if (w < worth) (best, worth) = (mid, w);
     }
-    down ??= stop;
-    if (down - last() > most) down = null;
-    final best = up == null
-        ? down
-        : down == null || c - up <= down - c
-        ? up
-        : down;
+    if (stop - last() <= most) {
+      final w = (stop - c) / s.width;
+      if (w < worth) best = stop;
+    }
     if (best == null) {
       final reach = (s.width * 0.6).round();
       out.add((
@@ -399,10 +539,7 @@ List<(int, bool)> _seams(_Strip s, List<int> bad) {
 List<(int, bool)> _scenes(_Strip s) {
   final most = _tallest(s);
   final gap = math.max(12, s.width ~/ 40);
-  final forced = {
-    for (var i = 0; i + 1 < s.pages.length; i++)
-      if (!s.goesOn(i)) s.starts[i + 1],
-  };
+  final forced = s.forced;
   // What is drawn, between the empty bands.
   final blocks = <(int, int)>[];
   var at = 0;
