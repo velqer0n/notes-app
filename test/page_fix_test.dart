@@ -98,7 +98,37 @@ Future<void> _close(WidgetTester t) async {
   }
 }
 
+/// All green as a site makes of what it did not understand, or a wood.
+Future<Uint8List> _green({bool wood = false}) async {
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec)
+    ..drawColor(const Color(0xFF00A000), BlendMode.src)
+    ..drawRect(
+      const Rect.fromLTWH(20, 20, 60, 90),
+      Paint()..color = const Color(0xFF104010),
+    );
+  if (wood) {
+    c.drawRect(
+      const Rect.fromLTWH(0, 0, 200, 60),
+      Paint()..color = const Color(0xFFB0D0FF),
+    );
+  }
+  final im = await rec.endRecording().toImage(200, 300);
+  final d = await im.toByteData(format: ui.ImageByteFormat.png);
+  return d!.buffer.asUint8List();
+}
+
 void main() {
+  testWidgets('a page gone green all over is said to be spoiled', (t) async {
+    await t.runAsync(() async {
+      final bad = await _green(), wood = await _green(wood: true);
+      final f = await lookAtPage(PageSource('a.png', () async => bad));
+      expectSync(f.fault, contains('зелёная'));
+      final w = await lookAtPage(PageSource('b.png', () async => wood));
+      expectSync(w.fault, isEmpty);
+    });
+  });
+
   testWidgets('pages that do not open and poor ones are told apart', (t) async {
     final (app, _) = await startApp(t);
     await setupVault(t);

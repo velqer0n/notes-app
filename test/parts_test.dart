@@ -6,13 +6,137 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/services/drawn_net.dart';
 import 'package:notty/services/extra_part.dart';
 import 'package:notty/services/light_translator.dart';
+import 'package:notty/services/voice_store.dart' show VoiceFile;
 import 'package:notty/ui/parts.dart';
 import 'package:notty/ui/widgets/attachments_view.dart' show formatSize;
 import 'package:notty/ui/screens/parts_screen.dart';
 
 import 'fakes.dart';
 
+/// Its downloads take as long as they are let to.
+class _Slow extends FakeServices {
+  _Slow(super.root);
+  bool online = true;
+  void Function(int, int)? tell;
+  Completer<void> gate = Completer();
+  @override
+  Future<bool> reaches(String url) async => online;
+  @override
+  Future<void> download(
+    String url,
+    File target, {
+    void Function(int received, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    tell = onProgress;
+    onProgress?.call(1 << 20, 3 << 20);
+    while (!gate.isCompleted) {
+      if (cancelled?.call() ?? false) throw StateError('cancelled');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await target.writeAsBytes([1, 2, 3]);
+  }
+}
+
+void slowTests() {
+  // [1, 2, 3].
+  const sum =
+      '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
+  Future<(BuildContext, _Slow, ExtraPart)> begin(WidgetTester t) async {
+    final (_, s) = await startApp(t, make: _Slow.new);
+    await setupVault(t);
+    final part = ExtraPart('slow', 'Чтение', '', const [
+      VoiceFile('a.bin', 'https://example.com/a.bin', 3, sum),
+    ]);
+    return (t.element(find.byType(Scaffold).first), s as _Slow, part);
+  }
+
+  Future<void> agree(WidgetTester t) async {
+    await pumpUntil(t, find.text('СКАЧАТЬ'));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('СКАЧАТЬ'));
+    await pumpUntil(t, find.byKey(const Key('partLoading')));
+    await pumpIo(t);
+  }
+
+  testWidgets('a download shows how far it is and goes on by itself', (
+    t,
+  ) async {
+    final (c, s, part) = await begin(t);
+    bool? got;
+    unawaited(partReady(c, part).then((x) => got = x));
+    await agree(t);
+    final line = t.widget<LinearProgressIndicator>(
+      find.byKey(const Key('partShare')),
+    );
+    expect(line.value, isNotNull);
+    expect(find.textContaining('1.0 из'), findsWidgets);
+    expect(got, isNull);
+    s.gate.complete();
+    for (var i = 0; i < 20 && got == null; i++) {
+      await pumpIo(t);
+    }
+    await t.pump(const Duration(seconds: 1));
+    expect(got, isTrue);
+    expect(find.byKey(const Key('partLoading')), findsNothing);
+    await t.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('hidden, it is got in the background and then goes on', (
+    t,
+  ) async {
+    final (c, s, part) = await begin(t);
+    bool? got;
+    var later = 0;
+    unawaited(partReady(c, part, later: () => later++).then((x) => got = x));
+    await agree(t);
+    await t.tap(find.byKey(const Key('partHide')));
+    await pumpIo(t);
+    expect(got, isFalse);
+    expect(find.byKey(const Key('partLoading')), findsNothing);
+    expect(part.loading, isTrue);
+    expect(later, 0);
+    s.gate.complete();
+    for (var i = 0; i < 20 && later == 0; i++) {
+      await pumpIo(t);
+    }
+    expect(later, 1);
+    expect(part.ready, isTrue);
+    await t.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('stopped, it stops, and nothing goes on', (t) async {
+    final (c, _, part) = await begin(t);
+    bool? got;
+    var later = 0;
+    unawaited(partReady(c, part, later: () => later++).then((x) => got = x));
+    await agree(t);
+    await t.tap(find.byKey(const Key('partStop')));
+    for (var i = 0; i < 20 && part.loading; i++) {
+      await pumpIo(t);
+    }
+    expect((got, later, part.loading, part.ready), (false, 0, false, false));
+    await t.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('without the internet it is said at once', (t) async {
+    final (c, s, part) = await begin(t);
+    s.online = false;
+    bool? got;
+    unawaited(partReady(c, part).then((x) => got = x));
+    await pumpUntil(t, find.text('СКАЧАТЬ'));
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('СКАЧАТЬ'));
+    await pumpIo(t);
+    expect(got, isFalse);
+    expect(find.textContaining('Нет интернета'), findsOneWidget);
+    expect(find.byKey(const Key('partLoading')), findsNothing);
+    await t.pump(const Duration(seconds: 8));
+  });
+}
+
 void main() {
+  slowTests();
   final text = ExtraPart.text.files, cut = ExtraPart.cut.files;
   testWidgets('words off a photo: the part is offered first', (tester) async {
     final (_, services) = await startApp(tester);
@@ -72,7 +196,8 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('partDrop_tessdata')), findsOneWidget);
-    expect(find.byKey(const Key('partGet_cut')), findsOneWidget);
+    expect(find.byKey(const Key('partGet_comics')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('partGet_cut')), 100);
     // The list is longer than the screen.
     await tester.scrollUntilVisible(
       find.byKey(const Key('partGet_whoFine')),

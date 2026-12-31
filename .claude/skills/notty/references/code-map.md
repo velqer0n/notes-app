@@ -196,6 +196,8 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Порядок фраз: `lib/data/page_order.dart` (кадры по пустым полосам, затем пузыри), `inOrder`/`wayOf` в `services/comic_words.dart`, `ChapterWords.ordered` — страницы, где порядок уже такой; тест `page_order_test`.
 - Теги файлов: `lib/data/media_tags.dart`, `editFileTags` в `ui/navigation.dart`; место в файле: `lib/data/file_place.dart`; описание папки: `ui/widgets/folder_about.dart`; тест `same_everywhere_test`, `file_place_test`.
 - Комикс вслух и порядок фраз: `services/comic_voice.dart`, `ui/manga/comic_voice_ui.dart`; порядок в `data/page_order.dart`, ключ `ordered` в файле слов
+- Разрезанные кадры манхвы: `data/strip_scenes.dart` (строки страницы, где кончаются кадры, план), `services/strip_maker.dart` (`recutChapter`, `SceneMaker` в фоне, `wholeScene` для «Кадр целиком», `scenesAuto`), экран `ui/manga/scenes_screen.dart`.
+- AVIF (10 бит телефон читает зелёным): `core/avif.dart` (`drawable` перед каждым разбором картинки), `Avif.kt`, `PictureFile`.
 - Новые главы сами: `services/comic_auto.dart` (`wordsAuto`); очередь на зарядку/ночь: `WorkWait` в `services/background_work.dart`
 - Слова комиксов в поиске: `services/comic_search.dart`; перевод на страницах в файл: `services/burn_words.dart`, вход `ui/save_chapters.dart`
 - Перевод рассказов и субтитров: `services/text_translate.dart` (`trBy` у оригинала, `trOf` у перевода и его частей, `trUp` — сколько строк готово), окно `ui/story/translate_story.dart`

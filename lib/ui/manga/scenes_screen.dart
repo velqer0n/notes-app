@@ -270,8 +270,9 @@ class _ScenesScreenState extends State<ScenesScreen> {
                 child: Text(
                   plan.bad.isEmpty
                       ? 'Разрезанных кадров нет'
-                      : 'Разрезано кадров: ${plan.bad.length}. Стыков страниц '
-                            'в главе: ${rows!.length - 1}',
+                      : 'Разрезано кадров: ${plan.bad.length} из '
+                            '${rows!.length - 1} '
+                            '${manyWord(rows.length - 1, 'стыка', 'стыков', 'стыков')}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -478,14 +479,17 @@ class _SeamPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     final gap = line == null ? 0.0 : 5.0;
     final half = size.height / 2;
-    final paint = Paint()..filterQuality = FilterQuality.medium;
+    final paint = Paint()
+      ..isAntiAlias = false
+      ..filterQuality = FilterQuality.medium;
     final ha = a.height * size.width / a.width;
     final hb = b.height * size.width / b.width;
     canvas
       ..drawImageRect(
         a,
         Offset.zero & Size(a.width * 1, a.height * 1),
-        Rect.fromLTWH(0, half - gap - ha, size.width, ha),
+        // A hair over the seam, else it shows.
+        Rect.fromLTWH(0, half - gap - ha, size.width, ha + 0.5),
         paint,
       )
       ..drawImageRect(
@@ -515,7 +519,9 @@ class _ScenePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.height / page.height;
-    final paint = Paint()..filterQuality = FilterQuality.medium;
+    final paint = Paint()
+      ..isAntiAlias = false
+      ..filterQuality = FilterQuality.medium;
     var y = 0.0;
     for (final p in page.parts) {
       final im = small[p.page];
