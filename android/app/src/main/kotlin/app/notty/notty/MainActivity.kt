@@ -632,7 +632,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     val data = call.arguments as ByteArray
                     pictures.execute {
                         val r = try {
-                            Avif.bmp(data)
+                            Avif.moving(data) ?: Avif.bmp(data)
                         } catch (e: Throwable) {
                             null
                         }
@@ -891,6 +891,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             at(0, 0x47, 0x49, 0x46) -> "image/gif" to "gif"
             n >= 12 && at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50) -> "image/webp" to "webp"
             at(0, 0x42, 0x4D) -> "image/bmp" to "bmp"
+            Avif.isOne(f) -> "image/avif" to "avif"
             n >= 12 && at(4, 0x66, 0x74, 0x79, 0x70) -> "image/heic" to "heic"
             else -> null
         }

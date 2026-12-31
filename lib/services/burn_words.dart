@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import '../core/moving.dart';
 import '../data/manga.dart';
 import '../data/page_looks.dart' show pagePixels;
 import '../data/page_words.dart';
@@ -92,7 +93,7 @@ Future<void> chapterWithWords(
       final name = e.name.split('/').last;
       final dot = name.lastIndexOf('.');
       // What moves would stand still with words on it.
-      final drawn = l.isEmpty || name.toLowerCase().endsWith('.gif')
+      final drawn = l.isEmpty || isMoving(raw)
           ? null
           : await pageWithWords(raw, await z.sizeOf(e) ?? (1, 1), l);
       final no = '${i + 1}'.padLeft(4, '0');

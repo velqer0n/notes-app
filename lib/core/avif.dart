@@ -5,9 +5,13 @@ library;
 
 import 'dart:typed_data';
 
-/// Turns an AVIF into a picture any decoder reads (BMP); set where there is
-/// such a decoder. Null: the phone's own one is left to do it.
+/// Turns an AVIF into a picture any decoder reads (BMP; one that moves into
+/// a PNG that does); set where there is such a decoder. Null: the phone's own
+/// one is left to do it.
 Future<Uint8List?> Function(Uint8List avif)? avifDecoder;
+
+/// Draws the kinds the phone knows nothing of (.tiff and the like).
+Future<Uint8List> Function(Uint8List odd)? oddDecoder;
 
 bool _says(Uint8List b, int o, String s) {
   if (o < 0 || b.length < o + s.length) return false;
@@ -17,10 +21,10 @@ bool _says(Uint8List b, int o, String s) {
   return true;
 }
 
-/// A still AVIF. One that moves is left to the phone.
+/// An AVIF, still or moving.
 bool isAvif(Uint8List b) {
   if (!_says(b, 4, 'ftyp')) return false;
-  if (_says(b, 8, 'avif')) return true;
+  if (_says(b, 8, 'avif') || _says(b, 8, 'avis')) return true;
   // Called otherwise, it still says that it can be read as one.
   if (!_says(b, 8, 'mif1') && !_says(b, 8, 'miaf')) return false;
   final end = b[2] << 8 | b[3];
@@ -32,7 +36,27 @@ bool isAvif(Uint8List b) {
 
 /// Size and bits a colour, by the beginning of the file.
 ({int width, int height, int depth})? avifInfo(Uint8List b) {
-  if (!isAvif(b)) return null;
+  return isAvif(b) ? _heifInfo(b) : null;
+}
+
+/// The same of a .heic; of one lying on its side as it is shown.
+({int width, int height, int depth})? heicInfo(Uint8List b) {
+  if (!_says(b, 4, 'ftyp') || isAvif(b)) return null;
+  final i = _heifInfo(b);
+  if (i == null) return null;
+  final end = b.length < 1 << 16 ? b.length : 1 << 16;
+  for (var o = 12; o + 5 <= end; o++) {
+    if (_says(b, o, 'irot')) {
+      return b[o + 4] & 1 == 0
+          ? i
+          : (width: i.height, height: i.width, depth: i.depth);
+    }
+    if (_says(b, o, 'mdat')) break;
+  }
+  return i;
+}
+
+({int width, int height, int depth})? _heifInfo(Uint8List b) {
   int u32(int o) => b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3];
   final end = b.length < 1 << 16 ? b.length : 1 << 16;
   var (w, h, depth) = (0, 0, 8);
@@ -54,6 +78,14 @@ bool isAvif(Uint8List b) {
 
 /// [b] as it can be given to the decoder of Flutter or of the phone.
 Future<Uint8List> drawable(Uint8List b) async {
+  final odd = oddDecoder;
+  // «II*» and «MM*».
+  if (odd != null &&
+      b.length > 8 &&
+      (b[0] == 0x49 && b[1] == 0x49 && b[2] == 0x2A && b[3] == 0 ||
+          b[0] == 0x4D && b[1] == 0x4D && b[2] == 0 && b[3] == 0x2A)) {
+    return odd(b);
+  }
   final d = avifDecoder;
   if (d == null || !isAvif(b)) return b;
   try {

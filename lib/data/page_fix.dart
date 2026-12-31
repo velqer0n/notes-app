@@ -92,7 +92,10 @@ String pictureFormat(Uint8List b) {
   if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) {
     return 'WebP';
   }
-  if (at(4, [0x66, 0x74, 0x79, 0x70])) return 'AVIF';
+  if (at(4, [0x66, 0x74, 0x79, 0x70])) return isAvif(b) ? 'AVIF' : 'HEIC';
+  if (at(0, [0x49, 0x49, 0x2A, 0]) || at(0, [0x4D, 0x4D, 0, 0x2A])) {
+    return 'TIFF';
+  }
   return '';
 }
 
@@ -124,6 +127,18 @@ bool cutShort(Uint8List b) {
     case 'BMP':
       return b.length > 6 &&
           ByteData.sublistView(b).getUint32(2, Endian.little) > b.length;
+    case 'GIF':
+      return !has(const [0x3B]);
+    case 'AVIF' || 'HEIC':
+      // Made of boxes: the last must end with the file.
+      final d = ByteData.sublistView(b);
+      for (var o = 0; o + 8 <= b.length;) {
+        final n = d.getUint32(o);
+        if (n < 8) return false;
+        o += n;
+        if (o > b.length) return true;
+      }
+      return false;
     default:
       return false;
   }

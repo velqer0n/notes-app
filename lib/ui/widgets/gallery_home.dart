@@ -34,6 +34,7 @@ import 'video_view.dart';
 import 'quiet_builder.dart';
 import '../loved.dart';
 import '../navigation.dart' show editFileTags;
+import '../photo_translate.dart' show translateMedia;
 import '../folder_pack_ui.dart' show exportAlbumFlow;
 import '../pdf/scan.dart' show albumToPdf;
 import '../who/photo_search.dart';
@@ -402,6 +403,11 @@ PreferredSizeWidget mediaSelectionBar(
               if (!await makeComic(context, eachOnce(sel.inOrder(items)))) {
                 return;
               }
+            case 'words':
+              await translateMedia(context, [
+                for (final it in picked)
+                  if (it.$2.kind == AttachmentKind.image) it,
+              ]);
             case 'look':
               if (!await lookForAll(context, picked)) return;
             case 'collage':
@@ -440,6 +446,12 @@ PreferredSizeWidget mediaSelectionBar(
             value: 'who',
             child: Text('Кто на фото'),
           ),
+          if (videos.length < picked.length)
+            const PopupMenuItem(
+              key: Key('pickWords'),
+              value: 'words',
+              child: Text('Перевести надписи'),
+            ),
           if (canFrames(picked))
             const PopupMenuItem(
               key: Key('pickFrames'),

@@ -53,7 +53,10 @@ Future<T> withPhotoFile<T>(
 
 /// [name] with [ext] where it had the ending of a picture.
 String photoName(String name, String ext) => name.replaceFirst(
-  RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic)$', caseSensitive: false),
+  RegExp(
+    r'\.(jpe?g|jfif|jpe|png|webp|gif|bmp|hei[cf]|avif|tiff?)$',
+    caseSensitive: false,
+  ),
   ext,
 );
 

@@ -333,7 +333,8 @@ void main() {
     await t.tap(find.byKey(const Key('seamDone')));
     for (
       var i = 0;
-      i < 100 && (tryOf(v.get(n.id)!, made.id)?.cuts ?? was).length == was.length;
+      i < 100 &&
+          (tryOf(v.get(n.id)!, made.id)?.cuts ?? was).length == was.length;
       i++
     ) {
       await pumpIo(t);

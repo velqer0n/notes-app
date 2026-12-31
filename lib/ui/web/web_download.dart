@@ -190,7 +190,7 @@ WorkTask downloadWebPhotos(
     File? small;
     try {
       await f.writeAsBytes(bytes);
-      if (v.settings.compressImages && ext != '.gif') {
+      if (v.settings.compressImages) {
         small = await s.compressImage(f);
         if (small.path != f.path) ext = p.extension(small.path);
       }

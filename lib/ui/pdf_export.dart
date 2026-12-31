@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../data/page_fix.dart' show pictureFormat;
+import '../data/pdf_pages.dart' show jpegPage;
 import '../data/marks.dart';
 import '../data/models.dart';
 import '../data/story.dart';
@@ -82,7 +84,13 @@ Future<File> buildPdf(
     // Left out for its age: not in the paper either.
     if (id == null || v.ages.files.contains(id)) return null;
     try {
-      return pw.MemoryImage(await v.readAttachment(id));
+      final b = await v.readAttachment(id);
+      // Of the others (.avif, .heic) a PDF knows nothing.
+      return pw.MemoryImage(
+        const {'JPEG', 'PNG'}.contains(pictureFormat(b))
+            ? b
+            : (await jpegPage(b)).bytes,
+      );
     } catch (_) {
       return null;
     }

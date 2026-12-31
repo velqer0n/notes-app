@@ -149,6 +149,11 @@ const _pageTypes = {
   '.bmp',
   '.avif',
   '.jfif',
+  '.jpe',
+  '.heic',
+  '.heif',
+  '.tif',
+  '.tiff',
 };
 
 bool isPageName(String name) {

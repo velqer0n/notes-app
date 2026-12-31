@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'models.dart';
 import 'page_fix.dart' show pictureFormat;
 import 'page_zip.dart';
+import 'pdf_pages.dart' show jpegPage;
 
 String _x(String s) =>
     const HtmlEscape(HtmlEscapeMode.attribute)
@@ -46,7 +47,18 @@ Future<void> writeEpub(
       for (final x in s.blocks) {
         if (x.kind == BlockKind.image) {
           if (!pictures.containsKey(x.ref)) {
-            final bytes = await picture(x.ref);
+            var bytes = await picture(x.ref);
+            // Readers of books open only the common kinds.
+            if (bytes != null &&
+                const {
+                  'AVIF', 'HEIC', 'TIFF', 'BMP', //
+                }.contains(pictureFormat(bytes))) {
+              try {
+                bytes = (await jpegPage(bytes)).bytes;
+              } catch (_) {
+                bytes = null;
+              }
+            }
             final kind = bytes == null
                 ? ''
                 : pictureFormat(bytes).toLowerCase();

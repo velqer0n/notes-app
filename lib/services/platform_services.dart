@@ -29,6 +29,7 @@ import '../data/models.dart';
 import 'light_translator.dart';
 import 'smart_translator.dart';
 import 'web_page.dart';
+import '../core/moving.dart';
 import '../data/odd_pictures.dart' show isOddBytes, isOddPicture;
 
 /// A notification to show at [at] (and again per [repeat]).
@@ -997,6 +998,9 @@ class RealPlatformServices extends PlatformServices {
       final h = await f.open();
       try {
         if (isOddPicture(f.path) || isOddBytes(await h.read(4096))) return f;
+        // One that moves would stand still.
+        await h.setPosition(0);
+        if (isMoving(await h.read(1 << 20))) return f;
       } finally {
         await h.close();
       }
@@ -2510,12 +2514,19 @@ class RealPlatformServices extends PlatformServices {
 String _mimeOf(String name) {
   final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
   return switch (ext) {
-    'jpg' || 'jpeg' => 'image/jpeg',
+    'jpg' || 'jpeg' || 'jfif' || 'jpe' => 'image/jpeg',
     'png' => 'image/png',
     'webp' => 'image/webp',
     'gif' => 'image/gif',
     'bmp' => 'image/bmp',
     'heic' => 'image/heic',
+    'heif' => 'image/heif',
+    'avif' => 'image/avif',
+    'tif' || 'tiff' => 'image/tiff',
+    'svg' => 'image/svg+xml',
+    'jxl' => 'image/jxl',
+    'psd' => 'image/vnd.adobe.photoshop',
+    'dng' => 'image/x-adobe-dng',
     'mp4' => 'video/mp4',
     'm4a' || 'aac' => 'audio/mp4',
     'mp3' => 'audio/mpeg',

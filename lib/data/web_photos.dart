@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../core/avif.dart';
+
 import 'package:html/parser.dart' as html;
 
 /// One photo of a page.
@@ -78,7 +80,7 @@ const collectScript = r'''
   if (!S) S = window.__nottyPhotos = {ids: {}, n: 0};
   function abs(u){ try { return new URL(u, document.baseURI).href } catch(e) { return '' } }
   function web(u){ return /^https?:/i.test(u) }
-  var file = /\.(jpe?g|png|webp|gif|avif|bmp)(:\w+)?([?#]|$)/i;
+  var file = /\.(jpe?g|jfif|png|webp|gif|avif|heic|heif|bmp|tiff?)(:\w+)?([?#]|$)/i;
   function biggest(set){
     var best = '', most = 0;
     (set || '').split(/,\s+/).forEach(function(p){
@@ -381,7 +383,7 @@ String? photoOnPage(String text, String base) {
   }
 
   final file = RegExp(
-    r'\.(jpe?g|png|webp|gif|avif)([?#]|$)',
+    r'\.(jpe?g|jfif|png|webp|gif|avif|heic|heif|bmp|tiff?)([?#]|$)',
     caseSensitive: false,
   );
   for (final a in d.querySelectorAll('a[href]')) {
@@ -431,10 +433,14 @@ String? pictureEnding(Uint8List b) {
   if (at(0, ascii.encode('RIFF')) && at(8, ascii.encode('WEBP'))) {
     return '.webp';
   }
-  if (at(4, ascii.encode('ftypavif'))) return '.avif';
+  if (isAvif(b)) return '.avif';
   if (at(4, ascii.encode('ftyphei')) || at(4, ascii.encode('ftypmif1'))) {
     return '.heic';
   }
   if (at(0, ascii.encode('BM')) && b.length > 100) return '.bmp';
+  if (at(0, const [0x49, 0x49, 0x2A, 0]) ||
+      at(0, const [0x4D, 0x4D, 0, 0x2A])) {
+    return '.tif';
+  }
   return null;
 }

@@ -102,10 +102,14 @@ class PdfPlace {
 Future<({Uint8List bytes, int width, int height})> pageJpeg(
   File photo, {
   int side = 2400,
+}) async => jpegPage(await photo.readAsBytes(), side: side);
+
+/// The same of the bytes of a picture of any kind.
+Future<({Uint8List bytes, int width, int height})> jpegPage(
+  Uint8List photo, {
+  int side = 2400,
 }) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(
-    await drawable(await photo.readAsBytes()),
-  );
+  final buffer = await ui.ImmutableBuffer.fromUint8List(await drawable(photo));
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
     getTargetSize: (w, h) {

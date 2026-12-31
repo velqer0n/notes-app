@@ -10,6 +10,7 @@ import '../../services/light_translator.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
+import '../photo_translate.dart';
 import '../smart_choice.dart';
 import '../theme.dart';
 
@@ -325,7 +326,8 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.end,
               children: [
                 TextButton.icon(
                   key: const Key('trPaste'),
@@ -343,7 +345,14 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                     }
                   },
                 ),
-                const Spacer(),
+                TextButton.icon(
+                  key: const Key('trPhoto'),
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: const Text('С фото'),
+                  onPressed: () => unawaited(
+                    translateFromPhone(context, from: _from ?? '', to: _to),
+                  ),
+                ),
                 FilledButton.icon(
                   key: const Key('trGo'),
                   onPressed: _busy ? null : () => _translate(),

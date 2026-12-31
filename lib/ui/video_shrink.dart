@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:video_player/video_player.dart';
 
+import '../core/moving.dart';
 import '../core/image_size.dart';
 import '../data/ink_sheet.dart';
 import '../data/models.dart';
@@ -329,7 +330,7 @@ Future<File?> smallerPhoto(
 /// anew it would lose them.
 bool moreThanPicture(Uint8List b) {
   final head = String.fromCharCodes(b.take(1 << 16));
-  if (head.startsWith('GIF')) return true;
+  if (head.startsWith('GIF') || isMoving(b)) return true;
   if (head.startsWith('RIFF')) {
     return head.length > 20 && head.startsWith('VP8X', 12)
         ? b[20] & 2 != 0

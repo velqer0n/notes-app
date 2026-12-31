@@ -88,11 +88,10 @@ const _papers = {
   '.azw',
   '.prc',
 };
-const _pictures = {'.heic', '.heif'};
 
 AttachmentKind kindOfName(String name) {
   final e = p.extension(name).toLowerCase();
-  if (isPageName(name) || _pictures.contains(e) || isOddPicture(name)) {
+  if (isPageName(name) || isOddPicture(name)) {
     return AttachmentKind.image;
   }
   if (_videos.contains(e)) return AttachmentKind.video;

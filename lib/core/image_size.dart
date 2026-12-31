@@ -2,6 +2,27 @@ import 'dart:typed_data';
 
 import 'avif.dart';
 
+(int, int)? _tiffSize(Uint8List b) {
+  final little = b[0] == 0x49 && b[1] == 0x49 && b[2] == 0x2A && b[3] == 0;
+  if (!little && !(b[0] == 0x4D && b[1] == 0x4D && b[2] == 0 && b[3] == 0x2A)) {
+    return null;
+  }
+  final d = ByteData.sublistView(b), e = little ? Endian.little : Endian.big;
+  final at = d.getUint32(4, e);
+  if (at + 2 > b.length) return null;
+  var w = 0, h = 0;
+  for (var i = 0, o = at + 2; i < d.getUint16(at, e); i++, o += 12) {
+    if (o + 12 > b.length) return null;
+    final tag = d.getUint16(o, e);
+    if (tag != 256 && tag != 257) continue;
+    final x = d.getUint16(o + 2, e) == 3
+        ? d.getUint16(o + 8, e)
+        : d.getUint32(o + 8, e);
+    tag == 256 ? w = x : h = x;
+  }
+  return w > 0 && h > 0 ? (w, h) : null;
+}
+
 /// Width and height read from the header of a PNG, JPEG, GIF, BMP or WebP
 /// file, without decoding it. Null when the format is not recognised.
 (int, int)? imageSize(Uint8List b) {
@@ -12,7 +33,8 @@ import 'avif.dart';
   int u32le(int o) =>
       b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24);
   if (b.length < 26) return null;
-  if (avifInfo(b) case final a?) return (a.width, a.height);
+  if (avifInfo(b) ?? heicInfo(b) case final a?) return (a.width, a.height);
+  if (_tiffSize(b) case final t?) return t;
   // PNG
   if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) {
     return (u32be(16), u32be(20));

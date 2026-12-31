@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show Uint8List;
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/name_book.dart';
 import '../../data/page_words.dart';
+import '../../data/story.dart' show manyWord;
 import '../../data/translate_text.dart';
 import '../../data/vault.dart';
 import '../../services/background_work.dart';
@@ -94,6 +96,9 @@ class _WordsSheet extends StatefulWidget {
 }
 
 class _WordsSheetState extends State<_WordsSheet> {
+  /// Chapters ticked here; null: not choosing.
+  Set<String>? _picked;
+
   static String _from = '';
   String? _to;
 
@@ -170,6 +175,16 @@ class _WordsSheetState extends State<_WordsSheet> {
     if (wordsShown(now) != to) await showWords(v, now, to);
     unawaited(job.run(s, now, l, from: from, to: to, smart: smart));
     Toasts.instance.show('Всё скачано, перевожу');
+  }
+
+  /// The next few from where it is read, not translated yet.
+  List<Chapter> _ahead(Node n, List<Chapter> all, String to) {
+    final now = widget.now?.id ?? nextChapter(n)?.id;
+    final at = all.indexWhere((c) => c.id == now);
+    return [
+      for (final c in all.skip(math.max(0, at)))
+        if (!c.words.containsKey(to)) c,
+    ].take(5).toList();
   }
 
   bool _looking = false;
@@ -273,7 +288,7 @@ class _WordsSheetState extends State<_WordsSheet> {
     final to = _to!;
     final all = [
       for (final c in chaptersOf(n))
-        if (!c.away) c,
+        if (!c.away && (c.of.isEmpty || c.id == widget.now?.id)) c,
     ];
     final now = widget.now == null
         ? null
@@ -365,6 +380,68 @@ class _WordsSheetState extends State<_WordsSheet> {
                     ),
                     onTap: () => _start(n, all),
                   ),
+                  if (all.length > 2) ...[
+                    if (_ahead(n, all, to) case final l when l.isNotEmpty)
+                      ListTile(
+                        key: const Key('wordsAhead'),
+                        enabled: !_looking,
+                        leading: const Icon(Icons.fast_forward_outlined),
+                        title: Text(
+                          'Следующие ${l.length} '
+                          '${manyWord(l.length, 'глава', 'главы', 'глав')}',
+                        ),
+                        subtitle: Text(
+                          l.length == 1
+                              ? l.single.label
+                              : '${l.first.label} … ${l.last.label}',
+                        ),
+                        onTap: () => _start(n, l),
+                      ),
+                    ListTile(
+                      key: const Key('wordsPick'),
+                      enabled: !_looking,
+                      leading: const Icon(Icons.checklist),
+                      title: const Text('Выбрать главы'),
+                      trailing: Icon(
+                        _picked == null ? Icons.expand_more : Icons.expand_less,
+                      ),
+                      onTap: () =>
+                          setState(() => _picked = _picked == null ? {} : null),
+                    ),
+                    if (_picked case final p?) ...[
+                      for (final c in all)
+                        CheckboxListTile(
+                          key: Key('wordsPick_${c.id}'),
+                          dense: true,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: p.contains(c.id),
+                          title: Text(c.label),
+                          subtitle: c.words.containsKey(to)
+                              ? const Text('уже переведена')
+                              : null,
+                          onChanged: (on) => setState(
+                            () => on! ? p.add(c.id) : p.remove(c.id),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: FilledButton(
+                          key: const Key('wordsPickGo'),
+                          onPressed: p.isEmpty || _looking
+                              ? null
+                              : () => _start(n, [
+                                  for (final c in all)
+                                    if (p.contains(c.id)) c,
+                                ]),
+                          child: Text(
+                            p.isEmpty
+                                ? 'ОТМЕТЬТЕ ГЛАВЫ'
+                                : 'ПЕРЕВЕСТИ ГЛАВЫ: ${p.length}',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ],
               ],
               if (widget.say != null)
@@ -544,6 +621,8 @@ Future<void> photoWords(
   BuildContext context,
   Future<Uint8List> Function() bytes, {
   bool look = false,
+  String from = '',
+  String to = 'ru',
   Future<void> Function(Uint8List png)? onPicture,
 }) => Navigator.push<void>(
   context,
@@ -552,6 +631,8 @@ Future<void> photoWords(
       title: look ? 'Слова на картинке' : 'Перевод с картинки',
       bytes: bytes,
       look: look,
+      from: from,
+      to: to,
       onPicture: onPicture,
     ),
   ),
