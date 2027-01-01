@@ -104,9 +104,8 @@ class _MakersScreenState extends State<MakersScreen> {
                 child: TextField(
                   key: const Key('makersFind'),
                   decoration: const InputDecoration(
-                    isDense: true,
-                    prefixIcon: Icon(Icons.search, size: 20),
-                    hintText: 'Имя',
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Найти по имени',
                   ),
                   onChanged: (s) => setState(() => _find = s),
                 ),
