@@ -17,6 +17,7 @@ import '../data/profile.dart';
 import '../data/episodes.dart';
 import '../data/shikimori.dart';
 import '../data/templates.dart';
+import 'chapters_out.dart';
 import '../data/title_parts.dart';
 import '../data/vault.dart';
 import '../services/platform_services.dart';
@@ -122,7 +123,11 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
   );
   if (item == null || !context.mounted) return null;
   final twins = {
-    ...vault.sameTitles(title, names: [item.title, item.name]),
+    ...vault.sameTitles(
+      title,
+      names: [item.title, item.name],
+      kind: shikiTitleKind(item),
+    ),
     ...vault.everyNote.where(
       (n) => n.id != title.id && n.data['shiki'] == item.ref.key,
     ),
@@ -143,8 +148,16 @@ Future<Node?> fillFromShikimori(BuildContext context, Node title) async {
     context,
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) =>
-          ShikiOptionsDialog(title: title, bundle: bundle, twins: twins),
+      builder: (_) => ShikiOptionsDialog(
+        title: title,
+        bundle: bundle,
+        twins: twins,
+        others: vault.otherMakes(
+          title,
+          names: [item.title, item.name],
+          kind: shikiTitleKind(item),
+        ),
+      ),
     ),
   );
   if (chosen == null || !context.mounted) return null;
@@ -1189,11 +1202,15 @@ class ShikiOptionsDialog extends StatefulWidget {
   final Node title;
   final ShikiBundle bundle;
   final List<Node> twins;
+
+  /// The same work made otherwise: the anime of this manga.
+  final List<Node> others;
   const ShikiOptionsDialog({
     super.key,
     required this.title,
     required this.bundle,
     this.twins = const [],
+    this.others = const [],
   });
 
   @override
@@ -1571,6 +1588,16 @@ class _ShikiOptionsDialogState extends State<ShikiOptionsDialog> {
               ),
             ],
           ),
+          if (widget.others.isNotEmpty)
+            Padding(
+              key: const Key('shikiOthers'),
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                'Ещё у вас есть: ${[for (final t in widget.others.take(3)) '«${t.displayTitle}»${t.str('kind').isEmpty ? '' : ' (${t.str('kind').toLowerCase()})'}'].join(', ')}. '
+                'Это останется отдельной заметкой, а персонажи будут видны в обеих.',
+                style: dim,
+              ),
+            ),
           if (widget.twins.isNotEmpty)
             Container(
               key: const Key('shikiTwinNote'),
@@ -2533,6 +2560,18 @@ Future<ShikiReport> applyShiki(
     }
   } else if (o.info && !t.hasParts && item.count > 0) {
     setProgressTotal(t, item.count);
+  } else if (o.info && !t.hasParts && item.ref.manga && !shikiStopped) {
+    // Still coming out: Shikimori says nothing of the count then.
+    onStep?.call('Узнаю, сколько глав вышло…');
+    try {
+      final out = await findChaptersOut(s, [
+        item.name,
+        ...namesOf(t),
+      ], year: item.year);
+      if (out != null) keepChaptersOut(t, out, vault.clock());
+    } catch (_) {
+      // Can be asked for later, from the title itself.
+    }
   }
 
   // What the franchise had: the library update adds only what comes after.

@@ -18,6 +18,7 @@ import '../core/avif.dart';
 import '../core/crypto.dart' show FileStoppedException;
 import 'models.dart';
 import 'page_zip.dart';
+import 'pdf_originals.dart';
 import 'phone_folder.dart' show PdfLook;
 import 'vault.dart';
 
@@ -57,11 +58,15 @@ class PdfPlace {
   final int page, of;
   final List<int> marks;
   final bool dark;
+
+  /// Pages one right after another, as in a strip; null = as the file looks.
+  final bool? joined;
   const PdfPlace({
     this.page = 1,
     this.of = 0,
     this.marks = const [],
     this.dark = false,
+    this.joined,
   });
 
   static PdfPlace read(Node n, String id) {
@@ -72,6 +77,7 @@ class PdfPlace {
       of: (m['of'] as num?)?.toInt() ?? 0,
       marks: [for (final x in (m['marks'] as List?) ?? const []) x as int],
       dark: m['dark'] == true,
+      joined: m['joined'] as bool?,
     );
   }
 
@@ -85,17 +91,24 @@ class PdfPlace {
         'of': of,
         if (marks.isNotEmpty) 'marks': marks,
         if (dark) 'dark': true,
+        'joined': ?joined,
       },
     };
   }
 
-  PdfPlace copyWith({int? page, int? of, List<int>? marks, bool? dark}) =>
-      PdfPlace(
-        page: page ?? this.page,
-        of: of ?? this.of,
-        marks: marks ?? this.marks,
-        dark: dark ?? this.dark,
-      );
+  PdfPlace copyWith({
+    int? page,
+    int? of,
+    List<int>? marks,
+    bool? dark,
+    bool? joined,
+  }) => PdfPlace(
+    page: page ?? this.page,
+    of: of ?? this.of,
+    marks: marks ?? this.marks,
+    dark: dark ?? this.dark,
+    joined: joined ?? this.joined,
+  );
 }
 
 /// A photo as a JPEG for a page: upright, no side longer than [side].
@@ -209,6 +222,24 @@ Future<PdfLook> lookInPdf(
   }
 }
 
+/// Whether the pages are pieces of one long strip: pictures alone, tall or
+/// cut at different heights. Scans and pages of a book are all alike.
+Future<bool> isStripPdf(PdfDocument d) async {
+  final n = d.pages.length;
+  if (n < 2) return false;
+  final shape = [for (final p in d.pages) p.height / p.width];
+  final tall = shape.where((x) => x > 2).length * 2 > n;
+  final uneven = shape
+      .skip(1)
+      .take(n - 2)
+      .where((x) => (x - shape[n ~/ 2]).abs() > 0.15);
+  if (!tall && uneven.length * 4 < n) return false;
+  for (final i in {0, n ~/ 2, n - 1}) {
+    if (await pageOriginal(d, i) == null) return false;
+  }
+  return true;
+}
+
 /// The pages of a PDF as pictures in [zip], for the reader of manga.
 /// [small] makes a picture lighter.
 Future<void> pdfToPages(
@@ -224,19 +255,28 @@ Future<void> pdfToPages(
   try {
     for (final (i, p) in d.pages.indexed) {
       if (!go(i / d.pages.length)) throw const FileStoppedException();
-      final raw = File('${temp.path}/pdf_${newId()}.png');
+      final was = await pageOriginal(d, i);
+      final raw = File(
+        '${temp.path}/pdf_${newId()}.${was?.bytes == null ? 'png' : 'jpg'}',
+      );
       File? f;
       try {
-        // As wide as the best screens; a strip's height may not be cut.
-        await pagePicture(
-          p,
-          raw,
-          side: (1500 * math.max(1, p.height / p.width)).round().clamp(
-            1500,
-            12000,
-          ),
-        );
-        f = await small(raw);
+        if (was?.bytes case final b?) {
+          f = await raw.writeAsBytes(b);
+        } else {
+          // As wide as its picture, else as the best screens; a strip's
+          // height may not be cut.
+          final wide = (was?.width ?? 1500).clamp(400, 3000);
+          await pagePicture(
+            p,
+            raw,
+            side: (wide * math.max(1, p.height / p.width)).round().clamp(
+              400,
+              12000,
+            ),
+          );
+          f = await small(raw);
+        }
         final ext = f.path.substring(f.path.lastIndexOf('.'));
         await z.addFile('${'${i + 1}'.padLeft(4, '0')}$ext', f);
       } finally {

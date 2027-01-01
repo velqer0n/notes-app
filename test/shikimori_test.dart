@@ -276,6 +276,14 @@ void main() {
     expect(v.workCharacters(fresh).map((c) => c.id), [kaguya.id, chika.id]);
     expect(v.workCharacters(old).map((c) => c.id), [kaguya.id, chika.id]);
 
+    // The anime and its manga are two notes, with characters in common.
+    old.data['kind'] = 'Аниме';
+    expect(v.sameTitles(fresh, kind: 'Манга'), isEmpty);
+    expect(v.otherMakes(fresh, kind: 'Манга').map((t) => t.id), [old.id]);
+    expect(v.sameTitles(fresh, kind: 'Фильм').map((t) => t.id), [old.id]);
+    fresh.data['kind'] = 'Манга';
+    expect(v.workCharacters(fresh).map((c) => c.id), contains(chika.id));
+
     const t = 'Госпожа Кагуя: в любви как на войне';
     expect(shortPartName('$t — Первый поцелуй', [t]), 'Первый поцелуй');
     expect(shortPartName('$t OVA', [t, 'Кагуя']), 'OVA');

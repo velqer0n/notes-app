@@ -2,11 +2,14 @@
 /// author, eight of them are pages of one story.
 library;
 
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../widgets/move_grid.dart';
 import '../../data/author_of.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
@@ -253,6 +256,40 @@ class _Pages extends StatefulWidget {
 }
 
 class _PagesState extends State<_Pages> {
+  Future<void> _wide() async {
+    final l = widget.pages;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (c) => StatefulBuilder(
+          builder: (c, redraw) => Scaffold(
+            appBar: AppBar(
+              title: const Text('Порядок страниц'),
+              actions: [
+                TextButton(
+                  key: const Key('orderDone'),
+                  onPressed: () => Navigator.pop(c),
+                  child: const Text('ГОТОВО'),
+                ),
+              ],
+            ),
+            body: OrderGrid<MediaItem>(
+              items: l,
+              onOrder: (next) => redraw(
+                () => l
+                  ..clear()
+                  ..addAll(next),
+              ),
+              face: (x, _) =>
+                  EncryptedImage(attachmentId: x.$2.id, cacheWidth: 300),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = widget.pages;
@@ -320,6 +357,16 @@ class _PagesState extends State<_Pages> {
             ),
           ),
         ),
+        if (l.length > 4)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('comicOrder'),
+              icon: const Icon(Icons.grid_view, size: 18),
+              label: const Text('Расставить на весь экран'),
+              onPressed: () => unawaited(_wide()),
+            ),
+          ),
         CheckboxListTile(
           key: const Key('comicTake'),
           contentPadding: EdgeInsets.zero,

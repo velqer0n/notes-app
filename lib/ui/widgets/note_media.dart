@@ -1,3 +1,4 @@
+import 'move_grid.dart';
 import '../shared_delete.dart';
 import '../compare/compare_screen.dart';
 import '../parts/split_screen.dart' show splitAttachment;
@@ -11,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/pdf_pages.dart' show isPdf;
 import '../pdf/sign_screen.dart';
 import '../pdf/pdf_pages_screen.dart';
+import '../pdf/pdf_comic.dart';
 import '../pdf/pdf_reader.dart';
 import '../pdf/scan.dart';
 import '../speech.dart';
@@ -24,7 +26,7 @@ import '../app_scope.dart';
 import '../frames/framed_grid.dart';
 import '../frames/frames.dart';
 import '../frames/sort_frames_screen.dart';
-import '../manga/file_to_comic.dart' show fileToComic;
+import '../manga/file_to_comic.dart' show fileToComic, mayBeComic;
 import '../manga/make_comic.dart' show canBeComic, makeComic;
 import '../navigation.dart' show editFileTags;
 import '../dialogs/dialogs.dart';
@@ -112,6 +114,8 @@ Future<void> attachmentAction(
       await bookFilesToStory(context, node, [a]);
     case 'stories':
       await bookFilesToStory(context, node, bookFilesOf(node));
+    case 'comic' when isPdf(a):
+      await readPdfAsComic(context, node, a);
     case 'comic':
       await fileToComic(context, node, a);
     case 'download':
@@ -538,40 +542,49 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
   }
 
   Widget _ordering(BuildContext context, List<Attachment> shown) =>
-      ReorderableListView.builder(
-        key: const Key('mediaOrderList'),
-        buildDefaultDragHandles: false,
-        itemCount: shown.length,
-        header: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Text(
-            'Тяните за полоски справа',
-            style: TextStyle(color: NColors.textDim),
+      shown.every(isPicture)
+      ? OrderGrid<String>(
+          key: const Key('mediaOrderGrid'),
+          items: [for (final a in shown) a.id],
+          onOrder: (ids) =>
+              unawaited(context.vault.orderAttachments(node, ids)),
+          ratio: 1,
+          face: (id, _) => EncryptedImage(attachmentId: id, cacheWidth: 300),
+        )
+      : ReorderableListView.builder(
+          key: const Key('mediaOrderList'),
+          buildDefaultDragHandles: false,
+          itemCount: shown.length,
+          header: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Text(
+              'Тяните за полоски справа',
+              style: TextStyle(color: NColors.textDim),
+            ),
           ),
-        ),
-        onReorderItem: (from, to) {
-          final ids = [for (final a in shown) a.id];
-          ids.insert(to, ids.removeAt(from));
-          context.vault.orderAttachments(node, ids);
-        },
-        itemBuilder: (c, i) => Padding(
-          key: ValueKey(shown[i].id),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-          child: Row(
-            children: [
-              Expanded(child: AttachmentRow(attachment: shown[i])),
-              ReorderableDragStartListener(
-                key: Key('mediaDrag_$i'),
-                index: i,
-                child: const Padding(
-                  padding: EdgeInsets.all(14),
-                  child: Icon(Icons.drag_handle),
+          onReorderItem: (from, to) {
+            final ids = [for (final a in shown) a.id];
+            ids.insert(to, ids.removeAt(from));
+            context.vault.orderAttachments(node, ids);
+          },
+          itemBuilder: (c, i) => Padding(
+            key: ValueKey(shown[i].id),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            child: Row(
+              children: [
+                Expanded(child: AttachmentRow(attachment: shown[i])),
+                ReorderableDragStartListener(
+                  key: Key('mediaDrag_$i'),
+                  index: i,
+                  child: const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Icon(Icons.drag_handle),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
+        );
 
   PreferredSizeWidget _pickBar(BuildContext context, List<MediaItem> items) {
     final picked = [for (final it in _sel.of(items)) it.$2];
@@ -632,6 +645,20 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                 }
               case 'comic':
                 if (!await makeComic(context, _sel.inOrder(items))) return;
+              case 'chapters' when picked.every(isPdf):
+                await readPdfAsComic(
+                  context,
+                  node,
+                  picked.first,
+                  picked: [for (final it in _sel.inOrder(items)) it.$2],
+                );
+              case 'chapters':
+                await fileToComic(
+                  context,
+                  node,
+                  picked.first,
+                  picked: [for (final it in _sel.inOrder(items)) it.$2],
+                );
               case 'books':
                 await bookFilesToStory(context, node, picked);
               case 'move':
@@ -683,6 +710,15 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               item(
                 'books',
                 one == null ? 'Сделать рассказами' : 'Сделать рассказом',
+              ),
+            if (picked.isNotEmpty &&
+                (picked.every((a) => isPdf(a) && a.hasBlob) ||
+                    picked.every(mayBeComic)))
+              item(
+                'chapters',
+                one == null
+                    ? 'Сделать комиксом: каждый — глава'
+                    : 'Сделать комиксом',
               ),
             if (blobs.length == 2 && picked.length == 2)
               item('compare', 'Сравнить')

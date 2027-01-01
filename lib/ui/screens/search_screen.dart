@@ -16,6 +16,7 @@ import '../../data/search_query.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../filter/filter_bar.dart';
+import '../filter/found_folders.dart';
 import '../navigation.dart';
 import '../search_places_ui.dart';
 import '../theme.dart';
@@ -217,6 +218,10 @@ class _SearchScreenState extends State<SearchScreen> {
               results.addAll(l);
             }
           }
+          // Folders have no score or genre: found by what lies in them.
+          final folders = _filter.isEmpty
+              ? const <FoundFolder>[]
+              : foldersOf(vault, results, but: inFolder ? folder.id : null);
           // What is written on the pages of comics, after the notes.
           final comics = ComicSearch.of(vault);
           final said = text.length < 2
@@ -299,6 +304,7 @@ class _SearchScreenState extends State<SearchScreen> {
               bar,
               ?offers,
               ?understood,
+              if (folders.isNotEmpty) FoundFolders(folders),
               Expanded(child: body),
             ],
           );

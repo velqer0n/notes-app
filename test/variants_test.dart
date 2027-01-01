@@ -499,6 +499,27 @@ void main() {
     await pumpUntil(t, find.byKey(const Key('change_0')));
     expect(find.text('Мест с отличиями: 1'), findsOneWidget);
     expect(find.byKey(const Key('change_1')), findsNothing);
+    // Either side may be any of them, the first one too.
+    await t.tap(find.byKey(const Key('changesSide_false')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('changesPick_2')));
+    await t.tap(find.byKey(const Key('changesPick_2')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(find.text('Вариация 3'), findsOneWidget);
+    expect(find.text('Вариация 2'), findsOneWidget);
+    // The one of the other side: they change places.
+    await t.ensureVisible(find.byKey(const Key('changesPick_1')));
+    await t.tap(find.byKey(const Key('changesPick_1')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<ChoiceChip>(find.byKey(const Key('changesSide_true')))
+          .label
+          .toString(),
+      contains('Вариация 3'),
+    );
     Navigator.pop(t.element(find.byType(ChangesScreen)));
     await t.pumpAndSettle();
     await t.fling(

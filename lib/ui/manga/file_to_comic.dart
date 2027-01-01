@@ -104,13 +104,20 @@ bool _comicNote(Node n) =>
 
 /// Makes [a] of [node] chapters: in the note itself when it is a plain one or
 /// a comic already, else in a new one beside.
-Future<void> fileToComic(BuildContext context, Node node, Attachment a) async {
+/// [picked]: several of them were chosen already.
+Future<void> fileToComic(
+  BuildContext context,
+  Node node,
+  Attachment a, {
+  List<Attachment>? picked,
+}) async {
   final vault = context.vault, services = context.services;
   final nav = Navigator.of(context);
   final route = ModalRoute.of(context);
   final chapters = chapterFiles(node);
   final all = [
-    for (final x in node.attachments)
+    ...?picked,
+    for (final x in picked == null ? node.attachments : const <Attachment>[])
       if (x.id == a.id ||
           !chapters.contains(x.id) && await isComicFile(vault, x))
         x,
@@ -128,15 +135,16 @@ Future<void> fileToComic(BuildContext context, Node node, Attachment a) async {
               (b) => b.kind == BlockKind.text && b.text.trim().isEmpty,
             ),
       );
-  var chosen = [a];
+  var chosen = picked ?? [a];
   var here = comic || plain;
-  if (all.length > 1 || plain && !empty) {
+  if (picked == null && all.length > 1 || plain && !empty) {
     final r = await _ask(
       context,
       a,
       all,
       choosePlace: plain && !empty,
       here: here,
+      picked: picked != null,
     );
     if (r == null || !context.mounted) return;
     if (r.all) chosen = all;
@@ -290,8 +298,9 @@ Future<({bool all, bool here})?> _ask(
   List<Attachment> all, {
   required bool choosePlace,
   required bool here,
+  required bool picked,
 }) {
-  var whole = false;
+  var whole = picked && all.length > 1;
   return showModalBottomSheet<({bool all, bool here})>(
     context: context,
     isScrollControlled: true,
@@ -310,7 +319,7 @@ Future<({bool all, bool here})?> _ask(
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (all.length > 1)
+              if (all.length > 1 && !picked)
                 SwitchListTile(
                   key: const Key('comicAllFiles'),
                   title: Text('Все архивы этой заметки: ${all.length}'),

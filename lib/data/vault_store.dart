@@ -230,9 +230,6 @@ class VaultStore {
   }
 
   // Static: what goes to an isolate must not hold the store.
-  static Future<(Node, String?)> _parseApart(Uint8List full, Uint8List? top) =>
-      Isolate.run(() => _parse(full, top));
-
   static Future<(Node, String?)> _readApart(
     List<int> key,
     String path,
@@ -248,19 +245,61 @@ class VaultStore {
   /// Asked of the phone in one go.
   static const _batchBytes = 4 << 20;
 
+  /// How long the parts of the last reading took: finding the files, opening
+  /// them, making notes of them. The last two go side by side.
+  ({Duration list, Duration open, Duration parse})? readTimes;
+
+  /// All at once and beside the screen: asked for one by one, the sizes of a
+  /// thousand files took as long as the files themselves.
+  static Future<({List<File> files, Map<String, int> sizes, Set<String> tops})>
+  _listed(String dir) => Isolate.run(() {
+    final files = <File>[];
+    final sizes = <String, int>{};
+    final tops = <String>{};
+    for (final e in Directory(dir).listSync()) {
+      if (e is! File) continue;
+      if (e.path.endsWith('.bin')) {
+        files.add(e);
+        try {
+          sizes[e.path] = e.lengthSync();
+        } on FileSystemException {
+          // Will be told of when it is read.
+        }
+      }
+      if (e.path.endsWith('.top')) {
+        tops.add(p.basenameWithoutExtension(e.path));
+      }
+    }
+    return (files: files, sizes: sizes, tops: tops);
+  });
+
+  static Future<List<(int, (Node, String?)?)>> _parseMany(
+    List<(int, Uint8List, Uint8List?)> l,
+  ) => Isolate.run(
+    () => [
+      for (final (i, full, top) in l)
+        (
+          i,
+          () {
+            try {
+              return _parse(full, top);
+            } catch (_) {
+              return null;
+            }
+          }(),
+        ),
+    ],
+  );
+
   /// Loads every node. Unreadable files are reported, not fatal, so one
   /// damaged note never locks the user out of everything else.
   Future<({List<Node> nodes, List<String> broken})> readAll(Cipher c) async {
     final nodes = <Node>[];
     final broken = <String>[];
     if (!await nodesDir.exists()) return (nodes: nodes, broken: broken);
-    final files = <File>[];
-    final tops = <String>{};
-    await for (final e in nodesDir.list()) {
-      if (e is! File) continue;
-      if (e.path.endsWith('.bin')) files.add(e);
-      if (e.path.endsWith('.top')) tops.add(p.basenameWithoutExtension(e.path));
-    }
+    final sw = Stopwatch()..start();
+    final (:files, :sizes, :tops) = await _listed(nodesDir.path);
+    readTimes = (list: sw.elapsed, open: Duration.zero, parse: Duration.zero);
     final key = await c.key.extractBytes();
     void take((Node, String?) r) {
       final (n, rev) = r;
@@ -304,24 +343,23 @@ class VaultStore {
       final topOf = {
         for (final (i, f) in withTop.indexed) f.path: got[l.length + i],
       };
+      final opened = sw.elapsed;
       final again = <File>[];
+      final whole = <(int, Uint8List, Uint8List?)>[];
       for (final (i, f) in l.indexed) {
         final full = got[i];
-        if (full == null) {
-          again.add(f);
-          continue;
-        }
-        try {
-          final top = topOf[f.path];
-          take(
-            full.length < _longFile
-                ? _parse(full, top)
-                : await _parseApart(full, top),
-          );
-        } catch (_) {
-          again.add(f);
-        }
+        full == null ? again.add(f) : whole.add((i, full, topOf[f.path]));
       }
+      // Beside the thread that draws: a thousand notes are seconds of work,
+      // and the notes made there are handed over, not copied.
+      for (final (i, r) in await _parseMany(whole)) {
+        r == null ? again.add(l[i]) : take(r);
+      }
+      readTimes = (
+        list: readTimes!.list,
+        open: opened - readTimes!.list,
+        parse: sw.elapsed - opened,
+      );
       if (again.isNotEmpty) await each(again);
     }
 
@@ -331,7 +369,7 @@ class VaultStore {
       final batches = <List<File>>[];
       var size = _batchBytes;
       for (final f in files) {
-        final n = await f.length();
+        final n = sizes[f.path] ?? 0;
         if (size + n > _batchBytes || batches.last.length >= 400) {
           batches.add([]);
           size = 0;
@@ -539,13 +577,18 @@ class VaultStore {
         _ => const [],
       };
 
+  /// A big one beside the screen.
+  static Future<Object?> _decoded(Uint8List b) async => b.length < 200 << 10
+      ? _json.convert(b)
+      : Isolate.run(() => _json.convert(b));
+
   /// Null when there is none. One that cannot be read is copied aside: the
   /// next change writes it anew, and all that was in it would be gone.
   Future<Object?> _readKept(File f, Cipher c) async {
     if (!await f.exists()) return null;
     for (var i = 0; ; i++) {
       try {
-        return jsonDecode(await c.decryptString(await f.readAsBytes()));
+        return await _decoded(await c.decrypt(await f.readAsBytes()));
       } catch (_) {
         // The phone may have failed to give it just now.
         if (i == 0) continue;
@@ -594,8 +637,8 @@ class VaultStore {
   Future<Map<String, dynamic>> readLog(Cipher c) async {
     try {
       if (await logFile.exists()) {
-        final s = await c.decryptString(await logFile.readAsBytes());
-        return (jsonDecode(s) as Map?)?.cast<String, dynamic>() ?? {};
+        final b = await c.decrypt(await logFile.readAsBytes());
+        return (await _decoded(b) as Map?)?.cast<String, dynamic>() ?? {};
       }
     } catch (_) {}
     return {};

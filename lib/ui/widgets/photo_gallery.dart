@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../shared_delete.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ import '../app_scope.dart';
 import '../theme.dart';
 import '../media_add.dart';
 import 'attachments_view.dart';
+import 'move_grid.dart';
 import 'media_gallery.dart' show openGalleryScreen, trashMedia;
 import '../who/who_pick.dart' show markWhoFor;
 import 'note_media.dart' show attachmentAction;
@@ -638,32 +641,13 @@ class _PhotoGridState extends State<PhotoGrid> {
         child: pic,
       );
     }
-    return DragTarget<String>(
-      onWillAcceptWithDetails: (d) => d.data != id,
-      onAcceptWithDetails: (d) => _move(ids, d.data, i),
-      builder: (c, over, _) => LongPressDraggable<String>(
-        key: Key('galleryThumb_$i'),
-        data: id,
-        delay: const Duration(milliseconds: 150),
-        feedback: SizedBox(
-          width: 96,
-          height: 96,
-          child: Opacity(opacity: 0.85, child: _picture(id)),
-        ),
-        childWhenDragging: Opacity(opacity: 0.3, child: pic),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: EdgeInsets.all(over.isEmpty ? 0 : 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: over.isEmpty ? Colors.transparent : context.accent,
-              width: 2,
-            ),
-          ),
-          child: pic,
-        ),
-      ),
+    return MoveTile<String>(
+      item: id,
+      delay: const Duration(milliseconds: 150),
+      size: const Size(96, 96),
+      face: pic,
+      onDrop: (from, to) => unawaited(_move(ids, from, ids.indexOf(to))),
+      child: KeyedSubtree(key: Key('galleryThumb_$i'), child: pic),
     );
   }
 

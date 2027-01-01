@@ -5,6 +5,7 @@ library;
 import '../core/natural_sort.dart';
 import 'episodes.dart';
 import 'models.dart';
+import 'templates.dart' show progressOf;
 import 'title_parts.dart' show isRead;
 
 /// One chapter: an archive of pages among the title's files ([att]), or only
@@ -153,12 +154,44 @@ List<Chapter> chaptersOf(Node n) => [
 void setChapters(Node n, List<Chapter> list) {
   if (list.isEmpty) {
     n.data.remove('chapters');
+    n.data.remove('chOrder');
     n.data.remove('mangaAt');
     return;
   }
-  n.data['chapters'] = [
-    for (final c in [...list]..sort(compareChapters)) c.toJson(),
-  ];
+  n.data['chapters'] = [for (final c in _inOrder(n, list)) c.toJson()];
+}
+
+/// The order was set by hand: then numbers do not say it any more.
+bool hasOwnOrder(Node n) => n.data['chOrder'] is List;
+
+/// By numbers; of an order set by hand, those that came later stand after the
+/// last one they would follow by number.
+List<Chapter> _inOrder(Node n, List<Chapter> list) {
+  final sorted = [...list]..sort(compareChapters);
+  final own = n.data['chOrder'];
+  if (own is! List) return sorted;
+  final by = {for (final c in list) c.id: c};
+  final out = [for (final id in own) ?by.remove(id)];
+  for (final c in sorted) {
+    if (!by.containsKey(c.id)) continue;
+    out.insert(out.lastIndexWhere((o) => compareChapters(o, c) <= 0) + 1, c);
+  }
+  return out;
+}
+
+/// Puts the chapters in the order of [ids]; null = by their numbers again.
+void orderChapters(Node n, List<String>? ids) {
+  final list = chaptersOf(n);
+  ids == null ? n.data.remove('chOrder') : n.data['chOrder'] = [...ids];
+  final next = _inOrder(n, list);
+  // The same as by numbers: nothing to remember.
+  final plain = [...list]..sort(compareChapters);
+  if (ids != null &&
+      [for (final c in next) c.id].join() ==
+          [for (final c in plain) c.id].join()) {
+    n.data.remove('chOrder');
+  }
+  setChapters(n, next);
 }
 
 /// Files of [n] that are its chapters, not to be listed among the others.
@@ -241,7 +274,7 @@ List<Chapter> countedFromOne(List<Chapter> list) {
   final out = <Chapter>[];
   var last = '';
   var no = 0;
-  for (final c in [...list]..sort(compareChapters)) {
+  for (final c in list) {
     if (c.number.isEmpty) continue;
     final [whole, ...rest] = c.number.split('.');
     if ('${c.volume}:$whole' != last || no == 0) no++;
@@ -328,6 +361,39 @@ void markChapters(
         : unmarkWatched(n, no, no);
   }
   setChapters(n, list);
+  _finish(n, read);
+}
+
+/// Every chapter of a comic that is here whole was read. Of a title from
+/// Shikimori, or with a count of its own, its count tells that.
+bool allHereRead(Node n) {
+  final l = chaptersOf(n).where((c) => c.of.isEmpty);
+  return l.isNotEmpty && l.every((c) => c.read);
+}
+
+bool hereIsAll(Node n) =>
+    isRead(n) &&
+    n.data['shiki'] == null &&
+    n.data['out'] == null &&
+    !n.data.containsKey('airs') &&
+    progressOf(n).total == 0 &&
+    chaptersOf(n).isNotEmpty;
+
+/// «Прочитано» by itself with the last chapter, and back with one unticked.
+void _finish(Node n, bool read) {
+  if (!hereIsAll(n)) return;
+  final s = n.str('status');
+  if (read && allHereRead(n)) {
+    if (s != 'Брошено' && s != 'Отложено') {
+      n.data['status'] = 'Завершено';
+    }
+  } else if (read) {
+    if (s.isEmpty || s == 'Хочу' || s == 'Может быть') {
+      n.data['status'] = 'В процессе';
+    }
+  } else if (s == 'Завершено') {
+    n.data['status'] = 'В процессе';
+  }
 }
 
 /// The last whole number among the chapters here: so many there are at
@@ -361,7 +427,9 @@ void followTicks(Node n, Set<int> before) {
     c.read = now.contains(no);
     changed = true;
   }
-  if (changed) setChapters(n, list);
+  if (!changed) return;
+  setChapters(n, list);
+  _finish(n, allHereRead(n));
 }
 
 /// How many chapters come before the first one here, when nothing says

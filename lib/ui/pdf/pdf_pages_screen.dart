@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../widgets/move_grid.dart';
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart';
 import '../../data/vault.dart';
@@ -120,6 +121,18 @@ class _PdfPagesScreenState extends State<PdfPagesScreen> {
     ];
     _picked.clear();
   });
+
+  Future<void> _toPlace() async {
+    final to = await askPlace(context, _pages.length);
+    if (to == null || !mounted) return;
+    _change(() {
+      _pages = movedToPlace(_pages, {
+        for (final p in _pages)
+          if (_picked.contains(p.key)) p,
+      }, to);
+      _picked.clear();
+    });
+  }
 
   void _drop() {
     if (_picked.length == _pages.length) {
@@ -298,11 +311,6 @@ class _PdfPagesScreenState extends State<PdfPagesScreen> {
     Navigator.pop(context, true);
   }
 
-  void _move(int from, int to) => _change(() {
-    final p = _pages.removeAt(from);
-    _pages.insert(to, p);
-  });
-
   @override
   Widget build(BuildContext context) {
     final picking = _picked.isNotEmpty;
@@ -346,6 +354,12 @@ class _PdfPagesScreenState extends State<PdfPagesScreen> {
                       tooltip: 'В отдельный файл',
                       icon: const Icon(Icons.file_copy_outlined),
                       onPressed: _takeOut,
+                    ),
+                    IconButton(
+                      key: const Key('pagesPlace'),
+                      tooltip: 'На место',
+                      icon: const Icon(Icons.low_priority),
+                      onPressed: _toPlace,
                     ),
                     IconButton(
                       key: const Key('pagesDrop'),
@@ -393,48 +407,39 @@ class _PdfPagesScreenState extends State<PdfPagesScreen> {
   }
 
   Widget _grid() => GridView.builder(
-    padding: const EdgeInsets.all(8),
+    padding: const EdgeInsets.all(4),
     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
       maxCrossAxisExtent: 140,
       childAspectRatio: 0.66,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
     ),
     itemCount: _pages.length,
     itemBuilder: (c, i) {
       final p = _pages[i];
       final on = _picked.contains(p.key);
       final sheet = _Sheet(page: p.page, number: i + 1, picked: on);
-      return DragTarget<Key>(
+      return MoveTile<Key>(
         key: p.key,
-        onWillAcceptWithDetails: (d) => d.data != p.key,
-        onAcceptWithDetails: (d) =>
-            _move(_pages.indexWhere((x) => x.key == d.data), i),
-        builder: (c, over, _) => LongPressDraggable<Key>(
-          data: p.key,
-          feedback: SizedBox(
-            width: 110,
-            height: 160,
-            child: Material(
-              color: Colors.transparent,
-              child: Opacity(opacity: 0.85, child: sheet),
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.3, child: sheet),
-          child: InkWell(
-            key: Key('page_$i'),
-            onTap: () =>
-                setState(() => on ? _picked.remove(p.key) : _picked.add(p.key)),
-            child: over.isEmpty
-                ? sheet
-                : DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: c.accent, width: 3),
-                    ),
-                    child: sheet,
-                  ),
-          ),
+        item: p.key,
+        gap: 8,
+        together: on ? _picked.length : 1,
+        size: const Size(110, 160),
+        face: sheet,
+        onDrop: (from, to) => _change(() {
+          final by = {for (final o in _pages) o.key: o};
+          final next = movedOnto(
+            [for (final o in _pages) o.key],
+            _picked.contains(from) ? {..._picked} : {from},
+            to,
+          );
+          _pages
+            ..clear()
+            ..addAll([for (final k in next) by[k]!]);
+        }),
+        child: InkWell(
+          key: Key('page_$i'),
+          onTap: () =>
+              setState(() => on ? _picked.remove(p.key) : _picked.add(p.key)),
+          child: sheet,
         ),
       );
     },

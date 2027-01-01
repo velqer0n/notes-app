@@ -225,76 +225,101 @@ class _AboutState extends State<_About> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+  Widget build(BuildContext context) {
+    final name = TextField(
+      key: const Key('about_title'),
+      controller: _title,
+      maxLines: null,
+      decoration: InputDecoration(
+        labelText: widget.head == null ? 'Название' : 'Название комикса',
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ?widget.head,
-            if (widget.note case final t? when t.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(
-                  t,
-                  key: const Key('aboutNote'),
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: NColors.textDim, fontSize: 12),
-                ),
-              ),
-            TextField(
-              key: const Key('about_title'),
-              controller: _title,
-              maxLines: null,
-              decoration: const InputDecoration(labelText: 'Название'),
-            ),
-            for (final MapEntry(:key, value: label) in comicFields.entries) ...[
-              const SizedBox(height: 10),
-              TextField(
-                key: Key('about_$key'),
-                controller: _by[key],
-                maxLines: key == 'tags' ? null : 1,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: label,
-                  helperText: key == 'artists'
-                      ? 'Несколько — через запятую'
-                      : null,
-                ),
-              ),
-              if (_offers(key) case final l when l.isNotEmpty)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    children: [
-                      for (final x in l)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ActionChip(
-                            key: Key('about_${key}_$x'),
-                            label: Text(x),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _put(key, x),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Over a long row of pages it was not found.
+                    if (widget.head case final h?) ...[
+                      name,
+                      const SizedBox(height: 14),
+                      h,
+                    ],
+                    if (widget.note case final t? when t.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          t,
+                          key: const Key('aboutNote'),
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: NColors.textDim,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    if (widget.head == null) name,
+                    for (final MapEntry(:key, value: label)
+                        in comicFields.entries) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: Key('about_$key'),
+                        controller: _by[key],
+                        maxLines: key == 'tags' ? null : 1,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          labelText: label,
+                          helperText: key == 'artists'
+                              ? 'Несколько — через запятую'
+                              : null,
+                        ),
+                      ),
+                      if (_offers(key) case final l when l.isNotEmpty)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(
+                            children: [
+                              for (final x in l)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ActionChip(
+                                    key: Key('about_${key}_$x'),
+                                    label: Text(x),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () => _put(key, x),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                     ],
-                  ),
+                  ],
                 ),
-            ],
-            const SizedBox(height: 14),
-            FilledButton(
-              key: const Key('aboutSave'),
-              onPressed: _save,
-              child: const Text('Готово'),
+              ),
+            ),
+            // Always in sight, however long the list above is.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: FilledButton(
+                key: const Key('aboutSave'),
+                onPressed: _save,
+                child: Text(widget.head == null ? 'Готово' : 'Собрать комикс'),
+              ),
             ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }

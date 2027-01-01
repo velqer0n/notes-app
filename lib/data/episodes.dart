@@ -701,6 +701,17 @@ bool watchRatedEpisodes(Node n) {
     if (best == null || r > m[best]!.rating) best = e.key;
     if (worst == null || r < m[worst]!.rating) worst = e.key;
   }
+  // A prologue and extras have scores as well.
+  if (n.data['xeps'] case final Map extra) {
+    for (final e in extra.values) {
+      final r = e is Map
+          ? EpisodeMark.fromJson(e['m'] as Map? ?? {}).rating
+          : 0;
+      if (r <= 0) continue;
+      sum += r;
+      rated++;
+    }
+  }
   return (
     avg: rated == 0 ? 0 : sum / rated,
     rated: rated,
@@ -740,6 +751,10 @@ List<(Node, List<int>)> episodesWith(Iterable<Node> all, String characterId) {
 /// Photos kept by episodes (not shown among the title's attachments).
 Set<String> episodePhotoIds(Node n) => {
   for (final m in n.episodeMarks.values) ...m.photos,
+  if (n.data['xeps'] case final Map extra)
+    for (final e in extra.values)
+      if (e case {'m': {'p': final List l}})
+        for (final x in l) '$x',
 };
 
 /// "64-109, 128–137, 140" (as filler lists are written) → ranges.

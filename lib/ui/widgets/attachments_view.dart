@@ -707,11 +707,13 @@ class AttachmentsView extends StatelessWidget {
                 noteId: node.id,
                 siblings: sounds,
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
+                onPick: readOnly ? null : () => _openAll(context, a),
               ),
               _ => OtherTile(
                 node: node,
                 attachment: a,
                 onMenu: readOnly ? null : () => _attachmentMenu(context, a),
+                onPick: readOnly ? null : () => _openAll(context, a),
               ),
             },
           if (cards.length < others.length)
@@ -797,7 +799,8 @@ class AttachmentsView extends StatelessWidget {
                   subtitle: const Text('для чтения здесь; файл останется'),
                   onTap: () => Navigator.pop(c, 'story'),
                 ),
-              if (mayBeComic(a) && !context.vault.isGuest(node))
+              if ((mayBeComic(a) || isPdf(a) && a.hasBlob) &&
+                  !context.vault.isGuest(node))
                 ListTile(
                   key: const Key('attComic'),
                   leading: const Icon(Icons.auto_stories),
@@ -1297,11 +1300,15 @@ class OtherTile extends StatelessWidget {
   final Node node;
   final Attachment attachment;
   final VoidCallback? onMenu;
+
+  /// Held: picked, with others to pick beside it. The dots are the menu.
+  final VoidCallback? onPick;
   const OtherTile({
     super.key,
     required this.node,
     required this.attachment,
     this.onMenu,
+    this.onPick,
   });
 
   @override
@@ -1350,7 +1357,7 @@ class OtherTile extends StatelessWidget {
       onTap: () => isPdf(a)
           ? openPdf(context, node, a)
           : openOther(context, a, node: node),
-      onLongPress: onMenu,
+      onLongPress: onPick ?? onMenu,
     );
     return Card(
       color: NColors.panel,
@@ -1377,6 +1384,9 @@ class AudioTile extends StatefulWidget {
   final Attachment attachment;
   final VoidCallback? onMenu;
 
+  /// Held: picked, with others to pick beside it.
+  final VoidCallback? onPick;
+
   /// The note's title, for the bar shown when the note is left.
   final String from;
   final String? noteId;
@@ -1388,6 +1398,7 @@ class AudioTile extends StatefulWidget {
     super.key,
     required this.attachment,
     this.onMenu,
+    this.onPick,
     this.from = '',
     this.noteId,
     this.siblings = const [],
@@ -1475,108 +1486,112 @@ class _AudioTileState extends State<AudioTile> {
     return Card(
       color: NColors.panel,
       margin: const EdgeInsets.only(top: 6),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Row(
-          children: [
-            IconButton(
-              key: Key('audioPlay_${widget.attachment.id}'),
-              icon: _loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      playing ? Icons.pause_circle : Icons.play_circle,
-                      size: 34,
-                      color: NColors.yellow,
-                    ),
-              onPressed: _loading ? null : _toggle,
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.attachment.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (mine && max > 0)
-                    SliderTheme(
-                      data: SliderTheme.of(
-                        context,
-                      ).copyWith(overlayShape: SliderComponentShape.noOverlay),
-                      child: Slider(
-                        value: (_drag ?? _np.position.inMilliseconds.toDouble())
-                            .clamp(0, max),
-                        max: max,
-                        onChanged: (v) => setState(() => _drag = v),
-                        onChangeEnd: (v) {
-                          setState(() => _drag = null);
-                          _np.seek(Duration(milliseconds: v.round()));
-                        },
-                      ),
-                    ),
-                  Row(
-                    children: [
-                      Text(
-                        mine && max > 0
-                            ? '${fmtTime(_drag == null ? _np.position : Duration(milliseconds: _drag!.round()))} / '
-                                  '${fmtTime(_np.duration)}'
-                            : formatSize(widget.attachment.size),
-                        style: dim,
-                      ),
-                      if (context.vault.media.favorites.contains(
-                        widget.attachment.id,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Icon(
-                            Icons.favorite,
-                            size: 14,
-                            color: NColors.danger,
-                          ),
-                        ),
-                      const Spacer(),
-                      SpeedButton(
-                        key: Key('audioSpeed_${widget.attachment.id}'),
-                        rate: _np.rate,
-                        onChanged: _np.setRate,
-                      ),
-                      if (mine)
-                        IconButton(
-                          key: Key('audioOpen_${widget.attachment.id}'),
-                          tooltip: 'Весь плеер',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.open_in_full, size: 20),
-                          onPressed: () => openAudioPlayer(context),
-                        ),
-                      IconButton(
-                        key: Key('audioLoop_${widget.attachment.id}'),
-                        tooltip: 'По кругу',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          Icons.repeat,
-                          size: 20,
-                          color: _np.loop && (mine || !_np.started)
-                              ? NColors.yellow
-                              : NColors.textDim,
-                        ),
-                        onPressed: () => _np.setLoop(!_np.loop),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (widget.onMenu != null)
+      child: InkWell(
+        onLongPress: widget.onPick,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            children: [
               IconButton(
-                icon: const Icon(Icons.more_vert),
-                onPressed: widget.onMenu,
+                key: Key('audioPlay_${widget.attachment.id}'),
+                icon: _loading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        playing ? Icons.pause_circle : Icons.play_circle,
+                        size: 34,
+                        color: NColors.yellow,
+                      ),
+                onPressed: _loading ? null : _toggle,
               ),
-          ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.attachment.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (mine && max > 0)
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          overlayShape: SliderComponentShape.noOverlay,
+                        ),
+                        child: Slider(
+                          value:
+                              (_drag ?? _np.position.inMilliseconds.toDouble())
+                                  .clamp(0, max),
+                          max: max,
+                          onChanged: (v) => setState(() => _drag = v),
+                          onChangeEnd: (v) {
+                            setState(() => _drag = null);
+                            _np.seek(Duration(milliseconds: v.round()));
+                          },
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        Text(
+                          mine && max > 0
+                              ? '${fmtTime(_drag == null ? _np.position : Duration(milliseconds: _drag!.round()))} / '
+                                    '${fmtTime(_np.duration)}'
+                              : formatSize(widget.attachment.size),
+                          style: dim,
+                        ),
+                        if (context.vault.media.favorites.contains(
+                          widget.attachment.id,
+                        ))
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Icon(
+                              Icons.favorite,
+                              size: 14,
+                              color: NColors.danger,
+                            ),
+                          ),
+                        const Spacer(),
+                        SpeedButton(
+                          key: Key('audioSpeed_${widget.attachment.id}'),
+                          rate: _np.rate,
+                          onChanged: _np.setRate,
+                        ),
+                        if (mine)
+                          IconButton(
+                            key: Key('audioOpen_${widget.attachment.id}'),
+                            tooltip: 'Весь плеер',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.open_in_full, size: 20),
+                            onPressed: () => openAudioPlayer(context),
+                          ),
+                        IconButton(
+                          key: Key('audioLoop_${widget.attachment.id}'),
+                          tooltip: 'По кругу',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.repeat,
+                            size: 20,
+                            color: _np.loop && (mine || !_np.started)
+                                ? NColors.yellow
+                                : NColors.textDim,
+                          ),
+                          onPressed: () => _np.setLoop(!_np.loop),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.onMenu != null)
+                IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: widget.onMenu,
+                ),
+            ],
+          ),
         ),
       ),
     );

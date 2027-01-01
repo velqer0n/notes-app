@@ -2122,5 +2122,7 @@ String entryWords(EntryTimes e) {
     if (e.start case final d?) 'до первого экрана ${s(d)}',
     if (e.password case final d?) 'проверка пароля ${s(d)}',
     if (e.notes case final d?) 'чтение записей (${e.count}) ${s(d)}',
+    if (e.steps.isNotEmpty)
+      '· ${[for (final (what, d) in e.steps) '$what ${s(d)}'].join(', ')}',
   ].join('\n');
 }

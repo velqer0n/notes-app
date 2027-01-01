@@ -136,7 +136,15 @@ void main() {
     // Asked for by hand all the same.
     await t.ensureVisible(find.text('Отчёты.zip'));
     await t.pumpAndSettle();
-    await t.longPress(find.text('Отчёты.zip'));
+    await t.tap(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Отчёты.zip'),
+          matching: find.byType(ListTile),
+        ),
+        matching: find.byIcon(Icons.more_vert),
+      ),
+    );
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('attComic')));
     await t.pump();
@@ -147,6 +155,38 @@ void main() {
       BackgroundWork.instance.tasks.last.result,
       startsWith('Страниц внутри не нашлось'),
     );
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('held: picked, and several become chapters at once', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    final files = await io(
+      t,
+      () async => [
+        for (final i in [1, 2, 3]) await _zip('Море $i.cbz', 'jpg', i + 2),
+      ],
+    );
+    final n = await _note(t, app, files);
+    final ids = [for (final a in n.attachments) a.id];
+    await open(t, n);
+    await pumpIo(t);
+    await t.ensureVisible(find.text('Море 1.cbz'));
+    await t.pumpAndSettle();
+    await t.longPress(find.text('Море 1.cbz'));
+    await pumpUntil(t, find.byKey(const Key('notePickBar')));
+    await t.pumpAndSettle();
+    expect(find.text('Выбрано 1'), findsOneWidget);
+    await t.tap(find.byKey(Key('gridTile_${ids[2]}')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('notePickMore')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('notePick_chapters')));
+    await t.pump();
+    await _done(t);
+    final now = app.vault.get(n.id)!;
+    expect(chaptersOf(now).map((c) => c.number), ['1', '3']);
+    expect(now.attachments.any((a) => a.id == ids[1]), isTrue);
     await t.pump(const Duration(seconds: 30));
   });
 

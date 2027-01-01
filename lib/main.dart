@@ -31,6 +31,7 @@ import 'ui/widgets/work_bar.dart';
 import 'ui/widgets/focus_observer.dart';
 import 'ui/widgets/toasts.dart';
 import 'ui/navigation.dart';
+import 'ui/one_window.dart';
 import 'ui/phone_gallery.dart';
 import 'ui/screens/folder_screen.dart';
 import 'ui/screens/lock_screen.dart';
@@ -38,6 +39,7 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LateTaps.instance.listen();
   if (Platform.isAndroid) avifDecoder = RealPlatformServices.readAvif;
   oddDecoder = drawOdd;
   HttpOverrides.global = GatedHttp();
@@ -138,6 +140,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
   var _navigator = GlobalKey<NavigatorState>();
   var _messenger = GlobalKey<ScaffoldMessengerState>();
   final _toastsObserver = ToastsObserver();
+  final _oneWindow = OneWindow();
   final _focusObserver = FocusObserver();
   bool? _session;
 
@@ -319,6 +322,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
               _toastsObserver,
               _focusObserver,
               SlowLog.instance,
+              _oneWindow,
             ],
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(

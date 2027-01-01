@@ -42,18 +42,29 @@ enum LockStatus { loading, needsSetup, locked, unlocked }
 class EntryTimes {
   final Duration? start, password, notes;
   final int count;
-  const EntryTimes({this.start, this.password, this.notes, this.count = 0});
+
+  /// What [notes] were spent on.
+  final List<(String, Duration)> steps;
+  const EntryTimes({
+    this.start,
+    this.password,
+    this.notes,
+    this.count = 0,
+    this.steps = const [],
+  });
 
   EntryTimes copyWith({
     Duration? start,
     Duration? password,
     Duration? notes,
     int? count,
+    List<(String, Duration)>? steps,
   }) => EntryTimes(
     start: start ?? this.start,
     password: password ?? this.password,
     notes: notes ?? this.notes,
     count: count ?? this.count,
+    steps: steps ?? this.steps,
   );
 }
 
@@ -317,7 +328,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _open(List<int> key) async {
     final sw = Stopwatch()..start();
     final v = await Vault.open(store, key, clock: clock);
-    entry = entry.copyWith(notes: sw.elapsed, count: v.count);
+    entry = entry.copyWith(
+      notes: sw.elapsed,
+      count: v.count,
+      steps: v.openSteps,
+    );
     if (v.count == 0 && v.broken.isNotEmpty) {
       throw const WrongPasswordException();
     }

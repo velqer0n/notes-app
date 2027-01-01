@@ -21,18 +21,20 @@ import '../manga/chapters_screen.dart' show chaptersWord;
 import '../manga/manga_reader.dart';
 import 'pdf_reader.dart' show askPdfPassword;
 
+/// [picked]: several of them were chosen already, nothing to ask about.
 Future<void> readPdfAsComic(
   BuildContext context,
   Node node,
-  Attachment a,
-) async {
+  Attachment a, {
+  List<Attachment>? picked,
+}) async {
   final vault = context.vault, services = context.services;
   final all = [
     for (final x in node.attachments)
       if (isPdf(x) && x.hasBlob) x,
   ];
-  var chosen = [a];
-  if (all.length > 1) {
+  var chosen = picked ?? [a];
+  if (picked == null && all.length > 1) {
     final r = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -175,7 +177,7 @@ Future<void> readPdfAsComic(
         (s) {
           work.update(
             task,
-            line: '${x.name}: рисую страницы',
+            line: '${x.name}: беру страницы',
             progress: (i + s) / chosen.length,
           );
           return !stop && !vault.isDisposed;

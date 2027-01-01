@@ -8,8 +8,18 @@ import '../../app_state.dart';
 import '../../data/vault.dart' show Vault, jsonClone;
 import '../../data/episodes.dart';
 import '../../data/mentions.dart';
+import '../../data/chapters_out.dart';
+import '../../data/extra_chapters.dart';
+import '../chapters_out.dart';
+import 'extra_chapters_row.dart';
 import '../../data/manga.dart'
-    show chaptersOf, followTicks, lastChapterNumber, mangaPlace, tickedChapters;
+    show
+        chaptersOf,
+        followTicks,
+        hereIsAll,
+        lastChapterNumber,
+        mangaPlace,
+        tickedChapters;
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
@@ -368,9 +378,16 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         marks.isEmpty) {
       return const SizedBox.shrink();
     }
-    _guess = p.total == 0 && lying == 0;
+    final extras = extraChapters(t);
+    // Nothing numbered at all: only circles of their own.
+    final bare = p.total == 0 && known == 0 && onlyExtras(t);
+    final out = isRead(t) && !t.hasParts ? chaptersOut(t) : 0;
+    _out = p.total == 0 ? out : 0;
+    _guess = p.total == 0 && lying == 0 && out == 0;
     final count = p.total > 0
         ? p.total
+        : out > known && out > here
+        ? out
         : here > 0
         ? (here > known ? here : known)
         : lying > 0
@@ -488,8 +505,17 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               style: TextStyle(color: NColors.textDim, fontSize: 12),
             ),
           ),
-        ..._cards(context, groups, marks),
-        if (!widget.viewMode)
+        if (!bare) ..._cards(context, groups, marks),
+        // A comic that is here whole needs no count from elsewhere.
+        if (isRead(t) &&
+            !t.hasParts &&
+            p.total == 0 &&
+            !widget.viewMode &&
+            !hereIsAll(t))
+          _outLine(context),
+        if (isRead(t) && (extras.isNotEmpty || !t.hasParts))
+          ExtraChaptersRow(title: t, viewMode: widget.viewMode),
+        if (!widget.viewMode && !bare)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -594,6 +620,60 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             ),
           ),
       ],
+    );
+  }
+
+  /// Chapters of a title still going on that are out by now; 0 = not known.
+  int _out = 0;
+  bool _asking = false;
+
+  /// How many are out, where it is from, and how to learn or type it.
+  Widget _outLine(BuildContext context) {
+    final at = chaptersOutAt(t), by = chaptersOutBy(t);
+    return Padding(
+      key: const Key('chaptersOut'),
+      padding: const EdgeInsets.fromLTRB(4, 6, 0, 0),
+      child: Wrap(
+        spacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            _out > 0
+                ? [
+                    'Вышло глав: $_out',
+                    if (by.isNotEmpty) by,
+                    if (at != null) dayLabel(dayKey(at)),
+                  ].join(' · ')
+                : 'Сколько глав вышло, пока неизвестно',
+            style: TextStyle(color: NColors.textDim, fontSize: 13),
+          ),
+          TextButton(
+            key: const Key('chaptersOutLearn'),
+            onPressed: _asking
+                ? null
+                : () async {
+                    setState(() => _asking = true);
+                    await learnChaptersOut(context, t);
+                    if (mounted) setState(() => _asking = false);
+                  },
+            child: Text(
+              _asking
+                  ? 'Узнаю…'
+                  : _out > 0
+                  ? 'Обновить'
+                  : 'Узнать',
+            ),
+          ),
+          TextButton(
+            key: const Key('chaptersOutType'),
+            onPressed: () async {
+              await typeChaptersOut(context, t);
+              if (mounted) setState(() {});
+            },
+            child: const Text('Вписать'),
+          ),
+        ],
+      ),
     );
   }
 

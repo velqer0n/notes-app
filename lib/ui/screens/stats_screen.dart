@@ -13,6 +13,7 @@ import '../widgets/title_header.dart' show statusLabel;
 import '../../data/year_summary.dart' show summaryGroups, summaryGroupOf;
 import 'day_screen.dart';
 import 'picked_screen.dart';
+import 'makers_screen.dart';
 import 'year_screen.dart';
 import '../widgets/quiet_builder.dart';
 
@@ -284,6 +285,22 @@ class _StatsScreenState extends State<StatsScreen> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const YearScreen()),
+            ),
+          ),
+        ),
+      if (s.titles > 0)
+        Card(
+          color: NColors.panel,
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            key: const Key('makersOpen'),
+            leading: const Icon(Icons.groups_outlined),
+            title: const Text('Студии и авторы'),
+            subtitle: const Text('Средний балл по оценкам их работ'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MakersScreen()),
             ),
           ),
         ),

@@ -16,6 +16,8 @@ import '../../data/vault.dart' show Vault, jsonClone;
 import '../app_scope.dart';
 import '../poster_clean.dart';
 import '../poster_offers.dart';
+import '../rated.dart';
+import '../screens/makers_screen.dart' show MakerLine;
 import '../theme.dart';
 import '../screens/bodies/template_body.dart' show pickTags, tagDialog;
 import '../manga/comic_about.dart' show editAboutOf;
@@ -426,7 +428,8 @@ class TitleHeader extends StatelessWidget {
       title: node.displayTitle,
       subtitle: [
         if (avg > 0) 'по сезонам ${_one(avg)}',
-        if (eps.rated > 0) 'по сериям ${_one(eps.avg)}',
+        if (eps.rated > 0)
+          'по ${isRead(node) ? 'главам' : 'сериям'} ${_one(eps.avg)}',
       ].join(' · ').ifEmpty(null),
       value: node.rating,
     );
@@ -437,6 +440,7 @@ class TitleHeader extends StatelessWidget {
       node.data['rating'] = v;
     }
     onChanged();
+    if (context.mounted) afterRating(context.vault, node);
   }
 
   @override
@@ -582,6 +586,7 @@ class TitleHeader extends StatelessWidget {
                         viewMode ? _byPeople(context) : _about(context),
                     child: Text(info, style: dim),
                   ),
+                MakerLine(node),
                 if (aliases.isNotEmpty)
                   InkWell(
                     onTap: viewMode ? null : () => _aliases(context),
@@ -712,7 +717,7 @@ class TitleHeader extends StatelessWidget {
                         'по сезонам ${_one(avg)}',
                       if (eps.rated > 0 &&
                           _one(eps.avg) != _one(node.rating.toDouble()))
-                        'по сериям ${_one(eps.avg)}',
+                        'по ${isRead(node) ? 'главам' : 'сериям'} ${_one(eps.avg)}',
                     ].join(' · '),
                     style: dim,
                   ),

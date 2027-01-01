@@ -307,12 +307,11 @@ void main() {
     await tester.tap(find.byKey(const Key('mediaOrder')));
     await tester.pumpAndSettle();
     final g = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('mediaDrag_0'))),
+      tester.getCenter(find.byKey(const Key('order_0'))),
     );
-    for (var i = 0; i < 10; i++) {
-      await g.moveBy(const Offset(0, 20));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    await tester.pump(const Duration(milliseconds: 400));
+    await g.moveTo(tester.getCenter(find.byKey(const Key('order_2'))));
+    await tester.pump();
     await g.up();
     await tester.pumpAndSettle();
     await pumpIo(tester);

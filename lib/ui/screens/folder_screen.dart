@@ -9,6 +9,7 @@ import '../../data/templates.dart';
 import '../../data/note_filter.dart';
 import '../app_scope.dart';
 import '../filter/filter_bar.dart';
+import '../filter/found_folders.dart';
 import '../home_blocks.dart';
 import '../navigation.dart';
 import '../../services/read_aloud.dart' show storiesToHear, shareCast;
@@ -119,7 +120,10 @@ class _FolderScreenState extends State<FolderScreen> {
       for (final n in scope)
         if ((_more.isEmpty || !n.isFolder) && _fits(v, n)) n,
     ];
-    return _more.isEmpty ? l : FilterPool(v, l).found(_more);
+    if (_more.isEmpty) return l;
+    // A folder fits when something in it does.
+    final inside = foldersWith(v, scope, (n) => _fits(v, n), _more);
+    return [...inside, ...FilterPool(v, l).found(_more)];
   }
 
   Future<void> _drop(List<String> ids, String? folderId) async {
@@ -324,6 +328,10 @@ class _FolderScreenState extends State<FolderScreen> {
                         ),
                       ),
                     ),
+                  if (_filtering && deep && kind == null)
+                    if (foldersOf(vault, items, but: widget.folderId)
+                        case final l when l.isNotEmpty)
+                      FoundFolders(l),
                   Expanded(
                     child: NodeGrid(
                       nodes: items,

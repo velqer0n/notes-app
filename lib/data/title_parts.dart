@@ -333,6 +333,18 @@ int seasonNumber(List<TitlePart> parts, TitlePart p) {
 /// Kinds of titles that are read, not watched.
 const readKinds = {'Манга', 'Манхва', 'Ранобэ', 'Книга', 'Фанфик'};
 
+/// What a work of this kind is made as: works of one name but of different
+/// make are different works. Null = the kind is not said.
+String? mediumOf(String kind) => switch (kind) {
+  '' => null,
+  'Манга' || 'Манхва' => 'comic',
+  'Ранобэ' || 'Книга' || 'Фанфик' => 'text',
+  'Игра' => 'game',
+  'Сериал' || 'Дорама' => 'series',
+  // A film may well be of that anime.
+  _ => 'anime',
+};
+
 bool isRead(Node t) => readKinds.contains(t.str('kind'));
 
 /// Words for watching or reading [t]: "просмотрено" / "прочитано"…

@@ -28,6 +28,7 @@ import '../widgets/attachments_view.dart' show formatSize;
 import 'better_pages_screen.dart';
 import 'page_info.dart';
 import '../widgets/gone_page.dart';
+import '../widgets/move_grid.dart';
 
 /// What was seen in chapters while the app is open: a long comic is not
 /// looked through twice. By the file and its weight, so a changed one is
@@ -460,14 +461,7 @@ class _PagesScreenState extends State<PagesScreen> {
   }
 
   Future<void> _toPlace() async {
-    final t = await promptText(
-      context,
-      'На какое место? 1–${_pages.length}',
-      keyboard: TextInputType.number,
-      ok: 'ПЕРЕСТАВИТЬ',
-      required: true,
-    );
-    final to = int.tryParse(t?.trim() ?? '');
+    final to = await askPlace(context, _pages.length);
     if (to == null || !mounted) return;
     final moving = _chosen;
     _change(() {
@@ -840,12 +834,10 @@ class _PagesScreenState extends State<PagesScreen> {
 
   Widget _grid(List<(int, _Page)> shown, PageNorm norm) => GridView.builder(
     key: ValueKey(_show),
-    padding: const EdgeInsets.all(8),
+    padding: const EdgeInsets.all(4),
     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
       maxCrossAxisExtent: 130,
       childAspectRatio: 0.58,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
     ),
     itemCount: shown.length,
     itemBuilder: (c, k) {
@@ -858,35 +850,26 @@ class _PagesScreenState extends State<PagesScreen> {
             setState(() => on ? _picked.remove(x.key) : _picked.add(x.key)),
         child: face,
       );
-      return DragTarget<Key>(
+      final many = on ? _picked.length : 1;
+      return MoveTile<Key>(
         key: x.key,
-        onWillAcceptWithDetails: (d) => d.data != x.key,
-        onAcceptWithDetails: (d) => _change(() {
-          final from = _pages.indexWhere((o) => o.key == d.data);
-          final to = _pages.indexOf(x);
-          _pages.insert(to, _pages.removeAt(from));
+        item: x.key,
+        gap: 8,
+        together: many,
+        size: const Size(100, 160),
+        face: face,
+        onDrop: (from, to) => _change(() {
+          final by = {for (final o in _pages) o.key: o};
+          _pages = [
+            for (final k in movedOnto(
+              [for (final o in _pages) o.key],
+              _picked.contains(from) ? {..._picked} : {from},
+              to,
+            ))
+              by[k]!,
+          ];
         }),
-        builder: (c, over, _) => LongPressDraggable<Key>(
-          data: x.key,
-          feedback: SizedBox(
-            width: 100,
-            height: 160,
-            child: Material(
-              color: Colors.transparent,
-              child: Opacity(opacity: 0.85, child: face),
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.3, child: face),
-          child: over.isEmpty
-              ? tap
-              : DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: c.accent, width: 3),
-                  ),
-                  child: tap,
-                ),
-        ),
+        child: tap,
       );
     },
   );

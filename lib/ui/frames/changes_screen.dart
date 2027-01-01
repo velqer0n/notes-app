@@ -34,10 +34,8 @@ class ChangesScreen extends StatefulWidget {
 }
 
 class _ChangesScreenState extends State<ChangesScreen> {
-  late int _at = widget.at;
-
-  /// With the one before, not with the first. Kept while the app runs.
-  static bool _before = false;
+  /// The two compared: any of them on either side.
+  late int _at = widget.at, _with = 0;
   bool _second = true;
   bool _marks = true;
   ui.Image? _a, _b;
@@ -45,8 +43,6 @@ class _ChangesScreenState extends State<ChangesScreen> {
   bool _ready = false;
   int _turn = 0;
   bool _started = false;
-
-  int get _with => _before ? _at - 1 : 0;
 
   @override
   void didChangeDependencies() {
@@ -64,9 +60,27 @@ class _ChangesScreenState extends State<ChangesScreen> {
     super.dispose();
   }
 
-  void _go(int at) {
-    setState(() => _at = at);
+  /// The side on the screen becomes [to]; the one the other side has is
+  /// changed with it.
+  void _put(int to) {
+    setState(() {
+      if (_second) {
+        if (to == _with) _with = _at;
+        _at = to;
+      } else {
+        if (to == _at) _at = _with;
+        _with = to;
+      }
+    });
     unawaited(_load());
+  }
+
+  /// The next one this way that is not on the other side.
+  int? _next(int step) {
+    final other = _second ? _with : _at;
+    var i = (_second ? _at : _with) + step;
+    if (i == other) i += step;
+    return i < 0 || i >= widget.items.length ? null : i;
   }
 
   Future<void> _load() async {
@@ -126,15 +140,19 @@ class _ChangesScreenState extends State<ChangesScreen> {
               key: const Key('changesBack'),
               tooltip: 'Предыдущая вариация',
               icon: const Icon(Icons.chevron_left),
-              onPressed: _at > 1 ? () => _go(_at - 1) : null,
+              onPressed: switch (_next(-1)) {
+                final i? => () => _put(i),
+                _ => null,
+              },
             ),
             IconButton(
               key: const Key('changesNext'),
               tooltip: 'Следующая вариация',
               icon: const Icon(Icons.chevron_right),
-              onPressed: _at + 1 < widget.items.length
-                  ? () => _go(_at + 1)
-                  : null,
+              onPressed: switch (_next(1)) {
+                final i? => () => _put(i),
+                _ => null,
+              },
             ),
           ],
         ],
@@ -195,27 +213,33 @@ class _ChangesScreenState extends State<ChangesScreen> {
           if (many)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-              child: Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Сравнивать',
+                    'Вместо вариации ${(_second ? _at : _with) + 1} показать:',
                     style: TextStyle(color: NColors.textDim, fontSize: 13),
                   ),
-                  for (final (x, t) in const [
-                    (false, 'с первой'),
-                    (true, 'с предыдущей'),
-                  ])
-                    ChoiceChip(
-                      key: Key('changesWith_$x'),
-                      label: Text(t),
-                      selected: _before == x,
-                      onSelected: (_) {
-                        _before = x;
-                        unawaited(_load());
-                      },
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (var i = 0; i < widget.items.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              key: Key('changesPick_$i'),
+                              label: Text('${i + 1}'),
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              selected: i == (_second ? _at : _with),
+                              onSelected: (_) => _put(i),
+                            ),
+                          ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),

@@ -91,9 +91,17 @@ class Vault extends ChangeNotifier {
     DateTime Function()? clock,
   }) async {
     final cipher = await Cipher.fromBytes(rawKey);
-    final r = await store.readAll(cipher);
-    final settings = AppSettings.fromJson(await store.readSettings());
-    final own = await store.readTemplates(cipher);
+    final sw = Stopwatch()..start();
+    // None waits for another.
+    final (r, said, own, media, log) = await (
+      store.readAll(cipher),
+      store.readSettings(),
+      store.readTemplates(cipher),
+      store.readMedia(cipher),
+      store.readLog(cipher),
+    ).wait;
+    final read = sw.elapsed;
+    final settings = AppSettings.fromJson(said);
     customTemplates
       ..clear()
       ..addAll(own.map(customTemplateFromJson).whereType<NoteTemplate>());
@@ -106,13 +114,24 @@ class Vault extends ChangeNotifier {
       settings,
       clock ?? DateTime.now,
     );
-    v.media = MediaLibrary.fromJson(await store.readMedia(cipher));
-    v.log = DayLog.fromJson(await store.readLog(cipher));
+    v.media = MediaLibrary.fromJson(media);
+    v.log = DayLog.fromJson(log);
     await v.purgeExpiredTrash();
     await v.relinkMedia();
     await v._sweepGuests();
+    v.openSteps = [
+      if (store.readTimes case final t?) ...[
+        ('список файлов', t.list),
+        ('расшифровка', t.open),
+        ('разбор', t.parse),
+      ],
+      ('остальное', sw.elapsed - read),
+    ];
     return v;
   }
+
+  /// What the opening was spent on, for the settings.
+  List<(String, Duration)> openSteps = const [];
 
   List<int> get rawKey => _rawKey;
 
@@ -1006,7 +1025,7 @@ class Vault extends ChangeNotifier {
   /// Other titles that are the same work or of the same franchise group
   /// (also the group of a copy of this title).
   List<Node> relatedTitles(Node title) {
-    final twins = sameTitles(title);
+    final twins = _sameNamed(title);
     final groups = {
       for (final t in [title, ...twins])
         if (t.str('franchise').trim().isNotEmpty)
@@ -1023,8 +1042,38 @@ class Vault extends ChangeNotifier {
     ];
   }
 
-  /// The same title saved twice: same name or Shikimori id.
-  List<Node> sameTitles(Node title, {List<String> names = const []}) {
+  /// The same title saved twice: same name or Shikimori id. A manga is not
+  /// the anime made of it, nor the novel: each has a note of its own.
+  /// [kind]: what [title] is about to become, when it is not said in it yet.
+  List<Node> sameTitles(
+    Node title, {
+    List<String> names = const [],
+    String? kind,
+  }) {
+    final own = mediumOf(kind ?? title.str('kind'));
+    return [
+      for (final t in _sameNamed(title, names: names))
+        if (own == null || (mediumOf(t.str('kind')) ?? own) == own) t,
+    ];
+  }
+
+  /// The same work made otherwise: the anime of this manga.
+  List<Node> otherMakes(
+    Node title, {
+    List<String> names = const [],
+    String? kind,
+  }) {
+    final same = {
+      for (final t in sameTitles(title, names: names, kind: kind)) t.id,
+    };
+    return [
+      for (final t in _sameNamed(title, names: names))
+        if (!same.contains(t.id)) t,
+    ];
+  }
+
+  /// Of the same name whatever they are: an anime, its manga, its novel.
+  List<Node> _sameNamed(Node title, {List<String> names = const []}) {
     final want = {
       for (final x in [title.title, ...names])
         if (normTitle(x).isNotEmpty) normTitle(x),
@@ -2736,9 +2785,13 @@ class Vault extends ChangeNotifier {
 
   /// Episode cards keep photos by id: follow a copy, or drop a deleted one.
   void _remapEpisodePhoto(Node n, String from, String? to) {
-    final eps = n.data['eps'];
-    if (eps is! Map) return;
-    for (final e in eps.values) {
+    final cards = [
+      if (n.data['eps'] case final Map eps) ...eps.values,
+      if (n.data['xeps'] case final Map extra)
+        for (final e in extra.values)
+          if (e is Map) e['m'],
+    ];
+    for (final e in cards) {
       if (e is! Map || e['p'] is! List) continue;
       final l = [
         for (final x in e['p'] as List)

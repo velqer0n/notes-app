@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'chapters_order.dart';
 import '../compare/compare_screen.dart';
 import '../../data/manga.dart';
 import '../../data/manga_archive.dart';
@@ -706,6 +707,13 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           'split' => openSplit(context, n!),
                           'one' => makeOwnComic(context, n!),
                           'about' => editAboutOf(context, n!),
+                          'order' => Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ChaptersOrderScreen(nodeId: n!.id),
+                            ),
+                          ),
                           'twins' => lookForPhotoTwins(
                             context.services,
                             context.vault,
@@ -724,6 +732,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           _ => addChapters(context, n!),
                         }),
                         itemBuilder: (_) => [
+                          if (all.length > 1)
+                            const PopupMenuItem(
+                              key: Key('chaptersOrder'),
+                              value: 'order',
+                              child: Text('Порядок глав'),
+                            ),
                           if (all.any((c) => !c.away))
                             const PopupMenuItem(
                               key: Key('chaptersSave'),

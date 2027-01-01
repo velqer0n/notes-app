@@ -37,6 +37,7 @@ import 'screens/folder_screen.dart';
 import 'screens/board_screen.dart';
 import 'screens/smart_folder_screen.dart';
 import 'screens/bodies/template_body.dart' show tagDialog;
+import 'rated.dart';
 import 'theme.dart';
 import 'widgets/reminder_dialog.dart';
 import 'widgets/icon_picker.dart';
@@ -1196,6 +1197,7 @@ Future<void> rateNote(BuildContext context, Node node) async {
   if (r == null) return;
   r == 0 ? node.data.remove('rating') : node.data['rating'] = r;
   await v.save(node);
+  afterRating(v, node);
 }
 
 ///

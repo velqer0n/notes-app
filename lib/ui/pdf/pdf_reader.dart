@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +44,34 @@ Future<String?> askPdfPassword(BuildContext context, {bool again = false}) =>
       error: again ? 'Пароль не подошёл' : null,
     );
 
+/// Pages of one width right after another. Each goes a hair under the next
+/// one: between two edges what is behind would show through.
+class _OneStrip extends PdfPageLayoutStrategy {
+  const _OneStrip();
+
+  @override
+  PdfPageLayout resolve(PdfPageLayoutContext context) {
+    final wide = context.pages.fold(1.0, (w, p) => math.max(w, p.width));
+    final at = <Rect>[];
+    var y = 0.0;
+    for (final p in context.pages) {
+      final h = p.height * wide / p.width;
+      at.add(Rect.fromLTWH(0, y, wide, h));
+      y += h - 0.5;
+    }
+    return PdfPageLayout(
+      pageLayouts: at,
+      documentSize: Size(wide, y + 0.5),
+      margin: 0,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) => other is _OneStrip;
+  @override
+  int get hashCode => 1;
+}
+
 class PdfReader extends StatefulWidget {
   final String nodeId, attachmentId;
   const PdfReader({
@@ -68,6 +97,10 @@ class PdfReaderState extends State<PdfReader> {
   /// The pages are laid out: there is where to go.
   bool _ready = false;
   bool _bars = true, _started = false, _gaveUp = false, _asked = false;
+
+  /// The file looks like a strip cut into pages.
+  bool _strip = false;
+  bool get _joined => _place.joined ?? _strip;
 
   Node? get _node => _vault.get(widget.nodeId);
   Attachment? get _file =>
@@ -111,7 +144,13 @@ class PdfReaderState extends State<PdfReader> {
       return;
     }
     final of = doc.pages.length;
+    final strip = _place.joined == null && await isStripPdf(doc);
+    if (!mounted) {
+      await doc.dispose();
+      return;
+    }
     setState(() {
+      _strip = strip;
       _doc = doc;
       _place = _place.copyWith(page: _place.page.clamp(1, of), of: of);
     });
@@ -410,6 +449,9 @@ class PdfReaderState extends State<PdfReader> {
             case 'dark':
               setState(() => _place = _place.copyWith(dark: !_place.dark));
               _write();
+            case 'joined':
+              setState(() => _place = _place.copyWith(joined: !_joined));
+              _write();
             case 'share':
               await shareAttachment(context, a);
             case 'download':
@@ -445,6 +487,11 @@ class PdfReaderState extends State<PdfReader> {
               value: 'dark',
               checked: _place.dark,
               child: const Text('Тёмные страницы'),
+            ),
+            CheckedPopupMenuItem(
+              value: 'joined',
+              checked: _joined,
+              child: const Text('Страницы вплотную'),
             ),
           ],
           const PopupMenuItem(value: 'share', child: Text('Поделиться')),
@@ -484,6 +531,14 @@ class PdfReaderState extends State<PdfReader> {
                   initialPageNumber: _place.page,
                   params: PdfViewerParams(
                     backgroundColor: _place.dark ? Colors.black : NColors.panel,
+                    // Pages of a chapter go on one into another; sheets of
+                    // a document keep a line between.
+                    layoutStrategy: _joined
+                        ? const _OneStrip()
+                        : const SequentialPagesLayout(),
+                    pageDropShadow: _joined
+                        ? null
+                        : const PdfViewerParams().pageDropShadow,
                     darkMode: _place.dark ? const PdfDarkModeSettings() : null,
                     onViewerReady: (_, _) => _ready = true,
                     onPageChanged: (p) {
