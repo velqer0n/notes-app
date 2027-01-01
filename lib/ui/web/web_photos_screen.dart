@@ -188,9 +188,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       if (!await _wait(500)) return;
     }
     if (!await _wait(800) || _gathering) return;
-    await _look();
     // A comic is looked at again for its chapters: nothing to ask.
-    await _gather(want: isComicNote(widget.node) ? _offer.$3 : '');
+    final comic = isComicNote(widget.node);
+    if (comic) await _look();
+    if (mounted) await _gather(want: comic ? _offer.$3 : '');
   }
 
   @override
