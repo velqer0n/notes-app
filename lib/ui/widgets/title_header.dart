@@ -1,7 +1,8 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/manga.dart' show chaptersOf, markChapters, nextChapter;
+import '../../data/manga.dart'
+    show chaptersOf, markChapters, nextChapter, readWhole;
 import '../../data/story.dart' show manyWord;
 import '../../data/releases.dart';
 import 'release_banner.dart' show addReleaseToCalendar;
@@ -1009,7 +1010,9 @@ class ContinueCard extends StatelessWidget {
       );
     }
     // Marked as seen, but the episodes were not: no "start watching".
-    if (node.str('status') == 'Завершено' && node.viewNo <= 1) {
+    // A comic read whole has no next chapter, whatever its status says.
+    if (node.str('status') == 'Завершено' && node.viewNo <= 1 ||
+        readWhole(node)) {
       return Container(
         key: const Key('continueCard'),
         margin: const EdgeInsets.only(top: 8),
@@ -1036,7 +1039,19 @@ class ContinueCard extends StatelessWidget {
                     style: const TextStyle(fontSize: 15),
                   ),
                 ),
-                if (!viewMode && total > seen)
+                // Read before the app began to say so by itself.
+                if (!viewMode && node.str('status') == 'В процессе')
+                  TextButton(
+                    key: const Key('sayRead'),
+                    onPressed: () {
+                      node.data['status'] = 'Завершено';
+                      // A new chapter will take it up again.
+                      node.data['selfDone'] = true;
+                      onChanged();
+                    },
+                    child: const Text('Убрать из «Читаю»'),
+                  )
+                else if (!viewMode && total > seen)
                   TextButton(
                     key: const Key('markAllSeen'),
                     onPressed: () async {

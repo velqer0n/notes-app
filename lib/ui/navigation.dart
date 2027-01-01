@@ -13,6 +13,7 @@ import 'manga/phone_folder_screen.dart';
 import '../data/episodes.dart';
 import '../data/folder_rules.dart';
 import '../data/media_tags.dart';
+import '../data/manga.dart' show readWhole;
 import '../data/models.dart';
 import 'menus.dart';
 import '../data/day_log.dart';
@@ -812,6 +813,7 @@ Future<void> showItemActions(
     if (node.data['template'] == 'title' &&
         node.hasEpisodes &&
         !allDone(node) &&
+        !readWhole(node) &&
         node.str('status') != 'Может быть')
       'plusOne': _action(
         c,

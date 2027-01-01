@@ -386,7 +386,7 @@ class _ContinueStripState extends State<ContinueStrip> {
     final seen = watchedTotal(n);
     final next = nextEpisode(n);
     final due = traditionDue(n, episodeClock());
-    final done = !due && total > 0 && seen >= total;
+    final done = !due && (total > 0 && seen >= total || readWhole(n));
     final airs = nextAiring(n, episodeClock());
     final poster = n.gallery.firstOrNull;
     return Material(

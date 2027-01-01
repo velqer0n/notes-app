@@ -383,6 +383,10 @@ bool hereIsAll(Node n) =>
     progressOf(n).total == 0 &&
     chaptersOf(n).isNotEmpty;
 
+/// A comic that is all here, and all of it read: there is no next chapter to
+/// offer. Read once more, it has one.
+bool readWhole(Node n) => n.viewNo <= 1 && hereIsAll(n) && allHereRead(n);
+
 /// «Прочитано» by itself with the last chapter, and back with one unticked.
 void _finish(Node n, bool read) {
   if (!hereIsAll(n)) return;

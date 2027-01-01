@@ -114,6 +114,53 @@ void main() {
     }
   });
 
+  testWidgets('one chapter, read: no next one is offered', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    t.view.physicalSize = const Size(412, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final v = app.vault;
+    final n = await io(t, () async {
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Кит',
+        template: 'title',
+      );
+      n.data['kind'] = 'Манга';
+      setChapters(n, [Chapter(id: 'c1', att: 'a1', number: '1')]);
+      markChapters(n, {'c1'}, true);
+      // As it was left by the app before: read, and the status not changed.
+      n.data['status'] = 'В процессе';
+      await v.save(n);
+      return n;
+    });
+    expect(readWhole(n), isTrue);
+    await t.pumpAndSettle();
+    expect(find.byKey(Key('continuePlus_${n.id}')), findsNothing);
+    unawaited(openNode(t.element(find.byType(Scaffold).first), n));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('continueLabel')), findsNothing);
+    expect(find.text('Прочитано'), findsOneWidget);
+    await t.tap(find.byKey(const Key('sayRead')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(n.str('status'), 'Завершено');
+    expect(find.byKey(const Key('sayRead')), findsNothing);
+
+    // Another came: it is offered again.
+    await io(t, () async {
+      setChapters(n, [
+        ...chaptersOf(n),
+        Chapter(id: 'c2', att: 'a2', number: '2'),
+      ]);
+      await v.save(n);
+    });
+    expect(readWhole(n), isFalse);
+  });
+
   testWidgets('a comic of extras only: rated, and read by that', (t) async {
     final (app, _) = await startApp(t);
     await setupVault(t);
