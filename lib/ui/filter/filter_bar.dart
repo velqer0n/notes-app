@@ -2,8 +2,11 @@
 /// «Оценка», «Жанры», «Автор», «Ещё».
 library;
 
+import '../../data/vault.dart' show normTitle;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/makers.dart' show scoreWords;
 import '../../data/note_filter.dart';
 import '../theme.dart';
 
@@ -12,7 +15,7 @@ enum FilterPart {
   kind('Тип', facets: [Facet.kind]),
   score('Оценка', ranges: [Range.score]),
   marks('Жанры', facets: [Facet.marks]),
-  people('Автор', facets: [Facet.people]),
+  people('Автор', facets: [Facet.people], ranges: [Range.maker]),
   more(
     'Ещё',
     facets: [Facet.status, Facet.age, Facet.langs, Facet.series, Facet.missing],
@@ -38,6 +41,9 @@ class FilterBar extends StatelessWidget {
 
   /// The order of what is found is chosen here too.
   final bool order;
+
+  /// «Сбросить» stands at the chosen and not somewhere above.
+  final bool clear;
   const FilterBar({
     super.key,
     required this.filter,
@@ -45,6 +51,7 @@ class FilterBar extends StatelessWidget {
     required this.onChanged,
     this.parts = FilterPart.values,
     this.order = true,
+    this.clear = true,
   });
 
   int _of(FilterPart p) {
@@ -168,14 +175,15 @@ class FilterBar extends StatelessWidget {
                       },
                     ),
                   ),
-                TextButton(
-                  key: const Key('filterClear'),
-                  onPressed: () {
-                    filter.clear();
-                    onChanged();
-                  },
-                  child: const Text('Сбросить'),
-                ),
+                if (clear)
+                  TextButton(
+                    key: const Key('filterClear'),
+                    onPressed: () {
+                      filter.clear();
+                      onChanged();
+                    },
+                    child: const Text('Сбросить'),
+                  ),
               ],
             ),
           ),
@@ -252,7 +260,9 @@ class _SheetState extends State<_Sheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        !alone
+                        part == FilterPart.people
+                            ? Facet.people.label
+                            : !alone
                             ? 'Ещё условия'
                             : part.facets.firstOrNull?.label ??
                                   part.ranges.first.label,
@@ -382,6 +392,13 @@ class _ValuesState extends State<_Values> {
     super.dispose();
   }
 
+  /// The average beside a name.
+  String _stars(String x) {
+    if (widget.facet != Facet.people) return '';
+    final s = widget.pool.makers[normTitle(x)] ?? 0;
+    return s == 0 ? '' : ' ★ ${scoreWords(s)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final facet = widget.facet, f = widget.filter;
@@ -447,7 +464,7 @@ class _ValuesState extends State<_Values> {
               FilterChip(
                 key: Key('value_$x'),
                 label: Text(
-                  '$x · $n',
+                  '$x${_stars(x)} · $n',
                   style: p?.no.contains(x) ?? false
                       ? const TextStyle(decoration: TextDecoration.lineThrough)
                       : null,
@@ -591,6 +608,7 @@ class _NumbersState extends State<_Numbers> {
   @override
   Widget build(BuildContext context) {
     final year = widget.range == Range.year;
+    final score = widget.range == Range.maker;
     void put(int? a, int? b) {
       _from.text = '${a ?? ''}';
       _to.text = '${b ?? ''}';
@@ -641,6 +659,13 @@ class _NumbersState extends State<_Numbers> {
                         ('2010-е', 2010, 2019),
                         ('2000-е', 2000, 2009),
                         ('раньше', null, 1999),
+                      ]
+                    : score
+                    ? const [
+                        ('9+', 9, null),
+                        ('8+', 8, null),
+                        ('7+', 7, null),
+                        ('до 5', null, 5),
                       ]
                     : const [
                         ('1', 1, 1),

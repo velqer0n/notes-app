@@ -18,6 +18,7 @@ import 'day_log.dart';
 import 'folder_rules.dart';
 import 'file_date.dart';
 import 'models.dart';
+import 'page_who.dart' show movePagesWho;
 import 'odd_pictures.dart';
 import 'orgs.dart';
 import 'search_query.dart';
@@ -2766,6 +2767,7 @@ class Vault extends ChangeNotifier {
     for (final a in media.albums) {
       a.who = {for (final x in a.who) x == who ? to : x}.toList();
     }
+    await movePagesWho(this, who, to);
     media.whoNames.remove(who);
     if (get(to) case final n?) media.whoNames[to] = n.displayTitle;
     await saveMedia();
@@ -2779,6 +2781,7 @@ class Vault extends ChangeNotifier {
       }
       m.removeWhere((_, s) => s.isEmpty);
     }
+    await movePagesWho(this, who, null);
     media.whoNames.remove(who);
     await saveMedia();
   }

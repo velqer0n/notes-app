@@ -1930,6 +1930,22 @@ class _ImageViewerState extends State<ImageViewer> {
     if (was != null && mounted) setState(() => _images[_index] = was);
   }
 
+  /// To the trash of files, and on to the next one.
+  Future<void> _delete() async {
+    _stopShow();
+    final i = _index;
+    await trashMedia(context.vault, [(_owner(i), _images[i])]);
+    if (!mounted) return;
+    if (_images.length == 1) return Navigator.pop(context);
+    setState(() {
+      _images.removeAt(i);
+      _owners?.removeAt(i);
+      _index = i.clamp(0, _images.length - 1);
+      _zoomed = false;
+    });
+    keepPage(_page, _index);
+  }
+
   /// Pulled down: closes; pushed up: what the photo is and where from.
   void _dragEnd(DragEndDetails d) {
     final v = d.primaryVelocity ?? 0;
@@ -2059,6 +2075,7 @@ class _ImageViewerState extends State<ImageViewer> {
                   'info' => _info(),
                   'caption' => _caption(),
                   'revert' => _revert(),
+                  'delete' => _delete(),
                   'share' => shareAttachment(context, a),
                   'show' => _slideshow(),
                   'album' => pickAlbumFor(context, [(_owner(_index), a)]),
@@ -2150,6 +2167,15 @@ class _ImageViewerState extends State<ImageViewer> {
                     value: 'ocr',
                     child: Text('Текст с фото'),
                   ),
+                  if (_mine)
+                    const PopupMenuItem(
+                      key: Key('viewerDelete'),
+                      value: 'delete',
+                      child: Text(
+                        'Удалить',
+                        style: TextStyle(color: NColors.danger),
+                      ),
+                    ),
                 ],
               ),
             ],

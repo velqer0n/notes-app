@@ -10,6 +10,7 @@ import 'covers.dart';
 import 'day_log.dart' show isSecret;
 import 'episodes.dart';
 import 'kind_groups.dart';
+import 'makers.dart';
 import 'manga.dart';
 import 'models.dart';
 import 'story.dart' show isStory, storyParts;
@@ -37,6 +38,7 @@ enum Facet {
 /// Numbers and days, from and to.
 enum Range {
   score('Моя оценка'),
+  maker('Средняя оценка автора, студии'),
   parts('Серии и главы'),
   year('Год выхода'),
   added('Добавлено'),
@@ -51,6 +53,7 @@ enum Range {
 enum FoundOrder {
   best('По умолчанию'),
   score('По оценке'),
+  maker('По оценке автора, студии'),
   name('По названию'),
   added('Сначала новые'),
   changed('Недавно изменённые'),
@@ -236,6 +239,7 @@ class NoteFilter {
         : '$a–$b';
     return switch (r) {
       Range.score => '★ $n',
+      Range.maker => 'автор ★ $n',
       Range.parts => '$n сер./гл.',
       _ => '$n г.',
     };
@@ -327,6 +331,19 @@ class FilterPool {
     };
   }
 
+  /// The average of each studio, author and artist, by [normTitle].
+  late final Map<String, double> makers = () {
+    final by = <String, Maker>{};
+    for (final m in makersIn(v)) {
+      if (m.rated > (by[m.key]?.rated ?? 0)) by[m.key] = m;
+    }
+    return {for (final m in by.values) m.key: m.score};
+  }();
+
+  /// Of the best of those who made it; 0 = none of their works has a score.
+  double madeBy(Node n) =>
+      makersOf(n).fold(0, (a, m) => math.max(a, makers[normTitle(m.$2)] ?? 0));
+
   int? number(Node n, Range r) {
     final by = _num[r] ??= {};
     return by.containsKey(n.id) ? by[n.id] : by[n.id] = _count(n, r);
@@ -336,6 +353,9 @@ class FilterPool {
     switch (r) {
       case Range.score:
         return n.rating == 0 ? null : n.rating;
+      case Range.maker:
+        final x = madeBy(n);
+        return x == 0 ? null : x.floor();
       case Range.parts:
         final p = partsOf(n);
         return p == 0 ? null : p;
@@ -484,6 +504,7 @@ class FilterPool {
     final int Function(Node, Node)? by = switch (f.order) {
       FoundOrder.best => null,
       FoundOrder.score => (a, b) => down(a.rating, b.rating),
+      FoundOrder.maker => (a, b) => madeBy(b).compareTo(madeBy(a)),
       FoundOrder.name => name,
       FoundOrder.added => (a, b) => b.createdAt.compareTo(a.createdAt),
       FoundOrder.changed => (a, b) => b.updatedAt.compareTo(a.updatedAt),

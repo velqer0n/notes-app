@@ -2,6 +2,9 @@
 /// put in their place, added, thrown out, set in order.
 library;
 
+import '../../data/page_who.dart' show pageKey;
+import '../who/who_pick.dart' show markPagesFor;
+
 import 'dart:async';
 import 'dart:io';
 
@@ -794,6 +797,18 @@ class _PagesScreenState extends State<PagesScreen> {
     );
   }
 
+  Future<void> _who() async {
+    final n = _node, z = _zip;
+    if (n == null || z == null) return;
+    final l = z.pages();
+    final done = await markPagesFor(context, n, widget.chapterId, [
+      for (final x in _pages)
+        if (_picked.contains(x.key) && x.was >= 0 && x.was < l.length)
+          (x.was, pageKey(l[x.was])),
+    ]);
+    if (done && mounted) setState(_picked.clear);
+  }
+
   Widget _bar() {
     final one = _picked.length == 1;
     Widget act(String key, IconData icon, String label, VoidCallback? f) =>
@@ -826,6 +841,12 @@ class _PagesScreenState extends State<PagesScreen> {
           act('pgEdit', Icons.edit_outlined, 'Изменить', one ? _edit : null),
           act('pgSwap', Icons.find_replace, 'Заменить', _replace),
           act('pgMove', Icons.low_priority, 'На место', _toPlace),
+          act(
+            'pgWho',
+            Icons.face_outlined,
+            'Кто здесь',
+            _changed ? null : _who,
+          ),
           act('pgDrop', Icons.delete_outline, 'Удалить', _drop),
         ],
       ),

@@ -46,6 +46,8 @@ import '../theme.dart';
 import '../media_add.dart' show showAddSheet;
 import '../widgets/attachments_view.dart';
 import '../web/web_where.dart' show isComicNote;
+import '../../data/page_who.dart' show pagesWith;
+import '../who/who_pages.dart';
 import '../widgets/note_media.dart' show pagesInNote, photosOfNoteToChapter;
 import '../widgets/photo_gallery.dart';
 import '../dialogs/note_info.dart';
@@ -831,7 +833,7 @@ class _EditorScreenState extends State<EditorScreen> {
       hasTechniques: hasTechniques,
     );
     final path = pathCount(context, node);
-    final photos = allPhotoIds(node).length;
+    final photos = allPhotoIds(node).length + pagesWith(_vault, node.id).length;
     final tabs = [
       ('Обзор', 0),
       ('Связи', rels),
@@ -896,6 +898,7 @@ class _EditorScreenState extends State<EditorScreen> {
           readOnly: _viewMode,
           onChanged: () => setState(() {}),
         ),
+        WhoPages(node.id),
         AttachmentsView(
           node: node,
           readOnly: _viewMode,

@@ -1,6 +1,9 @@
 /// «Студии и авторы»: the average score of what each has made.
 library;
 
+import '../../data/day_log.dart' show isSecret;
+import '../../data/vault.dart' show normTitle;
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -234,8 +237,7 @@ class MakerScreen extends StatelessWidget {
   }
 }
 
-/// In a title: who made it, with the average. Only where there is more than
-/// this one to compare.
+/// In a title: who made it, with the average of all their works.
 class MakerLine extends StatelessWidget {
   final Node node;
   const MakerLine(this.node, {super.key});
@@ -244,35 +246,85 @@ class MakerLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final list = [
       for (final m in makersIn(context.vault, of: node))
-        if (m.works.length > 1 && m.rated > 0) m,
+        if (m.rated > 0) m,
     ];
     if (list.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Wrap(
         spacing: 10,
-        children: [
-          for (final m in list.take(3))
-            InkWell(
-              key: Key('makerLine_${m.key}'),
-              onTap: () => unawaited(openMaker(context, m)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '★ ${scoreWords(m.score)} ',
-                        style: const TextStyle(color: NColors.yellow),
-                      ),
-                      TextSpan(text: '${m.name} · ${m.works.length} раб.'),
-                    ],
-                  ),
-                  style: TextStyle(color: NColors.textDim, fontSize: 12.5),
-                ),
+        children: [for (final m in list.take(3)) _MakerMark(m)],
+      ),
+    );
+  }
+}
+
+class _MakerMark extends StatelessWidget {
+  final Maker m;
+  const _MakerMark(this.m);
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    key: Key('makerLine_${m.key}'),
+    onTap: () => unawaited(openMaker(context, m)),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: m.name.toLowerCase().startsWith(m.role.one.toLowerCase())
+                  ? '${m.name} '
+                  : '${m.role.one} ${m.name} ',
+            ),
+            TextSpan(
+              text: '★ ${scoreWords(m.score)}',
+              style: const TextStyle(
+                color: NColors.yellow,
+                fontWeight: FontWeight.w600,
               ),
             ),
-        ],
+            TextSpan(text: ' · работ ${m.works.length} ›'),
+          ],
+        ),
+        style: TextStyle(color: NColors.textDim, fontSize: 13),
+      ),
+    ),
+  );
+}
+
+/// The same over what lies in the folder of an author.
+class MakerOfFolder extends StatelessWidget {
+  final Node folder;
+  const MakerOfFolder(this.folder, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.vault;
+    final said = folder.str('author').trim();
+    final key = normTitle(said.isEmpty ? folder.title : said);
+    // Asked of what lies here first: all notes are gone over only then.
+    if (key.isEmpty ||
+        isSecret(v, folder) ||
+        !v
+            .children(folder.id)
+            .any((n) => makersOf(n).any((m) => normTitle(m.$2) == key))) {
+      return const SizedBox.shrink();
+    }
+    final list = [
+      for (final m in makersIn(v))
+        if (m.key == key && m.rated > 0) m,
+    ];
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      key: const Key('makerOfFolder'),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 10,
+          children: [for (final m in list.take(3)) _MakerMark(m)],
+        ),
       ),
     );
   }

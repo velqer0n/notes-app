@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -18,6 +20,8 @@ import 'screens/timeline_screen.dart';
 import 'screens/translator_screen.dart';
 import 'screens/trash_screen.dart';
 import 'widgets/gallery_home.dart';
+import 'screens/makers_screen.dart';
+import 'web/web_news_screen.dart' show openNewChapters;
 import 'theme.dart';
 import 'widgets/relations_view.dart' show openGraph;
 import 'ages/ages_screen.dart';
@@ -291,6 +295,20 @@ final drawerItems = <DrawerItem>[
     (c) => _push(c, const ListScreen(kind: ListKind.mark, mark: 'Вайфу')),
   ),
   DrawerItem(
+    'makers',
+    Icons.star_half,
+    NColors.yellow,
+    'Авторы и студии',
+    (c) => _push(c, const MakersScreen()),
+  ),
+  DrawerItem(
+    'newChapters',
+    Icons.auto_stories,
+    const Color(0xFF4DB6AC),
+    'Новые главы',
+    (c) => unawaited(openNewChapters(c)),
+  ),
+  DrawerItem(
     'groups',
     Icons.groups,
     const Color(0xFF9575CD),
@@ -412,6 +430,8 @@ String drawerSectionOf(String id) => switch (id) {
   'maybe' ||
   'characters' ||
   'waifu' ||
+  'makers' ||
+  'newChapters' ||
   'groups' ||
   'tiers' ||
   'techniques' ||
@@ -453,6 +473,8 @@ List<(String, List<DrawerItem>)> drawerGroups(List<String>? saved) {
 const _addedLater = {
   'gallery': 'favorites',
   'recent': 'all',
+  'makers': 'waifu',
+  'newChapters': 'makers',
   'tidy': 'settings',
   'done': 'tidy',
 };

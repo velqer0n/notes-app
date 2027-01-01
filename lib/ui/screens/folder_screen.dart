@@ -1,3 +1,5 @@
+import 'makers_screen.dart' show MakerOfFolder;
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -162,19 +164,27 @@ class _FolderScreenState extends State<FolderScreen> {
         // Kinds chips when a folder mixes several (a universe: titles,
         // characters, organisations, events…). A kind gathers its notes from
         // the subfolders too, without copies; folders stay this folder's own.
-        final deepPool = deep
+        // With a filter on, a kind is a part of what it found.
+        final deepPool = _filtering
+            ? unfiltered.where((n) => !n.isFolder).toList()
+            : deep
             ? scope
-            : !_filtering
-            ? vault.notesUnder(widget.folderId)
-            : scope.where((n) => !n.isFolder).toList();
+            : vault.notesUnder(widget.folderId);
         final byKind = <String, List<Node>>{};
         for (final n in deepPool) {
           byKind.putIfAbsent(kindGroupOf(n), () => []).add(n);
         }
-        final folders = all.where((n) => n.isFolder).toList();
+        final folders = (_filtering ? unfiltered : all)
+            .where((n) => n.isFolder)
+            .toList();
         if (folders.isNotEmpty) byKind['Папки'] = folders;
+        // The kind chosen stays chosen when nothing of it fits.
+        if (_filtering) {
+          final k = (_kind ?? '').split('|').first;
+          if (k.isNotEmpty) byKind.putIfAbsent(k, () => []);
+        }
         final shown = byKind.values.fold(0, (a, l) => a + l.length);
-        final showKinds = byKind.length > 1 && shown >= 8;
+        final showKinds = byKind.length > 1 && (shown >= 8 || _filtering);
         final kindParts = (_kind ?? '').split('|');
         var kind = kindParts.first.isEmpty ? null : kindParts.first;
         var sub = kindParts.length > 1 ? kindParts[1] : null;
@@ -274,6 +284,8 @@ class _FolderScreenState extends State<FolderScreen> {
                     ),
                   if (folder != null && !_selecting && !_filtering)
                     FolderAbout(folder),
+                  if (folder != null && !_selecting && !_filtering)
+                    MakerOfFolder(folder),
                   if (folder != null &&
                       folder.isUniverse &&
                       !_selecting &&
@@ -375,8 +387,7 @@ class _FolderScreenState extends State<FolderScreen> {
                               n,
                               onSelect: () => _toggle(n.id),
                             ),
-                      empty:
-                          'Пусто. Нажмите ＋, чтобы создать папку или заметку.',
+                      empty: _filtering ? 'С таким фильтром здесь ничего нет.' : 'Пусто. Нажмите ＋, чтобы создать папку или заметку.',
                     ),
                   ),
                 ],
@@ -544,7 +555,32 @@ class _FolderScreenState extends State<FolderScreen> {
           final scope = deep
               ? vault.notesUnder(widget.folderId)
               : vault.children(widget.folderId);
-          final available = facets(scope);
+          // The numbers are of what the buttons above have left.
+          final left = _more.isEmpty
+              ? scope
+              : FilterPool(vault, [
+                  for (final n in scope)
+                    if (!n.isFolder) n,
+                ]).found(_more);
+          final available = facets(left);
+          for (final e in facets(_more.isEmpty ? const [] : scope).entries) {
+            for (final x in e.value.keys) {
+              if (_filters.contains(FieldFilter(e.key.key, e.key.label, x))) {
+                final at = available.keys
+                    .where((k) => k.key == e.key.key)
+                    .firstOrNull;
+                (available[at ?? e.key] ??= {}).putIfAbsent(x, () => 0);
+              }
+            }
+          }
+          final ages = <AgeState, int>{};
+          for (final n in left) {
+            ages.update(
+              noteAgeState(vault, n),
+              (c) => c + 1,
+              ifAbsent: () => 1,
+            );
+          }
           void apply(VoidCallback f) {
             setState(f);
             set(() {});
@@ -582,7 +618,11 @@ class _FolderScreenState extends State<FolderScreen> {
                         TextButton(
                           key: const Key('filterDone'),
                           onPressed: () => Navigator.pop(c),
-                          child: const Text('ГОТОВО'),
+                          child: Text(
+                            _filtering
+                                ? 'ПОКАЗАТЬ ${_found(vault, scope).length}'
+                                : 'ГОТОВО',
+                          ),
                         ),
                       ],
                     ),
@@ -594,6 +634,7 @@ class _FolderScreenState extends State<FolderScreen> {
                         if (!n.isFolder && _fits(vault, n)) n,
                     ]),
                     order: false,
+                    clear: false,
                     onChanged: () => apply(() {}),
                   ),
                   Flexible(
@@ -624,12 +665,12 @@ class _FolderScreenState extends State<FolderScreen> {
                           children: [
                             for (final x in ageStates)
                               if (FieldFilter(_ageKey, _ageField, x.name)
-                                  case final f)
+                                  case final f
+                                  when ages.containsKey(x) ||
+                                      _filters.contains(f))
                                 FilterChip(
                                   key: Key('folderAge_${x.name}'),
-                                  label: Text(
-                                    '${x.label}  ${scope.where((n) => noteAgeState(vault, n) == x).length}',
-                                  ),
+                                  label: Text('${x.label}  ${ages[x] ?? 0}'),
                                   selected: _filters.contains(f),
                                   onSelected: (on) => apply(
                                     () => on

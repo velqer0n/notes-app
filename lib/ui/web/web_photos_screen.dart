@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/vault.dart' show Vault;
-import '../../data/manga.dart';
 import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
 import '../../data/web_photos.dart';
@@ -188,7 +187,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     for (var i = 0; i < 40 && _page.loaded.value < 100; i++) {
       if (!await _wait(500)) return;
     }
-    if (await _wait(800) && !_gathering) await _gather();
+    if (!await _wait(800) || _gathering) return;
+    await _look();
+    // A comic is looked at again for its chapters: nothing to ask.
+    await _gather(want: isComicNote(widget.node) ? _offer.$3 : '');
   }
 
   @override
@@ -261,25 +263,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   }
 
   /// Chapters of the page that the comic does not have.
-  int get _new {
-    final n = widget.node;
-    if (n == null) return _chapters.length;
-    final had = chaptersOf(n);
-    final names = webChapters(_chapters);
-    return names.values
-        .where(
-          (c) =>
-              c.number.isEmpty ||
-              !had.any(
-                (x) =>
-                    x.number == c.number &&
-                    (x.volume == c.volume ||
-                        x.volume.isEmpty ||
-                        c.volume.isEmpty),
-              ),
-        )
-        .length;
-  }
+  int get _new => newChapters(widget.node, _chapters).length;
 
   /// What the big button offers here, and what it takes.
   (String, IconData, String) get _offer {

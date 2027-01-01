@@ -3,6 +3,7 @@
 library;
 
 import 'manga.dart';
+import 'models.dart';
 import 'web_files.dart';
 import 'web_photos.dart';
 
@@ -121,6 +122,49 @@ List<WebFile> chapterLinks(List<WebFile> pages) {
     }
   }
   return best;
+}
+
+/// Those of [links] that [n] does not have.
+List<WebFile> newChapters(Node? n, List<WebFile> links) {
+  if (n == null) return links;
+  final had = chaptersOf(n);
+  final got = {
+    if (n.data['web'] case final Map m)
+      for (final x in m.values)
+        if (x is Map && x['got'] is Map) ...(x['got'] as Map).keys,
+  };
+  return [
+    for (final MapEntry(key: f, value: c) in webChapters(links).entries)
+      if (!got.contains(f.url) &&
+          (c.number.isEmpty ||
+              !had.any(
+                (x) =>
+                    x.number == c.number &&
+                    (x.volume == c.volume ||
+                        x.volume.isEmpty ||
+                        c.volume.isEmpty),
+              )))
+        f,
+  ];
+}
+
+/// From a chapter to the page of its comic: the nearest address above it
+/// that the page itself links to. Null = there is none.
+String? listAbove(String chapter, List<WebFile> links) {
+  String bare(String s) => s
+      .split(RegExp('[?#]'))
+      .first
+      .replaceFirst(RegExp(r'/+$'), '')
+      .replaceFirst(RegExp(r'\.html?$'), '');
+  final to = {for (final f in links) bare(f.url): f.url};
+  final u = Uri.tryParse(chapter);
+  if (u == null || !u.hasScheme) return null;
+  final parts = u.pathSegments.where((x) => x.isNotEmpty).toList();
+  for (var i = parts.length - 1; i > 0; i--) {
+    final at = bare(u.replace(pathSegments: parts.take(i)).toString());
+    if (to[at] case final x?) return x;
+  }
+  return null;
 }
 
 /// The pages of a chapter among the pictures of its page. Adverts, covers of

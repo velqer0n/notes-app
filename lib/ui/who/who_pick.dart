@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/media_library.dart';
 import '../../data/models.dart';
+import '../../data/page_who.dart';
 import '../../data/photo_index.dart';
 import '../../data/vault.dart';
 import '../app_scope.dart';
@@ -114,7 +115,30 @@ Future<String?> pickOneWho(BuildContext context) =>
       builder: (_) => _WhoSheet(vault: context.vault, single: true),
     );
 
+/// The same for what is no file of its own (pages of a comic): [marks] is
+/// who is on each now, [first] stand at the top. What was changed, or null.
+Future<Map<String, bool>?> askWho(
+  BuildContext context, {
+  required Map<String, Set<String>> marks,
+  required String title,
+  List<String> first = const [],
+}) => showModalBottomSheet<Map<String, bool>>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => _WhoSheet(
+    vault: context.vault,
+    files: {...marks.keys},
+    marks: marks,
+    title: title,
+    first: first,
+  ),
+);
+
 class _WhoSheet extends StatefulWidget {
+  final Map<String, Set<String>>? marks;
+  final String? title;
+  final List<String> first;
   final Vault vault;
   final Set<String> files;
   final Map<String, double> guesses;
@@ -124,6 +148,9 @@ class _WhoSheet extends StatefulWidget {
     this.files = const {},
     this.guesses = const {},
     this.single = false,
+    this.marks,
+    this.title,
+    this.first = const [],
   });
 
   @override
@@ -135,11 +162,16 @@ class _WhoSheetState extends State<_WhoSheet> {
   final _q = TextEditingController();
   final _set = <String, bool>{};
   final _new = <String>[];
+  late final _marks = widget.marks ?? v.media.who;
   late final List<String> _all = () {
     final g = widget.guesses.keys.toList()
       ..sort((a, b) => widget.guesses[b]!.compareTo(widget.guesses[a]!));
-    final on = {for (final f in widget.files) ...?v.media.who[f]};
-    final first = {...on.where((x) => v.whoName(x) != null), ...g};
+    final on = {for (final f in widget.files) ...?_marks[f]};
+    final first = {
+      ...on.where((x) => v.whoName(x) != null),
+      ...g,
+      ...widget.first,
+    };
     return [...first, ...everyone(v).where((x) => !first.contains(x))];
   }();
 
@@ -153,7 +185,7 @@ class _WhoSheetState extends State<_WhoSheet> {
   bool? _state(String who) {
     if (_set[who] case final s?) return s;
     final n = widget.files
-        .where((f) => v.media.who[f]?.contains(who) ?? false)
+        .where((f) => _marks[f]?.contains(who) ?? false)
         .length;
     return n == 0
         ? false
@@ -200,7 +232,9 @@ class _WhoSheetState extends State<_WhoSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        widget.single
+                        widget.title != null
+                            ? widget.title!
+                            : widget.single
                             ? 'Кто это?'
                             : widget.files.length == 1
                             ? 'Кто на фото'
@@ -478,4 +512,47 @@ class _GatherSheetState extends State<_GatherSheet> {
       ),
     );
   }
+}
+
+/// «Кто на странице»: of a comic, one or several pages (a number and what
+/// it is known by). True when something was changed.
+Future<bool> markPagesFor(
+  BuildContext context,
+  Node comic,
+  String chapter,
+  List<(int, String)> pages,
+) async {
+  if (pages.isEmpty) return false;
+  final v = context.vault;
+  final marked = {for (final x in pagesWho(comic)) ...x.who};
+  final r = await askWho(
+    context,
+    marks: whoOnPages(comic, pages),
+    title: pages.length == 1
+        ? 'Кто на странице'
+        : 'Кто на страницах · ${pages.length}',
+    // Those of this comic before all others.
+    first: [
+      ...marked.where((x) => v.whoName(x) != null),
+      for (final n in v.all)
+        if (n.data['template'] == 'character' &&
+            n.str('sourceId') == comic.id &&
+            !marked.contains(n.id) &&
+            !v.isHidden(n) &&
+            !v.isClosed(n))
+          n.id,
+    ],
+  );
+  if (r == null || r.isEmpty) return false;
+  await markPages(v, comic, chapter, pages, r);
+  final on = [
+    for (final e in r.entries)
+      if (e.value) ?v.whoName(e.key),
+  ];
+  Toasts.instance.show(
+    on.isEmpty
+        ? 'Отметки сняты'
+        : 'Отмечено: ${on.join(', ')}. Страницы — в карточке, вкладка «Фото»',
+  );
+  return true;
 }

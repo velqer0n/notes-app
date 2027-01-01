@@ -2,6 +2,9 @@
 /// one into another: the next one is prepared while this one is read.
 library;
 
+import '../../data/page_who.dart' show pageKey;
+import '../who/who_pick.dart' show markPagesFor;
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -1420,6 +1423,7 @@ class MangaReaderState extends State<MangaReader>
                 ),
               for (final (k, icon, label) in const [
                 ('fav', Icons.favorite_border, 'В избранное'),
+                ('who', Icons.face_outlined, 'Кто на странице'),
                 ('char', Icons.person_add_alt, 'Добавить к персонажу…'),
                 ('album', Icons.photo_album_outlined, 'В альбом'),
                 ('cover', Icons.image_outlined, 'Сделать обложкой тайтла'),
@@ -1493,6 +1497,11 @@ class MangaReaderState extends State<MangaReader>
         );
       case 'words':
         return _editWords(o, page);
+      case 'who':
+        await markPagesFor(context, node, o.chapter.id, [
+          (page, pageKey(o.pages[page])),
+        ]);
+        return;
       case 'say':
         return sayComic(context, node, _nowOf(o.chapter), page);
       case 'order':
@@ -1508,6 +1517,7 @@ class MangaReaderState extends State<MangaReader>
       case 'pages':
         return _fix(o);
     }
+    if (!mounted) return;
     final Attachment a;
     Node owner = node;
     try {

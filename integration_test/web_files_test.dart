@@ -54,7 +54,7 @@ void main() {
           a.write(
             '<meta name=viewport content="width=device-width"><body style="margin:0">'
             '<img src="/pic" style="display:block;width:200px;height:300px">'
-            '${[for (var i = 1; i < 9; i++) '<div style="height:90px"><a style="display:block;height:60px" href="/read/7/90$i.html">1 - $i Kano</a><button onclick="give($i)" class="btn-download"><svg></svg></button></div>'].join()}'
+            '${[for (var i = 1; i < 9; i++) '<div style="height:90px"><a style="display:block;height:60px" href="/read/7/90$i.html">1 - $i Kano</a><button onclick="give($i)" class="btn-download"><svg width=20 height=20></svg></button></div>'].join()}'
             '<script>function give(i){var b=new Blob(["PK"+"x".repeat(2000000)],{type:"application/zip"});'
             'var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="Kano "+i+".zip";a.click();URL.revokeObjectURL(a.href)}</script>',
           );

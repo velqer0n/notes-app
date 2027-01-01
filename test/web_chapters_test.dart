@@ -11,6 +11,8 @@ import 'package:notty/data/web_files.dart';
 import 'package:notty/data/web_photos.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/web_page.dart';
+import 'package:notty/ui/app_scope.dart';
+import 'package:notty/ui/web/web_news_screen.dart';
 import 'package:notty/ui/web/web_photos_screen.dart';
 import 'package:notty/ui/web/web_where.dart';
 
@@ -342,6 +344,47 @@ void main() {
     await t.tap(find.byKey(const Key('webAgain')));
     await till(t, () => chaptersOf(n).length == 5);
     expect(chaptersOf(n), hasLength(5));
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  test('from a chapter to its comic', () {
+    final l = [
+      _l('https://a.site/', 'Главная'),
+      _l('https://a.site/kano/', 'Кано'),
+      _l('https://a.site/read/7/901.html', '1'),
+    ];
+    expect(
+      listAbove('https://a.site/kano/chapter-5/', l),
+      'https://a.site/kano/',
+    );
+    expect(listAbove('https://a.site/other/chapter-5/', l), isNull);
+  });
+
+  testWidgets('«Новые главы» goes round the comics by itself', (t) async {
+    final (s, n) = await begin(t);
+    final v = t.element(find.byType(Scaffold).first).vault;
+    await io(t, () async {
+      // Taken from an open chapter: its comic is found from there.
+      n.data['web'] = {
+        'https://a.site/kano/5': {'got': {}},
+      };
+      await v.save(n);
+    });
+    s.page.pages['https://a.site/kano/5'] = [
+      _link('https://a.site/kano', 'Кано'),
+    ];
+    unawaited(openNewChapters(t.element(find.byType(Scaffold).first)));
+    await till(t, () => find.text('+4').evaluate().isNotEmpty);
+    expect(s.page.opened, ['https://a.site/kano/5', 'https://a.site/kano']);
+    expect(find.text('Главы 2, 3, 4, 5'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(Key('news_${n.id}')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Выбрано 4 из 5'), findsOneWidget);
     await t.pump(const Duration(seconds: 30));
   });
 }
