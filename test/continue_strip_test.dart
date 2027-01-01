@@ -83,7 +83,8 @@ void offTests() {
     setChapters(n, [one]);
     expect(watchingNow([n]), [n]);
     markChapters(n, {'a'}, true);
-    expect(n.str('status'), 'В процессе');
+    // All of it that there is: read by itself.
+    expect(n.str('status'), 'Завершено');
     expect(watchingNow([n]), isEmpty);
     // More of them came: something to read again.
     setChapters(n, [...chaptersOf(n), Chapter(id: 'b', number: '2', att: 'f')]);

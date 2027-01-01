@@ -152,6 +152,9 @@ List<Chapter> chaptersOf(Node n) => [
 ];
 
 void setChapters(Node n, List<Chapter> list) {
+  final before = n.data['selfDone'] == true
+      ? {for (final c in chaptersOf(n)) c.id}
+      : const <String>{};
   if (list.isEmpty) {
     n.data.remove('chapters');
     n.data.remove('chOrder');
@@ -159,6 +162,7 @@ void setChapters(Node n, List<Chapter> list) {
     return;
   }
   n.data['chapters'] = [for (final c in _inOrder(n, list)) c.toJson()];
+  _goesOn(n, before);
 }
 
 /// The order was set by hand: then numbers do not say it any more.
@@ -385,6 +389,7 @@ void _finish(Node n, bool read) {
   final s = n.str('status');
   if (read && allHereRead(n)) {
     if (s != 'Брошено' && s != 'Отложено') {
+      if (s != 'Завершено') n.data['selfDone'] = true;
       n.data['status'] = 'Завершено';
     }
   } else if (read) {
@@ -393,7 +398,17 @@ void _finish(Node n, bool read) {
     }
   } else if (s == 'Завершено') {
     n.data['status'] = 'В процессе';
+    n.data.remove('selfDone');
   }
+}
+
+/// A chapter came to a comic that had become «Прочитано» by itself: there is
+/// something to read again. What the user has set is left.
+void _goesOn(Node n, Set<String> before) {
+  if (n.data['selfDone'] != true) return;
+  if (!chaptersOf(n).any((c) => !c.read && !before.contains(c.id))) return;
+  n.data.remove('selfDone');
+  if (n.str('status') == 'Завершено') n.data['status'] = 'В процессе';
 }
 
 /// The last whole number among the chapters here: so many there are at

@@ -47,7 +47,7 @@ class OneWindow extends NavigatorObserver {
         _hasty &&
         !_touched &&
         last.isCurrentOrUnder(route) &&
-        last.runtimeType == route.runtimeType &&
+        _same(last, route) &&
         now - _lastAt < const Duration(milliseconds: 1500)) {
       // The answer to an extra tap: nothing was chosen in it.
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -65,6 +65,15 @@ class OneWindow extends NavigatorObserver {
     _last = route;
     _lastAt = now;
     _touched = false;
+  }
+
+  /// Opened twice, and not one that led to another by itself (a file to the
+  /// table it turned out to be).
+  bool _same(Route<dynamic> a, Route<dynamic> b) {
+    if (a.runtimeType != b.runtimeType) return false;
+    if (a is! MaterialPageRoute || b is! MaterialPageRoute) return true;
+    final c = navigator!.context;
+    return a.builder(c).runtimeType == b.builder(c).runtimeType;
   }
 
   @override

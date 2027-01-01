@@ -363,7 +363,8 @@ void main() {
     unawaited(openNode(t.element(find.byType(Scaffold).first), n));
     await pumpIo(t);
     await t.pumpAndSettle();
-    await t.longPress(find.text('Клинок. Том 10.txt'));
+    // The three dots: holding a file picks it.
+    await t.tap(find.byIcon(Icons.more_vert).hitTestable().at(1));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('bookStories')), findsOneWidget);
     await t.tap(find.byKey(const Key('attPick')));

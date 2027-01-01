@@ -323,7 +323,10 @@ void main() {
               color: img.ColorRgb8(i * 20, 90, 40),
             ),
           );
-          a.addFile(ArchiveFile('$i.png', b.length, b));
+          // The time in it is one: packed twice, it is the same file.
+          a.addFile(
+            ArchiveFile('$i.png', b.length, b)..lastModTime = 1700000000,
+          );
         }
         File('${root.path}/$file.zip').writeAsBytesSync(ZipEncoder().encode(a));
         return takeIn(v, (await scanFolder(root))!, null, await tempDir());

@@ -106,6 +106,10 @@ void main() {
     final (app, _) = await startApp(t);
     await setupVault(t);
     final v = app.vault;
+    // Not the first of January: yesterday is of another year then.
+    final was = episodeClock;
+    episodeClock = () => DateTime(was().year, 6, 15, 12);
+    addTearDown(() => episodeClock = was);
     final today = DateUtils.dateOnly(episodeClock());
     final before = DateTime(today.year, today.month, today.day - 1);
     await io(t, () async {
