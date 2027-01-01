@@ -379,7 +379,9 @@ class _PlaceScreenState extends State<PlaceScreen> {
                       ListTile(
                         key: const Key('place_pc'),
                         leading: const Icon(Icons.computer),
-                        title: Text('С компьютера · ${formatSize(_fromPc)}'),
+                        title: Text(
+                          '${PcLink.instance.placeName} · ${formatSize(_fromPc)}',
+                        ),
                         subtitle: const Text(
                           'Не разобранное удалится само через 2 недели',
                         ),

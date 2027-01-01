@@ -263,6 +263,46 @@ class PcLink extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The folder inside of which files of sites lie.
+  static const sites = 'С сайтов';
+  Iterable<Incoming> get ofSites =>
+      incoming.where((f) => f.whole && f.folder.startsWith('$sites/'));
+  String get placeName =>
+      ofSites.isEmpty ? 'С компьютера' : 'С компьютера и сайтов';
+
+  /// [f], taken from a site, waits here like what comes from a computer: it
+  /// is moved and not copied.
+  Future<Incoming> adopt(
+    PlatformServices services,
+    File f,
+    String name,
+    String folder,
+    String from,
+  ) async {
+    if (_dir == null) await look(services);
+    final size = await f.length();
+    final hash = await const DartSha256().hash(
+      utf8.encode('$from|$folder|$name|$size'),
+    );
+    final key = [
+      for (final b in hash.bytes.take(12)) b.toRadixString(16).padLeft(2, '0'),
+    ].join();
+    incoming.removeWhere((x) => x.key == key);
+    final dir = Directory(p.join(_dir!.path, key));
+    if (await dir.exists()) await dir.delete(recursive: true);
+    await dir.create(recursive: true);
+    await File(
+      p.join(dir.path, 'about.json'),
+    ).writeAsString(jsonEncode({'name': name, 'size': size, 'folder': folder}));
+    final i = Incoming(dir, name, size, size, DateTime.now(), folder);
+    await f.rename(i.file.path);
+    // Its days begin now and not when the site made it.
+    await i.file.setLastModified(DateTime.now());
+    incoming.insert(0, i);
+    notifyListeners();
+    return i;
+  }
+
   Future<void> remove(Incoming f) async {
     _uploads[f.key]?.turn++;
     await _uploads[f.key]?.write.catchError((_) {});

@@ -10,6 +10,8 @@ import '../core/avif.dart';
 
 import 'package:html/parser.dart' as html;
 
+import 'web_files.dart';
+
 /// One photo of a page.
 class WebPhoto {
   /// The same photo at another visit: the page of its own, else its address
@@ -70,14 +72,10 @@ String? addressIn(String s) {
   return isWebAddress(u) ? u : null;
 }
 
-/// Runs in the page: what photos stand there now, then a step down. The
-/// answer is JSON: `first` (a page not looked at before), `fresh` (photos by
-/// numbers), `seq` (all that stand now, in order), `tall`, `end`, `next`,
-/// `title`.
-const collectScript = r'''
-(function(){
-  var S = window.__nottyPhotos, first = !S;
-  if (!S) S = window.__nottyPhotos = {ids: {}, n: 0};
+/// What both scripts below see on a page: photos («p»), files («f») and, when
+/// asked for, links to other pages of the site («l»), in their order, with
+/// the elements they are.
+const _items = r'''
   function abs(u){ try { return new URL(u, document.baseURI).href } catch(e) { return '' } }
   function web(u){ return /^https?:/i.test(u) }
   var file = /\.(jpe?g|jfif|png|webp|gif|avif|heic|heif|bmp|tiff?)(:\w+)?([?#]|$)/i;
@@ -89,67 +87,155 @@ const collectScript = r'''
     });
     return best;
   }
+  var packed = /\.(zip|cbz|rar|cbr|7z|cb7|tar|cbt|pdf|epub|fb2|djvu|mobi|azw3|docx?|rtf|txt|mp4|mkv|webm|avi|mov|mp3|flac|m4a|ogg|opus|wav)$/i;
   function outside(e){ return !!e.closest('header,nav,footer,[role=banner],[role=navigation]') }
-  var fresh = {}, seq = [], here = {};
-  function add(e, src, better, w, h){
-    src = abs(src);
-    if (!web(src) || /\.svg([?#]|$)/i.test(src)) return;
-    var r = e.getBoundingClientRect();
-    var sw = Math.max(r.width, 0), sh = Math.max(r.height, 0);
-    if (Math.min(sw, sh) < 80 || outside(e)) return;
-    if (w && h && Math.min(w, h) < 100) return;
-    if (sw < 200 && parseFloat(getComputedStyle(e).borderTopLeftRadius) >= sw / 2 - 1) return;
-    var a = e.closest('a[href]'), href = a ? abs(a.getAttribute('href')) : '', page = '';
-    better = better ? abs(better) : '';
-    if (web(href)) {
-      if (file.test(href) && !/\/(wiki|File:)/i.test(href)) better = href;
-      else if (href.split('#')[0] !== location.href.split('#')[0]) page = href;
-    }
-    var url = web(better) ? better : src;
-    // Several photos in one link are told apart by their own addresses.
-    var one = page && a.querySelectorAll('img').length < 2;
-    var key = one ? page.split('#')[0].split('?')[0] : url.split('#')[0].split('?')[0];
-    if (one && page.indexOf('?') > 0 && !/\/photo-?\d/.test(page)) key = page.split('#')[0];
-    // One photo, whichever of the site's addresses it was opened by.
-    key = key.replace(/^https?:\/\/(m\.|www\.)?vk\.(com|ru)\//, 'https://vk.com/');
-    if (here[key]) return;
-    here[key] = 1;
-    if (!(key in S.ids)) {
-      S.ids[key] = ++S.n;
-      fresh[S.n] = {k: key, u: url, t: src, p: page, w: w || 0, h: h || 0};
-    }
-    seq.push(S.ids[key]);
-  }
-  document.querySelectorAll('img,[style*="background-image"]').forEach(function(e){
-    if (e.tagName !== 'IMG') {
-      var m = /url\(["']?([^"')]+)/.exec(e.style.backgroundImage || '');
-      if (m) add(e, m[1], e.getAttribute('data-src') || '');
-      return;
-    }
-    var d = e.dataset, set = biggest(e.srcset);
-    var pic = e.closest('picture');
-    if (!set && pic) { var q = pic.querySelector('source[srcset]'); if (q) set = biggest(q.srcset) }
-    var better = d.full || d.original || d.largeFile || d.origFile || d.zoomImage || d.large || set || d.src || d.lazySrc || '';
-    var src = e.currentSrc || e.src || better;
-    if (/^data:/.test(src)) src = better;
-    // Not come yet: looked at again after the next step.
-    if (!src || (!e.complete && !e.naturalWidth && !better && !e.getAttribute('src'))) return;
-    add(e, src, better, e.naturalWidth, e.naturalHeight);
-  });
-  var box = document.scrollingElement || document.documentElement, area = 0;
-  if (box.scrollHeight <= innerHeight + 50) {
-    document.querySelectorAll('main,div,section,ul').forEach(function(x){
-      if (x.scrollHeight > x.clientHeight + 200 && x.clientHeight * x.clientWidth > area &&
-          /auto|scroll|overlay/.test(getComputedStyle(x).overflowY)) { area = x.clientHeight * x.clientWidth; box = x }
+  function text(e){ return ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim() }
+  function decoded(u){ try { return decodeURIComponent(u) } catch(e) { return u } }
+  function named(href){
+    var path = href.split(/[?#]/)[0];
+    if (packed.test(decoded(path)) && path.split('/').length > 3) return decoded(path.split('/').pop());
+    var got = '';
+    (href.split('?')[1] || '').split('#')[0].split('&').forEach(function(q){
+      var v = decoded(q.split('=').slice(1).join('=').replace(/\+/g, ' ')).split('/').pop();
+      if (packed.test(v)) got = v;
     });
+    return got;
   }
+  // What stands around a button that only says «Скачать».
+  var mute = /^\W*(скачать|загрузить|сохранить|открыть|читать|download|get|save|open|read|dl|direct|link|ссылка|файл|file|здесь|here|zip|cbz|cbr|rar|7z|pdf|epub|fb2|[\d.,\s]*(гб|мб|кб|gb|mb|kb|gib|mib|kib)|\W)*$/i;
+  function around(a){
+    var own = text(a) || a.getAttribute('title') || a.getAttribute('aria-label') || '';
+    if (own && !mute.test(own)) return own.slice(0, 200);
+    var pic = a.querySelector('img[alt]');
+    if (pic && pic.alt.trim()) return pic.alt.trim().slice(0, 200);
+    for (var e = a.parentElement, i = 0; e && i < 5 && e !== document.body; e = e.parentElement, i++) {
+      if (e.querySelectorAll('a[href]').length > 6) break;
+      var h = e.querySelector('h1,h2,h3,h4,h5,[class*=title],[class*=name]');
+      var t = text(h);
+      if (!t) {
+        var c = e.cloneNode(true);
+        c.querySelectorAll('button,script,style').forEach(function(x){ x.remove() });
+        t = (c.textContent || '').replace(/\s+/g, ' ').replace(/(скачать|загрузить|download)(?![a-zа-яё])/gi, ' ')
+          .replace(/[(\[]?\s*\d+([.,]\d+)?\s*(гб|мб|кб|gb|mb|kb|gib|mib|kib)\s*[)\]]?/gi, ' ').replace(/\s+/g, ' ').trim();
+      }
+      if (t && !mute.test(t)) return t.slice(0, 200);
+    }
+    return '';
+  }
+  function beside(a){
+    var size = /\d+(?:[.,]\d+)?\s*(?:гб|мб|кб|gb|mb|kb|gib|mib|kib)(?![a-zа-яё])/i, m = size.exec(text(a));
+    for (var e = a.parentElement, i = 0; !m && e && i < 3 && e !== document.body; e = e.parentElement, i++) {
+      if (e.querySelectorAll('a[href]').length > 4) break;
+      m = size.exec(text(e));
+    }
+    return m ? m[0] : '';
+  }
+  function items(links){
+    var out = [], here = {};
+    function put(t, key, e, d){
+      if (here[t + key]) return;
+      here[t + key] = 1;
+      d.k = key; d.y = t;
+      out.push({t: t, id: t + key, e: e, d: d});
+    }
+    function add(e, src, better, w, h){
+      src = abs(src);
+      if (!web(src) || /\.svg([?#]|$)/i.test(src)) return;
+      var r = e.getBoundingClientRect();
+      var sw = Math.max(r.width, 0), sh = Math.max(r.height, 0);
+      if (Math.min(sw, sh) < 80 || outside(e)) return;
+      if (w && h && Math.min(w, h) < 100) return;
+      if (sw < 200 && parseFloat(getComputedStyle(e).borderTopLeftRadius) >= sw / 2 - 1) return;
+      var a = e.closest('a[href]'), href = a ? abs(a.getAttribute('href')) : '', page = '';
+      better = better ? abs(better) : '';
+      if (web(href)) {
+        if (file.test(href) && !/\/(wiki|File:)/i.test(href)) better = href;
+        // The cover of an archive is a picture by itself.
+        else if (href.split('#')[0] !== location.href.split('#')[0] && !named(href)) page = href;
+      }
+      var url = web(better) ? better : src;
+      // Several photos in one link are told apart by their own addresses.
+      var one = page && a.querySelectorAll('img').length < 2;
+      var key = one ? page.split('#')[0].split('?')[0] : url.split('#')[0].split('?')[0];
+      if (one && page.indexOf('?') > 0 && !/\/photo-?\d/.test(page)) key = page.split('#')[0];
+      // One photo, whichever of the site's addresses it was opened by.
+      key = key.replace(/^https?:\/\/(m\.|www\.)?vk\.(com|ru)\//, 'https://vk.com/');
+      put('p', key, e, {u: url, t: src, p: page, w: w || 0, h: h || 0});
+    }
+    document.querySelectorAll('img,[style*="background-image"],a[href]').forEach(function(e){
+      if (e.tagName === 'A') {
+        var href = abs(e.getAttribute('href'));
+        if (web(href) && !outside(e)) {
+          var words = text(e), said = e.getAttribute('download') || '';
+          var name = packed.test(said) ? said : named(href) || (packed.test(words) ? words : '');
+          var key = href.split('#')[0], same = key === location.href.split('#')[0];
+          var asks = /^\W*(скачать|загрузить|download)(?![a-zа-яё])/i.test(words) && !/прилож|\bapps?\b|android|ios/i.test(words);
+          if (name || (!same && (e.hasAttribute('download') || asks))) {
+            put('f', key, e, {u: href, n: name, x: around(e), s: beside(e)});
+          } else if (links && !same && !file.test(href) && new URL(href).host === location.host &&
+              (words.length > 1 || e.querySelector('img')) && e.getClientRects().length) {
+            put('l', key, e, {u: href, x: around(e)});
+          }
+        }
+        if (!e.style.backgroundImage) return;
+      }
+      if (e.tagName !== 'IMG') {
+        var m = /url\(["']?([^"')]+)/.exec(e.style.backgroundImage || '');
+        if (m) add(e, m[1], e.getAttribute('data-src') || '');
+        return;
+      }
+      var d = e.dataset, set = biggest(e.srcset);
+      var pic = e.closest('picture');
+      if (!set && pic) { var q = pic.querySelector('source[srcset]'); if (q) set = biggest(q.srcset) }
+      var better = d.full || d.original || d.largeFile || d.origFile || d.zoomImage || d.large || set || d.src || d.lazySrc || '';
+      var src = e.currentSrc || e.src || better;
+      if (/^data:/.test(src)) src = better;
+      // Not come yet: looked at again after the next step.
+      if (!src || (!e.complete && !e.naturalWidth && !better && !e.getAttribute('src'))) return;
+      add(e, src, better, e.naturalWidth, e.naturalHeight);
+    });
+    return out;
+  }
+  function scroller(){
+    var box = document.scrollingElement || document.documentElement, area = 0;
+    if (box.scrollHeight <= innerHeight + 50) {
+      document.querySelectorAll('main,div,section,ul').forEach(function(x){
+        if (x.scrollHeight > x.clientHeight + 200 && x.clientHeight * x.clientWidth > area &&
+            /auto|scroll|overlay/.test(getComputedStyle(x).overflowY)) { area = x.clientHeight * x.clientWidth; box = x }
+      });
+    }
+    return box;
+  }
+''';
+
+/// Runs in the page: what photos and files stand there now, then a step down.
+/// The answer is JSON: `first` (a page not looked at before), `fresh` (things
+/// by numbers), `seq` (all that stand now, in order), `tall`, `end`, `next`,
+/// `title`. [links]: pages of the site too.
+String collecting({bool links = false}) =>
+    "(function(){ var links = $links;\n$_items$_collect";
+final collectScript = collecting();
+
+const _collect = r'''
+  var S = window.__nottyPhotos, A = window.__nottyArea, first = !S;
+  if (!S || S.links !== links) { first = true; S = window.__nottyPhotos = {ids: {}, n: 0, links: links} }
+  var only = A && A.box && A.box.isConnected ? A.box : null;
+  var fresh = {}, seq = [];
+  items(links).forEach(function(i){
+    if (only && !only.contains(i.e)) return;
+    if (!(i.id in S.ids)) { S.ids[i.id] = ++S.n; fresh[S.n] = i.d }
+    seq.push(S.ids[i.id]);
+  });
+  var box = scroller();
   var tall = box.scrollHeight, view = box.clientHeight || innerHeight;
   // It has not moved since the last step: a zoomed out page ends sooner
   // than its numbers say.
   var top = box.scrollTop, stuck = S.top === top;
   S.top = top;
-  box.scrollTop = top + view * 1.5;
-  var end = stuck || box.scrollTop + view >= box.scrollHeight - 4;
+  // A list of its own: no further than its end.
+  var done = only && only.getBoundingClientRect().bottom <= innerHeight;
+  if (!done) box.scrollTop = top + view * 1.5;
+  var end = done || stuck || box.scrollTop + view >= box.scrollHeight - 4;
   var next = '', words = /^(next|next page|older( posts)?|следующая|следующая страница|вперёд|вперед|далее|дальше|›|»|→|>)\s*[›»→>]?$/i;
   if (end) {
     var more = Array.prototype.find.call(document.querySelectorAll('button,[role=button],a[href="#"],a:not([href])'), function(b){
@@ -173,10 +259,135 @@ const collectScript = r'''
 })()
 ''';
 
+/// «Участок»: touches on the page mark where to take from and up to where, or
+/// one list, instead of opening anything. Runs with a word of what to do:
+/// `range` and `block` begin it, `wide` takes the next bigger list, `top` goes
+/// to its beginning, `off` ends it, `say` only tells how it stands.
+String areaScript(String act) =>
+    "(function(){ var act = '$act';\n$_items$_area";
+
+const _area = r'''
+  var A = window.__nottyArea;
+  if (act === 'off') {
+    window.__nottyArea = null;
+    document.querySelectorAll('.nottyIn,.nottyOut').forEach(function(e){ e.classList.remove('nottyIn', 'nottyOut') });
+    return 'null';
+  }
+  function at(e){ return e.getBoundingClientRect().top + scroller().scrollTop }
+  if (act === 'range' || act === 'block') {
+    if (!document.getElementById('nottyStyle')) {
+      var st = document.createElement('style');
+      st.id = 'nottyStyle';
+      st.textContent = '.nottyIn{outline:4px solid #f6d33c!important;outline-offset:-3px!important;border-radius:4px}' +
+        '.nottyOut{opacity:.35!important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    A = window.__nottyArea = {mode: act, on: true, out: {}, from: null, to: null, box: null, kind: ''};
+    if (!window.__nottyTaps) {
+      window.__nottyTaps = 1;
+      ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend'].forEach(function(n){
+        window.addEventListener(n, function(e){ if (window.__nottyArea) e.stopImmediatePropagation() }, true);
+      });
+      window.addEventListener('click', function(e){
+        var now = window.__nottyArea;
+        // The app's own «Показать ещё» goes through.
+        if (!now || !e.isTrusted) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        now.tap(e.target, e.clientX, e.clientY);
+      }, true);
+    }
+  }
+  if (!A) return 'null';
+  // Things worth marking: links to pages only where there is nothing else.
+  function all(){
+    var l = items(true), real = l.filter(function(i){ return i.t !== 'l' });
+    return A.links ? l : real.length ? real : l;
+  }
+  function near(l, e, x, y){
+    for (var k = 0; k < l.length; k++) if (l[k].e === e || l[k].e.contains(e)) return l[k];
+    for (var n = e; n && n !== document.body; n = n.parentElement) {
+      var own = l.filter(function(i){ return n.contains(i.e) });
+      if (!own.length) continue;
+      if (own.length > 12) return null;
+      own.sort(function(a, b){
+        function far(i){ var r = i.e.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0) }
+        return far(a) - far(b);
+      });
+      return own[0];
+    }
+    return null;
+  }
+  function count(e, l){ return l.filter(function(i){ return e.contains(i.e) }).length }
+  function listOf(e, l){
+    var c = e;
+    while (c.parentElement && c !== document.body && count(c, l) < 3) c = c.parentElement;
+    // Rows alike beside it are of the same list.
+    while (c.parentElement && c !== document.body) {
+      var like = Array.prototype.filter.call(c.parentElement.children, function(x){
+        return x.tagName === c.tagName && x.className === c.className && count(x, l);
+      });
+      if (like.length < 2) break;
+      c = c.parentElement;
+    }
+    return c;
+  }
+  function inside(l){
+    if (A.box) return l.filter(function(i){ return A.box.contains(i.e) });
+    if (!A.from) return [];
+    var a = -1, b = -1;
+    l.forEach(function(i, k){ if (i.id === A.from.id) a = k; if (i.id === A.to.id) b = k });
+    // Long lists take away what is off the screen.
+    var y = scroller().scrollTop;
+    if (a < 0) a = A.from.top <= y ? 0 : l.length;
+    if (b < 0) b = A.to.top >= y ? l.length - 1 : -1;
+    return l.slice(a, b + 1);
+  }
+  function paint(){
+    var l = all(), on = inside(l);
+    document.querySelectorAll('.nottyIn,.nottyOut').forEach(function(e){ e.classList.remove('nottyIn', 'nottyOut') });
+    on.forEach(function(i){ i.e.classList.add(A.out[i.id] ? 'nottyOut' : 'nottyIn') });
+    return on.filter(function(i){ return !A.out[i.id] });
+  }
+  A.tap = function(e, x, y){
+    var l = all(), i = near(l, e, x, y);
+    A.miss = !i;
+    if (!i) return;
+    if (A.mode === 'block' && !A.box) {
+      A.box = listOf(i.e, l);
+    } else {
+      var m = {id: i.id, top: at(i.e)}, on = inside(l).some(function(o){ return o.id === i.id });
+      if (!A.from) { A.from = A.to = m; A.one = true }
+      else if (on && !A.one) { if (A.out[i.id]) delete A.out[i.id]; else A.out[i.id] = 1 }
+      else if (!A.box && !on) {
+        var k = l.findIndex(function(o){ return o.id === i.id }), f = l.findIndex(function(o){ return o.id === A.from.id });
+        if (f < 0 ? m.top < A.from.top : k < f) A.from = m; else A.to = m;
+        A.one = false;
+      }
+    }
+    paint();
+  };
+  if (act === 'wide' && A.box) {
+    var l0 = all(), n0 = count(A.box, l0), c = A.box;
+    while (c.parentElement && c !== document.body && count(c, l0) <= n0) c = c.parentElement;
+    A.box = c;
+  }
+  if (act === 'top') {
+    var bx = scroller(), to = A.box ? at(A.box) : A.from ? A.from.top : bx.scrollTop;
+    bx.scrollTop = Math.max(0, to - innerHeight / 3);
+    return 'null';
+  }
+  var on = paint();
+  return JSON.stringify({mode: A.mode, begun: !!A.from || !!A.box, whole: !!A.box || (!!A.from && !A.one), miss: !!A.miss,
+    n: on.length, f: on.filter(function(i){ return i.t === 'f' }).length, from: A.from ? A.from.id : '', to: A.to ? A.to.id : '', out: Object.keys(A.out)});
+})()
+''';
+
 /// One answer of [collectScript].
 class PageLook {
   final bool first, end;
-  final Map<int, WebPhoto> fresh;
+
+  /// [WebPhoto]s and [WebFile]s.
+  final Map<int, Object> fresh;
   final List<int> seq;
   final int tall;
   final String next, title;
@@ -208,7 +419,10 @@ class PageLook {
         if (j['fresh'] case final Map m)
           for (final e in m.entries)
             if (int.tryParse('${e.key}') case final int n)
-              n: ?WebPhoto.fromJson(e.value),
+              n: ?switch (e.value) {
+                {'y': 'f' || 'l'} => WebFile.fromJson(e.value),
+                _ => WebPhoto.fromJson(e.value),
+              },
       },
       seq: [
         for (final x in j['seq'] as List? ?? const [])
@@ -221,16 +435,118 @@ class PageLook {
   }
 }
 
-/// Photos gathered step by step, in the order they stand on the page even
+/// Before a gathering: nothing of the one before, and from the beginning of
+/// the page; a part that is marked goes on with `areaScript('top')`.
+const startScript = r'''
+(function(){
+  window.__nottyPhotos = null;
+  (document.scrollingElement || document.documentElement).scrollTop = 0;
+  return 'null';
+})()
+''';
+
+/// How the marked part of a page stands.
+class WebArea {
+  /// One list and not «from here to there».
+  final bool block;
+
+  /// Something is marked; [whole]: all that is needed is.
+  final bool begun, whole;
+
+  /// The last touch was of nothing that can be taken.
+  final bool miss;
+
+  /// All and, of them, files.
+  final int count, files;
+  final String from, to;
+  final Set<String> out;
+  const WebArea({
+    this.block = false,
+    this.begun = false,
+    this.whole = false,
+    this.miss = false,
+    this.count = 0,
+    this.files = 0,
+    this.from = '',
+    this.to = '',
+    this.out = const {},
+  });
+
+  /// «60», of two kinds «файлов 30, фото 30».
+  String get words => files > 0 && files < count
+      ? 'файлов $files, фото ${count - files}'
+      : '$count';
+
+  /// Null: nothing is being marked there.
+  static WebArea? of(Object? said) {
+    var j = said;
+    try {
+      for (var i = 0; i < 3 && j is String; i++) {
+        j = jsonDecode(j);
+      }
+    } catch (_) {
+      return null;
+    }
+    if (j is! Map || j['mode'] == null) return null;
+    return WebArea(
+      block: j['mode'] == 'block',
+      begun: j['begun'] == true,
+      whole: j['whole'] == true,
+      miss: j['miss'] == true,
+      count: (j['n'] as num?)?.toInt() ?? 0,
+      files: (j['f'] as num?)?.toInt() ?? 0,
+      from: '${j['from'] ?? ''}',
+      to: '${j['to'] ?? ''}',
+      out: {for (final x in j['out'] as List? ?? const []) '$x'},
+    );
+  }
+}
+
+/// Photos and files gathered step by step, in the order they stand on the page even
 /// when some came later than those after them.
 class WebGathering {
-  final _order = <WebPhoto>[];
+  final _order = <Object>[];
   final _byKey = <String>{};
   var _ids = <int, String>{};
   String title = '';
 
-  List<WebPhoto> get photos => List.unmodifiable(_order);
+  List<WebPhoto> get photos => List.unmodifiable(_order.whereType<WebPhoto>());
+
+  /// Files of the page, without pages to look for them on ([pages]).
+  List<WebFile> get files => [
+    for (final f in _order.whereType<WebFile>())
+      if (!f.page) f,
+  ];
+  List<WebFile> get pages => [
+    for (final f in _order.whereType<WebFile>())
+      if (f.page) f,
+  ];
   int get length => _order.length;
+
+  /// «p…» a photo, «f…» a file, «l…» a page: as the page itself calls them.
+  static String idOf(Object x) => switch (x) {
+    WebPhoto() => 'p${x.key}',
+    WebFile(page: true) => 'l${x.url.split('#').first}',
+    WebFile() => 'f${x.url.split('#').first}',
+    _ => '',
+  };
+  bool has(String id) => _byKey.contains(id);
+
+  /// Only what stands from one to the other, both with them, without [out].
+  void cut(WebArea a) {
+    if (!a.block) {
+      var i = _order.indexWhere((x) => idOf(x) == a.from);
+      var j = _order.indexWhere((x) => idOf(x) == a.to);
+      if (i >= 0 && j >= 0 && i > j) (i, j) = (j, i);
+      // Only the first is marked: up to the end.
+      if (j >= 0 && a.whole) _order.removeRange(j + 1, _order.length);
+      if (i > 0) _order.removeRange(0, i);
+    }
+    _order.removeWhere((x) => a.out.contains(idOf(x)));
+    _byKey
+      ..clear()
+      ..addAll(_order.map(idOf));
+  }
 
   /// True = something new.
   bool take(PageLook l) {
@@ -238,15 +554,16 @@ class WebGathering {
     // Before the photos the page may still be called otherwise.
     final t = tidyPageTitle(l.title);
     if (title.isEmpty || _order.isEmpty && t.isNotEmpty) title = t;
-    final by = <String, WebPhoto>{};
+    final by = <String, Object>{};
     for (final e in l.fresh.entries) {
-      _ids[e.key] = e.value.key;
-      by[e.value.key] = e.value;
+      final id = idOf(e.value);
+      _ids[e.key] = id;
+      by[id] = e.value;
     }
     final line = [for (final id in l.seq) ?_ids[id]];
     // After the one it stands behind; before the first known one if there
     // is none; else at the end.
-    int at(String key) => _order.indexWhere((p) => p.key == key);
+    int at(String id) => _order.indexWhere((x) => idOf(x) == id);
     final known = line.indexWhere(_byKey.contains);
     var cursor = known > 0 ? at(line[known]) : _order.length;
     var got = false;

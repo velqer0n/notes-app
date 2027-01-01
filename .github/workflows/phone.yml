@@ -13,6 +13,10 @@ on:
       - 'integration_test/**'
       - '.github/workflows/phone.yml'
   workflow_dispatch:
+    inputs:
+      only:
+        description: One test of integration_test, without _test.dart
+        default: ''
 
 permissions:
   contents: read
@@ -45,9 +49,13 @@ jobs:
         run: flutter pub get
 
       - name: App
-        run: flutter build apk --debug --target-platform android-x64 --target integration_test/video_test.dart
+        run: flutter build apk --debug --target-platform android-x64 --target integration_test/${ONLY:-video}_test.dart
+        env:
+          ONLY: ${{ inputs.only }}
 
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ONLY: ${{ inputs.only }}
         with:
           api-level: 34
           target: google_apis
@@ -56,14 +64,7 @@ jobs:
           disable-animations: true
           script: |
             (for i in $(seq 1 400); do adb shell appops set app.notty.notty REQUEST_INSTALL_PACKAGES allow; sleep 3; done) > /dev/null 2>&1 &
-            flutter test integration_test/video_test.dart -d emulator-5554 --reporter expanded > phone.txt 2>&1 || touch failed
-            flutter test integration_test/figure_test.dart -d emulator-5554 --reporter expanded > figure.txt 2>&1 || touch failed
-            flutter test integration_test/voice_test.dart -d emulator-5554 --reporter expanded > voice.txt 2>&1 || touch failed
-            flutter test integration_test/translate_test.dart -d emulator-5554 --reporter expanded > translate.txt 2>&1 || touch failed
-            flutter test integration_test/page_text_test.dart -d emulator-5554 --reporter expanded > pages.txt 2>&1 || touch failed
-            flutter test integration_test/save_date_test.dart -d emulator-5554 --reporter expanded > dates.txt 2>&1 || touch failed
-            flutter test integration_test/avif_test.dart -d emulator-5554 --reporter expanded > avif.txt 2>&1 || touch failed
-            cat phone.txt figure.txt voice.txt translate.txt pages.txt dates.txt avif.txt
+            bash .github/phone.sh
             adb pull /sdcard/Download made || true
             adb logcat -d > logcat.txt
 
@@ -79,6 +80,7 @@ jobs:
             voice.txt
             translate.txt
             pages.txt
+            all.txt
 
       - name: Result
-        run: test ! -e failed && test -e phone.txt
+        run: test ! -e failed && test -s all.txt

@@ -1236,7 +1236,7 @@ Future<void> showAddSheet(
                 row(
                   'addWeb',
                   Icons.language,
-                  'Фото с сайта по ссылке',
+                  'Фото и файлы с сайта',
                   () => openWebPhotos(context, node: node),
                   'Альбом ВК или страница целиком',
                 ),

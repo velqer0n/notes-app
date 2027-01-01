@@ -253,6 +253,23 @@ abstract class PlatformServices {
     String referer = '',
   }) async => throw const SocketException('нет сети');
 
+  /// The same, a big one right into [target].
+  Future<WebSaved> saveWeb(
+    String url,
+    File target, {
+    String agent = '',
+    String referer = '',
+    void Function(int got, int total)? onProgress,
+    bool Function()? stopped,
+  }) async => throw const SocketException('нет сети');
+
+  /// Its size before it is asked for, 0 = not known.
+  Future<int> sizeWeb(
+    String url, {
+    String agent = '',
+    String referer = '',
+  }) async => 0;
+
   Future<bool> biometricsAvailable();
   Future<bool> authenticate(String reason);
   Future<void> storeBiometricKey(List<int> key);
@@ -764,6 +781,33 @@ class RealPlatformServices extends PlatformServices {
     referer: referer,
     cookies: browserCookies,
   );
+
+  @override
+  Future<WebSaved> saveWeb(
+    String url,
+    File target, {
+    String agent = '',
+    String referer = '',
+    void Function(int got, int total)? onProgress,
+    bool Function()? stopped,
+  }) => saveAsBrowser(
+    url,
+    target,
+    agent: agent,
+    referer: referer,
+    cookies: browserCookies,
+    onProgress: onProgress,
+    stopped: stopped,
+  );
+
+  @override
+  Future<int> sizeWeb(String url, {String agent = '', String referer = ''}) =>
+      sizeAsBrowser(
+        url,
+        agent: agent,
+        referer: referer,
+        cookies: browserCookies,
+      );
 
   @override
   Future<DateTime?> copiedAt() async {

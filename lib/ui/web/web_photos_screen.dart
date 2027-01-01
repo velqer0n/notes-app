@@ -9,22 +9,29 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/vault.dart' show Vault;
+import '../../data/web_files.dart';
 import '../../data/web_photos.dart';
 import '../../data/web_ways.dart';
 import '../../services/web_page.dart';
 import '../app_scope.dart';
+import '../../services/pc_link.dart';
 import '../dialogs/dialogs.dart';
+import '../pc_files_screen.dart';
 import '../theme.dart';
 import 'web_download.dart';
+import 'web_files_load.dart';
+import 'web_files_screen.dart';
 import 'web_pick_screen.dart';
 
 /// [node]: the note they go to; without one a new note is made in
-/// [parentId].
+/// [parentId]. [address] is opened and gathered from at once, [look] only
+/// opened.
 Future<void> openWebPhotos(
   BuildContext context, {
   Node? node,
   String? parentId,
   String? address,
+  String? look,
 }) async {
   final page = context.services.openWeb();
   if (page == null) {
@@ -39,6 +46,7 @@ Future<void> openWebPhotos(
         node: node,
         parentId: parentId,
         address: address,
+        look: look,
       ),
     ),
   );
@@ -108,6 +116,9 @@ class WebPhotosScreen extends StatefulWidget {
   /// Opened and gathered from at once: what is new there.
   final String? address;
 
+  /// Only opened.
+  final String? look;
+
   /// The page is open already.
   final bool going;
   const WebPhotosScreen({
@@ -116,6 +127,7 @@ class WebPhotosScreen extends StatefulWidget {
     this.node,
     this.parentId,
     this.address,
+    this.look,
     this.going = false,
   });
 
@@ -140,6 +152,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   var _looked = 1;
   WebGathering? _found;
 
+  /// The part that is being marked on the page.
+  WebArea? _area;
+  Timer? _tick;
+
   /// No page needs more; a list without an end is stopped here.
   static const _most = 5000;
 
@@ -149,8 +165,13 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     _page.address.addListener(_moved);
     _field.text = _page.address.value;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _vault = context.vault..beforeClose.add(_lock);
+      if (!mounted) return;
+      _vault = context.vault..beforeClose.add(_lock);
+      unawaited(PcLink.instance.look(context.services));
     });
+    if (widget.look case final u?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _go(u));
+    }
     if (widget.address case final u?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _again(u));
     }
@@ -168,6 +189,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   @override
   void dispose() {
     _stop = true;
+    _tick?.cancel();
     _page.address.removeListener(_moved);
     _vault?.beforeClose.remove(_lock);
     if (_opened && _locked) {
@@ -220,8 +242,73 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     return !_stop && mounted;
   }
 
-  Future<void> _gather() async {
+  // ------------------------------------------------------ a part of the page
+
+  Future<void> _mark(String act) async {
+    WebArea? a;
+    try {
+      a = WebArea.of(await _page.run(areaScript(act)));
+    } catch (_) {
+      // The page is changing.
+    }
+    if (!mounted) return;
+    if (a == null && (act == 'range' || act == 'block')) {
+      Toasts.instance.show('Страница ещё открывается. Попробуйте чуть позже');
+    }
+    setState(() => _area = a);
+    _tick?.cancel();
+    // The page tells of no touch by itself.
+    if (a != null) {
+      _tick = Timer.periodic(
+        const Duration(milliseconds: 350),
+        (_) => unawaited(_ask()),
+      );
+    }
+  }
+
+  var _asking = false;
+  Future<void> _ask() async {
+    if (_asking || _gathering) return;
+    _asking = true;
+    try {
+      final a = WebArea.of(await _page.run(areaScript('say')));
+      if (!mounted || _gathering || _area == null) return;
+      // Another page has come: nothing is marked on it.
+      if (a == null) _tick?.cancel();
+      if (a == null ||
+          a.count != _area!.count ||
+          a.whole != _area!.whole ||
+          a.begun != _area!.begun ||
+          a.miss != _area!.miss) {
+        setState(() => _area = a);
+      }
+    } catch (_) {
+      // Asked again soon.
+    } finally {
+      _asking = false;
+    }
+  }
+
+  Future<void> _unmark() async {
+    _tick?.cancel();
+    setState(() => _area = null);
+    try {
+      await _page.run(areaScript('off'));
+    } catch (_) {}
+  }
+
+  /// [inside]: files are looked for on the pages it leads to.
+  Future<void> _gather({bool inside = false}) async {
     final from = _page.address.value;
+    WebArea? area;
+    if (_area != null) {
+      try {
+        area = WebArea.of(await _page.run(areaScript('say')));
+      } catch (_) {}
+      if (!mounted) return;
+    }
+    final links = inside || area != null;
+    final script = links ? collecting(links: true) : collectScript;
     final g = _found = WebGathering();
     setState(() {
       _gathering = true;
@@ -229,11 +316,15 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       _looked = 1;
     });
     final seen = {from};
-    var idle = 0, tall = 0, silent = 0;
+    try {
+      await _page.run(startScript);
+      if (area != null) await _page.run(areaScript('top'));
+    } catch (_) {}
+    var idle = 0, tall = 0, silent = 0, after = 0;
     while (!_stop && mounted && g.length < _most) {
       PageLook? l;
       try {
-        l = PageLook.of(await _page.run(collectScript));
+        l = PageLook.of(await _page.run(script));
       } catch (_) {
         // The page is changing or does not allow it.
       }
@@ -247,10 +338,21 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       if (fresh && mounted) setState(() {});
       idle = fresh || !l.end || l.tall != tall ? 0 : idle + 1;
       tall = l.tall;
+      // Both ends were seen; a step more for what comes late.
+      if (area != null &&
+          !area.block &&
+          area.whole &&
+          g.has(area.from) &&
+          g.has(area.to) &&
+          ++after > 2) {
+        break;
+      }
       // Several steps at the very end bring nothing: that is all of it. A
       // page with no photos yet may still be drawing itself.
       if (idle >= (g.length == 0 ? 14 : 5)) {
-        if (!_pages || l.next.isEmpty || !seen.add(l.next)) break;
+        if (!_pages || area != null || l.next.isEmpty || !seen.add(l.next)) {
+          break;
+        }
         idle = 0;
         await _page.open(l.next);
         if (mounted) setState(() => _looked++);
@@ -260,28 +362,146 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     }
     if (!mounted) return;
     setState(() => _gathering = false);
-    if (g.length == 0) {
+    if (area != null) g.cut(area);
+    final files = g.files, photos = g.photos;
+    final pages = files.isEmpty && links ? g.pages : const <WebFile>[];
+    if (photos.isEmpty && files.isEmpty && pages.isEmpty) {
       Toasts.instance.show(
-        'Фото здесь не нашлись. Если сайт просит войти — войдите и '
-        'попробуйте ещё раз',
+        'Ни фото, ни файлов здесь не нашлось. Если сайт просит войти, '
+        'войдите и попробуйте ещё раз',
       );
       return;
     }
     final agent = await _page.agent();
     if (!mounted) return;
+    final asker = WebAsker(context.services, agent, from);
+    // What came from this page before were photos.
+    final several =
+        widget.address == null &&
+        !inside &&
+        [photos, files, pages].where((l) => l.isNotEmpty).length > 1;
+    final what = several
+        ? await _what(photos.length, files, pages.length)
+        : inside && pages.isNotEmpty
+        ? 'pages'
+        : photos.isNotEmpty && (!inside || files.isEmpty)
+        ? 'photos'
+        : files.isNotEmpty
+        ? 'files'
+        : 'pages';
+    if (what == null || !mounted) return;
+    if (what != 'photos') {
+      final done = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WebFilesScreen(
+            files: what == 'files' ? files : pages,
+            address: from,
+            title: g.title,
+            asker: asker,
+            node: widget.node,
+            parentId: widget.parentId,
+          ),
+        ),
+      );
+      await _after(done == true, several);
+      return;
+    }
     final done = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => WebPickScreen(
           found: g,
           address: from,
-          asker: WebAsker(context.services, agent, from),
+          asker: asker,
           node: widget.node,
           parentId: widget.parentId,
         ),
       ),
     );
-    if (done == true && mounted) Navigator.pop(context);
+    await _after(done == true, several);
+  }
+
+  /// The page stays when there is more on it to take.
+  Future<void> _after(bool done, bool more) async {
+    if (!done || !mounted) return;
+    if (!more) {
+      Navigator.pop(context);
+    } else if (_area != null) {
+      await _unmark();
+    }
+  }
+
+  Future<String?> _what(int photos, List<WebFile> files, int pages) {
+    final kinds = <String, int>{};
+    for (final f in files) {
+      kinds.update(
+        f.ext.isEmpty ? 'другое' : f.ext,
+        (n) => n + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Что взять отсюда?')),
+              if (files.isNotEmpty)
+                ListTile(
+                  key: const Key('webTakeFiles'),
+                  leading: const Icon(Icons.folder_zip_outlined),
+                  title: Text('Файлы: ${files.length}'),
+                  subtitle: Text(
+                    [for (final e in kinds.entries) '${e.key} ${e.value}']
+                        .join(', '),
+                  ),
+                  onTap: () => Navigator.pop(c, 'files'),
+                ),
+              if (photos > 0)
+                ListTile(
+                  key: const Key('webTakePhotos'),
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: Text('Фото: $photos'),
+                  onTap: () => Navigator.pop(c, 'photos'),
+                ),
+              if (pages > 0)
+                ListTile(
+                  key: const Key('webTakePages'),
+                  leading: const Icon(Icons.travel_explore),
+                  title: Text('Файлы на страницах по ссылкам: $pages'),
+                  subtitle: const Text('Зайти на каждую и взять файл оттуда'),
+                  onTap: () => Navigator.pop(c, 'pages'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A file touched on the page.
+  Future<void> _takeOne(WebWish w) async {
+    _page.wish.value = null;
+    final agent = await _page.agent();
+    if (!mounted) return;
+    final at = _page.address.value;
+    loadOneMore(
+      WebFilesRun(
+        asker: WebAsker(context.services, agent, at),
+        address: at,
+        title: Uri.tryParse(at)?.host ?? '',
+        files: [WebFile(url: w.url, name: nameInAddress(w.url))],
+        vault: context.vault.store.root.path,
+        nodeId: widget.node?.id,
+        parentId: widget.parentId,
+      ),
+    );
+    Toasts.instance.show('Качаю. Можно нажать и на следующий');
   }
 
   @override
@@ -291,6 +511,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       if (did) return;
       if (_gathering) {
         setState(() => _stop = true);
+        return;
+      }
+      if (_area != null) {
+        await _unmark();
         return;
       }
       final nav = Navigator.of(context);
@@ -332,6 +556,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
               switch (x) {
                 case 'reload':
                   await _page.reload();
+                case 'inside':
+                  await _gather(inside: true);
                 case 'pages':
                   setState(() => _pages = !_pages);
                 case 'outside':
@@ -350,6 +576,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   key: Key('webOutside'),
                   value: 'outside',
                   child: Text('Открыть в браузере телефона'),
+                ),
+              if (_opened)
+                const PopupMenuItem(
+                  key: Key('webInside'),
+                  value: 'inside',
+                  child: Text('Искать файлы на страницах по ссылкам'),
                 ),
               CheckedPopupMenuItem(
                 key: const Key('webPages'),
@@ -414,6 +646,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
               TextButton(
                 key: const Key('webWishOpen'),
                 onPressed: () async {
+                  if (w.inside) {
+                    _page.wish.value = null;
+                    await context.services.openUrl(_page.address.value);
+                    return;
+                  }
+                  if (w.file) return _takeOne(w);
                   await _page.allow(w);
                   if (!w.app || !context.mounted) return;
                   if (await context.services.openUrl(w.url)) return;
@@ -423,12 +661,18 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                     Toasts.instance.show('На телефоне нет такого приложения');
                   }
                 },
-                child: const Text('ОТКРЫТЬ'),
+                child: Text(
+                  w.inside
+                      ? 'В БРАУЗЕРЕ ТЕЛЕФОНА'
+                      : w.file
+                      ? 'СКАЧАТЬ'
+                      : 'ОТКРЫТЬ',
+                ),
               ),
               TextButton(
                 key: const Key('webWishStay'),
                 onPressed: () => _page.wish.value = null,
-                child: const Text('ОСТАТЬСЯ ЗДЕСЬ'),
+                child: Text(w.file ? 'НЕ НАДО' : 'ОСТАТЬСЯ ЗДЕСЬ'),
               ),
             ],
           ),
@@ -465,25 +709,90 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   ),
                 ],
               )
+            : _area != null
+            ? _marking(context, _area!)
             : Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'Откройте альбом. Если сайт просит, войдите',
-                      style: TextStyle(color: NColors.textDim, fontSize: 12),
+                    child: OutlinedButton.icon(
+                      key: const Key('webArea'),
+                      icon: const Icon(Icons.highlight_alt),
+                      label: const Text('Участок'),
+                      onPressed: () => _mark('range'),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    key: const Key('webGather'),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Собрать фото'),
-                    onPressed: _gather,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const Key('webGather'),
+                      icon: const Icon(Icons.download),
+                      label: const Text('Собрать всё'),
+                      onPressed: _gather,
+                    ),
                   ),
                 ],
               ),
       ),
     ),
+  );
+
+  Widget _marking(BuildContext context, WebArea a) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        a.miss
+            ? 'Здесь нечего взять. Коснитесь самого фото или файла'
+            : a.block
+            ? a.whole
+                  ? 'Весь список: ${a.words}. Лишнее снимайте касанием'
+                  : 'Коснитесь любого фото или файла из списка'
+            : a.whole
+            ? 'Выбрано: ${a.words}. Лишнее снимайте касанием, дальше по '
+                  'странице можно добавить'
+            : a.begun
+            ? 'Теперь листайте и коснитесь последнего'
+            : 'Коснитесь первого фото или файла',
+        key: const Key('webAreaSays'),
+      ),
+      const SizedBox(height: 6),
+      Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          TextButton(
+            key: const Key('webAreaOff'),
+            onPressed: _unmark,
+            child: const Text('ОТМЕНА'),
+          ),
+          if (a.block && a.whole)
+            TextButton(
+              key: const Key('webAreaWide'),
+              onPressed: () => _mark('wide'),
+              child: const Text('ШИРЕ'),
+            )
+          else if (!a.begun)
+            TextButton(
+              key: const Key('webAreaKind'),
+              onPressed: () => _mark(a.block ? 'range' : 'block'),
+              child: Text(a.block ? 'ОТСЮДА ДОСЮДА' : 'ВЕСЬ СПИСОК'),
+            )
+          else
+            TextButton(
+              key: const Key('webAreaAgain'),
+              onPressed: () => _mark('range'),
+              child: const Text('ЗАНОВО'),
+            ),
+          if (a.begun)
+            FilledButton(
+              key: const Key('webGather'),
+              onPressed: a.count == 0 ? null : _gather,
+              child: Text(a.whole ? 'Собрать' : 'До конца страницы'),
+            ),
+        ],
+      ),
+    ],
   );
 
   Widget _start(BuildContext context) {
@@ -502,6 +811,26 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           label: const Text('Вставить ссылку'),
           onPressed: _paste,
         ),
+        if (!context.app.isDecoy)
+          ListenableBuilder(
+            listenable: PcLink.instance,
+            builder: (context, _) {
+              final n = PcLink.instance.ofSites.length;
+              if (n == 0) return const SizedBox.shrink();
+              return ListTile(
+                key: const Key('webWaiting'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.folder_zip_outlined),
+                title: Text('Скачано и ждёт разбора: $n'),
+                subtitle: const Text('Разложить по комиксам или удалить'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PcFilesScreen()),
+                ),
+              );
+            },
+          ),
         if (before.isNotEmpty) ...[
           const SizedBox(height: 20),
           Text(
@@ -530,7 +859,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           '1. Вставьте ссылку на альбом ВК или страницу сайта\n'
           '2. Если сайт просит войти, войдите прямо в нём: пароль видит '
           'только сайт\n'
-          '3. Нажмите «Собрать фото»: страница пролистается сама\n'
+          '3. «Собрать всё»: страница пролистается сама, найдутся и фото, и '
+          'файлы (zip, cbz, pdf). «Участок»: только отсюда досюда\n'
           '4. Отметьте нужные. Те, что у вас уже есть, приложение покажет',
           style: dim,
         ),

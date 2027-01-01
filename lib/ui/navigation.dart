@@ -700,7 +700,7 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
               ListTile(
                 key: const Key('createWeb'),
                 leading: const Icon(Icons.language),
-                title: const Text('Фото с сайта по ссылке'),
+                title: const Text('Фото и файлы с сайта'),
                 subtitle: const Text('альбом ВК или страница целиком'),
                 dense: true,
                 onTap: () => Navigator.pop(c, 'web'),

@@ -33,7 +33,7 @@ class PcSource extends BrowseSource {
 
   @override
   String titleOf(String path) =>
-      path == root ? 'С компьютера' : p.posix.basename(path);
+      path == root ? PcLink.instance.placeName : p.posix.basename(path);
 
   BrowseEntry _entry(Incoming f, String path) =>
       BrowseEntry(path, file: f.file, size: f.size, time: f.at);
@@ -175,7 +175,7 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
               if (!f.name.toLowerCase().endsWith('.$packExtension'))
                 (f.file, p.posix.relative(path, from: at)),
           ],
-          givenName: at == _source.root ? 'С компьютера' : _source.titleOf(at),
+          givenName: _source.titleOf(at),
           onTaken: ReceivedFromPc.of([for (final e in l) e.$2]).taken,
         ),
       ),
@@ -233,7 +233,7 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
       context,
       'Удалить с телефона ${l.length} '
       '${manyWord(l.length, 'файл', 'файла', 'файлов')}?',
-      message: 'На компьютере они останутся.',
+      message: 'Там, откуда они пришли, они останутся.',
       ok: 'УДАЛИТЬ',
       danger: true,
     )) {
@@ -254,7 +254,7 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
     },
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('С компьютера'),
+        title: Text(PcLink.instance.placeName),
         actions: [
           IconButton(
             key: const Key('pcFilesLink'),
@@ -289,7 +289,7 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
             any
                 ? chosenWords(files, folders, bytes)
                 : empty
-                ? 'Сюда ложится всё, что прислали с компьютера'
+                ? 'Сюда ложится всё, что прислали с компьютера и скачали с сайтов'
                 : 'Лежит здесь 2 недели, потом удалится. Взятое в Notty '
                       'сразу уходит отсюда, второй копии не остаётся',
             textAlign: TextAlign.center,

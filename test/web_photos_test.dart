@@ -85,9 +85,13 @@ class _Page extends WebPage {
   @override
   Future<bool> back() async => false;
   @override
-  Future<Object?> run(String script) async =>
-      // As Android gives it: a string inside of JSON.
-      jsonEncode(jsonEncode(looks[_at < looks.length - 1 ? _at++ : _at]));
+  Future<Object?> run(String script) async {
+    // Only asked to get ready, or about a part that is marked.
+    if (!script.contains('var links = ')) return 'null';
+    // As Android gives it: a string inside of JSON.
+    return jsonEncode(jsonEncode(looks[_at < looks.length - 1 ? _at++ : _at]));
+  }
+
   @override
   Future<String> agent() async => 'Browser';
   @override

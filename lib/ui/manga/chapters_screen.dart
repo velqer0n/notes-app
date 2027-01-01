@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../web/web_photos_screen.dart' show openWebPhotos;
+
 import 'chapters_order.dart';
 import '../compare/compare_screen.dart';
 import '../../data/manga.dart';
@@ -723,6 +725,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                                 if (!c.away) (n!.id, c.id),
                             ],
                           ),
+                          'web' => openWebPhotos(context, node: n!),
                           'check' => checkComic(context, n!),
                           'words' => comicWordsSheet(context, n!),
                           'cuts' => openCuts(context, n!, _long(all)!),
@@ -820,6 +823,11 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                           const PopupMenuItem(
                             value: 'folder',
                             child: Text('Добавить главы с телефона'),
+                          ),
+                          const PopupMenuItem(
+                            key: Key('chaptersWeb'),
+                            value: 'web',
+                            child: Text('Скачать главы с сайта'),
                           ),
                           if (countedFromOne(all).isNotEmpty)
                             const PopupMenuItem(

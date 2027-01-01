@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The tests make a site of their own on the phone. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

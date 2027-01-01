@@ -2,6 +2,8 @@
 /// first: an advert that opens itself over the page left no way back.
 library;
 
+import 'web_files.dart' show nameInAddress;
+
 /// «www.a.site.ru» → «site.ru»: what belongs to one owner.
 String siteOf(String host) {
   final l = host.toLowerCase().split('.');
@@ -61,11 +63,27 @@ class WebWish {
   /// Another app of the phone («vk://…») and not a page.
   final bool app;
 
+  /// A file to be taken, no page.
+  final bool file;
+
   /// The page to open instead when there is no such app.
   final String instead;
-  const WebWish(this.url, {this.app = false, this.instead = ''});
+  const WebWish(
+    this.url, {
+    this.app = false,
+    this.file = false,
+    this.instead = '',
+  });
 
-  String get words => app
+  /// The page makes the file itself, there is no address to ask for.
+  bool get inside => url.startsWith(RegExp('(blob|data):'));
+
+  String get words => inside
+      ? 'Этот файл сайт собирает прямо на странице, сюда он не скачается. '
+            'Попробуйте в браузере телефона'
+      : file
+      ? 'Сайт отдаёт файл${nameInAddress(url).isEmpty ? '' : ': ${nameInAddress(url)}'}'
+      : app
       ? 'Сайт хочет открыть приложение на телефоне${_app.isEmpty ? '' : ' ($_app)'}'
       : 'Сайт сам открывает другой: ${Uri.tryParse(url)?.host ?? url}';
 
