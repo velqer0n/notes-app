@@ -5,7 +5,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/phone_folder.dart' show titleFor;
+import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
 import '../../services/pc_link.dart';
 import '../app_scope.dart';
@@ -14,6 +17,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'web_download.dart' show WebAsker;
 import 'web_files_load.dart';
+import 'web_where.dart';
 
 class WebFilesScreen extends StatefulWidget {
   final List<WebFile> files;
@@ -21,6 +25,12 @@ class WebFilesScreen extends StatefulWidget {
   final WebAsker asker;
   final Node? node;
   final String? parentId;
+
+  /// The pages are chapters first of all: what the links call them.
+  final bool chapters;
+
+  /// Pops with `true` when something goes on in the background, with a list
+  /// of chapters to go through or of buttons to touch.
   const WebFilesScreen({
     super.key,
     required this.files,
@@ -29,6 +39,7 @@ class WebFilesScreen extends StatefulWidget {
     required this.asker,
     this.node,
     this.parentId,
+    this.chapters = false,
   });
 
   @override
@@ -36,7 +47,9 @@ class WebFilesScreen extends StatefulWidget {
 }
 
 class _WebFilesScreenState extends State<WebFilesScreen> {
-  late final _files = widget.files;
+  late final _names = webChapters(widget.files);
+  late final _files = _sorted();
+  late final _press = _files.every((f) => f.press > 0);
   late final _pages = _files.every((f) => f.page);
   final _picked = <String>{};
 
@@ -66,10 +79,13 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
     for (final f in _files) {
       if (f.size > 0) _sizes[f.key] = f.size;
       final name = f.page ? f.label : f.shown;
-      final here = name.isEmpty
+      // Chapters are told by their numbers, not by what links are called.
+      final here = name.isEmpty || widget.chapters
           ? null
           : alreadyHere(v, name, comic: widget.title);
-      if (here != null) {
+      if (_inComic(f)) {
+        _why[f.key] = 'уже есть в комиксе';
+      } else if (here != null) {
         _why[f.key] = 'уже есть: «$here»';
       } else if (!f.page && waiting.contains(name.toLowerCase())) {
         _why[f.key] = 'уже скачан, ждёт разбора';
@@ -77,7 +93,7 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
         _why[f.key] = 'то же в другом виде';
       } else if (_pages && !alike.contains(f.key)) {
         _why[f.key] = 'не похоже на остальные';
-      } else if (!_pages && known && f.kind == WebFileKind.other) {
+      } else if (!_press && !_pages && known && f.kind == WebFileKind.other) {
         _why[f.key] = 'неясно, что это';
       } else {
         _picked.add(f.key);
@@ -90,9 +106,48 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
     );
   }
 
+  /// Chapters from the first one, whichever way the site lists them.
+  List<WebFile> _sorted() {
+    if (!widget.chapters ||
+        _names.values.any((c) => c.number.isEmpty && c.volume.isEmpty)) {
+      return widget.files;
+    }
+    Chapter of(WebFile f) {
+      final c = _names[f]!;
+      return Chapter(id: '', volume: c.volume, number: c.number, name: c.name);
+    }
+
+    return [...widget.files]..sort((a, b) => compareChapters(of(a), of(b)));
+  }
+
+  late final Node? _comic = !widget.chapters
+      ? null
+      : isComicNote(widget.node)
+      ? widget.node
+      : titleFor(context.vault, comicNameOf(widget.title));
+
+  /// The chapter a link leads to is in the comic already.
+  bool _inComic(WebFile f) {
+    final n = _comic, c = _names[f]!;
+    if (!f.page || n == null) return false;
+    return chaptersOf(n).any(
+      (x) => c.number.isEmpty
+          ? c.name.isNotEmpty && x.name == c.name
+          : x.number == c.number &&
+                (x.volume == c.volume || x.volume.isEmpty || c.volume.isEmpty),
+    );
+  }
+
+  List<WebFile> get _chosen => [
+    for (final f in _files)
+      if (_picked.contains(f.key)) f,
+  ];
+
   /// Asked for as the rows come to the screen, three at a time.
   void _size(WebFile f) {
-    if (f.page || f.ext.isEmpty || _sizes.containsKey(f.key)) return;
+    if (f.page || f.press > 0 || f.ext.isEmpty || _sizes.containsKey(f.key)) {
+      return;
+    }
     if (!_asked.add(f.key)) return;
     _line.add(f);
     unawaited(_ask());
@@ -123,10 +178,7 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
   ];
 
   Future<void> _take() async {
-    final l = [
-      for (final f in _files)
-        if (_picked.contains(f.key)) f,
-    ];
+    final l = _chosen;
     final need = _bytes;
     if (_free case final free? when need > free) {
       if (!await confirm(
@@ -197,8 +249,8 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Text(
-                'Приложение само зайдёт на каждую страницу и возьмёт оттуда '
-                'файл. Это дольше, чем по прямым ссылкам',
+                'Приложение само зайдёт на каждую страницу и соберёт её фото '
+                'в главу. Не закрывайте браузер, пока оно листает',
                 style: dim,
               ),
             ),
@@ -257,14 +309,24 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
                   ),
                 ),
               FilledButton(
-                key: const Key('webFilesTake'),
-                onPressed: _picked.isEmpty ? null : _take,
+                key: Key(_pages ? 'webChaptersTake' : 'webFilesTake'),
+                onPressed: _picked.isEmpty
+                    ? null
+                    : _pages || _press
+                    ? () => Navigator.pop(context, _chosen)
+                    : _take,
                 child: Text(
                   _pages
-                      ? 'Искать на страницах: ${_picked.length}'
+                      ? 'Скачать главами: ${_picked.length}'
                       : 'Скачать: ${_picked.length}',
                 ),
               ),
+              if (_pages)
+                TextButton(
+                  key: const Key('webFilesTake'),
+                  onPressed: _picked.isEmpty ? null : _take,
+                  child: const Text('Там не фото, а готовые файлы'),
+                ),
             ],
           ),
         ),
@@ -277,7 +339,10 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
     final why = _why[f.key];
     final size = _sizes[f.key] ?? 0;
     final under = [
-      if (!f.page) f.ext.isEmpty ? 'вид скажет сайт' : f.ext.toUpperCase(),
+      if (f.press > 0)
+        'кнопка «Скачать»'
+      else if (!f.page)
+        f.ext.isEmpty ? 'вид скажет сайт' : f.ext.toUpperCase(),
       if (size > 0) formatSize(size),
       ?why,
     ].join(' · ');
@@ -287,7 +352,7 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
       controlAffinity: ListTileControlAffinity.leading,
       value: _picked.contains(f.key),
       title: Text(
-        f.page ? (f.label.isEmpty ? f.url : f.label) : f.shown,
+        f.page || f.press > 0 ? (f.label.isEmpty ? f.url : f.label) : f.shown,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 15),

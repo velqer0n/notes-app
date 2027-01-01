@@ -1,0 +1,359 @@
+/// Chapters of a site into a comic: the browser on the screen goes through
+/// them and hands over the pages of each, here they come and are put together
+/// in the background.
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../../data/manga.dart';
+import '../../data/models.dart';
+import '../../data/page_zip.dart';
+import '../../data/phone_folder.dart' show firstPageCover, putChapter;
+import '../../data/vault.dart';
+import '../../data/web_chapters.dart';
+import '../../data/web_photos.dart';
+import '../../data/web_ways.dart' show whyNot;
+import '../../services/background_work.dart';
+import '../navigation.dart';
+import '../theme.dart';
+import 'web_download.dart';
+
+/// One chapter on its way here.
+class WebChapter {
+  final String url, label;
+  final WebChapterName name;
+  final List<WebPhoto> photos;
+
+  /// Asks in the name of its own page.
+  final WebAsker asker;
+  WebChapter({
+    required this.url,
+    required this.label,
+    required this.name,
+    required this.photos,
+    required this.asker,
+    this.openPages = false,
+  });
+
+  /// The big copy lies on the page of each photo.
+  final bool openPages;
+
+  String get said => name.number.isNotEmpty
+      ? '${name.volume.isEmpty ? '' : 'том ${name.volume}, '}'
+            'глава ${name.number}'
+      : label.isEmpty
+      ? 'глава'
+      : label;
+
+  final _files = <int, (File, String)>{};
+  final _why = <String>{};
+  Directory? _dir;
+
+  /// As it lies in the comic, maybe without some pages yet.
+  Chapter? _put;
+  List<int> get lacks => [
+    for (var i = 0; i < photos.length; i++)
+      if (!_files.containsKey(i)) i + 1,
+  ];
+}
+
+class WebChaptersRun {
+  final Vault v;
+  final WebAsker asker;
+  final Node n;
+
+  /// The list they are of; kept in the comic, so that it can be looked at
+  /// again.
+  final String address;
+
+  /// A comic made for them: it has no cover yet.
+  final bool fresh;
+  WebChaptersRun({
+    required this.v,
+    required this.asker,
+    required this.n,
+    required this.address,
+    required this.all,
+    this.fresh = false,
+  }) {
+    final s = asker.services;
+    task = _work.start(
+      s,
+      'Главы с сайта',
+      onStop: () => stopped = true,
+      beforeRetry: () => stopped = false,
+    );
+    v.stopAtLock(() => stopped = true);
+    asker.page?.hold();
+    unawaited(_go());
+  }
+
+  static final _work = BackgroundWork.instance;
+  late final WorkTask task;
+
+  /// How many there will be; less when some have no pages.
+  int all;
+  var stopped = false;
+  var _closed = false;
+  var _done = 0, _pages = 0;
+  var _gone = false;
+  final _line = <WebChapter>[];
+  final _here = <WebChapter>[];
+
+  /// What did not come and why.
+  final missed = <String, String>{};
+  Completer<void>? _more;
+
+  int get waiting => _line.length;
+
+  void add(WebChapter c) {
+    _line.add(c);
+    _more?.complete();
+    _more = null;
+  }
+
+  /// No more will be added.
+  void close() {
+    _closed = true;
+    _more?.complete();
+    _more = null;
+  }
+
+  void _say([WebChapter? c, int got = 0]) => _work.update(
+    task,
+    line: c == null
+        ? '$_done из $all'
+        : '${c.said} · $got из ${c.photos.length}',
+    progress: math.min(
+      1,
+      (_done + (c == null ? 0 : got / c.photos.length)) / math.max(1, all),
+    ),
+  );
+
+  /// The pages of [c] that are not here yet.
+  Future<void> _load(WebChapter c) async {
+    final dir = c._dir ??= await (await c.asker.services.tempDir()).createTemp(
+      'webch_',
+    );
+    final line = [for (final i in c.lacks) i - 1];
+    var next = 0, refused = 0;
+    Future<void> worker() async {
+      while (next < line.length && !stopped && refused < 6) {
+        final i = line[next++];
+        var said = 0;
+        (Uint8List, String)? r;
+        try {
+          r = await c.asker.photo(
+            c.photos[i],
+            openPage: c.openPages,
+            stopped: () => stopped,
+            status: (x) => said = x,
+          );
+        } catch (_) {
+          // No answer at all.
+        }
+        if (r == null) {
+          if (stopped) return;
+          c._why.add(whyNot(said));
+          refused = said == 401 || said == 403 ? refused + 1 : 0;
+          continue;
+        }
+        refused = 0;
+        final f = File(p.join(dir.path, '$i'));
+        await f.writeAsBytes(r.$1);
+        c._files[i] = (f, r.$2);
+        _say(c, c._files.length);
+      }
+    }
+
+    await Future.wait([worker(), worker(), worker()]);
+  }
+
+  /// What has come as one chapter.
+  Future<void> _join(WebChapter c) async {
+    final made = File(p.join(c._dir!.path, 'made.zip'));
+    final z = await ZipOut.create(made);
+    var whole = false;
+    try {
+      for (var i = 0; i < c.photos.length; i++) {
+        final f = c._files[i];
+        if (f == null) continue;
+        await z.addFile(
+          '${'${i + 1}'.padLeft(4, '0')}'
+          '${isPageName('1${f.$2}') ? f.$2 : '.jpg'}',
+          f.$1,
+        );
+      }
+      whole = true;
+    } finally {
+      await z.close(whole: whole);
+    }
+    final had = c._put;
+    final ch = Chapter(
+      id: had?.id ?? newId(),
+      read: had?.read ?? false,
+      volume: c.name.volume,
+      number: c.name.number,
+      name: c.name.name.isEmpty && c.name.number.isEmpty
+          ? 'Глава ${chaptersOf(n).length + 1}'
+          : c.name.name,
+    );
+    final got = await v.importFile(made);
+    await made.delete();
+    final web = n.data['web'] = {...?(n.data['web'] as Map?)};
+    final was = (web[address] as Map?) ?? const {};
+    web[address] = {
+      'got': {...?(was['got'] as Map?), c.url: ch.id},
+    };
+    await putChapter(v, n, ch, got);
+    if (had != null) await v.removeAttachment(n, had.att);
+    c._put = ch;
+  }
+
+  Future<bool> _take(WebChapter c) async {
+    final before = c._files.length;
+    await _load(c);
+    if (v.get(n.id) == null) {
+      _gone = stopped = true;
+      return false;
+    }
+    if (c._files.isEmpty || c._files.length == before && c._put != null) {
+      missed[c.said] = c._why.isEmpty ? 'не успели' : c._why.join(', ');
+      return false;
+    }
+    await _join(c);
+    _pages += c._files.length - before;
+    if (c.lacks.isEmpty) {
+      missed.remove(c.said);
+      await _drop(c);
+      return true;
+    }
+    final l = c.lacks;
+    missed[c.said] =
+        'нет страниц ${l.take(8).join(', ')}${l.length > 8 ? '…' : ''}'
+        '${c._why.isEmpty ? '' : ' (${c._why.join(', ')})'}';
+    return false;
+  }
+
+  Future<void> _drop(WebChapter c) async {
+    try {
+      await c._dir?.delete(recursive: true);
+    } catch (_) {}
+  }
+
+  Future<void> _go() async {
+    _say();
+    while (!stopped) {
+      if (_line.isEmpty) {
+        if (_closed) break;
+        await (_more ??= Completer<void>()).future.timeout(
+          const Duration(seconds: 1),
+          onTimeout: () {},
+        );
+        continue;
+      }
+      final c = _line.removeAt(0);
+      _here.add(c);
+      try {
+        await _take(c);
+      } catch (_) {
+        missed[c.said] = 'не получилось сохранить';
+      }
+      _done++;
+      _say();
+      if (fresh && _done == 1 && !_gone && chaptersOf(n).isNotEmpty) {
+        try {
+          await firstPageCover(v, n, await asker.services.tempDir());
+        } catch (_) {
+          // A cover can be chosen later.
+        }
+      }
+    }
+    for (final c in _line) {
+      missed[c.said] = 'не успели';
+    }
+    if (!_gone) {
+      task.retry.addAll([
+        for (final c in [..._here, ..._line])
+          if (c._put == null || c.lacks.isNotEmpty)
+            () async {
+              c._why.clear();
+              final ok = await _take(c);
+              _button();
+              return ok;
+            },
+      ]);
+    }
+    asker.page?.release();
+    _button();
+    final put = _here.where((c) => c._put != null).length;
+    _work.finish(
+      task,
+      result: _gone
+          ? 'Комикса больше нет'
+          : [
+              if (stopped) 'Остановлено',
+              'Глав: $put, страниц: $_pages',
+              if (missed.isNotEmpty) 'не всё дошло: ${missed.length}',
+            ].join(', '),
+      failed: _gone || missed.isNotEmpty,
+    );
+  }
+
+  void _button() => task
+    ..actionLabel = missed.isEmpty || _gone ? 'ОТКРЫТЬ' : 'ПОДРОБНЕЕ'
+    ..action = (c) => missed.isEmpty ? openNode(c, n) : _tell(c);
+
+  void _tell(BuildContext context) => unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Не всё дошло'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final e in missed.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: '${e.key}\n'),
+                        TextSpan(
+                          text: e.value,
+                          style: TextStyle(color: NColors.textDim),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('ЗАКРЫТЬ'),
+          ),
+          if (v.get(n.id) != null)
+            TextButton(
+              key: const Key('webChaptersOpen'),
+              onPressed: () {
+                Navigator.pop(c);
+                openNode(context, n);
+              },
+              child: const Text('К КОМИКСУ'),
+            ),
+        ],
+      ),
+    ),
+  );
+}

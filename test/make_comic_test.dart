@@ -114,4 +114,84 @@ void main() {
     expect(v.media.trash, hasLength(2));
     await t.pump(const Duration(seconds: 12));
   });
+
+  testWidgets('photos lying in a comic become its next chapter', (t) async {
+    t.view
+      ..physicalSize = const Size(1080, 2340)
+      ..devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    final (app, services) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    late Node n;
+    await io(t, () async {
+      final dir = await services.tempDir();
+      n = await v.createNode(
+        NodeType.note,
+        null,
+        title: 'Кано',
+        template: 'title',
+      );
+      n.data['kind'] = 'Манга';
+      setChapters(n, [Chapter(id: 'c', att: 'a', number: '1')]);
+      for (var i = 0; i < 8; i++) {
+        final f = await writeImage(
+          '${dir.path}/a$i.png',
+          0x203040 * (i + 1),
+          width: 40 + i,
+          height: 60,
+        );
+        await v.addFileAttachment(n, f, kind: AttachmentKind.image);
+      }
+      // As photos of a site came there: after the cover.
+      n.gallery = [for (final a in n.attachments) a.id];
+      await v.save(n);
+    });
+    final ids = [...n.gallery];
+    unawaited(
+      Navigator.push(
+        t.element(find.byType(Scaffold).first),
+        MaterialPageRoute<void>(
+          builder: (_) => NoteMediaScreen(node: n, items: (x) => x.attachments),
+        ),
+      ),
+    );
+    await pumpUntil(t, find.byKey(Key('gridTile_${ids[5]}')));
+    await t.pumpAndSettle();
+    // Picking begins with a button, and all are picked with one more.
+    await t.tap(find.byKey(const Key('mediaPick')));
+    await t.pumpAndSettle();
+    expect(find.text('Выберите'), findsOneWidget);
+    await t.tap(find.byKey(const Key('notePickAll')));
+    await t.pumpAndSettle();
+    expect(find.text('Выбрано 8'), findsOneWidget);
+    expect(find.text('В главу'), findsOneWidget);
+    await t.tap(find.byTooltip('Отменить выбор'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('mediaMore')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('mediaTape')));
+    await pumpUntil(t, find.byKey(const Key('photoTape')));
+    await pumpIo(t);
+    expect(find.text('1 из 8'), findsOneWidget);
+    Navigator.pop(t.element(find.byKey(const Key('photoTape'))));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('mediaMore')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('mediaChapter')));
+    await t.pumpAndSettle();
+    // Without the cover, and with the number that comes next.
+    expect(find.text('Глава из фото: 7'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const Key('webSave')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webSave')));
+    await pumpUntil(t, find.textContaining('Глава добавлена: страниц 7'));
+    expect([for (final c in chaptersOf(n)) c.number], ['1', '2']);
+    expect(chaptersOf(n).last.pages, 7);
+    expect(n.gallery, [ids.first]);
+    expect(v.media.trash, hasLength(7));
+    await t.pump(const Duration(seconds: 12));
+  });
 }

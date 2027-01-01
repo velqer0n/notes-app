@@ -82,15 +82,19 @@ class WebFile {
 
   /// No file but a page to look for them on.
   final bool page;
+
+  /// No address but a button to be touched on the page, by its number.
+  final int press;
   const WebFile({
     required this.url,
     this.label = '',
     this.name = '',
     this.size = 0,
     this.page = false,
+    this.press = 0,
   });
 
-  String get key => webFileKey(url);
+  String get key => press > 0 ? 'press:$press' : webFileKey(url);
   String get ext => fileEnding(name);
   WebFileKind get kind => _kinds[ext] ?? WebFileKind.other;
 
@@ -108,6 +112,7 @@ class WebFile {
       name: fileEnding(said).isNotEmpty ? said : nameInAddress(url),
       size: sizeIn('${j['s'] ?? ''}'),
       page: j['y'] == 'l',
+      press: (j['b'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -391,22 +396,26 @@ List<WebFile> filesOnPage(String text, String base) {
   ];
 }
 
+/// Addresses of one kind have one shape: «/read/12/3.html», «/read/12/4.html».
+String pageShape(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null) return '';
+  final parts = [
+    for (final s in u.pathSegments)
+      if (s.isNotEmpty) s,
+  ];
+  if (parts.isEmpty) return '${u.host}/0/';
+  return '${u.host}/${parts.length - 1}/'
+      '${parts.take(parts.length - 1).map((s) => s.replaceAll(RegExp(r'\d+'), '#')).join('/')}'
+      '${RegExp(r'\d').hasMatch(parts.last) ? '/#' : ''}';
+}
+
 /// Of many links of a page those that lead to pages of one kind: «/book/1»,
 /// «/book/2»… The rest are tags, authors, comments.
 Set<String> alikePages(Iterable<WebFile> l) {
   final by = <String, Set<String>>{};
   for (final f in l) {
-    final u = Uri.tryParse(f.url);
-    if (u == null) continue;
-    final parts = [
-      for (final s in u.pathSegments)
-        if (s.isNotEmpty) s,
-    ];
-    final shape = parts.isEmpty
-        ? ''
-        : '${u.host}/${parts.length}/'
-              '${parts.take(parts.length - 1).map((s) => s.replaceAll(RegExp(r'\d+'), '#')).join('/')}'
-              '${RegExp(r'\d').hasMatch(parts.last) ? '/#' : ''}';
+    final shape = pageShape(f.url);
     (by[shape] ??= {}).add(f.key);
   }
   if (by.isEmpty) return const {};

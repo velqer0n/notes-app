@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 
 import '../../data/models.dart';
 import '../../data/web_files.dart';
+import '../../data/web_photos.dart' show isOwnOfPage;
 import '../../services/background_work.dart';
 import '../../services/net_gate.dart' show OfflineException;
 import '../../services/pc_link.dart';
@@ -153,17 +154,45 @@ WorkTask loadWebFiles(WebFilesRun run) {
       }
       WebSaved? r;
       try {
-        r = await s.saveWeb(
-          f.url,
-          target,
-          agent: run.asker.agent,
-          referer: from,
-          stopped: () => stop,
-          onProgress: (got, total) {
-            now[whole] = (got, total);
-            say();
-          },
-        );
+        void seen(int got, int total) {
+          now[whole] = (got, total);
+          say();
+        }
+
+        // Only the page itself has it; or the site gives it to the browser
+        // alone.
+        Future<WebSaved?> own() async {
+          final page = run.asker.page;
+          if (page == null || page.gone) return null;
+          final out = await target.open(mode: FileMode.write);
+          var got = 0, ok = false;
+          try {
+            ok = await page.take(f.url, (part, all) async {
+              await out.writeFrom(part);
+              seen(got += part.length, all);
+            }, stopped: () => stop);
+          } finally {
+            await out.close();
+            if (!ok && await target.exists()) await target.delete();
+          }
+          return ok ? WebSaved(200, name: f.name, url: from) : null;
+        }
+
+        if (isOwnOfPage(f.url)) {
+          r = await own() ?? const WebSaved(404);
+        } else {
+          r = await s.saveWeb(
+            f.url,
+            target,
+            agent: run.asker.agent,
+            referer: from,
+            stopped: () => stop,
+            onProgress: seen,
+          );
+          if (deep == 0 && (r.status == 401 || r.status == 403)) {
+            r = await own() ?? r;
+          }
+        }
       } on OfflineException {
         offline = stop = true;
         return 'включено «Без интернета»';
@@ -319,9 +348,11 @@ WorkTask loadWebFiles(WebFilesRun run) {
       run.missed[run.files[next]] = closed >= 6 ? whyNoFile(403) : 'не успели';
     }
     if (_live == run) _live = null;
+    run.asker.page?.release();
     end();
   }());
   _live = run;
+  run.asker.page?.hold();
   return task;
 }
 

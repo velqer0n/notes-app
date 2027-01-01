@@ -45,6 +45,8 @@ import '../widgets/title_parts_view.dart';
 import '../theme.dart';
 import '../media_add.dart' show showAddSheet;
 import '../widgets/attachments_view.dart';
+import '../web/web_where.dart' show isComicNote;
+import '../widgets/note_media.dart' show pagesInNote, photosOfNoteToChapter;
 import '../widgets/photo_gallery.dart';
 import '../dialogs/note_info.dart';
 import '../widgets/icon_picker.dart';
@@ -1081,6 +1083,22 @@ class _EditorScreenState extends State<EditorScreen> {
                 compact: true,
                 readOnly: _viewMode,
                 onChanged: () => setState(() {}),
+              ),
+            if (isComicNote(node) && pagesInNote(node).length >= 4)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('photosToChapter'),
+                  icon: const Icon(Icons.auto_stories_outlined, size: 20),
+                  label: Text(
+                    'Сделать главой эти фото: ${pagesInNote(node).length}',
+                  ),
+                  onPressed: () async {
+                    if (await photosOfNoteToChapter(context, node) && mounted) {
+                      changed();
+                    }
+                  },
+                ),
               ),
             if (t.id == 'wifi') WifiActions(node: node),
             if (t.id == 'ecp')

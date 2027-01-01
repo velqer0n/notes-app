@@ -11,15 +11,17 @@ import 'package:path/path.dart' as p;
 
 import '../../core/avif.dart';
 import '../widgets/picture_file.dart';
-import '../../data/author_of.dart';
 import '../../data/models.dart';
 import '../../data/variants.dart' show samePicture;
+import '../../data/web_chapters.dart';
 import '../../data/web_photos.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show EncryptedImage;
 import '../widgets/similar_media.dart' show looksSame, pictureHash;
+import 'web_chapters_load.dart';
 import 'web_download.dart';
+import 'web_where.dart';
 
 enum _Why { taken, here, twice, beside }
 
@@ -105,7 +107,7 @@ class _WebPickScreenState extends State<WebPickScreen> {
 
   Future<Uint8List?> _bytes(String url) async {
     try {
-      final a = await widget.asker.get(url, tries: 2, stopped: () => _gone);
+      final a = await widget.asker.picture(url, tries: 2, stopped: () => _gone);
       return a.ok && pictureEnding(a.bytes) != null ? a.bytes : null;
     } catch (_) {
       return null;
@@ -206,23 +208,57 @@ class _WebPickScreenState extends State<WebPickScreen> {
       for (final w in _photos)
         if (_picked.contains(w.key)) w,
     ];
-    var n = widget.node;
-    if (n == null) {
-      final said = await showModalBottomSheet<(String, String)>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (_) =>
-            _Where(widget.found.title, authorHere(v, widget.parentId)),
+    final title = widget.found.title;
+    final own = widget.node;
+    final chapter = looksLikeChapter(take);
+    final place = own != null && !isComicNote(own) && !chapter
+        // An album of a note that is no comic: nothing to ask about.
+        ? WebPlace(photos: true, into: own)
+        : await askWebPlace(
+            context,
+            node: own,
+            parentId: widget.parentId,
+            title: title,
+            comic: own == null
+                ? chapter
+                : isComicNote(own) && !take.every((w) => w.page != null),
+            name: webChapter(title, url: widget.address),
+          );
+    if (place == null || !mounted) return;
+    if (!place.photos) {
+      final n = await place.comic(v, widget.parentId ?? widget.node?.parentId);
+      final run = WebChaptersRun(
+        v: v,
+        asker: widget.asker,
+        n: n,
+        address: widget.address,
+        all: 1,
+        fresh: place.into == null,
       );
-      if (said == null || !mounted) return;
+      run
+        ..add(
+          WebChapter(
+            url: widget.address,
+            label: title,
+            name: place.name,
+            photos: take,
+            asker: widget.asker,
+            openPages: _openPages,
+          ),
+        )
+        ..close();
+      if (mounted) Navigator.pop(context, true);
+      return;
+    }
+    var n = place.into;
+    if (n == null) {
       n = await v.createNode(
         NodeType.note,
         widget.parentId,
-        title: said.$1.isEmpty ? 'Фото с сайта' : said.$1,
+        title: place.title.isEmpty ? 'Фото с сайта' : place.title,
       );
-      if (said.$2.isNotEmpty) {
-        n.data['author'] = said.$2;
+      if (place.author.isNotEmpty) {
+        n.data['author'] = place.author;
         await v.save(n);
       }
     }
@@ -410,7 +446,7 @@ class _WebPickScreenState extends State<WebPickScreen> {
             onPressed: _picked.isEmpty ? null : _download,
             child: Text(
               widget.node == null
-                  ? 'Скачать ${_picked.length} в новую заметку'
+                  ? 'Скачать ${_picked.length}…'
                   : 'Скачать ${_picked.length} в «${widget.node!.displayTitle}»',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -485,68 +521,4 @@ class _WebPickScreenState extends State<WebPickScreen> {
       ),
     );
   }
-}
-
-/// The new note the photos go to.
-class _Where extends StatefulWidget {
-  final String title, author;
-  const _Where(this.title, this.author);
-
-  @override
-  State<_Where> createState() => _WhereState();
-}
-
-class _WhereState extends State<_Where> {
-  late final _title = TextEditingController(text: widget.title);
-  late final _author = TextEditingController(text: widget.author);
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _author.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Новая заметка',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('webTitle'),
-              controller: _title,
-              decoration: const InputDecoration(labelText: 'Название'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('webAuthor'),
-              controller: _author,
-              decoration: const InputDecoration(
-                labelText: 'Автор (можно не писать)',
-              ),
-            ),
-            const SizedBox(height: 14),
-            FilledButton(
-              key: const Key('webSave'),
-              onPressed: () => Navigator.pop(context, (
-                _title.text.trim(),
-                _author.text.trim(),
-              )),
-              child: const Text('Скачать'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }

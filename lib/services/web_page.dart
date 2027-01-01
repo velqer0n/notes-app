@@ -45,7 +45,151 @@ abstract class WebPage {
   /// Signed in nowhere any more.
   Future<void> forget();
 
+  /// Work that still takes pictures out of it: it goes only after that.
+  var _holds = 0;
+  var _left = false;
+  var gone = false;
+  void hold() => _holds++;
+  void release() {
+    if (--_holds <= 0 && _left && !gone) dispose();
+  }
+
+  /// Nobody looks at it any more.
+  void leave() {
+    _left = true;
+    if (_holds <= 0 && !gone) dispose();
+  }
+
+  var _asks = 0;
+  Future<Object?> _said(String js) async {
+    Object? j = await run(js).timeout(const Duration(seconds: 20));
+    for (var i = 0; i < 3 && j is String && j.startsWith(RegExp('["{]')); i++) {
+      j = jsonDecode(j);
+    }
+    return j;
+  }
+
+  /// What the page itself has at [url], as the browser shows it: for pictures
+  /// and files no one else is given. Null = it cannot be taken. [put] gets
+  /// it piece by piece.
+  Future<bool> take(
+    String url,
+    FutureOr<void> Function(Uint8List part, int all) put, {
+    bool Function()? stopped,
+  }) async {
+    if (gone) return false;
+    final id = ++_asks;
+    try {
+      await run(_takeScript(id, url));
+      var all = -1;
+      for (var i = 0; i < 300 && all < 0; i++) {
+        if (gone || (stopped?.call() ?? false)) return false;
+        final a = await _said(
+          '(function(){ var o = (window.__nottyB || {})[$id]; '
+          'return JSON.stringify(o ? {s: o.s, n: o.n || 0} : {s: 2}) })()',
+        );
+        if (a is! Map || a['s'] == 2) return false;
+        if (a['s'] == 1) {
+          all = (a['n'] as num).toInt();
+        } else {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      if (all <= 0) return false;
+      const piece = 600 * 1024;
+      for (var at = 0; at < all; at += piece) {
+        var got = '';
+        for (var i = 0; i < 200 && got.isEmpty; i++) {
+          if (gone || (stopped?.call() ?? false)) return false;
+          got = '${await _said(_pieceScript(id, at, piece)) ?? ''}';
+          if (got == 'null') return false;
+          if (got.isEmpty) {
+            await Future<void>.delayed(const Duration(milliseconds: 30));
+          }
+        }
+        if (got.isEmpty) return false;
+        await put(base64Decode(got), all);
+      }
+      return true;
+    } on FileSystemException {
+      rethrow;
+    } catch (_) {
+      // Another page has come, or it does not allow it.
+      return false;
+    } finally {
+      if (!gone) {
+        unawaited(
+          run(
+            '(function(){ if (window.__nottyB) delete window.__nottyB[$id]; '
+            'return "null" })()',
+          ).then((_) {}, onError: (_) {}),
+        );
+      }
+    }
+  }
+
+  /// [take] for a picture, whole.
+  Future<Uint8List?> picture(String url, {bool Function()? stopped}) async {
+    final b = BytesBuilder(copy: false);
+    return await take(url, (x, _) => b.add(x), stopped: stopped) && b.length > 0
+        ? b.takeBytes()
+        : null;
+  }
+
+  static String _takeScript(int id, String url) =>
+      '''
+(function(){
+  var u = ${jsonEncode(url)}, o = (window.__nottyB = window.__nottyB || {})[$id] = {s: 0};
+  var own = window.__nottyOwn && window.__nottyOwn.of[u];
+  function done(b){ o.b = b; o.n = b.size; o.s = 1 }
+  // Shown but not to be asked for again: drawn as it stands.
+  function drawn(){
+    try {
+      var i = Array.prototype.find.call(document.images, function(x){ return (x.currentSrc === u || x.src === u) && x.naturalWidth });
+      if (!i) { o.s = 2; return }
+      var c = document.createElement('canvas');
+      c.width = i.naturalWidth; c.height = i.naturalHeight;
+      c.getContext('2d').drawImage(i, 0, 0);
+      c.toBlob(function(b){ b ? done(b) : o.s = 2 }, 'image/png');
+    } catch(e) { o.s = 2 }
+  }
+  var made = window.__nottyMade && window.__nottyMade[u];
+  if (made) { done(made); return 'null' }
+  function get(x){ return fetch(own || u, x).then(function(r){ if (!r.ok) throw 0; return r.blob() }) }
+  get({}).catch(function(){ return get({credentials: 'include'}) }).then(done).catch(drawn);
+  return 'null';
+})()
+''';
+
+  static String _pieceScript(int id, int from, int size) =>
+      '''
+(function(){
+  var o = (window.__nottyB || {})[$id];
+  if (!o) return 'null';
+  if (o.k === $from) return o.p || '';
+  o.k = $from; o.p = '';
+  var r = new FileReader();
+  r.onload = function(){ o.p = r.result.slice(r.result.indexOf(',') + 1) };
+  r.onerror = function(){ o.p = 'null' };
+  r.readAsDataURL(o.b.slice($from, ${from + size}));
+  return '';
+})()
+''';
+
+  /// The name the page gave to a file it made itself, '' = none.
+  Future<String> nameOf(String url) async {
+    try {
+      final j = await _said(
+        '(function(){ return (window.__nottyNames || {})[${jsonEncode(url)}] || "" })()',
+      );
+      return j == null || j == 'null' ? '' : '$j';
+    } catch (_) {
+      return '';
+    }
+  }
+
   void dispose() {
+    gone = true;
     address.dispose();
     loaded.dispose();
     wish.dispose();
@@ -87,15 +231,33 @@ class WebSaved {
 
 class AndroidWebPage extends WebPage {
   final _c = WebViewController();
-  var _gone = false;
 
   /// Sites the user went to.
   final _been = <String>{};
   var _settled = false;
 
-  /// Remembers the link that was touched.
+  /// Remembers the link that was touched, and the files the page makes
+  /// itself: it forgets them as soon as they are given.
   static const _links = '''
 if (!window.__nottyLinks) { window.__nottyLinks = 1;
+  (function(){
+    var made = window.__nottyMade = {}, names = window.__nottyNames = {}, line = [];
+    var make = URL.createObjectURL;
+    URL.createObjectURL = function(b){
+      var u = make.call(URL, b);
+      if (b instanceof Blob && !/^(image|video|audio|text)/.test(b.type)) {
+        made[u] = b; line.push(u);
+        if (line.length > 3) delete made[line.shift()];
+      }
+      return u;
+    };
+    var click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function(){ if (this.download) names[this.href] = this.download; return click.call(this) };
+    document.addEventListener('click', function(e){
+      var a = e.target.closest && e.target.closest('a[download]');
+      if (a && a.download) names[a.href] = a.download;
+    }, true);
+  })();
   document.addEventListener('click', function(e){
     var a = e.isTrusted && e.target.closest && e.target.closest('a[href]');
     window.__nottyLink = a ? a.href : '';
@@ -122,11 +284,11 @@ if (!window.__nottyLinks) { window.__nottyLinks = 1;
     if (_isFile(r.url)) {
       _times = 0;
       _last = '';
-      if (!_gone) wish.value = WebWish(r.url, file: true);
+      if (!gone) wish.value = WebWish(r.url, file: true);
       return NavigationDecision.prevent;
     }
     if (WebWish.appIn(r.url) case final w?) {
-      if (!_gone) wish.value = w;
+      if (!gone) wish.value = w;
       return NavigationDecision.prevent;
     }
     if (!RegExp('^(https?|about|data|blob):').hasMatch(r.url) || !_may(r.url)) {
@@ -141,7 +303,7 @@ if (!window.__nottyLinks) { window.__nottyLinks = 1;
       } catch (_) {
         // The page does not say: then it is asked about.
       }
-      if (_gone) return NavigationDecision.prevent;
+      if (gone) return NavigationDecision.prevent;
       if (!mayLead(address.value, r.url, link: link, been: _been)) {
         wish.value = WebWish(r.url);
         return NavigationDecision.prevent;
@@ -162,18 +324,18 @@ if (!window.__nottyLinks) { window.__nottyLinks = 1;
       _c.setNavigationDelegate(
         NavigationDelegate(
           onProgress: (n) {
-            if (_gone) return;
+            if (gone) return;
             loaded.value = n;
             // Adverts do not wait for the last picture.
             if (n > 50) unawaited(_c.runJavaScript(_links).catchError((_) {}));
           },
           onUrlChange: (u) {
-            if (_gone) return;
+            if (gone) return;
             address.value = u.url ?? '';
             _here(address.value);
           },
           onPageFinished: (u) {
-            if (_gone) return;
+            if (gone) return;
             _times = 0;
             address.value = u;
             loaded.value = 100;
@@ -209,7 +371,7 @@ if (!window.__nottyLinks) { window.__nottyLinks = 1;
   }
 
   void _gate() {
-    if (NetGate.instance.closed && !_gone) {
+    if (NetGate.instance.closed && !gone) {
       unawaited(_c.loadRequest(Uri.parse('about:blank')));
     }
   }
@@ -250,9 +412,9 @@ if (!window.__nottyLinks) { window.__nottyLinks = 1;
 
   @override
   void dispose() {
-    _gone = true;
     NetGate.instance.removeListener(_gate);
     // Nothing goes on playing or loading behind.
+    gone = true;
     unawaited(_c.loadRequest(Uri.parse('about:blank')).catchError((_) {}));
     super.dispose();
   }

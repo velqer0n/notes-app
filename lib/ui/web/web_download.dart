@@ -25,7 +25,76 @@ import '../widgets/similar_media.dart';
 class WebAsker {
   final PlatformServices services;
   final String agent, referer;
-  const WebAsker(this.services, this.agent, this.referer);
+
+  /// The page they stand on, while it is open: what the site gives to nobody
+  /// but the browser is taken from there.
+  final WebPage? page;
+  WebAsker(this.services, this.agent, this.referer, {this.page});
+
+  /// The same for another page of the site.
+  WebAsker at(String address) =>
+      WebAsker(services, agent, address, page: page).._kept = _kept;
+
+  /// Pictures the page made itself: it drops them when it goes on.
+  var _kept = <String, File>{};
+  Future<void> keep(WebPhoto w) async {
+    for (final u in {w.url, w.thumb}) {
+      if (!isOwnOfPage(u) || _kept.containsKey(u)) continue;
+      final b = await page?.picture(u);
+      if (b == null) continue;
+      final f = File(p.join((await services.tempDir()).path, 'own_${newId()}'));
+      await f.writeAsBytes(b);
+      _kept[u] = f;
+    }
+  }
+
+  /// The site refused the app and gave the same to the browser.
+  var _viaPage = 0;
+
+  /// [get] for a picture: what does not come so is taken from the page.
+  Future<WebAnswer> picture(
+    String url, {
+    int tries = 5,
+    bool Function()? stopped,
+  }) async {
+    if (isOwnOfPage(url)) {
+      final f = _kept[url];
+      final b = f != null && await f.exists()
+          ? await f.readAsBytes()
+          : await page?.picture(url, stopped: stopped);
+      return b == null ? WebAnswer(404, Uint8List(0)) : WebAnswer(200, b);
+    }
+    Future<WebAnswer?> shown() async {
+      final pg = page;
+      if (pg == null || pg.gone) return null;
+      final b = await pg.picture(url, stopped: stopped);
+      return b != null && pictureEnding(b) != null ? WebAnswer(200, b) : null;
+    }
+
+    if (_viaPage > 2) {
+      if (await shown() case final a?) return a;
+    }
+    WebAnswer? a;
+    Object? failed;
+    try {
+      a = await get(
+        url,
+        tries: page == null || page!.gone ? tries : math.min(tries, 3),
+        stopped: stopped,
+      );
+      if (a.ok && pictureEnding(a.bytes) != null) return a;
+    } catch (e) {
+      failed = e;
+    }
+    if (!(stopped?.call() ?? false)) {
+      if (await shown() case final b?) {
+        _viaPage++;
+        return b;
+      }
+    }
+    if (a == null) throw failed!;
+    return a;
+  }
 
   /// Waits and asks again while the line is down or the site is busy.
   Future<WebAnswer> get(
@@ -58,7 +127,7 @@ class WebAsker {
     bool Function()? stopped,
     void Function(int status)? status,
   }) async {
-    var urls = biggerOf(w.url);
+    var urls = isOwnOfPage(w.url) ? [w.url] : biggerOf(w.url);
     if (openPage && w.page != null) {
       final a = await get(w.page!, stopped: stopped);
       final s = a.ok
@@ -67,12 +136,10 @@ class WebAsker {
       if (s != null) urls = {...biggerOf(s), ...urls}.toList();
     }
     for (final u in urls) {
-      final a = await get(
-        u,
-        // A guess at a bigger one is not worth waiting for.
-        tries: u == urls.last ? 5 : 2,
-        stopped: stopped,
-      );
+      final a = u == urls.last
+          ? await picture(u, stopped: stopped)
+          // A guess at a bigger one is not worth waiting for.
+          : await get(u, tries: 2, stopped: stopped);
       status?.call(a.status);
       final ext = a.ok ? pictureEnding(a.bytes) : null;
       if (ext != null) return (a.bytes, ext);
@@ -174,6 +241,7 @@ WorkTask downloadWebPhotos(
     beforeRetry: () => stop = false,
   );
   v.stopAtLock(() => stop = true);
+  asker.page?.hold();
   final from = (n.attachments.length);
   final gallery = n.data['template'] != null && n.gallery.isNotEmpty;
 
@@ -287,6 +355,7 @@ WorkTask downloadWebPhotos(
         ..actionLabel = 'ОТКРЫТЬ'
         ..action = (c) => openNode(c, n);
     }
+    asker.page?.release();
     work.finish(
       task,
       result: gone

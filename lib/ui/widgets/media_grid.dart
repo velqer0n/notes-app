@@ -21,7 +21,15 @@ typedef MediaItem = (Node, Attachment);
 /// Which tiles are picked; shared by a grid and the bar above it.
 class MediaSelection extends ChangeNotifier {
   final Set<String> _ids = {};
-  bool get active => _ids.isNotEmpty;
+
+  /// Picking was begun by a button, with nothing picked yet.
+  var _begun = false;
+  bool get active => _begun || _ids.isNotEmpty;
+  void begin() {
+    _begun = true;
+    notifyListeners();
+  }
+
   int get length => _ids.length;
   bool has(Attachment a) => _ids.contains(a.id);
 
@@ -38,7 +46,8 @@ class MediaSelection extends ChangeNotifier {
   }
 
   void clear() {
-    if (_ids.isEmpty) return;
+    if (!active) return;
+    _begun = false;
     _ids.clear();
     notifyListeners();
   }

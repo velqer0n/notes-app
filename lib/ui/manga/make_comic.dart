@@ -24,6 +24,7 @@ import '../widgets/attachments_view.dart'
     show EncryptedImage, NotePickerDialog, formatSize;
 import '../widgets/media_gallery.dart' show trashMedia;
 import '../widgets/media_grid.dart' show MediaItem;
+import '../web/web_where.dart';
 import 'comic_about.dart';
 
 /// Can [items] be pages.
@@ -106,16 +107,33 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
   }
   final pages = [...picked];
   final plan = _Plan();
-  final said = await editComicAbout(
-    context,
-    '',
-    about,
-    known: knownAbout(v),
-    note: note,
-    head: _Pages(pages, plan),
-  );
+  // Photos that lie in a comic are its next chapter.
+  final inside = isComicNote(one);
+  WebPlace? place;
+  if (inside) {
+    plan.take = true;
+    place = await askWebPlace(
+      context,
+      node: one,
+      parentId: one!.parentId,
+      title: one.title,
+      head: _Pages(pages, plan, inside: true),
+      ok: 'Сделать главой',
+    );
+    if (place == null || !context.mounted) return false;
+  }
+  final said = inside
+      ? (place!.title, <String, dynamic>{'author': ?_word(place.author)})
+      : await editComicAbout(
+          context,
+          '',
+          about,
+          known: knownAbout(v),
+          note: note,
+          head: _Pages(pages, plan),
+        );
   if (!context.mounted) return false;
-  Node? to;
+  Node? to = place?.into;
   var number = '';
   if (plan.existing) {
     to = await showDialog<Node>(
@@ -200,8 +218,11 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
       to,
       Chapter(
         id: newId(),
-        number: counted ? number : '',
-        name: counted
+        volume: place?.name.volume ?? '',
+        number: place?.name.number ?? (counted ? number : ''),
+        name: place != null && '${place.name.number}${place.name.name}' != ''
+            ? place.name.name
+            : counted
             ? ''
             : number.isNotEmpty
             ? number
@@ -237,6 +258,8 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
   return true;
 }
 
+String? _word(String s) => s.isEmpty ? null : s;
+
 class _Plan {
   /// Pages of a comic there is.
   bool existing = false;
@@ -249,7 +272,10 @@ class _Plan {
 class _Pages extends StatefulWidget {
   final List<MediaItem> pages;
   final _Plan plan;
-  const _Pages(this.pages, this.plan);
+
+  /// They go into the comic they lie in.
+  final bool inside;
+  const _Pages(this.pages, this.plan, {this.inside = false});
 
   @override
   State<_Pages> createState() => _PagesState();
@@ -298,7 +324,9 @@ class _PagesState extends State<_Pages> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Комикс из выбранных: ${l.length}',
+          widget.inside
+              ? 'Глава из фото: ${l.length}'
+              : 'Комикс из выбранных: ${l.length}',
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 2),
@@ -380,18 +408,19 @@ class _PagesState extends State<_Pages> {
           ),
           onChanged: (x) => setState(() => widget.plan.take = x ?? false),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const Key('comicExisting'),
-            icon: const Icon(Icons.playlist_add),
-            label: const Text('Добавить главой к имеющемуся комиксу'),
-            onPressed: () {
-              widget.plan.existing = true;
-              Navigator.pop(context);
-            },
+        if (!widget.inside)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('comicExisting'),
+              icon: const Icon(Icons.playlist_add),
+              label: const Text('Добавить главой к имеющемуся комиксу'),
+              onPressed: () {
+                widget.plan.existing = true;
+                Navigator.pop(context);
+              },
+            ),
           ),
-        ),
         const SizedBox(height: 6),
       ],
     );

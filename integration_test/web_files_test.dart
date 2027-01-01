@@ -1,13 +1,23 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:notty/data/web_chapters.dart';
 import 'package:notty/data/web_files.dart';
 import 'package:notty/data/web_photos.dart';
 import 'package:notty/services/platform_services.dart';
+
+Future<Uint8List> _picture() async {
+  final r = ui.PictureRecorder();
+  Canvas(r).drawColor(const Color(0xff336699), BlendMode.src);
+  final i = await r.endRecording().toImage(600, 900);
+  return (await i.toByteData(format: ui.ImageByteFormat.png))!.buffer
+      .asUint8List();
+}
 
 /// Android's own browser window over a site made here: files of a page are
 /// found, a part is marked by touches, «Скачать» is told and not gone round.
@@ -22,6 +32,7 @@ void main() {
       4,
       for (var i = 0; i < 99999; i++) i % 250,
     ]);
+    final png = await _picture();
     final asked = <String>[];
     final server = await HttpServer.bind('127.0.0.1', 0);
     final base = 'http://127.0.0.1:${server.port}';
@@ -38,6 +49,18 @@ void main() {
             '${[for (var i = 1; i < 6; i++) '<div class="r" style="height:90px"><a style="display:block;height:80px" href="/f/Kano%20$i.zip">Kano $i</a></div>'].join()}'
             '<a id="dl" href="/dl">Скачать</a> <a id="go" href="/go">Скачать</a>',
           );
+        case '/comic':
+          a.headers.contentType = ContentType('text', 'html', charset: 'utf-8');
+          a.write(
+            '<meta name=viewport content="width=device-width"><body style="margin:0">'
+            '<img src="/pic" style="display:block;width:200px;height:300px">'
+            '${[for (var i = 1; i < 9; i++) '<div style="height:90px"><a style="display:block;height:60px" href="/read/7/90$i.html">1 - $i Kano</a><button onclick="give($i)" class="btn-download"><svg></svg></button></div>'].join()}'
+            '<script>function give(i){var b=new Blob(["PK"+"x".repeat(2000000)],{type:"application/zip"});'
+            'var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="Kano "+i+".zip";a.click();URL.revokeObjectURL(a.href)}</script>',
+          );
+        case '/pic':
+          a.headers.contentType = ContentType('image', 'png');
+          a.add(png);
         case '/go':
           a.statusCode = 302;
           a.headers.set('location', '/dl');
@@ -123,6 +146,43 @@ void main() {
     expect(r.name, 'Kano 9.zip');
     expect(await f.readAsBytes(), zip);
     expect(endingOf(zip), 'zip');
+
+    // A list of chapters: seen as one, marked by its links and not by the
+    // cover above; a button gives a file the page makes itself.
+    await page.open('$base/comic');
+    PageSniff? w;
+    await wait(() async {
+      try {
+        w = PageSniff.of(await page.run(sniffScript));
+      } catch (_) {}
+      return w != null && w!.links.length == 8 && w!.buttons == 8;
+    }, 'no chapters');
+    debugPrint('files: chapters ${[for (final x in w!.links) x.label]}');
+    expect(chapterLinks(w!.links), hasLength(8));
+    await page.run(areaScript('range'));
+    await t.tapAt(const Offset(60, 300 + 30));
+    await t.pump(const Duration(seconds: 1));
+    await t.tapAt(const Offset(60, 300 + 3 * 90 + 30));
+    await t.pump(const Duration(seconds: 1));
+    final m = WebArea.of(await page.run(areaScript('say')))!;
+    debugPrint('files: links marked ${m.count} ${m.from} ${m.to}');
+    expect((m.links, m.count), (true, 4));
+    await page.run(areaScript('off'));
+    // The same picture by way of the page.
+    final pic = await page.picture('$base/pic');
+    debugPrint('files: picture ${pic?.length} of ${png.length}');
+    expect(pic, png);
+    await t.pump(const Duration(seconds: 1));
+    page.wish.value = null;
+    await page.run(pressScript(5));
+    await wait(() => page.wish.value != null, 'button');
+    final given = page.wish.value!;
+    debugPrint('files: button ${given.url} ${await page.nameOf(given.url)}');
+    expect((given.file, given.inside), (true, true));
+    expect(await page.nameOf(given.url), startsWith('Kano '));
+    var all = 0;
+    expect(await page.take(given.url, (x, _) => all += x.length), isTrue);
+    expect(all, 2000002);
     await page.forget();
     page.dispose();
     await server.close(force: true);

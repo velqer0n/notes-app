@@ -1,0 +1,167 @@
+/// Chapters of a comic on a site: which links of a page lead to them, which
+/// pictures of a chapter are its pages, how it is numbered.
+library;
+
+import 'manga.dart';
+import 'web_files.dart';
+import 'web_photos.dart';
+
+typedef WebChapterName = ({String volume, String number, String name});
+
+final _volumeDash = RegExp(
+  r'^#?(\d{1,3})\s*[-–—]\s*(\d{1,4}(?:[.,]\d{1,2})?)(?=$|[\s.:])[\s.:\-–—]*(.*)$',
+);
+final _dashInside = RegExp(
+  r'\s(\d{1,3})\s*[-–—]\s*(\d{1,4}(?:[.,]\d{1,2})?)(?=$|[\s:])[\s:\-–—]*(.*)$',
+);
+final _word = RegExp(
+  r'(глав|chapter|\bch\b|(^|\s)гл\b|(^|\s)том|\bvol|эпизод|episode|выпуск|часть)',
+  caseSensitive: false,
+);
+final _inAddress = RegExp(
+  r'(?:chapter|chap|ch|glava|episode|ep|c)[-_/.]?(\d{1,4}(?:[.\-_]\d{1,2})?)(?=$|[/?#.\-_])',
+  caseSensitive: false,
+);
+
+String _plain(String s) {
+  final d = double.tryParse(s.replaceAll(RegExp('[,_-]'), '.'));
+  return d == null
+      ? s
+      : d == d.roundToDouble()
+      ? '${d.round()}'
+      : '$d';
+}
+
+String _own(String s) => s.length > 120 ? s.substring(0, 120).trim() : s;
+
+/// What the site calls a chapter → its volume, number and name. [title], the
+/// name of its page, and [url] are asked when the link says nothing.
+WebChapterName webChapter(String label, {String title = '', String url = ''}) {
+  final said = label.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (_volumeDash.firstMatch(said) case final m?) {
+    return (volume: _plain(m[1]!), number: _plain(m[2]!), name: _own(m[3]!));
+  }
+  for (final s in [said, title]) {
+    // «Кано 1 - 2», where no word says which is which.
+    final m = _word.hasMatch(s) ? null : _dashInside.firstMatch(s);
+    if (m != null) {
+      return (
+        volume: _plain(m[1]!),
+        number: _plain(m[2]!),
+        name: _own(m[3]!.trim()),
+      );
+    }
+    final c = s.isEmpty ? null : parseChapterName(s);
+    if (c != null && c.number.isNotEmpty) {
+      return (volume: c.volume, number: c.number, name: _own(c.name));
+    }
+  }
+  // «12 Имя»: the number first and then what it is called.
+  if (RegExp(r'^#?(\d{1,4}(?:[.,]\d{1,2})?)[\s.:]+(.+)$').firstMatch(said)
+      case final m?) {
+    return (volume: '', number: _plain(m[1]!), name: _own(m[2]!));
+  }
+  final at = _inAddress.allMatches(Uri.tryParse(url)?.path ?? '').lastOrNull;
+  return (
+    volume: '',
+    number: at == null ? '' : _plain(at[1]!),
+    name: _own(said),
+  );
+}
+
+/// The same for a whole list: where the others are «1 - 2 Имя», «1 Экстра» is
+/// of the first volume and not the first chapter.
+Map<WebFile, WebChapterName> webChapters(Iterable<WebFile> l) {
+  final dashed = l.where((f) => _volumeDash.hasMatch(f.label)).length;
+  final volumes = dashed * 2 > l.length;
+  final out = <WebFile, WebChapterName>{};
+  for (final f in l) {
+    final m = volumes && !_volumeDash.hasMatch(f.label)
+        ? RegExp(r'^#?(\d{1,3})\s+(\D.*)$').firstMatch(f.label)
+        : null;
+    out[f] = m != null
+        ? (volume: _plain(m[1]!), number: '', name: _own(m[2]!.trim()))
+        : webChapter(f.label, url: f.url);
+  }
+  return out;
+}
+
+/// Links of [pages] that lead to chapters, as they stand; empty = this is no
+/// list of chapters.
+List<WebFile> chapterLinks(List<WebFile> pages) {
+  final by = <String, List<WebFile>>{};
+  for (final f in pages) {
+    if (f.page) (by[pageShape(f.url)] ??= []).add(f);
+  }
+  var best = const <WebFile>[];
+  var most = 0;
+  for (final l in by.values) {
+    final numbers = <String>{};
+    for (final f in l) {
+      final told =
+          _word.hasMatch(f.label) ||
+          _volumeDash.hasMatch(f.label) ||
+          RegExp(r'^#?\d{1,4}([.,]\d{1,2})?$').hasMatch(f.label) ||
+          _inAddress.hasMatch(Uri.tryParse(f.url)?.path ?? '');
+      if (!told) continue;
+      final c = webChapter(f.label, url: f.url);
+      if (c.number.isNotEmpty) numbers.add('${c.volume}:${c.number}');
+    }
+    // Different numbers, and most of them have one: pages of a list «1 2 3»
+    // are not taken for chapters unless the address says so.
+    final paging = l.every(
+      (f) =>
+          RegExp(r'^\d{1,3}$').hasMatch(f.label) &&
+          !_inAddress.hasMatch(Uri.tryParse(f.url)?.path ?? ''),
+    );
+    if (paging || numbers.length < 2 || numbers.length * 2 < l.length) continue;
+    if (numbers.length > most) {
+      most = numbers.length;
+      best = l;
+    }
+  }
+  return best;
+}
+
+/// The pages of a chapter among the pictures of its page. Adverts, covers of
+/// others and portraits lead elsewhere or are much narrower.
+List<WebPhoto> chapterPages(List<WebPhoto> l) {
+  var own = [
+    for (final p in l)
+      if (p.page == null) p,
+  ];
+  if (own.length < 3 && own.length * 2 < l.length) own = [...l];
+  final wide = [
+    for (final p in own)
+      if (p.width > 0) p.width,
+  ]..sort();
+  if (wide.length < 4) return own;
+  final middle = wide[wide.length ~/ 2];
+  return [
+    for (final p in own)
+      if (p.width == 0 || p.width * 2 >= middle) p,
+  ];
+}
+
+/// Whether [next] is the next page of the same chapter and not another one.
+/// [others]: the addresses of chapters.
+bool samePart(String chapter, String next, Set<String> others) {
+  String bare(String s) => s.split('#').first.replaceFirst(RegExp(r'/+$'), '');
+  final c = bare(chapter), n = bare(next);
+  if (c == n || others.any((o) => bare(o) == n)) return false;
+  if (n.startsWith('$c/') || n.startsWith('$c?') || n.startsWith('$c&')) {
+    return true;
+  }
+  // «…/5/1» → «…/5/2», where chapters are not called so themselves.
+  final tail = RegExp(r'^(.*?)(\d+)(\D*)$');
+  final a = tail.firstMatch(c), b = tail.firstMatch(n);
+  return a != null &&
+      b != null &&
+      a[1] == b[1] &&
+      a[3] == b[3] &&
+      int.parse(a[2]!) <= 1 &&
+      !others.any((o) {
+        final m = tail.firstMatch(bare(o));
+        return bare(o) != c && m != null && m[1] == a[1];
+      });
+}

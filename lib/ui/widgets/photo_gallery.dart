@@ -223,95 +223,124 @@ class PhotoGallery extends StatelessWidget {
     if (compact && readOnly && ids.length < 2) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: SizedBox(
-        height: h,
-        child: ListView(
-          key: const Key('galleryStrip'),
-          scrollDirection: Axis.horizontal,
-          children: [
-            for (final (i, id) in ids.indexed)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: GestureDetector(
-                  key: Key('galleryThumb_$i'),
-                  onTap: () => openGallery(context, node, i, ids: ids),
-                  onLongPress: readOnly ? null : () => _menu(context, id),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Stack(
-                      children: [
-                        Container(
-                          color: NColors.panel,
-                          child: EncryptedImage(attachmentId: id, height: h),
-                        ),
-                        if (i == 0 && ids.length > 1)
-                          Positioned(
-                            left: 6,
-                            top: 6,
-                            child: Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: const BoxDecoration(
-                                color: Colors.black54,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.star,
-                                size: 14,
-                                color: context.accent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // A long row is not swiped to its end to see them all.
+          if (ids.length > 6)
+            InkWell(
+              key: const Key('galleryAllTop'),
+              onTap: () => openGalleryScreen(context, node),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Фото: ${ids.length}',
+                        style: TextStyle(color: NColors.textDim),
+                      ),
+                    ),
+                    Text('Все', style: TextStyle(color: context.accent)),
+                    Icon(Icons.chevron_right, color: context.accent, size: 20),
+                  ],
+                ),
+              ),
+            ),
+          SizedBox(
+            height: h,
+            child: ListView(
+              key: const Key('galleryStrip'),
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final (i, id) in ids.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: GestureDetector(
+                      key: Key('galleryThumb_$i'),
+                      onTap: () => openGallery(context, node, i, ids: ids),
+                      onLongPress: readOnly ? null : () => _menu(context, id),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Stack(
+                          children: [
+                            Container(
+                              color: NColors.panel,
+                              child: EncryptedImage(
+                                attachmentId: id,
+                                height: h,
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            if (ids.length > 4)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: InkWell(
-                  key: const Key('galleryAll'),
-                  borderRadius: BorderRadius.circular(6),
-                  onTap: () => openGalleryScreen(context, node),
-                  child: Container(
-                    width: compact ? 72 : 96,
-                    decoration: BoxDecoration(
-                      color: NColors.panel,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.grid_view, color: NColors.textDim),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Все ${ids.length}',
-                          style: TextStyle(
-                            color: NColors.textDim,
-                            fontSize: 12,
-                          ),
+                            if (i == 0 && ids.length > 1)
+                              Positioned(
+                                left: 6,
+                                top: 6,
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.black54,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.star,
+                                    size: 14,
+                                    color: context.accent,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            if (!readOnly)
-              InkWell(
-                key: const Key('galleryMore'),
-                borderRadius: BorderRadius.circular(6),
-                onTap: () => _add(context),
-                child: Container(
-                  width: compact ? 72 : 96,
-                  decoration: BoxDecoration(
-                    color: NColors.panel,
-                    borderRadius: BorderRadius.circular(6),
+                if (ids.length > 4)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      key: const Key('galleryAll'),
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () => openGalleryScreen(context, node),
+                      child: Container(
+                        width: compact ? 72 : 96,
+                        decoration: BoxDecoration(
+                          color: NColors.panel,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.grid_view, color: NColors.textDim),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Все ${ids.length}',
+                              style: TextStyle(
+                                color: NColors.textDim,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Icon(Icons.add_a_photo, color: NColors.textDim),
-                ),
-              ),
-          ],
-        ),
+                if (!readOnly)
+                  InkWell(
+                    key: const Key('galleryMore'),
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => _add(context),
+                    child: Container(
+                      width: compact ? 72 : 96,
+                      decoration: BoxDecoration(
+                        color: NColors.panel,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(Icons.add_a_photo, color: NColors.textDim),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

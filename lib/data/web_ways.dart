@@ -79,8 +79,7 @@ class WebWish {
   bool get inside => url.startsWith(RegExp('(blob|data):'));
 
   String get words => inside
-      ? 'Этот файл сайт собирает прямо на странице, сюда он не скачается. '
-            'Попробуйте в браузере телефона'
+      ? 'Сайт собрал файл прямо на странице'
       : file
       ? 'Сайт отдаёт файл${nameInAddress(url).isEmpty ? '' : ': ${nameInAddress(url)}'}'
       : app

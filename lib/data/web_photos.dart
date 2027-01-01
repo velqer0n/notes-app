@@ -39,18 +39,21 @@ class WebPhoto {
   static WebPhoto? fromJson(Object? j) {
     if (j is! Map) return null;
     final url = '${j['u'] ?? ''}', key = '${j['k'] ?? ''}';
-    if (!isWebAddress(url) || key.isEmpty) return null;
+    if (!isWebAddress(url) && !isOwnOfPage(url) || key.isEmpty) return null;
     final thumb = '${j['t'] ?? ''}', page = '${j['p'] ?? ''}';
     return WebPhoto(
       key: key,
       url: url,
-      thumb: isWebAddress(thumb) ? thumb : url,
+      thumb: isWebAddress(thumb) || isOwnOfPage(thumb) ? thumb : url,
       page: isWebAddress(page) ? page : null,
       width: (j['w'] as num?)?.toInt() ?? 0,
       height: (j['h'] as num?)?.toInt() ?? 0,
     );
   }
 }
+
+/// A picture the page keeps itself («blob:», «data:»): nobody else has it.
+bool isOwnOfPage(String s) => s.startsWith(RegExp('(blob|data):'));
 
 bool isWebAddress(String s) {
   final u = Uri.tryParse(s);
@@ -88,6 +91,38 @@ const _items = r'''
     return best;
   }
   var packed = /\.(zip|cbz|rar|cbr|7z|cb7|tar|cbt|pdf|epub|fb2|djvu|mobi|azw3|docx?|rtf|txt|mp4|mkv|webm|avi|mov|mp3|flac|m4a|ogg|opus|wav)$/i;
+  // Frames of the site itself and the insides of its own elements too.
+  function roots(){
+    var l = [document];
+    for (var i = 0; i < l.length && i < 40; i++) {
+      l[i].querySelectorAll('iframe').forEach(function(f){
+        try { if (f.contentDocument && f.contentDocument.body && f.clientWidth > 200 && f.clientHeight > 200) l.push(f.contentDocument) } catch(e) {}
+      });
+      if (i < 5) l[i].querySelectorAll('*').forEach(function(e){ if (e.shadowRoot) l.push(e.shadowRoot) });
+    }
+    return l;
+  }
+  function every(what, f){ roots().forEach(function(d){ d.querySelectorAll(what).forEach(f) }) }
+  // «↓» without a word: told by what it is called in the page.
+  var app = /прилож|\bapps?\b|android|\bios\b/i;
+  function takes(e){
+    var w = text(e);
+    if (w.length > 60) return false;
+    var s = [w, e.title, e.getAttribute('aria-label'), e.getAttribute('class'), e.id, e.getAttribute('onclick')];
+    e.querySelectorAll('svg,use,i,span,img').forEach(function(x){ s.push(x.getAttribute('class'), x.getAttribute('href'), x.getAttribute('xlink:href'), x.getAttribute('alt')) });
+    s = s.join(' ');
+    return /download|скача|(^|[\s_-])dl([\s_-]|$)/i.test(s) && !/downloaded|скачан/i.test(s) && !app.test(s);
+  }
+  function button(e){
+    var n = e.__nottyN;
+    if (!n) { n = e.__nottyN = window.__nottyBn = (window.__nottyBn || 0) + 1; (window.__nottyBtn = window.__nottyBtn || {})[n] = e }
+    return n;
+  }
+  function shape(u){
+    u = new URL(u);
+    var l = u.pathname.split('/').filter(Boolean), last = l.pop() || '';
+    return u.host + '/' + l.length + '/' + l.join('/').replace(/\d+/g, '#') + (/\d/.test(last) ? '/#' : '');
+  }
   function outside(e){ return !!e.closest('header,nav,footer,[role=banner],[role=navigation]') }
   function text(e){ return ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim() }
   function decoded(u){ try { return decodeURIComponent(u) } catch(e) { return u } }
@@ -113,6 +148,10 @@ const _items = r'''
       var h = e.querySelector('h1,h2,h3,h4,h5,[class*=title],[class*=name]');
       var t = text(h);
       if (!t) {
+        // A row leads to what it is of.
+        e.querySelectorAll('a[href]').forEach(function(x){ var w = text(x); if (x !== a && !t && w.length > 2 && !mute.test(w)) t = w });
+      }
+      if (!t) {
         var c = e.cloneNode(true);
         c.querySelectorAll('button,script,style').forEach(function(x){ x.remove() });
         t = (c.textContent || '').replace(/\s+/g, ' ').replace(/(скачать|загрузить|download)(?![a-zа-яё])/gi, ' ')
@@ -135,17 +174,24 @@ const _items = r'''
     function put(t, key, e, d){
       if (here[t + key]) return;
       here[t + key] = 1;
-      d.k = key; d.y = t;
+      d.k = key; d.y = t === 'b' ? 'f' : t;
       out.push({t: t, id: t + key, e: e, d: d});
     }
     function add(e, src, better, w, h){
-      src = abs(src);
-      if (!web(src) || /\.svg([?#]|$)/i.test(src)) return;
+      if (/^data:/.test(src)) {
+        var D = window.__nottyOwn = window.__nottyOwn || {of: {}, n: 0};
+        var id = e.__nottyD && D.of[e.__nottyD] === src ? e.__nottyD : 'data:own/' + (++D.n);
+        D.of[id] = src; e.__nottyD = id; src = id;
+      } else src = abs(src);
+      var own = /^(blob|data):/.test(src);
+      if (!web(src) && !own || /\.svg([?#]|$)/i.test(src)) return;
       var r = e.getBoundingClientRect();
       var sw = Math.max(r.width, 0), sh = Math.max(r.height, 0);
-      if (Math.min(sw, sh) < 80 || outside(e)) return;
+      // The next pages of a reader wait out of sight.
+      var waits = !sw && !sh && w >= 500 && h >= 500;
+      if (Math.min(sw, sh) < 80 && !waits || outside(e)) return;
       if (w && h && Math.min(w, h) < 100) return;
-      if (sw < 200 && parseFloat(getComputedStyle(e).borderTopLeftRadius) >= sw / 2 - 1) return;
+      if (!waits && sw < 200 && parseFloat(getComputedStyle(e).borderTopLeftRadius) >= sw / 2 - 1) return;
       var a = e.closest('a[href]'), href = a ? abs(a.getAttribute('href')) : '', page = '';
       better = better ? abs(better) : '';
       if (web(href)) {
@@ -162,14 +208,21 @@ const _items = r'''
       key = key.replace(/^https?:\/\/(m\.|www\.)?vk\.(com|ru)\//, 'https://vk.com/');
       put('p', key, e, {u: url, t: src, p: page, w: w || 0, h: h || 0});
     }
-    document.querySelectorAll('img,[style*="background-image"],a[href]').forEach(function(e){
+    every('img,[style*="background-image"],a,button,[role=button]', function(e){
+      if (e.tagName !== 'IMG' && !e.style.backgroundImage) {
+        var bare = e.tagName !== 'A' || /^(#.*|javascript:.*|)$/i.test(e.getAttribute('href') || '');
+        if (bare) {
+          if (!outside(e) && takes(e) && e.getClientRects().length) put('b', '' + button(e), e, {u: location.href, b: button(e), x: around(e), s: beside(e)});
+          return;
+        }
+      }
       if (e.tagName === 'A') {
         var href = abs(e.getAttribute('href'));
         if (web(href) && !outside(e)) {
           var words = text(e), said = e.getAttribute('download') || '';
           var name = packed.test(said) ? said : named(href) || (packed.test(words) ? words : '');
           var key = href.split('#')[0], same = key === location.href.split('#')[0];
-          var asks = /^\W*(скачать|загрузить|download)(?![a-zа-яё])/i.test(words) && !/прилож|\bapps?\b|android|ios/i.test(words);
+          var asks = /^\W*(скачать|загрузить|download)(?![a-zа-яё])/i.test(words) && !app.test(words) || words.length < 3 && !e.querySelector('img') && takes(e);
           if (name || (!same && (e.hasAttribute('download') || asks))) {
             put('f', key, e, {u: href, n: name, x: around(e), s: beside(e)});
           } else if (links && !same && !file.test(href) && new URL(href).host === location.host &&
@@ -187,21 +240,34 @@ const _items = r'''
       var d = e.dataset, set = biggest(e.srcset);
       var pic = e.closest('picture');
       if (!set && pic) { var q = pic.querySelector('source[srcset]'); if (q) set = biggest(q.srcset) }
-      var better = d.full || d.original || d.largeFile || d.origFile || d.zoomImage || d.large || set || d.src || d.lazySrc || '';
+      var better = d.full || d.original || d.largeFile || d.origFile || d.zoomImage || d.large || set || d.src || d.lazySrc || biggest(d.srcset || d.lazySrcset) || '';
+      // However else a site calls what it shows later.
+      if (!better) Array.prototype.forEach.call(e.attributes, function(x){
+        if (!better && /^data-/.test(x.name) && file.test(x.value) && !/\s/.test(x.value.trim())) better = x.value.trim();
+      });
       var src = e.currentSrc || e.src || better;
-      if (/^data:/.test(src)) src = better;
+      if (/^data:/.test(src) && (better || src.length < 3000)) src = better;
       // Not come yet: looked at again after the next step.
       if (!src || (!e.complete && !e.naturalWidth && !better && !e.getAttribute('src'))) return;
       add(e, src, better, e.naturalWidth, e.naturalHeight);
     });
+    // Pages put as the ground of plain boxes by the site's own styles.
+    if (out.filter(function(i){ return i.t === 'p' }).length < 3) {
+      var n = 0;
+      every('div,span,li,section,figure,a', function(e){
+        if (e.clientWidth < 200 || e.clientHeight < 200 || ++n > 800 || e.style.backgroundImage) return;
+        var m = /^url\(["']?([^"')]+)/.exec(getComputedStyle(e).backgroundImage || '');
+        if (m) add(e, m[1], '');
+      });
+    }
     return out;
   }
   function scroller(){
     var box = document.scrollingElement || document.documentElement, area = 0;
     if (box.scrollHeight <= innerHeight + 50) {
-      document.querySelectorAll('main,div,section,ul').forEach(function(x){
-        if (x.scrollHeight > x.clientHeight + 200 && x.clientHeight * x.clientWidth > area &&
-            /auto|scroll|overlay/.test(getComputedStyle(x).overflowY)) { area = x.clientHeight * x.clientWidth; box = x }
+      every('html,main,div,section,ul', function(x){
+        if (x !== document.documentElement && x.scrollHeight > x.clientHeight + 200 && x.clientHeight * x.clientWidth > area &&
+            (x.tagName === 'HTML' || /auto|scroll|overlay/.test(getComputedStyle(x).overflowY))) { area = x.clientHeight * x.clientWidth; box = x }
       });
     }
     return box;
@@ -298,22 +364,29 @@ const _area = r'''
     }
   }
   if (!A) return 'null';
-  // Things worth marking: links to pages only where there is nothing else.
+  // What the first touch was of, tells what is marked: photos and files,
+  // buttons, or links of the same kind.
   function all(){
-    var l = items(true), real = l.filter(function(i){ return i.t !== 'l' });
-    return A.links ? l : real.length ? real : l;
+    var l = items(true);
+    if (A.kind === 'l') return l.filter(function(i){ return i.t === 'l' && shape(i.d.u) === A.shape });
+    if (A.kind === 'b') return l.filter(function(i){ return i.t === 'b' });
+    if (A.kind) return l.filter(function(i){ return i.t === 'p' || i.t === 'f' });
+    return l;
   }
   function near(l, e, x, y){
-    for (var k = 0; k < l.length; k++) if (l[k].e === e || l[k].e.contains(e)) return l[k];
+    function far(i){ var r = i.e.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0) }
+    var hit = null;
+    l.forEach(function(i){ if (i.e === e || i.e.contains(e)) { if (!hit || hit.e.contains(i.e)) hit = i } });
+    if (hit) return hit;
     for (var n = e; n && n !== document.body; n = n.parentElement) {
       var own = l.filter(function(i){ return n.contains(i.e) });
       if (!own.length) continue;
       if (own.length > 12) return null;
       own.sort(function(a, b){
-        function far(i){ var r = i.e.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0) }
         return far(a) - far(b);
       });
-      return own[0];
+      // A cover far above is not what was touched.
+      return far(own[0]) < 120 ? own[0] : null;
     }
     return null;
   }
@@ -343,7 +416,7 @@ const _area = r'''
     return l.slice(a, b + 1);
   }
   function paint(){
-    var l = all(), on = inside(l);
+    var l = A.kind ? all() : [], on = inside(l);
     document.querySelectorAll('.nottyIn,.nottyOut').forEach(function(e){ e.classList.remove('nottyIn', 'nottyOut') });
     on.forEach(function(i){ i.e.classList.add(A.out[i.id] ? 'nottyOut' : 'nottyIn') });
     return on.filter(function(i){ return !A.out[i.id] });
@@ -352,6 +425,11 @@ const _area = r'''
     var l = all(), i = near(l, e, x, y);
     A.miss = !i;
     if (!i) return;
+    if (!A.kind) {
+      A.kind = i.t; A.seed = i.id;
+      if (i.t === 'l') A.shape = shape(i.d.u);
+      l = all();
+    }
     if (A.mode === 'block' && !A.box) {
       A.box = listOf(i.e, l);
     } else {
@@ -378,9 +456,73 @@ const _area = r'''
   }
   var on = paint();
   return JSON.stringify({mode: A.mode, begun: !!A.from || !!A.box, whole: !!A.box || (!!A.from && !A.one), miss: !!A.miss,
-    n: on.length, f: on.filter(function(i){ return i.t === 'f' }).length, from: A.from ? A.from.id : '', to: A.to ? A.to.id : '', out: Object.keys(A.out)});
+    seed: A.seed || '', n: on.length, l: A.kind === 'l', f: on.filter(function(i){ return i.t === 'f' || i.t === 'b' }).length, from: A.from ? A.from.id : '', to: A.to ? A.to.id : '', out: Object.keys(A.out)});
 })()
 ''';
+
+/// What kind of page it is, at a glance and without moving it: how many big
+/// pictures and files stand there and where its links lead.
+const sniffScript = "(function(){ var links = true;\n$_items$_sniff";
+
+const _sniff = r'''
+  var l = items(true);
+  function of(t){ return l.filter(function(i){ return i.t === t }) }
+  var h1 = document.querySelector('h1');
+  return JSON.stringify({
+    p: of('p').filter(function(i){ return !i.d.p && (i.d.w || 999) >= 450 }).length,
+    f: of('f').length, b: of('b').length,
+    links: of('l').slice(0, 1500).map(function(i){ return i.d }),
+    title: ((h1 && h1.innerText.trim()) || document.title || '').split('\n')[0].slice(0, 200)});
+})()
+''';
+
+/// Touches the button «Скачать» that has the number [n].
+String pressScript(int n) =>
+    '''
+(function(){
+  var e = (window.__nottyBtn || {})[$n];
+  if (!e || !e.isConnected) return 'null';
+  e.scrollIntoView({block: 'center'});
+  e.click();
+  return '1';
+})()
+''';
+
+/// What [sniffScript] saw.
+class PageSniff {
+  final int photos, files, buttons;
+  final List<WebFile> links;
+  final String title;
+  const PageSniff(
+    this.photos,
+    this.files,
+    this.buttons,
+    this.links,
+    this.title,
+  );
+
+  static PageSniff? of(Object? said) {
+    final j = _unwrapped(said);
+    if (j is! Map || j['links'] is! List) return null;
+    int n(String k) => (j[k] as num?)?.toInt() ?? 0;
+    return PageSniff(n('p'), n('f'), n('b'), [
+      for (final x in j['links'] as List) ?WebFile.fromJson(x),
+    ], tidyPageTitle('${j['title'] ?? ''}'));
+  }
+}
+
+/// Android gives a string wrapped into JSON once more.
+Object? _unwrapped(Object? said) {
+  var j = said;
+  try {
+    for (var i = 0; i < 3 && j is String; i++) {
+      j = jsonDecode(j);
+    }
+  } catch (_) {
+    return null;
+  }
+  return j;
+}
 
 /// One answer of [collectScript].
 class PageLook {
@@ -401,16 +543,8 @@ class PageLook {
     required this.title,
   });
 
-  /// Android gives a string wrapped into JSON once more.
   static PageLook? of(Object? said) {
-    var j = said;
-    try {
-      for (var i = 0; i < 3 && j is String; i++) {
-        j = jsonDecode(j);
-      }
-    } catch (_) {
-      return null;
-    }
+    final j = _unwrapped(said);
     if (j is! Map) return null;
     return PageLook(
       first: j['first'] == true,
@@ -458,6 +592,10 @@ class WebArea {
 
   /// All and, of them, files.
   final int count, files;
+
+  /// Links are marked and not things; [seed]: the one touched first.
+  final bool links;
+  final String seed;
   final String from, to;
   final Set<String> out;
   const WebArea({
@@ -467,26 +605,23 @@ class WebArea {
     this.miss = false,
     this.count = 0,
     this.files = 0,
+    this.links = false,
+    this.seed = '',
     this.from = '',
     this.to = '',
     this.out = const {},
   });
 
   /// «60», of two kinds «файлов 30, фото 30».
-  String get words => files > 0 && files < count
+  String get words => links
+      ? 'ссылок $count'
+      : files > 0 && files < count
       ? 'файлов $files, фото ${count - files}'
       : '$count';
 
   /// Null: nothing is being marked there.
   static WebArea? of(Object? said) {
-    var j = said;
-    try {
-      for (var i = 0; i < 3 && j is String; i++) {
-        j = jsonDecode(j);
-      }
-    } catch (_) {
-      return null;
-    }
+    final j = _unwrapped(said);
     if (j is! Map || j['mode'] == null) return null;
     return WebArea(
       block: j['mode'] == 'block',
@@ -495,6 +630,8 @@ class WebArea {
       miss: j['miss'] == true,
       count: (j['n'] as num?)?.toInt() ?? 0,
       files: (j['f'] as num?)?.toInt() ?? 0,
+      links: j['l'] == true,
+      seed: '${j['seed'] ?? ''}',
       from: '${j['from'] ?? ''}',
       to: '${j['to'] ?? ''}',
       out: {for (final x in j['out'] as List? ?? const []) '$x'},
@@ -512,6 +649,9 @@ class WebGathering {
 
   List<WebPhoto> get photos => List.unmodifiable(_order.whereType<WebPhoto>());
 
+  /// Photos and files, without links.
+  int get things => _order.where((x) => x is! WebFile || !x.page).length;
+
   /// Files of the page, without pages to look for them on ([pages]).
   List<WebFile> get files => [
     for (final f in _order.whereType<WebFile>())
@@ -526,6 +666,7 @@ class WebGathering {
   /// «p…» a photo, «f…» a file, «l…» a page: as the page itself calls them.
   static String idOf(Object x) => switch (x) {
     WebPhoto() => 'p${x.key}',
+    WebFile(press: > 0) => 'b${x.press}',
     WebFile(page: true) => 'l${x.url.split('#').first}',
     WebFile() => 'f${x.url.split('#').first}',
     _ => '',
@@ -542,7 +683,19 @@ class WebGathering {
       if (j >= 0 && a.whole) _order.removeRange(j + 1, _order.length);
       if (i > 0) _order.removeRange(0, i);
     }
-    _order.removeWhere((x) => a.out.contains(idOf(x)));
+    // Of the same kind as the first touched.
+    final seed = a.seed.isEmpty ? '' : a.seed[0];
+    final like = seed == 'l' ? pageShape(a.seed.substring(1)) : '';
+    _order.removeWhere(
+      (x) =>
+          a.out.contains(idOf(x)) ||
+          switch (seed) {
+            '' => false,
+            'l' => x is! WebFile || !x.page || pageShape(x.url) != like,
+            'b' => x is! WebFile || x.press == 0,
+            _ => x is WebFile && (x.page || x.press > 0),
+          },
+    );
     _byKey
       ..clear()
       ..addAll(_order.map(idOf));

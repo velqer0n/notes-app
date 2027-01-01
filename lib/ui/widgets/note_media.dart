@@ -20,6 +20,7 @@ import '../../data/lyrics.dart';
 import '../../data/day_log.dart';
 import '../../data/covers.dart';
 import '../../data/models.dart';
+import '../../data/title_parts.dart';
 import '../../data/story.dart' show isStory;
 import '../../editor/sound_editor_screen.dart' show revertFile;
 import '../app_scope.dart';
@@ -27,6 +28,8 @@ import '../frames/framed_grid.dart';
 import '../frames/frames.dart';
 import '../frames/sort_frames_screen.dart';
 import '../manga/file_to_comic.dart' show fileToComic, mayBeComic;
+import '../web/web_where.dart' show isComicNote;
+import 'photo_tape.dart';
 import '../manga/make_comic.dart' show canBeComic, makeComic;
 import '../navigation.dart' show editFileTags;
 import '../dialogs/dialogs.dart';
@@ -257,6 +260,27 @@ Future<bool> moveToNote(
   return true;
 }
 
+/// Photos of [n] that may be pages: without its cover and the posters of its
+/// parts.
+List<Attachment> pagesInNote(Node n) {
+  final not = {
+    ?n.gallery.firstOrNull,
+    '${n.data['photoId'] ?? ''}',
+    for (final p in n.titleParts) p.poster,
+    ...picturesInParts(n),
+  };
+  return [
+    for (final a in n.attachments)
+      if (a.kind == AttachmentKind.image && a.hasBlob && !not.contains(a.id)) a,
+  ];
+}
+
+/// All of them as one chapter: the order and the number are asked.
+Future<bool> photosOfNoteToChapter(BuildContext context, Node n) => makeComic(
+  context,
+  [for (final a in agesIn(context.vault, pagesInNote(n))) (n, a)],
+);
+
 /// Everything attached to a note: «Всё / Фото / Видео / Звук / Файлы», as a
 /// grid or a list, with picking, order and adding.
 class NoteMediaScreen extends StatefulWidget {
@@ -354,6 +378,10 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
           a,
     ];
     final items = [for (final a in shown) (node, a)];
+    final photos = [
+      for (final it in items)
+        if (it.$2.kind == AttachmentKind.image) it,
+    ];
     final episodes = shown.any((a) => episodeOf(a) != null);
     final framed = hasFrames(context.vault.media, items);
     final tiles = framed && context.app.settings.views['albumFrames'] == true
@@ -437,14 +465,12 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                         ),
                       ]
                     : [
-                        if (shown.any(isPicture))
+                        if (items.isNotEmpty)
                           IconButton(
-                            key: const Key('mediaView'),
-                            tooltip: _list ? 'Сеткой' : 'Списком',
-                            icon: Icon(
-                              _list ? Icons.grid_view : Icons.view_list,
-                            ),
-                            onPressed: () => setState(() => _list = !_list),
+                            key: const Key('mediaPick'),
+                            tooltip: 'Выбрать',
+                            icon: const Icon(Icons.checklist),
+                            onPressed: _sel.begin,
                           ),
                         if (whole && counts.values.any((n) => n > 1))
                           IconButton(
@@ -472,15 +498,28 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                             gallery: widget.gallery,
                           ),
                         ),
-                        if (shown
-                                .where((a) => a.kind == AttachmentKind.image)
-                                .length >
-                            1)
+                        if (shown.any(isPicture))
                           PopupMenuButton<String>(
                             key: const Key('mediaMore'),
                             onSelected: (x) async {
                               final app = context.app;
-                              if (x == 'frames') {
+                              if (x == 'view') {
+                                _list = !_list;
+                              } else if (x == 'all') {
+                                pickAllBut(v, _sel, items);
+                              } else if (x == 'tape') {
+                                await Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PhotoTape(
+                                      title: node.displayTitle,
+                                      items: photos,
+                                    ),
+                                  ),
+                                );
+                              } else if (x == 'chapter') {
+                                await photosOfNoteToChapter(context, node);
+                              } else if (x == 'frames') {
                                 app.keepView('albumFrames', tiles == null);
                               } else if (await sortFrames(context, items)) {
                                 app.keepView('albumFrames', true);
@@ -488,6 +527,32 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                               if (mounted) setState(() {});
                             },
                             itemBuilder: (_) => [
+                              PopupMenuItem(
+                                key: const Key('mediaAll'),
+                                value: 'all',
+                                child: Text('Выбрать все: ${items.length}'),
+                              ),
+                              if (photos.length > 1)
+                                const PopupMenuItem(
+                                  key: Key('mediaTape'),
+                                  value: 'tape',
+                                  child: Text('Смотреть лентой'),
+                                ),
+                              if (pagesInNote(node).length > 1)
+                                PopupMenuItem(
+                                  key: const Key('mediaChapter'),
+                                  value: 'chapter',
+                                  child: Text(
+                                    isComicNote(node)
+                                        ? 'Сделать из фото главу'
+                                        : 'Сделать из фото комикс',
+                                  ),
+                                ),
+                              PopupMenuItem(
+                                key: const Key('mediaView'),
+                                value: 'view',
+                                child: Text(_list ? 'Сеткой' : 'Списком'),
+                              ),
                               if (framed)
                                 CheckedPopupMenuItem(
                                   key: const Key('albumFrames'),
@@ -497,15 +562,17 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                                     'Вариации — одной картинкой',
                                   ),
                                 ),
-                              const PopupMenuItem(
-                                key: Key('albumSortFrames'),
-                                value: 'sort',
-                                child: Text('Разложить по вариациям'),
-                              ),
+                              if (photos.length > 1)
+                                const PopupMenuItem(
+                                  key: Key('albumSortFrames'),
+                                  value: 'sort',
+                                  child: Text('Разложить по вариациям'),
+                                ),
                             ],
                           ),
                       ],
               ),
+        bottomNavigationBar: _sel.active ? _pickRow(context, items) : null,
         body: _order
             ? _ordering(context, shown)
             : framedGrid(
@@ -586,6 +653,114 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
           ),
         );
 
+  Future<void> _act(String v, List<MediaItem> items) async {
+    final picked = [for (final it in _sel.of(items)) it.$2];
+    final one = picked.length == 1 ? picked.single : null;
+    final blobs = picked.where((a) => a.hasBlob).toList();
+    switch (v) {
+      case 'download':
+        await downloadAttachments(context, blobs);
+      case 'compare' when blobs.length == 2:
+        await compareMedia(context, (node, blobs[0]), (node, blobs[1]));
+      case 'frames':
+        if (!await framesMenu(context, [for (final a in picked) (node, a)])) {
+          return;
+        }
+      case 'comic':
+        if (!await makeComic(context, _sel.inOrder(items))) return;
+      case 'chapters' when picked.every(isPdf):
+        await readPdfAsComic(
+          context,
+          node,
+          picked.first,
+          picked: [for (final it in _sel.inOrder(items)) it.$2],
+        );
+      case 'chapters':
+        await fileToComic(
+          context,
+          node,
+          picked.first,
+          picked: [for (final it in _sel.inOrder(items)) it.$2],
+        );
+      case 'books':
+        await bookFilesToStory(context, node, picked);
+      case 'move':
+        if (!await moveToNote(context, node, picked)) return;
+      case 'also':
+        if (!await addMediaToNotes(context, picked)) return;
+      case 'pdf':
+        if (!await photosOfNoteToPdf(context, node, picked)) return;
+      case 'tags':
+        if (!await editFileTags(context, picked)) return;
+      case 'album':
+        if (!await pickAlbumFor(context, [for (final a in picked) (node, a)])) {
+          return;
+        }
+      default:
+        await attachmentAction(context, node, one!, v);
+    }
+    _sel.clear();
+  }
+
+  /// What is done most, in words and under the thumb.
+  Widget _pickRow(BuildContext context, List<MediaItem> items) {
+    final picked = [for (final it in _sel.of(items)) it.$2];
+    final blobs = picked.where((a) => a.hasBlob).toList();
+    Widget button(String v, IconData icon, String words, bool on) => Expanded(
+      child: InkWell(
+        key: Key('noteRow_$v'),
+        onTap: on ? () => unawaited(_act(v, items)) : null,
+        child: Opacity(
+          opacity: on ? 1 : 0.35,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 22),
+                const SizedBox(height: 3),
+                Text(
+                  words,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final any = picked.isNotEmpty;
+    final files =
+        any && picked.every((a) => isPdf(a) && a.hasBlob || mayBeComic(a));
+    return Material(
+      color: NColors.panel,
+      child: SafeArea(
+        top: false,
+        child: Row(
+          key: const Key('notePickRow'),
+          children: [
+            button(
+              files ? 'chapters' : 'comic',
+              Icons.auto_stories_outlined,
+              isComicNote(node) ? 'В главу' : 'В комикс',
+              files || canBeComic([for (final a in picked) (node, a)]),
+            ),
+            button('move', Icons.drive_file_move_outline, 'Перенести', any),
+            button(
+              'album',
+              Icons.photo_album_outlined,
+              'В альбом',
+              any && picked.every(isPicture),
+            ),
+            button('download', Icons.download, 'На телефон', blobs.isNotEmpty),
+          ],
+        ),
+      ),
+    );
+  }
+
   PreferredSizeWidget _pickBar(BuildContext context, List<MediaItem> items) {
     final picked = [for (final it in _sel.of(items)) it.$2];
     final one = picked.length == 1 ? picked.single : null;
@@ -603,7 +778,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
         icon: const Icon(Icons.close),
         onPressed: _sel.clear,
       ),
-      title: Text('Выбрано ${picked.length}'),
+      title: Text(picked.isEmpty ? 'Выберите' : 'Выбрано ${picked.length}'),
       actions: [
         IconButton(
           key: const Key('notePickAll'),
@@ -621,128 +796,84 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               _sel.clear();
             },
           ),
-        IconButton(
-          key: const Key('notePick_delete'),
-          tooltip: 'Удалить',
-          icon: const Icon(Icons.delete_outline),
-          onPressed: () async {
-            if (await deleteAttachments(context, node, picked)) _sel.clear();
-          },
-        ),
-        PopupMenuButton<String>(
-          key: const Key('notePickMore'),
-          onSelected: (v) async {
-            switch (v) {
-              case 'download':
-                await downloadAttachments(context, blobs);
-              case 'compare' when blobs.length == 2:
-                await compareMedia(context, (node, blobs[0]), (node, blobs[1]));
-              case 'frames':
-                if (!await framesMenu(context, [
-                  for (final a in picked) (node, a),
-                ])) {
-                  return;
-                }
-              case 'comic':
-                if (!await makeComic(context, _sel.inOrder(items))) return;
-              case 'chapters' when picked.every(isPdf):
-                await readPdfAsComic(
-                  context,
-                  node,
-                  picked.first,
-                  picked: [for (final it in _sel.inOrder(items)) it.$2],
-                );
-              case 'chapters':
-                await fileToComic(
-                  context,
-                  node,
-                  picked.first,
-                  picked: [for (final it in _sel.inOrder(items)) it.$2],
-                );
-              case 'books':
-                await bookFilesToStory(context, node, picked);
-              case 'move':
-                if (!await moveToNote(context, node, picked)) return;
-              case 'also':
-                if (!await addMediaToNotes(context, picked)) return;
-              case 'pdf':
-                if (!await photosOfNoteToPdf(context, node, picked)) return;
-              case 'tags':
-                if (!await editFileTags(context, picked)) return;
-              case 'album':
-                if (!await pickAlbumFor(context, [
-                  for (final a in picked) (node, a),
-                ])) {
-                  return;
-                }
-              default:
-                await attachmentAction(context, node, one!, v);
-            }
-            _sel.clear();
-          },
-          itemBuilder: (_) => [
-            if (one != null) ...[
-              if (isPicture(one))
+        if (picked.isNotEmpty)
+          IconButton(
+            key: const Key('notePick_delete'),
+            tooltip: 'Удалить',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () async {
+              if (await deleteAttachments(context, node, picked)) _sel.clear();
+            },
+          ),
+        if (picked.isNotEmpty)
+          PopupMenuButton<String>(
+            key: const Key('notePickMore'),
+            onSelected: (v) => unawaited(_act(v, items)),
+            itemBuilder: (_) => [
+              if (one != null) ...[
+                if (isPicture(one))
+                  item(
+                    'caption',
+                    one.caption.isEmpty
+                        ? 'Добавить описание'
+                        : 'Изменить описание',
+                  ),
+                item('rename', 'Переименовать'),
+                if (one.kind == AttachmentKind.image &&
+                    !(hasGallery(node) && node.gallery.firstOrNull == one.id))
+                  item(
+                    'cover',
+                    node.data['photoId'] == one.id
+                        ? 'Убрать с обложки'
+                        : 'Сделать обложкой',
+                  ),
+                if (isPicture(one) || one.kind == AttachmentKind.audio)
+                  item('edit', 'Изменить'),
+                if (one.kind == AttachmentKind.audio ||
+                    one.kind == AttachmentKind.video)
+                  item('words', 'Голос в текст'),
+                if (isPdf(one)) item('pages', 'Страницы'),
+                if (one.orig != null) item('revert', 'Вернуть оригинал'),
+              ],
+              if (picked.isNotEmpty &&
+                  picked.every(isBookFile) &&
+                  !isStory(node))
                 item(
-                  'caption',
-                  one.caption.isEmpty
-                      ? 'Добавить описание'
-                      : 'Изменить описание',
+                  'books',
+                  one == null ? 'Сделать рассказами' : 'Сделать рассказом',
                 ),
-              item('rename', 'Переименовать'),
-              if (one.kind == AttachmentKind.image &&
-                  !(hasGallery(node) && node.gallery.firstOrNull == one.id))
+              if (picked.isNotEmpty &&
+                  (picked.every((a) => isPdf(a) && a.hasBlob) ||
+                      picked.every(mayBeComic)))
                 item(
-                  'cover',
-                  node.data['photoId'] == one.id
-                      ? 'Убрать с обложки'
-                      : 'Сделать обложкой',
+                  'chapters',
+                  one == null
+                      ? 'Сделать комиксом: каждый — глава'
+                      : 'Сделать комиксом',
                 ),
-              if (isPicture(one) || one.kind == AttachmentKind.audio)
-                item('edit', 'Изменить'),
-              if (one.kind == AttachmentKind.audio ||
-                  one.kind == AttachmentKind.video)
-                item('words', 'Голос в текст'),
-              if (isPdf(one)) item('pages', 'Страницы'),
-              if (one.orig != null) item('revert', 'Вернуть оригинал'),
+              if (blobs.length == 2 && picked.length == 2)
+                item('compare', 'Сравнить')
+              else if (one != null && one.hasBlob)
+                item('compare', 'Сравнить с другим файлом'),
+              if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
+              if (picked.every((a) => a.kind == AttachmentKind.image))
+                item('pdf', 'Собрать в PDF'),
+              if (canBeComic([for (final a in picked) (node, a)]))
+                item('comic', 'Собрать в комикс'),
+              if (canFrames([for (final a in blobs) (node, a)]) &&
+                  blobs.length == picked.length)
+                item('frames', 'Вариации и группы'),
+              if (blobs.length == picked.length) item('tags', 'Теги'),
+              item('move', 'Перенести в заметку'),
+              if (blobs.length == picked.length)
+                item('also', 'Добавить и в другую заметку'),
+              if (album)
+                item(
+                  'album',
+                  picked.every(isPicture) ? 'В альбом' : 'В плейлист',
+                ),
             ],
-            if (picked.isNotEmpty && picked.every(isBookFile) && !isStory(node))
-              item(
-                'books',
-                one == null ? 'Сделать рассказами' : 'Сделать рассказом',
-              ),
-            if (picked.isNotEmpty &&
-                (picked.every((a) => isPdf(a) && a.hasBlob) ||
-                    picked.every(mayBeComic)))
-              item(
-                'chapters',
-                one == null
-                    ? 'Сделать комиксом: каждый — глава'
-                    : 'Сделать комиксом',
-              ),
-            if (blobs.length == 2 && picked.length == 2)
-              item('compare', 'Сравнить')
-            else if (one != null && one.hasBlob)
-              item('compare', 'Сравнить с другим файлом'),
-            if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
-            if (picked.every((a) => a.kind == AttachmentKind.image))
-              item('pdf', 'Собрать в PDF'),
-            if (canBeComic([for (final a in picked) (node, a)]))
-              item('comic', 'Собрать в комикс'),
-            if (canFrames([for (final a in blobs) (node, a)]) &&
-                blobs.length == picked.length)
-              item('frames', 'Вариации и группы'),
-            if (blobs.length == picked.length) item('tags', 'Теги'),
-            item('move', 'Перенести в заметку'),
-            if (blobs.length == picked.length)
-              item('also', 'Добавить и в другую заметку'),
-            if (album)
-              item(
-                'album',
-                picked.every(isPicture) ? 'В альбом' : 'В плейлист',
-              ),
-          ],
-        ),
+          ),
       ],
     );
   }
