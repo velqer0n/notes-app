@@ -88,11 +88,12 @@
   ]
  },
  "главная, папки, меню": {
-  "clean": 1,
-  "last": "eaf9043",
-  "day": "2026-12-30",
+  "clean": 0,
+  "last": "4d2733e",
+  "day": "2027-01-01",
   "bugs": [
-   "2026-12-30: полоска «Продолжить» при крупных буквах"
+   "2026-12-30: полоска «Продолжить» при крупных буквах",
+   "2027-01-01: фильтр не действовал, если выбран тип"
   ],
   "files": [
    "lib/ui/screens/folder*",
@@ -156,6 +157,7 @@
    "lib/ui/widgets/media_*",
    "lib/ui/widgets/photo_gallery.dart",
    "lib/ui/widgets/note_media.dart",
+   "lib/ui/widgets/photo_tape.dart",
    "lib/ui/widgets/attachments_view.dart",
    "lib/ui/widgets/pinch.dart",
    "lib/ui/widgets/look_pages.dart",
@@ -392,10 +394,11 @@
  },
  "скачивание с сайтов и без сети": {
   "clean": 0,
-  "last": "d6684cf",
+  "last": "4d2733e",
   "day": "2027-01-01",
   "bugs": [
-   "2027-01-01: «Скачать» на странице сайта запрашивало файл по кругу"
+   "2027-01-01: «Скачать» на странице сайта запрашивало файл по кругу",
+   "2027-01-01: повторный заход из обычной заметки"
   ],
   "files": [
    "lib/ui/web/*",
@@ -545,6 +548,7 @@
    "lib/data/year*",
    "lib/ui/widgets/month_pager.dart",
    "lib/data/makers.dart",
+   "lib/data/page_who.dart",
    "lib/ui/screens/makers_screen.dart"
   ]
  },
