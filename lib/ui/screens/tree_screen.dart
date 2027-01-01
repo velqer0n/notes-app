@@ -677,6 +677,7 @@ class _TreeScreenState extends State<TreeScreen> {
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: Text('${from.displayTitle} для ${to.displayTitle}'),
         content: Text(
           path == null

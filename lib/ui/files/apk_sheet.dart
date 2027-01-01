@@ -201,6 +201,7 @@ Future<void> _sheet(
           await showDialog<void>(
             context: context,
             builder: (c) => AlertDialog(
+              scrollable: true,
               title: const Text('Данные игры не положены'),
               content: const Text(
                 'Само приложение установлено, но Android не пустил Notty в '

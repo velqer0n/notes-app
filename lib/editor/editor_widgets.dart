@@ -579,6 +579,7 @@ Future<({SaveAs how, bool everywhere})?> askSave(
   final all = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
+      scrollable: true,
       title: Text('Файл стоит в заметках: $notes'),
       content: const Text('Где поменять?'),
       actions: [
@@ -609,6 +610,7 @@ Future<bool?> askLeave(BuildContext context, {bool later = true}) =>
     showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: const Text('Правки не сохранены'),
         actions: [
           TextButton(

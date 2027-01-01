@@ -142,7 +142,8 @@
    "lib/data/suggest.dart",
    "lib/services/comic_search.dart",
    "lib/ui/screens/replace*",
-   "lib/data/replace.dart"
+   "lib/data/replace.dart",
+   "lib/ui/filter/found_folders.dart"
   ]
  },
  "галерея и альбомы": {
@@ -298,7 +299,8 @@
    "lib/services/chapter_finder.dart",
    "lib/data/whole_comic.dart",
    "lib/services/whole_comic_maker.dart",
-   "lib/ui/names_sheet.dart"
+   "lib/ui/names_sheet.dart",
+   "lib/ui/widgets/move_grid.dart"
   ]
  },
  "перевод надписей и текста": {
@@ -398,7 +400,8 @@
    "lib/services/web_page.dart",
    "lib/services/net_gate.dart",
    "lib/ui/screens/net*",
-   "lib/data/web_photos.dart"
+   "lib/data/web_photos.dart",
+   "lib/data/web_ways.dart"
   ]
  },
  "фоновые работы": {
@@ -443,7 +446,12 @@
    "lib/ui/screens/parts*",
    "lib/data/marks.dart",
    "lib/ui/widgets/net_image.dart",
-   "lib/ui/widgets/marked_field.dart"
+   "lib/ui/widgets/marked_field.dart",
+   "lib/data/chapters_out.dart",
+   "lib/ui/chapters_out.dart",
+   "lib/data/extra_chapters.dart",
+   "lib/ui/widgets/extra_chapters_row.dart",
+   "lib/ui/rated.dart"
   ]
  },
  "персонажи, связи, события": {
@@ -531,7 +539,9 @@
    "lib/data/stats.dart",
    "lib/data/period*",
    "lib/data/year*",
-   "lib/ui/widgets/month_pager.dart"
+   "lib/ui/widgets/month_pager.dart",
+   "lib/data/makers.dart",
+   "lib/ui/screens/makers_screen.dart"
   ]
  },
  "настройки и вид": {
@@ -551,7 +561,8 @@
    "lib/ui/widgets/quiet_builder.dart",
    "lib/ui/widgets/row_focus.dart",
    "lib/ui/widgets/sheet_room.dart",
-   "lib/ui/widgets/toasts.dart"
+   "lib/ui/widgets/toasts.dart",
+   "lib/ui/one_window.dart"
   ]
  },
  "фильтр по возрасту": {

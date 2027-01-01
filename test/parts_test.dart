@@ -196,7 +196,39 @@ void main() {
     await pumpIo(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('partDrop_tessdata')), findsOneWidget);
-    expect(find.byKey(const Key('partGet_comics')), findsOneWidget);
+    // Only the languages that are ticked.
+    await tester.tap(find.byKey(const Key('partGet_comics')));
+    await tester.pumpAndSettle();
+    String get() => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('comicsPartsGet')),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+    final ticks = find.byWidgetPredicate(
+      (w) => w is CheckboxListTile && '${w.key}'.contains('comicsPart_'),
+    );
+    expect(ticks.evaluate().length, greaterThan(2));
+    final whole = get();
+    await tester.tap(ticks.at(2));
+    await tester.pumpAndSettle();
+    expect(get(), isNot(whole));
+    for (var i = 0; i < ticks.evaluate().length; i++) {
+      if (tester.widget<CheckboxListTile>(ticks.at(i)).value!) {
+        await tester.tap(ticks.at(i));
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('comicsPartsGet')))
+          .onPressed,
+      isNull,
+    );
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const Key('partGet_cut')), 100);
     // The list is longer than the screen.
     await tester.scrollUntilVisible(

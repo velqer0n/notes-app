@@ -31,12 +31,12 @@ Future<void> addStory(
   String? parentId, {
   Map<String, Object>? preset,
 }) async {
-  final n = await context.vault.createNode(
-    NodeType.note,
-    parentId,
-    template: 'story',
-  );
-  if (preset != null) n.data.addAll(preset);
+  final v = context.vault;
+  final n = await v.createNode(NodeType.note, parentId, template: 'story');
+  if (preset != null) {
+    n.data.addAll(preset);
+    await v.save(n);
+  }
   if (!context.mounted) return;
   await Navigator.push<void>(
     context,

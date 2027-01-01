@@ -1217,6 +1217,7 @@ class ContinueCard extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: const Text('Закончить здесь?'),
         content: Text(
           'Для вас тайтл будет завершён. «Не ${read ? 'читаю' : 'смотрю'}»: '

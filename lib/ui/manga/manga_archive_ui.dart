@@ -202,6 +202,7 @@ Future<void> freeSpaceOf(BuildContext context, Node n) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
+      scrollable: true,
       key: const Key('freeAsk'),
       title: Text(
         'Освободить ${packSize(list.fold(0, (a, c) => a + c.size))}?',

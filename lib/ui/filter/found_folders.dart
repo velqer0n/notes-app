@@ -20,8 +20,10 @@ List<FoundFolder> foldersOf(Vault v, List<Node> found, {String? but}) {
   final by = <String, List<Node>>{};
   for (final n in found) {
     final id = n.parentId;
-    if (id != null && id != but && !n.isFolder) (by[id] ??= []).add(n);
+    if (id == null || id == but || n.isFolder || v.isBehindLock(n)) continue;
+    (by[id] ??= []).add(n);
   }
+
   final out = <FoundFolder>[];
   for (final MapEntry(key: id, value: l) in by.entries) {
     final f = v.get(id);

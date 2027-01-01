@@ -1589,23 +1589,31 @@ class _FolderChip extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.folder, color: NColors.yellow),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: NColors.textDim),
-              ),
-            ),
-          ],
+        // Among many buttons on a small screen only the folder is left.
+        child: LayoutBuilder(
+          builder: (_, room) =>
+              room.maxWidth < 50 ? FittedBox(child: _icon) : _row,
         ),
       ),
     );
   }
+
+  static const _icon = Icon(Icons.folder, color: NColors.yellow);
+
+  Widget get _row => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _icon,
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(
+          label,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 14, color: NColors.textDim),
+        ),
+      ),
+    ],
+  );
 }
 
 class _RatingRow extends StatelessWidget {

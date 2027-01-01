@@ -70,6 +70,7 @@ Future<void> explainAway(BuildContext context, Node n, Chapter c) =>
     showDialog<void>(
       context: context,
       builder: (d) => AlertDialog(
+        scrollable: true,
         key: const Key('chapterAway'),
         title: Text('${c.label} в архиве'),
         content: Text(

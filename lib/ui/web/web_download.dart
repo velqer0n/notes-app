@@ -14,6 +14,7 @@ import '../../data/models.dart';
 import '../../data/variants.dart' show samePicture;
 import '../../data/vault.dart';
 import '../../data/web_photos.dart';
+import '../../data/web_ways.dart' show whyNot;
 import '../../services/background_work.dart';
 import '../../services/platform_services.dart';
 import '../../services/web_page.dart';
@@ -176,14 +177,29 @@ WorkTask downloadWebPhotos(
   final from = (n.attachments.length);
   final gallery = n.data['template'] != null && n.gallery.isNotEmpty;
 
+  // Why those that did not come did not.
+  final why = <String, int>{};
   Future<({Attachment a, String key})?> one(WebPhoto w, int i) async {
-    final r = await asker.photo(
-      w,
-      openPage: openPages,
-      stopped: () => stop,
-      status: (x) => refused = x == 401 || x == 403 ? refused + 1 : 0,
-    );
-    if (r == null) return null;
+    var said = 0;
+    final (Uint8List, String)? r;
+    try {
+      r = await asker.photo(
+        w,
+        openPage: openPages,
+        stopped: () => stop,
+        status: (x) {
+          said = x;
+          refused = x == 401 || x == 403 ? refused + 1 : 0;
+        },
+      );
+    } catch (_) {
+      why.update(whyNot(0), (n) => n + 1, ifAbsent: () => 1);
+      rethrow;
+    }
+    if (r == null) {
+      if (!stop) why.update(whyNot(said), (n) => n + 1, ifAbsent: () => 1);
+      return null;
+    }
     var (bytes, ext) = r;
     final temp = await s.tempDir();
     final f = File(p.join(temp.path, 'web_${newId()}$ext'));
@@ -281,7 +297,8 @@ WorkTask downloadWebPhotos(
           ? 'Остановлено. Скачано: $got из ${photos.length}'
           : missed.isEmpty
           ? 'Скачано: $got'
-          : 'Скачано: $got, не дошло: ${missed.length}',
+          : 'Скачано: $got, не дошло: ${missed.length}'
+                '${why.isEmpty ? '' : ' (${why.keys.take(2).join(', ')})'}',
       failed: gone || no || !stop && missed.isNotEmpty,
     );
   }());

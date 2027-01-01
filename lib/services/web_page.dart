@@ -11,12 +11,23 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../data/web_ways.dart';
 import 'net_gate.dart';
 
 abstract class WebPage {
   /// Where it is now, and how much of it has come (100 = all).
   final address = ValueNotifier<String>('');
   final loaded = ValueNotifier<int>(100);
+
+  /// What the site would like to open and may not without the user.
+  final wish = ValueNotifier<WebWish?>(null);
+
+  /// The user says yes to [wish]; a page opens here, an app must be opened by
+  /// who asks.
+  Future<void> allow(WebWish w) async {
+    wish.value = null;
+    if (!w.app) await open(w.url);
+  }
 
   Widget view();
   Future<void> open(String url);
@@ -35,6 +46,7 @@ abstract class WebPage {
   void dispose() {
     address.dispose();
     loaded.dispose();
+    wish.dispose();
   }
 }
 
@@ -53,25 +65,78 @@ class AndroidWebPage extends WebPage {
   final _c = WebViewController();
   var _gone = false;
 
+  /// Sites the user went to.
+  final _been = <String>{};
+  var _settled = false;
+
+  /// Remembers the link that was touched.
+  static const _links = '''
+if (!window.__nottyLinks) { window.__nottyLinks = 1;
+  document.addEventListener('click', function(e){
+    var a = e.isTrusted && e.target.closest && e.target.closest('a[href]');
+    window.__nottyLink = a ? a.href : '';
+    setTimeout(function(){ window.__nottyLink = '' }, 3000);
+  }, true); }''';
+
+  Future<NavigationDecision> _ask(NavigationRequest r) async {
+    if (!r.isMainFrame) return NavigationDecision.navigate;
+    if (WebWish.appIn(r.url) case final w?) {
+      if (!_gone) wish.value = w;
+      return NavigationDecision.prevent;
+    }
+    if (!RegExp('^(https?|about|data|blob):').hasMatch(r.url) || !_may(r.url)) {
+      return NavigationDecision.prevent;
+    }
+    var link = '';
+    if (!mayLead(address.value, r.url, been: _been, settled: _settled)) {
+      try {
+        link =
+            '${await _c.runJavaScriptReturningResult("window.__nottyLink||''").timeout(const Duration(milliseconds: 500))}'
+                .replaceAll('"', '');
+      } catch (_) {
+        // The page does not say: then it is asked about.
+      }
+      if (_gone) return NavigationDecision.prevent;
+      if (!mayLead(address.value, r.url, link: link, been: _been)) {
+        wish.value = WebWish(r.url);
+        return NavigationDecision.prevent;
+      }
+    }
+    return NavigationDecision.navigate;
+  }
+
+  void _here(String url) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (host.isNotEmpty) _been.add(siteOf(host));
+  }
+
   AndroidWebPage() {
     NetGate.instance.addListener(_gate);
     unawaited(_c.setJavaScriptMode(JavaScriptMode.unrestricted));
     unawaited(
       _c.setNavigationDelegate(
         NavigationDelegate(
-          onProgress: (n) => _gone ? null : loaded.value = n,
-          onUrlChange: (u) => _gone ? null : address.value = u.url ?? '',
+          onProgress: (n) {
+            if (_gone) return;
+            loaded.value = n;
+            // Adverts do not wait for the last picture.
+            if (n > 50) unawaited(_c.runJavaScript(_links).catchError((_) {}));
+          },
+          onUrlChange: (u) {
+            if (_gone) return;
+            address.value = u.url ?? '';
+            _here(address.value);
+          },
           onPageFinished: (u) {
             if (_gone) return;
             address.value = u;
             loaded.value = 100;
+            _settled = true;
+            _here(u);
           },
-          // A site may only open pages: no other apps («vk://…»), no files.
-          onNavigationRequest: (r) =>
-              RegExp('^(https?|about|data|blob):').hasMatch(r.url) &&
-                  _may(r.url)
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent,
+          // No other apps («vk://…») and no foreign sites behind the user's
+          // back: those are asked about.
+          onNavigationRequest: _ask,
         ),
       ),
     );
@@ -107,7 +172,11 @@ class AndroidWebPage extends WebPage {
   Widget view() => WebViewWidget(controller: _c);
   @override
   Future<void> open(String url) async {
-    if (_may(url)) await _c.loadRequest(Uri.parse(url));
+    if (!_may(url)) return;
+    wish.value = null;
+    _settled = false;
+    _here(url);
+    await _c.loadRequest(Uri.parse(url));
   }
 
   @override
@@ -168,8 +237,10 @@ Future<WebAnswer> fetchAsBrowser(
       if (at.scheme != 'https' && at.scheme != 'http') break;
       final req = await client.getUrl(at).timeout(const Duration(seconds: 25));
       req.followRedirects = false;
-      if (referer.isNotEmpty) req.headers.set('Referer', referer);
+      final ref = refererFor(referer, at);
+      if (ref.isNotEmpty) req.headers.set('Referer', ref);
       req.headers.set('Accept', 'image/avif,image/webp,image/*,*/*;q=0.8');
+      req.headers.set('Accept-Language', 'ru,en;q=0.8');
       final jar = await cookies?.call(at) ?? '';
       if (jar.isNotEmpty) req.headers.set('Cookie', jar);
       final res = await req.close().timeout(const Duration(seconds: 30));

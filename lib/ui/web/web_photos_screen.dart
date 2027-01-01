@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/vault.dart' show Vault;
 import '../../data/web_photos.dart';
+import '../../data/web_ways.dart';
 import '../../services/web_page.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
@@ -57,6 +59,47 @@ Future<void> checkSite(BuildContext context, Node n) => openWebPhotos(
   address: sitesOf(n).length == 1 ? sitesOf(n).single : null,
 );
 
+/// A page that was open when the app locked itself: the code to sign in with
+/// comes in another app, and the page that asked for it must not be gone.
+class KeptWeb {
+  KeptWeb._();
+  static ({WebPage page, String? node, String? parent, Object vault})? _now;
+  static Timer? _till;
+
+  static void keep(WebPage page, String? node, String? parent, Object vault) {
+    drop();
+    _now = (page: page, node: node, parent: parent, vault: vault);
+    _till = Timer(const Duration(minutes: 15), drop);
+  }
+
+  static void drop() {
+    _till?.cancel();
+    _now?.page.dispose();
+    _now = null;
+  }
+
+  /// Opens it again after the way in; only in the notebook it was open in.
+  static Future<void> back(BuildContext context) async {
+    final k = _now;
+    if (k == null) return;
+    final v = context.vault;
+    if (k.vault != v.store.root.path) return;
+    _till?.cancel();
+    _now = null;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WebPhotosScreen(
+          page: k.page,
+          node: k.node == null ? null : v.get(k.node!),
+          parentId: k.parent,
+          going: true,
+        ),
+      ),
+    );
+  }
+}
+
 class WebPhotosScreen extends StatefulWidget {
   final WebPage page;
   final Node? node;
@@ -64,12 +107,16 @@ class WebPhotosScreen extends StatefulWidget {
 
   /// Opened and gathered from at once: what is new there.
   final String? address;
+
+  /// The page is open already.
+  final bool going;
   const WebPhotosScreen({
     super.key,
     required this.page,
     this.node,
     this.parentId,
     this.address,
+    this.going = false,
   });
 
   @override
@@ -81,7 +128,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   final _focus = FocusNode();
   WebPage get _page => widget.page;
 
-  var _opened = false;
+  late var _opened = widget.going;
+
+  /// Closed by the lock, and not left by the user.
+  var _locked = false;
+  Vault? _vault;
+  Future<void> _lock() async => _locked = true;
   var _gathering = false;
   var _stop = false;
   var _pages = false;
@@ -95,6 +147,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   void initState() {
     super.initState();
     _page.address.addListener(_moved);
+    _field.text = _page.address.value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _vault = context.vault..beforeClose.add(_lock);
+    });
     if (widget.address case final u?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _again(u));
     }
@@ -113,7 +169,17 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   void dispose() {
     _stop = true;
     _page.address.removeListener(_moved);
-    _page.dispose();
+    _vault?.beforeClose.remove(_lock);
+    if (_opened && _locked) {
+      KeptWeb.keep(
+        _page,
+        widget.node?.id,
+        widget.parentId,
+        _vault!.store.root.path,
+      );
+    } else {
+      _page.dispose();
+    }
     _field.dispose();
     _focus.dispose();
     super.dispose();
@@ -268,6 +334,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   await _page.reload();
                 case 'pages':
                   setState(() => _pages = !_pages);
+                case 'outside':
+                  await context.services.openUrl(_page.address.value);
                 case 'forget':
                   await _page.forget();
                   if (_opened) await _page.reload();
@@ -277,6 +345,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
             itemBuilder: (_) => [
               if (_opened)
                 const PopupMenuItem(value: 'reload', child: Text('Обновить')),
+              if (_opened)
+                const PopupMenuItem(
+                  key: Key('webOutside'),
+                  value: 'outside',
+                  child: Text('Открыть в браузере телефона'),
+                ),
               CheckedPopupMenuItem(
                 key: const Key('webPages'),
                 value: 'pages',
@@ -309,7 +383,57 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
               ],
             )
           : _start(context),
-      bottomNavigationBar: _opened ? _bar(context) : null,
+      bottomNavigationBar: !_opened
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ValueListenableBuilder(
+                  valueListenable: _page.wish,
+                  builder: (context, w, _) =>
+                      w == null ? const SizedBox.shrink() : _wish(context, w),
+                ),
+                _bar(context),
+              ],
+            ),
+    ),
+  );
+
+  /// The site would like to lead elsewhere.
+  Widget _wish(BuildContext context, WebWish w) => Material(
+    color: NColors.panelLight,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(w.words, key: const Key('webWish'), maxLines: 3),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                key: const Key('webWishOpen'),
+                onPressed: () async {
+                  await _page.allow(w);
+                  if (!w.app || !context.mounted) return;
+                  if (await context.services.openUrl(w.url)) return;
+                  if (w.instead.isNotEmpty) {
+                    await _page.open(w.instead);
+                  } else {
+                    Toasts.instance.show('На телефоне нет такого приложения');
+                  }
+                },
+                child: const Text('ОТКРЫТЬ'),
+              ),
+              TextButton(
+                key: const Key('webWishStay'),
+                onPressed: () => _page.wish.value = null,
+                child: const Text('ОСТАТЬСЯ ЗДЕСЬ'),
+              ),
+            ],
+          ),
+        ],
+      ),
     ),
   );
 

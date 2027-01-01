@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/web_photos.dart';
+import 'package:notty/data/web_ways.dart';
 import 'package:notty/services/web_page.dart';
 import 'package:notty/ui/web/web_download.dart';
 import 'package:notty/ui/web/web_photos_screen.dart';
@@ -383,6 +384,79 @@ void main() {
     await pumpUntil(t, find.text('Выбрано 1 из 2'));
     expect(s.page.opened, ['https://a.site/album']);
     await t.pump(const Duration(seconds: 12));
+  });
+
+  test('an advert is asked about, signing in and links are not', () {
+    const at = 'https://m.pics.site.ru/album/1';
+    expect(mayLead(at, 'https://cdn.site.ru/x'), isTrue);
+    expect(mayLead(at, 'https://casino.top/win'), isFalse);
+    expect(mayLead(at, 'https://id.vk.com/auth'), isTrue);
+    expect(mayLead('https://id.vk.com/auth', at, been: {'site.ru'}), isTrue);
+    expect(mayLead(at, 'https://b.org/1', link: 'https://b.org/1'), isTrue);
+    // The link touched leads elsewhere than what opens.
+    expect(mayLead(at, 'https://casino.top/', link: '$at#2'), isFalse);
+    // Asked for by the user, on its way still.
+    expect(mayLead(at, 'https://b.org/1', settled: false), isTrue);
+    expect(siteOf('a.b.co.uk'), 'b.co.uk');
+    expect(siteOf('127.0.0.1'), '127.0.0.1');
+
+    expect(WebWish.appIn('https://a.b/'), isNull);
+    expect(WebWish.appIn('about:blank'), isNull);
+    final w = WebWish.appIn(
+      'intent://x#Intent;scheme=vk;package=com.app;'
+      'S.browser_fallback_url=https%3A%2F%2Fa.site%2Fget;end',
+    )!;
+    expect((w.app, w.instead), (true, 'https://a.site/get'));
+  });
+
+  test('a page is named to a site as browsers do', () {
+    const page = 'https://a.site/album/7?x=1#p';
+    expect(
+      refererFor(page, Uri.parse('https://a.site/1.jpg')),
+      'https://a.site/album/7?x=1',
+    );
+    expect(
+      refererFor(page, Uri.parse('https://b.site/1.jpg')),
+      'https://a.site/',
+    );
+    expect(refererFor(page, Uri.parse('http://b.site/1.jpg')), '');
+    expect(refererFor('', Uri.parse('http://b.site/1.jpg')), '');
+  });
+
+  testWidgets('a site asks to lead elsewhere; the lock does not close it', (
+    t,
+  ) async {
+    late _Services s;
+    final (app, _) = await startApp(t, make: (root) => s = _Services(root));
+    await setupVault(t);
+    final page = s.page = _Page([]);
+    unawaited(openWebPhotos(t.element(find.byType(Scaffold).first)));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('webAddress')), 'https://a.site/');
+    await t.testTextInput.receiveAction(TextInputAction.go);
+    await t.pumpAndSettle();
+
+    page.wish.value = const WebWish('https://casino.top/win');
+    await t.pumpAndSettle();
+    expect(find.textContaining('casino.top'), findsOneWidget);
+    await t.tap(find.byKey(const Key('webWishStay')));
+    await t.pumpAndSettle();
+    expect(page.opened, ['https://a.site/']);
+    expect(find.byKey(const Key('webWish')), findsNothing);
+
+    page.wish.value = const WebWish('https://b.site/2');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webWishOpen')));
+    await t.pumpAndSettle();
+    expect(page.opened.last, 'https://b.site/2');
+
+    // Away for the code: locked, and back at the same page.
+    await relock(t, app);
+    expect(find.byKey(const Key('webGather')), findsOneWidget);
+    expect(page.opened.length, 2);
+    await t.tap(find.byKey(const Key('webClose')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('webGather')), findsNothing);
   });
 
   testWidgets('a site that gives nothing: said so, no empty files', (t) async {

@@ -283,7 +283,11 @@ Future<void> createAndOpen(
   }
   if (template == 'story') return addStory(context, parentId, preset: preset);
   final n = await vault.createNode(type, parentId, template: template);
-  if (preset != null) n.data.addAll(preset);
+  if (preset != null) {
+    // Kept at once: left without a word written, it is still a book.
+    n.data.addAll(preset);
+    await vault.save(n);
+  }
   if (!context.mounted) return;
   if (n.isSmart) {
     n.title = 'Умная папка';
@@ -649,10 +653,13 @@ Future<void> showCreateSheet(BuildContext context, String? parentId) async {
       children: [
         Icon(o.icon, size: 34, color: o.color),
         const SizedBox(height: 4),
-        Text(
-          o.label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12),
+        Flexible(
+          child: Text(
+            o.label,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.fade,
+            style: const TextStyle(fontSize: 12),
+          ),
         ),
       ],
     ),

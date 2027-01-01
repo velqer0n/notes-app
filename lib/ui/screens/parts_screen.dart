@@ -86,11 +86,80 @@ class _PartsScreenState extends State<PartsScreen> {
   }
 
   bool _getting = false;
+
+  /// Ticks: a language that is not needed takes no room.
+  Future<List<ExtraPart>?> _choose() {
+    final smart = context.services.smartTranslator == null
+        ? null
+        : SmartPart.instance;
+    final all = [
+      for (final p in [..._comics, ?smart])
+        if (!p.ready) p,
+    ];
+    final on = {
+      for (final p in all)
+        if (p != smart) p,
+    };
+    return showModalBottomSheet<List<ExtraPart>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final seen = <String>{};
+          final size = [
+            for (final p in on)
+              for (final f in p.files)
+                if (seen.add(f.name)) f.size,
+          ].fold(0, (a, b) => a + b);
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const ListTile(title: Text('Что скачать для комиксов')),
+                for (final p in all)
+                  CheckboxListTile(
+                    key: Key('comicsPart_${p.name}'),
+                    value: on.contains(p),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(p.name),
+                    subtitle: Text(
+                      p == smart
+                          ? '${formatSize(p.size)} · точнее, но медленнее; '
+                                'один файл сразу на все языки'
+                          : formatSize(p.size),
+                    ),
+                    onChanged: (x) => set(() => x! ? on.add(p) : on.remove(p)),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: FilledButton(
+                    key: const Key('comicsPartsGet'),
+                    onPressed: on.isEmpty
+                        ? null
+                        : () => Navigator.pop(c, [
+                            for (final p in all)
+                              if (on.contains(p)) p,
+                          ]),
+                    child: Text('Скачать · ${formatSize(size)}'),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _getComics() async {
     if (_getting) return;
-    setState(() => _getting = true);
     final s = context.services;
-    for (final p in _comics) {
+    final want = await _choose();
+    if (want == null || !mounted) return;
+    setState(() => _getting = true);
+    for (final p in want) {
       await p.look(s);
       if (!p.ready && !await p.install(s)) break;
     }
@@ -121,7 +190,7 @@ class _PartsScreenState extends State<PartsScreen> {
           ? _ring(_comics.where((p) => p.loading).firstOrNull?.task)
           : IconButton(
               key: const Key('partGet_comics'),
-              tooltip: 'Скачать всё',
+              tooltip: 'Выбрать и скачать',
               icon: const Icon(Icons.download),
               onPressed: _getComics,
             ),

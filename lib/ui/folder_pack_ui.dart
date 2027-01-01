@@ -146,6 +146,7 @@ Future<void> _hand(BuildContext context, File kept, String text) async {
     final r = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         key: const Key('packBig'),
         title: Text('Файл готов: ${packSize(size)}'),
         content: const Text(
@@ -388,6 +389,7 @@ Future<void> importFolderFlow(
         await showDialog<void>(
           context: context,
           builder: (c) => AlertDialog(
+            scrollable: true,
             key: const Key('packNoSpace'),
             title: const Text('Не хватает места'),
             content: Text(

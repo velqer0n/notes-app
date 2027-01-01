@@ -38,6 +38,8 @@ Future<bool> confirm(
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
+      // A long name in large letters is scrolled, not cut off.
+      scrollable: true,
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
@@ -63,6 +65,7 @@ Future<bool> confirm(
 Future<bool?> askKeep(BuildContext context) => showDialog<bool>(
   context: context,
   builder: (c) => AlertDialog(
+    scrollable: true,
     title: const Text('Сохранить изменения?'),
     actions: [
       TextButton(

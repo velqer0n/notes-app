@@ -26,7 +26,7 @@ const agedWord = 'Взрослое';
 
 /// Whether the letters were found; else they are drawn as squares, wider, and
 /// what sticks out tells nothing.
-Future<bool> _font(String family, List<String> files) async {
+Future<bool> loadLetters(String family, List<String> files) async {
   // `flutter test` says where it is itself.
   final root = Platform.environment['FLUTTER_ROOT'] ?? '/opt/sdk/flutter';
   final dir = '$root/bin/cache/artifacts/material_fonts';
@@ -41,7 +41,7 @@ Future<bool> _font(String family, List<String> files) async {
 }
 
 /// A note of each kind with every field filled in.
-Future<List<Node>> _fill(Vault v, Directory dir, Node shut) async {
+Future<List<Node>> fillNotebook(Vault v, Directory dir, Node shut) async {
   final hidden = await v.createNode(
     NodeType.note,
     shut.id,
@@ -172,12 +172,12 @@ Future<void> visitAll(
 }) async {
   var letters = false;
   await tester.runAsync(() async {
-    letters = await _font('Roboto', [
+    letters = await loadLetters('Roboto', [
       'Roboto-Regular.ttf',
       'Roboto-Medium.ttf',
       'Roboto-Bold.ttf',
     ]);
-    await _font('MaterialIcons', ['MaterialIcons-Regular.otf']);
+    await loadLetters('MaterialIcons', ['MaterialIcons-Regular.otf']);
   });
   final (app, _) = await startApp(tester);
   await setupVault(tester);
@@ -188,7 +188,7 @@ Future<void> visitAll(
   for (var i = 0; i < 100 && !shut.isLocked; i++) {
     await pumpIo(tester);
   }
-  final notes = await io(tester, () => _fill(v, dir, shut));
+  final notes = await io(tester, () => fillNotebook(v, dir, shut));
   if (prepare != null) await io(tester, () => prepare(v, dir));
   await tester.pump();
   tester.view.physicalSize = const Size(360, 640);

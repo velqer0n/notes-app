@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notty/data/makers.dart';
 import 'package:notty/data/templates.dart';
 import 'package:notty/ui/ages/ages_screen.dart';
 import 'package:notty/ui/ages/prove.dart';
 import 'package:notty/ui/ages/unsure_screen.dart';
 import 'package:notty/ui/home_blocks.dart';
+import 'package:notty/ui/manga/chapters_order.dart';
 import 'package:notty/ui/menus.dart';
 import 'package:notty/ui/pc_files_screen.dart';
 import 'package:notty/ui/poster_offers.dart';
@@ -20,6 +22,7 @@ import 'package:notty/ui/screens/folders_screen.dart';
 import 'package:notty/ui/screens/graph_screen.dart';
 import 'package:notty/ui/screens/history_screen.dart';
 import 'package:notty/ui/screens/list_screen.dart';
+import 'package:notty/ui/screens/makers_screen.dart';
 import 'package:notty/ui/screens/net_screen.dart';
 import 'package:notty/ui/screens/own_templates_screen.dart';
 import 'package:notty/ui/screens/parts_screen.dart';
@@ -100,6 +103,10 @@ void main() {
         'карточка': () => ShareCardScreen(nodeId: person.id),
         'полка': () => const ShelfScreen(),
         'где притормаживает': () => const SlowScreen(),
+        'студии и авторы': () => const MakersScreen(),
+        for (final r in MakerRole.values)
+          'студия ${r.name}': () => MakerScreen(role: r, makerKey: 'нет'),
+        'порядок глав': () => ChaptersOrderScreen(nodeId: title.id),
         'статистика': () => const StatsScreen(),
         'разобрать': () => const TidyScreen(),
         'хронология': () => const TimelineScreen(),

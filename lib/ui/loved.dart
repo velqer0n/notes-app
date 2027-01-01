@@ -119,6 +119,7 @@ Future<bool> confirmLoved(
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
+      scrollable: true,
       key: const Key('lovedAsk'),
       title: Text(title),
       content: SizedBox(
@@ -135,13 +136,16 @@ Future<bool> confirmLoved(
               ],
             ),
             const SizedBox(height: 8),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: open.length,
-                itemBuilder: (c, i) => _row(open[i]),
+            if (open.length < 8)
+              for (final l in open) _row(l)
+            else
+              SizedBox(
+                height: 300,
+                child: ListView.builder(
+                  itemCount: open.length,
+                  itemBuilder: (c, i) => _row(open[i]),
+                ),
               ),
-            ),
             if (shut > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
