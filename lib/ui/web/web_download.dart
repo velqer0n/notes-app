@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../../data/models.dart';
+import '../../data/page_zip.dart' show crc32;
 import '../../data/variants.dart' show samePicture;
 import '../../data/vault.dart';
 import '../../data/web_photos.dart';
@@ -223,6 +224,7 @@ String webPhotoName(int number, int all, String ext) =>
 
 /// Takes [photos] into [n] in the background. [page]: the address they are
 /// from, kept in the note, so that next time only new ones are offered.
+/// Without [twins] the same picture of the page comes once.
 WorkTask downloadWebPhotos(
   Vault v,
   WebAsker asker,
@@ -230,6 +232,7 @@ WorkTask downloadWebPhotos(
   String page,
   List<WebPhoto> photos, {
   bool openPages = false,
+  bool twins = true,
 }) {
   final s = asker.services;
   final work = BackgroundWork.instance;
@@ -244,6 +247,10 @@ WorkTask downloadWebPhotos(
   asker.page?.hold();
   final from = (n.attachments.length);
   final gallery = n.data['template'] != null && n.gallery.isNotEmpty;
+
+  // The same file under another address, by its number on the page.
+  final prints = <String>{};
+  final again = <int>{};
 
   // Why those that did not come did not.
   final why = <String, int>{};
@@ -269,6 +276,10 @@ WorkTask downloadWebPhotos(
       return null;
     }
     var (bytes, ext) = r;
+    if (!twins && !prints.add('${bytes.length}-${crc32(bytes)}')) {
+      again.add(i);
+      return null;
+    }
     final temp = await s.tempDir();
     final f = File(p.join(temp.path, 'web_${newId()}$ext'));
     File? small;
@@ -347,7 +358,9 @@ WorkTask downloadWebPhotos(
         break;
       }
       for (final (j, x) in came.indexed) {
-        if (x == null) missed.add((part[j], photos[part[j]]));
+        if (x == null && !again.contains(part[j])) {
+          missed.add((part[j], photos[part[j]]));
+        }
       }
       if (got == 0 && refused >= 6) break;
     }
@@ -358,7 +371,7 @@ WorkTask downloadWebPhotos(
           () async {
             final x = await one(w, i);
             if (x != null) await keep([x]);
-            return x != null;
+            return x != null || again.contains(i);
           },
       ]);
     }
@@ -378,6 +391,7 @@ WorkTask downloadWebPhotos(
           ? 'Остановлено. Скачано: $got из ${photos.length}'
           : missed.isEmpty
           ? 'Скачано: $got'
+                '${again.isEmpty ? '' : ', повторов пропущено: ${again.length}'}'
           : 'Скачано: $got, не дошло: ${missed.length}'
                 '${why.isEmpty ? '' : ' (${why.keys.take(2).join(', ')})'}',
       failed: gone || no || !stop && missed.isNotEmpty,

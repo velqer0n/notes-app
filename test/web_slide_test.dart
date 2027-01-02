@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -32,10 +33,14 @@ class _Services extends FakeServices {
 }
 
 Future<Uint8List> _plain(int i) async {
-  final rec = ui.PictureRecorder();
-  Canvas(rec)
-    ..drawColor(Colors.white, BlendMode.src)
-    ..drawRect(Rect.fromLTWH(i * 4, i * 7, 30, 20), Paint());
+  final rec = ui.PictureRecorder(), r = Random(i);
+  final c = Canvas(rec)..drawColor(Colors.white, BlendMode.src);
+  for (var k = 0; k < 20; k++) {
+    c.drawRect(
+      Rect.fromLTWH(r.nextDouble() * 170, r.nextDouble() * 270, 50, 30),
+      Paint()..color = Color(0xFF000000 | r.nextInt(0xFFFFFF)),
+    );
+  }
   final img = await rec.endRecording().toImage(200, 300);
   return (await img.toByteData(format: ui.ImageByteFormat.png))!.buffer
       .asUint8List();
@@ -170,6 +175,88 @@ void main() {
     expect(find.text('Фото с сайта'), findsOneWidget);
     Navigator.pop(t.element(find.byKey(const Key('webSkip'))));
     await t.pump(const Duration(seconds: 1));
+    Navigator.pop(t.element(find.byKey(const Key('webGrid'))));
+    await pumpIo(t, rounds: 10);
+    await t.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets('one photo put on the page twice: taken once or each time', (
+    t,
+  ) async {
+    late _Services s;
+    final (app, _) = await startApp(t, make: (root) => s = _Services(root));
+    await setupVault(t);
+    final v = app.vault;
+    late Node n, m;
+    late WorkTask one, all;
+    final l = [for (var i = 1; i <= 4; i++) _photo(i)];
+    await io(t, () async {
+      for (var i = 1; i <= 4; i++) {
+        s.sites['https://a.site/$i.png'] = await _plain(i == 3 ? 1 : i);
+      }
+      n = await v.createNode(NodeType.note, null, title: 'Море');
+      m = await v.createNode(NodeType.note, null, title: 'Кит');
+      one = downloadWebPhotos(v, WebAsker(s, '', ''), n, 'x', l, twins: false);
+      all = downloadWebPhotos(v, WebAsker(s, '', ''), m, 'x', l);
+    });
+    for (var i = 0; i < 200 && (one.running || all.running); i++) {
+      await pumpIo(t, rounds: 2);
+    }
+    expect(
+      [for (final a in n.attachments) a.name],
+      ['001.png', '002.png', '004.png'],
+    );
+    expect(one.retry, isEmpty);
+    expect(one.result, 'Скачано: 3, повторов пропущено: 1');
+    expect(m.attachments, hasLength(4));
+
+    await io(t, () async {
+      for (var i = 1; i <= 4; i++) {
+        s.sites['https://a.site/$i.png'] = await _plain(
+          9 + (i == 3 ? 1 : i) * 5,
+        );
+      }
+    });
+    // On the screen: of two the bigger one is ticked, a switch takes both.
+    final g = WebGathering()
+      ..take(
+        PageLook(
+          first: true,
+          end: true,
+          fresh: {
+            for (var i = 1; i <= 4; i++)
+              i: _photo(i, w: i == 3 ? 900 : 600, h: i == 3 ? 900 : 600),
+          },
+          seq: const [1, 2, 3, 4],
+          tall: 1,
+          next: '',
+          title: 'Море',
+        ),
+      );
+    unawaited(
+      Navigator.push(
+        t.element(find.byType(Scaffold).first),
+        MaterialPageRoute<void>(
+          builder: (_) => WebPickScreen(
+            found: g,
+            address: 'https://a.site/album',
+            asker: WebAsker(s, '', ''),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    await pumpUntil(t, find.byKey(const Key('webTwins')));
+    for (var i = 0; i < 100; i++) {
+      if (find.textContaining('Сверяю').evaluate().isEmpty) break;
+      await pumpIo(t, rounds: 5);
+    }
+    expect(find.text('Выбрано 3 из 4'), findsOneWidget);
+    await t.tap(find.byKey(const Key('webTwins')));
+    await t.pump();
+    expect(find.text('Выбрано 4 из 4'), findsOneWidget);
+    await t.tap(find.byKey(const Key('webTwins')));
+    await t.pump();
     Navigator.pop(t.element(find.byKey(const Key('webGrid'))));
     await pumpIo(t, rounds: 10);
     await t.pump(const Duration(seconds: 12));

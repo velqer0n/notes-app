@@ -115,8 +115,15 @@ class _WebPickScreenState extends State<WebPickScreen> {
     super.dispose();
   }
 
+  /// One photo standing on the page several times is taken each time.
+  /// Kept while the app runs.
+  static var _twins = false;
+
   void _set(WebPhoto w, _Why why) {
     _why[w.key] = why;
+    // A chapter needs all its pages, also those alike or had elsewhere.
+    if (why != _Why.beside && (_chapter?.contains(w.key) ?? false)) return;
+    if (why == _Why.twice && _twins) return;
     if (!_touched.contains(w.key)) _picked.remove(w.key);
   }
 
@@ -190,11 +197,24 @@ class _WebPickScreenState extends State<WebPickScreen> {
       if (!looksSame(print, h, maxDiff: 3)) continue;
       final a = await _bytes(o.url), b = await _bytes(w.url);
       if (a != null && b != null && await samePicture(a, b)) {
-        _set(w, _Why.twice);
+        // Of two the bigger one is taken.
+        final better = _big(w, b) > _big(o, a) && _why[o.key] == null;
+        _set(better ? o : w, _Why.twice);
         return;
       }
     }
   }
+
+  static int _big(WebPhoto w, Uint8List b) =>
+      w.width > 0 && w.height > 0 ? w.width * w.height : b.length;
+
+  void _takeTwins(bool on) => setState(() {
+    _twins = on;
+    for (final e in _why.entries) {
+      if (e.value != _Why.twice) continue;
+      on ? _picked.add(e.key) : _picked.remove(e.key);
+    }
+  });
 
   void _tap(WebPhoto w) => setState(() {
     _touched.add(w.key);
@@ -303,6 +323,8 @@ class _WebPickScreenState extends State<WebPickScreen> {
       widget.address,
       take,
       openPages: _openPages,
+      // Ticked by hand: it is wanted.
+      twins: _twins || take.any((w) => _why[w.key] == _Why.twice),
     );
     Navigator.pop(context, true);
   }
@@ -455,6 +477,17 @@ class _WebPickScreenState extends State<WebPickScreen> {
                       ),
                 ],
               ),
+            ),
+          if (_chapter == null && _count(_Why.twice) > 0)
+            SwitchListTile(
+              key: const Key('webTwins'),
+              dense: true,
+              title: const Text('Брать и повторы'),
+              subtitle: Text(
+                'Одно и то же фото встретилось ещё: ${_count(_Why.twice)}',
+              ),
+              value: _twins,
+              onChanged: _takeTwins,
             ),
           if (_photos.any((w) => w.page != null))
             SwitchListTile(
