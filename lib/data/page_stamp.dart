@@ -57,11 +57,22 @@ class _Alone {
     this.dots,
   );
 
-  static _Alone? of(Uint8List c) {
+  /// Looked for in the whole corner, then nearer to the side of the page:
+  /// a drawing may reach into the corner from the middle.
+  static _Alone? of(Uint8List c, {required bool right}) {
+    for (final wide in const [cornerW, 430, 320, 240]) {
+      final from = right ? cornerW - wide : 0;
+      if (_within(c, from, from + wide, right) case final a?) return a;
+    }
+    return null;
+  }
+
+  static _Alone? _within(Uint8List c, int from, int to, bool right) {
     final tones = List.filled(256, 0);
     const all = cornerW * cornerH;
     for (var i = 0; i < all; i++) {
-      tones[_light(c, i).round()]++;
+      final x = i % cornerW;
+      if (x >= from && x < to) tones[_light(c, i).round()]++;
     }
     var paper = 0;
     for (var i = 1; i < 256; i++) {
@@ -70,7 +81,7 @@ class _Alone {
     // Only what is at the foot: a drawing may end higher up.
     bool isInk(int i) => (_light(c, i) - paper).abs() > 24;
     bool bare(int y) {
-      for (var x = 0; x < cornerW; x++) {
+      for (var x = from; x < to; x++) {
         if (isInk(y * cornerW + x)) return false;
       }
       return true;
@@ -88,7 +99,7 @@ class _Alone {
     final ink = Uint8List(all);
     var l = cornerW, r = 0, dots = 0;
     for (var y = t; y < b; y++) {
-      for (var x = 0; x < cornerW; x++) {
+      for (var x = from; x < to; x++) {
         final i = y * cornerW + x;
         if (!isInk(i)) continue;
         ink[i] = 1;
@@ -101,6 +112,8 @@ class _Alone {
     final w = r - l, h = b - t;
     if (dots < 120 || w < 50 || w < h * 2 || dots > w * h * 0.7) return null;
     if (l < 3 || r > cornerW - 1) return null;
+    // Wider than between two letters: else it may go on over the drawing.
+    if (to - from < cornerW && (right ? l - from : to - r) < 24) return null;
     return _Alone(c, ink, paper, l, t, r, b, dots);
   }
 
@@ -125,28 +138,36 @@ class _Alone {
   }
 }
 
-/// The stamp three or more of the pages have alone in the same corner (or
-/// two, with the others showing it over their drawings); those others tell
-/// how much shows through it.
+/// The stamp three or more of the pages have alone in the same corner; or two
+/// or even one, with the others showing it over their drawings. Those others
+/// tell how much shows through it.
 PageStamp? findStamp(({List<Uint8List> left, List<Uint8List> right}) pages) {
-  var same = <_Alone>[];
-  var right = true;
+  final groups = <(bool, List<_Alone>)>[];
   for (final side in const [true, false]) {
     final all = [
-      for (final c in side ? pages.right : pages.left) ?_Alone.of(c),
+      for (final c in side ? pages.right : pages.left)
+        ?_Alone.of(c, right: side),
     ];
+    final taken = <_Alone>{};
     for (final a in all) {
+      if (taken.contains(a)) continue;
       final like = [
         for (final b in all)
           if (a.sharedWith(b) > 0.85 && b.sharedWith(a) > 0.85) b,
       ];
-      if (like.length >= 2 && like.length > same.length) {
-        same = like;
-        right = side;
-      }
+      taken.addAll(like);
+      groups.add((side, like));
     }
   }
-  if (same.isEmpty) return null;
+  groups.sort((a, b) => b.$2.length.compareTo(a.$2.length));
+  for (final (right, same) in groups.take(6)) {
+    final found = _stampOf(same, right, right ? pages.right : pages.left);
+    if (found != null) return found;
+  }
+  return null;
+}
+
+PageStamp? _stampOf(List<_Alone> same, bool right, List<Uint8List> pages) {
   final l = math.max(0, same.map((a) => a.l).reduce(math.min) - 4);
   final t = math.max(0, same.map((a) => a.t).reduce(math.min) - 4);
   final r = math.min(cornerW, same.map((a) => a.r).reduce(math.max) + 4);
@@ -172,18 +193,21 @@ PageStamp? findStamp(({List<Uint8List> left, List<Uint8List> right}) pages) {
   for (var i = 0; i < shape.length; i++) {
     shape[i] = shape[i] < 0.04 ? 0 : math.min(shape[i], 1.1);
   }
-  final paints = _paints([
-    for (final c in right ? pages.right : pages.left)
-      _blocks(shape, l, t, r, b, (i) => _light(c, i)),
-  ]);
+  final paints = _paints(
+    [for (final c in pages) _blocks(shape, l, t, r, b, (i) => _light(c, i))],
+    [for (final c in pages) ?_onBlack(c, shape, l, t, r, b)],
+  );
   final found = PageStamp(right, shape, l, t, r, b, paints);
   if (same.length > 2) return found;
-  // Two alike may be by chance, unless the other pages show it too.
+  // Fewer may be by chance, unless the other pages show it too.
   final own = {for (final a in same) a.corner};
-  final more = (right ? pages.right : pages.left).where(
-    (c) => !own.contains(c) && coverOf(c, found) != null,
-  );
-  return more.length > 1 ? found : null;
+  final rest = [
+    for (final c in pages)
+      if (!own.contains(c)) c,
+  ];
+  final more = rest.where((c) => coverOf(c, found) != null).length;
+  final enough = same.length == 2 ? 2 : math.max(3, rest.length / 2);
+  return more >= enough ? found : null;
 }
 
 int _sign(_Alone a) {
@@ -227,9 +251,43 @@ List<(double under, double beside)> _blocks(
   return out;
 }
 
+/// How light the letters are on a page that is black beside them, if only in
+/// part: then many of their dots are of one light. Null: no such page.
+double? _onBlack(Uint8List c, Float32List shape, int l, int t, int r, int b) {
+  final letters = List.filled(256, 0), others = List.filled(256, 0);
+  var n = 0, dark = 0, beside = 0;
+  for (var y = t; y < b; y++) {
+    for (var x = l; x < r; x++) {
+      final i = y * cornerW + x;
+      if (shape[i] > 0.9) {
+        letters[_light(c, i).round()]++;
+        n++;
+      } else if (shape[i] == 0) {
+        beside++;
+        others[_light(c, i).round()]++;
+        if (_light(c, i) < 10) dark++;
+      }
+    }
+  }
+  if (dark < beside * 0.3) return null;
+  int near(List<int> of, int v) =>
+      of.sublist(v - 5, v + 6).fold(0, (a, b) => a + b);
+  var best = 20;
+  for (var v = 20; v < 150; v++) {
+    if (near(letters, v) > near(letters, best)) best = v;
+  }
+  // The letters have that light, and the drawing hardly does.
+  final part = near(letters, best) / math.max(1, n);
+  final drawn = near(others, best) / beside;
+  return part < 0.1 || drawn > part / 4 ? null : best / 255;
+}
+
 /// What the letters are painted with, told by the light under them and
 /// beside them on each page.
-List<StampPaint> _paints(List<List<(double under, double beside)>> pages) {
+List<StampPaint> _paints(
+  List<List<(double under, double beside)>> pages,
+  List<double> onBlack,
+) {
   double? middle(List<double> l, int least) =>
       l.length < least ? null : (l..sort())[l.length ~/ 2];
   final black = <double>[], white = <double>[];
@@ -252,7 +310,7 @@ List<StampPaint> _paints(List<List<(double under, double beside)>> pages) {
   }
 
   add(middle(black, 6), 0);
-  add(middle(white, 6), 255);
+  add(middle(white, 6) ?? middle(onBlack, 1), 255);
   // Or one of some grey for all the pages: then it fades light places and
   // dark ones by the same part.
   all.sort((p, q) => p.$2.compareTo(q.$2));
@@ -344,8 +402,12 @@ StampCover? coverOf(Uint8List corner, PageStamp stamp) {
   StampCover? best;
   var least = double.infinity;
   for (final p in stamp.paints) {
-    final got = _counted(corner, _fitted(corner, stamp, p.tone), p);
-    if (got != null && got.$2 < least) (best, least) = got;
+    // Lines of the drawing may pull the letters aside: where they stand on
+    // the other pages is tried too.
+    for (final at in {stamp, _fitted(corner, stamp, p.tone)}) {
+      final got = _counted(corner, at, p);
+      if (got != null && got.$2 < least) (best, least) = got;
+    }
   }
   return best;
 }
@@ -399,6 +461,37 @@ StampCover? _onBare(Uint8List corner, PageStamp s) {
   return (l: l, t: t, r: r, b: b, rgba: out);
 }
 
+/// Saving the picture leaves specks around letters. Where nothing is drawn
+/// near a dot, it is plain white or black.
+void _even(Uint8List out, Float32List now, PageStamp s) {
+  const by = 3;
+  final w = s.r - s.l;
+  for (var y = s.t; y < s.b; y++) {
+    for (var x = s.l; x < s.r; x++) {
+      var low = 255.0, high = 0.0, sum = 0.0, n = 0;
+      for (var v = math.max(s.t, y - by); v <= math.min(s.b - 1, y + by); v++) {
+        for (
+          var u = math.max(s.l, x - by);
+          u <= math.min(s.r - 1, x + by);
+          u++
+        ) {
+          final p = now[v * cornerW + u].clamp(0.0, 255.0);
+          low = math.min(low, p);
+          high = math.max(high, p);
+          sum += p;
+          n++;
+        }
+      }
+      final tone = low > 215 && sum / n > 247
+          ? 255
+          : high < 40 && sum / n < 8
+          ? 0
+          : null;
+      if (tone != null) _put(out, (y - s.t) * w + x - s.l, tone, tone, tone);
+    }
+  }
+}
+
 /// The page as it was under letters painted with [p], and how much of them is
 /// still to be seen; null when they were other letters.
 (StampCover, double)? _counted(Uint8List corner, PageStamp s, StampPaint p) {
@@ -424,14 +517,24 @@ StampCover? _onBare(Uint8List corner, PageStamp s) {
     }
   }
   if (spoiled > touched * 0.05) return null;
-  double apart(double Function(int i) light) {
-    final all = _blocks(shape, l, t, r, b, light);
-    if (all.isEmpty) return 0;
-    return all.fold(0.0, (v, p) => v + (p.$1 - p.$2).abs()) / all.length;
-  }
+  _even(out, now, s);
+  List<double> apart(double Function(int i) light) => [
+    for (final (u, o) in _blocks(shape, l, t, r, b, light)) (u - o).abs(),
+  ];
+  double mean(List<double> v) =>
+      v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
 
   // The letters have to be gone, not turned into other ones.
-  final was = apart((i) => _light(corner, i)), left = apart((i) => now[i]);
-  if (left >= was * 0.6) return null;
+  final was = apart((i) => _light(corner, i)), then = apart((i) => now[i]);
+  final left = mean(then);
+  if (left >= mean(was) * 0.6) {
+    // A line of the drawing may outweigh them in a place or two: then by
+    // what became of most places.
+    final parts = [
+      for (var i = 0; i < was.length; i++)
+        if (was[i] > 8) then[i] / was[i],
+    ]..sort();
+    if (parts.length < 3 || parts[parts.length ~/ 2] > 0.5) return null;
+  }
   return ((l: l, t: t, r: r, b: b, rgba: out), left);
 }

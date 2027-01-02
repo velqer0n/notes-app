@@ -207,6 +207,30 @@ void main() {
     expect((await contentOf(p, cover: cover)).bottom, lessThan(0.93));
   });
 
+  test('one page with it on bare paper is enough, if others show it', () async {
+    void panel(Canvas c, double w) {
+      art(c, w);
+      c.drawRect(Rect.fromLTWH(0, 900, w - 480, 370), Paint());
+    }
+
+    void beside(Canvas c, double w) =>
+        c.drawRect(Rect.fromLTWH(0, 900, w - 480, 370), Paint());
+    Future<Uint8List> one(void Function(Canvas, double) also) =>
+        corner(page(also: also, strength: 0.38, tone: Colors.black));
+    final clean = await one(beside), drawn = await one(panel);
+    final s = stampOf([clean, drawn, await one(art), drawn])!;
+    expect(coverOf(clean, s), isNotNull);
+    final c = coverOf(drawn, s)!;
+    expect(off(await corner(page(also: panel, stamp: false)), c), lessThan(5));
+    // The same words on one page alone are no stamp.
+    Future<Uint8List> no(void Function(Canvas, double) also) =>
+        corner(page(also: also, stamp: false));
+    expect(
+      stampOf([clean, await no(panel), await no(art), await no(beside)]),
+      isNull,
+    );
+  });
+
   testWidgets('the reader hides it when told, and shows it again', (t) async {
     final (app, _) = await startApp(t);
     await setupVault(t);
