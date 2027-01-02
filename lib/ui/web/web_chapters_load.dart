@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 
 import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/page_fix.dart' show putPages;
 import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show firstPageCover, putChapter;
 import '../../data/vault.dart';
@@ -43,12 +44,16 @@ class WebChapter {
     required this.photos,
     required this.asker,
     this.openPages = false,
+    this.said = 0,
   });
+
+  /// How many pages the site itself says there are; 0 = it does not.
+  final int said;
 
   /// The big copy lies on the page of each photo.
   final bool openPages;
 
-  String get said => name.number.isNotEmpty
+  String get called => name.number.isNotEmpty
       ? '${name.volume.isEmpty ? '' : 'том ${name.volume}, '}'
             'глава ${name.number}'
       : label.isEmpty
@@ -58,6 +63,10 @@ class WebChapter {
   final _files = <int, (File, String)>{};
   final _why = <String>{};
   Directory? _dir;
+
+  /// Stands in the place of a shorter one, whose pages are kept.
+  var _over = false;
+  int get lack => lacks.length + math.max(0, said - photos.length);
 
   /// As it lies in the comic, maybe without some pages yet.
   Chapter? _put;
@@ -97,6 +106,13 @@ class WebChaptersRun {
     asker.page?.hold();
     unawaited(_go());
   }
+
+  /// Chapters that were here already and were only filled up.
+  var _old = 0;
+
+  /// Seconds to wait before asking once more for what did not come.
+  @visibleForTesting
+  static List<int> pauses = const [4, 15];
 
   static final _work = BackgroundWork.instance;
   late final WorkTask task;
@@ -160,7 +176,7 @@ class WebChaptersRun {
     task,
     line: c == null
         ? '$_done из $all'
-        : '${c.said} · $got из ${c.photos.length}',
+        : '${c.called} · $got из ${c.photos.length}',
     progress: math.min(
       1,
       (_done + (c == null ? 0 : got / c.photos.length)) / math.max(1, all),
@@ -169,6 +185,19 @@ class WebChaptersRun {
 
   /// The pages of [c] that are not here yet.
   Future<void> _load(WebChapter c) async {
+    await _ask(c, 3);
+    // A site that is asked much gives less for a while: later and calmer.
+    for (final s in pauses) {
+      if (c.lacks.isEmpty || c._files.isEmpty || stopped) return;
+      for (var i = 0; i < s * 4 && !stopped; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+      c._why.clear();
+      await _ask(c, 1);
+    }
+  }
+
+  Future<void> _ask(WebChapter c, int at) async {
     final dir = c._dir ??= await (await c.asker.services.tempDir()).createTemp(
       'webch_',
     );
@@ -203,11 +232,11 @@ class WebChaptersRun {
       }
     }
 
-    await Future.wait([worker(), worker(), worker()]);
+    await Future.wait([for (var i = 0; i < at; i++) worker()]);
   }
 
-  /// What has come as one chapter.
-  Future<void> _join(WebChapter c) async {
+  /// What has come as one chapter; how many pages there are more.
+  Future<int> _join(WebChapter c) async {
     final made = File(p.join(c._dir!.path, 'made.zip'));
     final z = await ZipOut.create(made);
     var whole = false;
@@ -224,6 +253,29 @@ class WebChaptersRun {
       whole = true;
     } finally {
       await z.close(whole: whole);
+    }
+    // Taken from this very page before and shorter: the new pages go in its
+    // place, the former are kept.
+    final old = c._put == null ? cameFrom(n, c.url) : null;
+    if (old != null && !old.away) {
+      c._put = old;
+      _old++;
+      if (old.pages >= c._files.length) {
+        await made.delete();
+        // Asked again and it shows no more: not offered for ever.
+        if (c.lacks.isEmpty) await _lack(c, 0);
+        return 0;
+      }
+      c._over = true;
+    }
+    if (c._over) {
+      final id = c._put!.id;
+      final before =
+          chaptersOf(n).where((x) => x.id == id).firstOrNull?.pages ?? 0;
+      await putPages(v, n, id, made);
+      if (await made.exists()) await made.delete();
+      await _lack(c);
+      return c._files.length - before;
     }
     final was_ = c._put;
     // It may have got its name since.
@@ -251,6 +303,18 @@ class WebChaptersRun {
     await putChapter(v, n, ch, got);
     if (had != null) await v.removeAttachment(n, had.att);
     c._put = ch;
+    await _lack(c);
+    return c._files.length - (had?.pages ?? 0);
+  }
+
+  /// What is missing is said where the chapter stands.
+  Future<void> _lack(WebChapter c, [int? left]) async {
+    final l = chaptersOf(n);
+    for (final x in l) {
+      if (x.id == c._put!.id) x.lack = left ?? c.lack;
+    }
+    setChapters(n, l);
+    await v.save(n);
   }
 
   Future<bool> _take(WebChapter c) async {
@@ -261,18 +325,23 @@ class WebChaptersRun {
       return false;
     }
     if (c._files.isEmpty || c._files.length == before && c._put != null) {
-      missed[c.said] = c._why.isEmpty ? 'не успели' : c._why.join(', ');
+      missed[c.called] = c._why.isEmpty ? 'не успели' : c._why.join(', ');
       return false;
     }
-    await _join(c);
-    _pages += c._files.length - before;
+    _pages += await _join(c);
+    if (c.lack > 0 && c.lacks.isEmpty && c.photos.length < c.said) {
+      missed[c.called] =
+          'на сайте ${c.said} стр., показал он ${c.photos.length}';
+      await _drop(c);
+      return false;
+    }
     if (c.lacks.isEmpty) {
-      missed.remove(c.said);
+      missed.remove(c.called);
       await _drop(c);
       return true;
     }
     final l = c.lacks;
-    missed[c.said] =
+    missed[c.called] =
         'нет страниц ${l.take(8).join(', ')}${l.length > 8 ? '…' : ''}'
         '${c._why.isEmpty ? '' : ' (${c._why.join(', ')})'}';
     return false;
@@ -300,7 +369,7 @@ class WebChaptersRun {
       try {
         await _take(c);
       } catch (_) {
-        missed[c.said] = 'не получилось сохранить';
+        missed[c.called] = 'не получилось сохранить';
       }
       _done++;
       _say();
@@ -313,7 +382,7 @@ class WebChaptersRun {
       }
     }
     for (final c in _line) {
-      missed[c.said] = 'не успели';
+      missed[c.called] = 'не успели';
     }
     await _read();
     // Closed by the lock: it is offered again after the way in.
@@ -343,7 +412,11 @@ class WebChaptersRun {
           ? 'Комикса больше нет'
           : [
               if (stopped) 'Остановлено',
-              'Глав: $put, страниц: $_pages',
+              _old > 0 && _old >= put
+                  ? _pages > 0
+                        ? 'Глав проверено: $put, добавлено страниц: $_pages'
+                        : 'Глав проверено: $put, новых страниц нет'
+                  : 'Глав: $put, страниц: $_pages',
               if (missed.isNotEmpty) 'не всё дошло: ${missed.length}',
             ].join(', '),
       failed: _gone || missed.isNotEmpty,

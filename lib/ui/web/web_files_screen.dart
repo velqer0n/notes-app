@@ -91,8 +91,16 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
       final here = name.isEmpty || widget.chapters
           ? null
           : alreadyHere(v, name, comic: widget.title);
-      if (_inComic(f)) {
-        _why[f.key] = 'уже есть в комиксе';
+      final got = _comic == null ? null : cameFrom(_comic, f.url);
+      if (got != null && got.lack > 0 && !got.away) {
+        // Not all pages came then.
+        _why[f.key] =
+            'есть не вся: ${got.pages} стр. из ${got.pages + got.lack}';
+        _picked.add(f.key);
+      } else if (_inComic(f)) {
+        _why[f.key] = got == null || got.pages == 0
+            ? 'уже есть в комиксе'
+            : 'уже есть, ${got.pages} стр.';
       } else if (here != null) {
         _why[f.key] = 'уже есть: «$here»';
       } else if (!f.page && waiting.contains(name.toLowerCase())) {

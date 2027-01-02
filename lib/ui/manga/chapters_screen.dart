@@ -960,7 +960,10 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               ),
                               subtitle: Text(
                                 [
-                                  if (c.pages > 0) '${c.pages} стр.',
+                                  if (c.pages > 0)
+                                    c.lack > 0
+                                        ? '${c.pages} стр. из ${c.pages + c.lack}'
+                                        : '${c.pages} стр.',
                                   c.away ? 'в архиве' : packSize(c.size),
                                   if (c.read) 'прочитано',
                                   if (!c.away && c.sent > 0)

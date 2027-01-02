@@ -36,6 +36,9 @@ class Chapter {
   /// its place or thrown away; '' = a chapter like any other.
   String of;
 
+  /// How many pages did not come from the site; 0 = all are here.
+  int lack;
+
   Chapter({
     required this.id,
     this.att = '',
@@ -50,6 +53,7 @@ class Chapter {
     this.words = const {},
     this.by = const {},
     this.of = '',
+    this.lack = 0,
   });
 
   /// The pages are not on the phone.
@@ -84,6 +88,7 @@ class Chapter {
     words: words,
     by: by,
     of: of,
+    lack: lack,
   );
 
   /// What is the same chapter, wherever it came from. The coloured one
@@ -114,6 +119,7 @@ class Chapter {
     if (words.isNotEmpty) 'words': words,
     if (by.isNotEmpty) 'by': by,
     if (of.isNotEmpty) 'of': of,
+    if (lack > 0) 'lack': lack,
   };
 
   factory Chapter.fromJson(Map j) => Chapter(
@@ -128,6 +134,7 @@ class Chapter {
     read: j['read'] == true,
     sent: (j['sent'] as num?)?.toInt() ?? 0,
     of: '${j['of'] ?? ''}',
+    lack: (j['lack'] as num?)?.toInt() ?? 0,
     by: {
       for (final e in ((j['by'] as Map?) ?? const {}).entries)
         '${e.key}': '${e.value}',

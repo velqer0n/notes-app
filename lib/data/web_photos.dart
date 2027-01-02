@@ -170,7 +170,8 @@ const _items = r'''
     return m ? m[0] : '';
   }
   function items(links){
-    var out = [], here = {};
+    var out = [], here = {}, shared = {}, stand = window.__nottyStand = window.__nottyStand || {};
+    every('img', function(e){ var u = e.currentSrc || e.src; if (u) shared[u] = (shared[u] || 0) + 1 });
     function put(t, key, e, d){
       if (here[t + key]) return;
       here[t + key] = 1;
@@ -247,6 +248,8 @@ const _items = r'''
       });
       var src = e.currentSrc || e.src || better;
       if (/^data:/.test(src) && (better || src.length < 3000)) src = better;
+      // One picture in the place of many that are to come.
+      if (!better && (shared[src] > 2 || stand[src])) { stand[src] = 1; return }
       // Not come yet: looked at again after the next step.
       if (!src || (!e.complete && !e.naturalWidth && !better && !e.getAttribute('src'))) return;
       add(e, src, better, e.naturalWidth, e.naturalHeight);
@@ -443,6 +446,58 @@ const _items = r'''
     }
     return box;
   }
+  // Places where pictures are to come but none stands: [now], all that do.
+  function holes(now, only){
+    var l = [], has = new Set(), lists = new Set();
+    now.forEach(function(i){
+      if (i.t !== 'p') return;
+      lists.add(i.e.parentElement);
+      if (i.e.parentElement) lists.add(i.e.parentElement.parentElement);
+      for (var e = i.e; e; e = e.parentElement) has.add(e);
+    });
+    var n = 0;
+    every('img,div,li,section,figure,span,p,a', function(e){
+      if (l.length > 400 || ++n > 6000 || has.has(e) || only && !only.contains(e) || outside(e)) return;
+      if (e.clientWidth < innerWidth * 0.4 || e.clientHeight < 150) return;
+      if (e.tagName !== 'IMG') {
+        if (e.querySelector('iframe,video,canvas,form,input') || text(e).length > 14) return;
+        for (var i = 0; i < e.children.length; i++) if (e.children[i].clientHeight >= 150) return;
+        var up = e.parentElement, like = up ? Array.prototype.filter.call(up.children, function(x){ return x.tagName === e.tagName && x.className === e.className }).length : 0;
+        if (like < 3 && !lists.has(up)) return;
+      }
+      l.push(e);
+    });
+    return l;
+  }
+  // The pages a chapter is made of, where the page itself carries the whole
+  // list for its reader: of the same folder as those seen.
+  function listed(seen){
+    var by = {}, best = '', all = 0;
+    function dir(u){ return u.split(/[?#]/)[0].replace(/[^\/]*$/, '') }
+    Object.keys(seen).forEach(function(u){ if (web(u)) { all++; var d = dir(u); by[d] = (by[d] || 0) + 1; if (!best || by[d] > by[best]) best = d } });
+    if (!best || by[best] < 2 || by[best] < all * 0.6) return [];
+    var got = [];
+    Array.prototype.forEach.call(document.scripts, function(s){
+      var t = s.src ? '' : s.textContent || '';
+      if (t.length < 50 || t.length > 3e6) return;
+      t = t.replace(/\\u002[fF]/g, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+      var re = /(?:https?:)?\/\/[^"'`\s\\<>)]+/g, m, run = [], at = 0, had = {};
+      function close(){
+        var hit = run.filter(function(u){ return seen[u.split(/[?#]/)[0]] }).length;
+        if (hit >= by[best] * 0.8 && run.length > got.length && run.length < 1000) got = run;
+        run = []; had = {};
+      }
+      while ((m = re.exec(t))) {
+        var u = abs(m[0]), k = u.split(/[?#]/)[0];
+        if (dir(u) !== best || !file.test(u)) continue;
+        if (run.length && m.index - at > 400) close();
+        at = m.index + m[0].length;
+        if (!had[k]) { had[k] = 1; run.push(u) }
+      }
+      close();
+    });
+    return got;
+  }
 ''';
 
 /// Runs in the page: what photos and files stand there now, then a step down.
@@ -492,10 +547,23 @@ const _collect = r'''
   });
   // A reader of one page at a time: what stands below it is not of it either.
   if (!ends.length && P && P.n > 1) ends = belows().filter(function(b){ return pics.some(function(i){ return b.compareDocumentPosition(i.e) & 2 }) });
-  groups(pics).forEach(function(g, k){ in_[S.ids[pics[k].id]] = g });
+  var of = groups(pics);
+  of.forEach(function(g, k){ in_[S.ids[pics[k].id]] = g });
+  // Words in the middle of the pages themselves end nothing.
+  ends = ends.filter(function(b){
+    var a = -1, z = -1;
+    pics.forEach(function(i, k){ if (b.compareDocumentPosition(i.e) & 2) a = k; else if (z < 0 && b.compareDocumentPosition(i.e) & 4) z = k });
+    if (a < 0 || z < 0 || of[a] !== of[z] || !of[a]) return true;
+    var x = pics[a].e.getBoundingClientRect(), y = pics[z].e.getBoundingClientRect();
+    return Math.min(y.width, y.height) < innerWidth * 0.8 || Math.abs(x.width - y.width) > x.width * 0.05;
+  });
   pics.forEach(function(i){
     if (ends.some(function(b){ return b.compareDocumentPosition(i.e) & 4 && !(b.compareDocumentPosition(i.e) & 1) })) under.push(S.ids[i.id]);
   });
+  // All pages seen so far, by their addresses.
+  S.seen = S.seen || {};
+  big(pics).forEach(function(i){ if (under.indexOf(S.ids[i.id]) < 0) S.seen[i.d.u.split(/[?#]/)[0]] = 1 });
+  var told = said(S), have = Object.keys(S.seen).length;
   var box = scroller();
   var tall = box.scrollHeight, view = box.clientHeight || innerHeight;
   // It has not moved since the last step: a zoomed out page ends sooner
@@ -506,7 +574,8 @@ const _collect = r'''
   var done = only && only.getBoundingClientRect().bottom <= innerHeight;
   var end = true;
   if (!S.back) {
-    if (!done) box.scrollTop = top + view * 1.5;
+    // No further than a screen: some pages come only when they are seen.
+    if (!done) box.scrollTop = top + view * (S.slow ? 0.45 : 0.9);
     end = done || stuck || box.scrollTop + view >= box.scrollHeight - 4;
   }
   // Passed too fast to come: each is gone back to.
@@ -518,16 +587,31 @@ const _collect = r'''
       if (now.some(function(i){ return i.e === e })) return;
       if (e.loading === 'lazy' || Array.prototype.some.call(e.attributes, function(x){ return /^data-/.test(x.name) && x.value.length > 5 }) || /lazy/i.test(e.className)) late = e;
     });
+    if (!late && pics.length && !(told > 2 && have >= told) && (S.vain || 0) < 12 && S.went < 400) {
+      if (S.holed !== S.n) { S.holed = S.n; S.holes = holes(now, only) }
+      late = S.holes.find(function(e){ return e.__nottyV !== S && e.isConnected && e.getClientRects().length && !now.some(function(i){ return e.contains(i.e) }) }) || null;
+    }
     if (late) { late.__nottyV = S; S.went++; S.back = true; late.scrollIntoView({block: 'start'}); end = false }
     else if (S.back) { S.back = false; S.vain = 0; if (!done) box.scrollTop = box.scrollHeight; S.top = null }
   }
   var next = '', words = /^(next|next page|older( posts)?|следующая|следующая страница|вперёд|вперед|далее|дальше|›|»|→|>)\s*[›»→>]?$/i;
   var went = false;
+  // «4 / 57»: until there are as many the page is asked for more. Up and down
+  // at its end, then once more from the top, slower.
+  if (end && !only && told > have && have > 0 && !(P && P.k < P.n && tall < view * 3)) {
+    if (S.most !== have) { S.most = have; S.push = 0 }
+    if ((S.push = (S.push || 0) + 1) === 12 && !S.slow) { S.slow = 1; S.push = 0; box.scrollTop = 0; S.top = null; end = false }
+    else if (S.push < (S.slow ? 20 : 12)) {
+      box.scrollTop = S.push % 2 ? Math.max(0, box.scrollHeight - view * 2) : box.scrollHeight;
+      S.top = null; end = false;
+    }
+  }
   if (end && P && P.k < P.n) {
     S.pages = S.pages || {};
     var shown = big(pics).filter(function(i){ return under.indexOf(S.ids[i.id]) < 0 });
     shown.forEach(function(i){ S.pages[i.id] = 1 });
-    if (shown.length < 3 && Object.keys(S.pages).length < P.n && (S.flips = S.flips || 0) < 999) {
+    // Of a reader of one page the next few may wait beside it.
+    if ((shown.length < 3 || tall < view * 3 && shown.length < P.n) && Object.keys(S.pages).length < P.n && (S.flips = S.flips || 0) < 999) {
       // The picture of this page has to come first.
       if (S.turned === S.n && (S.idle = (S.idle || 0) + 1) < 8) end = false;
       else if ((S.same = S.pk === P.k ? (S.same || 0) + 1 : 0) < 3) {
@@ -553,7 +637,7 @@ const _collect = r'''
     if (l) { next = abs(l.getAttribute('href')); if (!web(next) || new URL(next).host !== location.host || next.split('#')[0] === location.href.split('#')[0]) next = '' }
   }
   var og = document.querySelector('meta[property="og:title"]'), h1 = document.querySelector('h1');
-  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: said(S), ahead: ahead(), turn: went, tall: tall, end: end, next: next,
+  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: told, listed: end ? listed(S.seen) : [], ahead: ahead(), turn: went, tall: tall, end: end, next: next,
     title: ((h1 && h1.innerText.trim()) || (og && og.content) || document.title || '').split('\n')[0].slice(0, 200)});
 })()
 ''';
@@ -818,6 +902,9 @@ class PageLook {
   final int said;
   final PageAhead ahead;
 
+  /// Addresses of all pages, when the page carries the whole list.
+  final List<String> listed;
+
   /// A page of a reader was turned just now.
   final bool turn;
   final String next, title;
@@ -827,6 +914,7 @@ class PageLook {
     this.lists = const {},
     this.under = const {},
     this.said = 0,
+    this.listed = const [],
     required this.first,
     required this.end,
     required this.fresh,
@@ -871,6 +959,10 @@ class PageLook {
       },
       said: (j['said'] as num?)?.toInt() ?? 0,
       ahead: PageAhead.of(j['ahead']),
+      listed: [
+        for (final x in j['listed'] as List? ?? const [])
+          if (isWebAddress('$x')) '$x',
+      ],
       turn: j['turn'] == true,
       next: '${j['next'] ?? ''}',
       title: '${j['title'] ?? ''}'.trim(),
@@ -968,6 +1060,9 @@ class WebGathering {
   int said = 0;
   PageAhead ahead = const PageAhead();
 
+  /// All pages by the page's own list; empty = it has none.
+  List<String> listed = const [];
+
   /// The user marked from where to where: nothing to guess.
   bool marked = false;
 
@@ -1054,6 +1149,7 @@ class WebGathering {
       l.under.contains(n) ? _under.add(id) : _under.remove(id);
     }
     said = math.max(said, l.said);
+    if (l.listed.length > listed.length) listed = l.listed;
     if (l.ahead.any || l.ahead.names.isNotEmpty) ahead = l.ahead;
     // After the one it stands behind; before the first known one if there
     // is none; else at the end.

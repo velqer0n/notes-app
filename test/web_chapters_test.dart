@@ -37,6 +37,10 @@ class _Page extends WebPage {
   final next = <String, String>{};
   final opened = <String>[];
 
+  /// How many pages a site says a chapter has; the list a page carries.
+  final said = <String, int>{};
+  final listed = <String, List<String>>{};
+
   /// What was touched last; where the touched thing leads from a page.
   Map<String, Object?>? tap;
   final leads = <String, String>{};
@@ -111,6 +115,8 @@ class _Page extends WebPage {
       'tall': 1000,
       'end': true,
       'next': '',
+      'said': said[address.value] ?? 0,
+      'listed': listed[address.value] ?? const [],
       'title': title,
       'ahead': {'u': ?next[address.value]},
     });
@@ -324,6 +330,100 @@ void main() {
     // No photo is left in the note itself.
     expect(n.attachments.where((a) => a.kind == AttachmentKind.image), isEmpty);
     await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('a short chapter says so and is filled up later', (t) async {
+    final (s, n) = await begin(t);
+    String at(int i) => 'https://a.site/read/7/90$i.html';
+    // The site says ten and shows four; another carries its whole list.
+    s.page.said[at(2)] = 10;
+    s.page.listed[at(4)] = [
+      for (var k = 0; k < 7; k++) 'https://a.site/p/4/$k.png?s=$k',
+    ];
+    for (var k = 4; k < 7; k++) {
+      s.sites['https://a.site/p/4/$k.png?s=$k'] = _png;
+    }
+    Future<void> take() async {
+      await till(
+        t,
+        () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+      );
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(find.byKey(const Key('webChaptersTake')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('webSave')));
+    }
+
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    await take();
+    await till(t, () => chaptersOf(n).length == 5);
+    await till(t, () => s.page.opened.last == 'https://a.site/kano');
+    Chapter of(String no) => chaptersOf(n).firstWhere((c) => c.number == no);
+    expect((of('2').pages, of('2').lack), (4, 6));
+    expect((of('3').pages, of('3').lack), (4, 0));
+    expect((of('4').pages, of('4').lack), (7, 0));
+    final links = [for (var i = 2; i < 6; i++) _l(at(i), '1 - $i Имя $i')];
+    expect([for (final f in newChapters(n, links)) f.url], [at(2)]);
+
+    // Now it shows all ten: the same chapter gets them.
+    final id = of('2').id;
+    s.page.pages[at(2)] = [
+      for (var k = 0; k < 10; k++) _photo('https://a.site/p/2/$k.png'),
+    ];
+    for (var k = 4; k < 10; k++) {
+      s.sites['https://a.site/p/2/$k.png'] = _png;
+    }
+    await t.pump(const Duration(seconds: 30));
+    await t.tap(find.byKey(const Key('webGather')));
+    await take();
+    await till(t, () => of('2').pages == 10 && of('2').lack == 0);
+    expect((of('2').id, of('2').pages, of('2').lack), (id, 10, 0));
+    expect(chaptersOf(n), hasLength(5));
+    expect(newChapters(n, links), isEmpty);
+
+    // Taken short by an older version, which did not know it: ticked by hand.
+    s.page.pages[at(5)] = [
+      for (var k = 0; k < 9; k++) _photo('https://a.site/p/5/$k.png'),
+    ];
+    for (var k = 4; k < 9; k++) {
+      s.sites['https://a.site/p/5/$k.png'] = _png;
+    }
+    final five = of('5').id;
+    await t.pump(const Duration(seconds: 30));
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('уже есть, 10 стр.'), findsOneWidget);
+    await t.tap(find.textContaining('Имя 5'));
+    await t.pump();
+    await take();
+    await till(t, () => of('5').pages == 9);
+    expect((of('5').id, of('5').pages), (five, 9));
+    expect(chaptersOf(n), hasLength(5));
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  test('the list a page carries adds what was not seen, in its order', () {
+    WebPhoto p(String u) => WebPhoto(key: u, url: u, thumb: u);
+    const d = 'https://a.site/p/';
+    final l = withListed(
+      [p('${d}1.png'), p('${d}3.png'), p('https://a.site/end.png')],
+      ['${d}1.png?a', '${d}2.png?a', '${d}3.png?a', '${d}4.png?a'],
+    );
+    expect(
+      [for (final x in l) x.url],
+      [
+        '${d}1.png',
+        '${d}2.png?a',
+        '${d}3.png',
+        '${d}4.png?a',
+        'https://a.site/end.png',
+      ],
+    );
   });
 
   testWidgets('an open chapter becomes a chapter and not photos', (t) async {

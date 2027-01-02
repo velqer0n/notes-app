@@ -184,7 +184,19 @@ List<WebFile> chapterLinks(List<WebFile> pages) {
   return best;
 }
 
-/// Those of [links] that [n] does not have.
+/// The chapter of [n] that came from [url].
+Chapter? cameFrom(Node n, String url) {
+  if (n.data['web'] case final Map m) {
+    final ids = {
+      for (final x in m.values)
+        if (x is Map && x['got'] is Map) ?(x['got'] as Map)[url],
+    };
+    return chaptersOf(n).where((c) => ids.contains(c.id)).firstOrNull;
+  }
+  return null;
+}
+
+/// Those of [links] that [n] does not have, or not all pages of them.
 List<WebFile> newChapters(Node? n, List<WebFile> links) {
   if (n == null) return links;
   final had = chaptersOf(n);
@@ -195,9 +207,10 @@ List<WebFile> newChapters(Node? n, List<WebFile> links) {
   };
   return [
     for (final MapEntry(key: f, value: c) in webChapters(links).entries)
-      if (!got.contains(f.url) &&
-          (c.number.isEmpty ||
-              !had.any((x) => x.isOf(c.number, c.volume, c.name))))
+      if ((cameFrom(n, f.url)?.lack ?? 0) > 0 ||
+          !got.contains(f.url) &&
+              (c.number.isEmpty ||
+                  !had.any((x) => x.isOf(c.number, c.volume, c.name))))
         f,
   ];
 }
@@ -243,9 +256,29 @@ List<WebPhoto> chapterPages(List<WebPhoto> l) {
 
 /// The pages of the chapter that [g] was gathered on: without what the site
 /// advises below it. The number of pages it names itself decides.
-List<WebPhoto> chapterOn(WebGathering g) {
+List<WebPhoto> chapterOn(WebGathering g) =>
+    g.marked ? chapterPages(g.photos) : withListed(_chapterOn(g), g.listed);
+
+/// [pages] with those of [listed], the page's own list of them, that were not
+/// seen; in its order.
+List<WebPhoto> withListed(List<WebPhoto> pages, List<String> listed) {
+  String bare(String u) => u.split(RegExp('[?#]')).first;
+  final own = {for (final u in listed) bare(u)};
+  final by = {for (final p in pages) bare(p.url): p};
+  if (own.length <= by.keys.where(own.contains).length) return pages;
+  final first = pages.indexWhere((p) => own.contains(bare(p.url)));
+  if (first < 0) return pages;
+  return [
+    ...pages.take(first),
+    for (final u in listed)
+      by[bare(u)] ?? WebPhoto(key: bare(u), url: u, thumb: u),
+    for (final p in pages.skip(first))
+      if (!own.contains(bare(p.url))) p,
+  ];
+}
+
+List<WebPhoto> _chapterOn(WebGathering g) {
   final all = g.photos;
-  if (g.marked) return chapterPages(all);
   final above = [
     for (final p in all)
       if (!g.under(p)) p,

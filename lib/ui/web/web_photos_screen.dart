@@ -758,7 +758,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         if (mounted) setState(() => _looked++);
         if (!await _wait(1500)) break;
       }
-      await _wait(700);
+      await _wait(l.end ? 700 : 500);
     }
     if (mounted) setState(() => _gathering = false);
     return g;
@@ -1079,6 +1079,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       run.add(
         WebChapter(
           url: url,
+          said: at.said,
           label: at.title,
           name: name,
           photos: pages,
@@ -1129,11 +1130,26 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     if (!mounted) return;
     if (fresh) {
       // Of all that the site has, those that the comic does not.
-      final all = l.length;
+      final all = l;
       l = newChapters(n, l);
       if (l.isEmpty) {
-        Toasts.instance.show('Все главы уже есть: $all');
-        return;
+        final again = await confirm(
+          context,
+          'Все главы уже есть: ${all.length}',
+          message:
+              'Проверить, все ли в них страницы? Где на сайте их больше, '
+              'недостающие добавятся. Прежние страницы можно будет вернуть.',
+          ok: 'ПРОВЕРИТЬ',
+        );
+        if (!again || !mounted) return;
+        l = [
+          for (final f in all)
+            if (cameFrom(n, f.url) != null) f,
+        ];
+        if (l.isEmpty) {
+          Toasts.instance.show('Эти главы взяты не отсюда, сверить не с чем');
+          return;
+        }
       }
     }
     final names = webChapters(l);
@@ -1214,6 +1230,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       run.add(
         WebChapter(
           url: f.url,
+          said: g.said,
           label: f.label,
           name: name,
           photos: pages,

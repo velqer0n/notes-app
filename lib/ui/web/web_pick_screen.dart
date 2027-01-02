@@ -371,6 +371,8 @@ class _WebPickScreenState extends State<WebPickScreen> {
           photos: take,
           asker: widget.asker,
           openPages: _openPages,
+          // Fewer picked by hand are all that is wanted.
+          said: take.length == _chapter?.length ? widget.found.said : 0,
         ),
       );
       if (place.more > 0 && mounted) {
