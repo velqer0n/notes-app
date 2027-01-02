@@ -8,6 +8,11 @@ import 'models.dart';
 import 'templates.dart' show progressOf;
 import 'title_parts.dart' show isRead;
 
+/// Squares a phone draws as black emoji, unseen on dark, as letters are drawn.
+String plainMarks(String s) => s
+    .replaceAll(RegExp('[\u25AA\u25FC\u25FE]\uFE0F?'), '\u25A0')
+    .replaceAll(RegExp('[\u25AB\u25FB\u25FD]\uFE0F?'), '\u25A1');
+
 /// One chapter: an archive of pages among the title's files ([att]), or only
 /// its line when the pages were sent away ([att] is empty).
 class Chapter {
@@ -60,7 +65,12 @@ class Chapter {
   bool get away => att.isEmpty;
 
   String get label => number.isEmpty
-      ? (name.isEmpty ? 'Без номера' : name)
+      ? (name.isEmpty
+            ? (volume.isEmpty ? 'Без номера' : 'Том $volume')
+            // Each volume may have an extra of its own.
+            : volume.isEmpty || _vol.hasMatch(name)
+            ? name
+            : 'Том $volume · $name')
       : [
           if (volume.isNotEmpty) 'Том $volume,',
           volume.isEmpty ? 'Глава $number' : 'глава $number',
@@ -94,7 +104,8 @@ class Chapter {
   /// What is the same chapter, wherever it came from. The coloured one
   /// stands beside the one of the same number.
   String get key => number.isEmpty
-      ? 'n:${name.toLowerCase()}'
+      // Each volume may have an extra of its own.
+      ? 'n:${volume.isEmpty ? '' : '$volume:'}${name.toLowerCase()}'
       : '${volume.isEmpty ? '' : '$volume:'}$number'
             '${isColoured(name) ? ':цвет' : ''}';
 
@@ -127,7 +138,7 @@ class Chapter {
     att: '${j['att'] ?? ''}',
     volume: '${j['vol'] ?? ''}',
     number: '${j['no'] ?? ''}',
-    name: '${j['name'] ?? ''}',
+    name: plainMarks('${j['name'] ?? ''}'),
     pages: (j['pages'] as num?)?.toInt() ?? 0,
     size: (j['size'] as num?)?.toInt() ?? 0,
     strip: j['strip'] == true,
@@ -573,6 +584,12 @@ final _years = RegExp(
   r'(?:^|\D)(?:19|20)\d\d\s*[-–—]\s*(?:(?:19|20)\d\d(?:[.,]\d{1,2})?|\d\d)$',
 );
 
+final _extra = RegExp(
+  r'^(?:пролог|эпилог|экстра|бонус|омаке|послесловие|предисловие|интерлюдия|'
+  r'prologue|epilogue|extra|bonus|omake|afterword)(?![a-zа-яё])',
+  caseSensitive: false,
+);
+
 ChapterName? _parse(String file) {
   var s = file.replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   // A team or a site in front: «[Команда] …».
@@ -596,6 +613,16 @@ ChapterName? _parse(String file) {
     if (m == null || v != null && m.start < v.end && m.end > v.start) {
       // Only a volume: it is what is read then.
       if (v == null) return null;
+      // «Том 2 · Экстра»: an extra of the volume, not all of it.
+      final rest = _tidy(s.substring(v.end));
+      if (_extra.hasMatch(rest)) {
+        return (
+          title: _tidy(s.substring(0, v.start)),
+          volume: _num(v[1]!),
+          number: '',
+          name: rest,
+        );
+      }
       return (
         title: _tidy(s.substring(0, v.start)),
         volume: '',

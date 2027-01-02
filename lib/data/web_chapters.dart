@@ -39,7 +39,7 @@ String _own(String s) => s.length > 120 ? s.substring(0, 120).trim() : s;
 /// What the site calls a chapter → its volume, number and name. [title], the
 /// name of its page, and [url] are asked when the link says nothing.
 WebChapterName webChapter(String label, {String title = '', String url = ''}) {
-  final said = label.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final said = plainMarks(label.replaceAll(RegExp(r'\s+'), ' ').trim());
   if (_volumeDash.firstMatch(said) case final m?) {
     return (volume: _plain(m[1]!), number: _plain(m[2]!), name: _own(m[3]!));
   }
@@ -215,6 +215,30 @@ Chapter? cameFrom(Node n, String url) {
     return chaptersOf(n).where((c) => ids.contains(c.id)).firstOrNull;
   }
   return null;
+}
+
+/// Whether [n] has the chapter called [c] that [url] leads to. «Экстра» of
+/// one volume is not that of another, nor one that came from elsewhere.
+bool inComic(Node n, String url, WebChapterName c) {
+  if (c.number.isNotEmpty) {
+    return chaptersOf(n).any((x) => x.isOf(c.number, c.volume, c.name));
+  }
+  if (c.name.isEmpty) return false;
+  final key = chapterKey(url);
+  final others = {
+    if (n.data['web'] case final Map m)
+      for (final x in m.values)
+        if (x is Map && x['got'] is Map)
+          for (final e in (x['got'] as Map).entries)
+            if (chapterKey('${e.key}') != key) e.value,
+  };
+  return chaptersOf(n).any(
+    (x) =>
+        x.number.isEmpty &&
+        x.name.toLowerCase() == c.name.toLowerCase() &&
+        (x.volume == c.volume ||
+            (x.volume.isEmpty || c.volume.isEmpty) && !others.contains(x.id)),
+  );
 }
 
 /// Chapters of [n] that are known to have all of their pages: earlier

@@ -24,8 +24,14 @@ class ExtraChapter {
   String get short {
     final no = chapter?.number ?? '';
     if (no.isNotEmpty) return no;
-    final s = name.trim();
-    final n = RegExp(r'\d+(?:[.,]\d+)?\s*$').firstMatch(s)?[0]?.trim() ?? '';
+    final own = chapter?.name.trim() ?? '';
+    final s = own.isEmpty ? name.trim() : own;
+    // Two of one name are told by their volumes, or by their order.
+    final n = [
+      for (final x in [s, name.trim()])
+        ?RegExp(r'\d+(?:[.,]\d+)?\s*$').firstMatch(x)?[0]?.trim(),
+      chapter?.volume ?? '',
+    ].first;
     final head = s.characters3;
     return n.isEmpty || head.endsWith(n) ? head : '$head$n';
   }
@@ -53,8 +59,14 @@ List<ExtraChapter> extraChapters(Node n) {
     for (final c in chaptersOf(n))
       if (c.of.isEmpty && !_counted(c)) c,
   ];
+  final times = <String, int>{};
+  String called(Chapter c) {
+    final no = times[c.label] = (times[c.label] ?? 0) + 1;
+    return no == 1 ? c.label : '${c.label} $no';
+  }
+
   return [
-    for (final c in here) ExtraChapter(c.id, c, c.label, c.read, mark(c.id)),
+    for (final c in here) ExtraChapter(c.id, c, called(c), c.read, mark(c.id)),
     for (final MapEntry(:key, :value) in kept.entries)
       if (value is Map && value['name'] != null)
         ExtraChapter(

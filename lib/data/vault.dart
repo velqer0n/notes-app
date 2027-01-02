@@ -232,6 +232,13 @@ class Vault extends ChangeNotifier {
     await saveOwnTemplates([...customTemplates, ...add]);
   }
 
+  /// Nothing on the screen shows it: nobody is told.
+  Future<void> keepWebReady(Map<String, dynamic> j) async {
+    if (_disposed || j.isEmpty && settings.webReady.isEmpty) return;
+    settings = settings.copyWith(webReady: j);
+    await _write(() => store.writeSettings(settings.toJson()));
+  }
+
   Future<void> saveSettings(AppSettings s) async {
     settings = s;
     notifyListeners();

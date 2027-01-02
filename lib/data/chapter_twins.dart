@@ -21,6 +21,7 @@ Future<List<PagePrint>> _printsIn(Vault v, Chapter c) =>
 
 bool _named(Chapter a, Chapter b) => a.number.isEmpty
     ? b.number.isEmpty &&
+          (a.volume == b.volume || a.volume.isEmpty || b.volume.isEmpty) &&
           a.name.trim().isNotEmpty &&
           a.name.trim().toLowerCase() == b.name.trim().toLowerCase()
     : b.isOf(a.number, a.volume, a.name);

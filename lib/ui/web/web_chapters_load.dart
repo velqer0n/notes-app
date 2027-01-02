@@ -429,7 +429,11 @@ class WebChaptersRun {
       _say();
       if (fresh && _done == 1 && !_gone && chaptersOf(n).isNotEmpty) {
         try {
-          await firstPageCover(v, n, await asker.services.tempDir());
+          await firstPageCover(
+            v,
+            n,
+            await asker.services.tempDir(),
+          ).timeout(const Duration(seconds: 20));
         } catch (_) {
           // A cover can be chosen later.
         }
@@ -482,17 +486,28 @@ class WebChaptersRun {
     final l = [
       for (final c in _here)
         if (c._put case final x?)
-          if (x.number.isEmpty || c.name.name.isEmpty) x.id,
+          // «Экстра» is a name: there is nothing to look for.
+          if (c.name.name.isEmpty) x.id,
     ];
     final eyes = l.isEmpty || stopped || _gone ? null : WordsMaker.openEyes();
     if (eyes == null) return;
+    final ask = pagesBy(v, eyes);
+    var hung = false;
     try {
       await nameChapters(
         v,
         n,
         l,
-        pagesBy(v, eyes),
-        stopped: () => stopped || v.isDisposed,
+        // Behind other apps the phone may not draw: a page that does not
+        // come holds up nothing.
+        (c, i) => ask(c, i).timeout(
+          const Duration(seconds: 40),
+          onTimeout: () {
+            hung = true;
+            return const [];
+          },
+        ),
+        stopped: () => hung || stopped || v.isDisposed,
         on: (i, all) => _work.update(
           task,
           line: 'Читаю названия глав: ${i + 1} из $all',

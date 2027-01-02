@@ -405,7 +405,7 @@ class _PlaceState extends State<_Place> {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'Не закрывайте браузер, пока он листает',
+                        'Браузер можно свернуть в уголок',
                         style: dim,
                       ),
                     ),

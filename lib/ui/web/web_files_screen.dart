@@ -30,6 +30,10 @@ class WebFilesScreen extends StatefulWidget {
   /// The pages are chapters first of all: what the links call them.
   final bool chapters;
 
+  /// Ticked the last time, and told of each change.
+  final Map<String, bool> marks;
+  final void Function(Map<String, bool> marks)? onMarks;
+
   /// Pops with `true` when something goes on in the background, with a list
   /// of chapters to go through or of buttons to touch.
   const WebFilesScreen({
@@ -41,6 +45,8 @@ class WebFilesScreen extends StatefulWidget {
     this.node,
     this.parentId,
     this.chapters = false,
+    this.marks = const {},
+    this.onMarks,
   });
 
   @override
@@ -54,6 +60,14 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
   late final _pages = _files.every((f) => f.page);
   final _picked = <String>{};
   final _scroll = ScrollController();
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    widget.onMarks?.call({
+      for (final f in _files) f.key: _picked.contains(f.key),
+    });
+  }
 
   @override
   void dispose() {
@@ -127,6 +141,9 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
       } else {
         _picked.add(f.key);
       }
+      if (widget.marks[f.key] case final on?) {
+        on ? _picked.add(f.key) : _picked.remove(f.key);
+      }
     }
     unawaited(
       context.services.freeSpace().then((n) {
@@ -157,13 +174,8 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
 
   /// The chapter a link leads to is in the comic already.
   bool _inComic(WebFile f) {
-    final n = _comic, c = _names[f]!;
-    if (!f.page || n == null) return false;
-    return chaptersOf(n).any(
-      (x) => c.number.isEmpty
-          ? c.name.isNotEmpty && x.name == c.name
-          : x.isOf(c.number, c.volume, c.name),
-    );
+    final n = _comic;
+    return f.page && n != null && inComic(n, f.url, _names[f]!);
   }
 
   List<WebFile> get _chosen => [
@@ -278,7 +290,7 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Text(
                 'Приложение само зайдёт на каждую страницу и соберёт её фото '
-                'в главу. Не закрывайте браузер, пока оно листает',
+                'в главу. Браузер можно свернуть в уголок',
                 style: dim,
               ),
             ),

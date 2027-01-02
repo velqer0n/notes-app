@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../data/web_left.dart';
+import '../../data/web_ready.dart';
 import '../app_scope.dart';
 import '../theme.dart';
+import '../widgets/toasts.dart';
 import 'web_chapters_load.dart';
 import 'web_download.dart';
 import 'web_photos_screen.dart';
@@ -71,6 +73,28 @@ Future<void> offerRest(BuildContext context) async {
     if (!context.mounted) return;
     await takeRest(context, n, left);
   }
+}
+
+/// The browser as it was when the phone dropped the app: the page, and the
+/// list with its ticks. Where nothing opens by itself, it is offered.
+Future<void> resumeReady(BuildContext context, WebReady r) async {
+  final v = context.vault;
+  // What was coming already is asked about instead.
+  if (r.kind == ReadyKind.page && waitingForRest(v).isNotEmpty) return;
+  Future<void> open(BuildContext c) => openWebPhotos(
+    c,
+    node: r.node == null ? null : v.get(r.node!),
+    parentId: r.parent,
+    look: r.address,
+    ready: r,
+  );
+  if (v.settings.reopenLast) return open(context);
+  Toasts.instance.show(
+    'На сайте осталось выбранное',
+    action: ToastAction('ОТКРЫТЬ', () {
+      if (context.mounted && !v.isDisposed) unawaited(open(context));
+    }),
+  );
 }
 
 Future<void> takeRest(BuildContext context, Node n, WebLeft l) async {

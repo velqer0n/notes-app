@@ -60,6 +60,9 @@ class AppSettings {
   /// Site → how its chapters follow one another, as the user showed it.
   final Map<String, dynamic> webNext;
 
+  /// What was ticked in the browser and not started ([WebReady]).
+  final Map<String, dynamic> webReady;
+
   /// Photos are chosen in the window of this app, not in the phone's gallery.
   final bool ownPicker;
 
@@ -197,6 +200,7 @@ class AppSettings {
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = false,
     this.webNext = const {},
+    this.webReady = const {},
     this.ownPicker = false,
     this.keepFileDate = true,
     this.videoSide = 0,
@@ -254,6 +258,7 @@ class AppSettings {
     SortSpec? rootSort,
     bool? compressImages,
     Map<String, dynamic>? webNext,
+    Map<String, dynamic>? webReady,
     bool? ownPicker,
     bool? keepFileDate,
     int? videoSide,
@@ -309,6 +314,7 @@ class AppSettings {
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
     webNext: webNext ?? this.webNext,
+    webReady: webReady ?? this.webReady,
     ownPicker: ownPicker ?? this.ownPicker,
     keepFileDate: keepFileDate ?? this.keepFileDate,
     videoSide: videoSide ?? this.videoSide,
@@ -364,6 +370,7 @@ class AppSettings {
     'rootSort': rootSort.toJson(),
     'shrinkPhotos': compressImages,
     if (webNext.isNotEmpty) 'webNext': webNext,
+    if (webReady.isNotEmpty) 'webReady': webReady,
     // Not «ownPicker»: that one stayed on after a single try and hid the
     // gallery behind one more button.
     'ownPicker2': ownPicker,
@@ -432,6 +439,7 @@ class AppSettings {
       // true by itself, so it says nothing of what was chosen.
       compressImages: (j['shrinkPhotos'] as bool?) ?? d.compressImages,
       webNext: {...?(j['webNext'] as Map?)?.cast<String, dynamic>()},
+      webReady: {...?(j['webReady'] as Map?)?.cast<String, dynamic>()},
       ownPicker: (j['ownPicker2'] as bool?) ?? d.ownPicker,
       keepFileDate: (j['keepFileDate'] as bool?) ?? d.keepFileDate,
       videoSide: (j['videoSide'] as num?)?.toInt() ?? 0,

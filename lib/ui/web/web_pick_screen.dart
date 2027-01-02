@@ -70,7 +70,13 @@ class WebPickScreen extends StatefulWidget {
   /// after it.
   final WebChapterName? name;
   final int rest;
+
+  /// Ticked the last time, and told of each change.
+  final Map<String, bool> marks;
+  final void Function(Map<String, bool> marks)? onMarks;
   const WebPickScreen({
+    this.marks = const {},
+    this.onMarks,
     this.name,
     this.rest = 0,
     this.more = 0,
@@ -142,7 +148,25 @@ class _WebPickScreenState extends State<WebPickScreen> {
           biggerOf(w.url).length == 1,
     );
     _openPages = small.length > _photos.length * 0.6;
+    for (final w in _photos) {
+      if (widget.marks[w.key] case final on?) {
+        _touched.add(w.key);
+        on ? _picked.add(w.key) : _picked.remove(w.key);
+      }
+    }
     unawaited(_check());
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    // Only what is not as it would be by itself.
+    widget.onMarks?.call({
+      for (final w in _photos)
+        if (_picked.contains(w.key) == _why.containsKey(w.key) ||
+            _touched.contains(w.key))
+          w.key: _picked.contains(w.key),
+    });
   }
 
   @override

@@ -17,6 +17,7 @@ import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
 import '../../data/web_list.dart';
 import '../../data/web_photos.dart';
+import '../../data/web_ready.dart';
 import '../../data/web_taught.dart';
 import '../../data/web_ways.dart';
 import '../../services/web_page.dart';
@@ -47,6 +48,7 @@ Future<void> openWebPhotos(
   List<WebFile>? rest,
   bool whole = false,
   bool text = false,
+  WebReady? ready,
 }) async {
   // One at a time: the one that was made small comes back.
   if (_WebPhotosScreenState._small case final w?) {
@@ -72,6 +74,7 @@ Future<void> openWebPhotos(
     rest: rest,
     whole: whole,
     text: text,
+    ready: ready,
     closed: closed,
   );
   unawaited(
@@ -116,11 +119,12 @@ class KeptWeb {
   }
 
   /// Opens it again after the way in; only in the notebook it was open in.
-  static Future<void> back(BuildContext context) async {
+  static Future<bool> back(BuildContext context, {WebReady? ready}) async {
     final k = _now;
-    if (k == null) return;
+    if (k == null) return false;
     final v = context.vault;
-    if (k.vault != v.store.root.path) return;
+    if (k.vault != v.store.root.path) return false;
+    final same = ready != null && ready.node == k.node;
     _till?.cancel();
     _now = null;
     final screen = WebPhotosScreen(
@@ -129,11 +133,13 @@ class KeptWeb {
       node: k.node == null ? null : v.get(k.node!),
       parentId: k.parent,
       going: true,
+      ready: same ? ready : null,
     );
     await Navigator.push<void>(
       context,
       MaterialPageRoute(builder: (_) => screen),
     );
+    return true;
   }
 }
 
@@ -160,10 +166,14 @@ class WebPhotosScreen extends StatefulWidget {
   /// The link is of a story: its parts are wanted.
   final bool text;
 
+  /// A list that stood open over the page when the app was closed.
+  final WebReady? ready;
+
   /// Told when it is gone, made small in between or not.
   final Completer<void>? closed;
   const WebPhotosScreen({
     this.closed,
+    this.ready,
     this.whole = false,
     this.text = false,
     this.rest,
@@ -192,6 +202,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   Vault? _vault;
   Future<void> _lock() async {
     _locked = true;
+    await _keepReady();
     // Over the lock nothing may stand.
     _close();
   }
@@ -386,6 +397,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     if (widget.look case final u?) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await _go(u);
+        if (widget.ready != null && mounted) return _resume(widget.ready!);
         if (widget.whole && mounted) return _takeWhole();
         if (widget.text && mounted) return _takeTextOpened();
         if (widget.rest case final l? when mounted) {
@@ -398,9 +410,105 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         }
       });
     }
+    if (widget.going && widget.ready != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_resume(widget.ready!)),
+      );
+    }
     if (widget.address case final u?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _again(u));
     }
+  }
+
+  // ----------------------------------------- what is ticked but not started
+
+  WebReady? _ready;
+  Timer? _keeping;
+
+  /// Ticks of the last time, for the list that opens first.
+  Map<String, bool>? _marks;
+
+  /// Written a little later: ticks come one after another.
+  void _readyIs(WebReady? r) {
+    _ready = r;
+    _keeping?.cancel();
+    _keeping = Timer(
+      const Duration(milliseconds: 700),
+      () => unawaited(_keepReady()),
+    );
+  }
+
+  /// A list lies over the page or is on its way back: what the page does
+  /// under it is nothing to remember.
+  late var _listing = (widget.ready?.kind ?? ReadyKind.page) != ReadyKind.page;
+
+  /// Only the page is open again.
+  void _readyPage() {
+    if (_listing || _going != null || !_opened) return;
+    final u = _page.address.value;
+    if (isWebAddress(u)) _readyIs(_readyOf(u));
+  }
+
+  WebReady _readyOf(
+    String address, {
+    ReadyKind kind = ReadyKind.page,
+    WebAsker? asker,
+    String title = '',
+    List<WebFile> files = const [],
+    Map<String, bool> marks = const {},
+  }) => WebReady(
+    address: address,
+    agent: asker?.agent ?? '',
+    title: title,
+    node: widget.node?.id,
+    parent: widget.parentId,
+    kind: kind,
+    files: files,
+    marks: marks,
+  );
+
+  Future<void> _keepReady() async {
+    _keeping?.cancel();
+    final v = _vault, r = _ready;
+    if (v == null || r == null) return;
+    final p = widget.parentId == null ? null : v.get(widget.parentId!);
+    for (final n in [?widget.node, ?p]) {
+      if (mayNotTell(v, n)) return;
+    }
+    await v.keepWebReady(r.toJson());
+  }
+
+  /// The same list with the same ticks as before the app was closed.
+  Future<void> _resume(WebReady r) async {
+    final services = context.services;
+    switch (r.kind) {
+      case ReadyKind.page:
+        return;
+      case ReadyKind.files || ReadyKind.chapters:
+        if (r.files.isEmpty) return;
+        final agent = r.agent.isEmpty ? await _page.agent() : r.agent;
+        if (!mounted) return;
+        _marks = r.marks;
+        await _toFiles(
+          r.files,
+          r.kind == ReadyKind.chapters ? 'chapters' : 'files',
+          r.address,
+          r.title,
+          WebAsker(services, agent, r.address, page: _page),
+          others: true,
+        );
+      case ReadyKind.photos:
+        for (var i = 0; i < 40 && _page.loaded.value < 100; i++) {
+          if (!await _wait(500)) return;
+        }
+        if (!await _wait(800) || _gathering) return;
+        await _look();
+        if (!mounted) return;
+        _marks = r.marks;
+        await _gather(want: 'photos');
+        _marks = null;
+    }
+    _listing = false;
   }
 
   /// The link of a comic is all that is asked: the chapters are found and
@@ -475,6 +583,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     _say = null;
     _tick?.cancel();
     _sniffing?.cancel();
+    _keeping?.cancel();
+    // Left by the user: nothing to come back to.
+    if (!_locked) unawaited(_vault?.keepWebReady(const {}));
     _page.address.removeListener(_moved);
     _page.loaded.removeListener(_came);
     _vault?.beforeClose.remove(_lock);
@@ -1013,6 +1124,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   void _moved() {
     if (!mounted) return;
+    _readyPage();
     if (_lesson != null) setState(() {});
     if (_focus.hasFocus) return;
     _field.text = _page.address.value;
@@ -1106,6 +1218,15 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   /// Goes down the page and gathers what stands there. [follow]: whether to
   /// go on to the next page it names.
+  /// The app is behind others: a page is not drawn there, and one that shows
+  /// its pictures as they come to the screen shows none.
+  static bool get _behind => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.paused ||
+    AppLifecycleState.hidden ||
+    AppLifecycleState.detached => true,
+    _ => false,
+  };
+
   Future<WebGathering> _walk({
     required String script,
     required bool Function(String next) follow,
@@ -1125,6 +1246,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     } catch (_) {}
     var idle = 0, tall = 0, silent = 0, after = 0;
     String? turning;
+    var blind = false;
     while (!_stop && mounted && g.things < _most) {
       PageLook? l;
       try {
@@ -1146,6 +1268,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         break;
       }
       turning = l.turn ? now : null;
+      blind = blind || _behind;
       final fresh = g.take(l);
       if (fresh && mounted) setState(() {});
       if (keeper != null) {
@@ -1172,6 +1295,19 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       // Several steps at the very end bring nothing: that is all of it. A
       // page with no photos yet may still be drawing itself.
       if (idle >= (g.things == 0 ? 14 : 5)) {
+        if (blind && !(g.said > 1 && chapterOn(g).length >= g.said)) {
+          // Passed unseen: waits to be looked at, and from the top again.
+          while (_behind) {
+            if (!await _wait(500)) break;
+          }
+          blind = false;
+          idle = 0;
+          if (!await _wait(1200)) break;
+          try {
+            await _page.run(startScript);
+          } catch (_) {}
+          continue;
+        }
         if (l.next.isEmpty || !follow(l.next)) break;
         idle = 0;
         await _page.open(l.next);
@@ -1296,6 +1432,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     }
     final others = have.length > 1;
     if (what == 'photos') {
+      final marks = _marks ?? const {};
+      _marks = null;
+      _listing = true;
+      _readyIs(
+        _readyOf(from, kind: ReadyKind.photos, asker: asker, marks: marks),
+      );
       final done = await Navigator.push<Object>(
         context,
         MaterialPageRoute(
@@ -1308,9 +1450,15 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
             more: more,
             name: _nameHere(g.title, g.ahead, from),
             rest: _lists.after(from).length,
+            marks: marks,
+            onMarks: (m) => _readyIs(
+              _readyOf(from, kind: ReadyKind.photos, asker: asker, marks: m),
+            ),
           ),
         ),
       );
+      _listing = false;
+      if (mounted) _readyPage();
       if (done == 'teach' && mounted) return _teach();
       if (done is WebOnward) return _onward(done, g, asker);
       if (done == true && _nextOne()) {
@@ -1340,6 +1488,23 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     WebAsker asker, {
     bool others = false,
   }) async {
+    final marks = _marks ?? const {};
+    _marks = null;
+    // Buttons of a page live as long as the page does.
+    void keep(Map<String, bool> m) => files.first.press > 0
+        ? null
+        : _readyIs(
+            _readyOf(
+              from,
+              kind: what == 'chapters' ? ReadyKind.chapters : ReadyKind.files,
+              asker: asker,
+              title: title,
+              files: files,
+              marks: m,
+            ),
+          );
+    _listing = true;
+    if (files.isNotEmpty) keep(marks);
     final done = await Navigator.push<Object>(
       context,
       MaterialPageRoute(
@@ -1351,9 +1516,13 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           node: widget.node,
           parentId: widget.parentId,
           chapters: what == 'chapters',
+          marks: marks,
+          onMarks: keep,
         ),
       ),
     );
+    _listing = false;
+    if (mounted) _readyPage();
     if (done is List<WebFile> && done.isNotEmpty && mounted) {
       if (_area != null) await _unmark();
       if (!mounted) return;

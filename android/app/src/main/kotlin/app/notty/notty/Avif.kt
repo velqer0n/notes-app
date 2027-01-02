@@ -122,45 +122,130 @@ object Avif {
     /** The points of a [squeezed] page back side by side. */
     private fun spread(p: Bitmap, exact: Boolean): Bitmap {
         val w = p.width
-        val n = (w + 2) / 3
-        val out = Bitmap.createBitmap(w, p.height, Bitmap.Config.ARGB_8888)
-        val row = IntArray(n)
-        val made = IntArray(w)
-        val grey = FloatArray(n)
-        val at = IntArray(w)
-        val part = FloatArray(w)
-        for (x in 0 until w) {
-            val f = (x - 0.815f) / 3
-            at[x] = Math.floor(f.toDouble()).toInt()
-            part[x] = f - at[x]
-        }
-        for (y in 0 until p.height) {
-            p.getPixels(row, 0, n, 0, y, n, 1)
-            for (i in 0 until n) {
-                val c = row[i]
-                grey[i] = 0.299f * (c shr 16 and 255) + 0.587f * (c shr 8 and 255) + 0.114f * (c and 255)
-            }
-            // The last point may be of fewer than three.
-            if (w % 3 != 0 && n > 1) grey[n - 1] = (row[n - 1] shr 16 and 255).toFloat()
-            for (x in 0 until w) {
-                val own = (row[x / 3] shr (16 - 8 * (x % 3)) and 255).toFloat()
-                val v = if (exact) own else {
-                    // Colours were kept coarsely: halfway to a smooth line.
-                    val t = part[x]
-                    val a = grey[(at[x] - 1).coerceIn(0, n - 1)]
-                    val b = grey[at[x].coerceIn(0, n - 1)]
-                    val c = grey[(at[x] + 1).coerceIn(0, n - 1)]
-                    val d = grey[(at[x] + 2).coerceIn(0, n - 1)]
-                    val s = 0.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t +
-                        (3 * b - a - 3 * c + d) * t * t * t)
-                    (own + s) / 2
+        val h = p.height
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val parts = if (exact || h < 400) 1 else Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        // Each begins at an even row: colours were kept for two rows at once.
+        val step = (h + parts - 1) / parts + 1 and 1.inv()
+        val made = arrayOfNulls<IntArray>(parts)
+        val jobs = (0 until parts).map { k ->
+            Thread {
+                val from = k * step
+                val to = minOf(h, from + step)
+                if (from < to) {
+                    val top = maxOf(0, from - 24)
+                    val end = minOf(h, to + 24)
+                    made[k] = spreadRows(p, top, end - top, from - top, to - from, exact)
                 }
-                val g = Math.round(v).coerceIn(0, 255)
-                made[x] = (255 shl 24) or (g shl 16) or (g shl 8) or g
-            }
-            out.setPixels(made, 0, w, 0, y, w, 1)
+            }.also { it.start() }
+        }
+        jobs.forEach { it.join() }
+        for (k in 0 until parts) {
+            val from = k * step
+            if (from >= h) break
+            val l = made[k] ?: throw IllegalStateException("not made")
+            out.setPixels(l, 0, w, 0, from, w, l.size / w)
         }
         p.recycle()
+        return out
+    }
+
+    /**
+     * Rows [skip]..[skip]+[take] of the [h] ones from [top]. Colours were kept
+     * once for four points: of all greys that give the same brightness and the
+     * same colours those are looked for that have the fewest jumps.
+     */
+    private fun spreadRows(p: Bitmap, top: Int, h: Int, skip: Int, take: Int, exact: Boolean): IntArray {
+        val w = p.width
+        val n = (w + 2) / 3
+        val m = n * 3
+        val px = IntArray(n * h)
+        p.getPixels(px, 0, n, 0, top, n, h)
+        val g = FloatArray(m * h)
+        for (i in px.indices) {
+            val c = px[i]
+            g[i * 3] = (c shr 16 and 255).toFloat()
+            g[i * 3 + 1] = (c shr 8 and 255).toFloat()
+            g[i * 3 + 2] = (c and 255).toFloat()
+        }
+        if (w % 3 != 0) {
+            // The last point may be of fewer than three: the rest is of none.
+            for (y in 0 until h) {
+                val e = y * m + m
+                for (k in w % 3 until 3) g[e - 3 + k] = g[e - 3 + w % 3 - 1]
+            }
+        }
+        if (!exact) {
+            val bright = FloatArray(n * h)
+            val half = (n + 1) / 2
+            val blue = FloatArray(half * ((h + 1) / 2))
+            val red = FloatArray(blue.size)
+            fun light(o: Int) = 0.299f * g[o] + 0.587f * g[o + 1] + 0.114f * g[o + 2]
+            fun colours(b: FloatArray, r: FloatArray) {
+                b.fill(0f)
+                r.fill(0f)
+                for (y in 0 until h) {
+                    val high = if (y or 1 < h) 2 else 1
+                    for (x in 0 until n) {
+                        val o = (y * n + x) * 3
+                        val l = light(o)
+                        val at = (y / 2) * half + x / 2
+                        val many = high * if (x or 1 < n) 2 else 1
+                        b[at] += (g[o + 2] - l) / 1.772f / many
+                        r[at] += (g[o] - l) / 1.402f / many
+                    }
+                }
+            }
+            for (i in bright.indices) bright[i] = light(i * 3)
+            colours(blue, red)
+            val b = FloatArray(blue.size)
+            val r = FloatArray(blue.size)
+            val above = FloatArray(m)
+            val turns = 24
+            for (k in 0 until turns) {
+                val force = 10f * (1 - (k + 1) / turns.toFloat()) + 0.7f
+                above.fill(0f)
+                for (y in 0 until h) {
+                    var left = 0f
+                    val o = y * m
+                    for (x in 0 until m) {
+                        val v = g[o + x]
+                        val dx = if (x + 1 < m) g[o + x + 1] - v else 0f
+                        val dy = if (y + 1 < h) g[o + m + x] - v else 0f
+                        val s = force / Math.sqrt((dx * dx + dy * dy + 36f).toDouble()).toFloat()
+                        val nx = dx * s
+                        val ny = dy * s
+                        // The one above and the one before are not asked again.
+                        g[o + x] = v + nx - left + ny - above[x]
+                        left = nx
+                        above[x] = ny
+                    }
+                }
+                colours(b, r)
+                for (i in b.indices) {
+                    b[i] = blue[i] - b[i]
+                    r[i] = red[i] - r[i]
+                }
+                for (y in 0 until h) {
+                    for (x in 0 until n) {
+                        val i = y * n + x
+                        val at = (y / 2) * half + x / 2
+                        val l = bright[i] - light(i * 3)
+                        g[i * 3] = (g[i * 3] + l + 1.402f * r[at]).coerceIn(0f, 255f)
+                        g[i * 3 + 1] = (g[i * 3 + 1] + l - 0.344136f * b[at] - 0.714136f * r[at]).coerceIn(0f, 255f)
+                        g[i * 3 + 2] = (g[i * 3 + 2] + l + 1.772f * b[at]).coerceIn(0f, 255f)
+                    }
+                }
+            }
+        }
+        val out = IntArray(w * take)
+        for (y in 0 until take) {
+            val o = (y + skip) * m
+            for (x in 0 until w) {
+                val v = Math.round(g[o + x]).coerceIn(0, 255)
+                out[y * w + x] = (255 shl 24) or (v shl 16) or (v shl 8) or v
+            }
+        }
         return out
     }
 

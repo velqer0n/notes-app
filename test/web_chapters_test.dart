@@ -6,11 +6,13 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/extra_chapters.dart';
 import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/web_chapters.dart';
 import 'package:notty/data/web_files.dart';
 import 'package:notty/data/web_left.dart';
+import 'package:notty/data/web_ready.dart';
 import 'package:notty/data/settings.dart';
 import 'package:notty/data/web_photos.dart';
 import 'package:notty/data/web_taught.dart';
@@ -26,6 +28,7 @@ import 'package:notty/ui/web/web_rest.dart';
 import 'package:notty/ui/web/web_where.dart';
 
 import 'fakes.dart';
+import 'helpers.dart' show newVault;
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -140,7 +143,12 @@ class _Page extends WebPage {
 
 class _Services extends FakeServices {
   _Services(super.root);
-  final page = _Page();
+  var page = _Page();
+
+  /// The same site in a browser opened anew.
+  void again() => page = _Page()
+    ..pages.addAll(page.pages)
+    ..titles.addAll(page.titles);
   final sites = <String, Uint8List>{};
   @override
   WebPage? openWeb() => page;
@@ -183,6 +191,8 @@ void main() {
     expect(say('2 - 4.5 Имя'), '2|4.5|Имя');
     expect(say('Том 3 Глава 12 - Имя'), '3|12|Имя');
     expect(say('Глава 7'), '|7|');
+    // Not as the black emoji of the phone.
+    expect(say('11 - 57 Имя ▪▪\u25AA\uFE0F'), '11|57|Имя ■■■');
     expect(say('12 Имя'), '|12|Имя');
     expect(say('Читать', url: 'https://a.site/kano/chapter-15/'), '|15|Читать');
     expect(say('', title: 'Кано 1 - 2'), contains('2'));
@@ -198,6 +208,45 @@ void main() {
     ];
     final c = webChapters(l)[l.last]!;
     expect((c.volume, c.number, c.name), ('1', '', 'Экстра'));
+  });
+
+  test('the extra of another volume is not here yet', () async {
+    final v = (await newVault()).$2;
+    final n = await v.createNode(NodeType.note, null, title: 'Кано');
+    const one = 'https://a.site/r/3', two = 'https://a.site/r/9';
+    const second = (volume: '2', number: '', name: 'Экстра');
+    setChapters(n, [
+      Chapter(id: 'x', volume: '1', number: '', name: 'Экстра', pages: 3),
+    ]);
+    expect(inComic(n, one, (volume: '1', number: '', name: 'Экстра')), isTrue);
+    expect(inComic(n, two, second), isFalse);
+    // Its volume was not written down then, but where it came from was.
+    setChapters(n, [Chapter(id: 'x', number: '', name: 'Экстра', pages: 3)]);
+    expect(inComic(n, two, second), isTrue);
+    n.data['web'] = {
+      'https://a.site/k': {
+        'got': {one: 'x'},
+      },
+    };
+    expect(inComic(n, two, second), isFalse);
+    expect(inComic(n, one, second), isTrue);
+    // Two of one name stand side by side.
+    Chapter of(String vol) =>
+        Chapter(id: vol, volume: vol, number: '', name: 'Экстра');
+    expect(of('1').key, isNot(of('2').key));
+    expect(of('2').label, 'Том 2 · Экстра');
+    final back = parseChapterName(of('2').label)!;
+    expect((back.volume, back.number, back.name), ('2', '', 'Экстра'));
+    setChapters(n, [of('1'), of('2'), of(''), of('').renamed()]);
+    expect(
+      [for (final e in extraChapters(n)) '${e.short}|${e.name}'],
+      [
+        'Экс1|Том 1 · Экстра',
+        'Экс2|Том 2 · Экстра',
+        'Экс|Экстра',
+        'Экс2|Экстра 2',
+      ],
+    );
   });
 
   test('which links are chapters', () {
@@ -344,6 +393,154 @@ void main() {
     ]);
     // No photo is left in the note itself.
     expect(n.attachments.where((a) => a.kind == AttachmentKind.image), isEmpty);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('what was ticked is there again after the app was dropped', (
+    t,
+  ) async {
+    final (s, n) = await begin(t);
+    final v = t.element(find.byType(Scaffold).first).vault;
+    Finder box(int i) => find.byKey(Key('webFile_$i'));
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(box(2));
+    await t.tap(box(0));
+    await till(t, () => '${v.settings.webReady['off']}'.contains('903'));
+    final kept = {...v.settings.webReady};
+    // Left by the user: nothing to come back to.
+    Navigator.pop(t.element(find.byKey(const Key('webFilesList'))));
+    await t.pumpAndSettle();
+    Navigator.pop(t.element(find.byKey(const Key('webGather'))));
+    await t.pumpAndSettle();
+    await till(t, () => v.settings.webReady.isEmpty);
+
+    // Dropped by the phone: it stays as it was written.
+    s.again();
+    await io(t, () => v.keepWebReady(kept));
+    final r = WebReady.left(v)!;
+    expect((r.kind, r.node, r.files.length), (ReadyKind.chapters, n.id, 5));
+    unawaited(resumeReady(t.element(find.byType(Scaffold).first), r));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    bool on(int i) => t.widget<CheckboxListTile>(box(i)).value!;
+    expect(
+      [for (var i = 0; i < 5; i++) on(i)],
+      [true, true, false, true, true],
+    );
+    await t.pump(const Duration(seconds: 2));
+    expect(WebReady.left(v)?.kind, ReadyKind.chapters);
+    await t.tap(find.byKey(const Key('webChaptersTake')));
+    await t.pumpAndSettle();
+    expect(find.text('Глав: 4. Куда?'), findsOneWidget);
+    expect(s.page.opened.last, 'https://a.site/kano');
+
+    // Of a note that went behind a password nothing is said.
+    await io(t, () => v.keepWebReady({...kept, 'd': 5}));
+    expect(WebReady.left(v), isNull);
+    await io(t, () => v.keepWebReady({...kept, 'n': 'gone'}));
+    expect(WebReady.left(v), isNull);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('locked over a list: after the way in it is there', (t) async {
+    final (s, n) = await begin(t);
+    final app = t.element(find.byType(Scaffold).first).app;
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    final list = find.byKey(const Key('webFilesList'));
+    await till(t, () => list.evaluate().isNotEmpty);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webFile_2')));
+    await t.pump();
+    unawaited(app.lock());
+    await till(t, () => !app.isUnlocked && list.evaluate().isEmpty);
+    await t.pump(const Duration(seconds: 1));
+    s.again();
+    unawaited(app.unlock('master'));
+    await till(t, () => list.evaluate().isNotEmpty);
+    await t.pump(const Duration(seconds: 1));
+    bool on(int i) =>
+        t.widget<CheckboxListTile>(find.byKey(Key('webFile_$i'))).value!;
+    expect([on(1), on(2), on(3)], [true, false, true]);
+    await t.pump(const Duration(minutes: 16));
+  });
+
+  testWidgets('behind other apps nothing is taken for the whole', (t) async {
+    final (s, n) = await begin(t);
+    void state(AppLifecycleState x) =>
+        t.binding.handleAppLifecycleStateChanged(x);
+    addTearDown(() => state(AppLifecycleState.resumed));
+    const u = 'https://a.site/read/7/902.html';
+    final all = s.page.pages[u]!;
+    // Nothing is drawn there, and the site says nothing of the number.
+    s.page.pages[u] = [all.last];
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webChaptersTake')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webSave')));
+    for (final x in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      state(x);
+    }
+    for (var i = 0; i < 120; i++) {
+      await t.pump(const Duration(milliseconds: 500));
+    }
+    expect(s.page.opened.last, u);
+    expect(chaptersOf(n).length, 1);
+    s.page.pages[u] = all;
+    for (final x in const [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      state(x);
+    }
+    await till(t, () => chaptersOf(n).length == 5);
+    expect([for (final c in chaptersOf(n).skip(1)) c.pages], [4, 4, 4, 4]);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('ticked photos are there again too', (t) async {
+    final (s, n) = await begin(t);
+    final v = t.element(find.byType(Scaffold).first).vault;
+    const u = 'https://a.site/read/7/902.html';
+    expect(s.page.pages[u], isNotNull);
+    await io(
+      t,
+      () => v.keepWebReady(
+        WebReady(
+          address: u,
+          node: n.id,
+          kind: ReadyKind.photos,
+          marks: {'https://a.site/p/2/1.png': false},
+        ).toJson(),
+      ),
+    );
+    unawaited(
+      resumeReady(t.element(find.byType(Scaffold).first), WebReady.left(v)!),
+    );
+    await till(t, () => find.byKey(const Key('webGrid')).evaluate().isNotEmpty);
+    await t.pump(const Duration(seconds: 2));
+    await till(t, () => find.textContaining('3 из 4').evaluate().isNotEmpty);
+    expect(WebReady.left(v)?.kind, ReadyKind.photos);
     await t.pump(const Duration(seconds: 30));
   });
 

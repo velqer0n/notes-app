@@ -108,7 +108,9 @@ class WebFile {
     final said = '${j['n'] ?? ''}'.trim();
     return WebFile(
       url: url,
-      label: '${j['x'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim(),
+      label: plainMarks(
+        '${j['x'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim(),
+      ),
       name: fileEnding(said).isNotEmpty ? said : nameInAddress(url),
       size: sizeIn('${j['s'] ?? ''}'),
       page: j['y'] == 'l',

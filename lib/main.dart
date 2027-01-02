@@ -29,6 +29,7 @@ import 'ui/story/reader_screen.dart';
 import 'ui/story/say_bar.dart';
 import 'ui/web/web_photos_screen.dart' show KeptWeb;
 import 'ui/web/web_rest.dart';
+import 'data/web_ready.dart';
 import 'ui/widgets/work_bar.dart';
 import 'ui/widgets/focus_observer.dart';
 import 'ui/widgets/toasts.dart';
@@ -237,13 +238,19 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
   }
 
   /// The site that waits for a code, when the app was locked meanwhile.
-  void _openSite() {
+  /// With it, or after the phone dropped the app, the list that was being
+  /// ticked there. Only at the way in; [asked]: for something else.
+  void _openSite({required bool first, required bool asked}) {
     if (!widget.app.isUnlocked) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = _navigator.currentContext;
       if (c != null && c.mounted && widget.app.isUnlocked) {
+        final ready = first ? WebReady.left(widget.app.vault) : null;
         unawaited(
-          KeptWeb.back(c).then((_) async {
+          KeptWeb.back(c, ready: ready).then((kept) async {
+            if (!kept && !asked && ready != null && c.mounted) {
+              await resumeReady(c, ready);
+            }
             if (c.mounted && widget.app.isUnlocked) await offerRest(c);
           }),
         );
@@ -319,16 +326,18 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
         listenable: widget.app,
         builder: (context, _) {
           final app = widget.app;
-          if (_session != app.isUnlocked) {
+          final first = _session != app.isUnlocked;
+          if (first) {
             _session = app.isUnlocked;
             _navigator = GlobalKey<NavigatorState>();
             _messenger = GlobalKey<ScaffoldMessengerState>();
           }
+          final asked = app.pendingOpenId != null || app.pendingShare != null;
           _openPlace();
           _openPending();
           _sharePending();
           _giveUnsaved();
-          _openSite();
+          _openSite(first: first, asked: asked);
           final s = app.settings;
           _applyPalette(s);
           return MaterialApp(

@@ -425,6 +425,7 @@
    "lib/data/web_files.dart",
    "lib/data/web_chapters.dart",
    "lib/data/web_left.dart",
+   "lib/data/web_ready.dart",
    "lib/data/web_list.dart",
    "lib/data/web_taught.dart",
    "lib/services/chapter_names.dart",
