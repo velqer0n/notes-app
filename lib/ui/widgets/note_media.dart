@@ -49,6 +49,7 @@ import '../poster_clean.dart' show notePickedPoster;
 import '../../data/age_states.dart';
 import '../ages/age_chip.dart';
 import '../ages/age_gate.dart';
+import 'media_facts.dart';
 
 bool isPicture(Attachment a) =>
     a.kind == AttachmentKind.image || a.kind == AttachmentKind.video;
@@ -658,6 +659,9 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
     final one = picked.length == 1 ? picked.single : null;
     final blobs = picked.where((a) => a.hasBlob).toList();
     switch (v) {
+      case 'info':
+        // They stay picked: looked at and gone on with.
+        return showMediaFacts(context, [for (final a in picked) (node, a)]);
       case 'download':
         await downloadAttachments(context, blobs);
       case 'compare' when blobs.length == 2:
@@ -824,6 +828,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
             key: const Key('notePickMore'),
             onSelected: (v) => unawaited(_act(v, items)),
             itemBuilder: (_) => [
+              if (blobs.length == picked.length) item('info', 'Сведения'),
               if (one != null) ...[
                 if (isPicture(one))
                   item(

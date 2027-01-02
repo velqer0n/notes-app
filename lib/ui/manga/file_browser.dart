@@ -22,6 +22,7 @@ import '../dialogs/dialogs.dart' show showSnack;
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import '../widgets/look_pages.dart';
+import '../widgets/media_facts.dart';
 
 class BrowseEntry {
   /// Of the disk, or made up: only '/' between folders matters.
@@ -454,6 +455,15 @@ class FileBrowserState extends State<FileBrowser> {
             from: all.indexOf(e),
             on: (i) => _on(all[i]),
             tick: (i) => _tick(all[i]),
+            info: (i) => unawaited(
+              showPhoneFacts(
+                context,
+                name: all[i].name,
+                size: all[i].size,
+                date: all[i].time,
+                file: all[i].file,
+              ),
+            ),
             picture: (i) => Image(
               image: PictureFile.of(all[i].file!, wide: 2160),
               errorBuilder: (_, _, _) => const Text(

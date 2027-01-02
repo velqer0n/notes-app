@@ -23,6 +23,7 @@ import 'watch_day.dart';
 import 'star_rating.dart';
 import '../../data/releases.dart';
 import 'release_banner.dart' show addReleaseToCalendar;
+import 'media_facts.dart';
 
 IconData partIcon(String kind) => switch (kind) {
   'Фильм' => Icons.movie,
@@ -741,6 +742,13 @@ class _PartScreenState extends State<PartScreen> {
                 ),
               if (_poster.isNotEmpty)
                 ListTile(
+                  key: const Key('partPosterInfo'),
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Сведения'),
+                  onTap: () => Navigator.pop(c, 'info'),
+                ),
+              if (_poster.isNotEmpty)
+                ListTile(
                   key: const Key('partPosterRemove'),
                   leading: const Icon(Icons.hide_image_outlined),
                   title: const Text('Убрать постер'),
@@ -753,6 +761,11 @@ class _PartScreenState extends State<PartScreen> {
     );
     if (r == null || !mounted) return;
     switch (r) {
+      case 'info':
+        await showMediaFacts(context, [
+          for (final a in widget.title.attachments)
+            if (a.id == _poster) (widget.title, a),
+        ]);
       case 'pick':
         await _pickPoster();
       case 'choose':

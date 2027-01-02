@@ -21,6 +21,7 @@ import 'widgets/phone_video.dart';
 import 'widgets/pinch.dart';
 import 'widgets/toasts.dart';
 import 'widgets/picture_file.dart';
+import 'widgets/media_facts.dart';
 
 /// As many as Samsung's gallery gives at once.
 const _galleryMost = 500;
@@ -351,6 +352,20 @@ class _PhoneGalleryScreenState extends State<PhoneGalleryScreen>
         from: at,
         on: widget.many ? (i) => _chosen.containsKey(shown[i].key) : null,
         tick: (i) async => _tap(shown[i]),
+        info: (i) {
+          final m = shown[i];
+          unawaited(
+            showPhoneFacts(
+              context,
+              name: m.name,
+              size: m.size,
+              date: m.date,
+              album: m.album,
+              path: m.path,
+              length: m.length,
+            ),
+          );
+        },
         picture: (i) => PhoneThumb(shown[i], side: 1600, fit: BoxFit.contain),
         player: (i) => shown[i].video
             ? PhoneVideo(shown[i], key: ValueKey(shown[i].key))

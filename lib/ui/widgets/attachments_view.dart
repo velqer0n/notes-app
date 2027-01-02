@@ -68,6 +68,7 @@ import 'marked_field.dart';
 import '../ages/age_gate.dart';
 import '../ages/age_mark.dart';
 import 'picture_file.dart';
+import 'media_facts.dart';
 
 /// One line of «Сведения».
 Widget infoRow(IconData icon, String label, String value) => Padding(
@@ -170,12 +171,13 @@ Future<bool> showFileFacts(
               if (albums.isNotEmpty)
                 infoRow(Icons.photo_album, 'В альбомах', albums.join(', ')),
               const SizedBox(height: 8),
-              FilledButton.icon(
-                key: const Key('viewerOpenNote'),
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Открыть заметку'),
-                onPressed: () => Navigator.pop(c, true),
-              ),
+              if (vault.get(n.id) != null)
+                FilledButton.icon(
+                  key: const Key('viewerOpenNote'),
+                  icon: const Icon(Icons.open_in_new),
+                  label: const Text('Открыть заметку'),
+                  onPressed: () => Navigator.pop(c, true),
+                ),
             ],
           ),
         ),
@@ -912,6 +914,13 @@ class AttachmentsView extends StatelessWidget {
                   title: const Text('Вернуть оригинал'),
                   onTap: () => Navigator.pop(c, 'revert'),
                 ),
+              if (a.hasBlob)
+                ListTile(
+                  key: const Key('attInfo'),
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Сведения'),
+                  onTap: () => Navigator.pop(c, 'info'),
+                ),
               ListTile(
                 leading: const Icon(Icons.edit),
                 title: const Text('Переименовать'),
@@ -932,6 +941,7 @@ class AttachmentsView extends StatelessWidget {
     );
     if (r == null || !context.mounted) return;
     if (r == 'pick') return _openAll(context, a);
+    if (r == 'info') return showMediaFacts(context, [(node, a)]);
     await attachmentAction(context, node, a, r);
   }
 }

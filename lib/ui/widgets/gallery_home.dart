@@ -44,6 +44,7 @@ import '../ages/age_mark.dart';
 import '../ages/prove.dart';
 import '../../data/age_states.dart';
 import '../ages/age_chip.dart';
+import 'media_facts.dart';
 
 /// Every photo and video of the vault (sounds with [audio]), outside the
 /// trash, locked folders and hidden albums that are not open.
@@ -341,6 +342,9 @@ PreferredSizeWidget mediaSelectionBar(
         key: const Key('pickMore'),
         onSelected: (v) async {
           switch (v) {
+            case 'info':
+              // They stay picked: looked at and gone on with.
+              return showMediaFacts(context, picked);
             case 'download':
               await downloadAttachments(context, [
                 for (final it in picked) it.$2,
@@ -426,6 +430,11 @@ PreferredSizeWidget mediaSelectionBar(
           sel.clear();
         },
         itemBuilder: (c) => [
+          const PopupMenuItem(
+            key: Key('pickInfo'),
+            value: 'info',
+            child: Text('Сведения'),
+          ),
           const PopupMenuItem(
             key: Key('pickNote'),
             value: 'note',
@@ -2647,6 +2656,13 @@ class _MediaTrashScreenState extends State<MediaTrashScreen> {
                   ),
                   title: Text('Выбрано ${_sel.length}'),
                   actions: [
+                    factsButton(
+                      key: const Key('trashInfo'),
+                      () => showMediaFacts(context, [
+                        for (final it in items)
+                          if (_sel.has(it.$2)) it,
+                      ]),
+                    ),
                     TextButton(
                       key: const Key('trashRestore'),
                       onPressed: () => _restore(picked),

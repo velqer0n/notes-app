@@ -32,6 +32,7 @@ import 'star_rating.dart';
 import 'mark_watched.dart';
 import 'watch_day.dart';
 import 'toasts.dart' show Toasts, ToastAction;
+import 'media_facts.dart';
 
 /// Status as said for the kind: "Смотрю", "Читаю", "Играю"…
 String statusLabel(String status, String kind) {
@@ -169,6 +170,13 @@ class TitleHeader extends StatelessWidget {
                 ),
               if (poster != null)
                 ListTile(
+                  key: const Key('posterInfo'),
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Сведения'),
+                  onTap: () => Navigator.pop(c, 'info'),
+                ),
+              if (poster != null)
+                ListTile(
                   key: const Key('posterRemove'),
                   leading: const Icon(Icons.hide_image_outlined),
                   title: const Text('Убрать с обложки'),
@@ -183,6 +191,11 @@ class TitleHeader extends StatelessWidget {
     switch (r) {
       case 'open':
         openImageViewer(context, node, node.gallery, 0);
+      case 'info':
+        await showMediaFacts(context, [
+          for (final a in node.attachments)
+            if (a.id == poster) (node, a),
+        ]);
       case 'pick':
         await _addPoster(context);
       case 'choose':

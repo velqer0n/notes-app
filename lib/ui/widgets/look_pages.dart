@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'attachments_view.dart' show PinchArea, ZoomablePhoto;
+import 'media_facts.dart';
 
 /// Pictures not taken in yet, on the whole screen: turned with a finger,
 /// zoomed with two or a double tap, ticked right there.
@@ -12,6 +13,9 @@ class LookPages extends StatefulWidget {
   final Widget? Function(int)? player;
   final bool Function(int)? on;
   final Future<void> Function(int)? tick;
+
+  /// «Сведения» of one.
+  final void Function(int)? info;
   const LookPages({
     super.key,
     required this.count,
@@ -20,6 +24,7 @@ class LookPages extends StatefulWidget {
     this.player,
     this.on,
     this.tick,
+    this.info,
   });
 
   @override
@@ -53,6 +58,8 @@ class _LookPagesState extends State<LookPages> {
     appBar: AppBar(
       title: Text('${_i + 1} из ${widget.count}'),
       actions: [
+        if (widget.info case final info?)
+          factsButton(key: const Key('lookInfo'), () => info(_i)),
         if (widget.on case final on?)
           Checkbox(
             key: const Key('lookTick'),

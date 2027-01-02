@@ -19,6 +19,7 @@ import 'media_notes.dart';
 import 'now_playing.dart';
 import 'quiet_builder.dart';
 import '../loved.dart';
+import 'media_facts.dart';
 
 /// Every sound of the notes, outside locked and hidden places.
 List<MediaItem> allSounds(BuildContext context) => eachOnce([
@@ -498,6 +499,10 @@ Future<bool> _soundAction(
   final np = NowPlaying.instance;
   final (n, a) = items.first;
   switch (what) {
+    case 'info':
+      await showMediaFacts(context, items);
+      // They stay picked.
+      return false;
     case 'next':
       np.playNext(tracksOf(items));
     case 'queue':
@@ -570,6 +575,7 @@ class SoundMenu extends StatelessWidget {
       const PopupMenuItem(value: 'edit', child: Text('Изменить')),
       const PopupMenuItem(value: 'download', child: Text('Скачать')),
       const PopupMenuItem(value: 'share', child: Text('Поделиться')),
+      const PopupMenuItem(value: 'info', child: Text('Сведения')),
     ],
   );
 }
@@ -694,6 +700,7 @@ class SoundsPickBar extends StatelessWidget {
               const PopupMenuItem(value: 'download', child: Text('Скачать')),
               if (one)
                 const PopupMenuItem(value: 'share', child: Text('Поделиться')),
+              const PopupMenuItem(value: 'info', child: Text('Сведения')),
               PopupMenuItem(
                 key: const Key('soundsPickTrash'),
                 value: 'trash',

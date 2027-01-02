@@ -14,6 +14,7 @@ import '../app_scope.dart';
 import '../widgets/toasts.dart';
 import 'changes_screen.dart';
 import 'frames.dart';
+import '../widgets/media_facts.dart';
 
 Future<void> openFrames(
   BuildContext context,
@@ -188,6 +189,8 @@ class _FrameViewerState extends State<FrameViewer> {
                       } else if (v == 'caption') {
                         await editCaption(context, a);
                         if (mounted) setState(() {});
+                      } else if (v == 'info') {
+                        await showMediaFacts(context, [items[_now]]);
                       } else {
                         openMediaItem(context, items, items[_now]);
                       }
@@ -201,6 +204,11 @@ class _FrameViewerState extends State<FrameViewer> {
                               ? 'Подписать, что здесь'
                               : 'Изменить подпись',
                         ),
+                      ),
+                      const PopupMenuItem(
+                        key: Key('frameInfo'),
+                        value: 'info',
+                        child: Text('Сведения'),
                       ),
                       if (items.length > 1) ...[
                         if (_now > 0)

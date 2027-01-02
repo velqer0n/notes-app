@@ -33,6 +33,7 @@ import 'page_info.dart';
 import 'pick_photos.dart';
 import '../widgets/gone_page.dart';
 import '../widgets/move_grid.dart';
+import '../widgets/media_facts.dart';
 
 /// What was seen in chapters while the app is open: a long comic is not
 /// looked through twice. By the file and its weight, so a changed one is
@@ -564,8 +565,8 @@ class _PagesScreenState extends State<PagesScreen> {
     });
   }
 
-  Future<void> _info() async {
-    final x = _chosen.single;
+  Future<void> _info([_Page? of]) async {
+    final x = of ?? _chosen.single;
     final i = _pages.indexOf(x);
     final c = _chapter!;
     await showPageInfo(
@@ -598,8 +599,12 @@ class _PagesScreenState extends State<PagesScreen> {
   Future<void> _view() => Navigator.push<void>(
     context,
     MaterialPageRoute(
-      builder: (_) =>
-          _Look(pages: _pages, at: _pages.indexOf(_chosen.single), norm: _norm),
+      builder: (_) => _Look(
+        pages: _pages,
+        at: _pages.indexOf(_chosen.single),
+        norm: _norm,
+        info: (x) => unawaited(_info(x)),
+      ),
     ),
   );
 
@@ -1118,7 +1123,13 @@ class _Look extends StatefulWidget {
   final List<_Page> pages;
   final int at;
   final PageNorm norm;
-  const _Look({required this.pages, required this.at, required this.norm});
+  final void Function(_Page) info;
+  const _Look({
+    required this.pages,
+    required this.at,
+    required this.norm,
+    required this.info,
+  });
 
   @override
   State<_Look> createState() => _LookState();
@@ -1142,6 +1153,7 @@ class _LookState extends State<_Look> {
       backgroundColor: Colors.black,
       appBar: AppBar(
         title: Text('Страница ${_at + 1} из ${widget.pages.length}'),
+        actions: [factsButton(() => widget.info(widget.pages[_at]))],
       ),
       body: PageView.builder(
         controller: _ctrl,

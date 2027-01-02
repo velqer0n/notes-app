@@ -171,7 +171,8 @@
    "lib/data/shelf.dart",
    "lib/ui/screens/shelf*",
    "lib/core/image_size.dart",
-   "lib/core/shown_size.dart"
+   "lib/core/shown_size.dart",
+   "lib/ui/widgets/media_facts.dart"
   ]
  },
  "похожие фото и персонажи": {
