@@ -19,6 +19,7 @@ import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show EncryptedImage;
 import '../widgets/similar_media.dart' show looksSame, pictureHash;
+import '../widgets/slide_pick.dart';
 import 'web_chapters_load.dart';
 import 'web_download.dart';
 import 'web_where.dart';
@@ -54,7 +55,19 @@ class _WebPickScreenState extends State<WebPickScreen> {
   final _touched = <String>{};
   final _files = <String, Future<File?>>{};
   final _prints = <(int, WebPhoto)>[];
+  final _scroll = ScrollController();
   Directory? _temp;
+
+  /// The pages of the chapter on the page; null = it is no chapter.
+  late final Set<String>? _chapter = () {
+    final g = widget.found, l = chapterOn(g);
+    final above = [
+      for (final w in g.photos)
+        if (!g.under(w)) w,
+    ];
+    if (g.marked || besideAlbum(g.photos).isNotEmpty) return null;
+    return looksLikeChapter(above, own: l) ? {for (final w in l) w.key} : null;
+  }();
   var _checked = 0;
   var _checking = true;
   var _gone = false;
@@ -73,7 +86,8 @@ class _WebPickScreenState extends State<WebPickScreen> {
       if (had[w.key] case final id?) {
         _set(w, _Why.taken);
         _twin[w.key] = id;
-      } else if (beside.contains(w.key)) {
+      } else if (beside.contains(w.key) ||
+          _chapter != null && !_chapter.contains(w.key)) {
         _set(w, _Why.beside);
       }
     }
@@ -93,6 +107,7 @@ class _WebPickScreenState extends State<WebPickScreen> {
   @override
   void dispose() {
     _gone = true;
+    _scroll.dispose();
     final d = _temp;
     if (d != null) {
       unawaited(d.delete(recursive: true).then((_) {}, onError: (_) {}));
@@ -195,6 +210,24 @@ class _WebPickScreenState extends State<WebPickScreen> {
 
   int _count(_Why y) => _why.values.where((x) => x == y).length;
 
+  String _word(_Why y) =>
+      y == _Why.beside && _chapter != null ? 'Не из главы' : _words[y]!;
+
+  /// What was understood of the chapter, to trust it or to look.
+  String? get _about {
+    final n = _chapter?.length, said = widget.found.said;
+    if (n == null) return null;
+    final rest = _photos.length - n;
+    return [
+      said == 0
+          ? 'Страниц в главе: $n'
+          : said == n
+          ? 'Глава целиком: $n из $said'
+          : 'Найдено $n, а сайт пишет $said. Проверьте начало и конец',
+      if (rest > 0) 'лишнее не отмечено: $rest',
+    ].join(' · ');
+  }
+
   static const _words = {
     _Why.taken: 'Уже качали',
     _Why.here: 'Уже есть у вас',
@@ -210,7 +243,7 @@ class _WebPickScreenState extends State<WebPickScreen> {
     ];
     final title = widget.found.title;
     final own = widget.node;
-    final chapter = looksLikeChapter(take);
+    final chapter = _chapter != null || looksLikeChapter(take);
     final place = own != null && !isComicNote(own) && !chapter
         // An album of a note that is no comic: nothing to ask about.
         ? WebPlace(photos: true, into: own)
@@ -393,6 +426,15 @@ class _WebPickScreenState extends State<WebPickScreen> {
               ),
             ),
           ],
+          if (_about case final words?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: Text(
+                words,
+                key: const Key('webChapterSaid'),
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ),
           if (_why.isNotEmpty)
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -405,7 +447,7 @@ class _WebPickScreenState extends State<WebPickScreen> {
                         padding: const EdgeInsets.only(right: 6),
                         child: FilterChip(
                           key: Key('webOnly_${y.name}'),
-                          label: Text('${_words[y]}: $n'),
+                          label: Text('${_word(y)}: $n'),
                           selected: _only == y,
                           onSelected: (on) =>
                               setState(() => _only = on ? y : null),
@@ -424,16 +466,30 @@ class _WebPickScreenState extends State<WebPickScreen> {
               onChanged: (x) => setState(() => _openPages = x),
             ),
           Expanded(
-            child: GridView.builder(
-              key: const Key('webGrid'),
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 130,
-                mainAxisSpacing: 3,
-                crossAxisSpacing: 3,
+            child: SlidePick(
+              scroll: _scroll,
+              isOn: (i) => _picked.contains(shown[i].key),
+              onSet: (now) => setState(() {
+                for (final e in now.entries) {
+                  final k = shown[e.key].key;
+                  _touched.add(k);
+                  e.value ? _picked.add(k) : _picked.remove(k);
+                }
+              }),
+              onHold: (i) => unawaited(_show(shown[i])),
+              child: GridView.builder(
+                key: const Key('webGrid'),
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 130,
+                  mainAxisSpacing: 3,
+                  crossAxisSpacing: 3,
+                ),
+                itemCount: shown.length,
+                itemBuilder: (_, i) =>
+                    SlideTile(i, child: _tile(shown[i], place[shown[i].key]!)),
               ),
-              itemCount: shown.length,
-              itemBuilder: (_, i) => _tile(shown[i], place[shown[i].key]!),
             ),
           ),
         ],
@@ -476,7 +532,6 @@ class _WebPickScreenState extends State<WebPickScreen> {
     return GestureDetector(
       key: Key('webTile_$number'),
       onTap: () => _tap(w),
-      onLongPress: () => _show(w),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(on ? 10 : 4),
         child: Stack(
@@ -514,7 +569,7 @@ class _WebPickScreenState extends State<WebPickScreen> {
                 left: 4,
                 right: 4,
                 bottom: 4,
-                child: Center(child: chip(_words[why]!)),
+                child: Center(child: chip(_word(why))),
               ),
           ],
         ),

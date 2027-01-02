@@ -259,8 +259,68 @@ const _items = r'''
         var m = /^url\(["']?([^"')]+)/.exec(getComputedStyle(e).backgroundImage || '');
         if (m) add(e, m[1], '');
       });
+      // They were looked for last but stand among the others.
+      if (n && roots().length === 1) out.sort(function(a, b){
+        return a.e === b.e ? 0 : a.e.compareDocumentPosition(b.e) & 4 ? -1 : 1;
+      });
     }
     return out;
+  }
+  // «Понравилась глава?», «С этим читают»: what stands below is not of it.
+  var below = /^\W*(понравил(а|о)сь|с этим (читают|смотрят)|(вам )?(может|также|тоже) .*(понрав|читают)|похож(ее|ие)|рекоменд|читайте также|советуем|смотрите также|(последние )?комментари|оставить комментарий|you (may|might) (also )?like|related|recommend|similar|more like this|comments?\b|(did you )?like (this|the) chapter)/i;
+  function belows(){
+    var l = [];
+    roots().forEach(function(d){
+      var w = d.ownerDocument || d, t = w.createTreeWalker(d.body || d, 4), x;
+      while ((x = t.nextNode()) && l.length < 60) {
+        var s = x.nodeValue.trim(), e = x.parentElement;
+        if (s.length > 4 && s.length < 60 && below.test(s) && e && !/^(SCRIPT|STYLE|NOSCRIPT|OPTION)$/.test(e.tagName) &&
+            e.getClientRects().length && !outside(e) && getComputedStyle(e).position !== 'fixed') l.push(e);
+      }
+    });
+    return l;
+  }
+  // «1 / 64», a list «Страница 1 … 64». Not «9 / 10» of a mark: a counter
+  // begins with one or goes on with the page.
+  function said(S){
+    var most = 0, c = S.counts = S.counts || {};
+    roots().forEach(function(d){
+      var w = d.ownerDocument || d, t = w.createTreeWalker(d.body || d, 4), x, i = 0;
+      while ((x = t.nextNode()) && ++i < 20000) {
+        var s = x.nodeValue;
+        if (s.length > 40 || !/\d/.test(s) && !/[\/]/.test(s)) continue;
+        var e = x.parentElement;
+        if (!e || e.childNodes.length > 8 || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(e.tagName)) continue;
+        s = e.textContent.replace(/\s+/g, ' ').trim();
+        // The two numbers may stand in elements of their own.
+        if (e.parentElement && s.length < 8 && e.parentElement.childNodes.length < 9 && e.parentElement.textContent.length < 40) s = e.parentElement.textContent.replace(/\s+/g, ' ').trim();
+        var m = /^(?:стр(?:аница|\.)?|page)?\s*(\d{1,4})\s*(?:\/|из|of)\s*(\d{1,4})$/i.exec(s);
+        if (!m || +m[1] > +m[2] || +m[2] < 3) continue;
+        if (c[m[2]] === undefined) c[m[2]] = m[1];
+        if ((m[1] === '1' || c[m[2]] !== m[1]) && +m[2] > most) most = +m[2];
+      }
+      d.querySelectorAll('select').forEach(function(q){
+        var o = q.options, n = o.length;
+        if (n < 3 || n > 999) return;
+        var ok = Array.prototype.every.call(o, function(x, i){ return /^(стр(аница|\.)?|page)?\s*\d+(\s*(\/|из|of)\s*\d+)?$/i.test(x.text.trim()) && parseInt(/\d+/.exec(x.text)[0]) === i + 1 });
+        if (ok && /pag|стр/i.test(q.id + q.name + q.className + o[0].text) && n > most) most = n;
+      });
+    });
+    return most;
+  }
+  // The list of photos each one is in: the nearest thing with three of them.
+  function groups(l){
+    var of = new Map(), by = [];
+    l.forEach(function(i){
+      for (var e = i.e.parentElement; e; e = e.parentElement) of.set(e, (of.get(e) || 0) + 1);
+    });
+    return l.map(function(i){
+      var e = i.e.parentElement;
+      while (e && of.get(e) < 3) e = e.parentElement;
+      if (!e) return 0;
+      if (!e.__nottyG) e.__nottyG = window.__nottyGn = (window.__nottyGn || 0) + 1;
+      return e.__nottyG;
+    });
   }
   function scroller(){
     var box = document.scrollingElement || document.documentElement, area = 0;
@@ -286,11 +346,19 @@ const _collect = r'''
   var S = window.__nottyPhotos, A = window.__nottyArea, first = !S;
   if (!S || S.links !== links) { first = true; S = window.__nottyPhotos = {ids: {}, n: 0, links: links} }
   var only = A && A.box && A.box.isConnected ? A.box : null;
-  var fresh = {}, seq = [];
-  items(links).forEach(function(i){
-    if (only && !only.contains(i.e)) return;
+  var fresh = {}, seq = [], now = items(links).filter(function(i){ return !only || only.contains(i.e) });
+  now.forEach(function(i){
     if (!(i.id in S.ids)) { S.ids[i.id] = ++S.n; fresh[S.n] = i.d }
     seq.push(S.ids[i.id]);
+  });
+  // Of photos: the list each is in and whether the chapter is over there.
+  var pics = now.filter(function(i){ return i.t === 'p' }), in_ = {}, under = [];
+  var ends = belows().filter(function(b){
+    return pics.filter(function(i){ return b.compareDocumentPosition(i.e) & 2 }).length > 2;
+  });
+  groups(pics).forEach(function(g, k){ in_[S.ids[pics[k].id]] = g });
+  pics.forEach(function(i){
+    if (ends.some(function(b){ return b.compareDocumentPosition(i.e) & 4 && !(b.compareDocumentPosition(i.e) & 1) })) under.push(S.ids[i.id]);
   });
   var box = scroller();
   var tall = box.scrollHeight, view = box.clientHeight || innerHeight;
@@ -300,8 +368,23 @@ const _collect = r'''
   S.top = top;
   // A list of its own: no further than its end.
   var done = only && only.getBoundingClientRect().bottom <= innerHeight;
-  if (!done) box.scrollTop = top + view * 1.5;
-  var end = done || stuck || box.scrollTop + view >= box.scrollHeight - 4;
+  var end = true;
+  if (!S.back) {
+    if (!done) box.scrollTop = top + view * 1.5;
+    end = done || stuck || box.scrollTop + view >= box.scrollHeight - 4;
+  }
+  // Passed too fast to come: each is gone back to.
+  if (end) {
+    var late = null;
+    if (S.sum !== S.n) { S.sum = S.n; S.vain = 0 } else if (S.back) S.vain++;
+    if ((S.vain || 0) < 12 && (S.went = S.went || 0) < 400) every('img', function(e){
+      if (late || e.__nottyV === S || e.naturalWidth || only && !only.contains(e) || outside(e) || !e.getClientRects().length) return;
+      if (now.some(function(i){ return i.e === e })) return;
+      if (e.loading === 'lazy' || Array.prototype.some.call(e.attributes, function(x){ return /^data-/.test(x.name) && x.value.length > 5 }) || /lazy/i.test(e.className)) late = e;
+    });
+    if (late) { late.__nottyV = S; S.went++; S.back = true; late.scrollIntoView({block: 'start'}); end = false }
+    else if (S.back) { S.back = false; S.vain = 0; if (!done) box.scrollTop = box.scrollHeight; S.top = null }
+  }
   var next = '', words = /^(next|next page|older( posts)?|следующая|следующая страница|вперёд|вперед|далее|дальше|›|»|→|>)\s*[›»→>]?$/i;
   if (end) {
     var more = Array.prototype.find.call(document.querySelectorAll('button,[role=button],a[href="#"],a:not([href])'), function(b){
@@ -320,7 +403,7 @@ const _collect = r'''
     if (l) { next = abs(l.getAttribute('href')); if (!web(next) || new URL(next).host !== location.host || next.split('#')[0] === location.href.split('#')[0]) next = '' }
   }
   var og = document.querySelector('meta[property="og:title"]'), h1 = document.querySelector('h1');
-  return JSON.stringify({first: first, fresh: fresh, seq: seq, tall: tall, end: end, next: next,
+  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: said(S), tall: tall, end: end, next: next,
     title: ((h1 && h1.innerText.trim()) || (og && og.content) || document.title || '').split('\n')[0].slice(0, 200)});
 })()
 ''';
@@ -532,8 +615,19 @@ class PageLook {
   final Map<int, Object> fresh;
   final List<int> seq;
   final int tall;
+
+  /// Of photos by their numbers: the list each is in, and those that stand
+  /// below «Понравилась глава?», «С этим читают».
+  final Map<int, int> lists;
+  final Set<int> under;
+
+  /// How many pages the site itself says there are; 0 = it does not.
+  final int said;
   final String next, title;
   const PageLook({
+    this.lists = const {},
+    this.under = const {},
+    this.said = 0,
     required this.first,
     required this.end,
     required this.fresh,
@@ -563,6 +657,20 @@ class PageLook {
           if (x is num) x.toInt(),
       ],
       tall: (j['tall'] as num?)?.toInt() ?? 0,
+      lists: {
+        if (j['lists'] case final Map m)
+          for (final e in m.entries)
+            if ((int.tryParse('${e.key}'), e.value) case (
+              final int n,
+              final num g,
+            ))
+              n: g.toInt(),
+      },
+      under: {
+        for (final x in j['under'] as List? ?? const [])
+          if (x is num) x.toInt(),
+      },
+      said: (j['said'] as num?)?.toInt() ?? 0,
       next: '${j['next'] ?? ''}',
       title: '${j['title'] ?? ''}'.trim(),
     );
@@ -647,6 +755,21 @@ class WebGathering {
   var _ids = <int, String>{};
   String title = '';
 
+  final _lists = <String, int>{};
+  final _under = <String>{};
+
+  /// How many pages the site says there are.
+  int said = 0;
+
+  /// The user marked from where to where: nothing to guess.
+  bool marked = false;
+
+  /// The list [p] is in, by its number; 0 = none.
+  int listOf(WebPhoto p) => _lists[idOf(p)] ?? 0;
+
+  /// It stands below the end of the chapter.
+  bool under(WebPhoto p) => _under.contains(idOf(p));
+
   List<WebPhoto> get photos => List.unmodifiable(_order.whereType<WebPhoto>());
 
   /// Photos and files, without links.
@@ -675,6 +798,7 @@ class WebGathering {
 
   /// Only what stands from one to the other, both with them, without [out].
   void cut(WebArea a) {
+    marked = true;
     if (!a.block) {
       var i = _order.indexWhere((x) => idOf(x) == a.from);
       var j = _order.indexWhere((x) => idOf(x) == a.to);
@@ -714,6 +838,15 @@ class WebGathering {
       by[id] = e.value;
     }
     final line = [for (final id in l.seq) ?_ids[id]];
+    for (final e in l.lists.entries) {
+      if (_ids[e.key] case final id?) _lists[id] = e.value;
+    }
+    for (final n in l.seq) {
+      final id = _ids[n];
+      if (id == null) continue;
+      l.under.contains(n) ? _under.add(id) : _under.remove(id);
+    }
+    said = math.max(said, l.said);
     // After the one it stands behind; before the first known one if there
     // is none; else at the end.
     int at(String id) => _order.indexWhere((x) => idOf(x) == id);
@@ -730,6 +863,17 @@ class WebGathering {
       _order.insert(cursor++, p);
       _byKey.add(key);
       got = true;
+    }
+    // Those that stand there now are in the order they stand in, whatever
+    // it seemed before.
+    final want = [...line.where(_byKey.contains)];
+    final own = want.toSet();
+    final by2 = {for (final x in _order) idOf(x): x};
+    if (own.length == want.length) {
+      var k = 0;
+      for (var i = 0; i < _order.length; i++) {
+        if (own.contains(idOf(_order[i]))) _order[i] = by2[want[k++]]!;
+      }
     }
     return got;
   }

@@ -628,12 +628,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       );
       var g = await walk();
       if (!mounted || _stop) break;
-      var pages = chapterPages(g.photos);
+      var pages = chapterOn(g);
       // Drawn late, or the site asks for something first.
       if (pages.isEmpty && g.files.isEmpty) {
         if (!await _wait(2000)) break;
         g = await walk();
-        pages = chapterPages(g.photos);
+        pages = chapterOn(g);
       }
       if (!mounted || _stop) break;
       if (pages.length < 2 && g.files.isNotEmpty && g.files.length < 4) {

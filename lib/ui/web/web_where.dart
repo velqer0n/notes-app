@@ -81,8 +81,9 @@ String comicNameOf(String page) {
 }
 
 /// Do these look like the pages of a chapter and not like an album.
-bool looksLikeChapter(List<WebPhoto> l) {
-  final own = chapterPages(l);
+/// [own]: its pages among them, where they are known.
+bool looksLikeChapter(List<WebPhoto> l, {List<WebPhoto>? own}) {
+  own ??= chapterPages(l);
   if (own.length < 4 || own.length * 2 < l.length) return false;
   final known = own.where((p) => p.width > 0 && p.height > 0);
   return known.where((p) => p.height > p.width * 1.2).length * 2 > known.length;

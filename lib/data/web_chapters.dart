@@ -187,6 +187,32 @@ List<WebPhoto> chapterPages(List<WebPhoto> l) {
   ];
 }
 
+/// The pages of the chapter that [g] was gathered on: without what the site
+/// advises below it. The number of pages it names itself decides.
+List<WebPhoto> chapterOn(WebGathering g) {
+  final all = g.photos;
+  if (g.marked) return chapterPages(all);
+  final above = [
+    for (final p in all)
+      if (!g.under(p)) p,
+  ];
+  final base = chapterPages(above.length < 3 ? all : above);
+  if (base.length < 3) return base;
+  final lists = <int, List<WebPhoto>>{};
+  for (final p in base) {
+    (lists[g.listOf(p)] ??= []).add(p);
+  }
+  final main = lists.values.reduce((a, b) => b.length > a.length ? b : a);
+  for (final l in [base, main, chapterPages(all)]) {
+    if (l.length == g.said) return l;
+  }
+  // A few pictures of another list are not pages; many may be the same
+  // chapter put in pieces.
+  return main.length * 5 >= base.length * 4 && main.length >= g.said
+      ? main
+      : base;
+}
+
 /// Whether [next] is the next page of the same chapter and not another one.
 /// [others]: the addresses of chapters.
 bool samePart(String chapter, String next, Set<String> others) {

@@ -78,6 +78,18 @@ class MediaSelection extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// [ids], picked by one slide, in the order they stand in: a finger may
+  /// go up too.
+  void tidy(Iterable<String> ids) {
+    final l = [
+      for (final id in ids)
+        if (_ids.contains(id)) id,
+    ];
+    _ids
+      ..removeAll(l)
+      ..addAll(l);
+  }
+
   List<MediaItem> of(List<MediaItem> items) => [
     for (final it in items)
       if (_ids.contains(it.$2.id)) it,
@@ -300,6 +312,13 @@ class _MediaGridState extends State<MediaGrid> {
       final inside = i >= lo && i <= hi;
       final want = inside ? _dragOn : _before.contains(it.$2.id);
       if (sel.has(it.$2) != want) sel.set(_all(it.$2), want);
+    }
+    if (_dragOn) {
+      sel.tidy([
+        for (final it in widget.items.sublist(lo, hi + 1))
+          if (!_before.contains(it.$2.id))
+            for (final a in _all(it.$2)) a.id,
+      ]);
     }
   }
 

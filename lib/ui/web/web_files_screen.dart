@@ -15,6 +15,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
+import '../widgets/slide_pick.dart';
 import 'web_download.dart' show WebAsker;
 import 'web_files_load.dart';
 import 'web_where.dart';
@@ -52,6 +53,13 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
   late final _press = _files.every((f) => f.press > 0);
   late final _pages = _files.every((f) => f.page);
   final _picked = <String>{};
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   /// Why one is not ticked at first.
   final _why = <String, String>{};
@@ -279,10 +287,21 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
               ),
             ),
           Expanded(
-            child: ListView.builder(
-              key: const Key('webFilesList'),
-              itemCount: shown.length,
-              itemBuilder: (_, i) => _row(shown[i], i),
+            child: SlidePick(
+              scroll: _scroll,
+              isOn: (i) => _picked.contains(shown[i].key),
+              onSet: (now) => setState(() {
+                for (final e in now.entries) {
+                  final k = shown[e.key].key;
+                  e.value ? _picked.add(k) : _picked.remove(k);
+                }
+              }),
+              child: ListView.builder(
+                key: const Key('webFilesList'),
+                controller: _scroll,
+                itemCount: shown.length,
+                itemBuilder: (_, i) => SlideTile(i, child: _row(shown[i], i)),
+              ),
             ),
           ),
         ],

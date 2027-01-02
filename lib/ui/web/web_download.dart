@@ -247,7 +247,7 @@ WorkTask downloadWebPhotos(
 
   // Why those that did not come did not.
   final why = <String, int>{};
-  Future<({Attachment a, String key})?> one(WebPhoto w, int i) async {
+  Future<({Attachment a, String key, int i})?> one(WebPhoto w, int i) async {
     var said = 0;
     final (Uint8List, String)? r;
     try {
@@ -289,6 +289,7 @@ WorkTask downloadWebPhotos(
           createdAt: v.clock(),
         ),
         key: w.key,
+        i: i,
       );
     } finally {
       if (await f.exists()) await f.delete();
@@ -298,14 +299,25 @@ WorkTask downloadWebPhotos(
     }
   }
 
-  Future<void> keep(List<({Attachment a, String key})> l) async {
+  /// By the number on the page: what came late is put where it belongs.
+  final placed = <int, String>{};
+  Future<void> keep(List<({Attachment a, String key, int i})> l) async {
     if (l.isEmpty) return;
     final web = n.data['web'] = {...?(n.data['web'] as Map?)};
     final was = (web[page] as Map?) ?? const {};
     web[page] = {
       'got': {...?(was['got'] as Map?), for (final x in l) x.key: x.a.id},
     };
+    final late_ = placed.keys.any((k) => k > l.first.i);
+    for (final x in l) {
+      placed[x.i] = x.a.id;
+    }
     await v.attachAll(n, [for (final x in l) x.a], gallery: gallery);
+    if (late_) {
+      await v.orderAttachments(n, [
+        for (final k in placed.keys.toList()..sort()) placed[k]!,
+      ]);
+    }
     got += l.length;
   }
 
@@ -321,10 +333,10 @@ WorkTask downloadWebPhotos(
       final part = [for (var k = i; k < math.min(i + 3, photos.length); k++) k];
       final came = await Future.wait([
         for (final k in part)
-          one(
-            photos[k],
-            k,
-          ).then<({Attachment a, String key})?>((x) => x, onError: (_) => null),
+          one(photos[k], k).then<({Attachment a, String key, int i})?>(
+            (x) => x,
+            onError: (_) => null,
+          ),
       ]);
       gone = v.get(n.id) == null;
       if (gone) break;

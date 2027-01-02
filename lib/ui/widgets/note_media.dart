@@ -667,7 +667,12 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
           return;
         }
       case 'comic':
-        if (!await makeComic(context, _sel.inOrder(items))) return;
+        final pages = [
+          for (final it in _sel.inOrder(items))
+            if (canBeComic([it])) it,
+        ];
+        if (!await makeComic(context, pages)) return;
+        _left(picked.length - pages.length);
       case 'chapters' when picked.every(isPdf):
         await readPdfAsComic(
           context,
@@ -693,13 +698,22 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
       case 'tags':
         if (!await editFileTags(context, picked)) return;
       case 'album':
-        if (!await pickAlbumFor(context, [for (final a in picked) (node, a)])) {
+        final own = picked.any(isPicture)
+            ? picked.where(isPicture).toList()
+            : picked;
+        if (!await pickAlbumFor(context, [for (final a in own) (node, a)])) {
           return;
         }
+        _left(picked.length - own.length);
       default:
         await attachmentAction(context, node, one!, v);
     }
     _sel.clear();
+  }
+
+  /// Files picked together with photos stay where they are: said so.
+  void _left(int n) {
+    if (n > 0) Toasts.instance.show('Взяты только фото, файлов пропущено: $n');
   }
 
   /// What is done most, in words and under the thumb.
@@ -745,14 +759,14 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               files ? 'chapters' : 'comic',
               Icons.auto_stories_outlined,
               isComicNote(node) ? 'В главу' : 'В комикс',
-              files || canBeComic([for (final a in picked) (node, a)]),
+              files || picked.any((a) => canBeComic([(node, a)])),
             ),
             button('move', Icons.drive_file_move_outline, 'Перенести', any),
             button(
               'album',
               Icons.photo_album_outlined,
               'В альбом',
-              any && picked.every(isPicture),
+              picked.any(isPicture),
             ),
             button('download', Icons.download, 'На телефон', blobs.isNotEmpty),
           ],
@@ -767,7 +781,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
     final blobs = picked.where((a) => a.hasBlob).toList();
     final album =
         picked.isNotEmpty &&
-        (picked.every(isPicture) ||
+        (picked.any(isPicture) ||
             picked.every((a) => a.kind == AttachmentKind.audio));
     PopupMenuItem<String> item(String v, String t) =>
         PopupMenuItem(key: Key('notePick_$v'), value: v, child: Text(t));
@@ -858,7 +872,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               if (blobs.isNotEmpty) item('download', 'Скачать на телефон'),
               if (picked.every((a) => a.kind == AttachmentKind.image))
                 item('pdf', 'Собрать в PDF'),
-              if (canBeComic([for (final a in picked) (node, a)]))
+              if (picked.any((a) => canBeComic([(node, a)])))
                 item('comic', 'Собрать в комикс'),
               if (canFrames([for (final a in blobs) (node, a)]) &&
                   blobs.length == picked.length)
@@ -870,7 +884,7 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
               if (album)
                 item(
                   'album',
-                  picked.every(isPicture) ? 'В альбом' : 'В плейлист',
+                  picked.any(isPicture) ? 'В альбом' : 'В плейлист',
                 ),
             ],
           ),
