@@ -901,7 +901,7 @@ class _PeekState extends State<_Peek> {
               }
               return PageView.builder(
                 itemCount: o.pages.length,
-                itemBuilder: (_, i) => PagePicture(PageImage(o, i)),
+                itemBuilder: (_, i) => PagePicture(PageImage.whole(o, i)),
               );
             },
           ),

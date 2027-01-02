@@ -847,7 +847,7 @@ Future<void> showItemActions(
         c,
         'rating',
         Icons.star_half,
-        node.rating == 0 ? 'Поставить оценку' : 'Оценка · ${node.rating}',
+        node.rating == 0 ? 'Поставить оценку' : 'Оценка · ${node.shownRating}',
       ),
     if (node.isFolder || node.type == NodeType.note)
       'reminder': _action(
@@ -1191,11 +1191,11 @@ Future<void> rateNote(BuildContext context, Node node) async {
               spacing: 8,
               runSpacing: 4,
               children: [
-                for (var i = 1; i <= 10; i++)
+                for (var i = 1; i <= 11; i++)
                   ChoiceChip(
                     key: Key('rate_$i'),
                     label: Text('$i'),
-                    selected: node.rating == i,
+                    selected: node.shownRating == i,
                     onSelected: (_) => Navigator.pop(c, i),
                   ),
               ],

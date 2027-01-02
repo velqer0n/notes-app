@@ -164,7 +164,8 @@ class StoryHeader extends StatelessWidget {
                                 final v = await pickRating(
                                   context,
                                   title: node.displayTitle,
-                                  value: node.rating,
+                                  value: node.shownRating,
+                                  top: true,
                                 );
                                 if (v == null) return;
                                 v == 0
@@ -186,7 +187,7 @@ class StoryHeader extends StatelessWidget {
                                     const Text('Оценить'),
                                   ],
                                 )
-                              : RatingLabel(value: node.rating, size: 20),
+                              : RatingLabel(value: node.shownRating, size: 20),
                         ),
                       ),
                   ],

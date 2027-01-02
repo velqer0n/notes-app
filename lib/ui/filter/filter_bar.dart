@@ -502,9 +502,12 @@ class _Score extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = filter.ranges[Range.score];
-    final a = (r?.$1 ?? 1).clamp(1, 10), b = (r?.$2 ?? 10).clamp(1, 10);
+    final a = (r?.$1 ?? 1).clamp(1, 11);
+    // «9–10» kept from before there was an 11 is «9 and better».
+    final to10 = (r?.$2 ?? 11).clamp(1, 11),
+        b = to10 == 10 && a < 10 ? 11 : to10;
     void to(int x, int y) => set(
-      () => x == 1 && y == 10
+      () => x == 1 && y == 11
           ? filter.ranges.remove(Range.score)
           : filter.setRange(Range.score, x, y),
     );
@@ -518,6 +521,8 @@ class _Score extends StatelessWidget {
                 ? 'Любая'
                 : a == b
                 ? '★ $a'
+                : b == 11
+                ? '★ от $a'
                 : '★ от $a до $b',
             key: const Key('scoreSaid'),
             style: const TextStyle(fontSize: 20),
@@ -526,8 +531,8 @@ class _Score extends StatelessWidget {
         RangeSlider(
           key: const Key('scoreSlider'),
           min: 1,
-          max: 10,
-          divisions: 9,
+          max: 11,
+          divisions: 10,
           labels: RangeLabels('$a', '$b'),
           values: RangeValues(a.toDouble(), b.toDouble()),
           onChanged: (v) => to(v.start.round(), v.end.round()),
@@ -537,9 +542,10 @@ class _Score extends StatelessWidget {
           runSpacing: 4,
           children: [
             for (final (label, x, y) in const [
+              ('11', 11, 11),
               ('10', 10, 10),
-              ('9+', 9, 10),
-              ('8+', 8, 10),
+              ('9+', 9, 11),
+              ('8+', 8, 11),
               ('5–7', 5, 7),
               ('до 4', 1, 4),
             ])
@@ -547,7 +553,7 @@ class _Score extends StatelessWidget {
                 key: Key('score_$label'),
                 label: Text(label),
                 selected: r != null && a == x && b == y,
-                onSelected: (on) => on ? to(x, y) : to(1, 10),
+                onSelected: (on) => on ? to(x, y) : to(1, 11),
               ),
             FilterChip(
               key: const Key('scoreNone'),

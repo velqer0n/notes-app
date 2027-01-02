@@ -76,7 +76,7 @@ List<Node> favouritesLike(Iterable<Node> all, Node n) {
         x,
   ];
   out.sort((a, b) {
-    final c = b.rating.compareTo(a.rating);
+    final c = b.shownRating.compareTo(a.shownRating);
     return c != 0 ? c : naturalCompare(a.displayTitle, b.displayTitle);
   });
   return out;
@@ -107,7 +107,7 @@ List<Node> favouritesLike(Iterable<Node> all, Node n) {
       }
     }
   }
-  (int, int) key(Node x) => (row[x.id] ?? 1 << 20, -x.rating);
+  (int, int) key(Node x) => (row[x.id] ?? 1 << 20, -x.shownRating);
   int cmp((int, int) a, (int, int) b) =>
       a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2);
   final mine = key(n);

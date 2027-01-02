@@ -196,7 +196,7 @@ class MangaReaderState extends State<MangaReader>
     final cache = PaintingBinding.instance.imageCache;
     for (final c in _run) {
       for (var p = 0; p < c.pages.length; p++) {
-        for (var i = 0; i < c.piecesOf(p); i++) {
+        for (var i = -1; i < c.piecesOf(p); i++) {
           cache.evict(PageImage(c, p, i));
         }
       }
@@ -909,7 +909,7 @@ class MangaReaderState extends State<MangaReader>
                   for (final (k, p) in list.indexed)
                     Expanded(
                       child: PagePicture(
-                        PageImage(o, p),
+                        PageImage.whole(o, p),
                         words: _wordsOn(o, p),
                         mark: _markOn(o, p),
                         crop: _look.shown.crop,
@@ -1421,7 +1421,7 @@ class MangaReaderState extends State<MangaReader>
                   ),
                   onTap: () => Navigator.pop(c, 'scene'),
                 ),
-              for (final (k, icon, label) in const [
+              for (final (k, icon, label) in [
                 ('fav', Icons.favorite_border, 'В избранное'),
                 ('who', Icons.face_outlined, 'Кто на странице'),
                 ('char', Icons.person_add_alt, 'Добавить к персонажу…'),
@@ -1447,6 +1447,8 @@ class MangaReaderState extends State<MangaReader>
                   'Добавить фото, GIF после этой',
                 ),
                 ('pages', Icons.auto_stories_outlined, 'Все страницы главы'),
+                if (!_strip && _look.shown.crop)
+                  ('whole', Icons.crop_free, 'Не обрезать поля страниц'),
               ])
                 ListTile(
                   key: Key('mangaPage_$k'),
@@ -1521,6 +1523,8 @@ class MangaReaderState extends State<MangaReader>
         return _fix(o, replace: page);
       case 'add':
         return _fix(o, add: page);
+      case 'whole':
+        return _setLook(_look.copyWith(crop: false));
       case 'pages':
         return _fix(o);
     }

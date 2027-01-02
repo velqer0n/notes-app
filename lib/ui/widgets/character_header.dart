@@ -159,7 +159,8 @@ class CharacterHeader extends StatelessWidget {
     final v = await pickRating(
       context,
       title: node.displayTitle,
-      value: node.rating,
+      value: node.shownRating,
+      top: true,
     );
     if (v == null) return;
     if (v == 0) {
@@ -473,7 +474,7 @@ class ScoreCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       node.rating > 0
-                          ? RatingLabel(value: node.rating, size: 28)
+                          ? RatingLabel(value: node.shownRating, size: 28)
                           : Row(
                               children: [
                                 Icon(

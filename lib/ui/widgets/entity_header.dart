@@ -195,7 +195,8 @@ class EntityHeader extends StatelessWidget {
             final v = await pickRating(
               context,
               title: node.displayTitle,
-              value: node.rating,
+              value: node.shownRating,
+              top: true,
             );
             if (v == null) return;
             if (v == 0) {

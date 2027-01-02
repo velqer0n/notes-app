@@ -331,8 +331,8 @@ class _RuleSheetState extends State<_RuleSheet> {
               Slider(
                 key: const Key('ruleMin'),
                 value: r.minRating.toDouble(),
-                max: 10,
-                divisions: 10,
+                max: 11,
+                divisions: 11,
                 label: '${r.minRating}',
                 onChanged: (v) => setState(() => r.minRating = v.round()),
               ),

@@ -147,7 +147,7 @@ class _MultiPickerState extends State<_MultiPicker> {
     final kind = t?.id == 'title' && n.str('kind').isNotEmpty
         ? n.str('kind')
         : (t?.name ?? 'Заметка');
-    return n.rating > 0 ? '$kind · ★ ${n.rating}' : kind;
+    return n.rating > 0 ? '$kind · ★ ${n.shownRating}' : kind;
   }
 
   @override

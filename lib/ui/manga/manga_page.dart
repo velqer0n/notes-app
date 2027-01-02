@@ -87,12 +87,27 @@ class OpenChapter {
   final _moving = <int>{};
   bool moves(int page) => _moving.contains(page);
 
-  /// A page of one piece, with all its frames.
+  /// The page undivided, with all its frames; a strip-long one is made as
+  /// small as every phone draws.
   Future<ui.Codec> codecOf(int page) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(
       await drawable(await zip.read(pages[page])),
     );
-    final codec = await ui.instantiateImageCodecFromBuffer(buffer);
+    final codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (w, h) {
+        final k = math.min(
+          1.0,
+          math.min(8000 / math.max(w, h), math.sqrt(20e6 / (w * h))),
+        );
+        return k == 1 || piecesOf(page) == 1
+            ? const ui.TargetImageSize()
+            : ui.TargetImageSize(
+                width: math.max(1, (w * k).round()),
+                height: math.max(1, (h * k).round()),
+              );
+      },
+    );
     if (codec.frameCount > 1) _moving.add(page);
     return codec;
   }
@@ -176,7 +191,8 @@ class OpenChapter {
 }
 
 /// Where the drawing is in [image]: margins of one colour are left out, with
-/// a little air. A page empty at the edges only by chance is kept whole.
+/// a little air. Only bare paper or black is a margin, and never more than
+/// an eighth from a side: a pale sky or a dark wall is a part of the page.
 Future<Rect> contentOf(ui.Image image) async {
   const whole = Rect.fromLTWH(0, 0, 1, 1);
   const w = 160;
@@ -192,21 +208,31 @@ Future<Rect> contentOf(ui.Image image) async {
   final data = await small.toByteData();
   small.dispose();
   if (data == null) return whole;
-  int at(int x, int y) {
+  (int, int, int) at(int x, int y) {
     final o = (y * w + x) * 4;
-    return (data.getUint8(o) * 3 +
-            data.getUint8(o + 1) * 6 +
-            data.getUint8(o + 2)) ~/
-        10;
+    return (data.getUint8(o), data.getUint8(o + 1), data.getUint8(o + 2));
   }
 
-  final corner = at(1, 1);
-  // Only paper or black is a margin.
-  if (corner > 40 && corner < 215) return whole;
+  final (r0, g0, b0) = at(1, 1);
+  final low = math.min(r0, math.min(g0, b0));
+  final high = math.max(r0, math.max(g0, b0));
+  // Old paper is yellowish; of any other tint, it is painted.
+  final old = r0 >= g0 && g0 >= b0 && high - low <= 40;
+  final paper = low >= 205 && (old || high - low <= 8);
+  final black = high <= 24;
+  if (!paper && !black) return whole;
+  final most = paper ? 18 : 8;
+  bool bare(int x, int y) {
+    final (r, g, b) = at(x, y);
+    return (r - r0).abs() <= most &&
+        (g - g0).abs() <= most &&
+        (b - b0).abs() <= most;
+  }
+
   bool row(int y) {
     var n = 0;
     for (var x = 0; x < w; x++) {
-      if ((at(x, y) - corner).abs() > 36) n++;
+      if (!bare(x, y)) n++;
     }
     return n <= 1;
   }
@@ -214,23 +240,22 @@ Future<Rect> contentOf(ui.Image image) async {
   bool col(int x) {
     var n = 0;
     for (var y = 0; y < h; y++) {
-      if ((at(x, y) - corner).abs() > 36) n++;
+      if (!bare(x, y)) n++;
     }
     return n <= 1;
   }
 
-  // At most a quarter from a side: the rest is meant to be empty.
   var top = 0, bottom = h, left = 0, right = w;
-  while (top < h ~/ 4 && row(top)) {
+  while (top < h ~/ 8 && row(top)) {
     top++;
   }
-  while (bottom > h - h ~/ 4 && row(bottom - 1)) {
+  while (bottom > h - h ~/ 8 && row(bottom - 1)) {
     bottom--;
   }
-  while (left < w ~/ 4 && col(left)) {
+  while (left < w ~/ 8 && col(left)) {
     left++;
   }
-  while (right > w - w ~/ 4 && col(right - 1)) {
+  while (right > w - w ~/ 8 && col(right - 1)) {
     right--;
   }
   return Rect.fromLTRB(
@@ -244,8 +269,14 @@ Future<Rect> contentOf(ui.Image image) async {
 class PageImage extends ImageProvider<PageImage> {
   final OpenChapter chapter;
   final int page;
+
+  /// −1 = the whole page, though a strip would take it in pieces.
   final int piece;
   const PageImage(this.chapter, this.page, [this.piece = 0]);
+
+  /// For a screen that shows a page at once.
+  PageImage.whole(this.chapter, this.page)
+    : piece = chapter.piecesOf(page) == 1 ? 0 : -1;
 
   @override
   Future<PageImage> obtainKey(ImageConfiguration configuration) =>
@@ -259,7 +290,7 @@ class PageImage extends ImageProvider<PageImage> {
       Error.throwWithStackTrace(e, s);
     }
 
-    return chapter.piecesOf(page) == 1
+    return piece < 0 || chapter.piecesOf(page) == 1
         ? MultiFrameImageStreamCompleter(
             codec: chapter.codecOf(page).then((c) => c, onError: again),
             scale: 1,
@@ -436,7 +467,7 @@ class _PagePictureState extends State<PagePicture> {
       widget.fill,
       widget.alignment,
       words,
-      widget.image.piece == 0
+      widget.image.piece <= 0
           ? 0
           : widget.image.piece *
                 pieceRows /

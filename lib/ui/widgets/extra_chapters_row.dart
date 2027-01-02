@@ -18,13 +18,17 @@ import 'episode_grid.dart' show EpisodeSheet, episodeColor;
 class ExtraChaptersRow extends StatelessWidget {
   final Node title;
   final bool viewMode;
+
+  /// Those that stand among the numbered circles already.
+  final Set<String> but;
   const ExtraChaptersRow({
     super.key,
     required this.title,
     required this.viewMode,
+    this.but = const {},
   });
 
-  Future<void> _edit(BuildContext context, ExtraChapter e) async {
+  Future<void> edit(BuildContext context, ExtraChapter e) async {
     final v = context.vault;
     final added = <String>[];
     final r = await showModalBottomSheet<(EpisodeMark, bool?)>(
@@ -57,7 +61,7 @@ class ExtraChaptersRow extends StatelessWidget {
     await v.save(title);
   }
 
-  Future<void> _toggle(BuildContext context, ExtraChapter e) async {
+  Future<void> toggle(BuildContext context, ExtraChapter e) async {
     final v = context.vault;
     readExtraChapter(title, e, !e.read);
     await v.save(title);
@@ -76,7 +80,7 @@ class ExtraChaptersRow extends StatelessWidget {
     await v.save(title);
   }
 
-  Future<void> _menu(BuildContext context, ExtraChapter e) async {
+  Future<void> menu(BuildContext context, ExtraChapter e) async {
     final v = context.vault;
     final r = await showModalBottomSheet<String>(
       context: context,
@@ -120,7 +124,7 @@ class ExtraChaptersRow extends StatelessWidget {
     if (r == null || !context.mounted) return;
     switch (r) {
       case 'rate':
-        await _edit(context, e);
+        await edit(context, e);
       case 'open':
         await readManga(context, title, e.chapter);
       case 'read':
@@ -138,7 +142,10 @@ class ExtraChaptersRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = extraChapters(title);
+    final list = [
+      for (final e in extraChapters(title))
+        if (!but.contains(e.id)) e,
+    ];
     if (list.isEmpty && viewMode) return const SizedBox.shrink();
     final accent = context.accent;
     final dim = TextStyle(color: NColors.textDim, fontSize: 12);
@@ -174,15 +181,15 @@ class ExtraChaptersRow extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     onTap: () => unawaited(
                       viewMode
-                          ? _edit(context, e)
+                          ? edit(context, e)
                           : e.between
-                          ? _toggle(context, e)
-                          : _menu(context, e),
+                          ? toggle(context, e)
+                          : menu(context, e),
                     ),
                     onLongPress: () => unawaited(
                       !viewMode && e.between
-                          ? _menu(context, e)
-                          : _edit(context, e),
+                          ? menu(context, e)
+                          : edit(context, e),
                     ),
                     child: Column(
                       children: [

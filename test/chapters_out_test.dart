@@ -260,6 +260,37 @@ void main() {
     await t.pumpAndSettle();
     expect(read(), {'1', '1.1', '2', '3', '4', '4.5'});
 
+    // «8.5» stands right after the 8, and is taken by a slide with the others.
+    final late = await make('Аист', ['7', '8', '8.5']);
+    await open(late);
+    final eight = t.getCenter(find.byKey(const Key('ep_8')));
+    final half = t.getCenter(find.byKey(const Key('extra_c8.5')));
+    expect(half.dy, eight.dy);
+    expect(half.dx, greaterThan(eight.dx));
+    expect(find.byKey(const Key('extra_c8.5')), findsOneWidget);
+    Set<String> had() => {
+      for (final c in chaptersOf(v.get(late.id)!))
+        if (c.read) c.number,
+    };
+    final g = await t.startGesture(t.getCenter(find.byKey(const Key('ep_7'))));
+    await t.pump(const Duration(seconds: 1));
+    await g.moveTo(half);
+    await g.up();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Сегодня'));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(had(), {'7', '8', '8.5'});
+    await t.tap(find.byKey(const Key('extra_c8.5')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(had(), {'7', '8'});
+    await t.longPress(find.byKey(const Key('extra_c8.5')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('extraRate')), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+
     // Only such ones, none read, looked at without changing: still there.
     await open(await make('Море', ['1.1', '1.2']), view: true);
     expect(find.byKey(const Key('extra_c1.1')), findsOneWidget);

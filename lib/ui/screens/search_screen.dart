@@ -198,7 +198,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ? <Node>[]
               : pool.found(_filter);
           if (byFilter) {
-            results.sort((a, b) => b.rating.compareTo(a.rating));
+            results.sort((a, b) => b.shownRating.compareTo(a.shownRating));
           }
           pool.sort(results, _filter);
           // Folder after folder, each with what was found in it.
@@ -656,7 +656,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   /// What a filtered note is, to tell why it is here.
   String _about(FilterPool p, Node n) => [
-    if (n.rating > 0) '★ ${n.rating}',
+    if (n.rating > 0) '★ ${n.shownRating}',
     p.has(n, Facet.kind).first,
     if (p.number(n, Range.parts) case final x?) '$x сер./гл.',
     ...p.has(n, Facet.people).take(2),

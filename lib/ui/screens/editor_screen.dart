@@ -1657,7 +1657,7 @@ class _RatingRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
       ),
       child: RatingStars(
-        value: node.rating,
+        value: node.shownRating,
         readOnly: readOnly,
         onChanged: (v) {
           if (v == 0) {

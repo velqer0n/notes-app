@@ -62,7 +62,7 @@ Stats computeStats(Vault v) {
       final g = ratingGroup(n);
       ratingSum[g] = (ratingSum[g] ?? 0) + n.rating;
       ratingCount[g] = (ratingCount[g] ?? 0) + 1;
-      s.ratingSpread[n.rating] = (s.ratingSpread[n.rating] ?? 0) + 1;
+      s.ratingSpread.update(n.shownRating, (x) => x + 1, ifAbsent: () => 1);
     }
     switch (n.template?.id) {
       case 'character':
@@ -104,7 +104,7 @@ Stats computeStats(Vault v) {
       return c != 0 ? c : a.key.compareTo(b.key);
     });
   rated.sort((a, b) {
-    final c = b.rating.compareTo(a.rating);
+    final c = b.shownRating.compareTo(a.shownRating);
     return c != 0 ? c : b.updatedAt.compareTo(a.updatedAt);
   });
   s.best = rated.take(10).toList();

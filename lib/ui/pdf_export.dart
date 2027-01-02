@@ -209,7 +209,7 @@ Future<List<pw.Widget>> _note(
     if (n.str('kind').isNotEmpty && n.str('kind') != t?.name) n.str('kind'),
     if (n.rating > 0 &&
         !(t?.fields.any((f) => f.kind == FieldKind.rating) ?? false))
-      'оценка ${n.rating}/10',
+      'оценка ${n.shownRating}/10',
   ].join(' · ');
   final header = pw.Container(
     padding: const pw.EdgeInsets.only(left: 10),

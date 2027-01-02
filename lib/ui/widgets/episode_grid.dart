@@ -12,14 +12,7 @@ import '../../data/chapters_out.dart';
 import '../../data/extra_chapters.dart';
 import '../chapters_out.dart';
 import 'extra_chapters_row.dart';
-import '../../data/manga.dart'
-    show
-        chaptersOf,
-        followTicks,
-        hereIsAll,
-        lastChapterNumber,
-        mangaPlace,
-        tickedChapters;
+import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../data/title_parts.dart';
@@ -200,6 +193,34 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   /// Parts picked by holding a card (their ids), with a bar below for what
   /// to do with them.
   final _picked = ValueNotifier(<String>{});
+
+  /// «8.5» of each group, by its place: they stand after the 8.
+  Map<int, List<ExtraChapter>> _between = const {};
+  static double _no(ExtraChapter e) => double.parse(e.chapter!.number);
+  ExtraChaptersRow get _row =>
+      ExtraChaptersRow(title: t, viewMode: widget.viewMode);
+
+  Map<int, List<ExtraChapter>> _betweenOf(
+    List<_Group> groups,
+    List<ExtraChapter> extras,
+  ) {
+    final out = <int, List<ExtraChapter>>{};
+    // Counted anew in every volume, a number does not say its place.
+    if (lastChapterNumber(t) == 0) return out;
+    for (final e in extras) {
+      if (!e.between) continue;
+      final after = _no(e).floor().clamp(1, 1 << 30);
+      final g = groups.indexWhere(
+        (g) => g.from <= after && after <= g.to && g.to > g.from,
+      );
+      if (g >= 0) (out[g] ??= []).add(e);
+    }
+    for (final l in out.values) {
+      l.sort((a, b) => _no(a).compareTo(_no(b)));
+    }
+    return out;
+  }
+
   PersistentBottomSheetController? _pickBar;
 
   void _pick(Iterable<String> ids, {bool add = false}) {
@@ -303,16 +324,34 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     );
   }
 
-  /// Episodes picked by holding and sliding (first, current).
-  (int, int)? _sel;
+  /// Episodes picked by holding and sliding (first, current); «8.5» is one
+  /// of them.
+  (num, num)? _sel;
+  ExtraChapter? _held;
 
   Future<void> _endDrag() async {
     final sel = _sel;
     setState(() => _sel = null);
     if (sel == null) return;
-    if (sel.$1 == sel.$2) return _edit(context, sel.$1);
-    final a = sel.$1 < sel.$2 ? sel.$1 : sel.$2;
-    final b = sel.$1 < sel.$2 ? sel.$2 : sel.$1;
+    if (sel.$1 == sel.$2) {
+      final held = _held;
+      return held != null
+          ? _row.menu(context, held)
+          : _edit(context, sel.$1.toInt());
+    }
+    final low = sel.$1 < sel.$2 ? sel.$1 : sel.$2;
+    final high = sel.$1 < sel.$2 ? sel.$2 : sel.$1;
+    final a = low.ceil(), b = high.floor();
+    final mid = {
+      for (final l in _between.values)
+        for (final e in l)
+          if (_no(e) >= low && _no(e) <= high) e.chapter!.id,
+    };
+    if (b < a) {
+      final on = chaptersOf(t).any((c) => mid.contains(c.id) && !c.read);
+      markChapters(t, mid, on);
+      return _save();
+    }
     final saved = jsonClone(t.data);
     final all = watchedIn(t, a, b) == b - a + 1;
     String? day;
@@ -326,6 +365,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     } else {
       markWatched(t, a, b, day: day);
     }
+    if (mid.isNotEmpty) markChapters(t, mid, !all, day: day);
     await _save();
     Toasts.instance.show(
       '${episodesText(t, [for (var i = a; i <= b; i++) i])} '
@@ -403,6 +443,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       return const SizedBox.shrink();
     }
     final groups = _groups(count);
+    _between = bare ? const {} : _betweenOf(groups, extras);
     if (!_opened) {
       _opened = true;
       final next = nextEpisode(t);
@@ -519,7 +560,14 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             !hereIsAll(t))
           _outLine(context),
         if (extras.isNotEmpty || isRead(t) && !t.hasParts)
-          ExtraChaptersRow(title: t, viewMode: widget.viewMode),
+          ExtraChaptersRow(
+            title: t,
+            viewMode: widget.viewMode,
+            but: {
+              for (final l in _between.values)
+                for (final e in l) e.id,
+            },
+          ),
         if (!widget.viewMode && !bare)
           Align(
             alignment: Alignment.centerLeft,
@@ -827,6 +875,11 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       if (_skippedNow.contains(i) && !isWatched(t, i)) sk++;
     }
     final all = n > 0 && w >= n - sk && (w > 0 || sk < n);
+    final mid = _between[b] ?? const <ExtraChapter>[];
+    final left = [
+      for (final e in mid)
+        if (!e.read) e.chapter!.number,
+    ];
     final open = _open.contains(b);
     final ro = widget.viewMode;
     final part = g.part;
@@ -870,6 +923,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                         ? 'начато'
                         : 'не начато')
                   : 'не начат',
+            if (all && left.isNotEmpty) 'осталась ${left.join(', ')}',
             if (sk > 0 && sk < n) 'не смотрю $sk',
             if (part != null && part.rewatches.isNotEmpty)
               '${_whenWord.toLowerCase()} ${part.rewatches.length + 1} раза',
@@ -1128,22 +1182,35 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     builder: (context, c) {
                       final per = (c.maxWidth / 52).floor().clamp(4, 12);
                       final size = c.maxWidth / per - 6;
+                      final row = <Object>[
+                        for (var i = g.from; i <= g.to; i++) ...[
+                          if (i == g.from)
+                            for (final e in mid)
+                              if (_no(e) < i) e,
+                          i,
+                          for (final e in mid)
+                            if (_no(e) > i && _no(e) < i + 1) e,
+                        ],
+                      ];
                       // The episode under a finger, by the grid's layout.
-                      int at(Offset p) {
+                      Object at(Offset p) {
                         final col = (p.dx / (c.maxWidth / per)).floor().clamp(
                           0,
                           per - 1,
                         );
-                        final row = (p.dy / (size + 8)).floor().clamp(0, 9999);
-                        return (g.from + row * per + col).clamp(g.from, g.to);
+                        final down = (p.dy / (size + 8)).floor().clamp(0, 9999);
+                        return row[(down * per + col).clamp(0, row.length - 1)];
                       }
 
                       final wrap = Wrap(
                         spacing: 6,
                         runSpacing: 8,
                         children: [
-                          for (var i = g.from; i <= g.to; i++)
-                            _cell(context, i, i - g.from + 1, marks[i], size),
+                          for (final x in row)
+                            if (x case final int i)
+                              _cell(context, i, i - g.from + 1, marks[i], size)
+                            else if (x case final ExtraChapter e)
+                              _cellOf(context, e, size),
                         ],
                       );
                       if (ro) return wrap;
@@ -1152,12 +1219,15 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                       return GestureDetector(
                         key: Key('epDrag_$b'),
                         onLongPressStart: (d) {
-                          final i = at(d.localPosition);
+                          final x = at(d.localPosition);
                           HapticFeedback.selectionClick();
+                          _held = x is ExtraChapter ? x : null;
+                          final i = x is ExtraChapter ? _no(x) : x as int;
                           setState(() => _sel = (i, i));
                         },
                         onLongPressMoveUpdate: (d) {
-                          final i = at(d.localPosition);
+                          final x = at(d.localPosition);
+                          final i = x is ExtraChapter ? _no(x) : x as int;
                           if (_sel != null && _sel!.$2 != i) {
                             HapticFeedback.selectionClick();
                             setState(() => _sel = (_sel!.$1, i));
@@ -1215,10 +1285,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                           child: FilledButton.tonalIcon(
                             key: Key('seasonAll_$b'),
                             icon: Icon(
-                              all ? Icons.remove_done : Icons.done_all,
+                              all && left.isEmpty
+                                  ? Icons.remove_done
+                                  : Icons.done_all,
                             ),
                             label: Text(
-                              all
+                              all && left.isEmpty
                                   ? 'Снять отметки'
                                   : part == null
                                   // Only this block, or a guess: say which.
@@ -1228,7 +1300,8 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                                   : 'Весь сезон',
                             ),
                             onPressed: () async {
-                              if (all) {
+                              final off = all && left.isEmpty;
+                              if (off) {
                                 unmarkWatched(t, g.from, g.to);
                               } else {
                                 String? day;
@@ -1244,7 +1317,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                                 markWatched(t, g.from, g.to, day: day);
                               }
                               if (part == null) {
-                                readBetween(t, g.from, g.to, !all);
+                                readBetween(t, g.from, g.to, !off);
                               }
                               await _save();
                             },
@@ -1478,6 +1551,65 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         setWatchDay(t, i, i, d);
         await _save();
       }),
+    );
+  }
+
+  /// «8.5» in its place after the 8, for the same touches.
+  Widget _cellOf(BuildContext context, ExtraChapter e, double size) {
+    final accent = context.accent, sel = _sel, x = _no(e);
+    final picked =
+        sel != null &&
+        x >= (sel.$1 < sel.$2 ? sel.$1 : sel.$2) &&
+        x <= (sel.$1 < sel.$2 ? sel.$2 : sel.$1);
+    return GestureDetector(
+      key: Key('extra_${e.id}'),
+      onTap: widget.viewMode
+          ? null
+          : () async {
+              readExtraChapter(t, e, !e.read);
+              await _save();
+            },
+      onLongPress: widget.viewMode ? () => _row.edit(context, e) : null,
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: e.read ? accent.withValues(alpha: 0.18) : NColors.background,
+          border: Border.all(
+            color: picked
+                ? NColors.yellow
+                : e.read
+                ? accent
+                : NColors.textDim.withValues(alpha: 0.35),
+            width: picked ? 3 : 1.5,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              e.chapter!.number,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: e.chapter!.number.length > 4 ? 10 : 13,
+                fontWeight: e.read ? FontWeight.w700 : null,
+                color: e.read ? accent : null,
+              ),
+            ),
+            if (e.mark.rating > 0)
+              Text(
+                '★${e.mark.rating}',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  height: 1,
+                  color: episodeColor(e.mark.rating),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

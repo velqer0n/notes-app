@@ -219,7 +219,7 @@ class MakerScreen extends StatelessWidget {
                           ].join(' · '),
                         ),
                         trailing: Text(
-                          n.rating > 0 ? '★ ${n.rating}' : 'без оценки',
+                          n.rating > 0 ? '★ ${n.shownRating}' : 'без оценки',
                           style: TextStyle(
                             color: n.rating > 0
                                 ? NColors.yellow

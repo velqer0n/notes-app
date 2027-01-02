@@ -191,7 +191,7 @@ class ItemIcon extends StatelessWidget {
                   children: [
                     Icon(Icons.star, size: size * 0.2, color: NColors.yellow),
                     Text(
-                      '${node.rating}',
+                      '${node.shownRating}',
                       style: TextStyle(
                         fontSize: size * 0.2,
                         color: NColors.yellow,

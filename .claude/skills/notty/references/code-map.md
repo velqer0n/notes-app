@@ -219,6 +219,7 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Сколько глав вышло: `lib/data/chapters_out.dart` (MangaUpdates, `data['out']`), вопросы — `lib/ui/chapters_out.dart`, строка в `episode_grid.dart` (`_outLine`).
 - Пролог, экстра, глава 0: `lib/data/extra_chapters.dart` (`data['xeps']`), кружки — `widgets/extra_chapters_row.dart`; «4.5» — `between`. Цветная версия под тем же номером — `isColoured`, `chapterLike` в `manga.dart`; после оценки — `ui/rated.dart`.
 - Оценка студии/автора: `lib/data/makers.dart` (`makersIn`, `sortMakers`), экраны `screens/makers_screen.dart`.
+- Оценка 11: `Node.shownRating` (показ, порядок, поиск), `Node.rating` — не больше 10 для средних; звёзды `StarBar(top:)`.
 - Фото в готовую главу: `openPages(add:, photos:)` в `manga/pages_screen.dart`, выбор фото заметки — `manga/pick_photos.dart`, из выбранных фото — `_intoChapter` в `make_comic.dart`.
 - Порядок фото, страниц, глав: сетка `widgets/move_grid.dart` (`OrderGrid`, `MoveTile`, `askPlace`), главы — `manga/chapters_order.dart` (`data['chOrder']`, `orderChapters`).
 - Одно окно на одно нажатие: `ui/one_window.dart` (`OneWindow`, `LateTaps`). Папки в поиске: `ui/filter/found_folders.dart`. Оригиналы PDF: `data/pdf_originals.dart`.

@@ -26,7 +26,7 @@ class YearSummary {
     final l = [
       for (final n in {...finished, ...rewatched})
         if (n.rating > 0) n,
-    ]..sort((a, b) => b.rating.compareTo(a.rating));
+    ]..sort((a, b) => b.shownRating.compareTo(a.shownRating));
     return l.take(5).toList();
   }
 }

@@ -352,7 +352,7 @@ class FilterPool {
   int? _count(Node n, Range r) {
     switch (r) {
       case Range.score:
-        return n.rating == 0 ? null : n.rating;
+        return n.rating == 0 ? null : n.shownRating;
       case Range.maker:
         final x = madeBy(n);
         return x == 0 ? null : x.floor();
@@ -381,6 +381,8 @@ class FilterPool {
     final x = number(n, r);
     var (a, b) = f.ranges[r]!;
     if (x == null) return false;
+    // «От 9 до 10», kept from before there was an 11, means the best too.
+    if (r == Range.score && b == 10 && (a ?? 0) < 10) b = null;
     if (a != null && a < 0) {
       final now = v.clock();
       a = dayNumber(DateTime(now.year, now.month, now.day + a));
@@ -503,7 +505,7 @@ class FilterPool {
     );
     final int Function(Node, Node)? by = switch (f.order) {
       FoundOrder.best => null,
-      FoundOrder.score => (a, b) => down(a.rating, b.rating),
+      FoundOrder.score => (a, b) => down(a.shownRating, b.shownRating),
       FoundOrder.maker => (a, b) => madeBy(b).compareTo(madeBy(a)),
       FoundOrder.name => name,
       FoundOrder.added => (a, b) => b.createdAt.compareTo(a.createdAt),

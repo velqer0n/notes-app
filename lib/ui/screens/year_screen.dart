@@ -171,7 +171,7 @@ class _YearScreenState extends State<YearScreen> {
             ],
             if (s.best.isNotEmpty) ...[
               _header('Лучшее за год'),
-              for (final n in s.best) _row(context, n, '★ ${n.rating}'),
+              for (final n in s.best) _row(context, n, '★ ${n.shownRating}'),
             ],
             if (s.finished.isNotEmpty) ...[
               _header(read ? 'Дочитал' : 'Досмотрел'),

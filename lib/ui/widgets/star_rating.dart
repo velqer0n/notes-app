@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
+const _topColor = Color(0xFFFF8A3D);
+
 /// Words for a 10-point score, as on Shikimori / MAL.
 String ratingWord(int r) => switch (r) {
+  11 => 'Выше шедевра',
   10 => 'Шедевр',
   9 => 'Великолепно',
   8 => 'Очень хорошо',
@@ -18,27 +21,31 @@ String ratingWord(int r) => switch (r) {
 };
 
 /// Ten stars: tap one, or slide a finger along them. Tapping the current
-/// value clears it. Each star has the key `<keyPrefix><n>`.
+/// value clears it. Each star has the key `<keyPrefix><n>`. With [top] one
+/// more stands after them, for 11: only a tap gives it, a slide ends at 10.
 class StarBar extends StatelessWidget {
   final int value;
   final ValueChanged<int>? onChanged;
   final double size;
   final String keyPrefix;
+  final bool top;
   const StarBar({
     super.key,
     required this.value,
     required this.onChanged,
     this.size = 26,
     this.keyPrefix = 'rate_',
+    this.top = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final on = onChanged;
+    final more = top && (on != null || value > 10);
     // No LayoutBuilder: dialogs measure their content first.
     int at(double x) {
       final w = context.size?.width ?? 1;
-      return (x / w * 10).ceil().clamp(1, 10);
+      return (x / w * (more ? 11 : 10)).ceil().clamp(1, 10);
     }
 
     return GestureDetector(
@@ -65,9 +72,26 @@ class StarBar extends StatelessWidget {
                   child: Icon(
                     i <= value ? Icons.star_rounded : Icons.star_border_rounded,
                     color: i <= value
-                        ? NColors.yellow
+                        ? (value > 10 ? _topColor : NColors.yellow)
                         : NColors.textDim.withValues(alpha: 0.6),
                     size: size,
+                  ),
+                ),
+              ),
+            ),
+          if (more)
+            Expanded(
+              child: GestureDetector(
+                key: Key('${keyPrefix}11'),
+                behavior: HitTestBehavior.opaque,
+                onTap: on == null ? null : () => on(value == 11 ? 0 : 11),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Icon(
+                    Icons.auto_awesome,
+                    semanticLabel: 'Оценка 11',
+                    color: value > 10 ? _topColor : NColors.textDim,
+                    size: size * 0.8,
                   ),
                 ),
               ),
@@ -105,7 +129,7 @@ class RatingLabel extends StatelessWidget {
           style: TextStyle(
             fontSize: size,
             fontWeight: FontWeight.w700,
-            color: NColors.yellow,
+            color: value > 10 ? _topColor : NColors.yellow,
           ),
         ),
         const SizedBox(width: 6),
@@ -122,18 +146,26 @@ Future<int?> pickRating(
   required String title,
   required int value,
   String? subtitle,
+  bool top = false,
 }) => showModalBottomSheet<int>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _RatingSheet(title: title, subtitle: subtitle, value: value),
+  builder: (_) =>
+      _RatingSheet(title: title, subtitle: subtitle, value: value, top: top),
 );
 
 class _RatingSheet extends StatefulWidget {
   final String title;
   final String? subtitle;
   final int value;
-  const _RatingSheet({required this.title, this.subtitle, required this.value});
+  final bool top;
+  const _RatingSheet({
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.top,
+  });
 
   @override
   State<_RatingSheet> createState() => _RatingSheetState();
@@ -164,10 +196,12 @@ class _RatingSheetState extends State<_RatingSheet> {
               value: _v,
               size: 30,
               keyPrefix: 'sheetRate_',
+              top: widget.top,
               onChanged: (v) => setState(() => _v = v),
             ),
             Text(
-              'Веди пальцем по звёздам · касание той же — убрать',
+              'Веди пальцем по звёздам · касание той же — убрать'
+              '${widget.top ? '\nПоследняя — 11: лучше любой десятки, в средних считается как 10' : ''}',
               textAlign: TextAlign.center,
               style: TextStyle(color: NColors.textDim, fontSize: 12),
             ),

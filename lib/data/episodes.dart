@@ -263,7 +263,7 @@ void startRewatch(Node n) {
       Viewing(
         from: span?.$1 ?? '',
         to: span?.$2 ?? '',
-        rating: n.rating,
+        rating: n.shownRating,
         count: watchedTotal(n),
       ),
     );

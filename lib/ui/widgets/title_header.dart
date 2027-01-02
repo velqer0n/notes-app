@@ -432,7 +432,8 @@ class TitleHeader extends StatelessWidget {
         if (eps.rated > 0)
           'по ${isRead(node) ? 'главам' : 'сериям'} ${_one(eps.avg)}',
       ].join(' · ').ifEmpty(null),
-      value: node.rating,
+      value: node.shownRating,
+      top: true,
     );
     if (v == null) return;
     if (v == 0) {
@@ -690,7 +691,7 @@ class TitleHeader extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: node.rating > 0
-                        ? RatingLabel(value: node.rating, size: 30)
+                        ? RatingLabel(value: node.shownRating, size: 30)
                         : Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -1439,6 +1440,7 @@ class ContinueCard extends StatelessWidget {
       title: 'Оценка в тот раз',
       subtitle: 'можно пропустить',
       value: 0,
+      top: true,
     );
     addPastViewing(
       node,
@@ -1513,7 +1515,7 @@ class ViewingsView extends StatelessWidget {
               ),
               if (node.rating > 0) ...[
                 const Icon(Icons.star_rounded, size: 16, color: NColors.yellow),
-                Text(' ${node.rating}'),
+                Text(' ${node.shownRating}'),
               ],
             ],
           ),
@@ -1571,6 +1573,7 @@ class ViewingsView extends StatelessWidget {
           context,
           title: timesLabel(i + 1),
           value: views[i].rating,
+          top: true,
         );
         if (v == null) return;
         views[i].rating = v;

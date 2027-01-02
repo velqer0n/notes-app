@@ -581,6 +581,7 @@ class Vault extends ChangeNotifier {
             spec.score,
             settings,
           ).compareTo(scoreOf(a, spec.score, settings)); // best first
+          if (c == 0) c = b.shownRating.compareTo(a.shownRating);
       }
       if (spec.descending) c = -c;
       if (c == 0) c = byName(a, b);

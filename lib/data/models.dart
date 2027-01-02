@@ -182,7 +182,11 @@ class Node {
   set text(String v) => data['text'] = v;
 
   /// 0 = no rating, otherwise 1..10.
-  int get rating => ((data['rating'] as num?) ?? 0).toInt().clamp(0, 10);
+  int get rating => shownRating.clamp(0, 10);
+
+  /// The same, where 11 may stand: better than any 10. Shown, sorted and
+  /// searched by it; every average takes it for 10.
+  int get shownRating => ((data['rating'] as num?) ?? 0).toInt().clamp(0, 11);
 
   // ---- checklist ----
   List<ChecklistItem> get items => ((data['items'] as List?) ?? [])

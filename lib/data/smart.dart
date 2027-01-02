@@ -102,7 +102,10 @@ class SmartRule {
         return false;
       }
     }
-    if (minRating > 0 && scoreOf(n, ScoreKind.personal, s) < minRating) {
+    if (minRating > 10 && n.shownRating < minRating) return false;
+    if (minRating > 0 &&
+        minRating <= 10 &&
+        scoreOf(n, ScoreKind.personal, s) < minRating) {
       return false;
     }
     if (text.isNotEmpty &&

@@ -352,7 +352,7 @@ class _StatsScreenState extends State<StatsScreen> {
         _Bars(
           title: 'Сколько каких оценок',
           rows: [
-            for (var r = 10; r >= 1; r--)
+            for (var r = 11; r >= 1; r--)
               if (s.ratingSpread[r] != null)
                 ('★ $r', s.ratingSpread[r]!.toDouble(), '${s.ratingSpread[r]}'),
           ],
@@ -366,7 +366,7 @@ class _StatsScreenState extends State<StatsScreen> {
             title: Text(n.displayTitle),
             subtitle: Text(ratingGroup(n)),
             trailing: Text(
-              '★ ${n.rating}',
+              '★ ${n.shownRating}',
               style: const TextStyle(color: NColors.yellow, fontSize: 16),
             ),
             onTap: () => openNode(context, n),

@@ -173,7 +173,7 @@ class _TemplateBodyState extends State<TemplateBody> {
                       children: [
                         const Icon(Icons.star, size: 16, color: NColors.yellow),
                         const SizedBox(width: 4),
-                        Text('${node.rating}', style: dim),
+                        Text('${node.shownRating}', style: dim),
                       ],
                     ),
                 ],
@@ -713,7 +713,7 @@ class _TemplateBodyState extends State<TemplateBody> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           RatingStars(
-            value: node.rating,
+            value: node.shownRating,
             readOnly: widget.viewMode,
             onChanged: (v) {
               _set('rating', v);
@@ -1433,7 +1433,7 @@ class _TemplateBodyState extends State<TemplateBody> {
                                 color: NColors.yellow,
                               ),
                               Text(
-                                '${target.rating}',
+                                '${target.shownRating}',
                                 style: const TextStyle(color: NColors.yellow),
                               ),
                             ],
@@ -1636,7 +1636,7 @@ class RatingStars extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      StarBar(value: value, onChanged: readOnly ? null : onChanged),
+      StarBar(value: value, top: true, onChanged: readOnly ? null : onChanged),
       Padding(
         padding: const EdgeInsets.only(left: 4, top: 2),
         child: RatingLabel(

@@ -58,7 +58,7 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
           final v = n.data[f.key];
           switch (f.kind) {
             case FieldKind.rating:
-              if (n.rating > 0) field(f.label, '${n.rating}/10');
+              if (n.rating > 0) field(f.label, '${n.shownRating}/10');
             case FieldKind.link:
               field(f.label, titleOf(v as String?));
             case FieldKind.progress:
@@ -198,7 +198,7 @@ String exportText(Node n, {Vault? vault, bool secrets = true}) {
           }
         }
       } else if (n.rating > 0) {
-        field('Оценка', '${n.rating}/10');
+        field('Оценка', '${n.shownRating}/10');
       }
       if (n.text.trim().isNotEmpty) {
         if (t != null) line();

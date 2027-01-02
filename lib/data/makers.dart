@@ -86,7 +86,7 @@ List<Maker> makersIn(Vault v, {Node? of}) {
         k.$2,
         spelt[k]!.entries.reduce((a, b) => b.value > a.value ? b : a).key,
         l..sort((a, b) {
-          final c = b.rating - a.rating;
+          final c = b.shownRating - a.shownRating;
           return c != 0 ? c : a.displayTitle.compareTo(b.displayTitle);
         }),
       ),

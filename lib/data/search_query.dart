@@ -22,7 +22,7 @@ class SearchQuery {
   /// Not read (or watched) to the end.
   bool unread = false;
   int minRating = 0;
-  int maxRating = 10;
+  int maxRating = 11;
   final List<String> words = [];
 
   /// What was understood, to show as chips: "Персонажи", "★ 9+"…
@@ -36,7 +36,7 @@ class SearchQuery {
       comics ||
       unread ||
       minRating > 0 ||
-      maxRating < 10;
+      maxRating < 11;
 
   bool get isEmpty => !hasFilters && words.isEmpty;
 
@@ -54,8 +54,8 @@ class SearchQuery {
     if (year != null && t == 'title' && int.tryParse(n.str('year')) != year) {
       return false;
     }
-    if (minRating > 0 || maxRating < 10) {
-      final r = n.rating;
+    if (minRating > 0 || maxRating < 11) {
+      final r = n.shownRating;
       if (r < minRating || r > maxRating || r == 0) return false;
     }
     return true;
@@ -152,12 +152,12 @@ SearchQuery parseSearch(String text) {
         (w.startsWith('★') ? score.firstMatch(w) : null);
     if (m != null && (isScoreWord || m.group(2) != null || w.startsWith('★'))) {
       final a = int.parse(m.group(1)!);
-      if (a >= 1 && a <= 10) {
+      if (a >= 1 && a <= 11) {
         final b = m.group(3) != null ? int.parse(m.group(3)!) : null;
         q.minRating = a;
-        q.maxRating = m.group(2) == '+' ? 10 : (b ?? a).clamp(a, 10);
+        q.maxRating = m.group(2) == '+' ? 11 : (b ?? a).clamp(a, 11);
         q.labels.add(
-          q.maxRating == 10 && a < 10
+          q.maxRating == 11 && a < 11
               ? '★ $a+'
               : a == q.maxRating
               ? '★ $a'
