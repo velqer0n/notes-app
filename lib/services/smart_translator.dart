@@ -13,14 +13,21 @@ import 'voice_store.dart' show VoiceFile;
 /// A language model that translates with an eye to the whole page, right
 /// into the language wanted. Slower and hungrier than the light one.
 abstract class SmartTranslator {
-  /// Answers [prompt] with the model in [file].
-  Future<String> answer(File file, String prompt, {int most = 900});
+  /// Answers [prompt] with the model in [file]. [system]: what it is told
+  /// beforehand, for the one that was taught so.
+  Future<String> answer(
+    File file,
+    String prompt, {
+    String? system,
+    int most = 900,
+  });
 
   /// Gives the memory back; it opens again by itself.
   Future<void> close();
 }
 
-/// Gemma 4 E2B and Index-Translate 2B (both Apache-2.0).
+/// Gemma 4 E2B, Index-Translate 2B and Translate Gemma 4 Sub E2B (all
+/// Apache-2.0).
 class SmartPart extends ExtraPart {
   SmartPart._()
     : super(
@@ -61,21 +68,49 @@ class SmartPart extends ExtraPart {
           ),
         ],
       );
+  SmartPart._talk()
+    : super(
+        'smart_talk',
+        'Разговорный переводчик',
+        'Лучший для английского. Учился на живой речи и субтитрах: лучше понимает '
+            'обороты, шутки и сленг, переводит каждую фразу с оглядкой на '
+            'предыдущие. Японский и китайский тоже знает, но китайский лучше '
+            'у «Умного». Для телефонов от 6 ГБ. Без интернета',
+        const [
+          VoiceFile(
+            _talkFile,
+            'https://huggingface.co/17slever17/translate-gemma-4-sub-e2b-GGUF/'
+                'resolve/dc7285667d34af7679d4d6b824d6565e7b69ec84/'
+                'translate_gemma4_sub-E2B-Q4_K_XL.gguf',
+            3184494816,
+            'ade14eaefcd3f70051f87a359b48e284b456d757b3d63ce7c8b397991b5b9d8d',
+          ),
+        ],
+      );
+  static const _talkFile = 'talk.gguf';
+
+  /// Whether the model in [file] takes line after line, as it was taught,
+  /// and not a numbered page.
+  static bool byLines(File file) => file.path.endsWith('/$_talkFile');
+  static final talk = SmartPart._talk();
+  static final all = [small, talk, instance];
   static final instance = SmartPart._();
   static final small = SmartPart._small();
 
-  /// By what was chosen («small», «smart»); when that is the light one now,
-  /// whichever is here.
+  /// By what was chosen («small», «talk», «smart»); when that is the light
+  /// one now, whichever is here.
   static SmartPart by(Object? choice) => switch (choice) {
     'small' => small,
+    'talk' => talk,
     'smart' => instance,
-    _ => small.ready || !instance.ready ? small : instance,
+    _ => all.firstWhere((p) => p.ready, orElse: () => small),
   };
 
   /// The file of the one chosen, looked for.
   static Future<File> fileFor(PlatformServices s, Object? choice) async {
-    await small.look(s);
-    await instance.look(s);
+    for (final p in all) {
+      await p.look(s);
+    }
     return by(choice).file;
   }
 
@@ -97,6 +132,7 @@ class LlamaTranslator implements SmartTranslator {
   Future<String> answer(
     File file,
     String prompt, {
+    String? system,
     int most = 900,
   }) => _inTurn(() async {
     _idle?.cancel();
@@ -113,7 +149,14 @@ class LlamaTranslator implements SmartTranslator {
       );
       return await e
           .create(
-            [LlamaChatMessage.fromText(role: LlamaChatRole.user, text: prompt)],
+            [
+              if (system != null)
+                LlamaChatMessage.fromText(
+                  role: LlamaChatRole.system,
+                  text: system,
+                ),
+              LlamaChatMessage.fromText(role: LlamaChatRole.user, text: prompt),
+            ],
             params: GenerationParams(maxTokens: most, temp: 0),
             enableThinking: false,
           )
@@ -159,6 +202,20 @@ Future<List<String?>> smartLines(
   bool Function()? stop,
 }) async {
   final out = <String?>[];
+  if (SmartPart.byLines(file)) {
+    final system = talkSystem(lines, from, to, comic: comic, names: names);
+    for (final (i, l) in lines.indexed) {
+      if (stop?.call() ?? false) break;
+      final said = await engine.answer(
+        file,
+        talkPrompt(lines, out, i),
+        system: system,
+        most: 60 + l.length * 2,
+      );
+      out.add(talkAnswer(said));
+    }
+    return [...out, for (var i = out.length; i < lines.length; i++) null];
+  }
   for (final part in smartPieces(lines)) {
     if (stop?.call() ?? false) break;
     Future<List<String?>> ask(List<String> l) async => smartAnswer(

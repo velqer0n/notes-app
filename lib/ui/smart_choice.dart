@@ -15,9 +15,13 @@ const _key = 'translator';
 /// Whether the smart translator was chosen, on a phone that can run it.
 bool smartOn(BuildContext context) =>
     context.services.smartTranslator != null &&
-    const {'smart', 'small'}.contains(context.vault.settings.views[_key]);
+    const {
+      'smart',
+      'small',
+      'talk',
+    }.contains(context.vault.settings.views[_key]);
 
-/// Which of the two smart ones it is.
+/// Which of the smart ones it is.
 SmartPart smartPart(BuildContext context) =>
     SmartPart.by(context.vault.settings.views[_key]);
 
@@ -52,14 +56,14 @@ Future<bool> translatorReady(
   );
 }
 
-/// «Лёгкий / Умный»: one choice for every place that translates.
+/// «Лёгкий / Умный / Разговорный / Большой»: one choice for every place that translates.
 class SmartChoice extends StatelessWidget {
   final VoidCallback? onChanged;
   const SmartChoice({super.key, this.onChanged});
 
   Future<void> _pick(BuildContext context, String choice) async {
     final app = context.app;
-    final smart = choice != 'light', big = choice == 'smart';
+    final smart = choice != 'light', big = choice != 'small';
     if (smart) {
       final part = SmartPart.by(choice);
       await part.look(context.services);
@@ -71,7 +75,11 @@ class SmartChoice extends StatelessWidget {
           context,
           part.name,
           message:
-              '${big ? 'Прежний умный: знает любые пары языков' : 'Китайский и английский на русский и обратно, точнее лёгкого'}, '
+              '${switch (choice) {
+                'talk' => 'Лучший для английского: понимает обороты, шутки, сленг',
+                'smart' => 'Прежний умный: знает любые пары языков',
+                _ => 'Китайский и английский на русский и обратно, точнее лёгкого',
+              }}, '
               'но это ${big ? 3 : '1,2'} ГБ на '
               'телефоне и заметно дольше: страница комикса может занять '
               'минуту и больше.\n\n'
@@ -101,24 +109,27 @@ class SmartChoice extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<String>(
+        Wrap(
           key: const Key('smartChoice'),
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(
-              value: 'light',
-              icon: Icon(Icons.bolt, size: 18),
-              label: Text('Лёгкий'),
-            ),
-            ButtonSegment(
-              value: 'small',
-              icon: Icon(Icons.psychology_outlined, size: 18),
-              label: Text('Умный'),
-            ),
-            ButtonSegment(value: 'smart', label: Text('Большой')),
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final (value, name, icon) in const [
+              ('light', 'Лёгкий', Icons.bolt),
+              ('small', 'Умный', Icons.psychology_outlined),
+              ('talk', 'Разговорный', Icons.record_voice_over_outlined),
+              ('smart', 'Большой', Icons.psychology_outlined),
+            ])
+              ChoiceChip(
+                avatar: Icon(icon, size: 18),
+                showCheckmark: false,
+                label: Text(name),
+                selected: now == value,
+                onSelected: (_) {
+                  if (now != value) _pick(context, value);
+                },
+              ),
           ],
-          selected: {now},
-          onSelectionChanged: (s) => _pick(context, s.single),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -126,6 +137,9 @@ class SmartChoice extends StatelessWidget {
             'small' =>
               'С китайского и английского на русский и обратно: точнее и '
                   'живее, но дольше',
+            'talk' =>
+              'Лучший для английского: обороты, шутки, сленг. Просит больше '
+                  'места и памяти',
             'smart' => 'Прежний умный: больше места и памяти',
             _ => 'Быстро, но бывает коряво',
           }, style: TextStyle(color: NColors.textDim, fontSize: 12)),

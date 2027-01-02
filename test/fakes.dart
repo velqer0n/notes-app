@@ -76,10 +76,21 @@ class FakeLight implements LightTranslator {
 /// Answers with the same numbers; [silent] lines are left out.
 class FakeSmart implements SmartTranslator {
   final asked = <String>[];
+  final told = <String>[];
   Set<String> silent = {};
   @override
-  Future<String> answer(File file, String prompt, {int most = 900}) async {
+  Future<String> answer(
+    File file,
+    String prompt, {
+    String? system,
+    int most = 900,
+  }) async {
     asked.add(prompt);
+    if (system != null) {
+      told.add(system);
+      final l = prompt.split('[CURRENT_SOURCE]\n').last;
+      return silent.any(l.contains) ? '' : 'живо $l';
+    }
     return [
       for (final l in prompt.split('\n\n').last.split('\n'))
         if (!silent.any(l.contains)) l.replaceFirst('. ', '. умно '),

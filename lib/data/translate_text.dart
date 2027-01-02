@@ -182,6 +182,50 @@ List<String?> smartAnswer(String said, int count) {
   return [for (var i = 1; i <= count; i++) got[i]];
 }
 
+/// What the one taught on subtitles is told beforehand, in the words it was
+/// taught with.
+String talkSystem(
+  List<String> lines,
+  String from,
+  String to, {
+  bool comic = false,
+  List<(String, String)> names = const [],
+}) {
+  final n = _namesIn(lines, names).trim();
+  return 'TASK: Translate ${_english[from] ?? from} '
+      '${comic ? 'subtitles ' : ''}into ${_english[to] ?? to}.\n'
+      '${n.isEmpty ? '' : 'RULES: $n\n'}'
+      'STYLE: ${comic ? 'friendly' : 'neutral'}.\n'
+      'Translate only CURRENT_SOURCE. PREVIOUS_SOURCE and '
+      'PREVIOUS_TRANSLATION are context only. Preserve meaning, tone, slang, '
+      'profanity, uncertainty, repetitions and incomplete speech. Return only '
+      'the final translation without labels or commentary.';
+}
+
+/// Line [at] of [lines], after up to three before it that were said already
+/// ([done]).
+String talkPrompt(List<String> lines, List<String?> done, int at) {
+  final from = at < 3 ? 0 : at - 3;
+  final before = [
+    for (var i = from; i < at; i++)
+      if (done[i] != null && lines[i].length <= 300) i,
+  ];
+  return '${before.isEmpty ? '' : '[PREVIOUS_SOURCE]\n'
+                '${[for (final i in before) lines[i]].join('\n')}\n\n'
+                '[PREVIOUS_TRANSLATION]\n'
+                '${[for (final i in before) done[i]].join('\n')}\n\n'}'
+      '[CURRENT_SOURCE]\n${lines[at]}';
+}
+
+/// Its answer on one line; null where there is none.
+String? talkAnswer(String said) {
+  final s = said
+      .replaceAll(RegExp(r'^\s*\[[A-Z_]{6,}\]\s*', multiLine: true), '')
+      .replaceAll(RegExp(r'\s*\n\s*'), ' ')
+      .trim();
+  return s.isEmpty ? null : s;
+}
+
 /// [lines] by as many as the model keeps in mind at once.
 List<List<String>> smartPieces(List<String> lines, {int most = 1200}) {
   final out = <List<String>>[];

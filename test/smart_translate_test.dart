@@ -53,6 +53,55 @@ void main() {
     expect(e.asked, 3);
   });
 
+  test('the one of subtitles: line after line, with those before', () async {
+    final e = FakeSmart()..silent = {'two'};
+    final r = await smartLines(
+      e,
+      File('/p/smart_talk/talk.gguf'),
+      ['one Kano', 'two', 'three', 'four', 'five'],
+      from: 'en',
+      to: 'ru',
+      comic: true,
+      names: [('Kano', 'Кано'), ('Tori', 'Тори')],
+    );
+    expect(r, ['живо one Kano', null, 'живо three', 'живо four', 'живо five']);
+    expect(e.asked.first, '[CURRENT_SOURCE]\none Kano');
+    // The one it kept silent about does not confuse the next.
+    expect(
+      e.asked.last,
+      '[PREVIOUS_SOURCE]\nthree\nfour\n\n[PREVIOUS_TRANSLATION]\n'
+      'живо three\nживо four\n\n[CURRENT_SOURCE]\nfive',
+    );
+    expect(e.told.first, contains('English subtitles into Russian'));
+    expect(e.told.first, contains('Kano = Кано'));
+    expect(e.told.first, isNot(contains('Tori')));
+    expect(e.told.first, contains('STYLE: friendly'));
+
+    // Stopped half way: the rest is left.
+    var n = 0;
+    expect(
+      await smartLines(
+        FakeSmart(),
+        File('/p/smart_talk/talk.gguf'),
+        ['a', 'b', 'c'],
+        from: 'en',
+        to: 'ru',
+        stop: () => n++ == 1,
+      ),
+      ['живо a', null, null],
+    );
+    expect(talkAnswer('[CURRENT_SOURCE]\nДа.\nНет. '), 'Да. Нет.');
+    expect(talkAnswer(' \n'), null);
+  });
+
+  test('each choice has its own file', () {
+    expect({for (final p in SmartPart.all) p.id}.length, 3);
+    expect(SmartPart.by('talk'), SmartPart.talk);
+    expect(SmartPart.by('small'), SmartPart.small);
+    expect(SmartPart.by('smart'), SmartPart.instance);
+    expect(SmartPart.by('light'), SmartPart.small);
+  });
+
   test('who translated is known by the pages', () {
     PageBubble b() => PageBubble(
       room: const Box(0, 0, 1, 1),
@@ -143,7 +192,12 @@ void main() {
 class _Forgets implements SmartTranslator {
   int asked = 0;
   @override
-  Future<String> answer(File file, String prompt, {int most = 900}) async {
+  Future<String> answer(
+    File file,
+    String prompt, {
+    String? system,
+    int most = 900,
+  }) async {
     asked++;
     final l = prompt.split('\n\n').last.split('\n');
     return switch (l) {

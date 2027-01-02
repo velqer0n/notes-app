@@ -272,8 +272,7 @@ class _PartsScreenState extends State<PartsScreen> {
     ExtraPart.cut,
     ExtraPart.text,
     ExtraPart.pages,
-    SmartPart.instance,
-    SmartPart.small,
+    ...SmartPart.all,
     BackgroundWork.instance,
     ..._light,
   ]);
@@ -299,8 +298,9 @@ class _PartsScreenState extends State<PartsScreen> {
     await ExtraPart.cut.look(s);
     await ExtraPart.text.look(s);
     await ExtraPart.pages.look(s);
-    await SmartPart.instance.look(s);
-    await SmartPart.small.look(s);
+    for (final p in SmartPart.all) {
+      await p.look(s);
+    }
     for (final p in _light) {
       if (!p.loading) await p.look(s);
     }
@@ -460,10 +460,9 @@ class _PartsScreenState extends State<PartsScreen> {
                 ),
                 children: [for (final p in _light) _lightLine(p, s)],
               ),
-              if (s.smartTranslator != null) ...[
-                extra(SmartPart.small, Icons.psychology_outlined),
-                extra(SmartPart.instance, Icons.psychology_outlined),
-              ],
+              if (s.smartTranslator != null)
+                for (final p in SmartPart.all)
+                  extra(p, Icons.psychology_outlined),
               _comicsLine(),
               extra(ExtraPart.pages, Icons.auto_stories_outlined),
               head(
