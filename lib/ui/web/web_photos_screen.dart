@@ -297,6 +297,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
+                      width: wide,
                       height: high,
                       child: ClipRect(
                         child: FittedBox(

@@ -81,8 +81,10 @@ void main() {
 
     final s = RealPlatformServices();
     final page = s.openWeb()!;
+    final view = GlobalKey();
+    Widget shown() => KeyedSubtree(key: view, child: page.view());
     await t.pumpWidget(
-      Directionality(textDirection: TextDirection.ltr, child: page.view()),
+      Directionality(textDirection: TextDirection.ltr, child: shown()),
     );
     Future<void> wait(FutureOr<bool> Function() ok, String what) async {
       for (var i = 0; i < 60; i++) {
@@ -183,6 +185,37 @@ void main() {
     var all = 0;
     expect(await page.take(given.url, (x, _) => all += x.length), isTrue);
     expect(all, 2000002);
+    // Made small in a corner: the same page goes on, as wide as it was.
+    await page.run(
+      '(function(){ window.ticks = 0; window.wide = innerWidth;'
+      'setInterval(function(){ window.ticks++ }, 100); return "null" })()',
+    );
+    await t.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          children: [
+            Positioned(
+              right: 12,
+              bottom: 96,
+              width: 132,
+              height: 210,
+              child: FittedBox(
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                child: SizedBox.fromSize(size: top, child: shown()),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await t.pump(const Duration(seconds: 3));
+    final small =
+        '${await page.run('(function(){ return JSON.stringify([ticks > 10, Math.abs(innerWidth - wide) < 3, location.pathname, document.visibilityState]) })()')}';
+    debugPrint('files: small $small');
+    expect(small, contains('true,true'));
+    expect(small, contains('/comic'));
     await page.forget();
     page.dispose();
     await server.close(force: true);

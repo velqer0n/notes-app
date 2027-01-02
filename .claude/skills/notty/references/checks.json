@@ -252,7 +252,9 @@
    "lib/ui/dialogs/compress*",
    "lib/data/small_pictures.dart",
    "lib/ui/screens/tidy*",
-   "lib/data/tidy.dart"
+   "lib/data/tidy.dart",
+   "lib/data/folder_clean.dart",
+   "lib/ui/folder_clean.dart"
   ]
  },
  "комиксы: чтение": {
@@ -308,7 +310,8 @@
    "lib/data/whole_comic.dart",
    "lib/services/whole_comic_maker.dart",
    "lib/ui/names_sheet.dart",
-   "lib/ui/widgets/move_grid.dart"
+   "lib/ui/widgets/move_grid.dart",
+   "lib/data/chapter_twins.dart"
   ]
  },
  "перевод надписей и текста": {
@@ -342,7 +345,11 @@
    "lib/ui/manga/words_paint.dart",
    "lib/ui/screens/translator*",
    "lib/ui/ocr.dart",
-   "lib/ui/story/translate_story.dart"
+   "lib/ui/story/translate_story.dart",
+   "lib/data/word_book.dart",
+   "lib/data/phrases.dart",
+   "lib/data/sqlite_read.dart",
+   "lib/ui/words/*"
   ]
  },
  "голоса и чтение вслух": {

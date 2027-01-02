@@ -26,7 +26,9 @@ void main() {
     }
     Future<String> heard(File f, String lang) async {
       final w = Stopwatch()..start();
-      final r = spokenText((await SpeechStore.of(lang).hear(s, f, lang: lang))!);
+      final r = spokenText(
+        (await SpeechStore.of(lang).hear(s, f, lang: lang))!,
+      );
       debugPrint('hear: $lang ${w.elapsedMilliseconds} ms: $r');
       return r.toLowerCase();
     }
