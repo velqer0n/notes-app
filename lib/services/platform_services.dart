@@ -1376,6 +1376,17 @@ class RealPlatformServices extends PlatformServices {
   Future<String?> clipKind() => _call<String>('clipKind');
 
   @override
+  Future<String> pasteText() async {
+    for (var i = 0; i < 2; i++) {
+      final s = await _call<String>('clipText') ?? await super.pasteText();
+      if (s.trim().isNotEmpty) return s;
+      // Given only to the window that is in front: it may not be yet.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return '';
+  }
+
+  @override
   Future<File?> pasteImage() async {
     final path = await _call<String>('clipImage');
     return path == null ? null : File(path);

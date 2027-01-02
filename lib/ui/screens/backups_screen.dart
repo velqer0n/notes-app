@@ -206,6 +206,8 @@ Future<(BackupReport?, Object?)?> _watch(
   final nav = Navigator.of(context, rootNavigator: true);
   final part = ValueNotifier<double>(0);
   var stop = false;
+  // «Отмена» closes at once; the work stops by itself a little later.
+  final left = Completer<(BackupReport?, Object?)?>();
   final dialog = DialogRoute<void>(
     context: context,
     barrierDismissible: false,
@@ -231,7 +233,10 @@ Future<(BackupReport?, Object?)?> _watch(
         actions: [
           TextButton(
             key: const Key('copyStop'),
-            onPressed: () => stop = true,
+            onPressed: () {
+              stop = true;
+              if (!left.isCompleted) left.complete(null);
+            },
             child: const Text('ОТМЕНА'),
           ),
         ],
@@ -239,18 +244,25 @@ Future<(BackupReport?, Object?)?> _watch(
     ),
   );
   unawaited(nav.push(dialog));
-  BackupReport? report;
-  Object? error;
-  try {
-    report = await work((v) {
-      part.value = v;
-      return !stop && dialog.isActive;
-    });
-  } catch (e) {
-    error = e;
-  }
+  unawaited(
+    Future(
+      () => work((v) {
+        if (!stop) part.value = v;
+        return !stop && dialog.isActive;
+      }),
+    ).then(
+      (r) {
+        if (!left.isCompleted) left.complete((r, null));
+      },
+      onError: (Object e) {
+        if (left.isCompleted) return;
+        left.complete(e is FileStoppedException ? null : (null, e));
+      },
+    ),
+  );
+  final got = await left.future;
   if (dialog.isActive) nav.removeRoute(dialog);
-  return error is FileStoppedException ? null : (report, error);
+  return got;
 }
 
 /// Opens every photo and file of the notes themselves, as asked.

@@ -228,6 +228,48 @@ void main() {
     expect(nav.canPop(), isFalse);
   });
 
+  testWidgets('the same sheet asked for twice, however late it comes', (
+    t,
+  ) async {
+    final one = OneWindow();
+    Future<void> ask(BuildContext c) async {
+      // Seconds of counting before the answer.
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!c.mounted) return;
+      await showModalBottomSheet<void>(
+        context: c,
+        isScrollControlled: true,
+        builder: (_) => const SizedBox(height: 200, child: Text('лист')),
+      );
+    }
+
+    await t.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [one],
+        home: Scaffold(
+          body: Builder(
+            builder: (c) => TextButton(
+              onPressed: () => ask(c),
+              child: const Text('открыть'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('открыть'));
+    await t.pump(const Duration(milliseconds: 2800));
+    await t.tap(find.text('открыть'));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('лист'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(find.text('лист'), findsOneWidget);
+    t.state<NavigatorState>(find.byType(Navigator)).pop();
+    await t.pumpAndSettle();
+    expect(find.text('лист'), findsNothing);
+  });
+
   test('a tap meant for the former window does not reach the new one', () {
     final late = LateTaps.instance;
     ui.PointerData p(ui.PointerChange c, int device, int ms) => ui.PointerData(

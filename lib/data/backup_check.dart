@@ -209,9 +209,9 @@ Future<BackupReport> checkFiles(
   }
   final files = blobsOf(v.all, v.media.toJson());
   final sizes = <String, int>{};
+  final there = await v.store.fileSizes();
   for (final id in files.keys) {
-    final f = v.store.attachmentFile(id);
-    sizes[id] = await f.exists() ? await f.length() : -1;
+    sizes[id] = there[id] ?? -1;
   }
   final total = sizes.values.fold<int>(0, (a, s) => a + (s < 0 ? 0 : s));
   var done = 0;

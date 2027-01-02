@@ -21,6 +21,9 @@ class OneWindow extends NavigatorObserver {
   Route<dynamic>? _last;
   Duration _lastAt = Duration.zero;
 
+  /// Who opened [_last].
+  String _from = '';
+
   /// Several touches came before [_last] was opened.
   bool _hasty = false;
   bool _touched = true;
@@ -42,13 +45,24 @@ class OneWindow extends NavigatorObserver {
     LateTaps.instance.opened();
     final now = _clock.elapsed;
     final last = _last;
-    if (last != null &&
+    // The same place of the code opens it: the same thing asked for twice,
+    // however late the answer comes.
+    final from = '${StackTrace.current}';
+    final again =
+        last != null &&
         identical(last, previousRoute) &&
-        _hasty &&
+        last.isActive &&
         !_touched &&
-        last.isCurrentOrUnder(route) &&
-        _same(last, route) &&
-        now - _lastAt < const Duration(milliseconds: 1500)) {
+        from == _from &&
+        _same(last, route);
+    if (again ||
+        last != null &&
+            identical(last, previousRoute) &&
+            _hasty &&
+            !_touched &&
+            last.isCurrentOrUnder(route) &&
+            _same(last, route) &&
+            now - _lastAt < const Duration(milliseconds: 1500)) {
       // The answer to an extra tap: nothing was chosen in it.
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (route.isActive && !route.isFirst) navigator?.removeRoute(route);
@@ -63,6 +77,7 @@ class OneWindow extends NavigatorObserver {
         1;
     _downs.clear();
     _last = route;
+    _from = from;
     _lastAt = now;
     _touched = false;
   }

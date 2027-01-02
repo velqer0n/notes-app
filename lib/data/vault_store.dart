@@ -697,36 +697,17 @@ class VaultStore {
   static const copyInfo = 'copy.json';
 
   /// How much each attachment takes on the disk, by its id.
-  Future<Map<String, int>> fileSizes() async {
-    final out = <String, int>{};
-    if (!await filesDir.exists()) return out;
-    await for (final e in filesDir.list()) {
-      if (e is! File || !_ours(e)) continue;
-      try {
-        out[p.basenameWithoutExtension(e.path)] = await e.length();
-      } on FileSystemException {
-        // Deleted meanwhile.
-      }
-    }
-    return out;
-  }
+  Future<Map<String, int>> fileSizes() => _apart(_sizesIn, [filesDir.path]);
 
   /// How much a copy takes, but for attachments [without].
   Future<int> backupSize({Set<String> without = const {}}) async {
-    var sum = 0;
-    for (final dir in [nodesDir, filesDir, historyDir]) {
-      if (!await dir.exists()) continue;
-      await for (final e in dir.list()) {
-        if (e is! File || !_ours(e)) continue;
-        if (without.contains(p.basenameWithoutExtension(e.path))) continue;
-        try {
-          sum += await e.length();
-        } on FileSystemException {
-          // Deleted meanwhile.
-        }
-      }
-    }
-    return sum;
+    final l = await _apart(_sizesIn, [
+      for (final d in [nodesDir, filesDir, historyDir]) d.path,
+    ]);
+    return [
+      for (final MapEntry(:key, :value) in l.entries)
+        if (!without.contains(key)) value,
+    ].fold<int>(0, (a, b) => a + b);
   }
 
   /// Writes the whole (already encrypted) vault into a zip file.
@@ -922,4 +903,28 @@ Future<void> writeAtomic(File f, List<int> bytes) async {
   final tmp = File('${f.path}.tmp');
   await tmp.writeAsBytes(bytes, flush: true);
   await tmp.rename(f.path);
+}
+
+/// Off the thread that draws: of ten thousand files one by one it takes
+/// seconds there.
+Future<R> _apart<A, R>(R Function(A) work, A a) =>
+    Platform.isAndroid ? Isolate.run(() => work(a)) : Future(() => work(a));
+
+/// How big each file in [dirs] is, by its name without the ending.
+Map<String, int> _sizesIn(List<String> dirs) {
+  final out = <String, int>{};
+  for (final d in dirs) {
+    final dir = Directory(d);
+    if (!dir.existsSync()) continue;
+    for (final e in dir.listSync()) {
+      if (e is! File || !VaultStore._ours(e)) continue;
+      try {
+        final k = p.basenameWithoutExtension(e.path);
+        out[k] = (out[k] ?? 0) + e.lengthSync();
+      } on FileSystemException {
+        // Deleted meanwhile.
+      }
+    }
+  }
+  return out;
 }

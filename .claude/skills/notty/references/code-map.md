@@ -186,6 +186,7 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - «Взять текст» с сайта: разбор `data/book_page.dart` (`readTale`, `bookOfTale`, `pageTextScript`), выбор частей `ui/web/web_text.dart`, ход работы `_takeText` в `web_photos_screen.dart`.
 - Статья в заметку: разбор `data/web_article.dart` (`readArticle`, рецепт из ld+json — `WebRecipe`), окно и запись `ui/web/web_article_ui.dart`, ход работы `_takeArticle`. Тест `web_article_test`.
 - Описание манги с сайта: `data/web_about.dart` (`aboutScript`, `WebAbout`), выбор в `ui/web/web_where.dart` (`webTakes`), запись `putAbout`.
+- Избранные сайты: `ui/web/web_sites.dart` (`WebSites`, `starSite`, `views[webSites]`). Почему сайт читается не так: `pageBuildScript` (меню «сохранить устройство страницы»)
 - Вкладки браузера: `_tabs`/`_now`/`_newTab`/`_showTabs`/`_waits` в `web_photos_screen.dart`, не больше `webTabsMost`; запертые приложением — `KeptWeb`.
 - Очередь с сайтов: `BackgroundWork.webQueue`, `webTurn` (сразу `webAtOnce`), `rest` — ждёт пользователя; экран «Загрузки» — `WorkScreen` в `ui/widgets/work_bar.dart`. Размер и место — `_left`/`_room` в `web_chapters_load.dart`.
 - Проверка новых глав по расписанию: `data/web_watch.dart` (`node.data['webWatch']`, `due`, `watchReminders`), окно и сама проверка `ui/web/web_watch.dart` (`WebWatcher`, раз в минуту при открытом приложении), обход сайтов `SiteLook` и увиденное `SeenNews` в `web_news_screen.dart`. Тест `web_watch_test`.

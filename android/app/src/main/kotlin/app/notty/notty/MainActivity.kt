@@ -388,6 +388,26 @@ class MainActivity : AudioServiceFragmentActivity() {
                 } else if (call.method == "videoSmallStop") {
                     small.stop()
                     result.success(true)
+                } else if (call.method == "clipText") {
+                    // A copied link may lie there as an address and not as
+                    // words, and not always in the first place.
+                    val clip = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val said = try {
+                        clip.primaryClip?.let { c ->
+                            (0 until c.itemCount).firstNotNullOfOrNull { n ->
+                                val i = c.getItemAt(n)
+                                val u = i.uri?.toString()
+                                i.text?.toString()?.takeIf { it.isNotBlank() }
+                                    ?: u?.takeIf { it.startsWith("http") }
+                                    ?: i.htmlText?.let { h ->
+                                        android.text.Html.fromHtml(h, 0).toString().takeIf { it.isNotBlank() }
+                                    }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    result.success(said)
                 } else if (call.method == "clipKind") {
                     // Only what kind it is: nothing is read here.
                     val clip = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager

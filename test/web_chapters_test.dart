@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/extra_chapters.dart';
 import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
+import 'package:notty/data/web_about.dart';
 import 'package:notty/data/web_chapters.dart';
 import 'package:notty/data/web_files.dart';
 import 'package:notty/data/web_left.dart';
@@ -25,7 +26,7 @@ import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/web/web_news_screen.dart';
 import 'package:notty/ui/web/web_photos_screen.dart';
 import 'package:notty/ui/web/web_rest.dart';
-import 'package:notty/ui/web/web_where.dart';
+import 'package:notty/ui/web/web_sites.dart';
 
 import 'package:notty/data/web_watch.dart';
 import 'package:notty/ui/web/web_watch.dart';
@@ -1411,8 +1412,10 @@ void main() {
         'kind': ['манхва'],
         'publisher': ['Kano Press'],
         'tags': ['магия', 'квест', 'система'],
+        'title': 'Читать мангу Кит и море онлайн',
       };
       n.text = 'Прежнее описание.';
+      n.title = '';
       n.data['web'] = {
         list: {'got': <String, Object>{}},
       };
@@ -1435,6 +1438,8 @@ void main() {
           .value!;
       expect(on('tags'), isFalse);
       expect(on('about'), isFalse);
+      // A note without a name gets the one of the page.
+      expect(on('title'), isTrue);
       expect(find.byKey(const Key('webInstead')), findsNothing);
       for (final k in ['webAbout_about', 'webInstead', 'webSave']) {
         await t.ensureVisible(find.byKey(Key(k)));
@@ -1446,8 +1451,55 @@ void main() {
       expect(n.data['publisher'], 'Kano Press');
       expect(n.text, said['about']);
       expect(n.tags, isEmpty);
+      expect(n.title, 'Кит и море');
       await t.pump(const Duration(seconds: 30));
     });
+  });
+
+  testWidgets('chosen sites: a star, one touch, a name of its own', (t) async {
+    final (s, n) = await begin(t);
+    await open(t, n, 'a.site/kano');
+    Map<String, dynamic> views() =>
+        t.element(find.byType(WebPhotosScreen)).vault.settings.views;
+    Future<void> soon() async {
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    await t.tap(find.byKey(const Key('webStar')));
+    await soon();
+    await t.tap(find.byKey(const Key('siteHome')));
+    await soon();
+    expect(keptSites(views()).single, (url: 'https://a.site/', name: 'a.site'));
+    // The page itself beside the site.
+    await t.tap(find.byKey(const Key('webStar')));
+    await soon();
+    expect(find.byKey(const Key('siteHome')), findsNothing);
+    await t.tap(find.byKey(const Key('sitePage')));
+    await soon();
+    expect(keptSites(views()), hasLength(2));
+    expect(find.byIcon(Icons.star), findsOneWidget);
+    await t.tap(find.byKey(const Key('webStar')));
+    await soon();
+    expect(keptSites(views()), hasLength(1));
+
+    await t.tap(find.byKey(const Key('webMore')));
+    await soon();
+    await t.tap(find.byKey(const Key('webSitesMenu')));
+    await soon();
+    await t.longPress(find.byKey(const Key('site_0')));
+    await soon();
+    await t.tap(find.byKey(const Key('site_name')));
+    await soon();
+    await t.enterText(find.byType(TextField).last, 'Аист');
+    await t.tap(find.text('СОХРАНИТЬ'));
+    await soon();
+    expect(find.text('Аист'), findsOneWidget);
+    final had = s.page.opened.length;
+    await t.tap(find.byKey(const Key('site_0')));
+    await soon();
+    expect(s.page.opened.skip(had), ['https://a.site/']);
+    await t.pump(const Duration(seconds: 30));
   });
 
   testWidgets('a link shared from a browser is opened here', (t) async {

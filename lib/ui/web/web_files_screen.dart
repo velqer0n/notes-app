@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/phone_folder.dart' show titleFor;
+import '../../data/web_about.dart' show comicNameOf;
 import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
 import '../../services/pc_link.dart';

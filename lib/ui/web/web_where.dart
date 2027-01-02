@@ -115,31 +115,6 @@ bool isComicNote(Node? n) =>
         n.data['template'] == 'title' &&
             const {'Манга', 'Манхва'}.contains(n.str('kind')));
 
-/// «Кано: глава 2 — читать онлайн» → «Кано».
-String comicNameOf(String page) {
-  var s = page
-      .replaceAll(
-        RegExp(
-          r'(читать|смотреть|скачать)?\s*(мангу|манга|манхву|манхва|комикс)?\s+'
-          r'(онлайн|бесплатно|на русском( языке)?|read online|online)',
-          caseSensitive: false,
-        ),
-        ' ',
-      )
-      .replaceFirst(
-        RegExp(
-          r'^\s*((читать|мангу|манга|манхву|манхва|комикс)\s+)+',
-          caseSensitive: false,
-        ),
-        '',
-      )
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  final c = parseChapterName(s);
-  if (c != null && c.title.isNotEmpty) s = c.title;
-  return s.replaceAll(RegExp(r'^[\s\-–—|:,.]+|[\s\-–—|:,.]+$'), '');
-}
-
 /// Do these look like the pages of a chapter and not like an album.
 /// [own]: its pages among them, where they are known.
 bool looksLikeChapter(List<WebPhoto> l, {List<WebPhoto>? own}) {
@@ -171,7 +146,8 @@ Future<WebPlace?> askWebPlace(
   bool only = false,
 }) {
   final v = context.vault;
-  final called = comicNameOf(title);
+  var called = comicNameOf(title);
+  if (called.isEmpty) called = about?.words('title') ?? '';
   return showModalBottomSheet<WebPlace>(
     context: context,
     isScrollControlled: true,
@@ -302,7 +278,9 @@ class _PlaceState extends State<_Place> {
     if (_take != 'chapters') ...[
       for (final k in webAboutNames.keys)
         // Of a new one it stands in a field of its own.
-        if (a.data.containsKey(k) && (k != 'author' || _into != null))
+        if (a.data.containsKey(k) &&
+            (!const {'author', 'title'}.contains(k) ||
+                _into != null && !a.same(_into!, k)))
           CheckboxListTile(
             key: Key('webAbout_$k'),
             contentPadding: EdgeInsets.zero,
@@ -601,7 +579,10 @@ class _PlaceState extends State<_Place> {
                       about: {
                         if (widget.about case final a? when _take != 'chapters')
                           for (final k in a.data.keys)
-                            if (_on(k) && (k != 'author' || _into != null)) k,
+                            if (_on(k) &&
+                                (!const {'author', 'title'}.contains(k) ||
+                                    _into != null))
+                              k,
                         if (_instead && _on('about') && _has('about'))
                           webAboutInstead,
                       },

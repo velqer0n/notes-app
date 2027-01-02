@@ -169,14 +169,24 @@ const _items = r'''
     }
     return m ? m[0] : '';
   }
+  var begins = /^\W*(начать|продолжить|читать|первая глава|последняя глава|start|continue|read|first chapter|last(est)? chapter)(?![a-zа-яё])/i;
   function items(links){
     var out = [], here = {}, shared = {}, stand = window.__nottyStand = window.__nottyStand || {};
     every('img', function(e){ var u = e.currentSrc || e.src; if (u) shared[u] = (shared[u] || 0) + 1 });
     function put(t, key, e, d){
-      if (here[t + key]) return;
-      here[t + key] = 1;
+      var was = here[t + key];
       d.k = key; d.y = t === 'b' ? 'f' : t;
-      out.push({t: t, id: t + key, e: e, d: d});
+      if (was) {
+        was.es.push(e);
+        // «Начать чтение» leads to the first chapter too: the chapter is its
+        // row in the list and stands there.
+        if (t !== 'l' || d.x.length < 2 || !(begins.test(was.d.x) && !begins.test(d.x) || /\d/.test(d.x) && !/\d/.test(was.d.x))) return;
+        out.splice(out.indexOf(was), 1);
+        was.e = e; was.d = d;
+        out.push(was);
+        return;
+      }
+      out.push(here[t + key] = {t: t, id: t + key, e: e, es: [e], d: d});
     }
     function add(e, src, better, w, h){
       if (/^data:/.test(src)) {
@@ -747,7 +757,7 @@ const _area = r'''
   function near(l, e, x, y){
     function far(i){ var r = i.e.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0) }
     var hit = null;
-    l.forEach(function(i){ if (i.e === e || i.e.contains(e)) { if (!hit || hit.e.contains(i.e)) hit = i } });
+    l.forEach(function(i){ if (i.es.some(function(x){ return x === e || x.contains(e) })) { if (!hit || hit.e.contains(i.e)) hit = i } });
     if (hit) return hit;
     for (var n = e; n && n !== document.body; n = n.parentElement) {
       var own = l.filter(function(i){ return n.contains(i.e) });

@@ -3,6 +3,8 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -36,6 +38,7 @@ import 'web_download.dart';
 import 'web_files_load.dart';
 import 'web_files_screen.dart';
 import 'web_pick_screen.dart';
+import 'web_sites.dart';
 import 'web_text.dart';
 import 'web_where.dart';
 
@@ -1310,7 +1313,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     await _seeAbout();
     final a = _about, agent = await _page.agent();
     if (!mounted) return;
-    if (a == null || a.data.keys.every((k) => k == 'cover')) {
+    if (a == null ||
+        a.data.keys.every((k) => const {'cover', 'title'}.contains(k))) {
       Toasts.instance.show(
         'Описания здесь не видно. Откройте страницу самой манги, где её '
         'обложка и рассказ о ней',
@@ -1321,7 +1325,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       context,
       node: widget.node,
       parentId: widget.parentId,
-      title: _sniff?.title ?? '',
+      title: a.words('title'),
       url: _chapters.firstOrNull?.url ?? a.address,
       about: a,
       only: true,
@@ -1338,6 +1342,35 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       a,
       WebAsker(services, agent, a.address, page: _page),
     );
+  }
+
+  /// What the page is made of, as a small file to show to who can set it
+  /// right.
+  Future<void> _shareBuild() async {
+    final services = context.services;
+    final ok = await confirm(
+      context,
+      'Сохранить устройство страницы?',
+      message:
+          'Получится маленький файл: из каких блоков собрана страница и '
+          'начало подписей, по 40 букв. Чат, комментарии и ваш профиль в '
+          'него не попадают. По нему видно, почему сайт читается не так.',
+      ok: 'СОХРАНИТЬ',
+      danger: false,
+    );
+    if (!ok || !mounted) return;
+    try {
+      var said = await _page.run(pageBuildScript);
+      if (said is String && said.startsWith('"')) said = jsonDecode(said);
+      final f = File(
+        '${(await services.tempDir()).path}/'
+        '${hostName(_page.address.value)}.txt',
+      );
+      await f.writeAsString('$said');
+      await services.shareFile(f);
+    } catch (_) {
+      Toasts.instance.show('Страница не открылась до конца, попробуйте ещё');
+    }
   }
 
   Future<void> _keepAbout(
@@ -1664,11 +1697,18 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   }
 
   Future<void> _paste() async {
-    final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    final t = (await context.services.pasteText()).trim();
     if (!mounted) return;
     final u = addressIn(t);
     if (u == null) {
-      Toasts.instance.show('В буфере нет ссылки');
+      final s = t.replaceAll(RegExp(r'\s+'), ' ');
+      Toasts.instance.show(
+        t.isEmpty
+            ? 'Телефон отдал пустой буфер. Коснитесь строки вверху и '
+                  'вставьте с клавиатуры'
+            : 'Последним скопировано «${s.length > 40 ? '${s.substring(0, 40)}…' : s}», '
+                  'это не ссылка',
+      );
       return;
     }
     await _go(u);
@@ -2642,9 +2682,41 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           textInputAction: TextInputAction.go,
           autocorrect: false,
           style: const TextStyle(fontSize: 15),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Ссылка на альбом или страницу',
             isDense: true,
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 40,
+              maxHeight: 40,
+            ),
+            suffixIcon: !_opened
+                ? null
+                : ValueListenableBuilder(
+                    valueListenable: _page.address,
+                    builder: (context, u, _) {
+                      final on = isSiteKept(context, u);
+                      return IconButton(
+                        key: const Key('webStar'),
+                        padding: EdgeInsets.zero,
+                        iconSize: 22,
+                        tooltip: on
+                            ? 'Убрать из избранных сайтов'
+                            : 'В избранные сайты',
+                        icon: Icon(on ? Icons.star : Icons.star_border),
+                        color: on ? context.accent : null,
+                        onPressed: !u.startsWith('http')
+                            ? null
+                            : () async {
+                                await starSite(
+                                  context,
+                                  u,
+                                  comicNameOf(_sniff?.title ?? ''),
+                                );
+                                if (mounted) setState(() {});
+                              },
+                      );
+                    },
+                  ),
           ),
           onTap: () => _field.selection = TextSelection(
             baseOffset: 0,
@@ -2685,6 +2757,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   await _takeArticle();
                 case 'about':
                   await _takeAbout();
+                case 'sites':
+                  final to = await pickSite(context);
+                  if (to != null && mounted) await _go(to);
+                case 'build':
+                  await _shareBuild();
                 case 'whole':
                   _stop = false;
                   await _takeWhole();
@@ -2709,6 +2786,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
               }
             },
             itemBuilder: (_) => [
+              if (_opened)
+                const PopupMenuItem(
+                  key: Key('webSitesMenu'),
+                  value: 'sites',
+                  child: Text('Избранные сайты'),
+                ),
               if (_opened)
                 const PopupMenuItem(value: 'reload', child: Text('Обновить')),
               if (_opened)
@@ -2774,6 +2857,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                 checked: _pages,
                 child: const Text('Листать на следующие страницы'),
               ),
+              if (_opened && !_busy)
+                const PopupMenuItem(
+                  key: Key('webBuild'),
+                  value: 'build',
+                  child: Text('Берётся не то: сохранить устройство страницы'),
+                ),
               const PopupMenuItem(
                 key: Key('webForget'),
                 value: 'forget',
@@ -3065,6 +3154,16 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           icon: const Icon(Icons.content_paste),
           label: const Text('Вставить ссылку'),
           onPressed: _paste,
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Избранные сайты',
+          style: TextStyle(color: context.accent, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 10),
+        ListenableBuilder(
+          listenable: Listenable.merge([context.app, context.vault]),
+          builder: (_, _) => WebSites(onOpen: _go),
         ),
         if (!context.app.isDecoy)
           ListenableBuilder(
