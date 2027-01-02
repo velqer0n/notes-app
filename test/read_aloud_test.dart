@@ -194,7 +194,7 @@ void main() {
       '<ru>Еще\u0308 раз - стои\u0306, Аки.</ru>',
     );
     // A letter it does not know is left out, not said wrong.
-    index['☃'.codeUnitAt(0) < index.length ? 0 : 1] = 1;
+    index['☃'.codeUnitAt(0)] = -1;
     expect(speechIds('☃', index).length, '<ru>.</ru>'.length);
   });
 

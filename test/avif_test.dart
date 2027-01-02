@@ -51,7 +51,7 @@ void main() {
   });
 
   test(
-    'given to the decoder of the app, and as it is when that fails',
+    "given to the decoder of the app, and never to the phone's when that fails",
     () async {
       expect(await drawable(_avif), same(_avif), reason: 'nobody to read it');
       final bmp = Uint8List.fromList([66, 77]);
@@ -59,9 +59,9 @@ void main() {
       expect(await drawable(_avif), same(bmp));
       expect(await drawable(bmp), same(bmp));
       avifDecoder = (_) async => null;
-      expect(await drawable(_avif), same(_avif));
+      await expectLater(drawable(_avif), throwsFormatException);
       avifDecoder = (_) => throw StateError('no');
-      expect(await drawable(_avif), same(_avif));
+      await expectLater(drawable(_avif), throwsFormatException);
     },
   );
 
