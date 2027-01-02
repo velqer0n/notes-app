@@ -23,6 +23,8 @@ import 'package:notty/ui/manga/manga_reader.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/navigation.dart';
 
+import 'package:notty/ui/screens/editor_screen.dart';
+
 import 'fakes.dart';
 import 'helpers.dart';
 
@@ -203,6 +205,14 @@ void main() {
     expect(find.byType(MangaReader), findsOneWidget);
     expect(find.text('1 из 3'), findsOneWidget);
     expect(services.screenKeptOn, isTrue);
+    // By its name into the note it lies in, and back to the same page.
+    await tester.tap(find.byKey(const Key('mangaNote')));
+    await _settle(tester);
+    expect(find.byType(EditorScreen), findsWidgets);
+    expect(find.byType(MangaReader), findsNothing);
+    Navigator.of(tester.element(find.byType(EditorScreen).last)).pop();
+    await _settle(tester);
+    expect(find.text('1 из 3'), findsOneWidget);
     expect(find.byKey(const Key('workBar')), findsNothing);
     await tester.tap(find.byType(BackButton).last);
     await _settle(tester);

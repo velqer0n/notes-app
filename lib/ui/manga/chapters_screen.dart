@@ -40,6 +40,7 @@ import '../widgets/quiet_builder.dart';
 import '../widgets/watch_day.dart';
 import '../../data/title_parts.dart' show isRead;
 import 'photo_twins.dart';
+import '../widgets/up_button.dart';
 
 String chaptersWord(int n) => '$n ${manyWord(n, 'глава', 'главы', 'глав')}';
 
@@ -916,106 +917,109 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                 Expanded(
                   child: list.isEmpty && all.isNotEmpty
                       ? const Center(child: Text('Всё прочитано'))
-                      : ListView.builder(
-                          padding: const EdgeInsets.only(bottom: 84),
-                          controller: _scroll,
-                          itemExtent: _row,
-                          itemCount: rows.length,
-                          itemBuilder: (context, i) {
-                            final (c, words) = rows[i];
-                            if (words != null) {
-                              return _wordsRow(
-                                n!,
-                                c,
-                                words,
-                                on: c.id == now && lang == words,
-                                some: some,
-                              );
-                            }
-                            final on = _chosen.contains(c.id);
-                            return ListTile(
-                              key: Key('chapter_${c.id}'),
-                              selected: on || c.id == now,
-                              leading: Icon(
-                                on
-                                    ? Icons.check_circle
-                                    : c.read
-                                    ? Icons.done_all
-                                    : c.id == now
-                                    ? Icons.play_arrow
-                                    : Icons.circle_outlined,
-                                color: on || c.id == now
-                                    ? context.accent
-                                    : c.read
-                                    ? NColors.textDim
-                                    : NColors.textDim.withValues(alpha: 0.4),
-                              ),
-                              title: Text(
-                                c.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: c.read || c.away
-                                    ? TextStyle(color: NColors.textDim)
+                      : UpButton(
+                          child: ListView.builder(
+                            padding: const EdgeInsets.only(bottom: 84),
+                            controller: _scroll,
+                            itemExtent: _row,
+                            itemCount: rows.length,
+                            itemBuilder: (context, i) {
+                              final (c, words) = rows[i];
+                              if (words != null) {
+                                return _wordsRow(
+                                  n!,
+                                  c,
+                                  words,
+                                  on: c.id == now && lang == words,
+                                  some: some,
+                                );
+                              }
+                              final on = _chosen.contains(c.id);
+                              return ListTile(
+                                key: Key('chapter_${c.id}'),
+                                selected: on || c.id == now,
+                                leading: Icon(
+                                  on
+                                      ? Icons.check_circle
+                                      : c.read
+                                      ? Icons.done_all
+                                      : c.id == now
+                                      ? Icons.play_arrow
+                                      : Icons.circle_outlined,
+                                  color: on || c.id == now
+                                      ? context.accent
+                                      : c.read
+                                      ? NColors.textDim
+                                      : NColors.textDim.withValues(alpha: 0.4),
+                                ),
+                                title: Text(
+                                  c.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: c.read || c.away
+                                      ? TextStyle(color: NColors.textDim)
+                                      : null,
+                                ),
+                                subtitle: Text(
+                                  [
+                                    if (c.pages > 0)
+                                      c.lack > 0
+                                          ? '${c.pages} стр. из ${c.pages + c.lack}'
+                                          : '${c.pages} стр.',
+                                    c.away ? 'в архиве' : packSize(c.size),
+                                    if (c.read) 'прочитано',
+                                    if (!c.away && c.sent > 0)
+                                      'есть копия в архиве',
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                                trailing: c.away
+                                    ? Icon(
+                                        Icons.cloud_outlined,
+                                        color: NColors.textDim,
+                                      )
+                                    : !some &&
+                                          !widget.pick &&
+                                          tries.any((x) => x.id == c.id)
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextButton(
+                                            key: Key('tryYes_${c.id}'),
+                                            onPressed: () => unawaited(
+                                              settleTries(context, n!, [
+                                                c,
+                                              ], take: true),
+                                            ),
+                                            child: const Text('ЗАМЕНИТЬ'),
+                                          ),
+                                          IconButton(
+                                            key: Key('tryNo_${c.id}'),
+                                            tooltip: 'Не надо, убрать',
+                                            icon: const Icon(Icons.close),
+                                            onPressed: () => unawaited(
+                                              settleTries(context, n!, [
+                                                c,
+                                              ], take: false),
+                                            ),
+                                          ),
+                                        ],
+                                      )
                                     : null,
-                              ),
-                              subtitle: Text(
-                                [
-                                  if (c.pages > 0)
-                                    c.lack > 0
-                                        ? '${c.pages} стр. из ${c.pages + c.lack}'
-                                        : '${c.pages} стр.',
-                                  c.away ? 'в архиве' : packSize(c.size),
-                                  if (c.read) 'прочитано',
-                                  if (!c.away && c.sent > 0)
-                                    'есть копия в архиве',
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12.5),
-                              ),
-                              trailing: c.away
-                                  ? Icon(
-                                      Icons.cloud_outlined,
-                                      color: NColors.textDim,
-                                    )
-                                  : !some &&
-                                        !widget.pick &&
-                                        tries.any((x) => x.id == c.id)
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        TextButton(
-                                          key: Key('tryYes_${c.id}'),
-                                          onPressed: () => unawaited(
-                                            settleTries(context, n!, [
-                                              c,
-                                            ], take: true),
-                                          ),
-                                          child: const Text('ЗАМЕНИТЬ'),
-                                        ),
-                                        IconButton(
-                                          key: Key('tryNo_${c.id}'),
-                                          tooltip: 'Не надо, убрать',
-                                          icon: const Icon(Icons.close),
-                                          onPressed: () => unawaited(
-                                            settleTries(context, n!, [
-                                              c,
-                                            ], take: false),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : null,
-                              onTap: some
-                                  ? () => _toggle(c.id)
-                                  : c.away
-                                  ? () => unawaited(explainAway(context, n!, c))
-                                  : widget.pick
-                                  ? () => Navigator.pop(context, c)
-                                  : () => unawaited(_read(n!, c, null)),
-                              onLongPress: () => _toggle(c.id),
-                            );
-                          },
+                                onTap: some
+                                    ? () => _toggle(c.id)
+                                    : c.away
+                                    ? () =>
+                                          unawaited(explainAway(context, n!, c))
+                                    : widget.pick
+                                    ? () => Navigator.pop(context, c)
+                                    : () => unawaited(_read(n!, c, null)),
+                                onLongPress: () => _toggle(c.id),
+                              );
+                            },
+                          ),
                         ),
                 ),
               ],

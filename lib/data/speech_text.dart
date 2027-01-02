@@ -159,6 +159,125 @@ final _mel = () {
   return (data: out, columns: n);
 }
 
+// ------------------------------------------- the one that hears other tongues
+
+const _fft = 512, _long = 400, _many = 80, _stack = 7, _every = 6;
+
+/// One step of its answer.
+const foreignStep = Duration(milliseconds: 60);
+
+/// Before the words it names the language, the mood and the like.
+const foreignSkip = 4;
+
+double _ofHz(double f) => 1127 * math.log(1 + f / 700);
+
+/// Triangles of 80 bands from 20 Hz, over the bins.
+final _bank = () {
+  final a = _ofHz(20), b = _ofHz(speechRate / 2), d = (b - a) / (_many + 1);
+  return [
+    for (var i = 0; i < _many; i++)
+      () {
+        final l = a + i * d, c = l + d, r = c + d;
+        final w = <double>[];
+        var first = 0;
+        for (var k = 0; k < _fft ~/ 2; k++) {
+          final m = _ofHz(k * speechRate / _fft);
+          if (m <= l || m >= r) continue;
+          if (w.isEmpty) first = k;
+          w.add(m <= c ? (m - l) / d : (r - m) / d);
+        }
+        return (first, w);
+      }(),
+  ];
+}();
+
+/// In place, [re] and [im] of [_fft] numbers.
+void _turn(Float64List re, Float64List im) {
+  for (var i = 1, j = 0; i < _fft; i++) {
+    var bit = _fft >> 1;
+    for (; j & bit != 0; bit >>= 1) {
+      j ^= bit;
+    }
+    j ^= bit;
+    if (i < j) {
+      final a = re[i], b = im[i];
+      re[i] = re[j];
+      im[i] = im[j];
+      re[j] = a;
+      im[j] = b;
+    }
+  }
+  for (var n = 2; n <= _fft; n <<= 1) {
+    final h = n >> 1;
+    for (var k = 0; k < h; k++) {
+      final c = math.cos(2 * math.pi * k / n),
+          s = -math.sin(2 * math.pi * k / n);
+      for (var i = k; i < _fft; i += n) {
+        final x = re[i + h] * c - im[i + h] * s;
+        final y = re[i + h] * s + im[i + h] * c;
+        re[i + h] = re[i] - x;
+        im[i + h] = im[i] - y;
+        re[i] += x;
+        im[i] += y;
+      }
+    }
+  }
+}
+
+/// What the network of other tongues looks at: 80 bands every 10 ms, seven
+/// such columns together at every sixth, made even by [norm] (two lines of
+/// 560 numbers: what to add and what to multiply by). Row after row.
+({Float32List data, int columns}) foreignFeatures(Float32List x, String norm) {
+  final n = x.length < _long ? 0 : 1 + (x.length - _long) ~/ _hop;
+  if (n == 0) return (data: Float32List(0), columns: 0);
+  final window = [
+    for (var i = 0; i < _long; i++)
+      0.54 - 0.46 * math.cos(2 * math.pi * i / (_long - 1)),
+  ];
+  final bands = Float32List(n * _many);
+  final re = Float64List(_fft), im = Float64List(_fft);
+  for (var t = 0; t < n; t++) {
+    var mean = 0.0;
+    for (var i = 0; i < _long; i++) {
+      mean += x[t * _hop + i];
+    }
+    mean /= _long;
+    re.fillRange(0, _fft, 0);
+    im.fillRange(0, _fft, 0);
+    for (var i = 0; i < _long; i++) {
+      final v = x[t * _hop + i] - mean;
+      final before = x[t * _hop + math.max(0, i - 1)] - mean;
+      re[i] = (v - 0.97 * before) * 32768 * window[i];
+    }
+    _turn(re, im);
+    for (final (b, (first, w)) in _bank.indexed) {
+      var s = 0.0;
+      for (final (i, v) in w.indexed) {
+        final k = first + i;
+        s += v * (re[k] * re[k] + im[k] * im[k]);
+      }
+      bands[t * _many + b] = math.log(math.max(s, 1.1920929e-7));
+    }
+  }
+  final [add, by] = [
+    for (final l in norm.trim().split('\n'))
+      [for (final v in l.split(',')) double.parse(v)],
+  ];
+  const left = _stack ~/ 2, row = _stack * _many;
+  final rows = (n / _every).ceil();
+  final out = Float32List(rows * row);
+  for (var r = 0; r < rows; r++) {
+    for (var c = 0; c < _stack; c++) {
+      final t = (r * _every + c - left).clamp(0, n - 1);
+      for (var b = 0; b < _many; b++) {
+        final i = c * _many + b;
+        out[r * row + i] = (bands[t * _many + b] + add[i]) * by[i];
+      }
+    }
+  }
+  return (data: out, columns: rows);
+}
+
 /// Where to end the slice that begins with [x]: at the quietest place of its
 /// later half, so that no word is cut in two.
 int quietEnd(Float32List x, {int from = 10, int to = 20}) {
@@ -222,33 +341,58 @@ List<Spoken> readLetters(
   List<String> letters, {
   Duration start = Duration.zero,
 }) {
-  final v = letters.length, blank = v - 1;
+  final v = letters.length;
+  return readBest(
+    [
+      for (var t = 0; t < p.length ~/ v; t++)
+        () {
+          var best = 0;
+          for (var i = 1; i < v; i++) {
+            if (p[t * v + i] > p[t * v + best]) best = i;
+          }
+          return best;
+        }(),
+    ],
+    letters,
+    blank: v - 1,
+    start: start,
+  );
+}
+
+/// The same of the letters [best] at every [step] already chosen.
+List<Spoken> readBest(
+  List<int> best,
+  List<String> letters, {
+  required int blank,
+  Duration step = _step,
+  Duration start = Duration.zero,
+}) {
   final out = <Spoken>[];
   final b = StringBuffer();
+  final pause = const Duration(milliseconds: 1600).inMilliseconds;
   int? from;
   var last = 0, before = -1;
   void end() {
     final t = b.toString().replaceAll('▁', ' ').trim();
     if (RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(t)) {
-      out.add(Spoken(t, start + _step * (from ?? 0), start + _step * last));
+      out.add(Spoken(t, start + step * (from ?? 0), start + step * last));
     }
     b.clear();
     from = null;
   }
 
-  for (var t = 0; t < p.length ~/ v; t++) {
-    var best = 0;
-    for (var i = 1; i < v; i++) {
-      if (p[t * v + i] > p[t * v + best]) best = i;
-    }
-    if (best != blank && best != before) {
-      final l = letters[best];
-      if (l != '<unk>') {
-        final word = l.startsWith('▁');
+  for (final (t, x) in best.indexed) {
+    if (x != blank && x != before) {
+      final l = x < letters.length ? letters[x] : '<unk>';
+      if (!l.startsWith('<')) {
+        // Chinese and Japanese have no spaces to tell a word by.
+        final word =
+            l.startsWith('▁') ||
+            l.isNotEmpty && l.runes.first >= 0x3040 && l.runes.first < 0xff00;
         final said = b.toString();
         if (word &&
-            (RegExp(r'[.!?…]$').hasMatch(said) ||
-                t - last > 40 && from != null)) {
+            (RegExp(r'[.!?…。！？]$').hasMatch(said) ||
+                (t - last) * step.inMilliseconds > pause && from != null)) {
           end();
         }
         from ??= t;
@@ -256,7 +400,7 @@ List<Spoken> readLetters(
         last = t + 1;
       }
     }
-    before = best;
+    before = x;
   }
   end();
   return out;

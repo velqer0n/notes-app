@@ -25,6 +25,7 @@ Future<List<String?>> translateLines(
   required String from,
   required String to,
   bool smart = false,
+  Object? choice,
   Fixes fixes = const [],
   bool Function()? stop,
 }) async {
@@ -44,7 +45,7 @@ Future<List<String?>> translateLines(
   final flat = [for (final p in parts) ...p];
   final r = await smartLines(
     s.smartTranslator!,
-    SmartPart.instance.file,
+    await SmartPart.fileFor(s, choice),
     flat,
     from: from,
     to: to,
@@ -307,6 +308,7 @@ class TextTranslator extends ChangeNotifier {
         from: from,
         to: to,
         smart: smart,
+        choice: vault.settings.views['translator'],
         fixes: fixesFor(vault, vault.get(n.id) ?? n),
         stop: ended,
       );
@@ -489,6 +491,7 @@ class TextTranslator extends ChangeNotifier {
           from: from,
           to: to,
           smart: smart,
+          choice: vault.settings.views['translator'],
           fixes: fixesFor(vault, vault.get(n.id) ?? n),
           stop: ended,
         );

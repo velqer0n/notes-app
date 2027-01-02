@@ -35,6 +35,7 @@ import 'backups_screen.dart';
 import 'exports_screen.dart';
 import 'trash_screen.dart';
 import '../widgets/quiet_builder.dart';
+import '../widgets/up_button.dart';
 
 /// «Место»: what takes how much, and what can be cleared at once.
 class PlaceScreen extends StatefulWidget {
@@ -85,7 +86,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
     await SpeechStore.instance.look(services);
     final speech = await SpeechStore.instance.size();
     var parts = 0;
-    for (final d in ['drawn', 'parts']) {
+    for (final d in ['drawn', 'parts', 'speech_other']) {
       final dir = Directory('${(await services.appDir()).path}/$d');
       if (!await dir.exists()) continue;
       await for (final f in dir.list(recursive: true)) {
@@ -563,7 +564,7 @@ class _BigFilesScreenState extends State<BigFilesScreen> {
       trailing: PopupMenuButton<String>(
         key: Key('bigMenu_${a.id}'),
         onSelected: (v) => unawaited(switch (v) {
-          'note' => openNode(context, n),
+          'note' => openNode(context, n, card: true),
           _ => trashFromGallery(context, [it]),
         }),
         itemBuilder: (_) => [
@@ -576,6 +577,7 @@ class _BigFilesScreenState extends State<BigFilesScreen> {
         ],
       ),
       onTap: () => _open(list, it),
+      onLongPress: () => unawaited(openNode(context, n, card: true)),
     );
   }
 
@@ -682,10 +684,12 @@ class _BigFilesScreenState extends State<BigFilesScreen> {
                           );
                         },
                       )
-                    : ListView.builder(
-                        key: const Key('bigFilesList'),
-                        itemCount: shown.length,
-                        itemBuilder: (_, i) => _file(vault, shown, shown[i]),
+                    : UpButton(
+                        child: ListView.builder(
+                          key: const Key('bigFilesList'),
+                          itemCount: shown.length,
+                          itemBuilder: (_, i) => _file(vault, shown, shown[i]),
+                        ),
                       ),
               ),
             ],

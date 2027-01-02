@@ -98,7 +98,7 @@ void main() {
     );
     await t.pumpAndSettle();
     // Not enough memory: said so, and not chosen by itself.
-    await t.tap(find.text('Умный'));
+    await t.tap(find.text('Большой'));
     await pumpUntil(t, find.textContaining('Скорее всего, он не потянет'));
     await t.tap(find.text('ОТМЕНА'));
     await t.pumpAndSettle();
@@ -109,8 +109,8 @@ void main() {
       await d.create(recursive: true);
       await File('${d.path}/smart.gguf').writeAsString('x');
     });
-    await t.tap(find.text('Умный'));
-    await pumpUntil(t, find.text('Точнее и живее, но намного дольше'));
+    await t.tap(find.text('Большой'));
+    await pumpUntil(t, find.textContaining('Прежний умный'));
     expect(app.settings.views['translator'], 'smart');
     await t.tap(key('trGo'));
     await pumpUntil(t, find.text('Мало свободной памяти'));

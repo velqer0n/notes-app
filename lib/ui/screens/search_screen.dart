@@ -23,6 +23,7 @@ import '../theme.dart';
 import '../widgets/item_tile.dart' show CoverIcon;
 import '../widgets/quiet_builder.dart';
 import '../who/photo_search.dart' show searchByPhoto;
+import '../widgets/up_button.dart';
 
 /// All that fits [f], in the search, where more can be asked.
 void openFound(BuildContext context, NoteFilter f) => unawaited(
@@ -354,57 +355,59 @@ class _SearchScreenState extends State<SearchScreen> {
             );
           }
           return withScope(
-            ListView.builder(
-              itemCount: results.length + said.length,
-              itemBuilder: (c, i) {
-                if (i >= results.length) {
-                  return _comicLine(said, i - results.length);
-                }
-                final n = results[i];
-                final tile = ListTile(
-                  leading: SizedBox(
-                    width: 40,
-                    child: CoverIcon(node: n, vault: context.vault, size: 34),
-                  ),
-                  title: Text(
-                    n.displayTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    [
-                      pathLabel(vault, n),
-                      if (text.isNotEmpty)
-                        _snippet(n, text)
-                      else
-                        _about(pool, n),
-                    ].where((s) => s.isNotEmpty).join('\n'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onTap: () => _open(n),
-                  onLongPress: () => showItemActions(context, n),
-                );
-                final head = heads[i];
-                return head == null
-                    ? tile
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-                            child: Text(
-                              head,
-                              style: TextStyle(
-                                color: context.accent,
-                                fontSize: 13,
+            UpButton(
+              child: ListView.builder(
+                itemCount: results.length + said.length,
+                itemBuilder: (c, i) {
+                  if (i >= results.length) {
+                    return _comicLine(said, i - results.length);
+                  }
+                  final n = results[i];
+                  final tile = ListTile(
+                    leading: SizedBox(
+                      width: 40,
+                      child: CoverIcon(node: n, vault: context.vault, size: 34),
+                    ),
+                    title: Text(
+                      n.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      [
+                        pathLabel(vault, n),
+                        if (text.isNotEmpty)
+                          _snippet(n, text)
+                        else
+                          _about(pool, n),
+                      ].where((s) => s.isNotEmpty).join('\n'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => _open(n),
+                    onLongPress: () => showItemActions(context, n),
+                  );
+                  final head = heads[i];
+                  return head == null
+                      ? tile
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                              child: Text(
+                                head,
+                                style: TextStyle(
+                                  color: context.accent,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
-                          ),
-                          tile,
-                        ],
-                      );
-              },
+                            tile,
+                          ],
+                        );
+                },
+              ),
             ),
           );
         },

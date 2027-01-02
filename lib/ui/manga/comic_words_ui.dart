@@ -160,7 +160,7 @@ class _WordsSheetState extends State<_WordsSheet> {
     final lang = from.isNotEmpty ? from : await guessComicLang(v, s, l) ?? '';
     if (v.isDisposed || lang == to) return;
     final ExtraPart part = smart
-        ? SmartPart.instance
+        ? SmartPart.by(v.settings.views['translator'])
         : LightPart.of(lang.isEmpty ? 'en' : lang, to);
     await part.look(s);
     if (!part.ready) {

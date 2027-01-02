@@ -1097,11 +1097,15 @@ class _ReaderScreenState extends State<ReaderScreen>
               onPressed: () => Navigator.maybePop(context),
             ),
             Expanded(
-              child: Text(
-                node.displayTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 17),
+              child: InkWell(
+                key: const Key('readerTitle'),
+                onTap: _card,
+                child: Text(
+                  node.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 17),
+                ),
               ),
             ),
             if (_find.isNotEmpty)

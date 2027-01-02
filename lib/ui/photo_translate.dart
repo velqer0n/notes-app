@@ -17,7 +17,6 @@ import '../services/comic_words.dart';
 import '../services/extra_part.dart';
 import '../services/light_translator.dart' show LightPart;
 import '../services/platform_services.dart';
-import '../services/smart_translator.dart' show SmartPart;
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
 import 'manga/comic_words_ui.dart' show photoWords;
@@ -100,7 +99,8 @@ class PhotosJob extends ChangeNotifier {
     WordsMaker? m;
     try {
       await work.turn(t);
-      m = WordsMaker.open(services)?.on(services);
+      m = WordsMaker.open(services)
+          ?.on(services, vault.settings.views['translator']);
       for (final (i, x) in photos.indexed) {
         if (_stop || vault.isDisposed || m == null) break;
         if (x.state != PhotoState.waits) continue;
@@ -361,7 +361,7 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
     if (!await partReady(context, ExtraPart.pages) || !mounted) return;
     if (_job.from.isNotEmpty || _job.smart) {
       final ok = _job.smart
-          ? await partReady(context, SmartPart.instance)
+          ? await partReady(context, smartPart(context))
           : await translatorReady(context, from: _job.from, to: _job.to);
       if (!ok || !mounted) return;
     }

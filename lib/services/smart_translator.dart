@@ -7,6 +7,7 @@ import 'package:llamadart/llamadart.dart';
 
 import '../data/translate_text.dart';
 import 'extra_part.dart';
+import 'platform_services.dart';
 import 'voice_store.dart' show VoiceFile;
 
 /// A language model that translates with an eye to the whole page, right
@@ -19,13 +20,13 @@ abstract class SmartTranslator {
   Future<void> close();
 }
 
-/// Gemma 4 E2B (Apache-2.0).
+/// Gemma 4 E2B and Index-Translate 2B (both Apache-2.0).
 class SmartPart extends ExtraPart {
   SmartPart._()
     : super(
         'smart',
-        'Умный переводчик',
-        'Русский, английский, японский и китайский — с любого на любой '
+        'Большой переводчик',
+        'Прежний умный. Русский, английский, японский и китайский — с любого на любой '
             'сразу, без английского посередине. '
             'Понимает разговор целиком и переводит живее лёгкого. Работает '
             'заметно дольше и просит много памяти: для телефонов от 6 ГБ. '
@@ -41,7 +42,42 @@ class SmartPart extends ExtraPart {
           ),
         ],
       );
+  SmartPart._small()
+    : super(
+        'smart_small',
+        'Умный переводчик',
+        'С китайского и английского на русский и обратно, японский тоже '
+            'понимает. '
+            'Сделан именно для перевода: комиксы, рассказы, переписка, '
+            'объявления, инструкции. Для телефонов от 4 ГБ. Без интернета',
+        const [
+          VoiceFile(
+            'smart.gguf',
+            'https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF/resolve/'
+                '3a0eca6ce931d88d00614d427ab3ed8ff0743902/'
+                'Index-Translate-2B.Q4_K_M.gguf',
+            1312164352,
+            '044b313d29342bd3b2c77cbb64023ca0d209bd9b3247763f9d162767ef2d746a',
+          ),
+        ],
+      );
   static final instance = SmartPart._();
+  static final small = SmartPart._small();
+
+  /// By what was chosen («small», «smart»); when that is the light one now,
+  /// whichever is here.
+  static SmartPart by(Object? choice) => switch (choice) {
+    'small' => small,
+    'smart' => instance,
+    _ => small.ready || !instance.ready ? small : instance,
+  };
+
+  /// The file of the one chosen, looked for.
+  static Future<File> fileFor(PlatformServices s, Object? choice) async {
+    await small.look(s);
+    await instance.look(s);
+    return by(choice).file;
+  }
 
   File get file => File('${dir!.path}/${files.single.name}');
 }
@@ -53,6 +89,7 @@ bool get smartRuns =>
 
 class LlamaTranslator implements SmartTranslator {
   LlamaEngine? _engine;
+  String _open = '';
   Future<void> _turn = Future.value();
   Timer? _idle;
 
@@ -63,6 +100,8 @@ class LlamaTranslator implements SmartTranslator {
     int most = 900,
   }) => _inTurn(() async {
     _idle?.cancel();
+    if (_open != file.path) await _end();
+    _open = file.path;
     try {
       final e = _engine ??= await LlamaEngine.load(
         LlamaModel(ModelSource.path(file.path)),

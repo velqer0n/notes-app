@@ -27,6 +27,7 @@ import '../../editor/photo_editor_screen.dart' show editPage;
 import '../../editor/photo_paint.dart' show PhotoRenderer;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../navigation.dart' show openNode;
 import '../theme.dart';
 import '../widgets/attachments_view.dart';
 import '../widgets/media_gallery.dart' show pickAlbumFor;
@@ -1717,23 +1718,35 @@ class MangaReaderState extends State<MangaReader>
         children: [
           const BackButton(color: Colors.white),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  node.displayTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 16),
-                ),
-                if (c != null)
+            child: InkWell(
+              key: const Key('mangaNote'),
+              // The note it lies in, wherever it was opened from.
+              onTap: () {
+                _stopAuto();
+                _flush();
+                unawaited(openNode(context, node, card: true));
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    _title(c.chapter),
+                    node.displayTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    style: const TextStyle(color: Colors.white, fontSize: 16),
                   ),
-              ],
+                  if (c != null)
+                    Text(
+                      _title(c.chapter),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           IconButton(

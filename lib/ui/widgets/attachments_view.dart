@@ -2911,8 +2911,40 @@ Future<void> addLinkTo(BuildContext context, Node node, String kind) async {
   }
 }
 
+/// Records what is said to be translated; null: changed my mind or the
+/// microphone was not given. The file is the caller's to delete.
+Future<File?> recordToTranslate(BuildContext context, String lang) async {
+  final services = context.services;
+  final dir = await services.tempDir();
+  final path = '${dir.path}/say_${DateTime.now().millisecondsSinceEpoch}.m4a';
+  if (!await services.startRecording(path)) {
+    if (context.mounted) showSnack(context, 'Нет доступа к микрофону');
+    return null;
+  }
+  if (!context.mounted) {
+    await services.cancelRecording();
+    return null;
+  }
+  final go = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    isDismissible: false,
+    enableDrag: false,
+    builder: (_) => _RecordingSheet(lang: lang),
+  );
+  if (go == null) {
+    await services.cancelRecording();
+    return null;
+  }
+  final out = await services.stopRecording();
+  return out == null ? null : File(out);
+}
+
 class _RecordingSheet extends StatefulWidget {
-  const _RecordingSheet();
+  /// Only to be translated: the language spoken.
+  final String? lang;
+  const _RecordingSheet({this.lang});
   @override
   State<_RecordingSheet> createState() => _RecordingSheetState();
 }
@@ -2942,6 +2974,8 @@ class _RecordingSheetState extends State<_RecordingSheet> {
             children: [
               const Icon(Icons.mic, color: NColors.danger, size: 48),
               const SizedBox(height: 8),
+              if (widget.lang case final l?)
+                Text('Говорите: ${l.toLowerCase()}'),
               Text(
                 '${s.inMinutes}:${(s.inSeconds % 60).toString().padLeft(2, '0')}',
                 style: const TextStyle(fontSize: 32),
@@ -2956,18 +2990,27 @@ class _RecordingSheetState extends State<_RecordingSheet> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text('ОТМЕНА'),
                   ),
-                  OutlinedButton.icon(
-                    key: const Key('recordText'),
-                    onPressed: () => Navigator.pop(context, 'text'),
-                    icon: const Icon(Icons.hearing),
-                    label: const Text('В ТЕКСТ'),
-                  ),
-                  FilledButton.icon(
-                    key: const Key('recordSave'),
-                    onPressed: () => Navigator.pop(context, 'save'),
-                    icon: const Icon(Icons.stop),
-                    label: const Text('СОХРАНИТЬ'),
-                  ),
+                  if (widget.lang != null)
+                    FilledButton.icon(
+                      key: const Key('recordTranslate'),
+                      onPressed: () => Navigator.pop(context, 'go'),
+                      icon: const Icon(Icons.translate),
+                      label: const Text('ПЕРЕВЕСТИ'),
+                    )
+                  else ...[
+                    OutlinedButton.icon(
+                      key: const Key('recordText'),
+                      onPressed: () => Navigator.pop(context, 'text'),
+                      icon: const Icon(Icons.hearing),
+                      label: const Text('В ТЕКСТ'),
+                    ),
+                    FilledButton.icon(
+                      key: const Key('recordSave'),
+                      onPressed: () => Navigator.pop(context, 'save'),
+                      icon: const Icon(Icons.stop),
+                      label: const Text('СОХРАНИТЬ'),
+                    ),
+                  ],
                 ],
               ),
             ],

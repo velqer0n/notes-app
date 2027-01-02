@@ -159,6 +159,10 @@ void main() {
       final n = await note(tester, s, app);
       final ctx = tester.element(find.byType(Scaffold).last);
       unawaited(attachmentToText(ctx, n, n.attachments.single));
+      await pumpUntil(tester, find.byKey(const Key('tongue_ru')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tongue_ru')));
+      await tester.pump();
       await pumpIo(tester);
       expect(find.text('Скачать распознавание?'), findsOneWidget);
       await tester.tap(find.text('ОТМЕНА'));
@@ -179,6 +183,10 @@ void main() {
       });
       final ctx = tester.element(find.byType(Scaffold).last);
       unawaited(attachmentToText(ctx, n, n.attachments.single));
+      await pumpUntil(tester, find.byKey(const Key('tongue_ru')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tongue_ru')));
+      await tester.pump();
       for (
         var i = 0;
         i < 60 && !BackgroundWork.instance.tasks.any((t) => !t.running);

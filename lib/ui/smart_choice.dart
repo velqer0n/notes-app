@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/translate_text.dart';
@@ -13,7 +15,11 @@ const _key = 'translator';
 /// Whether the smart translator was chosen, on a phone that can run it.
 bool smartOn(BuildContext context) =>
     context.services.smartTranslator != null &&
-    context.vault.settings.views[_key] == 'smart';
+    const {'smart', 'small'}.contains(context.vault.settings.views[_key]);
+
+/// Which of the two smart ones it is.
+SmartPart smartPart(BuildContext context) =>
+    SmartPart.by(context.vault.settings.views[_key]);
 
 String _gb(int bytes) =>
     (bytes / (1 << 30)).toStringAsFixed(1).replaceAll('.', ',');
@@ -28,7 +34,7 @@ Future<bool> translatorReady(
   if (!smartOn(context)) {
     return partReady(context, LightPart.of(from, to), later: later);
   }
-  if (!await partReady(context, SmartPart.instance, later: later) ||
+  if (!await partReady(context, smartPart(context), later: later) ||
       !context.mounted) {
     return false;
   }
@@ -51,24 +57,26 @@ class SmartChoice extends StatelessWidget {
   final VoidCallback? onChanged;
   const SmartChoice({super.key, this.onChanged});
 
-  Future<void> _pick(BuildContext context, bool smart) async {
+  Future<void> _pick(BuildContext context, String choice) async {
     final app = context.app;
+    final smart = choice != 'light', big = choice == 'smart';
     if (smart) {
-      final part = SmartPart.instance;
+      final part = SmartPart.by(choice);
       await part.look(context.services);
       if (!context.mounted) return;
       if (!part.ready) {
         final m = phoneMemory();
-        final small = m != null && m.all < 5 * (1 << 30);
+        final small = m != null && m.all < (big ? 5 : 3) * (1 << 30);
         if (!await confirm(
           context,
-          'Умный переводчик',
+          part.name,
           message:
-              'Переводит живее и сразу с языка на язык, но это 3 ГБ на '
+              '${big ? 'Прежний умный: знает любые пары языков' : 'Китайский и английский на русский и обратно, точнее лёгкого'}, '
+              'но это ${big ? 3 : '1,2'} ГБ на '
               'телефоне и заметно дольше: страница комикса может занять '
               'минуту и больше.\n\n'
               '${small ? 'На этом телефоне ${_gb(m.all)} ГБ оперативной памяти, а '
-                        'нужно от 6. Скорее всего, он не потянет: лучше '
+                        'нужно от ${big ? 6 : 4}. Скорее всего, он не потянет: лучше '
                         'оставить лёгкий.' : 'Во время работы нужно около 1,5 ГБ свободной памяти.'}'
               '\n\nСкачивать лучше по Wi-Fi.',
           ok: small ? 'ВСЁ РАВНО' : 'ВЫБРАТЬ',
@@ -77,44 +85,50 @@ class SmartChoice extends StatelessWidget {
         }
       }
     }
-    app.keepView(_key, smart ? 'smart' : 'light');
+    app.keepView(_key, choice);
     onChanged?.call();
-    if (smart && context.mounted) await partReady(context, SmartPart.instance);
+    if (smart && context.mounted) {
+      await partReady(context, SmartPart.by(choice));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (context.services.smartTranslator == null) return const SizedBox();
-    final smart = smartOn(context);
+    final now = smartOn(context)
+        ? '${context.vault.settings.views[_key]}'
+        : 'light';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<bool>(
+        SegmentedButton<String>(
           key: const Key('smartChoice'),
           showSelectedIcon: false,
           segments: const [
             ButtonSegment(
-              value: false,
+              value: 'light',
               icon: Icon(Icons.bolt, size: 18),
               label: Text('Лёгкий'),
             ),
             ButtonSegment(
-              value: true,
+              value: 'small',
               icon: Icon(Icons.psychology_outlined, size: 18),
               label: Text('Умный'),
             ),
+            ButtonSegment(value: 'smart', label: Text('Большой')),
           ],
-          selected: {smart},
+          selected: {now},
           onSelectionChanged: (s) => _pick(context, s.single),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            smart
-                ? 'Точнее и живее, но намного дольше'
-                : 'Быстро, но бывает коряво',
-            style: TextStyle(color: NColors.textDim, fontSize: 12),
-          ),
+          child: Text(switch (now) {
+            'small' =>
+              'С китайского и английского на русский и обратно: точнее и '
+                  'живее, но дольше',
+            'smart' => 'Прежний умный: больше места и памяти',
+            _ => 'Быстро, но бывает коряво',
+          }, style: TextStyle(color: NColors.textDim, fontSize: 12)),
         ),
       ],
     );
@@ -125,6 +139,7 @@ class SmartChoice extends StatelessWidget {
 /// what came out wrong. What it would not say stays as it was.
 Future<(String, bool)> smartText(
   SmartTranslator engine,
+  File file,
   String text, {
   required String from,
   required String to,
@@ -135,13 +150,7 @@ Future<(String, bool)> smartText(
       translateText(text, (lines) async {
         final parts = [for (final l in lines) sentencesOf(l)];
         final flat = [for (final p in parts) ...p];
-        final r = await smartLines(
-          engine,
-          SmartPart.instance.file,
-          flat,
-          from: from,
-          to: to,
-        );
+        final r = await smartLines(engine, file, flat, from: from, to: to);
         var at = 0;
         return [
           for (final p in parts)

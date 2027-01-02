@@ -80,10 +80,11 @@ Future<void> translateNew(Vault v, PlatformServices s) async {
     if (!ExtraPart.pages.ready || s.lightTranslator == null) continue;
     var smart = a.smart;
     if (smart) {
-      await SmartPart.instance.look(s);
+      final part = SmartPart.by(v.settings.views['translator']);
+      await part.look(s);
       final m = phoneMemory();
       smart =
-          SmartPart.instance.ready &&
+          part.ready &&
           s.smartTranslator != null &&
           (m == null || m.free > 3 * (1 << 29));
       // Without the smart one the light one does it, if it can.

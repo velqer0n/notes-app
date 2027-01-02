@@ -6,6 +6,7 @@ import '../theme.dart';
 import 'drag_drop.dart';
 import 'item_tile.dart';
 import 'spoiler_veil.dart';
+import 'up_button.dart';
 
 class NodeGrid extends StatelessWidget {
   final List<Node> nodes;
@@ -100,41 +101,45 @@ class NodeGrid extends StatelessWidget {
       crossAxisSpacing: 4,
     );
     if (alone) {
-      return asList
-          ? ListView.builder(
-              padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
-              itemCount: count,
-              itemBuilder: item,
-            )
-          : GridView.builder(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 96),
-              gridDelegate: cells,
-              itemCount: count,
-              itemBuilder: item,
-            );
+      return UpButton(
+        child: asList
+            ? ListView.builder(
+                padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
+                itemCount: count,
+                itemBuilder: item,
+              )
+            : GridView.builder(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 96),
+                gridDelegate: cells,
+                itemCount: count,
+                itemBuilder: item,
+              ),
+      );
     }
-    return CustomScrollView(
-      slivers: [
-        for (final w in before) SliverToBoxAdapter(child: w),
-        if (count == 0)
-          SliverToBoxAdapter(child: nothing)
-        else if (asList)
-          SliverPadding(
-            padding: const EdgeInsets.only(top: 4),
-            sliver: SliverList.builder(itemCount: count, itemBuilder: item),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            sliver: SliverGrid.builder(
-              gridDelegate: cells,
-              itemCount: count,
-              itemBuilder: item,
+    return UpButton(
+      child: CustomScrollView(
+        slivers: [
+          for (final w in before) SliverToBoxAdapter(child: w),
+          if (count == 0)
+            SliverToBoxAdapter(child: nothing)
+          else if (asList)
+            SliverPadding(
+              padding: const EdgeInsets.only(top: 4),
+              sliver: SliverList.builder(itemCount: count, itemBuilder: item),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+              sliver: SliverGrid.builder(
+                gridDelegate: cells,
+                itemCount: count,
+                itemBuilder: item,
+              ),
             ),
-          ),
-        for (final w in after) SliverToBoxAdapter(child: w),
-        const SliverToBoxAdapter(child: SizedBox(height: 96)),
-      ],
+          for (final w in after) SliverToBoxAdapter(child: w),
+          const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        ],
+      ),
     );
   }
 

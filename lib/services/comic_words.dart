@@ -195,7 +195,7 @@ class WordsMaker {
     if (smart) {
       final r = await smartLines(
         _services!.smartTranslator!,
-        SmartPart.instance.file,
+        await SmartPart.fileFor(_services!, _choice),
         [
           for (final b in todo)
             calmCapitals(b.text.replaceAll('\n', ' ').trim()),
@@ -228,8 +228,12 @@ class WordsMaker {
   }
 
   PlatformServices? _services;
-  WordsMaker on(PlatformServices s) {
+
+  /// Which of the smart ones was chosen.
+  Object? _choice;
+  WordsMaker on(PlatformServices s, [Object? choice]) {
     _services = s;
+    _choice = choice;
     return this;
   }
 
@@ -284,7 +288,7 @@ class ComicTranslator extends ChangeNotifier {
     WordsMaker? maker;
     try {
       await work.turn(t);
-      maker = WordsMaker.open(s)?.on(s);
+      maker = WordsMaker.open(s)?.on(s, vault.settings.views['translator']);
       if (maker == null && !ended()) {
         throw StateError('нет файлов распознавания');
       }

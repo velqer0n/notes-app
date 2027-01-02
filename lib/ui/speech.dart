@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/lyrics.dart';
 import '../data/models.dart';
 import '../data/speech_text.dart';
+import '../data/translate_text.dart' show translateLangs;
 import '../services/background_work.dart';
 import '../services/speech_store.dart';
 import 'app_scope.dart';
@@ -17,12 +18,10 @@ import 'dialogs/dialogs.dart';
 import 'ocr.dart' show appendToNote, showFoundText;
 import 'widgets/attachments_view.dart' show decryptToTemp;
 
-String get speechSize => '${SpeechStore.bytes ~/ 1048576} МБ';
-
 /// Whether the network is on the phone; offers to get it when it is not.
-Future<bool> speechReady(BuildContext context) async {
+Future<bool> speechReady(BuildContext context, [String lang = 'ru']) async {
   final services = context.services;
-  final store = SpeechStore.instance;
+  final store = SpeechStore.of(lang);
   await store.look(services);
   if (store.ready) return true;
   if (!context.mounted) return false;
@@ -32,10 +31,14 @@ Future<bool> speechReady(BuildContext context) async {
   }
   final ok = await confirm(
     context,
-    'Скачать распознавание?',
+    store.foreign
+        ? 'Скачать распознавание иностранной речи?'
+        : 'Скачать распознавание?',
     message:
-        'Один раз, $speechSize. Дальше работает без интернета, записи никуда '
-        'не отправляются. Понимает русский, сам ставит знаки.',
+        'Один раз, ${store.bytes ~/ 1048576} МБ. Дальше работает без '
+        'интернета, записи никуда не отправляются. Понимает '
+        '${store.foreign ? 'китайский, английский и японский' : 'русский'}, '
+        'сам ставит знаки.',
     ok: 'СКАЧАТЬ',
   );
   if (ok) unawaited(store.install(services));
@@ -44,16 +47,18 @@ Future<bool> speechReady(BuildContext context) async {
 
 /// A record just made: its words, to look over and put into the note.
 Future<void> recordToNote(BuildContext context, Node node, File record) async {
-  final r = await _listen(context, record);
+  final r = await listenTo(context, record);
   if (r != null && context.mounted) await _offer(context, node, r);
 }
 
 /// The words of [a], waited for; null: none, stopped or not possible yet.
 Future<List<Spoken>?> hearWords(BuildContext context, Attachment a) async {
-  if (!await speechReady(context) || !context.mounted) return null;
+  final lang = await _whatTongue(context);
+  if (lang == null || !context.mounted) return null;
+  if (!await speechReady(context, lang) || !context.mounted) return null;
   final f = await decryptToTemp(context, a);
   if (!context.mounted) return null;
-  final r = await _listen(context, f);
+  final r = await listenTo(context, f, lang: lang);
   if (r != null && r.isEmpty && context.mounted) {
     showSnack(context, 'Слов не слышно');
     return null;
@@ -61,7 +66,33 @@ Future<List<Spoken>?> hearWords(BuildContext context, Attachment a) async {
   return r;
 }
 
-Future<List<Spoken>?> _listen(BuildContext context, File sound) async {
+/// What is spoken in a sound that came from somewhere; null: changed my mind.
+Future<String?> _whatTongue(BuildContext context) =>
+    showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('На каком языке говорят?')),
+            for (final e in translateLangs.entries)
+              ListTile(
+                key: Key('tongue_${e.key}'),
+                leading: const Icon(Icons.record_voice_over_outlined),
+                title: Text(e.value),
+                onTap: () => Navigator.pop(c, e.key),
+              ),
+          ],
+        ),
+      ),
+    );
+
+/// The words of [sound], waited for under a window.
+Future<List<Spoken>?> listenTo(
+  BuildContext context,
+  File sound, {
+  String lang = 'ru',
+}) async {
   final services = context.services;
   final at = ValueNotifier(0.0);
   var stop = false;
@@ -89,9 +120,10 @@ Future<List<Spoken>?> _listen(BuildContext context, File sound) async {
   List<Spoken>? r;
   String? why;
   try {
-    r = await SpeechStore.instance.hear(
+    r = await SpeechStore.of(lang).hear(
       services,
       sound,
+      lang: lang,
       progress: (v) => at.value = v,
       stopped: () => stop,
     );
@@ -125,7 +157,9 @@ Future<void> attachmentToText(
   Node node,
   Attachment a,
 ) async {
-  if (!await speechReady(context) || !context.mounted) return;
+  final lang = await _whatTongue(context);
+  if (lang == null || !context.mounted) return;
+  if (!await speechReady(context, lang) || !context.mounted) return;
   final vault = context.vault;
   final services = context.services;
   final work = BackgroundWork.instance;
@@ -141,9 +175,10 @@ Future<void> attachmentToText(
   );
   try {
     final f = await decryptToTemp(context, a);
-    final r = await SpeechStore.instance.hear(
+    final r = await SpeechStore.of(lang).hear(
       services,
       f,
+      lang: lang,
       progress: (v) =>
           work.update(t, line: '${(v * 100).round()} %', progress: v),
       stopped: () => stop || vault.isDisposed,

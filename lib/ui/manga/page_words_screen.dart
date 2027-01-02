@@ -149,7 +149,7 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
       showSnack(context, 'Работает только на телефоне с Android');
       return null;
     }
-    return m.on(s);
+    return m.on(s, context.vault.settings.views['translator']);
   }
 
   /// Who translated the page here; null: it was not translated anew.

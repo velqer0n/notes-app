@@ -91,7 +91,7 @@ class _PartsScreenState extends State<PartsScreen> {
   Future<List<ExtraPart>?> _choose() {
     final smart = context.services.smartTranslator == null
         ? null
-        : SmartPart.instance;
+        : SmartPart.small;
     final all = [
       for (final p in [..._comics, ?smart])
         if (!p.ready) p,
@@ -273,6 +273,8 @@ class _PartsScreenState extends State<PartsScreen> {
     ExtraPart.text,
     ExtraPart.pages,
     SmartPart.instance,
+    SmartPart.small,
+    SpeechStore.others,
     BackgroundWork.instance,
     ..._light,
   ]);
@@ -297,6 +299,8 @@ class _PartsScreenState extends State<PartsScreen> {
     await ExtraPart.text.look(s);
     await ExtraPart.pages.look(s);
     await SmartPart.instance.look(s);
+    await SmartPart.small.look(s);
+    await SpeechStore.others.look(s);
     for (final p in _light) {
       if (!p.loading) await p.look(s);
     }
@@ -428,13 +432,29 @@ class _PartsScreenState extends State<PartsScreen> {
                     'Русский язык',
                 here: speech.ready,
                 loading: speech.loading,
-                size: SpeechStore.bytes,
+                size: speech.bytes,
                 get: () => speech.install(s),
                 drop: () => speech.remove(s),
                 kept: 'Записи и тексты останутся. ',
               ),
-              if (s.smartTranslator != null)
+              _part(
+                'speech_other',
+                Icons.hearing,
+                'Иностранная речь',
+                'Для перевода голосом и чужих записей: китайский, '
+                    'английский, японский. Модель SenseVoice (FunAudioLLM, '
+                    'Alibaba)',
+                here: SpeechStore.others.ready,
+                loading: SpeechStore.others.loading,
+                size: SpeechStore.others.bytes,
+                get: () => SpeechStore.others.install(s),
+                drop: () => SpeechStore.others.remove(s),
+                kept: 'Записи и тексты останутся. ',
+              ),
+              if (s.smartTranslator != null) ...[
+                extra(SmartPart.small, Icons.psychology_outlined),
                 extra(SmartPart.instance, Icons.psychology_outlined),
+              ],
               ExpansionTile(
                 key: const Key('part_light'),
                 leading: Icon(

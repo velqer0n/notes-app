@@ -21,5 +21,6 @@ page_text pages.txt
 save_date dates.txt
 avif avif.txt
 web_files webfiles.txt
+hear hear.txt
 LIST
 cat all.txt

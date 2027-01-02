@@ -57,11 +57,83 @@ class _OnnxNet implements SpeechNet {
   Future<void> close() => _s.close();
 }
 
+/// SenseVoice (FunAudioLLM): Chinese, English and Japanese. Its answer is 25
+/// thousand numbers for every step, so the likeliest is chosen by a small
+/// network beside it and only that comes over.
+class _ForeignNet implements SpeechNet {
+  final OrtSession _s, _best;
+  final int lang;
+  _ForeignNet(this._s, this._best, this.lang);
+
+  static const langs = {'zh': 3, 'en': 4, 'ja': 11};
+
+  static Future<_ForeignNet> open(File f, String lang) async {
+    final b = File('${f.parent.path}/best.onnx');
+    if (!await b.exists()) {
+      final d = await rootBundle.load('assets/say/best.onnx');
+      await b.writeAsBytes(Uint8List.sublistView(d));
+    }
+    final o = OnnxRuntime();
+    final s = await o.createSession(
+      f.path,
+      options: OrtSessionOptions(
+        intraOpNumThreads: (Platform.numberOfProcessors ~/ 2).clamp(1, 4),
+        useArena: false,
+      ),
+    );
+    return _ForeignNet(s, await o.createSession(b.path), langs[lang] ?? 0);
+  }
+
+  @override
+  Future<Float32List> hear(Float32List data, int columns) async {
+    final had = <OrtValue>[];
+    Future<OrtValue> of(Object l, List<int> shape) async {
+      final v = await OrtValue.fromList(l, shape);
+      had.add(v);
+      return v;
+    }
+
+    Future<OrtValue> one(int n) => of(Int32List.fromList([n]), [1]);
+    try {
+      final r = await _s.run({
+        'x': await of(data, [1, columns, data.length ~/ columns]),
+        'x_length': await one(columns),
+        'language': await one(lang),
+        // Numbers as numbers, with full stops.
+        'text_norm': await one(14),
+      });
+      had.addAll(r.values);
+      final b = await _best.run({'logits': r['logits']!});
+      had.addAll(b.values);
+      return Float32List.fromList([
+        for (final n in await b['best']!.asFlattenedList())
+          (n as num).toDouble(),
+      ]);
+    } finally {
+      for (final v in had) {
+        await v.dispose();
+      }
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    await _s.close();
+    await _best.close();
+  }
+}
+
 /// «Голос в текст»: the network is got once by a button (GigaAM v3, MIT) and
 /// works without the internet; no sound leaves the phone.
 class SpeechStore extends ChangeNotifier {
-  SpeechStore._();
+  /// Hears other tongues than Russian.
+  final bool foreign;
+  SpeechStore._({this.foreign = false});
   static final instance = SpeechStore._();
+  static final others = SpeechStore._(foreign: true);
+
+  /// The one that hears [lang].
+  static SpeechStore of(String lang) => lang == 'ru' ? instance : others;
 
   @visibleForTesting
   static List<VoiceFile> files = const [
@@ -75,6 +147,28 @@ class SpeechStore extends ChangeNotifier {
     ),
   ];
 
+  @visibleForTesting
+  static List<VoiceFile> otherFiles = const [
+    VoiceFile(
+      'speech.onnx',
+      '$_sense/model.int8.onnx',
+      239233841,
+      'c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51',
+    ),
+    VoiceFile(
+      'letters.txt',
+      '$_sense/tokens.txt',
+      315894,
+      'f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc',
+    ),
+  ];
+  static const _sense =
+      'https://huggingface.co/csukuangfj/'
+      'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/'
+      '2365baeacb507f821a0c8120fcee3d484dba7a07';
+  List<VoiceFile> get parts => foreign ? otherFiles : files;
+  String get title => foreign ? 'Иностранная речь' : 'Голос в текст';
+
   /// Made anew for each sound: 215 MB are not kept in memory for nothing.
   @visibleForTesting
   static Future<SpeechNet> Function(File)? make;
@@ -83,12 +177,14 @@ class SpeechStore extends ChangeNotifier {
   bool ready = false;
   WorkTask? task;
   bool get loading => task?.running ?? false;
-  static int get bytes => files.fold(0, (a, f) => a + f.size);
+  int get bytes => parts.fold(0, (a, f) => a + f.size);
 
   Future<void> look(PlatformServices s) async {
-    final d = dir = Directory('${(await s.appDir()).path}/speech');
+    final d = dir = Directory(
+      '${(await s.appDir()).path}/${foreign ? 'speech_other' : 'speech'}',
+    );
     ready = true;
-    for (final f in files) {
+    for (final f in parts) {
       final x = File('${d.path}/${f.name}');
       if (!await x.exists() || await x.length() != f.size) ready = false;
     }
@@ -113,9 +209,11 @@ class SpeechStore extends ChangeNotifier {
     return VoiceStore.getFiles(
       s,
       dir!,
-      files,
-      'Голос в текст',
-      done: 'Готово, можно переводить голос в текст',
+      parts,
+      title,
+      done: foreign
+          ? 'Готово, можно распознавать иностранную речь'
+          : 'Готово, можно переводить голос в текст',
       begun: (t) {
         task = t;
         notifyListeners();
@@ -134,21 +232,27 @@ class SpeechStore extends ChangeNotifier {
   static Future<({int end, Float32List data, int columns})> _slice(
     RawSound x,
     int from,
+    String? norm,
   ) => Isolate.run(() {
-    final part = x.read(from, 20 * speechRate + 1);
-    final end = quietEnd(part);
+    // Shorter for the other one: its answer is a hundred times as wide.
+    final most = norm == null ? 20 : 10;
+    final part = x.read(from, most * speechRate + 1);
+    final end = quietEnd(part, from: most ~/ 2, to: most);
     final slice = Float32List.sublistView(part, 0, end);
     final f = isSilent(slice)
         ? (data: Float32List(0), columns: 0)
-        : speechFeatures(slice);
+        : norm == null
+        ? speechFeatures(slice)
+        : foreignFeatures(slice, norm);
     return (end: end, data: f.data, columns: f.columns);
   });
 
   /// What is said in [sound] (or a video). Null: there is no sound in it, or
-  /// it was stopped.
+  /// it was stopped. [lang]: what is spoken, '' = by itself.
   Future<List<Spoken>?> hear(
     PlatformServices s,
     File sound, {
+    String lang = '',
     void Function(double)? progress,
     bool Function()? stopped,
   }) async {
@@ -163,23 +267,40 @@ class SpeechStore extends ChangeNotifier {
       if (r == null || stop()) return null;
       final x = RawSound.of(raw, r.rate, r.channels);
       final letters = speechLetters(
-        await rootBundle.loadString('assets/say/speech.txt', cache: false),
+        foreign
+            ? await File('${dir!.path}/letters.txt').readAsString()
+            : await rootBundle.loadString(
+                'assets/say/speech.txt',
+                cache: false,
+              ),
       );
-      net = await (make ?? _OnnxNet.open)(File('${dir!.path}/speech.onnx'));
+      final norm = foreign
+          ? await rootBundle.loadString('assets/say/hear.txt', cache: false)
+          : null;
+      net =
+          await (make ??
+              (foreign ? (f) => _ForeignNet.open(f, lang) : _OnnxNet.open))(
+            File('${dir!.path}/speech.onnx'),
+          );
       final out = <Spoken>[];
       var at = 0;
       while (at < x.length) {
         if (stop()) return null;
         progress?.call(at / x.length);
-        final got = await _slice(x, at);
+        final got = await _slice(x, at, norm);
         if (got.columns >= 10) {
           final p = await net.hear(got.data, got.columns);
+          final start = Duration(milliseconds: at * 1000 ~/ speechRate);
           out.addAll(
-            readLetters(
-              p,
-              letters,
-              start: Duration(milliseconds: at * 1000 ~/ speechRate),
-            ),
+            foreign
+                ? readBest(
+                    [for (final n in p.skip(foreignSkip)) n.toInt()],
+                    letters,
+                    blank: 0,
+                    step: foreignStep,
+                    start: start,
+                  )
+                : readLetters(p, letters, start: start),
           );
         }
         at += got.end;

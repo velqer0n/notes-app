@@ -6,13 +6,20 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart' show addWords;
 import '../../data/translate_text.dart';
+import '../../data/speech_text.dart' show spokenText;
+import '../../services/comic_voice.dart' show spokenLangs;
 import '../../services/light_translator.dart';
+import '../../services/say_text.dart';
+import '../../services/voice_store.dart' show VoiceStore;
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../photo_translate.dart';
 import '../smart_choice.dart';
+import '../speech.dart' show listenTo, speechReady;
+import '../story/voices_screen.dart';
 import '../theme.dart';
+import '../widgets/attachments_view.dart' show recordToTranslate;
 
 /// An ordinary translator: a text in, a text out, all of it on the phone.
 class TranslatorScreen extends StatefulWidget {
@@ -76,6 +83,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
 
   @override
   void dispose() {
+    unawaited(SayText.instance.stop());
     _in.dispose();
     _out.dispose();
     super.dispose();
@@ -87,13 +95,13 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
   bool _smart = false;
 
   /// [around]: by way of English.
-  Future<void> _translate({bool around = false}) async {
+  Future<bool> _translate({bool around = false}) async {
     final text = _in.text.trim();
     final engine = context.services.lightTranslator;
-    if (text.isEmpty || _busy) return;
+    if (text.isEmpty || _busy) return false;
     if (engine == null) {
       showSnack(context, 'Переводчик работает только на телефоне с Android');
-      return;
+      return false;
     }
     FocusScope.of(context).unfocus();
     final from = _source;
@@ -101,18 +109,27 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     // «On what language» was meant for another text.
     if (from == to) to = from == 'ru' ? 'en' : 'ru';
     final vault = context.vault;
-    if (!await translatorReady(context, from: from, to: to) || !mounted) return;
+    if (!await translatorReady(context, from: from, to: to) || !mounted) {
+      return false;
+    }
     final brain = smartOn(context) ? context.services.smartTranslator : null;
     final part = LightPart(lightWays(from, to));
     if (brain == null) await part.look(context.services);
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       _busy = true;
       _to = to;
     });
     try {
       final (r, whole) = brain != null
-          ? await smartText(brain, text, from: from, to: to, around: around)
+          ? await smartText(
+              brain,
+              smartPart(context).file,
+              text,
+              from: from,
+              to: to,
+              around: around,
+            )
           : (
               await translateText(
                 text,
@@ -125,7 +142,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
         Translated(from, to, text, r, DateTime.now().millisecondsSinceEpoch),
       );
       await vault.saveTranslated(past);
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _out.text = r;
         _past = past;
@@ -138,6 +155,7 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
           'Попробуйте лёгким',
         );
       }
+      return true;
     } on PlatformException {
       if (mounted) {
         showSnack(
@@ -151,7 +169,144 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return false;
   }
+
+  /// The other language beside Russian, or the one it is translated from.
+  String get _other => _source != 'ru' ? _source : (_to != 'ru' ? _to : 'en');
+
+  /// Said in [lang]: heard, translated and, if so chosen, said back.
+  Future<void> _speakIn(String lang) async {
+    if (_busy) return;
+    await SayText.instance.stop();
+    if (!mounted || !await speechReady(context, lang) || !mounted) return;
+    final to = lang == 'ru' ? _other : 'ru';
+    final f = await recordToTranslate(context, translateLangs[lang]!);
+    if (f == null) return;
+    try {
+      if (!mounted) return;
+      final said = await listenTo(context, f, lang: lang);
+      if (said == null || !mounted) return;
+      final text = spokenText(said);
+      if (text.isEmpty) {
+        showSnack(context, 'Слов не слышно. Говорите ближе к телефону');
+        return;
+      }
+      setState(() {
+        _in.text = text;
+        _out.clear();
+        _from = lang;
+        _to = to;
+        _had = guessLang(text);
+      });
+    } finally {
+      if (await f.exists()) await f.delete();
+    }
+    if (!await _translate() || !mounted) return;
+    if (_aloud && spokenLangs.contains(_to) && VoiceStore.instance.ready) {
+      await _say(_out.text, _to);
+    }
+  }
+
+  /// What was said by voice is answered by voice.
+  bool get _aloud => context.vault.settings.views['trAloud'] != false;
+
+  Future<void> _say(String text, String lang) async {
+    final services = context.services, views = context.vault.settings.views;
+    if (SayText.instance.now == text) return SayText.instance.stop();
+    final store = VoiceStore.instance;
+    await store.look(services);
+    if (!mounted) return;
+    if (!store.ready) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(builder: (_) => const VoicesScreen()),
+      );
+      if (!store.ready || !mounted) return;
+    }
+    final why = await SayText.instance.say(
+      services,
+      text,
+      lang: lang,
+      voice: '${views['comicVoice'] ?? 'F1'}',
+    );
+    if (why != null && mounted) showSnack(context, why);
+  }
+
+  Widget _sayButton(String key, TextEditingController c, String lang) =>
+      ListenableBuilder(
+        listenable: SayText.instance,
+        builder: (context, _) {
+          final on = c.text.isNotEmpty && SayText.instance.now == c.text;
+          return TextButton.icon(
+            key: Key(key),
+            icon: Icon(on ? Icons.stop : Icons.volume_up, size: 18),
+            label: Text(on ? 'Стоп' : 'Вслух'),
+            onPressed: () => unawaited(_say(c.text, lang)),
+          );
+        },
+      );
+
+  /// To be shown to who stands beside: the whole screen, large.
+  void _large() => unawaited(
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (c) => Scaffold(
+          appBar: AppBar(title: Text(translateLangs[_to]!)),
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: SelectableText(
+                  _out.text,
+                  key: const Key('trLargeText'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: _out.text.length > 120 ? 28 : 42,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _pair(String lang, String name) {
+    final on = {_source, _to}.containsAll({lang, 'ru'}) && _source != _to;
+    return ChoiceChip(
+      key: Key('trPair_$lang'),
+      label: Text('$name – русский'),
+      labelStyle: const TextStyle(fontSize: 13),
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      selected: on,
+      onSelected: (_) => setState(() {
+        final ru = guessLang(_in.text) == 'ru';
+        _from = ru ? 'ru' : lang;
+        _to = ru ? lang : 'ru';
+        _had = guessLang(_in.text);
+        _out.clear();
+      }),
+    );
+  }
+
+  Widget _mic(String lang) => Expanded(
+    child: FilledButton.tonalIcon(
+      key: Key('trMic_$lang'),
+      onPressed: _busy ? null : () => unawaited(_speakIn(lang)),
+      icon: const Icon(Icons.mic, size: 20),
+      label: Text(
+        translateLangs[lang]!,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ),
+  );
 
   void _swap() => setState(() {
     final from = _source;
@@ -308,6 +463,11 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                 _lang('trTo', _to, (x) => _to = x!, false),
               ],
             ),
+            Wrap(
+              spacing: 8,
+              children: [_pair('zh', 'Китайский'), _pair('en', 'Английский')],
+            ),
+            const SizedBox(height: 4),
             SmartChoice(onChanged: () => mounted ? setState(() {}) : null),
             const SizedBox(height: 8),
             TextField(
@@ -367,6 +527,25 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _mic(_other),
+                const SizedBox(width: 8),
+                _mic('ru'),
+                IconButton(
+                  key: const Key('trAloud'),
+                  tooltip: _aloud
+                      ? 'Сказанное переводится вслух'
+                      : 'Сказанное переводится только текстом',
+                  icon: Icon(_aloud ? Icons.volume_up : Icons.volume_off),
+                  onPressed: () {
+                    context.app.keepView('trAloud', !_aloud);
+                    setState(() {});
+                  },
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             ListenableBuilder(
               listenable: _out,
@@ -391,6 +570,14 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                         ),
                         Wrap(
                           children: [
+                            if (spokenLangs.contains(_to))
+                              _sayButton('trSay', _out, _to),
+                            TextButton.icon(
+                              key: const Key('trLarge'),
+                              icon: const Icon(Icons.zoom_out_map, size: 18),
+                              label: const Text('Крупно'),
+                              onPressed: _large,
+                            ),
                             TextButton.icon(
                               key: const Key('trCopy'),
                               icon: const Icon(Icons.copy, size: 18),
