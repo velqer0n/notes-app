@@ -43,7 +43,9 @@ Future<void> openWebPhotos(
 }) async {
   // One at a time: the one that was made small comes back.
   if (_WebPhotosScreenState._small case final w?) {
-    Toasts.instance.show('Сначала закончу здесь');
+    if (w._wanted == null && w._stuck == null) {
+      Toasts.instance.show('Сначала закончу здесь');
+    }
     w._unfold();
     return;
   }
@@ -223,6 +225,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     setState(() {});
     _wanted?.complete();
     _wanted = null;
+    if (_calling case final id?) Toasts.instance.dismiss(id);
+    _calling = null;
   }
 
   /// Done while small: goes by itself.
@@ -235,15 +239,20 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       ..dispose();
   }
 
+  /// The message that calls back to the small window; gone with it, or it
+  /// would lie over the buttons.
+  int? _calling;
+  void _call(String what) {
+    Toasts.instance.show(what, action: ToastAction('ОТКРЫТЬ', _unfold));
+    _calling = Toasts.instance.items.last.id;
+  }
+
   /// Something is to be chosen: not pushed upon who is busy elsewhere.
   Future<bool> _wait4User() async {
     if (_entry == null) return mounted;
     final c = _wanted ??= Completer<void>();
     setState(() {});
-    Toasts.instance.show(
-      'С сайта собрано, осталось выбрать',
-      action: ToastAction('ОТКРЫТЬ', _unfold),
-    );
+    _call('С сайта собрано, осталось выбрать');
     await c.future;
     return mounted;
   }
@@ -1121,10 +1130,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     final c = _say = Completer<String>();
     setState(() => _stuck = why);
     if (_entry != null) {
-      Toasts.instance.show(
-        'Сайту нужна ваша помощь',
-        action: ToastAction('ОТКРЫТЬ', _unfold),
-      );
+      _call('Сайту нужна ваша помощь');
     }
     final x = await c.future;
     if (mounted) setState(() => _stuck = null);

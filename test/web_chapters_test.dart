@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notty/data/manga.dart';
@@ -16,6 +18,7 @@ import 'package:notty/services/background_work.dart';
 import 'package:notty/services/web_page.dart';
 import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/app_scope.dart';
+import 'package:notty/ui/screens/folder_screen.dart';
 import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/web/web_news_screen.dart';
 import 'package:notty/ui/web/web_photos_screen.dart';
@@ -404,6 +407,114 @@ void main() {
     await till(t, () => of('5').pages == 9);
     expect((of('5').id, of('5').pages), (five, 9));
     expect(chaptersOf(n), hasLength(5));
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('by another address it is still the same chapter', (t) async {
+    final (s, n) = await begin(t);
+    String at(int i) => 'https://a.site/read/7/90$i.html';
+    final v = t.element(find.byType(Scaffold).first).vault;
+    // Each page is a file of its own, so they are told apart.
+    Uint8List pic(int k) => Uint8List.fromList([..._png, k]);
+    Future<Chapter> had(String no, List<int> pages) async {
+      late Chapter c;
+      await io(t, () async {
+        final f = File('${v.store.root.path}/made_$no.zip');
+        final z = Archive();
+        for (final k in pages) {
+          z.addFile(ArchiveFile('$k.png', pic(k).length, pic(k)));
+        }
+        await f.writeAsBytes(ZipEncoder().encode(z));
+        final a = await v.addFileAttachment(
+          n,
+          f,
+          name: 'x.cbz',
+          kind: AttachmentKind.file,
+        );
+        c = Chapter(
+          id: newId(),
+          att: a.id,
+          number: no,
+          volume: '1',
+          pages: pages.length,
+        );
+      });
+      return c;
+    }
+
+    final two = await had('2', [0, 1, 2]);
+    await io(t, () async {
+      setChapters(n, [...chaptersOf(n), two]);
+      // It came by the address the site leads to from the list.
+      n.data['web'] = {
+        'https://a.site/other': {
+          'got': {'https://a.site/reader/7/999': two.id},
+        },
+      };
+      await v.save(n);
+    });
+    s.page.pages[at(2)] = [
+      for (var k = 0; k < 6; k++) _photo('https://a.site/p/2/$k.png'),
+    ];
+    for (var k = 0; k < 6; k++) {
+      s.sites['https://a.site/p/2/$k.png'] = pic(k);
+    }
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.textContaining('Имя 2'));
+    await t.pump();
+    await t.tap(find.byKey(const Key('webChaptersTake')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webSave')));
+    await till(t, () => chaptersOf(n).length == 5);
+    await till(t, () => s.page.opened.last == 'https://a.site/kano');
+    final l = [
+      for (final c in chaptersOf(n))
+        if (c.number == '2') (c.id, c.pages),
+    ];
+    expect(l, [(two.id, 6)]);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('made small: the app is used meanwhile, it goes on', (t) async {
+    final (s, n) = await begin(t);
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.byKey(const Key('webFold')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('webMini')), findsOneWidget);
+    expect(find.byKey(const Key('webAddress')), findsNothing);
+    expect(find.byType(FolderScreen), findsOneWidget);
+    // Nothing is pushed upon the user: it calls and waits.
+    await till(t, () => find.text('Готово, нажмите').evaluate().isNotEmpty);
+    expect(find.byKey(const Key('webFilesList')), findsNothing);
+    // Another one is not begun beside it.
+    unawaited(openWebPhotos(t.element(find.byType(FolderScreen))));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    expect(find.byKey(const Key('webMini')), findsNothing);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webChaptersTake')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webSave')));
+    await till(t, () => find.byKey(const Key('webFold')).evaluate().isNotEmpty);
+    await t.tap(find.byKey(const Key('webFold')));
+    await t.pump();
+    expect(find.byKey(const Key('webMini')), findsOneWidget);
+    await till(t, () => chaptersOf(n).length == 5);
+    // Done: it goes away by itself.
+    await till(t, () => find.byKey(const Key('webMini')).evaluate().isEmpty);
+    expect([for (final c in chaptersOf(n).skip(1)) c.pages], [4, 4, 4, 4]);
+    expect(t.takeException(), isNull);
     await t.pump(const Duration(seconds: 30));
   });
 
