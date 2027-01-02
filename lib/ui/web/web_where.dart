@@ -117,6 +117,7 @@ Future<WebPlace?> askWebPlace(
   bool ahead = false,
   bool teach = false,
   int more = 0,
+  int rest = 0,
 }) {
   final v = context.vault;
   final called = comicNameOf(title);
@@ -138,6 +139,7 @@ Future<WebPlace?> askWebPlace(
       ahead: ahead,
       teach: teach,
       more: more,
+      rest: rest,
     ),
   );
 }
@@ -152,7 +154,11 @@ class _Place extends StatefulWidget {
   final String ok;
   final bool ahead, teach;
   final int more;
+
+  /// How many chapters are after this one; 0 = not known.
+  final int rest;
   const _Place({
+    required this.rest,
     required this.teach,
     required this.more,
     required this.ahead,
@@ -385,12 +391,17 @@ class _PlaceState extends State<_Place> {
                         (10, 'Ещё 10'),
                         (webAllAhead, 'До конца'),
                       ])
-                        ChoiceChip(
-                          key: Key('webMore_$n'),
-                          label: Text(words),
-                          selected: _more == n,
-                          onSelected: (_) => setState(() => _more = n),
-                        ),
+                        if (widget.rest == 0 || n < widget.rest || n > 900)
+                          ChoiceChip(
+                            key: Key('webMore_$n'),
+                            label: Text(
+                              n == webAllAhead && widget.rest > 0
+                                  ? '$words: ${widget.rest}'
+                                  : words,
+                            ),
+                            selected: _more == n,
+                            onSelected: (_) => setState(() => _more = n),
+                          ),
                     ],
                   ),
                   if (_more > 0)

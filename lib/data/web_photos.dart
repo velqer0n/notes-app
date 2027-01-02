@@ -267,7 +267,7 @@ const _items = r'''
     return out;
   }
   // «Понравилась глава?», «С этим читают»: what stands below is not of it.
-  var below = /^\W*(понравил(а|о)сь|с этим (читают|смотрят)|(вам )?(может|также|тоже) .*(понрав|читают)|похож(ее|ие)|рекоменд|читайте также|советуем|смотрите также|(последние )?комментари|оставить комментарий|you (may|might) (also )?like|related|recommend|similar|more like this|comments?\b|(did you )?like (this|the) chapter)/i;
+  var below = /^\W*(понравил(а|о)сь|с этим (читают|смотрят)|(вам )?(может|также|тоже) .*(понрав|читают)|похож(ее|ие)|рекоменд|читайте также|советуем|смотрите также|(последние )?комментари|оставить комментарий|you (may|might) (also )?like|related|recommend|similar|переводчики (тайтла|манги|комикса)|команд[аы], работавш|more like this|comments?\b|(did you )?like (this|the) chapter)/i;
   function belows(){
     var l = [];
     roots().forEach(function(d){
@@ -293,7 +293,7 @@ const _items = r'''
         if (!e || e.childNodes.length > 8 || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(e.tagName)) continue;
         s = e.textContent.replace(/\s+/g, ' ').trim();
         // The two numbers may stand in elements of their own.
-        if (e.parentElement && s.length < 8 && e.parentElement.childNodes.length < 9 && e.parentElement.textContent.length < 40) s = e.parentElement.textContent.replace(/\s+/g, ' ').trim();
+        if (!/^\d+\s*(\/|из|of)\s*\d+$/.test(s) && e.parentElement && s.length < 8 && e.parentElement.childNodes.length < 9 && e.parentElement.textContent.length < 40) s = e.parentElement.textContent.replace(/\s+/g, ' ').trim();
         var m = /^(?:стр(?:аница|\.)?|page)?\s*(\d{1,4})\s*(?:\/|из|of)\s*(\d{1,4})$/i.exec(s);
         if (!m || +m[1] > +m[2] || +m[2] < 3) continue;
         if (c[m[2]] === undefined) c[m[2]] = m[1];
@@ -341,9 +341,9 @@ const _items = r'''
     });
     var h1 = document.querySelector('h1'), og = document.querySelector('meta[property="og:title"]');
     names.push(text(h1), og && og.content || '', document.title || '');
-    var strong = /^\W*((перейти )?(к |на )?след(ующ(ая|ей|ую)|\.)? глав|следующий выпуск|next (chapter|episode))/i;
+    var strong = /^(?:к )?глав[аеу] \d+(?:\.\d+)?\s*(?:>|»|›|→)|^\W*((перейти )?(к |на )?след(ующ(ая|ей|ую)|\.)? глав|следующий выпуск|next (chapter|episode))/i;
     var called = /next[-_ ]?(chapter|chap|ch\b)|chapter[-_ ]?next/i;
-    var weak = /^\W*(следующая|вперёд|вперед|далее|дальше|next)\W*$|^\s*(>{1,3}|»|›|→)\s*$/i;
+    var weak = /^\W*(следующая|вперёд|вперед|далее|дальше|next)\W*$|^\s*(>{1,3}|»{1,2}|≫|›{1,2}|→|❯)\s*$/i;
     var here = location.href.split('#')[0], best = null, rank = 0;
     if (web(next) && new URL(next).host === location.host && next.split('#')[0] !== here) return {u: next, names: names};
     every('a,button,[role=button],[onclick]', function(e){
@@ -363,9 +363,75 @@ const _items = r'''
         best = {u: href}; rank = r;
       } else if (r > 1) { best = {b: button(e)}; rank = r }
     });
+    // On the last page the same arrow goes on to the next chapter, maybe.
+    if (!best) {
+      var P = pager(), T = P && P.k === P.n && !P.sel && turner(P, 1);
+      if (T) best = {g: 1, b: button({isConnected: true, scrollIntoView: function(){}, click: T})};
+    }
     best = best || {};
     best.names = names;
     return best;
+  }
+  // «Страница 1 / 5» of a reader that shows one at a time, and what turns it.
+  function pager(){
+    var best = null;
+    every('select', function(q){
+      var n = q.options.length;
+      if (best || n < 2 || n > 999 || !e1(q)) return;
+      if (Array.prototype.every.call(q.options, function(x, i){ return /^(стр(аница|\.)?|page)?\s*\d+(\s*(\/|из|of)\s*\d+)?$/i.test(x.text.trim()) && parseInt(/\d+/.exec(x.text)[0]) === i + 1 }) &&
+          /pag|стр/i.test(q.id + q.name + q.className + q.options[0].text)) best = {k: q.selectedIndex + 1, n: n, e: q, sel: true};
+    });
+    if (best) return best;
+    var t = document.createTreeWalker(document.body, 4), x, i = 0;
+    while ((x = t.nextNode()) && ++i < 20000) {
+      if (x.nodeValue.length > 40 || !/[\d\/]/.test(x.nodeValue)) continue;
+      var e = x.parentElement;
+      if (!e || !e1(e) || /^(SCRIPT|STYLE|NOSCRIPT|OPTION)$/.test(e.tagName)) continue;
+      for (var up = 0; up < 2 && e; up++, e = e.parentElement) {
+        var s = e.textContent.replace(/\s+/g, ' ').trim();
+        if (s.length > 40) break;
+        var m = /^(стр(?:аница|\.)?|page)?\s*(\d{1,4})\s*(?:\/|из|of)\s*(\d{1,4})\W*$/i.exec(s);
+        if (!m || +m[2] > +m[3] || +m[2] < 1 || +m[3] < (m[1] ? 2 : 3)) continue;
+        if (!best || m[1] && !best.w) best = {k: +m[2], n: +m[3], e: e, w: !!m[1]};
+        break;
+      }
+    }
+    return best;
+  }
+  function e1(e){ return !!e.getClientRects().length }
+  // What leads to the next page ([d] = 1) or the one before; never to another
+  // chapter.
+  function turner(P, d){
+    if (P.sel) return function(){
+      P.e.selectedIndex += d;
+      P.e.dispatchEvent(new Event('input', {bubbles: true}));
+      P.e.dispatchEvent(new Event('change', {bubbles: true}));
+    };
+    var here = location.href.split('#')[0], can = 'a,button,[role=button],[onclick]';
+    var sign = d > 0 ? /(^|[^a-z])(next|right|forward)([^a-z]|$)|след|вперёд|вперед|далее|дальше/i : /(^|[^a-z])(prev(ious)?|left|back(ward)?)([^a-z]|$)|пред|назад/i;
+    var bare = d > 0 ? /^(>|›|»|→|❯)$/ : /^(<|‹|«|←|❮)$/;
+    function fits(b){
+      if (!e1(b) || b.contains(P.e) || b.disabled) return false;
+      if (b.tagName === 'A') {
+        var h = abs(b.getAttribute('href') || '');
+        if (web(h) && h.split('#')[0] !== here) return false;
+      }
+      return !/глав|chapter|chap\b/i.test([text(b), b.title, b.getAttribute('aria-label'), b.getAttribute('class')].join(' '));
+    }
+    for (var up = P.e.parentElement, n = 0; up && up !== document.body && n < 5; up = up.parentElement, n++) {
+      var l = Array.prototype.filter.call(up.querySelectorAll(can), fits);
+      if (l.length > 24) return null;
+      var hit = l.find(function(b){
+        return bare.test(text(b)) || sign.test([text(b), b.title, b.getAttribute('aria-label'), b.getAttribute('class'), b.innerHTML.length < 600 ? b.innerHTML : ''].join(' '));
+      });
+      // Two alike side by side without a word: back and on.
+      if (!hit) l.some(function(b){
+        var two = Array.prototype.filter.call(b.parentElement.children, function(x){ return x.matches(can) });
+        if (two.length === 2 && two[0] === b && two.every(function(x){ return fits(x) && text(x).length < 2 })) { hit = two[d > 0 ? 1 : 0]; return true }
+      });
+      if (hit) return function(){ hit.click() };
+    }
+    return null;
   }
   function scroller(){
     var box = document.scrollingElement || document.documentElement, area = 0;
@@ -391,6 +457,29 @@ const _collect = r'''
   var S = window.__nottyPhotos, A = window.__nottyArea, first = !S;
   if (!S || S.links !== links) { first = true; S = window.__nottyPhotos = {ids: {}, n: 0, links: links} }
   var only = A && A.box && A.box.isConnected ? A.box : null;
+  var P = only ? null : pager(), turned = 0;
+  function big(l){ return l.filter(function(i){ return i.t === 'p' && !i.d.p && (!i.d.w || i.d.w >= 450) }) }
+  try { turned = +sessionStorage.getItem('__nottyTurn') || 0 } catch(e) {}
+  function turn(d){
+    var T = turner(P, d);
+    if (!T) return false;
+    try { sessionStorage.setItem('__nottyTurn', Date.now()) } catch(e) {}
+    T();
+    return true;
+  }
+  function alone(){
+    var low = belows();
+    return big(items(false)).filter(function(i){ return !low.some(function(b){ return b.compareDocumentPosition(i.e) & 4 }) }).length < 3;
+  }
+  // Opened in the middle of a chapter: from its first page on.
+  if (S.rew === undefined) S.rew = !!P && P.k > 1 && Date.now() - turned > 20000 && alone() ? 0 : -1;
+  if (S.rew >= 0) {
+    if (P && P.k > 1 && S.rew++ < P.n + 9 && (S.same = S.rk === P.k ? (S.same || 0) + 1 : 0) < 4) {
+      S.rk = P.k;
+      if (turn(-1)) return JSON.stringify({first: first, fresh: {}, seq: [], tall: 0, end: false, turn: true, next: '', title: ''});
+    }
+    S.rew = -1; S.same = 0;
+  }
   var fresh = {}, seq = [], now = items(links).filter(function(i){ return !only || only.contains(i.e) });
   now.forEach(function(i){
     if (!(i.id in S.ids)) { S.ids[i.id] = ++S.n; fresh[S.n] = i.d }
@@ -401,6 +490,8 @@ const _collect = r'''
   var ends = belows().filter(function(b){
     return pics.filter(function(i){ return b.compareDocumentPosition(i.e) & 2 }).length > 2;
   });
+  // A reader of one page at a time: what stands below it is not of it either.
+  if (!ends.length && P && P.n > 1) ends = belows().filter(function(b){ return pics.some(function(i){ return b.compareDocumentPosition(i.e) & 2 }) });
   groups(pics).forEach(function(g, k){ in_[S.ids[pics[k].id]] = g });
   pics.forEach(function(i){
     if (ends.some(function(b){ return b.compareDocumentPosition(i.e) & 4 && !(b.compareDocumentPosition(i.e) & 1) })) under.push(S.ids[i.id]);
@@ -431,6 +522,20 @@ const _collect = r'''
     else if (S.back) { S.back = false; S.vain = 0; if (!done) box.scrollTop = box.scrollHeight; S.top = null }
   }
   var next = '', words = /^(next|next page|older( posts)?|следующая|следующая страница|вперёд|вперед|далее|дальше|›|»|→|>)\s*[›»→>]?$/i;
+  var went = false;
+  if (end && P && P.k < P.n) {
+    S.pages = S.pages || {};
+    var shown = big(pics).filter(function(i){ return under.indexOf(S.ids[i.id]) < 0 });
+    shown.forEach(function(i){ S.pages[i.id] = 1 });
+    if (shown.length < 3 && Object.keys(S.pages).length < P.n && (S.flips = S.flips || 0) < 999) {
+      // The picture of this page has to come first.
+      if (S.turned === S.n && (S.idle = (S.idle || 0) + 1) < 8) end = false;
+      else if ((S.same = S.pk === P.k ? (S.same || 0) + 1 : 0) < 3) {
+        S.pk = P.k; S.turned = S.n; S.idle = 0; S.flips++;
+        if (turn(1)) { went = true; end = false; S.top = null }
+      }
+    }
+  }
   if (end) {
     var more = Array.prototype.find.call(document.querySelectorAll('button,[role=button],a[href="#"],a:not([href])'), function(b){
       return /^(показать|загрузить|смотреть) (ещё|еще|больше)|^(load|show|view) more/i.test((b.innerText || '').trim()) && b.offsetParent;
@@ -448,7 +553,7 @@ const _collect = r'''
     if (l) { next = abs(l.getAttribute('href')); if (!web(next) || new URL(next).host !== location.host || next.split('#')[0] === location.href.split('#')[0]) next = '' }
   }
   var og = document.querySelector('meta[property="og:title"]'), h1 = document.querySelector('h1');
-  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: said(S), ahead: ahead(), tall: tall, end: end, next: next,
+  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: said(S), ahead: ahead(), turn: went, tall: tall, end: end, next: next,
     title: ((h1 && h1.innerText.trim()) || (og && og.content) || document.title || '').split('\n')[0].slice(0, 200)});
 })()
 ''';
@@ -674,6 +779,7 @@ class PageAhead {
       : PageAhead(
           url: isWebAddress('${j['u'] ?? ''}') ? '${j['u']}' : '',
           press: (j['b'] as num?)?.toInt() ?? 0,
+          guess: j['g'] == 1,
           names: [
             for (final x in j['names'] as List? ?? const [])
               if ('$x'.trim().isNotEmpty) tidyPageTitle('$x'),
@@ -711,8 +817,12 @@ class PageLook {
   /// How many pages the site itself says there are; 0 = it does not.
   final int said;
   final PageAhead ahead;
+
+  /// A page of a reader was turned just now.
+  final bool turn;
   final String next, title;
   const PageLook({
+    this.turn = false,
     this.ahead = const PageAhead(),
     this.lists = const {},
     this.under = const {},
@@ -761,6 +871,7 @@ class PageLook {
       },
       said: (j['said'] as num?)?.toInt() ?? 0,
       ahead: PageAhead.of(j['ahead']),
+      turn: j['turn'] == true,
       next: '${j['next'] ?? ''}',
       title: '${j['title'] ?? ''}'.trim(),
     );

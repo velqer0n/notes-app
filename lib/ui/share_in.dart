@@ -206,6 +206,14 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
               ),
             if (link != null)
               ListTile(
+                key: const Key('shareWhole'),
+                leading: const Icon(Icons.library_books_outlined),
+                title: const Text('Скачать комикс целиком'),
+                subtitle: const Text('все главы, которых ещё нет, по порядку'),
+                onTap: () => Navigator.pop(c, 'whole'),
+              ),
+            if (link != null)
+              ListTile(
                 key: const Key('shareWeb'),
                 leading: const Icon(Icons.travel_explore),
                 title: const Text('Собрать фото, главы или файлы'),
@@ -263,9 +271,11 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     await d.giveUp();
     return;
   }
-  if (r == 'web') {
+  if (r == 'web' || r == 'whole') {
     await d.discard();
-    if (context.mounted) await openWebPhotos(context, look: link);
+    if (context.mounted) {
+      await openWebPhotos(context, look: link, whole: r == 'whole');
+    }
     return;
   }
   if (r == 'manga') {

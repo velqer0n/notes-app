@@ -65,7 +65,14 @@ class WebPickScreen extends StatefulWidget {
 
   /// How many chapters after this one are wanted at first.
   final int more;
+
+  /// What the chapter is called where that is known better, and how many are
+  /// after it.
+  final WebChapterName? name;
+  final int rest;
   const WebPickScreen({
+    this.name,
+    this.rest = 0,
     this.more = 0,
     super.key,
     required this.found,
@@ -335,7 +342,10 @@ class _WebPickScreenState extends State<WebPickScreen> {
             comic: own == null
                 ? chapter
                 : isComicNote(own) && !take.every((w) => w.page != null),
-            name: openChapter(title, widget.found.ahead, url: widget.address),
+            name:
+                widget.name ??
+                openChapter(title, widget.found.ahead, url: widget.address),
+            rest: widget.rest,
             url: widget.address,
             ahead: widget.found.ahead.any && !widget.found.marked,
             teach: !widget.found.marked,

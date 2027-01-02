@@ -22,6 +22,8 @@ import '../../data/web_left.dart';
 import '../../data/web_photos.dart';
 import '../../data/web_ways.dart' show whyNot;
 import '../../services/background_work.dart';
+import '../../services/chapter_names.dart';
+import '../../services/comic_words.dart' show WordsMaker;
 import '../navigation.dart';
 import '../theme.dart';
 import 'web_download.dart';
@@ -223,13 +225,19 @@ class WebChaptersRun {
     } finally {
       await z.close(whole: whole);
     }
-    final had = c._put;
+    final was_ = c._put;
+    // It may have got its name since.
+    final had = was_ == null
+        ? null
+        : chaptersOf(n).where((x) => x.id == was_.id).firstOrNull ?? was_;
     final ch = Chapter(
       id: had?.id ?? newId(),
       read: had?.read ?? false,
-      volume: c.name.volume,
-      number: c.name.number,
-      name: c.name.name.isEmpty && c.name.number.isEmpty
+      volume: had?.volume ?? c.name.volume,
+      number: had?.number ?? c.name.number,
+      name: had != null
+          ? had.name
+          : c.name.name.isEmpty && c.name.number.isEmpty
           ? 'Глава ${chaptersOf(n).length + 1}'
           : c.name.name,
     );
@@ -307,6 +315,7 @@ class WebChaptersRun {
     for (final c in _line) {
       missed[c.said] = 'не успели';
     }
+    await _read();
     // Closed by the lock: it is offered again after the way in.
     if (!_gone && !_locked) {
       try {
@@ -339,6 +348,35 @@ class WebChaptersRun {
             ].join(', '),
       failed: _gone || missed.isNotEmpty,
     );
+  }
+
+  /// What the site did not call them is read off their pages.
+  Future<void> _read() async {
+    final l = [
+      for (final c in _here)
+        if (c._put case final x?)
+          if (x.number.isEmpty || c.name.name.isEmpty) x.id,
+    ];
+    final eyes = l.isEmpty || stopped || _gone ? null : WordsMaker.openEyes();
+    if (eyes == null) return;
+    try {
+      await nameChapters(
+        v,
+        n,
+        l,
+        pagesBy(v, eyes),
+        stopped: () => stopped || v.isDisposed,
+        on: (i, all) => _work.update(
+          task,
+          line: 'Читаю названия глав: ${i + 1} из $all',
+          progress: i / all,
+        ),
+      );
+    } catch (_) {
+      // The chapters are here; only their names are not known.
+    } finally {
+      unawaited(eyes.close());
+    }
   }
 
   void _button() => task

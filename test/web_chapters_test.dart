@@ -617,6 +617,36 @@ void main() {
     await t.pump(const Duration(seconds: 30));
   });
 
+  testWidgets('the link of a comic is all that is given', (t) async {
+    final (s, n) = await begin(t);
+    unawaited(
+      receiveShared(
+        t.element(find.byType(Scaffold).first),
+        const SharedData(text: 'https://a.site/kano'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shareWhole')));
+    await till(t, () => find.byKey(const Key('webSave')).evaluate().isNotEmpty);
+    await t.pump(const Duration(seconds: 1));
+    await t.ensureVisible(find.byKey(const Key('webSave')));
+    await t.tap(find.byKey(const Key('webSave')));
+    await till(t, () => chaptersOf(n).length == 5);
+    await till(t, () => !n.data.containsKey('webLeft'));
+    expect(
+      [for (final c in chaptersOf(n)) '${c.volume}-${c.number} ${c.name}'],
+      ['1-1 Имя', for (var i = 2; i < 6; i++) '1-$i Имя $i'],
+    );
+    // The one that is there already is not gone into.
+    expect(s.page.opened, [
+      'https://a.site/kano',
+      for (var i = 2; i < 6; i++) 'https://a.site/read/7/90$i.html',
+      // Back to where it began.
+      'https://a.site/kano',
+    ]);
+    await t.pump(const Duration(seconds: 30));
+  });
+
   testWidgets('a link shared from a browser is opened here', (t) async {
     final (s, _) = await begin(t);
     unawaited(
