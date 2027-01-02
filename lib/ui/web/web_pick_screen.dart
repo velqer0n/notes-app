@@ -372,7 +372,9 @@ class _WebPickScreenState extends State<WebPickScreen> {
           asker: widget.asker,
           openPages: _openPages,
           // Fewer picked by hand are all that is wanted.
-          said: take.length == _chapter?.length && widget.found.listed.isEmpty
+          said:
+              take.length == _chapter?.length &&
+                  widget.found.listed.length < widget.found.said
               ? widget.found.said
               : 0,
         ),

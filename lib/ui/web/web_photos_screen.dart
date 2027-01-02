@@ -224,6 +224,18 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     setState(() {});
   }
 
+  /// Left while chapters are being gathered: they go on beside the app, as
+  /// nobody else would look for the next ones.
+  void _aside() {
+    _fold();
+    if (_entry != null) {
+      Toasts.instance.show(
+        'Собираю дальше в маленьком окне. Чтобы остановить, нажмите на него '
+        'и «Хватит»',
+      );
+    }
+  }
+
   void _unfold() {
     final e = _entry;
     if (e == null || !mounted) return;
@@ -458,6 +470,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     if (_small == this) _small = null;
     if (widget.closed case final c? when !c.isCompleted) c.complete();
     _stop = true;
+    // Who waits for an answer gets none: what has come is kept.
+    _say?.complete('enough');
+    _say = null;
     _tick?.cancel();
     _sniffing?.cancel();
     _page.address.removeListener(_moved);
@@ -1140,7 +1155,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       }
       // The page itself has the list of all its pages: no need to wait until
       // each is shown.
-      if (chapter && g.listed.length > 1 && g.listed.length >= g.said) break;
+      // While the site has not said how many there are, the list may be only of
+      // those that have come.
+      if (chapter && g.said > 1 && g.listed.length >= g.said) break;
       idle = fresh || !l.end || l.tall != tall ? 0 : idle + 1;
       tall = l.tall;
       // Both ends were seen; a step more for what comes late.
@@ -1167,6 +1184,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     return g;
   }
 
+  /// Fewer pages came than the site itself says: worth one more look.
+  static bool _short(WebGathering g, List<WebPhoto> pages) =>
+      pages.length > 1 && g.said > pages.length;
+
   /// [want]: what of the page is meant («chapters», «photos»); [inside]: the
   /// pages it leads to.
   Future<void> _gather({
@@ -1188,18 +1209,27 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     if (!mounted) return;
     final asker = WebAsker(context.services, agent, from, page: _page);
     final seen = {from};
-    final g = await _walk(
+    final chapter =
+        want == 'photos' &&
+        area == null &&
+        _sniff != null &&
+        _nameHere(_sniff!.title, _sniff!.ahead, from).number.isNotEmpty;
+    Future<WebGathering> walk() => _walk(
       script: collecting(links: true),
       area: area,
       keeper: asker,
       // Of one open chapter nothing but its pages is wanted.
-      chapter:
-          want == 'photos' &&
-          area == null &&
-          _sniff != null &&
-          _nameHere(_sniff!.title, _sniff!.ahead, from).number.isNotEmpty,
+      chapter: chapter,
       follow: (next) => _pages && area == null && seen.add(next),
     );
+    var g = await walk();
+    if (chapter && !_stop && mounted && _short(g, chapterOn(g))) {
+      // Not all has come: once more from the beginning.
+      if (await _openPage(from)) {
+        final h = await walk();
+        if (chapterOn(h).length > chapterOn(g).length) g = h;
+      }
+    }
     if (!await _wait4User() || !mounted) return;
     if (area != null) g.cut(area);
     final onChapter =
@@ -1449,6 +1479,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       await walk();
       if (!mounted || _stop) break;
       if (pages.length < 2 && await _wait(2000)) await walk();
+      if (_short(at, pages) && !_stop && mounted) {
+        final (was, had, then) = (at, pages, on);
+        if (!await _openPage(url)) break;
+        await walk();
+        if (pages.length < had.length) (at, pages, on) = (was, had, then);
+      }
       if (!mounted || _stop) break;
       // After the last one sites lead to the comic itself.
       if (pages.length < 2 && (!on.any || on.guess)) {
@@ -1493,7 +1529,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       run.add(
         WebChapter(
           url: url,
-          said: at.listed.isEmpty ? at.said : 0,
+          said: at.listed.length < at.said ? at.said : 0,
           label: at.title,
           name: name,
           photos: pages,
@@ -1604,6 +1640,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         g = await walk();
         pages = chapterOn(g);
       }
+      if (_short(g, pages) && !_stop && mounted) {
+        if (!await _openPage(f.url)) break;
+        final h = await walk();
+        final more = chapterOn(h);
+        if (more.length > pages.length) (g, pages) = (h, more);
+      }
       if (!mounted || _stop) break;
       if (pages.length < 2 && g.files.isNotEmpty && g.files.length < 4) {
         // No pages but the chapter as a file.
@@ -1646,7 +1688,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       run.add(
         WebChapter(
           url: f.url,
-          said: g.listed.isEmpty ? g.said : 0,
+          said: g.listed.length < g.said ? g.said : 0,
           label: f.label,
           name: name,
           photos: pages,
@@ -1860,6 +1902,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     canPop: !_opened,
     onPopInvokedWithResult: (did, _) async {
       if (did) return;
+      if (_going != null && _stuck == null) return _aside();
       if (_busy) {
         setState(() => _stop = true);
         _say?.complete('enough');
@@ -1879,7 +1922,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           key: const Key('webClose'),
           icon: const Icon(Icons.close),
           tooltip: 'Закрыть',
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => _going != null && _stuck == null
+              ? _aside()
+              : Navigator.pop(context),
         ),
         titleSpacing: 0,
         title: TextField(

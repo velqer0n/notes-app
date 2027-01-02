@@ -220,4 +220,102 @@ void main() {
     page.dispose();
     await server.close(force: true);
   }, timeout: const Timeout(Duration(minutes: 4)));
+
+  // Pages that come only when they are seen: the window stands small in the
+  // corner, then the whole app is left for the home screen (.github/phone.sh
+  // presses the button when it reads «GO HOME»).
+  testWidgets('chapters go on in the corner and behind', (t) async {
+    final png = await _picture();
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    final base = 'http://127.0.0.1:${server.port}';
+    server.listen((q) async {
+      final a = q.response;
+      if (q.uri.path.startsWith('/read/')) {
+        final c = q.uri.pathSegments.last;
+        a.headers.contentType = ContentType('text', 'html', charset: 'utf-8');
+        a.write(
+          '<meta name=viewport content="width=device-width"><body style="margin:0">'
+          '<div style="position:fixed;bottom:9px;left:9px;z-index:9" id="k"></div>'
+          '${[for (var i = 1; i < 13; i++) '<div class="pg" data-n="$i" style="height:600px"></div>'].join()}'
+          '<script>setTimeout(function(){ document.getElementById("k").textContent = "1 / 12" }, 2500);'
+          'var o = new IntersectionObserver(function(l){ l.forEach(function(x){ if (!x.isIntersecting) return;'
+          'o.unobserve(x.target); setTimeout(function(){ var i = new Image(); i.src = "/p/$c/" + x.target.dataset.n + ".png";'
+          'i.style.cssText = "width:100%;height:600px;display:block"; x.target.appendChild(i) }, 300) }) });'
+          'document.querySelectorAll(".pg").forEach(function(e){ o.observe(e) })</script>',
+        );
+      } else if (q.uri.path.startsWith('/p/')) {
+        a.headers.contentType = ContentType('image', 'png');
+        a.add(png);
+      } else {
+        a.statusCode = 404;
+      }
+      await a.close();
+    });
+    final page = RealPlatformServices().openWeb()!;
+    final view = GlobalKey();
+    Widget shown() => KeyedSubtree(key: view, child: page.view());
+    await t.pumpWidget(
+      Directionality(textDirection: TextDirection.ltr, child: shown()),
+    );
+    await t.pump(const Duration(seconds: 1));
+    // In the background no frames come: only the clock.
+    Future<void> rest(int ms) =>
+        t.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+
+    Future<int> chapter(int n) async {
+      await page.open('$base/read/$n');
+      await rest(1500);
+      final g = WebGathering();
+      await page.run(startScript);
+      for (var i = 0, idle = 0; i < 90 && idle < 6; i++) {
+        PageLook? l;
+        try {
+          l = PageLook.of(await page.run(collecting(links: true)));
+        } catch (_) {}
+        if (l != null) {
+          final fresh = g.take(l);
+          idle = fresh || !l.end ? 0 : idle + 1;
+        }
+        await rest(500);
+      }
+      debugPrint('files: chapter $n: ${g.photos.length}, said ${g.said}');
+      return chapterOn(g).length;
+    }
+
+    final full = await chapter(1);
+    final top = MediaQueryData.fromView(t.view).size;
+    await t.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          children: [
+            Positioned(
+              right: 12,
+              bottom: 96,
+              width: 132,
+              height: 210,
+              child: FittedBox(
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                child: SizedBox.fromSize(size: top, child: shown()),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await t.pump(const Duration(seconds: 1));
+    final small = [await chapter(2), await chapter(3)];
+    debugPrint('files: GO HOME');
+    await rest(15000);
+    final behind = [await chapter(4), await chapter(5)];
+    debugPrint('files: lazy full $full, small $small, behind $behind');
+    debugPrint('files: COME BACK');
+    await rest(8000);
+    page.dispose();
+    await server.close(force: true);
+    expect(full, 12);
+    expect(small, [12, 12]);
+    expect(behind, [12, 12]);
+  }, timeout: const Timeout(Duration(minutes: 9)));
 }

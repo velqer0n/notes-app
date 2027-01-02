@@ -42,7 +42,10 @@ import 'ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LateTaps.instance.listen();
-  if (Platform.isAndroid) avifDecoder = RealPlatformServices.readAvif;
+  if (Platform.isAndroid) {
+    avifDecoder = RealPlatformServices.readAvif;
+    avifSpoiled = RealPlatformServices.isSpoiledAvif;
+  }
   oddDecoder = drawOdd;
   HttpOverrides.global = GatedHttp();
   NetGate.instance.onRefused = () => Toasts.instance.show(

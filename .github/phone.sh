@@ -6,8 +6,15 @@ while read -r name out; do
   # Google's own services restart on a fresh phone and take the app with them:
   # once more when it was killed and not when it failed.
   for try in 1 2 3; do
+    : > "$out"
+    # The test asks to be left for the home screen, and called back.
+    (until grep -q "GO HOME" "$out"; do sleep 1; done; adb shell input keyevent 3
+     until grep -q "COME BACK" "$out"; do sleep 1; done
+     adb shell monkey -p app.notty.notty 1) > /dev/null 2>&1 &
+    watcher=$!
     flutter test "integration_test/${name}_test.dart" -d emulator-5554 \
-      --reporter expanded > "$out" 2>&1 < /dev/null && break
+      --reporter expanded > "$out" 2>&1 < /dev/null && { kill $watcher 2>/dev/null; break; }
+    kill $watcher 2>/dev/null
     if [ $try = 3 ] || ! grep -q "did not complete" "$out"; then touch failed; break; fi
     sleep 20
   done

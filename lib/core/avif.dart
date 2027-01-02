@@ -10,6 +10,10 @@ import 'dart:typed_data';
 /// one is left to do it.
 Future<Uint8List?> Function(Uint8List avif)? avifDecoder;
 
+/// Whether the site spoiled the file itself: our decoder puts such a page
+/// right, any other app shows it a third as wide.
+Future<bool> Function(Uint8List avif)? avifSpoiled;
+
 /// Draws the kinds the phone knows nothing of (.tiff and the like).
 Future<Uint8List> Function(Uint8List odd)? oddDecoder;
 

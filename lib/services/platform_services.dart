@@ -1211,6 +1211,17 @@ class RealPlatformServices extends PlatformServices {
     }
   }
 
+  /// For [avifSpoiled].
+  static Future<bool> isSpoiledAvif(Uint8List b) async {
+    try {
+      return await _window.invokeMethod<bool>('avifSpoiled', b) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// For [avifDecoder].
   static Future<Uint8List?> readAvif(Uint8List b) async {
     try {

@@ -996,14 +996,17 @@ Future<File> decryptToTemp(BuildContext context, Attachment a) async {
   return vault.exportAttachment(a.id, f);
 }
 
-/// An AVIF of more than eight bits a colour as a .jpg: the phone's own
-/// gallery would show it green. Everything else as it is.
+/// An AVIF of more than eight bits a colour, or one spoiled by its site, as a
+/// .jpg: the phone's own gallery would show it green or squeezed. Everything else as it is.
 Future<(File, String)> forPhone(PlatformServices s, File f, String name) async {
   try {
     if (!isPageName(name) || await f.length() > 80 << 20) return (f, name);
     final b = await f.readAsBytes();
     final about = avifInfo(b);
-    if (about == null || about.depth <= 8) return (f, name);
+    if (about == null ||
+        about.depth <= 8 && !(await avifSpoiled?.call(b) ?? false)) {
+      return (f, name);
+    }
     final out = File('${p.withoutExtension(f.path)}.jpg');
     final ok = await s.joinRows(
       [(picture: b, top: 0, rows: about.height, height: about.height)],

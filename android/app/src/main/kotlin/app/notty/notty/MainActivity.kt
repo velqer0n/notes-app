@@ -638,6 +638,16 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread { result.success(r) }
                     }
+                } else if (call.method == "avifSpoiled") {
+                    val data = call.arguments as ByteArray
+                    pictures.execute {
+                        val r = try {
+                            Avif.spoiled(data)
+                        } catch (e: Throwable) {
+                            false
+                        }
+                        runOnUiThread { result.success(r) }
+                    }
                 } else if (call.method == "joinRows") {
                     pictures.execute {
                         val r = try {
