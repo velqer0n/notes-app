@@ -762,8 +762,7 @@ void main() {
     // Nothing is pushed upon the user: it calls and waits.
     await till(t, () => find.text('Готово, нажмите').evaluate().isNotEmpty);
     expect(find.byKey(const Key('webFilesList')), findsNothing);
-    // Another one is not begun beside it.
-    unawaited(openWebPhotos(t.element(find.byType(FolderScreen))));
+    await t.tap(find.byKey(const Key('webMini')));
     await till(
       t,
       () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
