@@ -496,13 +496,13 @@ const _items = r'''
       }
       close();
     });
-    var other = named(seen);
+    var other = shortened(seen);
     return other.length > got.length ? other : got;
   }
   // The same where the list has no full addresses, only the ends of them: a
   // reader puts the rest itself. Looked for in the scripts and in what they
   // have left in the page.
-  function named(seen){
+  function shortened(seen){
     var want = Object.keys(seen).filter(web), out = [], n = 0;
     if (!want.length) return out;
     function weigh(l){
