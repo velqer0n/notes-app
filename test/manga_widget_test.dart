@@ -744,7 +744,9 @@ void main() {
 
     await zoom();
     // To the left side of it, not further: the same page.
-    await tester.dragFrom(mid - const Offset(150, 0), const Offset(700, 0));
+    final wide = tester.getSize(find.byType(MangaReader)).width;
+    final toSide = Offset(wide * 0.75 + 30, 0);
+    await tester.dragFrom(mid - const Offset(150, 0), toSide);
     await _settle(tester);
     expect(at(), 0);
     // Right to left: the next one is on the left.
@@ -755,9 +757,50 @@ void main() {
     await tester.dragFrom(mid - const Offset(150, 0), const Offset(500, 0));
     await _settle(tester);
     expect(at(), 2);
+    // Close up a tap at the edge turns as well, and shows no bars.
+    await zoom();
+    final side = Offset(wide, 0);
+    await tester.tapAt(mid - side * 0.45);
+    await _settle(tester);
+    expect(at(), 3);
+    await tester.tapAt(mid + side * 0.45);
+    await _settle(tester);
+    expect(at(), 2);
+    // The one left close up is whole again: an ordinary swipe turns it.
+    await tester.dragFrom(mid - const Offset(150, 0), const Offset(500, 0));
+    await _settle(tester);
+    expect(at(), 3);
+    await tester.tapAt(mid + side * 0.45);
+    await _settle(tester);
+    // At its side a short flick is enough.
+    await zoom();
+    await tester.dragFrom(mid - const Offset(150, 0), toSide);
+    await _settle(tester);
+    expect(at(), 2);
+    await tester.flingFrom(
+      mid - const Offset(100, 0),
+      const Offset(60, 0),
+      900,
+    );
+    await _settle(tester);
+    expect(at(), 3);
+    await tester.tapAt(mid + side * 0.45);
+    await _settle(tester);
+    expect(at(), 2);
+    // In one sweep from the middle of it, far past its side.
+    await zoom();
+    await tester.dragFrom(
+      mid - const Offset(150, 0),
+      toSide + Offset(wide * 0.3, 0),
+    );
+    await _settle(tester);
+    expect(at(), 3);
+    await tester.tapAt(mid + side * 0.45);
+    await _settle(tester);
+    expect(at(), 2);
     // And back, close up.
     await zoom();
-    await tester.dragFrom(mid + const Offset(150, 0), const Offset(-700, 0));
+    await tester.dragFrom(mid + const Offset(150, 0), -toSide);
     await _settle(tester);
     expect(at(), 2);
     await tester.dragFrom(mid + const Offset(150, 0), const Offset(-300, 0));

@@ -2478,7 +2478,11 @@ class ZoomablePhoto extends StatefulWidget {
   /// Zoomed in and pulled on past its side: to the next one (1) or the one
   /// before (−1), without zooming out first.
   final ValueChanged<int>? onPast;
+
+  /// Says when the photos turned away from are to be whole again.
+  final Listenable? whole;
   const ZoomablePhoto({
+    this.whole,
     super.key,
     required this.attachmentId,
     required this.onZoom,
@@ -2547,10 +2551,9 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
 
   static const _maxScale = 8.0;
 
-  /// The side of the photo that was at the side of the screen as the finger
-  /// came down (−1 left, 1 right, both when it is not wider), and how far
-  /// the finger went.
-  Set<int> _sides = const {};
+  /// How far the photo could still go to its left side and to its right one
+  /// as the finger came down, and how far the finger went.
+  double _toLeft = 0, _toRight = 0;
   Offset _pulled = Offset.zero;
 
   void _panStart(ScaleStartDetails d) {
@@ -2558,15 +2561,32 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
     final x = _t.value.getTranslation().x;
     final k = _t.value.getMaxScaleOnAxis();
     _pulled = Offset.zero;
-    _sides = {if (x > -2) -1, if (x < w * (1 - k) + 2) 1};
+    _toLeft = math.max(0, -x);
+    _toRight = math.max(0, x - w * (1 - k));
   }
 
   void _panEnd(ScaleEndDetails d) {
-    final dx = _pulled.dx;
-    if (!_zoomed || _pinch || widget.onPast == null) return;
-    if (dx.abs() < 70 || dx.abs() < _pulled.dy.abs() * 1.5) return;
-    final step = dx > 0 ? -1 : 1;
-    if (_sides.contains(step)) widget.onPast!(step);
+    final dx = _pulled.dx, w = context.size?.width ?? 0;
+    if (!_zoomed || _pinch || widget.onPast == null || w == 0) return;
+    if (dx.abs() < _pulled.dy.abs() * 1.2) return;
+    final room = dx > 0 ? _toLeft : _toRight;
+    // What of the way went on past the side.
+    final past = dx.abs() - room;
+    // At the side already a short pull or a flick is enough; from the middle
+    // of the photo it is to be meant.
+    final near = room < w * 0.07;
+    final vx = d.velocity.pixelsPerSecond.dx;
+    final flick = vx.abs() > 500 && (vx > 0) == (dx > 0);
+    if (near ? past > w * 0.11 || flick && past > 12 : past > w * 0.2) {
+      widget.onPast!(dx > 0 ? -1 : 1);
+    }
+  }
+
+  /// Turned away from close up: whole again when one is back.
+  void _whole() {
+    if (!mounted || _pinch || !_zoomed) return;
+    _anim.stop();
+    _t.value = Matrix4.identity();
   }
 
   final _t = TransformationController();
@@ -2582,6 +2602,7 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
   void initState() {
     super.initState();
     _t.addListener(_changed);
+    widget.whole?.addListener(_whole);
     _anim.addListener(() {
       if (_to != null) _t.value = _to!.value;
     });
@@ -2599,6 +2620,7 @@ class _ZoomablePhotoState extends State<ZoomablePhoto>
 
   @override
   void dispose() {
+    widget.whole?.removeListener(_whole);
     _t.dispose();
     _anim.dispose();
     super.dispose();

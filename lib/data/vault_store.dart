@@ -404,6 +404,7 @@ class VaultStore {
   }
 
   Future<void> deleteAttachment(String id) async {
+    _seen.remove(id);
     for (final f in [
       attachmentFile(id),
       stillFile(id),
@@ -424,18 +425,7 @@ class VaultStore {
   File shownFile(String id) => File(p.join(stillsDir.path, '$id.shown.bin'));
 
   /// How much all that is made again when missing takes.
-  Future<int> stillsSize() async {
-    if (!await stillsDir.exists()) return 0;
-    var sum = 0;
-    await for (final e in stillsDir.list()) {
-      try {
-        if (e is File) sum += await e.length();
-      } on FileSystemException {
-        // Gone meanwhile.
-      }
-    }
-    return sum;
-  }
+  Future<int> stillsSize() => sizeUnder(stillsDir);
 
   /// A photo as big as lists and grids show it.
   File smallFile(String id) => File(p.join(stillsDir.path, '$id.small.bin'));
@@ -697,7 +687,24 @@ class VaultStore {
   static const copyInfo = 'copy.json';
 
   /// How much each attachment takes on the disk, by its id.
-  Future<Map<String, int>> fileSizes() => _apart(_sizesIn, [filesDir.path]);
+  Future<Map<String, int>> fileSizes() async {
+    final l = await _apart(_sizesIn, [filesDir.path]);
+    _seen.addAll(l.keys);
+    return l;
+  }
+
+  /// Files that were seen to be there: asking the phone of thousands of them
+  /// for every drawing holds the screen up.
+  final _seen = <String>{};
+  bool hasFile(String id) =>
+      _seen.contains(id) || attachmentFile(id).existsSync() && _seen.add(id);
+
+  /// Bytes of each file, 0 for one that is not there: counted aside.
+  static Future<List<int>> sizesAt(List<String> paths) =>
+      _apart(_lengths, paths);
+
+  /// How much all there is in [dir] and under it takes.
+  static Future<int> sizeUnder(Directory dir) => _apart(_sumUnder, dir.path);
 
   /// How much a copy takes, but for attachments [without].
   Future<int> backupSize({Set<String> without = const {}}) async {
@@ -909,6 +916,28 @@ Future<void> writeAtomic(File f, List<int> bytes) async {
 /// seconds there.
 Future<R> _apart<A, R>(R Function(A) work, A a) =>
     Platform.isAndroid ? Isolate.run(() => work(a)) : Future(() => work(a));
+
+List<int> _lengths(List<String> paths) => [
+  for (final p in paths)
+    switch (FileStat.statSync(p)) {
+      final s when s.type == FileSystemEntityType.file => s.size,
+      _ => 0,
+    },
+];
+
+int _sumUnder(String dir) {
+  final d = Directory(dir);
+  if (!d.existsSync()) return 0;
+  var sum = 0;
+  for (final e in d.listSync(recursive: true, followLinks: false)) {
+    try {
+      if (e is File) sum += e.lengthSync();
+    } on FileSystemException {
+      // Gone meanwhile.
+    }
+  }
+  return sum;
+}
 
 /// How big each file in [dirs] is, by its name without the ending.
 Map<String, int> _sizesIn(List<String> dirs) {

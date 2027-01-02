@@ -543,6 +543,19 @@ class FakeServices extends PlatformServices {
 
   /// Pretends to compress: a tiny picture named .webp.
   /// Files whose name contains "small" are left as they are.
+  /// Pieces of photos asked for; a real phone alone can make them.
+  final photoCuts = <(Rect, int, bool)>[];
+  @override
+  Future<File?> cutPhoto(
+    Uint8List photo, {
+    Rect crop = const Rect.fromLTWH(0, 0, 1, 1),
+    int turns = 0,
+    bool flip = false,
+  }) async {
+    photoCuts.add((crop, turns, flip));
+    return null;
+  }
+
   @override
   Future<File> compressImage(
     File f, {

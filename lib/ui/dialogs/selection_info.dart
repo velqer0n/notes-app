@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -62,6 +63,10 @@ Future<SelectionStats> selectionStats(Vault v, Iterable<String> ids) async {
   final counted = <String>{};
   final inside = selectionContents(v, ids);
   s.former = formerOf(inside);
+  final sizes = (await v.storagesOf([
+    for (final n in inside)
+      if (!n.isFolder) n,
+  ])).iterator;
   for (final n in inside) {
     var twice = 0;
     if (n.isFolder) {
@@ -80,7 +85,8 @@ Future<SelectionStats> selectionStats(Vault v, Iterable<String> ids) async {
       final was = s.files[a.kind] ?? (count: 0, bytes: 0);
       s.files[a.kind] = (count: was.count + 1, bytes: was.bytes + a.size);
     }
-    final size = await v.storageOf(n);
+    sizes.moveNext();
+    final size = sizes.current;
     s.noteBytes += size.note;
     s.fileBytes += math.max(0, size.files - twice);
     s.historyBytes += size.history;
@@ -91,6 +97,53 @@ Future<SelectionStats> selectionStats(Vault v, Iterable<String> ids) async {
   if (s.heavy.length > 5) s.heavy.removeRange(5, s.heavy.length);
   s.noPoster.sort((a, b) => naturalCompare(a.displayTitle, b.displayTitle));
   return s;
+}
+
+/// What [work] gives; when it takes a while, a small window tells so, and
+/// closing it gives up (null).
+Future<T?> whileCounting<T>(BuildContext context, Future<T> work) async {
+  final nav = Navigator.of(context, rootNavigator: true);
+  Route<void>? shown;
+  var over = false;
+  final given = Completer<T?>();
+  final late = Timer(const Duration(milliseconds: 250), () {
+    if (over || !nav.mounted) return;
+    final r = shown = DialogRoute<void>(
+      context: nav.context,
+      builder: (_) => const AlertDialog(
+        key: Key('counting'),
+        content: Row(
+          children: [
+            SizedBox.square(dimension: 24, child: CircularProgressIndicator()),
+            SizedBox(width: 16),
+            Text('Считаю…'),
+          ],
+        ),
+      ),
+    );
+    unawaited(
+      nav.push(r).then((_) {
+        if (!given.isCompleted) given.complete(null);
+      }),
+    );
+  });
+  unawaited(
+    work.then(
+      (v) {
+        if (!given.isCompleted) given.complete(v);
+      },
+      onError: (Object e, StackTrace s) {
+        if (!given.isCompleted) given.completeError(e, s);
+      },
+    ),
+  );
+  try {
+    return await given.future;
+  } finally {
+    over = true;
+    late.cancel();
+    if (shown case final r? when r.isActive) nav.removeRoute(r);
+  }
 }
 
 const _kindLabels = {
@@ -106,8 +159,8 @@ Future<void> showSelectionInfo(
   String? title,
 }) async {
   final vault = context.vault;
-  final s = await selectionStats(vault, ids);
-  if (!context.mounted) return;
+  final s = await whileCounting(context, selectionStats(vault, ids));
+  if (s == null || !context.mounted) return;
   final was = formerBytes(s.former).clamp(0, s.fileBytes);
 
   Widget row(String label, String value, {Key? key}) => Padding(

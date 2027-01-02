@@ -173,6 +173,8 @@ Future<bool> markAgeOfNotes(BuildContext context, List<Node> nodes) async {
   final m = v.media.ageNotes[nodes.first.id];
   final same = nodes.every((n) => v.media.ageNotes[n.id] == m);
   final folder = nodes.any((n) => n.isFolder);
+  if (nodes.any((n) => n.isFolder)) await v.store.fileSizes();
+  if (!context.mounted) return false;
   final (:fresh, :known) = AgeCheck.of(v).inside(nodes);
   final r = await _ask(
     context,

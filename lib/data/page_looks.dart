@@ -98,8 +98,13 @@ class PageLooks extends ChangeNotifier {
   /// Pages of chapters not looked at yet.
   int left() {
     var sum = 0;
+    // One look at the folder, not one for every chapter.
+    final here = {
+      if (_dir.existsSync())
+        for (final f in _dir.listSync()) f.path,
+    };
     for (final (_, c, a) in chapters()) {
-      if (!_file(a.id).existsSync()) sum += math.max(1, c.pages);
+      if (!here.contains(_file(a.id).path)) sum += math.max(1, c.pages);
     }
     return sum;
   }

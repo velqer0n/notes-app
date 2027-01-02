@@ -257,6 +257,8 @@ void main() {
     await back(tester);
     final spec = services.made.single;
     expect((spec['w'], spec['h']), (640, 360));
+    // As good as the source: twice its bits for the same frame.
+    expect(spec['bits'], 4000000);
     expect(spec['sound'], isNotNull);
     final clips = spec['clips']! as List;
     expect(clips, hasLength(2));

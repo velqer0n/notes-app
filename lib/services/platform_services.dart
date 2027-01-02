@@ -629,6 +629,16 @@ abstract class PlatformServices {
   /// 'none' (a silent video) or 'error'.
   Future<String> videoAudio(String path, File out) async => 'error';
 
+  /// The piece [crop] (0…1 of the sides) of a photo turned by [turns]
+  /// quarters clockwise and then mirrored by [flip], every pixel as it was,
+  /// in the full size: a file to be given to [discardPicked], or null.
+  Future<File?> cutPhoto(
+    Uint8List photo, {
+    Rect crop = const Rect.fromLTWH(0, 0, 1, 1),
+    int turns = 0,
+    bool flip = false,
+  }) async => null;
+
   /// A piece of a video into [out] (.mp4), picture and sound as they are;
   /// it starts at the key frame before [from]: 'ok' or 'error'.
   Future<String> videoCut(
@@ -1258,6 +1268,26 @@ class RealPlatformServices extends PlatformServices {
           false;
     } catch (_) {
       return false;
+    }
+  }
+
+  @override
+  Future<File?> cutPhoto(
+    Uint8List photo, {
+    Rect crop = const Rect.fromLTWH(0, 0, 1, 1),
+    int turns = 0,
+    bool flip = false,
+  }) async {
+    try {
+      final p = await _window.invokeMethod<String>('cutPhoto', {
+        'data': photo,
+        'crop': [crop.left, crop.top, crop.right, crop.bottom],
+        'turns': turns,
+        'flip': flip,
+      });
+      return p == null ? null : File(p);
+    } catch (_) {
+      return null;
     }
   }
 

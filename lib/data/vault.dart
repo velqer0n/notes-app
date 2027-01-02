@@ -1552,23 +1552,41 @@ class Vault extends ChangeNotifier {
   void stopAtLock(void Function() stop) => beforeClose.add(() async => stop());
 
   /// Bytes [n] takes on the phone: the note itself, its files, its history.
-  Future<({int note, int files, int history})> storageOf(Node n) async {
+  Future<({int note, int files, int history})> storageOf(Node n) async =>
+      (await storagesOf([n])).single;
+
+  /// The same for many at once, in their order.
+  Future<List<({int note, int files, int history})>> storagesOf(
+    List<Node> nodes,
+  ) async {
     await flush();
-    return _enqueue(() async {
-      Future<int> len(File f) async => await f.exists() ? await f.length() : 0;
-      var files = 0;
+    final paths = <String>[];
+    for (final n in nodes) {
+      paths
+        ..add(store.nodeFile(n.id).path)
+        ..add(store.historyFile(n.id).path);
       for (final a in n.attachments) {
         if (!a.hasBlob) continue;
-        files += await len(store.attachmentFile(a.id));
+        paths.add(store.attachmentFile(a.id).path);
         // An edited one keeps the file as it was beside it.
-        if (a.orig case final o?) files += await len(store.attachmentFile(o));
+        if (a.orig case final o?) paths.add(store.attachmentFile(o).path);
       }
-      return (
-        note: await len(store.nodeFile(n.id)),
-        files: files,
-        history: await len(store.historyFile(n.id)),
-      );
-    });
+    }
+    final sizes = await _enqueue(() => VaultStore.sizesAt(paths));
+    var at = 0;
+    return [
+      for (final n in nodes)
+        () {
+          final note = sizes[at++], history = sizes[at++];
+          var files = 0;
+          for (final a in n.attachments) {
+            if (!a.hasBlob) continue;
+            files += sizes[at++];
+            if (a.orig != null) files += sizes[at++];
+          }
+          return (note: note, files: files, history: history);
+        }(),
+    ];
   }
 
   /// Earlier versions of notes not edited for [age] go (the notes stay).

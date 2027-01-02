@@ -673,6 +673,7 @@ class MangaReaderState extends State<MangaReader>
   // ------------------------------------------------------------------ pages
 
   bool _zoomed = false;
+  final _whole = ValueNotifier(0);
 
   void _turned(int i) {
     final c = _cells![i];
@@ -707,10 +708,17 @@ class MangaReaderState extends State<MangaReader>
     final now = p.page!.round();
     if (!on && now == 0) return _toPrevious();
     if (on && now >= _cells!.length - 1) return _toNext();
-    p.animateToPage(
-      now + (on ? 1 : -1),
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
+    unawaited(
+      p
+          .animateToPage(
+            now + (on ? 1 : -1),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+          )
+          .whenComplete(() {
+            // The page left close up is whole when one comes back to it.
+            if (mounted && !_zoomed) _whole.value++;
+          }),
     );
   }
 
@@ -906,6 +914,7 @@ class MangaReaderState extends State<MangaReader>
                 setState(() => _zoomed = false);
                 _turn(on);
               },
+              whole: _whole,
               onHoldStart: () => unawaited(_pageMenu(c)),
               child: Row(
                 children: [
@@ -938,7 +947,15 @@ class MangaReaderState extends State<MangaReader>
   Offset _lastTap = Offset.zero;
   void _middleTap(Size size) {
     final x = _lastTap.dx / size.width;
-    if (!_zoomed && (x <= _edge || x >= 1 - _edge)) return;
+    if (x <= _edge || x >= 1 - _edge) {
+      // Close up the edges turn too, once it is sure to be no double tap:
+      // that makes the page whole.
+      if (_zoomed && !_loading) {
+        setState(() => _zoomed = false);
+        _turn(_rtl ? x <= _edge : x >= 1 - _edge);
+      }
+      return;
+    }
     _setBars(!_bars);
   }
 

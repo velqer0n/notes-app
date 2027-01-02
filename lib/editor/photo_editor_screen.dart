@@ -235,13 +235,17 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   Attachment get _a => widget.attachment;
 
+  /// The photo that is edited, as it was.
+  late Future<Uint8List> Function() _source;
+
   Future<void> _open() async {
     try {
       // An edited photo opens as it was, with what was changed on top.
       var saved = _a.orig == null ? null : await _vault.readEdit(_a.id);
-      final bytes =
-          await (widget.read?.call() ??
-              _vault.readAttachment(saved == null ? _a.id : _a.orig!));
+      _source = () =>
+          widget.read?.call() ??
+          _vault.readAttachment(saved == null ? _a.id : _a.orig!);
+      final bytes = await _source();
       final draft = await _vault.readEdit(_a.id, draft: true);
       final r = await PhotoRenderer.open(await PhotoRenderer.decode(bytes));
       if (!mounted) return r.dispose();
@@ -424,12 +428,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     final services = context.services;
     setState(() => _busy = 'Сохраняю…');
     try {
-      final img = await r.render(_edit);
-      try {
-        await withPhotoFile<void>(services, img, (f, _) => save(f));
-      } finally {
-        img.dispose();
-      }
+      await withEdited<void>(services, r, _edit, _source, (f, _) => save(f));
       _closed = true;
       await _vault.dropEditPictures(_a.id);
       if (mounted) Navigator.pop(context, (file: _a, fresh: false));
@@ -462,8 +461,7 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
     final services = context.services;
     setState(() => _busy = 'Сохраняю…');
     try {
-      final img = await r.render(_edit);
-      final res = await withPhotoFile<EditedPhoto>(services, img, (
+      final res = await withEdited<EditedPhoto>(services, r, _edit, _source, (
         f,
         ext,
       ) async {
@@ -500,7 +498,6 @@ class PhotoEditorScreenState extends State<PhotoEditorScreen>
         }
         return (file: now, fresh: false);
       });
-      img.dispose();
       _closed = true;
       _draftTimer?.cancel();
       await _vault.writeEdit(_a.id, null, draft: true);

@@ -535,6 +535,25 @@ class PhotoEdit {
       field == null &&
       exact == null;
 
+  /// Only cut and turned by quarters: no pixel has to change.
+  bool get onlyCut =>
+      exact == null &&
+      PhotoEdit(
+        tilt: tilt,
+        tall: tall,
+        wide: wide,
+        round: round,
+        mask: mask,
+        look: look,
+        spots: spots,
+        heals: heals,
+        layers: layers,
+        frame: frame,
+        corners: corners,
+        quad: quad,
+        field: field,
+      ).isPlain;
+
   /// Pictures used besides the photo itself.
   Set<String> get photos => {
     for (final l in layers)

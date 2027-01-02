@@ -63,7 +63,7 @@ class AgeCheck extends ChangeNotifier {
       !_failed.contains(a.id) &&
       (videos || a.kind != AttachmentKind.video) &&
       vault.media.ages[a.id] == null &&
-      vault.store.attachmentFile(a.id).existsSync();
+      vault.store.hasFile(a.id);
 
   /// Looked at as a whole only: the parts are still to come.
   bool _toFinish(Attachment a) {
@@ -97,8 +97,7 @@ class AgeCheck extends ChangeNotifier {
         continue;
       }
       final m = vault.media.ages[a.id];
-      if (m?.by == AgeBy.own ||
-          !vault.store.attachmentFile(a.id).existsSync()) {
+      if (m?.by == AgeBy.own || !vault.store.hasFile(a.id)) {
         continue;
       }
       (m == null || !m.full ? fresh : known).add(a.id);

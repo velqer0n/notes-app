@@ -18,6 +18,7 @@ import '../../data/settings.dart';
 import '../../data/templates.dart';
 import 'own_templates_screen.dart';
 import '../../data/vault.dart';
+import '../../data/vault_store.dart' show VaultStore;
 import '../../app_state.dart';
 import '../app_scope.dart';
 import '../navigation.dart' show arrangeCreateOptions;
@@ -87,9 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     var total = 0;
     final root = context.app.store.root;
     try {
-      await for (final e in root.list(recursive: true)) {
-        if (e is File) total += await e.length();
-      }
+      total = await VaultStore.sizeUnder(root);
     } catch (_) {}
     if (mounted) setState(() => _storageBytes = total);
   }

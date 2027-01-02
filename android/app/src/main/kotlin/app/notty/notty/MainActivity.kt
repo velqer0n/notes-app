@@ -723,6 +723,19 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                         runOnUiThread(answer)
                     }.start()
+                } else if (call.method == "cutPhoto") {
+                    val data = call.argument<ByteArray>("data")!!
+                    val crop = call.argument<List<Double>>("crop")!!
+                    val turns = call.argument<Int>("turns") ?: 0
+                    val flip = call.argument<Boolean>("flip") ?: false
+                    Thread {
+                        val r = try {
+                            cutPhoto(data, crop, turns, flip)
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        runOnUiThread { result.success(r) }
+                    }.start()
                 } else if (call.method == "compressImage") {
                     val path = call.argument<String>("path")!!
                     val maxSide = call.argument<Int>("maxSide") ?: 2048
@@ -753,6 +766,71 @@ class MainActivity : AudioServiceFragmentActivity() {
                     result.notImplemented()
                 }
             }
+    }
+
+    /** A piece of a photo with every pixel as it was, turned by quarters only.
+     *  Null for a kind that is not read by pieces. */
+    private fun cutPhoto(data: ByteArray, crop: List<Double>, turns: Int, flip: Boolean): String? {
+        fun at(i: Int) = if (i < data.size) data[i].toInt() and 255 else 0
+        val jpeg = at(0) == 0xff && at(1) == 0xd8
+        val png = at(0) == 0x89 && at(1) == 0x50
+        val webp = at(0) == 0x52 && at(1) == 0x49 && at(8) == 0x57 && at(9) == 0x45
+        if (!jpeg && !png && !webp) return null
+        // How the file itself asks to be turned, then how it was asked for.
+        val m = Matrix()
+        val how = try {
+            ExifInterface(data.inputStream())
+                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } catch (e: Exception) {
+            0
+        }
+        if (how == 2 || how == 5 || how == 7 || how == 4) m.postScale(-1f, 1f)
+        when (how) {
+            3, 4 -> m.postRotate(180f)
+            5 -> m.postRotate(270f)
+            6 -> m.postRotate(90f)
+            7 -> m.postRotate(90f)
+            8 -> m.postRotate(270f)
+        }
+        m.postRotate(90f * turns)
+        if (flip) m.postScale(-1f, 1f)
+        @Suppress("DEPRECATION")
+        val whole = android.graphics.BitmapRegionDecoder.newInstance(data, 0, data.size, false) ?: return null
+        val w = whole.width
+        val h = whole.height
+        // The turned photo's corner goes to zero; the piece back in the file.
+        val all = android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat())
+        m.mapRect(all)
+        val place = Matrix(m).apply { postTranslate(-all.left, -all.top) }
+        val piece = android.graphics.RectF(
+            Math.round(crop[0] * all.width()).toFloat(), Math.round(crop[1] * all.height()).toFloat(),
+            Math.round(crop[2] * all.width()).toFloat(), Math.round(crop[3] * all.height()).toFloat(),
+        )
+        val back = Matrix()
+        if (!place.invert(back)) return null
+        back.mapRect(piece)
+        val r = android.graphics.Rect(
+            Math.round(piece.left).coerceIn(0, w - 1), Math.round(piece.top).coerceIn(0, h - 1), 0, 0,
+        )
+        r.right = Math.round(piece.right).coerceIn(r.left + 1, w)
+        r.bottom = Math.round(piece.bottom).coerceIn(r.top + 1, h)
+        var bmp = whole.decodeRegion(r, BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }) ?: return null
+        whole.recycle()
+        if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false)
+        val dir = File(cacheDir, "c_${System.nanoTime()}").apply { mkdirs() }
+        // WebP holds no side longer than this.
+        val small = Build.VERSION.SDK_INT >= 30 && maxOf(bmp.width, bmp.height) <= 16383
+        val out = File(dir, if (small) "photo.webp" else "photo.png")
+        val ok = out.outputStream().use {
+            if (small) bmp.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 40, it)
+            else bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bmp.recycle()
+        if (ok) return out.path
+        dir.deleteRecursively()
+        return null
     }
 
     private val pictures = java.util.concurrent.Executors.newFixedThreadPool(2)

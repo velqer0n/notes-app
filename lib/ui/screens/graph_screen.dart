@@ -54,6 +54,24 @@ class _GraphScreenState extends State<GraphScreen> {
   final _transform = TransformationController();
   String? _centeredFor;
 
+  /// The same notes with the same links lie as they lay: counting it again
+  /// for every touch holds the screen up.
+  String _laidOf = '';
+  Map<String, Offset> _was = const {};
+  Map<String, Offset> _laid(RelGraph g) {
+    final of = [
+      g.centerId,
+      for (final n in g.nodes) n.id,
+      '|',
+      for (final e in g.edges) '${e.from}-${e.to}',
+    ].join(' ');
+    if (of != _laidOf) {
+      _laidOf = of;
+      _was = forceLayout(g);
+    }
+    return _was;
+  }
+
   static const _nodeW = 76.0, _nodeH = 78.0;
 
   @override
@@ -79,7 +97,7 @@ class _GraphScreenState extends State<GraphScreen> {
         );
         final tree = _tree && g.hasFamily && center != null;
         final FamilyTree? fam = tree ? familyLayout(g) : null;
-        final pos = fam?.positions ?? forceLayout(g);
+        final pos = fam?.positions ?? _laid(g);
         final nodes = g.nodes.where((n) => pos.containsKey(n.id)).toList();
         return Scaffold(
           appBar: AppBar(

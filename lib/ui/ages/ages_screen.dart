@@ -34,12 +34,23 @@ class AgesScreen extends StatefulWidget {
 class _AgesScreenState extends State<AgesScreen> {
   bool _asked = false;
 
+  /// What files there are is known.
+  bool _ready = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_asked) return;
     _asked = true;
     unawaited(AgePart.instance.look(context.services));
+    unawaited(
+      context.vault.store
+          .fileSizes()
+          .then<void>((_) {}, onError: (_) {})
+          .whenComplete(() {
+            if (mounted) setState(() => _ready = true);
+          }),
+    );
   }
 
   Future<void> _tick(Age a, bool on) async {
@@ -108,6 +119,7 @@ class _AgesScreenState extends State<AgesScreen> {
               ),
             );
           }
+          if (!_ready) return const SizedBox.shrink();
           final shown = v.agesShown;
           final ready = AgePart.instance.ready;
           final (:first, :parts) = check.left();

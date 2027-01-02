@@ -51,6 +51,60 @@ Future<T> withPhotoFile<T>(
   }
 }
 
+/// The same for the photo of [bytes] edited by [e]. One that is only cut or
+/// turned keeps every pixel, and its full size.
+Future<T> withEdited<T>(
+  PlatformServices services,
+  PhotoRenderer r,
+  PhotoEdit e,
+  Future<Uint8List> Function() bytes,
+  Future<T> Function(File f, String ext) use,
+) async {
+  if (e.onlyCut) {
+    final f = await _cut(services, r, e, await bytes());
+    if (f != null) {
+      try {
+        return await use(f, f.path.endsWith('.png') ? '.png' : '.webp');
+      } finally {
+        await services.discardPicked(f);
+      }
+    }
+  }
+  final img = await r.render(e);
+  try {
+    return await withPhotoFile(services, img, use);
+  } finally {
+    img.dispose();
+  }
+}
+
+Future<File?> _cut(
+  PlatformServices services,
+  PhotoRenderer r,
+  PhotoEdit e,
+  Uint8List bytes,
+) async {
+  final f = await services.cutPhoto(
+    bytes,
+    crop: e.crop,
+    turns: e.turns,
+    flip: e.flip,
+  );
+  if (f != null) return f;
+  // A kind the phone cannot take a piece of: drawn whole, if nothing was
+  // made smaller for it, and written without loss.
+  if (math.max(r.source.width, r.source.height) >= PhotoRenderer.maxSide) {
+    return null;
+  }
+  final img = await r.render(e);
+  try {
+    final png = await img.toByteData(format: ui.ImageByteFormat.png);
+    return await services.cutPhoto(Uint8List.sublistView(png!));
+  } finally {
+    img.dispose();
+  }
+}
+
 /// [name] with [ext] where it had the ending of a picture.
 String photoName(String name, String ext) => name.replaceFirst(
   RegExp(

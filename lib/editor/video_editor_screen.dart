@@ -2342,7 +2342,7 @@ class _OptionsSheet extends StatefulWidget {
 
 class _OptionsSheetState extends State<_OptionsSheet> {
   late int _side = widget.side;
-  static double _quality = 0.12;
+  static double _quality = 0;
   static bool _hevc = false;
 
   MakeOptions get _o =>
@@ -2389,7 +2389,12 @@ class _OptionsSheetState extends State<_OptionsSheet> {
             const SizedBox(height: 10),
             const Text('Качество'),
             chips(
-              const [('Лучше', 0.2), ('Обычное', 0.12), ('Легче', 0.07)],
+              const [
+                ('Как в исходном', 0.0),
+                ('Лучше', 0.2),
+                ('Обычное', 0.12),
+                ('Легче', 0.07),
+              ],
               _quality,
               (v) => _quality = v,
             ),

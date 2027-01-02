@@ -9,6 +9,7 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/vault.dart';
 import 'package:notty/editor/photo_edit.dart';
 import 'package:notty/editor/photo_sets.dart';
+import 'package:notty/ui/app_scope.dart';
 import 'package:notty/ui/widgets/photo_gallery.dart';
 
 import 'fakes.dart';
@@ -74,6 +75,15 @@ Future<void> openEditor(WidgetTester tester) async {
 }
 
 void main() {
+  test('only cut and turned, or more than that', () {
+    const cut = Rect.fromLTRB(0.1, 0, 0.9, 1);
+    expect(const PhotoEdit(crop: cut, turns: 1, flip: true).onlyCut, isTrue);
+    expect(const PhotoEdit(crop: cut, tilt: 2).onlyCut, isFalse);
+    expect(const PhotoEdit(crop: cut, round: true).onlyCut, isFalse);
+    expect(const PhotoEdit(crop: cut, frame: 0.1).onlyCut, isFalse);
+    expect(const PhotoEdit(crop: cut, exact: Size(50, 50)).onlyCut, isFalse);
+  });
+
   testWidgets('crop, undo, a draft that waits, replace, bring back', (
     tester,
   ) async {
@@ -109,6 +119,13 @@ void main() {
     await pumpIo(tester);
     expect((await sizeOf(tester, v, id)), const Size(200, 200));
     expect(n.attachments, hasLength(1));
+    // Only cut: no pixel is packed anew with a loss.
+    final asked =
+        (tester.element(find.byType(Scaffold).last).services as FakeServices)
+            .photoCuts;
+    expect(asked.first.$1.width, closeTo(2 / 3, 0.01));
+    expect(asked.first.$1.height, 1);
+    expect(asked.last.$1, const Rect.fromLTWH(0, 0, 1, 1));
 
     // Opened again, it can still be changed from the whole photo.
     await openEditor(tester);

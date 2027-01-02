@@ -277,7 +277,7 @@ class MakeOptions {
   /// The shorter side.
   final int side;
 
-  /// Bits for a pixel of a frame.
+  /// Bits for a pixel of a frame; 0: as good as the videos themselves are.
   final double quality;
 
   /// Smaller files; a few old devices do not play them.
@@ -327,9 +327,30 @@ class VideoMaker {
     return f == 0 ? 30 : f.clamp(12, 60);
   }
 
-  int get bits {
+  /// Packing it anew always loses a little: twice what the source spends on
+  /// the same piece of a frame leaves nothing of it to be seen.
+  int? get _asSource {
     final s = size;
-    var b = s.width * s.height * fps * options.quality;
+    var most = 0.0;
+    for (final c in edit.line) {
+      final i = store.infos[c.src];
+      if (c.photo || i == null || i.bits <= 0) continue;
+      final k = s.width * s.height / (i.width * i.height);
+      most = math.max(most, i.bits * k.clamp(0.25, 1.5) * 2);
+    }
+    return most == 0 ? null : most.clamp(2e6, 80e6).round();
+  }
+
+  int get bits {
+    if (options.quality == 0) {
+      if (_asSource case final b?) return b;
+    }
+    final s = size;
+    var b =
+        s.width *
+        s.height *
+        fps *
+        (options.quality == 0 ? 0.25 : options.quality);
     // No use in many more than the videos had themselves.
     var had = 0.0;
     var photo = false;
