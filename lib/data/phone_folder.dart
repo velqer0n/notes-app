@@ -1475,9 +1475,7 @@ Future<TakenIn> takeIn(
         }
         used[c.key] = i.bytes;
         final line = '${g.title} · ${c.label}';
-        var had = chaptersOf(t)
-            .where((o) => o.of.isEmpty && o.key == c.key)
-            .firstOrNull;
+        var had = chapterLike(chaptersOf(t).where((o) => o.of.isEmpty), c);
         if (given == null && had == null && i.own != null) {
           // One of the languages, here since before under another name.
           for (final o in chaptersOf(t)) {
@@ -1499,9 +1497,7 @@ Future<TakenIn> takeIn(
               name: p.basenameWithoutExtension(i.files.first.name),
               strip: g.strip,
             );
-            had = chaptersOf(t)
-                .where((o) => o.of.isEmpty && o.key == c.key)
-                .firstOrNull;
+            had = chapterLike(chaptersOf(t).where((o) => o.of.isEmpty), c);
           }
         }
         if (given == null &&

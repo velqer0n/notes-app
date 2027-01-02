@@ -213,6 +213,59 @@ void main() {
     expect(find.text('Эпилог'), findsOneWidget);
   });
 
+  testWidgets('«4.5» is seen and ticked like the whole ones', (t) async {
+    final (app, _) = await startApp(t);
+    await setupVault(t);
+    t.view.physicalSize = const Size(800, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final v = app.vault;
+    Future<Node> make(String title, List<String> no) => io(t, () async {
+      final n = await v.createNode(
+        NodeType.note,
+        null,
+        title: title,
+        template: 'title',
+      );
+      n.data['kind'] = 'Манга';
+      setChapters(n, [
+        for (final s in no) Chapter(id: 'c$s', att: 'a$s', number: s),
+      ]);
+      await v.save(n);
+      return n;
+    });
+    Future<void> open(Node n, {bool view = false}) async {
+      if (view) n.data['viewMode'] = true;
+      unawaited(openNode(t.element(find.byType(Scaffold).last), n));
+      await pumpIo(t);
+      await t.pumpAndSettle();
+    }
+
+    final n = await make('Кит', ['1', '1.1', '2', '3', '4', '4.5']);
+    await open(n);
+    await t.tap(find.byKey(const Key('extra_c4.5')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    Set<String> read() => {
+      for (final c in chaptersOf(v.get(n.id)!))
+        if (c.read) c.number,
+    };
+    expect(read(), {'4.5'});
+    await t.tap(find.byKey(const Key('seasonAll_0')));
+    await t.pumpAndSettle();
+    if (find.text('Сегодня').evaluate().isNotEmpty) {
+      await t.tap(find.text('Сегодня'));
+    }
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    expect(read(), {'1', '1.1', '2', '3', '4', '4.5'});
+
+    // Only such ones, none read, looked at without changing: still there.
+    await open(await make('Море', ['1.1', '1.2']), view: true);
+    expect(find.byKey(const Key('extra_c1.1')), findsOneWidget);
+    expect(find.byKey(const Key('extra_c1.2')), findsOneWidget);
+  });
+
   testWidgets('chapters out are learned or typed', (t) async {
     final (app, services) = await startApp(t);
     await setupVault(t);

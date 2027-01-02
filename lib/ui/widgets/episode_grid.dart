@@ -394,7 +394,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         ? (lying > known ? lying : known)
         : known + 12;
     final diary = t.diary;
-    if (widget.viewMode && p.done == 0 && marks.isEmpty && diary.isEmpty) {
+    if (widget.viewMode &&
+        p.done == 0 &&
+        marks.isEmpty &&
+        diary.isEmpty &&
+        lying < 2 &&
+        extras.isEmpty) {
       return const SizedBox.shrink();
     }
     final groups = _groups(count);
@@ -513,7 +518,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             !widget.viewMode &&
             !hereIsAll(t))
           _outLine(context),
-        if (isRead(t) && (extras.isNotEmpty || !t.hasParts))
+        if (extras.isNotEmpty || isRead(t) && !t.hasParts)
           ExtraChaptersRow(title: t, viewMode: widget.viewMode),
         if (!widget.viewMode && !bare)
           Align(
@@ -1237,6 +1242,9 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                                   if (day == null) return;
                                 }
                                 markWatched(t, g.from, g.to, day: day);
+                              }
+                              if (part == null) {
+                                readBetween(t, g.from, g.to, !all);
                               }
                               await _save();
                             },

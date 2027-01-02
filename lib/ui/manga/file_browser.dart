@@ -157,6 +157,10 @@ enum BrowseKind {
   }
 }
 
+/// What lies in the ticked folders, however deep; not `done` while it is
+/// being counted.
+typedef FoldersHold = ({int files, int bytes, bool done});
+
 /// Kept by the screen around it, so that ticks outlive a look at what was
 /// found.
 class BrowseState extends ChangeNotifier {
@@ -172,7 +176,13 @@ class FileBrowser extends StatefulWidget {
   final BrowseState state;
 
   /// Under the list: what is done with the ticked.
-  final Widget Function(BuildContext context, int files, int folders, int bytes)
+  final Widget Function(
+    BuildContext context,
+    int files,
+    int folders,
+    int bytes,
+    FoldersHold? inside,
+  )
   bottom;
 
   const FileBrowser({
@@ -341,6 +351,43 @@ class FileBrowserState extends State<FileBrowser> {
   }
 
   // ----------------------------------------------------------------- ticks
+
+  /// Folders that were counted: how many files and bytes.
+  final _holds = <String, (int, int)>{};
+  bool _counting = false;
+
+  FoldersHold? get _inFolders {
+    final l = _s.chosen.values.where((e) => e.isFolder);
+    if (l.isEmpty) return null;
+    final known = [for (final e in l) ?_holds[e.path]];
+    return (
+      files: known.fold(0, (a, x) => a + x.$1),
+      bytes: known.fold(0, (a, x) => a + x.$2),
+      done: known.length == l.length,
+    );
+  }
+
+  Future<void> _count() async {
+    if (_counting) return;
+    _counting = true;
+    try {
+      while (mounted) {
+        final at = _s.chosen.values
+            .where((e) => e.isFolder && !_holds.containsKey(e.path))
+            .firstOrNull
+            ?.path;
+        if (at == null) break;
+        bool off() => !mounted || !_s.chosen.containsKey(at);
+        final l = await _from.under([at], stopped: off);
+        if (off()) continue;
+        setState(
+          () => _holds[at] = (l.length, l.fold(0, (a, e) => a + e.size)),
+        );
+      }
+    } finally {
+      _counting = false;
+    }
+  }
 
   /// Ticked with a folder it lies in.
   bool _inside(String path) =>
@@ -578,6 +625,11 @@ class FileBrowserState extends State<FileBrowser> {
   Widget build(BuildContext context) {
     final shown = _shown;
     final c = _s.chosen.values;
+    final inside = _inFolders;
+    if (inside == null) _holds.clear();
+    if (inside != null && !inside.done && !_counting) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_count()));
+    }
     final files = c.where((e) => !e.isFolder);
     return Column(
       children: [
@@ -626,6 +678,7 @@ class FileBrowserState extends State<FileBrowser> {
           files.length,
           c.length - files.length,
           files.fold(0, (a, e) => a + e.size),
+          inside,
         ),
       ],
     );

@@ -1183,7 +1183,14 @@ class _RenameDialogState extends State<_RenameDialog> {
           ),
     ];
     if (!renameChapters(widget.node, list)) {
-      return setState(() => _wrong = 'Глава с таким номером уже есть');
+      return setState(
+        () => _wrong = !_one
+            ? 'Такие номера уже есть у других глав'
+            : no.isEmpty
+            ? 'Глава с таким названием уже есть'
+            : 'Глава с таким номером уже есть. Дайте этой другое название, '
+                  'например «цветная», и обе останутся',
+      );
     }
     Navigator.pop(context, true);
   }

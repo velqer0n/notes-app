@@ -249,9 +249,11 @@ Future<Returned> takeBack(
     if (stopped?.call() ?? false) break;
     final c = Chapter.fromJson(l);
     progress?.call(c.label, i / lines.length);
-    final here = chaptersOf(t)
-        .where((o) => o.id == c.id || o.key == c.key)
-        .firstOrNull;
+    final there = chaptersOf(t);
+    final here =
+        there.where((o) => o.id == c.id).firstOrNull ??
+        // Not one that the archive holds by itself: another version.
+        chapterLike(there.where((o) => !lines.any((x) => x['id'] == o.id)), c);
     if (here != null && !here.away) {
       had++;
       continue;

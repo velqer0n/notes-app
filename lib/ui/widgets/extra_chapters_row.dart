@@ -57,6 +57,12 @@ class ExtraChaptersRow extends StatelessWidget {
     await v.save(title);
   }
 
+  Future<void> _toggle(BuildContext context, ExtraChapter e) async {
+    final v = context.vault;
+    readExtraChapter(title, e, !e.read);
+    await v.save(title);
+  }
+
   Future<void> _add(BuildContext context) async {
     final v = context.vault;
     final name = await promptText(
@@ -147,7 +153,14 @@ class ExtraChaptersRow extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Пролог, экстра и другие без счёта', style: dim),
+          Text(
+            list.any((e) => e.between)
+                ? 'Главы с точкой, пролог, экстра'
+                : 'Пролог, экстра и другие без счёта',
+            style: dim,
+          ),
+          if (!viewMode && list.any((e) => e.between))
+            Text('Касание — прочитано, удержание — ещё', style: dim),
           if (list.isNotEmpty) const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -160,9 +173,17 @@ class ExtraChaptersRow extends StatelessWidget {
                     key: Key('extra_${e.id}'),
                     borderRadius: BorderRadius.circular(8),
                     onTap: () => unawaited(
-                      viewMode ? _edit(context, e) : _menu(context, e),
+                      viewMode
+                          ? _edit(context, e)
+                          : e.between
+                          ? _toggle(context, e)
+                          : _menu(context, e),
                     ),
-                    onLongPress: () => unawaited(_edit(context, e)),
+                    onLongPress: () => unawaited(
+                      !viewMode && e.between
+                          ? _menu(context, e)
+                          : _edit(context, e),
+                    ),
                     child: Column(
                       children: [
                         Container(

@@ -215,7 +215,7 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Возраст (обычное/16+/18+): `lib/data/ages.dart` (правила, метки, что скрыто), `age_states.dart` (отбор и подписи), `vault.ages/isClosed/everyNote` (экраны спрашивают `isClosed`, работа с данными берёт `everyNote`), сети `lib/services/age_net.dart`, очередь `age_check.dart`, экраны `lib/ui/ages/`; проверка выбранных заметок и папок — `AgeCheck.inside` и `markAgeOfNotes`; тесты `ages_test`, `ages_widget_test`, поддельная сеть `test/age_fakes.dart`.
 - Поиск страницы по куску: `lib/data/page_find.dart` (сличение), `page_looks.dart` (маленькие копии страниц, `looks/<файл главы>.bin`, зашифрованы), экран `who/photo_search.dart`, рамка `widgets/piece_screen.dart`, тест `page_find_test`.
 - Сколько глав вышло: `lib/data/chapters_out.dart` (MangaUpdates, `data['out']`), вопросы — `lib/ui/chapters_out.dart`, строка в `episode_grid.dart` (`_outLine`).
-- Пролог, экстра, глава 0: `lib/data/extra_chapters.dart` (`data['xeps']`), кружки — `widgets/extra_chapters_row.dart`; после оценки — `ui/rated.dart`.
+- Пролог, экстра, глава 0: `lib/data/extra_chapters.dart` (`data['xeps']`), кружки — `widgets/extra_chapters_row.dart`; «4.5» — `between`. Цветная версия под тем же номером — `isColoured`, `chapterLike` в `manga.dart`; после оценки — `ui/rated.dart`.
 - Оценка студии/автора: `lib/data/makers.dart` (`makersIn`, `sortMakers`), экраны `screens/makers_screen.dart`.
 - Порядок фото, страниц, глав: сетка `widgets/move_grid.dart` (`OrderGrid`, `MoveTile`, `askPlace`), главы — `manga/chapters_order.dart` (`data['chOrder']`, `orderChapters`).
 - Одно окно на одно нажатие: `ui/one_window.dart` (`OneWindow`, `LateTaps`). Папки в поиске: `ui/filter/found_folders.dart`. Оригиналы PDF: `data/pdf_originals.dart`.

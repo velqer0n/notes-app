@@ -86,10 +86,19 @@ class Chapter {
     of: of,
   );
 
-  /// What is the same chapter, wherever it came from.
+  /// What is the same chapter, wherever it came from. The coloured one
+  /// stands beside the one of the same number.
   String get key => number.isEmpty
       ? 'n:${name.toLowerCase()}'
-      : '${volume.isEmpty ? '' : '$volume:'}$number';
+      : '${volume.isEmpty ? '' : '$volume:'}$number'
+            '${isColoured(name) ? ':цвет' : ''}';
+
+  /// It is the chapter of this [number], [volume] and version, as far as
+  /// both say it.
+  bool isOf(String number, String volume, String name) =>
+      this.number == number &&
+      (this.volume == volume || this.volume.isEmpty || volume.isEmpty) &&
+      isColoured(this.name) == isColoured(name);
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -129,6 +138,27 @@ class Chapter {
     },
   );
 }
+
+final _coloured = RegExp(
+  r'(?:^|[\s(\[,·.\-–—])(?:цветн(?:ая|ой|ое)|в цвете|'
+  r'(?:full[\s\-]?)?colou?r(?:ed)?)'
+  r'(?:\s+(?:версия|вариант|version|ver\.?))?[\s)\].]*$',
+  caseSensitive: false,
+);
+
+/// «цветная», «Встреча (в цвете)», «Full Color»: a version of the chapter,
+/// not its name.
+bool isColoured(String name) => _coloured.hasMatch(name);
+
+/// The chapter of [list] that [c] is: of two under one number the one of the
+/// same name.
+Chapter? chapterLike(Iterable<Chapter> list, Chapter c) {
+  final l = list.where((o) => o.key == c.key);
+  return l.where((o) => _sameName(o, c)).firstOrNull ?? l.firstOrNull;
+}
+
+bool _sameName(Chapter a, Chapter b) =>
+    a.shownName.toLowerCase() == b.shownName.toLowerCase();
 
 int compareChapters(Chapter a, Chapter b) {
   if (a.volume.isNotEmpty && b.volume.isNotEmpty) {
@@ -251,15 +281,18 @@ String? chapterNumber(String s) {
 }
 
 /// Puts [changed] chapters in the place of those of the same id. False, and
-/// nothing is done, when two would be the same chapter then.
-bool renameChapters(Node n, List<Chapter> changed) {
+/// nothing is done, when two would be the same chapter then. Of one number
+/// but of different names they are not, unless [strict].
+bool renameChapters(Node n, List<Chapter> changed, {bool strict = false}) {
   final by = {for (final c in changed) c.id: c};
   final list = [for (final c in chaptersOf(n)) by[c.id] ?? c];
+  String id(Chapter c) =>
+      strict ? c.key : '${c.key} ${c.shownName.toLowerCase()}';
   final keys = <String, int>{};
   for (final c in list) {
-    keys[c.key] = (keys[c.key] ?? 0) + 1;
+    keys[id(c)] = (keys[id(c)] ?? 0) + 1;
   }
-  if (changed.any((c) => keys[c.key]! > 1)) return false;
+  if (changed.any((c) => keys[id(c)]! > 1)) return false;
   final names = {
     for (final c in changed)
       if (c.att.isNotEmpty) c.att: '${c.label}.cbz',
@@ -332,7 +365,7 @@ bool countFromOne(Node n) {
   final ok = renameChapters(n, [
     for (final c in chaptersOf(n))
       c.renamed(volume: '', number: by[c.id]?.number ?? c.number),
-  ]);
+  ], strict: true);
   if (ok) n.data.remove('mangaBefore');
   if (!ok && was == true && first > 1) markWatched(n, 1, first - 1, day: '');
   markChapters(n, read, true, days: days);
@@ -360,6 +393,13 @@ void markChapters(
     final total = int.tryParse('${n.data['count'] ?? ''}') ?? 0;
     if (total > 0 && no > total) continue;
     if (isWatched(n, no) == read) continue;
+    // Its other version was read: so was the chapter.
+    if (!read &&
+        list.any(
+          (o) => o.read && o.number == c.number && !ids.contains(o.id),
+        )) {
+      continue;
+    }
     read
         ? markWatched(n, no, no, day: days[c.id] ?? day)
         : unmarkWatched(n, no, no);
@@ -470,9 +510,14 @@ void setChaptersBefore(Node n, int before, bool read, {String day = ''}) {
 }
 
 /// Every volume beginning with chapter 1 again says nothing of the whole.
+/// Two versions of a chapter are of one volume.
 bool _plainNumbers(List<Chapter> list) {
-  final seen = <String>{};
-  return list.every((c) => c.number.isEmpty || seen.add(c.number));
+  final seen = <String, String>{};
+  return list.every(
+    (c) =>
+        c.number.isEmpty ||
+        seen.putIfAbsent(c.number, () => c.volume) == c.volume,
+  );
 }
 
 // ---------------------------------------------------------------- names

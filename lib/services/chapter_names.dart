@@ -8,6 +8,7 @@ import '../data/manga.dart';
 import '../data/models.dart';
 import '../data/page_text.dart';
 import '../data/page_zip.dart';
+import '../data/photo_look.dart' show Pixels;
 import '../data/phone_folder.dart' show sealed;
 import '../data/vault.dart';
 import 'comic_words.dart';
@@ -160,6 +161,25 @@ Future<int> nameChapters(
   return done;
 }
 
+/// All that is written on a page: the name of a chapter may be small and in a
+/// corner. Drawn letters «ГЛАВА» pass for Latin «TAABA»: with no heading, and
+/// nothing of the East there, it is read as Russian too.
+Future<List<TextLine>> readForNames(TextEyes eyes, Pixels px) async {
+  final l = await readPage(eyes, px);
+  final t = pageTells(l);
+  if (l.isEmpty ||
+      t.heading != null ||
+      t.names.isNotEmpty ||
+      l.any((x) => _notLatin.hasMatch(x.text))) {
+    return l;
+  }
+  final ru = await readPage(eyes, px, lang: 'ru');
+  return pageTells(ru).heading != null ? ru : l;
+}
+
+/// Read by the network of the East as its own, or Russian already.
+final _notLatin = RegExp(r'[\u3040-\u30ff\u3400-\u9fff]{2}|[а-яё]{4}');
+
 /// Pages of [v] read by [eyes].
 PageAsk pagesBy(Vault v, TextEyes eyes) {
   String? att;
@@ -179,10 +199,7 @@ PageAsk pagesBy(Vault v, TextEyes eyes) {
         await z.sizeOf(pages[k]) ?? (1, 1),
       );
       if (px == null) return const [];
-      final l = await readPage(eyes, px, pick: headingLines);
-      // A table: all of its lines are wanted.
-      final many = l.where((x) => headingOf(x.text) != null).length;
-      return many > 1 ? await readPage(eyes, px) : l;
+      return await readForNames(eyes, px);
     } on CorruptDataException {
       return const [];
     }

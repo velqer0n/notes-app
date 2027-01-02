@@ -197,13 +197,7 @@ List<WebFile> newChapters(Node? n, List<WebFile> links) {
     for (final MapEntry(key: f, value: c) in webChapters(links).entries)
       if (!got.contains(f.url) &&
           (c.number.isEmpty ||
-              !had.any(
-                (x) =>
-                    x.number == c.number &&
-                    (x.volume == c.volume ||
-                        x.volume.isEmpty ||
-                        c.volume.isEmpty),
-              )))
+              !had.any((x) => x.isOf(c.number, c.volume, c.name))))
         f,
   ];
 }

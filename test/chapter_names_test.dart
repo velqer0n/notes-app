@@ -1,10 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/page_text.dart';
+import 'package:notty/data/photo_look.dart' show Pixels;
 import 'package:notty/data/web_files.dart';
 import 'package:notty/data/web_list.dart';
 import 'package:notty/services/chapter_names.dart';
+import 'package:notty/services/text_eyes.dart';
 
 import 'fakes.dart';
 
@@ -22,7 +26,52 @@ List<TextLine> _page(List<String> l) => [
     ),
 ];
 
+/// One line on a page, read in two ways by the two networks.
+class _TwoEyes implements TextEyes {
+  final String latin, russian;
+  _TwoEyes(this.latin, this.russian);
+
+  @override
+  Future<Float32List> find(Float32List px, int w, int h) async {
+    final out = Float32List(w * h);
+    for (var y = h ~/ 2; y < h ~/ 2 + 20; y++) {
+      out.fillRange(y * w + 40, y * w + w - 40, 1);
+    }
+    return out;
+  }
+
+  @override
+  Future<Float32List> read(
+    Float32List px,
+    int w, {
+    bool russian = false,
+  }) async => Float32List.fromList([
+    for (var i = 1; i <= (russian ? this.russian : latin).length; i++) ...[
+      i.toDouble(),
+      russian ? 0.8 : 0.99,
+    ],
+  ]);
+
+  @override
+  List<String> signs({bool russian = false}) =>
+      (russian ? this.russian : latin).split('');
+  @override
+  Future<void> close() async {}
+}
+
 void main() {
+  test('drawn Russian letters that pass for Latin ones', () async {
+    final px = Pixels(Uint8List(400 * 600 * 4), 400, 600);
+    final l = await readForNames(
+      _TwoEyes('TAABA 2. TNXAR BOAA', 'ГЛАВА 2. ТИХАЯ ВОДА'),
+      px,
+    );
+    expect(pageTells(l).heading?.number, '2');
+    expect(pageTells(l).heading?.name, 'ТИХАЯ ВОДА');
+    final en = await readForNames(_TwoEyes('QUIET WATER', 'ОЦТЕТ'), px);
+    expect(en.single.text, 'QUIET WATER');
+  });
+
   test('what one page tells', () {
     final t = pageTells(
       _page([

@@ -572,7 +572,16 @@ void main() {
     await tap('chName');
     await tester.enterText(find.byKey(const Key('renameNumber')), '2');
     await tap('renameSave');
-    expect(find.text('Глава с таким номером уже есть'), findsOneWidget);
+    expect(find.textContaining('таким номером уже есть'), findsOneWidget);
+    // The same number under another name is another version of it.
+    await tester.enterText(find.byKey(const Key('renameName')), 'цветная');
+    await tap('renameSave');
+    await _settle(tester);
+    expect(find.text('Глава 2 · цветная'), findsOneWidget);
+    expect(find.text('Глава 2'), findsOneWidget);
+    await tester.longPress(find.byKey(Key('chapter_${ids[0]}')));
+    await tester.pumpAndSettle();
+    await tap('chName');
     await tester.enterText(find.byKey(const Key('renameNumber')), '1');
     await tester.enterText(find.byKey(const Key('renameName')), 'Встреча');
     await tap('renameSave');

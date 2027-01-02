@@ -388,7 +388,15 @@ void main() {
     // A folder ticked whole, one thing of it taken off.
     await tester.tap(find.byKey(const Key('tick_Music')));
     await _settle(tester);
-    expect(find.textContaining('1 папка и 2 файла'), findsOneWidget);
+    // What the folder holds is counted too, not only the files beside it.
+    await _until(
+      tester,
+      () => find
+          .textContaining('1 папка и 2 файла: всего ')
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(find.textContaining('всего 3 файла, 10 Б'), findsOneWidget);
     await tester.tap(find.byKey(const Key('dir_Music')));
     await _settle(tester);
     await tester.tap(find.byKey(const Key('tick_Песня.mp3')));

@@ -34,10 +34,17 @@ import 'file_browser.dart';
 
 String _files(int n) => '$n ${manyWord(n, 'файл', 'файла', 'файлов')}';
 
-String chosenWords(int files, int folders, int bytes) => [
-  if (folders > 0) '$folders ${manyWord(folders, 'папка', 'папки', 'папок')}',
-  if (files > 0) '${_files(files)}, ${formatSize(bytes)}',
-].join(' и ');
+/// [inside]: what the folders hold; the size is of all that will be taken.
+String chosenWords(int files, int folders, int bytes, FoldersHold? inside) {
+  final what = [
+    if (folders > 0) '$folders ${manyWord(folders, 'папка', 'папки', 'папок')}',
+    if (files > 0) _files(files),
+  ].join(' и ');
+  if (inside == null) return '$what, ${formatSize(bytes)}';
+  if (!inside.done) return '$what, считаю размер…';
+  return '$what: всего ${_files(files + inside.files)}, '
+      '${formatSize(bytes + inside.bytes)}';
+}
 
 /// Files of the phone ticked in its folders, as many as wanted; the phone's
 /// own chooser where the folders are not allowed.
@@ -676,7 +683,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
     key: _browser,
     source: _source,
     state: _look,
-    bottom: (context, files, folders, bytes) {
+    bottom: (context, files, folders, bytes, inside) {
       final any = files + folders > 0;
       final title = folderTitle(_look.at);
       if (!any && _look.at == _source.root) return const SizedBox.shrink();
@@ -690,7 +697,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
                 children: [
                   Expanded(
                     child: Text(
-                      chosenWords(files, folders, bytes),
+                      chosenWords(files, folders, bytes, inside),
                       key: const Key('phoneChosen'),
                     ),
                   ),

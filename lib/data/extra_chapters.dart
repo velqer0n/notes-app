@@ -17,6 +17,9 @@ class ExtraChapter {
   final EpisodeMark mark;
   const ExtraChapter(this.id, this.chapter, this.name, this.read, this.mark);
 
+  /// «4.5»: between the numbered ones, a tap marks it as theirs does.
+  bool get between => (double.tryParse(chapter?.number ?? '') ?? 0) > 0;
+
   /// What fits in a circle.
   String get short {
     final no = chapter?.number ?? '';
@@ -42,7 +45,7 @@ Map<String, dynamic> _all(Node n) => {
 /// Of a title that is read: in the order of its chapters, then those written
 /// down by hand.
 List<ExtraChapter> extraChapters(Node n) {
-  if (!isRead(n)) return const [];
+  if (!isRead(n) && n.data['chapters'] == null) return const [];
   final kept = _all(n);
   EpisodeMark mark(String id) =>
       EpisodeMark.fromJson((kept[id] as Map?)?['m'] as Map? ?? const {});
@@ -92,6 +95,15 @@ void readExtraChapter(Node n, ExtraChapter e, bool read) {
     'read': read,
   });
 }
+
+/// «4.5» goes along when all from [from] to [to] are marked at once.
+void readBetween(Node n, int from, int to, bool read) => markChapters(n, {
+  for (final e in extraChapters(n))
+    if (e.between &&
+        double.parse(e.chapter!.number) > from - 1 &&
+        double.parse(e.chapter!.number) < to + 1)
+      e.chapter!.id,
+}, read);
 
 void markExtraChapter(Node n, ExtraChapter e, EpisodeMark m) {
   final was = {...?(_all(n)[e.id] as Map?)?.cast<String, dynamic>()};

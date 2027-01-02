@@ -438,12 +438,8 @@ String? alreadyHere(Vault v, String file, {String comic = ''}) {
   }
   final n = titleFor(v, c.title.isEmpty ? comic : c.title);
   if (n == null) return null;
-  return chaptersOf(n).any(
-        (x) =>
-            x.number == c.number &&
-            x.number.isNotEmpty &&
-            (x.volume == c.volume || x.volume.isEmpty || c.volume.isEmpty),
-      )
+  return chaptersOf(n)
+          .any((x) => x.number.isNotEmpty && x.isOf(c.number, c.volume, c.name))
       ? n.displayTitle
       : null;
 }

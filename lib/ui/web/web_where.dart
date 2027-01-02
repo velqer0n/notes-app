@@ -238,13 +238,8 @@ class _PlaceState extends State<_Place> {
     final n = _into, no = _number.text.trim().replaceAll(',', '.');
     return n != null &&
         no.isNotEmpty &&
-        chaptersOf(n).any(
-          (c) =>
-              c.number == no &&
-              (c.volume.isEmpty ||
-                  _volume.text.trim().isEmpty ||
-                  c.volume == _volume.text.trim()),
-        );
+        chaptersOf(n)
+            .any((c) => c.isOf(no, _volume.text.trim(), _name.text.trim()));
   }
 
   @override

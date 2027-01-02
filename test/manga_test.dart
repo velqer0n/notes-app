@@ -278,6 +278,53 @@ void main() {
     expect(chapterNumber('три'), isNull);
   });
 
+  test('a chapter in colour stands beside the plain one', () async {
+    for (final s in ['цветная', 'Встреча (в цвете)', 'Full Color', 'colored']) {
+      expect(isColoured(s), isTrue, reason: s);
+    }
+    for (final s in ['', 'Цветные сны', 'Цветок', 'Colors of wind']) {
+      expect(isColoured(s), isFalse, reason: s);
+    }
+    final n = Node(id: 'n', type: NodeType.note)..data['kind'] = 'Манга';
+    setChapters(n, [
+      Chapter(id: 'a', number: '1'),
+      Chapter(id: 'b', number: '2'),
+      Chapter(id: 'c', number: '3'),
+    ]);
+    final c = chaptersOf(n)[1];
+    expect(renameChapters(n, [c.renamed(number: '1')]), isFalse);
+    expect(
+      renameChapters(n, [c.renamed(number: '1', name: 'цветная')]),
+      isTrue,
+    );
+    expect([for (final c in chaptersOf(n)) c.id], ['a', 'b', 'c']);
+    // Both count as the one chapter of the title.
+    markChapters(n, {'a', 'b'}, true);
+    expect(isWatched(n, 1), isTrue);
+    markChapters(n, {'b'}, false);
+    expect(isWatched(n, 1), isTrue);
+    markChapters(n, {'a'}, false);
+    expect(isWatched(n, 1), isFalse);
+
+    // From files too: neither is taken for a repeat of the other.
+    final (_, v) = await newVault();
+    Future<TakenIn> take(String name, int seed) async {
+      final root = await tempDir();
+      File('${root.path}/$name.zip')
+          .writeAsBytesSync(zipOf(pages(3, seed: seed)));
+      return takeIn(v, (await scanFolder(root))!, null, await tempDir());
+    }
+
+    await take('Кит Глава 1', 1);
+    await take('Кит Глава 1 цветная', 2);
+    final r = await take('Кит Глава 1 (цветная)', 2);
+    expect(
+      [for (final c in chaptersOf(v.allNotes().single)) c.label],
+      ['Глава 1', 'Глава 1 · цветная'],
+    );
+    expect(r.repeats, 1);
+  });
+
   test('more chapters later, right into the title', () async {
     final (_, v) = await newVault();
     // The same file each time: an archive made anew has another time in it.

@@ -278,7 +278,13 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
     ),
   );
 
-  Widget _bottom(BuildContext context, int files, int folders, int bytes) {
+  Widget _bottom(
+    BuildContext context,
+    int files,
+    int folders,
+    int bytes,
+    FoldersHold? inside,
+  ) {
     final any = files + folders > 0;
     final empty = _source.byPath.isEmpty;
     return Padding(
@@ -287,7 +293,7 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
         children: [
           Text(
             any
-                ? chosenWords(files, folders, bytes)
+                ? chosenWords(files, folders, bytes, inside)
                 : empty
                 ? 'Сюда ложится всё, что прислали с компьютера и скачали с сайтов'
                 : 'Лежит здесь 2 недели, потом удалится. Взятое в Notty '

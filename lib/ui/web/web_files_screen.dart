@@ -141,8 +141,7 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
     return chaptersOf(n).any(
       (x) => c.number.isEmpty
           ? c.name.isNotEmpty && x.name == c.name
-          : x.number == c.number &&
-                (x.volume == c.volume || x.volume.isEmpty || c.volume.isEmpty),
+          : x.isOf(c.number, c.volume, c.name),
     );
   }
 
