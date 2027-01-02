@@ -219,6 +219,24 @@ Map<String, List<String>> givenBy(Node folder) => {
       '${e.key}': [for (final x in e.value as List) '$x'],
 };
 
+/// [folder] leaves its place: what it has from the folders over it becomes
+/// its own. Not saved here.
+void giveFromAbove(Vault v, Node folder) {
+  final all = givenBy(folder);
+  final had = all.length;
+  for (final f in v.path(folder.parentId).reversed) {
+    if (!f.isFolder) continue;
+    for (final e in givenBy(f).entries) {
+      if (e.value.isNotEmpty) all.putIfAbsent(e.key, () => e.value);
+    }
+  }
+  if (all.length == had) return;
+  if (all.remove('author') case final a? when a.isNotEmpty) {
+    folder.data['author'] = a.first;
+  }
+  if (all.isNotEmpty) folder.data['give'] = all;
+}
+
 Future<void> setGiven(
   Vault v,
   Node folder,
@@ -236,15 +254,21 @@ Future<void> setGiven(
 }
 
 /// Fills what is empty in [n], new in a folder that gives something; the
-/// nearest folder goes first. Not saved here.
-void fillFromFolders(Vault v, Node n) {
+/// nearest folder goes first. [suited]: only what its kind has, for a note
+/// that is no comic just made. Not saved here; whether anything changed.
+bool fillFromFolders(Vault v, Node n, {bool suited = false}) {
+  var changed = false;
   for (final f in v.path(n.parentId).reversed) {
     if (!f.isFolder) continue;
     for (final MapEntry(:key, :value) in givenBy(f).entries) {
       final field = commonFieldsOfAll.where((x) => x.key == key).firstOrNull;
-      if (field == null || value.isEmpty || commonValues(n, key).isNotEmpty) {
+      if (field == null ||
+          value.isEmpty ||
+          commonValues(n, key).isNotEmpty ||
+          suited && !fieldSuits(field, n)) {
         continue;
       }
+      changed = true;
       if (key == 'tags') {
         n.tags = [...value];
       } else {
@@ -252,4 +276,38 @@ void fillFromFolders(Vault v, Node n) {
       }
     }
   }
+  return changed;
+}
+
+/// The same for a note that is there, and saved.
+Future<void> takeGiven(Vault v, Node n) async {
+  if (v.get(n.id) != null && fillFromFolders(v, n, suited: true)) {
+    await v.save(n, touch: false);
+  }
+}
+
+/// [ids] were moved into a folder: what it gives goes to those of them, and
+/// in them, that have nothing there. How many; as they were is added to
+/// [saved], for taking it back.
+Future<int> giveMoved(
+  Vault v,
+  Iterable<String> ids,
+  Map<String, Map<String, dynamic>> saved,
+) async {
+  final at = ids.map(v.get).nonNulls.firstOrNull;
+  if (at == null || !v.path(at.parentId).any((f) => givenBy(f).isNotEmpty)) {
+    return 0;
+  }
+  var count = 0;
+  for (final n in commonNotes(v, ids)) {
+    final c = n.clone();
+    if (!fillFromFolders(v, c, suited: true)) continue;
+    saved.putIfAbsent(n.id, () => jsonClone(n.toJson()));
+    n
+      ..data = c.data
+      ..tags = c.tags;
+    await v.save(n, touch: false);
+    count++;
+  }
+  return count;
 }

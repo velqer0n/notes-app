@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../widgets/move_grid.dart';
+import '../../data/common_data.dart';
 import '../../data/author_of.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
@@ -205,10 +206,10 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
             : 'Комикс · $author',
         template: 'title',
       );
-      to.data
-        ..['kind'] = 'Манга'
-        ..addAll({...said.$2}..remove('tags'));
+      to.data.addAll({...said.$2}..remove('tags'));
       to.tags = [for (final x in said.$2['tags'] as List? ?? const []) '$x'];
+      fillFromFolders(v, to);
+      if (to.str('kind').isEmpty) to.data['kind'] = 'Манга';
       await v.save(to);
     }
     // A number that is a word is the name of the chapter.

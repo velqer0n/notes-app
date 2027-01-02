@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/natural_sort.dart';
+import '../../data/common_data.dart';
 import '../../data/book_reader.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
@@ -49,6 +50,7 @@ Future<void> addStory(
       ),
     ),
   );
+  await takeGiven(v, n);
 }
 
 /// Keeps [books]: several as stories of their own or as one, as the user
@@ -630,6 +632,7 @@ Future<Node> _create(
   if (book.genres.isNotEmpty) n.data['genres'] = book.genres;
   n.text = book.about;
   await fillStory(vault, services, n, book, found);
+  await takeGiven(vault, n);
   return n;
 }
 

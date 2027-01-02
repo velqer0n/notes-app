@@ -166,6 +166,8 @@ extraSet (доп или нет; по умолчанию доп = OVA/спешл/
 - Длинный текст записи: `lib/ui/widgets/long_text.dart` (`LongText`, `piecesOfLong`): от `longTextFrom` знаков куски, каждый своё поле, следующие — по прокрутке. Большой список файлов: `AttachmentsView.filesMax`.
 - Замена: `lib/data/replace.dart`, `screens/replace_screen.dart`. Папка: `lib/data/folder_rules.dart` (`data['fresh']`, применяет `Vault.createNode`). Недавние поиски — в `DayLog`, не в настройках: те не зашифрованы.
 - Части больших файлов: `lib/data/parts.dart` (раздача по частям `dealOut`, метка части в конце zip `PartMark`, куски `cutPiece`/`PieceSet`), `lib/data/pack_parts.dart` (`.notty`: `PackInside`, `joinPack`, `PackWaiting` — каких частей ждёт папка), `lib/data/page_zip.dart` (zip64, потоковая запись), видео — `VideoParts.kt`. Экраны в `lib/ui/parts/`: `split_source.dart` (что внутри и план), `split_screen.dart`, `pick_inside.dart`, `join_flow.dart`, `made_file.dart`. Готовое лежит сутки в `made_parts` (`exported_packs.dart`).
+- Отметки в файле папки: `lib/data/pack_marks.dart` (`marksToSend`, `takeMarks`); вопросы — `_askShut`, `_askMarks` в `folder_pack_ui.dart`.
+- Автор от папки при добавлении и перемещении: `takeGiven`, `giveMoved` в `common_data.dart`.
 - Куда ляжет папка из файла: `packPlace` в `lib/data/folder_pack.dart`, вопрос — `_whereTo` в `folder_pack_ui.dart`.
 - Одинаковые файлы: `SimilarScreen(only: ids)` / `openSimilar` в `lib/ui/widgets/similar_media.dart` (строка меню `same`).
 - Меню открытой папки (⋮) — тот же `showItemActions(inside: true)`; строки, полезные и папке, и заметке, держать в обоих меню (`test/same_in_menus_test.dart`).

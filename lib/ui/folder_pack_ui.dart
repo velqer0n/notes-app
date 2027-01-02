@@ -8,6 +8,7 @@ import '../core/crypto.dart';
 import '../data/exported_packs.dart';
 import '../data/folder_pack.dart';
 import '../data/models.dart';
+import '../data/pack_marks.dart' show marksToSend;
 import '../data/pack_parts.dart';
 import '../data/pack_resume.dart';
 import '../data/parts.dart';
@@ -68,6 +69,81 @@ void _sayLost(BuildContext context, int files) {
   );
 }
 
+/// Folders with a password inside [tops]: opened, left out knowingly, or the
+/// whole thing is given up (false).
+Future<bool> _askShut(BuildContext context, List<Node> tops) async {
+  final vault = context.vault;
+  final skip = <String>{};
+  while (true) {
+    final shut = {
+      for (final n in tops)
+        for (final f in packShut(vault, n))
+          if (!skip.contains(f.id)) f.id: f,
+    }.values.toList();
+    if (shut.isEmpty) return true;
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        key: const Key('packShut'),
+        title: Text('Внутри папки под паролем: ${shut.length}'),
+        content: const Text(
+          'Закрытые папки в файл не войдут. Откройте их, чтобы взять и их: '
+          'в файле они останутся под своими паролями.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('БЕЗ НИХ'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('ОТКРЫТЬ'),
+          ),
+        ],
+      ),
+    );
+    if (open == null || !context.mounted) return false;
+    if (!open) return true;
+    for (final f in shut) {
+      if (!await ensureFolderOpen(context, vault, f)) skip.add(f.id);
+      if (!context.mounted) return false;
+    }
+  }
+}
+
+/// Whether hearts, albums and marks go along; asked only when there are any.
+/// Null = changed one's mind.
+Future<bool?> _askMarks(BuildContext context, List<Node> tops) async {
+  final vault = context.vault;
+  if (marksToSend(vault, [for (final n in tops) ...packContents(vault, n)]) ==
+      null) {
+    return false;
+  }
+  return showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      scrollable: true,
+      key: const Key('packMarks'),
+      title: const Text('Взять и ваши отметки?'),
+      content: const Text(
+        'Избранное, альбомы, кто на фото, возраст 16+/18+, закладки в видео. '
+        'Для себя берите, для другого человека лучше без них.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('БЕЗ НИХ'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('ВЗЯТЬ'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// "Выгрузить в файл", a folder or a note alone: asks a password (twice) and shares the file.
 Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   final vault = context.vault;
@@ -77,6 +153,9 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
   }
   if (!context.mounted) return;
   if (!await agesGoOut(context, [folder.id]) || !context.mounted) return;
+  if (!await _askShut(context, [folder]) || !context.mounted) return;
+  final marks = await _askMarks(context, [folder]);
+  if (marks == null || !context.mounted) return;
   final alone = !folder.isFolder;
   final count = packContents(vault, folder).length - 1;
   final pw = await askNewPassword(
@@ -102,6 +181,7 @@ Future<void> exportFolderFlow(BuildContext context, Node folder) async {
         pw,
         File('${dir.path}/${_fileName(folder.displayTitle)}'),
         dir,
+        marks: marks,
         onLost: (n) => lost += n,
       ),
     );
@@ -258,6 +338,9 @@ Future<bool> exportSeveralFlow(
     'Выгрузить в файл (с паролем)',
   );
   if (together == null || !context.mounted) return false;
+  if (!await _askShut(context, tops) || !context.mounted) return false;
+  final marks = await _askMarks(context, tops);
+  if (marks == null || !context.mounted) return false;
   final pw = await askNewPassword(
     context,
     together ? 'Пароль для файла' : 'Пароль для файлов',
@@ -290,6 +373,7 @@ Future<bool> exportSeveralFlow(
           File('${dir.path}/${_fileName(all.title)}'),
           dir,
           tops: tops,
+          marks: marks,
           onLost: (n) => lost += n,
         ),
       );
@@ -314,6 +398,7 @@ Future<bool> exportSeveralFlow(
           pw,
           File('${dir.path}/$name'),
           dir,
+          marks: marks,
           onLost: (n) => lost += n,
         );
         out.add(await keepExport(app, n.id, f));

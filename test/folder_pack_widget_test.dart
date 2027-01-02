@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:notty/data/ages.dart';
 import 'package:notty/data/folder_pack.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/services/background_work.dart';
@@ -93,6 +94,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ЗАГРУЗИТЬ'), findsNothing);
     expect(v.all.where((n) => n.title == 'Мир'), hasLength(2));
+  });
+
+  testWidgets('a folder shut inside and the marks are asked about', (t) async {
+    packIterations = 1000;
+    final (app, services) = await startApp(t);
+    await setupVault(t);
+    final v = app.vault;
+    final f = (await t.runAsync(() async {
+      final f = await v.createNode(NodeType.folder, null, title: 'Мир');
+      final shut = await v.createNode(NodeType.folder, f.id, title: 'Тайное');
+      await v.createNode(NodeType.note, shut.id, title: 'Внутри');
+      await v.setFolderPassword(shut.id, 'ключ');
+      v.unlockedFolders.remove(shut.id);
+      await v.setAgeOfNotes([f.id], Age.ordinary);
+      return f;
+    }))!;
+    await t.pumpAndSettle();
+    unawaited(exportFolderFlow(t.element(find.byType(Scaffold).first), f));
+    await t.pumpAndSettle();
+    expect(find.text('Внутри папки под паролем: 1'), findsOneWidget);
+    await t.tap(find.text('ОТКРЫТЬ'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'ключ');
+    await t.pump();
+    await t.tap(find.text('ОТКРЫТЬ').last);
+    await pumpUntil(t, find.byKey(const Key('packMarks')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('ВЗЯТЬ'));
+    await t.pumpAndSettle();
+    for (final ok in ['ДАЛЕЕ', 'ВЫГРУЗИТЬ']) {
+      await t.enterText(find.byType(TextField).last, 'п');
+      await t.pump();
+      await t.tap(find.text(ok));
+      await pumpIo(t, rounds: 20);
+    }
+    await _until(t, () => services.shared.isNotEmpty);
+    await t.pumpAndSettle();
+    final info = (await t.runAsync(
+      () async => readPackInfo(services.shared.single, Directory.systemTemp),
+    ))!;
+    expect(info.notes, 2);
+    packIterations = 150000;
   });
 
   testWidgets('a note alone goes out to a file and comes back', (tester) async {

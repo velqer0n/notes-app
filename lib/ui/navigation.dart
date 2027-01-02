@@ -6,6 +6,7 @@ import 'widgets/similar_media.dart' show openSimilar;
 import 'pdf/scan.dart';
 import 'screens/common_data_screen.dart';
 import 'web/web_photos_screen.dart' show checkSite, openWebPhotos, sitesOf;
+import '../data/common_data.dart';
 import '../data/shrink_plan.dart' show canShrink;
 import 'folder_shrink.dart';
 import '../data/phone_folder.dart' show phoneFoldersOf;
@@ -175,19 +176,24 @@ Future<void> dropInto(
   try {
     final saved = vault.remember(ids);
     await vault.move(ids, folderId);
+    final given = _givenWords(await giveMoved(vault, ids, saved));
     logChange(vault, movedWords(vault, ids, folderId), saved);
     if (context.mounted) {
       showSnack(
         context,
         ids.length == 1
-            ? 'Перемещено в «${target?.displayTitle ?? 'Главная'}»'
-            : 'Перемещено (${ids.length}) в «${target?.displayTitle ?? 'Главная'}»',
+            ? 'Перемещено в «${target?.displayTitle ?? 'Главная'}»$given'
+            : 'Перемещено (${ids.length}) в '
+                  '«${target?.displayTitle ?? 'Главная'}»$given',
       );
     }
   } on VaultException catch (e) {
     if (context.mounted) showSnack(context, e.message);
   }
 }
+
+String _givenWords(int n) =>
+    n == 0 ? '' : '. Автор и остальное от папки записаны: $n';
 
 /// A note (or several) dropped on another note: put them together into a
 /// new folder, or link them ("Рудеус — муж Сильфии").
@@ -312,6 +318,8 @@ Future<void> createAndOpen(
     context,
     MaterialPageRoute(builder: (_) => EditorScreen(nodeId: n.id, isNew: true)),
   );
+  // Only now: an empty one is not kept, and what it is was not known before.
+  await takeGiven(vault, n);
 }
 
 class CreateOption {
@@ -1318,10 +1326,11 @@ Future<void> moveItems(BuildContext context, List<String> ids) async {
   final saved = vault.remember(ids);
   try {
     await vault.move(ids, r.$2);
+    final given = _givenWords(await giveMoved(vault, ids, saved));
     if (context.mounted) {
       undoToast(
         context,
-        'Перемещено: ${ids.length}',
+        'Перемещено: ${ids.length}$given',
         saved,
         log: movedWords(vault, ids, r.$2),
       );

@@ -741,13 +741,16 @@ class VaultStore {
     final enc = ZipFileEncoder();
     // Contents are encrypted, compressing them only costs time.
     enc.create(target.path, level: ZipFileEncoder.store);
-    // media.bin: albums, favourites, marks, the media trash.
+    // media.bin: albums, favourites, marks, the media trash; log.bin: what
+    // was read and for how long, kept searches, names said one way.
     for (final name in [
       'meta.json',
       'settings.json',
       'templates.bin',
       'media.bin',
       'signs.bin',
+      'log.bin',
+      'translated.bin',
     ]) {
       final f = File(p.join(root.path, name));
       if (await f.exists()) await enc.addFile(f, name);
@@ -867,6 +870,11 @@ class VaultStore {
       final wanted = same
           ? blobsOf(check.nodes, await staged.readMedia(cipher))
           : const <String, Attachment>{};
+      // Copies made before these went along: what is here stays.
+      for (final f in [if (same) logFile, if (same) translatedFile]) {
+        final to = File(p.join(staging.path, p.basename(f.path)));
+        if (await f.exists() && !await to.exists()) await f.copy(to.path);
+      }
       final info = File(p.join(staging.path, copyInfo));
       if (await info.exists()) await info.delete();
       final old = _aside;

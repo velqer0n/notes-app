@@ -7,8 +7,10 @@ import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:path/path.dart' as p;
 
 import '../core/crypto.dart';
+import 'common_data.dart' show giveFromAbove;
 import 'custom_templates.dart';
 import 'models.dart';
+import 'pack_marks.dart';
 import 'pack_merge.dart';
 import 'pack_parts.dart';
 import 'pack_resume.dart';
@@ -116,6 +118,16 @@ List<Node> packContents(Vault v, Node folder) {
   return out;
 }
 
+/// Folders under [folder] that are behind a password now and so would stay
+/// out of its pack.
+List<Node> packShut(Vault v, Node folder) => [
+  for (final n in packContents(v, folder))
+    if (n.isFolder)
+      for (final f in v.all)
+        if (f.parentId == n.id && f.isFolder && !f.isTrashed)
+          if (v.needsUnlock(f)) f,
+];
+
 /// Of the chosen [ids] those that lie in no other chosen folder: what lies
 /// in one goes with it.
 List<Node> packTops(Vault v, Iterable<String> ids) {
@@ -145,6 +157,8 @@ Future<File> exportFolder(
   bool complete = false,
   Map<String, dynamic>? base,
   Set<String> known = const {},
+  // Hearts, albums, age marks and the like go along.
+  bool marks = false,
   // Files that do not open or are not here: the pack goes without them.
   void Function(int files)? onLost,
 }) async {
@@ -159,6 +173,12 @@ Future<File> exportFolder(
       n.clone(),
   ];
   final inside = {for (final n in tops ?? const <Node>[]) n.id};
+  // What folders above give to comics does not get lost on the way.
+  for (final n in nodes) {
+    if (n.isFolder && (n.id == folder.id || inside.contains(n.id))) {
+      giveFromAbove(v, n);
+    }
+  }
   final salt = randomBytes(16);
   final cipher = await Cipher.fromBytes(
     await Cipher.deriveKey(password, salt, iterations),
@@ -244,6 +264,7 @@ Future<File> exportFolder(
           case final l when l.isNotEmpty)
         'frames': l,
       'base': ?base,
+      if (marks) 'marks': ?marksToSend(v, nodes),
       // Own templates the notes use, so they look the same elsewhere.
       'templates': [
         for (final t in customTemplates)
@@ -833,6 +854,13 @@ Future<Node> importFolder(
       final id = ids[x];
       return id != null && used.contains(id) ? id : null;
     })) {
+      await v.saveMedia();
+    }
+    final notes = {for (final j in raw) '${j['id']}'};
+    if (takeMarks(v, body['marks'], (x) {
+      final id = ids[x];
+      return id != null && used.contains(id) ? id : null;
+    }, (x) => notes.contains(x) ? ids[x] : null)) {
       await v.saveMedia();
     }
     later.removeWhere((_, id) => !used.contains(id));

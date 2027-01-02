@@ -48,6 +48,7 @@
    "lib/ui/screens/exports*",
    "lib/data/exported*",
    "lib/data/folder_pack.dart",
+   "lib/data/pack_marks.dart",
    "lib/ui/folder_pack_ui.dart",
    "lib/data/pack_*",
    "lib/services/pc_*",

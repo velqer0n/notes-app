@@ -4,6 +4,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/common_data.dart';
 import '../../data/author_of.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
@@ -52,8 +53,9 @@ class WebPlace {
       title: title.isEmpty ? 'Комикс с сайта' : title,
       template: 'title',
     );
-    n.data['kind'] = 'Манга';
     if (author.isNotEmpty) n.data['author'] = author;
+    fillFromFolders(v, n);
+    if (n.str('kind').isEmpty) n.data['kind'] = 'Манга';
     await v.save(n);
     return n;
   }

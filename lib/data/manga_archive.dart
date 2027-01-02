@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../core/crypto.dart';
+import 'common_data.dart' show commonFieldsOfAll, fillFromFolders;
 import 'folder_pack.dart' show packIterations;
 import 'manga.dart';
 import 'models.dart';
@@ -61,6 +62,30 @@ String _span(List<Chapter> l) {
   if (a.number.isEmpty || b.number.isEmpty) return '${l.length} гл';
   final v = a.volume.isEmpty || a.volume == b.volume ? '' : '${a.volume}-';
   return a == b ? a.number : '$v${a.number}–${b.number}';
+}
+
+/// What is known of [t] besides its chapters, should it be deleted before
+/// they come back: who made it, of what kind, its tags; with [whole] all that
+/// is written there, which a file open to anyone must not tell.
+Map<String, dynamic> _aboutOf(Vault v, Node t, {required bool whole}) {
+  final n = t.clone();
+  fillFromFolders(v, n);
+  const own = {
+    'chapters', 'chOrder', 'mangaAt', 'relations', 'lock', //
+    'template', 'lid', 'packBase', 'packAt', 'anchor',
+  };
+  final common = {for (final f in commonFieldsOfAll) f.key};
+  // Pictures stay behind, and what shows them with them.
+  final files = [for (final a in n.attachments) a.id];
+  return {
+    'data': {
+      for (final e in n.data.entries)
+        if (whole ? !own.contains(e.key) : common.contains(e.key))
+          if (jsonEncode(e.value) case final s when !files.any(s.contains))
+            e.key: e.value,
+    },
+    'tags': n.tags,
+  };
 }
 
 /// Chapters [ids] of [t] as files in [out], each no longer than
@@ -138,6 +163,7 @@ Future<List<(File, List<String>)>> archiveChapters(
           'title': t.title,
           'titleId': t.id,
           'kind': t.str('kind'),
+          'about': _aboutOf(v, t, whole: password.isNotEmpty),
           'chapters': lines,
         };
         Cipher? lock;
@@ -239,6 +265,11 @@ Future<Returned> takeBack(
     t = await v.createNode(NodeType.note, null, title: name, template: 'title');
     final kind = '${body['kind'] ?? ''}';
     t.data['kind'] = kind.isEmpty ? 'Манга' : kind;
+    if (body['about'] case {'data': final Map d, 'tags': final List g}) {
+      t.data.addAll(jsonClone(d.cast<String, dynamic>()));
+      t.tags = [...g.whereType<String>()];
+      await v.save(t);
+    }
   }
   var back = 0, fresh = 0, had = 0;
   final lines = [

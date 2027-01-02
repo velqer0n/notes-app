@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/avif.dart';
+import '../../data/common_data.dart';
 import '../../data/manga.dart';
 import '../../data/manga_split.dart';
 import '../../data/models.dart';
@@ -175,6 +176,7 @@ Future<bool> carryOut(BuildContext context, Node from, List<Pile> piles) async {
           template: 'title',
         );
         to.data['kind'] = from.str('kind').isEmpty ? 'Манга' : from.str('kind');
+        fillFromFolders(vault, to);
         made.add(to);
       }
       undo.add(

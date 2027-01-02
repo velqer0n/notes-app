@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
 import '../../core/crypto.dart' show FileStoppedException;
+import '../../data/common_data.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/pdf_pages.dart';
@@ -131,6 +132,7 @@ Future<void> readPdfAsComic(
       title: title,
       template: 'title',
     );
+    fillFromFolders(vault, t);
     if (t.str('kind').isEmpty) t.data['kind'] = strip ? 'Манхва' : 'Манга';
     return t;
   }

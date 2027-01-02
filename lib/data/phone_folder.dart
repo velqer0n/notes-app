@@ -12,7 +12,7 @@ import '../core/image_size.dart';
 import '../core/natural_sort.dart';
 import 'day_log.dart' show isSecret;
 import 'author_of.dart';
-import 'common_data.dart' show fillFromFolders;
+import 'common_data.dart' show fillFromFolders, takeGiven;
 import 'comic_info.dart';
 import 'comic_name.dart';
 import 'episodes.dart';
@@ -1400,7 +1400,6 @@ Future<TakenIn> takeIn(
             title: g.title,
             template: 'title',
           );
-      if (t.str('kind').isEmpty) t.data['kind'] = g.strip ? 'Манхва' : 'Манга';
       // What is written there already stays as it is.
       if (given == null) {
         fillAbout(t.data, {...g.about}..remove('tags'));
@@ -1409,8 +1408,10 @@ Future<TakenIn> takeIn(
             for (final x in (g.about['tags'] as List?) ?? const []) '$x',
           ];
         }
-        fillFromFolders(v, t);
       }
+      // Into a comic opened in such a folder too.
+      fillFromFolders(v, t);
+      if (t.str('kind').isEmpty) t.data['kind'] = g.strip ? 'Манхва' : 'Манга';
       r.firstNode ??= t.id;
       final used = <String, int>{};
       for (final i in g.chosen) {
@@ -1618,6 +1619,7 @@ Future<TakenIn> takeIn(
         tellExact: tellExact,
         after: (f) => done += f.size,
       );
+      await takeGiven(v, n);
       if (r.stopped) break;
     }
   }
