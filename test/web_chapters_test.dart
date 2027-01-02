@@ -50,6 +50,9 @@ class _Page extends WebPage {
   /// Other pages of a list of chapters, drawn in the place of the first.
   final more = <String, List<List<Map<String, Object?>>>>{};
 
+  /// What a page says of its comic.
+  final about = <String, Map<String, Object?>>{};
+
   /// The page of a comic its chapter leads to.
   var up = '';
 
@@ -109,6 +112,9 @@ class _Page extends WebPage {
     }
     if (script.contains('/*chapter list*/') && up.isNotEmpty) {
       return jsonEncode({'done': true, 'links': <Object>[], 'up': up});
+    }
+    if (script.contains('/*about*/')) {
+      return jsonEncode(about[address.value] ?? const {});
     }
     if (script.contains('/*list turn*/')) {
       final l = more[address.value];
@@ -1213,6 +1219,78 @@ void main() {
       },
     );
   }
+
+  group('what the site says of a comic', () {
+    const list = 'https://a.site/kano';
+    const said = {
+      'author': ['Тори'],
+      'genres': ['драма', 'Комедия'],
+      'year': ['12.03.2019'],
+      'release': ['продолжается'],
+      'about': 'Длинный рассказ о том, что там было и чем кончилось.',
+      'cover': 'https://a.site/c.png',
+    };
+    Future<(_Services, Node)> sheet(WidgetTester t) async {
+      final (s, n) = await begin(t);
+      s.page.about[list] = said;
+      s.sites['https://a.site/c.png'] = _png;
+      n.data['year'] = '2001';
+      await open(t, n, 'a.site/kano');
+      return (s, n);
+    }
+
+    testWidgets('with the chapters; what is there stays', (t) async {
+      final (_, n) = await sheet(t);
+      await t.tap(find.byKey(const Key('webMore')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('webWhole')));
+      await till(
+        t,
+        () => find.byKey(const Key('webSave')).evaluate().isNotEmpty,
+      );
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('webAbout_genres')), findsOneWidget);
+      expect(
+        t
+            .widget<CheckboxListTile>(find.byKey(const Key('webAbout_year')))
+            .value,
+        isFalse,
+      );
+      await t.ensureVisible(find.byKey(const Key('webSave')));
+      await t.tap(find.byKey(const Key('webSave')));
+      await till(t, () => chaptersOf(n).length == 5);
+      await till(t, () => !n.data.containsKey('webLeft'));
+      expect(n.data['genres'], ['Драма', 'Комедия']);
+      expect(n.data['author'], 'Тори');
+      expect(n.data['year'], '2001');
+      expect(n.data['release'], 'Продолжается');
+      expect(n.text, contains('чем кончилось'));
+      expect(n.data['photoId'], n.gallery.last);
+      await t.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('alone, without a chapter', (t) async {
+      final (s, n) = await sheet(t);
+      await t.tap(find.byKey(const Key('webMore')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('webAbout')));
+      await till(
+        t,
+        () => find.byKey(const Key('webSave')).evaluate().isNotEmpty,
+      );
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.byKey(const Key('webAbout_genres')));
+      await t.pump();
+      await t.ensureVisible(find.byKey(const Key('webSave')));
+      await t.tap(find.byKey(const Key('webSave')));
+      await till(t, () => n.data['photoId'] != null);
+      expect(n.data['author'], 'Тори');
+      expect(n.data.containsKey('genres'), isFalse);
+      expect(chaptersOf(n), hasLength(1));
+      expect(s.page.opened, [list]);
+      await t.pump(const Duration(seconds: 30));
+    });
+  });
 
   testWidgets('a link shared from a browser is opened here', (t) async {
     final (s, _) = await begin(t);

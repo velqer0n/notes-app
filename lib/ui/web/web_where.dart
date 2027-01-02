@@ -2,19 +2,24 @@
 /// photos of a note.
 library;
 
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../../data/common_data.dart';
 import '../../data/author_of.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
-import '../../data/phone_folder.dart' show titleFor;
+import '../../data/phone_folder.dart' show keepCover, titleFor;
 import '../../data/vault.dart';
+import '../../data/web_about.dart';
 import '../../data/web_chapters.dart';
 import '../../data/web_photos.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show NotePickerDialog;
+import 'web_download.dart' show WebAsker;
 
 /// «До конца»: no site has more.
 const webAllAhead = 999;
@@ -32,9 +37,16 @@ class WebPlace {
   /// How many chapters after this one to take too.
   final int more;
 
+  /// What the site says of the comic and is to be written down; [only]: and
+  /// no chapters.
+  final Set<String> about;
+  final bool only;
+
   /// Nothing yet: the user wants to show how chapters go here.
   final bool teach;
   const WebPlace({
+    this.about = const {},
+    this.only = false,
     this.teach = false,
     this.more = 0,
     this.photos = false,
@@ -58,6 +70,41 @@ class WebPlace {
     if (n.str('kind').isEmpty) n.data['kind'] = 'Манга';
     await v.save(n);
     return n;
+  }
+}
+
+/// Writes [keys] of what the site said down in [n]; false = the cover did
+/// not come.
+Future<bool> putAbout(
+  Vault v,
+  Node n,
+  WebAbout about,
+  Set<String> keys,
+  WebAsker asker,
+) async {
+  about.put(n, keys);
+  await v.save(n);
+  if (!keys.contains('cover')) return true;
+  File? f;
+  try {
+    final a = await asker.picture(about.cover, tries: 2);
+    final ext = a.ok ? pictureEnding(a.bytes) : null;
+    if (ext == null) return false;
+    f = File(p.join((await asker.services.tempDir()).path, 'cover_${newId()}'));
+    await f.writeAsBytes(a.bytes);
+    final had = n.gallery.length;
+    await keepCover(v, n, f, 'Обложка$ext');
+    if (n.gallery.length > had) {
+      n.data['photoId'] = n.gallery.last;
+      // Chosen by the user, not made up.
+      n.data.remove('coverMade');
+      await v.save(n, touch: false);
+    }
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (f != null && await f.exists()) await f.delete();
   }
 }
 
@@ -120,6 +167,8 @@ Future<WebPlace?> askWebPlace(
   bool teach = false,
   int more = 0,
   int rest = 0,
+  WebAbout? about,
+  bool only = false,
 }) {
   final v = context.vault;
   final called = comicNameOf(title);
@@ -142,6 +191,8 @@ Future<WebPlace?> askWebPlace(
       teach: teach,
       more: more,
       rest: rest,
+      about: about,
+      only: only,
     ),
   );
 }
@@ -159,7 +210,13 @@ class _Place extends StatefulWidget {
 
   /// How many chapters are after this one; 0 = not known.
   final int rest;
+  final WebAbout? about;
+
+  /// Only what is said of it was asked for.
+  final bool only;
   const _Place({
+    required this.about,
+    required this.only,
     required this.rest,
     required this.teach,
     required this.more,
@@ -184,13 +241,94 @@ class _PlaceState extends State<_Place> {
   late final _title = TextEditingController(
     text: widget.comic ? widget.title : widget.photosTitle,
   );
-  late final _author = TextEditingController(text: widget.author);
+  late final _author = TextEditingController(
+    text: widget.author.isEmpty
+        ? widget.about?.words('author') ?? ''
+        : widget.author,
+  );
   late final _number = TextEditingController(text: widget.name.number);
   late final _volume = TextEditingController(text: widget.name.volume);
   late final _name = TextEditingController(text: widget.name.name);
   late var _comic = widget.comic;
   late var _into = widget.into;
   late var _more = widget.more;
+
+  /// What to take: 'all', 'chapters' or 'about'.
+  late var _take = widget.about == null
+      ? 'chapters'
+      : widget.only
+      ? 'about'
+      : '${context.vault.settings.views['webTakes'] ?? 'all'}';
+
+  /// Ticked and unticked by hand.
+  final _ticks = <String, bool>{};
+
+  /// What is there already is not written over by itself.
+  bool _on(String k) =>
+      _ticks[k] ?? (_into == null || WebAbout.now(_into!, k).isEmpty);
+
+  List<Widget> _about(WebAbout a) => [
+    if (!widget.only) ...[
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final (k, words) in const [
+            ('all', 'Главы и описание'),
+            ('chapters', 'Только главы'),
+            ('about', 'Только описание'),
+          ])
+            ChoiceChip(
+              key: Key('webTake_$k'),
+              label: Text(words),
+              selected: _take == k,
+              onSelected: (_) {
+                context.app.keepView('webTakes', k);
+                setState(() => _take = k);
+              },
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+    ],
+    if (_take != 'chapters') ...[
+      for (final k in webAboutNames.keys)
+        // Of a new one it stands in a field of its own.
+        if (a.data.containsKey(k) && (k != 'author' || _into != null))
+          CheckboxListTile(
+            key: Key('webAbout_$k'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(webAboutNames[k]!),
+            subtitle: Text(
+              [
+                if (k != 'cover') a.words(k).replaceAll('\n', ' '),
+                if (_into case final n?)
+                  if (a.same(n, k))
+                    'Это уже записано'
+                  else if (WebAbout.now(n, k) case final now
+                      when now.isNotEmpty)
+                    switch (k) {
+                      'cover' =>
+                        'Сейчас своя. Новая встанет первой, прежняя '
+                            'останется в фото',
+                      'about' => 'Добавится после вашего текста',
+                      _ =>
+                        a.data[k] is List
+                            ? 'Добавится к тому, что есть'
+                            : 'Сейчас: $now',
+                    },
+              ].join('\n'),
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+            ),
+            value: _on(k),
+            onChanged: (x) => setState(() => _ticks[k] = x ?? false),
+          ),
+      const SizedBox(height: 6),
+    ],
+  ];
 
   @override
   void initState() {
@@ -261,14 +399,19 @@ class _PlaceState extends State<_Place> {
               ?widget.head,
               if (widget.head == null)
                 Text(
-                  many ? 'Глав: ${widget.chapters}. Куда?' : 'Куда скачать?',
+                  widget.only
+                      ? 'Описание с сайта'
+                      : many
+                      ? 'Глав: ${widget.chapters}. Куда?'
+                      : 'Куда скачать?',
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               const SizedBox(height: 12),
-              if (!many && widget.head == null) ...[
+              if (widget.about case final a?) ..._about(a),
+              if (!many && widget.head == null && !widget.only) ...[
                 SegmentedButton<bool>(
                   key: const Key('webAs'),
                   segments: const [
@@ -331,7 +474,7 @@ class _PlaceState extends State<_Place> {
                 const SizedBox(height: 10),
               ] else if (!_comic)
                 Text('В «${node!.displayTitle}», к фото', style: dim),
-              if (_comic && !many) ...[
+              if (_comic && !many && !widget.only) ...[
                 Row(
                   children: [
                     Expanded(
@@ -432,6 +575,12 @@ class _PlaceState extends State<_Place> {
                     context,
                     WebPlace(
                       photos: !_comic,
+                      only: _take == 'about',
+                      about: {
+                        if (widget.about case final a? when _take != 'chapters')
+                          for (final k in a.data.keys)
+                            if (_on(k) && (k != 'author' || _into != null)) k,
+                      },
                       more: _comic && widget.ahead ? _more : 0,
                       into: _comic ? _into : node,
                       title: _title.text.trim(),
@@ -446,7 +595,7 @@ class _PlaceState extends State<_Place> {
                     ),
                   );
                 },
-                child: Text(widget.ok),
+                child: Text(_take == 'about' ? 'Взять описание' : widget.ok),
               ),
             ],
           ),

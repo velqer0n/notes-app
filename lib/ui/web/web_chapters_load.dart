@@ -427,7 +427,11 @@ class WebChaptersRun {
       }
       _done++;
       _say();
-      if (fresh && _done == 1 && !_gone && chaptersOf(n).isNotEmpty) {
+      if (fresh &&
+          _done == 1 &&
+          !_gone &&
+          n.gallery.isEmpty &&
+          chaptersOf(n).isNotEmpty) {
         try {
           await firstPageCover(
             v,

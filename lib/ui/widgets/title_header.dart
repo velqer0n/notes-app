@@ -469,6 +469,7 @@ class TitleHeader extends StatelessWidget {
         node.str('year')
       else if (_partsYear(node).isNotEmpty)
         _partsYear(node),
+      if (node.str('release').isNotEmpty) node.str('release').toLowerCase(),
       if (node.str('author').isNotEmpty) node.str('author'),
       for (final (k, before) in const [
         ('artists', 'рис. '),

@@ -13,6 +13,7 @@ import '../../data/models.dart';
 import '../../data/story.dart' show isStory, partsLabel;
 import '../../data/templates.dart' show storyRead, storyReading;
 import '../../data/vault.dart' show Vault;
+import '../../data/web_about.dart';
 import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
 import '../../data/web_list.dart';
@@ -573,6 +574,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       _page.address.value,
       page: _page,
     );
+    _about = null;
     await _through(l, asker, comicNameOf(_sniff?.title ?? ''), fresh: true);
   }
 
@@ -929,6 +931,80 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 400));
       if (!mounted) return;
     }
+  }
+
+  /// What the page of the comic says of it: asked while that is open.
+  WebAbout? _about;
+  Future<void> _seeAbout() async {
+    final u = _page.address.value.split('#').first;
+    if (_about?.address == u) return;
+    _about = null;
+    try {
+      _about = WebAbout.of(await _page.run(aboutScript), u);
+    } catch (_) {
+      // It says nothing that is understood.
+    }
+  }
+
+  /// Only what is said of the comic.
+  Future<void> _takeAbout() async {
+    final services = context.services;
+    await _seeAbout();
+    final a = _about, agent = await _page.agent();
+    if (!mounted) return;
+    if (a == null || a.data.keys.every((k) => k == 'cover')) {
+      Toasts.instance.show(
+        'Описания здесь не видно. Откройте страницу самой манги, где её '
+        'обложка и рассказ о ней',
+      );
+      return;
+    }
+    final place = await askWebPlace(
+      context,
+      node: widget.node,
+      parentId: widget.parentId,
+      title: _sniff?.title ?? '',
+      url: _chapters.firstOrNull?.url ?? a.address,
+      about: a,
+      only: true,
+    );
+    if (place == null || !mounted) return;
+    final n = await place.comic(
+      context.vault,
+      widget.parentId ?? widget.node?.parentId,
+    );
+    if (!mounted) return;
+    await _keepAbout(
+      n,
+      place,
+      a,
+      WebAsker(services, agent, a.address, page: _page),
+    );
+  }
+
+  Future<void> _keepAbout(
+    Node n,
+    WebPlace place,
+    WebAbout a,
+    WebAsker asker,
+  ) async {
+    final v = context.vault, nav = Navigator.of(context);
+    final ok = await putAbout(v, n, a, place.about, asker);
+    if (!place.only && ok) return;
+    Toasts.instance.show(
+      ok
+          ? 'Описание сохранено'
+          : place.about.length > 1
+          ? 'Обложку сайт не отдал, остальное сохранено'
+          : 'Обложку сайт не отдал',
+      action: place.only
+          ? ToastAction('ОТКРЫТЬ', () {
+              if (nav.mounted && !v.isDisposed && v.get(n.id) != null) {
+                unawaited(openNode(nav.context, n));
+              }
+            })
+          : null,
+    );
   }
 
   /// Where the comic of the open chapter lives, as far as it is known.
@@ -1508,6 +1584,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         : await _what(have);
     if (what == null || !mounted) return;
     if (what == 'chapters' && !marked && !inside) {
+      await _seeAbout();
       have[what] = chapters = await _wholeList(chapters);
       if (!mounted) return;
     }
@@ -1616,6 +1693,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     if (mounted) _readyPage();
     if (done is List<WebFile> && done.isNotEmpty && mounted) {
       if (_area != null) await _unmark();
+      if (!mounted) return;
+      // A list that came back with the app: its page is there by now.
+      if (what == 'chapters' && _page.address.value == from) await _seeAbout();
       if (!mounted) return;
       done.first.press > 0
           ? await _touch(done, asker, title)
@@ -1834,11 +1914,17 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           title: title,
           chapters: l.length,
           url: l.first.url,
+          about: _about,
         );
     if (place == null || !mounted) return;
     final v = context.vault;
     final n = await place.comic(v, widget.parentId ?? widget.node?.parentId);
     if (!mounted) return;
+    if (_about case final a? when place.about.isNotEmpty) {
+      await _keepAbout(n, place, a, asker);
+      if (!mounted) return;
+    }
+    if (place.only) return;
     if (fresh) {
       // Of all that the site has, those that the comic does not.
       final all = l;
@@ -2218,6 +2304,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   await _gather();
                 case 'text':
                   await _takeText();
+                case 'about':
+                  await _takeAbout();
                 case 'whole':
                   _stop = false;
                   await _takeWhole();
@@ -2256,6 +2344,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   key: Key('webAll'),
                   value: 'all',
                   child: Text('Собрать всё на странице'),
+                ),
+              if (_opened && !_busy)
+                const PopupMenuItem(
+                  key: Key('webAbout'),
+                  value: 'about',
+                  child: Text('Взять описание и обложку'),
                 ),
               if (_opened)
                 const PopupMenuItem(
