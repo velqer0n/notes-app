@@ -410,6 +410,7 @@
    "lib/data/web_photos.dart",
    "lib/data/web_files.dart",
    "lib/data/web_chapters.dart",
+   "lib/data/web_left.dart",
    "lib/data/web_ways.dart"
   ]
  },

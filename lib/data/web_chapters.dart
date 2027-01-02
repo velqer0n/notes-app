@@ -4,6 +4,7 @@ library;
 
 import 'manga.dart';
 import 'models.dart';
+import 'vault.dart';
 import 'web_files.dart';
 import 'web_photos.dart';
 
@@ -68,6 +69,65 @@ WebChapterName webChapter(String label, {String title = '', String url = ''}) {
     number: at == null ? '' : _plain(at[1]!),
     name: _own(said),
   );
+}
+
+/// The chapter that is open: what the page calls itself, its list of
+/// chapters first. [title]: its heading.
+WebChapterName openChapter(String title, PageAhead a, {String url = ''}) {
+  for (final s in a.names) {
+    if (!_word.hasMatch(s) && !_volumeDash.hasMatch(s)) continue;
+    final c = webChapter(s);
+    if (c.number.isNotEmpty) return c;
+  }
+  return webChapter(title, url: url);
+}
+
+/// What chapters of one comic on a site have in common in their addresses;
+/// null = nothing can be told by it.
+String? _seriesOf(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null || u.host.isEmpty) return null;
+  final l = [
+    for (final s in u.pathSegments)
+      if (s.isNotEmpty) s.toLowerCase(),
+  ];
+  if (l.length < 2) return null;
+  final last = l.removeLast().replaceAll(RegExp(r'\d+'), '#');
+  final own = last.replaceAll(
+    RegExp(r'(chapter|chap|ch|glava|episode|vol|tom|html?|[^a-zа-яё])'),
+    '',
+  );
+  const plain = {
+    'read', 'reader', 'chapter', 'chapters', 'manga', 'manhwa', 'comic', //
+    'comics', 'view', 'online', 'ru', 'en', 'g', 'title', 'series',
+  };
+  if (own.length < 3 && plain.contains(l.last)) return null;
+  return '${u.host}/${l.join('/')}/$last';
+}
+
+/// The comic chapters beside [url] went into before.
+Node? comicFrom(Vault v, String url) {
+  final want = _seriesOf(url);
+  if (want == null) return null;
+  Node? best;
+  for (final n in v.allNotes()) {
+    final web = n.data['web'];
+    if (web is! Map || n.isTrashed || v.isHidden(n) || v.isBehindLock(n)) {
+      continue;
+    }
+    if (chaptersOf(n).isEmpty) continue;
+    final from = [
+      for (final e in web.entries) ...[
+        '${e.key}',
+        if (e.value case {'got': final Map got}) ...got.keys.map((k) => '$k'),
+      ],
+    ];
+    if (from.any((x) => x == url || _seriesOf(x) == want) &&
+        (best == null || n.updatedAt.isAfter(best.updatedAt))) {
+      best = n;
+    }
+  }
+  return best;
 }
 
 /// The same for a whole list: where the others are «1 - 2 Имя», «1 Экстра» is

@@ -11,6 +11,7 @@ import '../data/book_reader.dart';
 import '../data/models.dart';
 import '../data/story.dart';
 import '../data/templates.dart' show addWords;
+import '../data/web_photos.dart' show addressIn;
 import '../services/platform_services.dart';
 import 'app_scope.dart';
 import 'folder_pack_ui.dart' show importFolderFlow;
@@ -22,6 +23,7 @@ import 'navigation.dart';
 import 'story/story_add.dart';
 import 'screens/translator_screen.dart';
 import 'theme.dart';
+import 'web/web_photos_screen.dart' show openWebPhotos;
 import 'widgets/note_multi_picker.dart';
 import 'widgets/photo_gallery.dart' show hasGallery;
 
@@ -127,6 +129,9 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
                 .hasMatch(f.name.toLowerCase()),
       );
   final text = d.text.trim();
+  final link = d.files.isEmpty && RegExp('https?://').hasMatch(text)
+      ? addressIn(text)
+      : null;
   final images = d.files.where((f) => f.isImage).length;
   final others = d.files.length - images;
   final what = [
@@ -199,6 +204,14 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
                 subtitle: const Text('главы соберутся в тайтл, для чтения'),
                 onTap: () => Navigator.pop(c, 'manga'),
               ),
+            if (link != null)
+              ListTile(
+                key: const Key('shareWeb'),
+                leading: const Icon(Icons.travel_explore),
+                title: const Text('Собрать фото, главы или файлы'),
+                subtitle: const Text('страница откроется здесь'),
+                onTap: () => Navigator.pop(c, 'web'),
+              ),
             if (sure) ...storyTiles,
             ListTile(
               key: const Key('shareNew'),
@@ -248,6 +261,11 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
   );
   if (!context.mounted || r == null) {
     await d.giveUp();
+    return;
+  }
+  if (r == 'web') {
+    await d.discard();
+    if (context.mounted) await openWebPhotos(context, look: link);
     return;
   }
   if (r == 'manga') {

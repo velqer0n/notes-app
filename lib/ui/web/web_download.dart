@@ -14,6 +14,7 @@ import '../../data/models.dart';
 import '../../data/page_zip.dart' show crc32;
 import '../../data/variants.dart' show samePicture;
 import '../../data/vault.dart';
+import '../../data/web_left.dart';
 import '../../data/web_photos.dart';
 import '../../data/web_ways.dart' show whyNot;
 import '../../services/background_work.dart';
@@ -224,7 +225,8 @@ String webPhotoName(int number, int all, String ext) =>
 
 /// Takes [photos] into [n] in the background. [page]: the address they are
 /// from, kept in the note, so that next time only new ones are offered.
-/// Without [twins] the same picture of the page comes once.
+/// What came from there already is not asked for again; [from]: how many
+/// stood in the note when it began. Without [twins] the same picture of the page comes once.
 WorkTask downloadWebPhotos(
   Vault v,
   WebAsker asker,
@@ -233,6 +235,7 @@ WorkTask downloadWebPhotos(
   List<WebPhoto> photos, {
   bool openPages = false,
   bool twins = true,
+  int? from,
 }) {
   final s = asker.services;
   final work = BackgroundWork.instance;
@@ -243,9 +246,12 @@ WorkTask downloadWebPhotos(
     onStop: () => stop = true,
     beforeRetry: () => stop = false,
   );
-  v.stopAtLock(() => stop = true);
+  var locked = false;
+  v.stopAtLock(() => stop = locked = true);
   asker.page?.hold();
-  final from = (n.attachments.length);
+  // Already here, where the rest is being taken.
+  final had = from == null ? const <String, String>{} : gotFrom(n, page);
+  final from_ = from ?? n.attachments.length;
   final gallery = n.data['template'] != null && n.gallery.isNotEmpty;
 
   // The same file under another address, by its number on the page.
@@ -295,7 +301,7 @@ WorkTask downloadWebPhotos(
         a: Attachment(
           id: id.id,
           kind: AttachmentKind.image,
-          name: webPhotoName(from + i + 1, from + photos.length, ext),
+          name: webPhotoName(from_ + i + 1, from_ + photos.length, ext),
           size: id.size,
           createdAt: v.clock(),
         ),
@@ -311,7 +317,16 @@ WorkTask downloadWebPhotos(
   }
 
   /// By the number on the page: what came late is put where it belongs.
-  final placed = <int, String>{};
+  final here = {for (final a in n.attachments) a.id};
+  final placed = {
+    for (final (i, w) in photos.indexed)
+      if (had[w.key] case final id? when here.contains(id)) i: id,
+  };
+  // All are told apart by [had]: taken and deleted since, not wanted.
+  final line = [
+    for (var i = 0; i < photos.length; i++)
+      if (!had.containsKey(photos[i].key)) i,
+  ];
   Future<void> keep(List<({Attachment a, String key, int i})> l) async {
     if (l.isEmpty) return;
     final web = n.data['web'] = {...?(n.data['web'] as Map?)};
@@ -335,13 +350,29 @@ WorkTask downloadWebPhotos(
   unawaited(() async {
     final missed = <(int, WebPhoto)>[];
     var gone = false;
-    for (var i = 0; i < photos.length && !stop; i += 3) {
+    try {
+      await keepLeft(
+        v,
+        n,
+        WebLeft(
+          address: page,
+          agent: asker.agent,
+          photos: photos,
+          from: from_,
+          openPages: openPages,
+          twins: twins,
+        ),
+      );
+    } catch (_) {
+      // Only the way back to it is lost.
+    }
+    for (var i = 0; i < line.length && !stop; i += 3) {
       work.update(
         task,
-        line: '$i из ${photos.length}',
-        progress: i / photos.length,
+        line: '$i из ${line.length}',
+        progress: i / line.length,
       );
-      final part = [for (var k = i; k < math.min(i + 3, photos.length); k++) k];
+      final part = line.sublist(i, math.min(i + 3, line.length));
       final came = await Future.wait([
         for (final k in part)
           one(photos[k], k).then<({Attachment a, String key, int i})?>(
@@ -363,6 +394,12 @@ WorkTask downloadWebPhotos(
         }
       }
       if (got == 0 && refused >= 6) break;
+    }
+    // Closed by the lock: it is offered again after the way in.
+    if (!gone && !locked) {
+      try {
+        await keepLeft(v, n, null);
+      } catch (_) {}
     }
     final no = got == 0 && refused >= 6;
     if (!gone && !no) {
@@ -388,7 +425,7 @@ WorkTask downloadWebPhotos(
           : no
           ? 'Сайт не отдаёт эти картинки'
           : stop
-          ? 'Остановлено. Скачано: $got из ${photos.length}'
+          ? 'Остановлено. Скачано: $got из ${line.length}'
           : missed.isEmpty
           ? 'Скачано: $got'
                 '${again.isEmpty ? '' : ', повторов пропущено: ${again.length}'}'

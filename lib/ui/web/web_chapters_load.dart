@@ -17,6 +17,8 @@ import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show firstPageCover, putChapter;
 import '../../data/vault.dart';
 import '../../data/web_chapters.dart';
+import '../../data/web_files.dart';
+import '../../data/web_left.dart';
 import '../../data/web_photos.dart';
 import '../../data/web_ways.dart' show whyNot;
 import '../../services/background_work.dart';
@@ -89,7 +91,7 @@ class WebChaptersRun {
       onStop: () => stopped = true,
       beforeRetry: () => stopped = false,
     );
-    v.stopAtLock(() => stopped = true);
+    v.stopAtLock(() => stopped = _locked = true);
     asker.page?.hold();
     unawaited(_go());
   }
@@ -112,8 +114,35 @@ class WebChaptersRun {
 
   int get waiting => _line.length;
 
+  var _locked = false;
+
+  /// Chapters that will be looked into after the ones added.
+  var todo = const <WebFile>[];
+
+  Future<void> _keep() => keepLeft(
+    v,
+    n,
+    WebLeft(
+      address: address,
+      agent: asker.agent,
+      chapters: [
+        for (final c in [..._here, ..._line])
+          if (c._put == null)
+            (
+              url: c.url,
+              label: c.label,
+              name: c.name,
+              photos: c.photos,
+              openPages: c.openPages,
+            ),
+      ],
+      links: todo,
+    ),
+  );
+
   void add(WebChapter c) {
     _line.add(c);
+    if (!stopped) unawaited(_keep().then((_) {}, onError: (_) {}));
     _more?.complete();
     _more = null;
   }
@@ -277,6 +306,12 @@ class WebChaptersRun {
     }
     for (final c in _line) {
       missed[c.said] = 'не успели';
+    }
+    // Closed by the lock: it is offered again after the way in.
+    if (!_gone && !_locked) {
+      try {
+        await keepLeft(v, n, null);
+      } catch (_) {}
     }
     if (!_gone) {
       task.retry.addAll([

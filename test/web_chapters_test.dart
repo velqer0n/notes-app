@@ -8,12 +8,16 @@ import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/web_chapters.dart';
 import 'package:notty/data/web_files.dart';
+import 'package:notty/data/web_left.dart';
 import 'package:notty/data/web_photos.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/web_page.dart';
+import 'package:notty/services/platform_services.dart';
 import 'package:notty/ui/app_scope.dart';
+import 'package:notty/ui/share_in.dart';
 import 'package:notty/ui/web/web_news_screen.dart';
 import 'package:notty/ui/web/web_photos_screen.dart';
+import 'package:notty/ui/web/web_rest.dart';
 import 'package:notty/ui/web/web_where.dart';
 
 import 'fakes.dart';
@@ -26,6 +30,9 @@ final _png = base64Decode(
 class _Page extends WebPage {
   final pages = <String, List<Map<String, Object?>>>{};
   final titles = <String, String>{};
+
+  /// Where the next chapter is.
+  final next = <String, String>{};
   final opened = <String>[];
 
   /// Given only to the browser.
@@ -75,6 +82,7 @@ class _Page extends WebPage {
             if (x['y'] == 'l') x,
         ],
         'title': title,
+        'ahead': {'u': ?next[address.value]},
       });
     }
     if (!script.contains('var links = ')) return 'null';
@@ -86,6 +94,7 @@ class _Page extends WebPage {
       'end': true,
       'next': '',
       'title': title,
+      'ahead': {'u': ?next[address.value]},
     });
   }
 }
@@ -320,6 +329,181 @@ void main() {
     // The browser is still there for the next one.
     await t.pump(const Duration(seconds: 1));
     expect(find.byKey(const Key('webAddress')), findsOneWidget);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('from a chapter on by itself, to the last one', (t) async {
+    final (s, n) = await begin(t);
+    String at(int i) => 'https://a.site/read/7/90$i.html';
+    for (var i = 1; i < 5; i++) {
+      s.page.next[at(i)] = at(i + 1);
+    }
+    // The site leads from the last one to the comic.
+    s.page.next[at(5)] = 'https://a.site/end';
+    // The name of this page says no number.
+    s.page.titles[at(4)] = 'Кано';
+    await open(t, n, 'a.site/read/7/902.html');
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(t, () => find.byKey(const Key('webGrid')).evaluate().isNotEmpty);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webDownload')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('webMore_999')));
+    await t.tap(find.byKey(const Key('webMore_999')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('webSave')));
+    await t.tap(find.byKey(const Key('webSave')));
+    await till(t, () => s.page.opened.last == 'https://a.site/end');
+    await till(t, () => chaptersOf(n).length == 5);
+    expect(
+      [for (final c in chaptersOf(n)) c.number],
+      ['1', '2', '3', '4', '5'],
+    );
+    expect(s.page.opened.skip(1), [
+      for (var i = 3; i < 6; i++) at(i),
+      'https://a.site/end',
+    ]);
+    await till(t, () => !n.data.containsKey('webLeft'));
+    expect(n.data.containsKey('webLeft'), isFalse);
+    expect(find.byKey(const Key('webGather')), findsOneWidget);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('broken off by closing the app: the rest is offered', (t) async {
+    final (s, n) = await begin(t);
+    final v = t.element(find.byType(Scaffold).first).vault;
+    late Node m, hidden;
+    await io(t, () async {
+      // One chapter with known pages, one nobody looked into.
+      await keepLeft(
+        v,
+        n,
+        WebLeft(
+          address: 'https://a.site/kano',
+          agent: 'B',
+          chapters: [
+            (
+              url: 'https://a.site/read/7/902.html',
+              label: 'x',
+              name: (volume: '1', number: '2', name: ''),
+              photos: [
+                for (var k = 0; k < 4; k++)
+                  WebPhoto(
+                    key: 'https://a.site/p/2/$k.png',
+                    url: 'https://a.site/p/2/$k.png',
+                    thumb: '',
+                  ),
+              ],
+              openPages: false,
+            ),
+          ],
+          links: [_l('https://a.site/read/7/903.html', '1 - 3 Имя 3')],
+        ),
+      );
+      // Two photos of four are here.
+      m = await v.createNode(NodeType.note, null, title: 'Море');
+      for (final k in [0, 2]) {
+        await v.attachAll(m, [
+          Attachment(
+            id: 'p$k',
+            kind: AttachmentKind.image,
+            name: '00${k + 1}.png',
+            size: 1,
+          ),
+        ]);
+      }
+      m.data['web'] = {
+        'x': {
+          'got': {
+            'https://a.site/p/4/0.png': 'p0',
+            'https://a.site/p/4/2.png': 'p2',
+          },
+        },
+      };
+      final album = WebLeft(
+        address: 'x',
+        agent: 'B',
+        photos: [
+          for (var k = 0; k < 4; k++)
+            WebPhoto(
+              key: 'https://a.site/p/4/$k.png',
+              url: 'https://a.site/p/4/$k.png',
+              thumb: '',
+            ),
+        ],
+      );
+      await keepLeft(v, m, album);
+      final f = await v.createNode(NodeType.folder, null, title: 'Папка');
+      hidden = await v.createNode(NodeType.note, f.id, title: 'Тайна');
+      await keepLeft(v, hidden, album);
+      f.data['lock'] = {'salt': 'a', 'hash': 'b'};
+    });
+    unawaited(offerRest(t.element(find.byType(Scaffold).first)));
+    await t.pumpAndSettle();
+    expect(find.text('«Кано» — осталось глав: 2'), findsOneWidget);
+    expect(find.text('«Море» — осталось фото: 2'), findsOneWidget);
+    expect(find.textContaining('Тайна'), findsNothing);
+    await t.tap(find.byKey(const Key('restYes')));
+    await till(
+      t,
+      () =>
+          chaptersOf(n).length == 3 &&
+          m.attachments.length == 4 &&
+          !n.data.containsKey('webLeft') &&
+          !m.data.containsKey('webLeft'),
+    );
+    expect([for (final c in chaptersOf(n)) c.number], ['1', '2', '3']);
+    // In their places and not after the others.
+    expect(
+      [for (final a in m.attachments) a.name],
+      ['001.png', '002.png', '003.png', '004.png'],
+    );
+    expect(m.data.containsKey('webLeft'), isFalse);
+    expect(n.data.containsKey('webLeft'), isFalse);
+    expect(hidden.data.containsKey('webLeft'), isTrue);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('the comic chapters of this site went into', (t) async {
+    final (_, n) = await begin(t);
+    final v = t.element(find.byType(Scaffold).first).vault;
+    n.data['web'] = {
+      'https://a.site/reader/11490/232': {'got': {}},
+    };
+    expect(comicFrom(v, 'https://a.site/reader/11490/233')?.id, n.id);
+    expect(comicFrom(v, 'https://a.site/reader/777/233'), isNull);
+    expect(comicFrom(v, 'https://b.site/reader/11490/233'), isNull);
+    // Nothing tells one comic from another there.
+    n.data['web'] = {
+      'https://a.site/read/232': {'got': {}},
+      'https://a.site/manga/kano-chapter-5': {'got': {}},
+    };
+    expect(comicFrom(v, 'https://a.site/read/233'), isNull);
+    expect(comicFrom(v, 'https://a.site/manga/kano-chapter-6')?.id, n.id);
+    expect(comicFrom(v, 'https://a.site/manga/tori-chapter-6'), isNull);
+    // What the page calls itself.
+    WebChapterName name(List<String> l) =>
+        openChapter('Кано', PageAhead(names: l));
+    expect(name(['Глава 3', 'Кано']).number, '3');
+    expect(name(['Кано', 'Кано том 2 глава 5 — читать']).number, '5');
+    expect(name(['Кано 2024']).number, '');
+  });
+
+  testWidgets('a link shared from a browser is opened here', (t) async {
+    final (s, _) = await begin(t);
+    unawaited(
+      receiveShared(
+        t.element(find.byType(Scaffold).first),
+        const SharedData(text: 'Кано https://a.site/read/7/902.html'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('shareWeb')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(s.page.opened, ['https://a.site/read/7/902.html']);
+    expect(find.text('Глава 2'), findsOneWidget);
     await t.pump(const Duration(seconds: 30));
   });
 

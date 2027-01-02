@@ -257,6 +257,66 @@ void main() {
     expect(find.text('Выбрано 4 из 4'), findsOneWidget);
     await t.tap(find.byKey(const Key('webTwins')));
     await t.pump();
+    // Three are square and small, one is big: a choice.
+    expect(find.byKey(const Key('webSift_big')), findsNothing);
+    Navigator.pop(t.element(find.byKey(const Key('webGrid'))));
+    await pumpIo(t, rounds: 10);
+    await t.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets('only those that fit are ticked', (t) async {
+    late _Services s;
+    await startApp(t, make: (root) => s = _Services(root));
+    await setupVault(t);
+    final g = WebGathering()
+      ..take(
+        PageLook(
+          first: true,
+          end: true,
+          fresh: {
+            1: _photo(1, w: 900, h: 600),
+            2: _photo(2, w: 600, h: 900),
+            3: _photo(3, w: 200, h: 300),
+            4: _photo(4, w: 800, h: 800),
+          },
+          seq: const [1, 2, 3, 4],
+          tall: 1,
+          next: '',
+          title: 'Море',
+        ),
+      );
+    unawaited(
+      Navigator.push(
+        t.element(find.byType(Scaffold).first),
+        MaterialPageRoute<void>(
+          builder: (_) => WebPickScreen(
+            found: g,
+            address: 'https://a.site/album',
+            asker: WebAsker(s, '', ''),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await pumpIo(t, rounds: 10);
+    Future<void> tap(String k) async {
+      await t.ensureVisible(find.byKey(Key('webSift_$k')));
+      await t.tap(find.byKey(Key('webSift_$k')));
+      await t.pump();
+    }
+
+    await tap('big');
+    expect(find.text('Выбрано 3 из 4'), findsOneWidget);
+    await tap('tall');
+    expect(find.text('Выбрано 1 из 4'), findsOneWidget);
+    // The other way round instead of none at all.
+    await tap('wide');
+    expect(find.text('Выбрано 1 из 4'), findsOneWidget);
+    await tap('wide');
+    await tap('big');
+    expect(find.text('Выбрано 4 из 4'), findsOneWidget);
+    expect(find.byKey(const Key('webSift_gif')), findsNothing);
     Navigator.pop(t.element(find.byKey(const Key('webGrid'))));
     await pumpIo(t, rounds: 10);
     await t.pump(const Duration(seconds: 12));

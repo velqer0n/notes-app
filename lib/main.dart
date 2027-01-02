@@ -28,6 +28,7 @@ import 'ui/share_in.dart';
 import 'ui/story/reader_screen.dart';
 import 'ui/story/say_bar.dart';
 import 'ui/web/web_photos_screen.dart' show KeptWeb;
+import 'ui/web/web_rest.dart';
 import 'ui/widgets/work_bar.dart';
 import 'ui/widgets/focus_observer.dart';
 import 'ui/widgets/toasts.dart';
@@ -238,7 +239,11 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = _navigator.currentContext;
       if (c != null && c.mounted && widget.app.isUnlocked) {
-        unawaited(KeptWeb.back(c));
+        unawaited(
+          KeptWeb.back(c).then((_) async {
+            if (c.mounted && widget.app.isUnlocked) await offerRest(c);
+          }),
+        );
       }
     });
   }

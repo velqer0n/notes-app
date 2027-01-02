@@ -24,6 +24,36 @@ import 'web_chapters_load.dart';
 import 'web_download.dart';
 import 'web_where.dart';
 
+/// A chapter is taken and [more] after it are wanted.
+class WebOnward {
+  final WebChaptersRun run;
+  final WebChapterName name;
+  final int more;
+  const WebOnward(this.run, this.name, this.more);
+}
+
+enum _Only {
+  big('Без мелких'),
+  tall('Вертикальные'),
+  wide('Горизонтальные'),
+  gif('Только GIF');
+
+  final String words;
+  const _Only(this.words);
+
+  /// Null = it cannot be told before it has come.
+  bool? fits(WebPhoto w) => switch (this) {
+    // A tile of an album is small itself.
+    big =>
+      w.width == 0 || w.page != null || biggerOf(w.url).length > 1
+          ? null
+          : w.width >= 600 || w.height >= 600,
+    tall => w.width == 0 ? null : w.height > w.width * 1.05,
+    wide => w.width == 0 ? null : w.width > w.height * 1.05,
+    gif => RegExp(r'\.gif([?#]|$)', caseSensitive: false).hasMatch(w.url),
+  };
+}
+
 enum _Why { taken, here, twice, beside }
 
 class WebPickScreen extends StatefulWidget {
@@ -216,6 +246,32 @@ class _WebPickScreenState extends State<WebPickScreen> {
     }
   });
 
+  final _sift = <_Only>{};
+
+  /// Of what would be taken anyway, only those that fit all that is chosen.
+  void _sieve(_Only o, bool on) => setState(() {
+    on ? _sift.add(o) : _sift.remove(o);
+    // Both at once would leave nothing.
+    if (on && o == _Only.tall) _sift.remove(_Only.wide);
+    if (on && o == _Only.wide) _sift.remove(_Only.tall);
+    for (final w in _photos) {
+      final why = _why[w.key];
+      if (why != null && !(why == _Why.twice && _twins)) continue;
+      _sift.every((x) => x.fits(w) ?? true)
+          ? _picked.add(w.key)
+          : _picked.remove(w.key);
+    }
+  });
+
+  /// Those that would leave some and take some away.
+  late final _sifts = [
+    if (_chapter == null)
+      for (final o in _Only.values)
+        if (_photos.any((w) => o.fits(w) == true) &&
+            _photos.any((w) => o.fits(w) == false))
+          o,
+  ];
+
   void _tap(WebPhoto w) => setState(() {
     _touched.add(w.key);
     if (!_picked.remove(w.key)) _picked.add(w.key);
@@ -275,7 +331,9 @@ class _WebPickScreenState extends State<WebPickScreen> {
             comic: own == null
                 ? chapter
                 : isComicNote(own) && !take.every((w) => w.page != null),
-            name: webChapter(title, url: widget.address),
+            name: openChapter(title, widget.found.ahead, url: widget.address),
+            url: widget.address,
+            ahead: widget.found.ahead.any && !widget.found.marked,
           );
     if (place == null || !mounted) return;
     if (!place.photos) {
@@ -288,18 +346,21 @@ class _WebPickScreenState extends State<WebPickScreen> {
         all: 1,
         fresh: place.into == null,
       );
-      run
-        ..add(
-          WebChapter(
-            url: widget.address,
-            label: title,
-            name: place.name,
-            photos: take,
-            asker: widget.asker,
-            openPages: _openPages,
-          ),
-        )
-        ..close();
+      run.add(
+        WebChapter(
+          url: widget.address,
+          label: title,
+          name: place.name,
+          photos: take,
+          asker: widget.asker,
+          openPages: _openPages,
+        ),
+      );
+      if (place.more > 0 && mounted) {
+        Navigator.pop(context, WebOnward(run, place.name, place.more));
+        return;
+      }
+      run.close();
       if (mounted) Navigator.pop(context, true);
       return;
     }
@@ -475,6 +536,25 @@ class _WebPickScreenState extends State<WebPickScreen> {
                               setState(() => _only = on ? y : null),
                         ),
                       ),
+                ],
+              ),
+            ),
+          if (_sifts.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  for (final o in _sifts)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        key: Key('webSift_${o.name}'),
+                        label: Text(o.words),
+                        selected: _sift.contains(o),
+                        onSelected: (on) => _sieve(o, on),
+                      ),
+                    ),
                 ],
               ),
             ),

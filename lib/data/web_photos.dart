@@ -322,6 +322,51 @@ const _items = r'''
       return e.__nottyG;
     });
   }
+  // Where the next chapter is: its address or a button; and all the names the
+  // page gives itself, the chapter chosen in a list first.
+  function ahead(){
+    var names = [], list = null, next = '';
+    every('select', function(q){
+      if (list || q.options.length < 2 || q.selectedIndex < 0) return;
+      var t = text(q.options[q.selectedIndex]);
+      if (!/глав|chapter|выпуск|\bch\b|^\s*\d+\s*[-–—]\s*\d/i.test(t)) return;
+      list = q; names.push(t);
+      function number(o){ var m = o && text(o).match(/\d+(\.\d+)?/g); return m ? m.map(Number) : [] }
+      function later(a, b){ for (var i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] > b[i]; return false }
+      var now = number(q.options[q.selectedIndex]);
+      [q.selectedIndex - 1, q.selectedIndex + 1].forEach(function(i){
+        var o = q.options[i];
+        if (o && later(number(o), now) && /[\/]/.test(o.value)) next = abs(o.value);
+      });
+    });
+    var h1 = document.querySelector('h1'), og = document.querySelector('meta[property="og:title"]');
+    names.push(text(h1), og && og.content || '', document.title || '');
+    var strong = /^\W*((перейти )?(к |на )?след(ующ(ая|ей|ую)|\.)? глав|следующий выпуск|next (chapter|episode))/i;
+    var called = /next[-_ ]?(chapter|chap|ch\b)|chapter[-_ ]?next/i;
+    var weak = /^\W*(следующая|вперёд|вперед|далее|дальше|next)\W*$|^\s*(>{1,3}|»|›|→)\s*$/i;
+    var here = location.href.split('#')[0], best = null, rank = 0;
+    if (web(next) && new URL(next).host === location.host && next.split('#')[0] !== here) return {u: next, names: names};
+    every('a,button,[role=button],[onclick]', function(e){
+      if (!e.getClientRects().length && e.tagName !== 'A' || e.disabled || /disabled/.test(e.className || '')) return;
+      var w = (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+      if (w.length > 60) return;
+      var more = [e.title, e.getAttribute('aria-label')].filter(Boolean);
+      var r = [w].concat(more).some(function(s){ return strong.test(s) }) ? 3
+        : called.test([e.id, e.getAttribute('class'), e.getAttribute('data-action')].join(' ')) ? 2
+        : weak.test(w) || more.some(function(s){ return weak.test(s) }) || /(^|\s)next(\s|$)/.test(e.getAttribute('rel') || '') ? 1 : 0;
+      if (r <= rank) return;
+      var href = e.tagName === 'A' ? abs(e.getAttribute('href') || '') : '';
+      if (web(href) && !/^(#|javascript:)/i.test(e.getAttribute('href'))) {
+        if (new URL(href).host !== location.host || href.split('#')[0] === here) return;
+        // A bare arrow may lead anywhere: only to a page like this one.
+        if (r === 1 && shape(href) !== shape(here)) return;
+        best = {u: href}; rank = r;
+      } else if (r > 1) { best = {b: button(e)}; rank = r }
+    });
+    best = best || {};
+    best.names = names;
+    return best;
+  }
   function scroller(){
     var box = document.scrollingElement || document.documentElement, area = 0;
     if (box.scrollHeight <= innerHeight + 50) {
@@ -403,7 +448,7 @@ const _collect = r'''
     if (l) { next = abs(l.getAttribute('href')); if (!web(next) || new URL(next).host !== location.host || next.split('#')[0] === location.href.split('#')[0]) next = '' }
   }
   var og = document.querySelector('meta[property="og:title"]'), h1 = document.querySelector('h1');
-  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: said(S), tall: tall, end: end, next: next,
+  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: said(S), ahead: ahead(), tall: tall, end: end, next: next,
     title: ((h1 && h1.innerText.trim()) || (og && og.content) || document.title || '').split('\n')[0].slice(0, 200)});
 })()
 ''';
@@ -553,7 +598,7 @@ const _sniff = r'''
   var h1 = document.querySelector('h1');
   return JSON.stringify({
     p: of('p').filter(function(i){ return !i.d.p && (i.d.w || 999) >= 450 }).length,
-    f: of('f').length, b: of('b').length,
+    f: of('f').length, b: of('b').length, ahead: ahead(),
     links: of('l').slice(0, 1500).map(function(i){ return i.d }),
     title: ((h1 && h1.innerText.trim()) || document.title || '').split('\n')[0].slice(0, 200)});
 })()
@@ -576,22 +621,51 @@ class PageSniff {
   final int photos, files, buttons;
   final List<WebFile> links;
   final String title;
+  final PageAhead ahead;
   const PageSniff(
     this.photos,
     this.files,
     this.buttons,
     this.links,
-    this.title,
-  );
+    this.title, [
+    this.ahead = const PageAhead(),
+  ]);
 
   static PageSniff? of(Object? said) {
     final j = _unwrapped(said);
     if (j is! Map || j['links'] is! List) return null;
     int n(String k) => (j[k] as num?)?.toInt() ?? 0;
-    return PageSniff(n('p'), n('f'), n('b'), [
-      for (final x in j['links'] as List) ?WebFile.fromJson(x),
-    ], tidyPageTitle('${j['title'] ?? ''}'));
+    return PageSniff(
+      n('p'),
+      n('f'),
+      n('b'),
+      [for (final x in j['links'] as List) ?WebFile.fromJson(x)],
+      tidyPageTitle('${j['title'] ?? ''}'),
+      PageAhead.of(j['ahead']),
+    );
   }
+}
+
+/// The next chapter, as its own page names it: an address or a button to
+/// touch. [names]: all that the page calls itself.
+class PageAhead {
+  final String url;
+  final int press;
+  final List<String> names;
+  const PageAhead({this.url = '', this.press = 0, this.names = const []});
+
+  bool get any => url.isNotEmpty || press > 0;
+
+  static PageAhead of(Object? j) => j is! Map
+      ? const PageAhead()
+      : PageAhead(
+          url: isWebAddress('${j['u'] ?? ''}') ? '${j['u']}' : '',
+          press: (j['b'] as num?)?.toInt() ?? 0,
+          names: [
+            for (final x in j['names'] as List? ?? const [])
+              if ('$x'.trim().isNotEmpty) tidyPageTitle('$x'),
+          ],
+        );
 }
 
 /// Android gives a string wrapped into JSON once more.
@@ -623,8 +697,10 @@ class PageLook {
 
   /// How many pages the site itself says there are; 0 = it does not.
   final int said;
+  final PageAhead ahead;
   final String next, title;
   const PageLook({
+    this.ahead = const PageAhead(),
     this.lists = const {},
     this.under = const {},
     this.said = 0,
@@ -671,6 +747,7 @@ class PageLook {
           if (x is num) x.toInt(),
       },
       said: (j['said'] as num?)?.toInt() ?? 0,
+      ahead: PageAhead.of(j['ahead']),
       next: '${j['next'] ?? ''}',
       title: '${j['title'] ?? ''}'.trim(),
     );
@@ -760,6 +837,7 @@ class WebGathering {
 
   /// How many pages the site says there are.
   int said = 0;
+  PageAhead ahead = const PageAhead();
 
   /// The user marked from where to where: nothing to guess.
   bool marked = false;
@@ -847,6 +925,7 @@ class WebGathering {
       l.under.contains(n) ? _under.add(id) : _under.remove(id);
     }
     said = math.max(said, l.said);
+    if (l.ahead.any || l.ahead.names.isNotEmpty) ahead = l.ahead;
     // After the one it stands behind; before the first known one if there
     // is none; else at the end.
     int at(String id) => _order.indexWhere((x) => idOf(x) == id);

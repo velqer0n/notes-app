@@ -15,6 +15,9 @@ import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show NotePickerDialog;
 
+/// «До конца»: no site has more.
+const webAllAhead = 999;
+
 /// What was decided.
 class WebPlace {
   /// Plain photos and no chapter.
@@ -24,7 +27,11 @@ class WebPlace {
   final Node? into;
   final String title, author;
   final WebChapterName name;
+
+  /// How many chapters after this one to take too.
+  final int more;
   const WebPlace({
+    this.more = 0,
     this.photos = false,
     this.into,
     this.title = '',
@@ -102,6 +109,8 @@ Future<WebPlace?> askWebPlace(
   WebChapterName name = (volume: '', number: '', name: ''),
   Widget? head,
   String ok = 'Скачать',
+  String url = '',
+  bool ahead = false,
 }) {
   final v = context.vault;
   final called = comicNameOf(title);
@@ -111,7 +120,7 @@ Future<WebPlace?> askWebPlace(
     useSafeArea: true,
     builder: (_) => _Place(
       node: node,
-      into: isComicNote(node) ? node : titleFor(v, called),
+      into: isComicNote(node) ? node : titleFor(v, called) ?? comicFrom(v, url),
       title: called,
       photosTitle: title,
       author: authorHere(v, parentId ?? node?.parentId),
@@ -120,6 +129,7 @@ Future<WebPlace?> askWebPlace(
       name: name,
       head: head,
       ok: ok,
+      ahead: ahead,
     ),
   );
 }
@@ -132,7 +142,9 @@ class _Place extends StatefulWidget {
   final WebChapterName name;
   final Widget? head;
   final String ok;
+  final bool ahead;
   const _Place({
+    required this.ahead,
     required this.node,
     required this.into,
     required this.title,
@@ -159,6 +171,7 @@ class _PlaceState extends State<_Place> {
   late final _name = TextEditingController(text: widget.name.name);
   late var _comic = widget.comic;
   late var _into = widget.into;
+  var _more = 0;
 
   @override
   void initState() {
@@ -334,6 +347,36 @@ class _PlaceState extends State<_Place> {
                     labelText: 'Название главы (можно не писать)',
                   ),
                 ),
+                if (widget.ahead) ...[
+                  const SizedBox(height: 12),
+                  Text('И следующие главы', style: dim),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (n, words) in const [
+                        (0, 'Только эта'),
+                        (3, 'Ещё 3'),
+                        (10, 'Ещё 10'),
+                        (webAllAhead, 'До конца'),
+                      ])
+                        ChoiceChip(
+                          key: Key('webMore_$n'),
+                          label: Text(words),
+                          selected: _more == n,
+                          onSelected: (_) => setState(() => _more = n),
+                        ),
+                    ],
+                  ),
+                  if (_more > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Не закрывайте браузер, пока он листает',
+                        style: dim,
+                      ),
+                    ),
+                ],
                 if (_twice)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -356,6 +399,7 @@ class _PlaceState extends State<_Place> {
                     context,
                     WebPlace(
                       photos: !_comic,
+                      more: _comic && widget.ahead ? _more : 0,
                       into: _comic ? _into : node,
                       title: _title.text.trim(),
                       author: _author.text.trim(),

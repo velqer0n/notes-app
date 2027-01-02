@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +36,7 @@ Future<void> openWebPhotos(
   String? parentId,
   String? address,
   String? look,
+  List<WebFile>? rest,
 }) async {
   final page = context.services.openWeb();
   if (page == null) {
@@ -50,6 +52,7 @@ Future<void> openWebPhotos(
         parentId: parentId,
         address: address,
         look: look,
+        rest: rest,
       ),
     ),
   );
@@ -122,9 +125,13 @@ class WebPhotosScreen extends StatefulWidget {
   /// Only opened.
   final String? look;
 
+  /// Chapters left from the last time: gone into at once.
+  final List<WebFile>? rest;
+
   /// The page is open already.
   final bool going;
   const WebPhotosScreen({
+    this.rest,
     super.key,
     required this.page,
     this.node,
@@ -174,7 +181,17 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       unawaited(PcLink.instance.look(context.services));
     });
     if (widget.look case final u?) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _go(u));
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _go(u);
+        if (widget.rest case final l? when mounted) {
+          final services = context.services;
+          final agent = await _page.agent();
+          final asker = WebAsker(services, agent, u, page: _page);
+          if (mounted) {
+            await _through(l, asker, '', to: WebPlace(into: widget.node));
+          }
+        }
+      });
     }
     if (widget.address case final u?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _again(u));
@@ -271,7 +288,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     final x = _sniff;
     if (x == null) return ('Собрать всё', Icons.download, '');
     if (x.photos >= 3) {
-      final c = webChapter(x.title, url: _page.address.value);
+      final c = openChapter(x.title, x.ahead, url: _page.address.value);
       if (c.number.isNotEmpty) {
         return ('Глава ${c.number}', Icons.auto_stories_outlined, 'photos');
       }
@@ -509,7 +526,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     if (what == null || !mounted) return;
     final more = have.length > 1;
     if (what == 'photos') {
-      final done = await Navigator.push<bool>(
+      final done = await Navigator.push<Object>(
         context,
         MaterialPageRoute(
           builder: (_) => WebPickScreen(
@@ -521,6 +538,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           ),
         ),
       );
+      if (done is WebOnward) return _onward(done, g, asker);
       if (done == true && _nextOne()) return;
       await _after(done == true, more);
       return;
@@ -554,7 +572,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   bool _nextOne() {
     final c = _sniff == null
         ? ''
-        : webChapter(_sniff!.title, url: _page.address.value).number;
+        : openChapter(
+            _sniff!.title,
+            _sniff!.ahead,
+            url: _page.address.value,
+          ).number;
     if (c.isEmpty || !mounted) return false;
     Toasts.instance.show('Качаю. Можно открыть следующую главу');
     return true;
@@ -586,15 +608,160 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     return _wait(900);
   }
 
-  /// Each of [l] is opened, its pages gathered and given to the comic.
-  Future<void> _through(List<WebFile> l, WebAsker asker, String title) async {
-    final place = await askWebPlace(
-      context,
-      node: widget.node,
-      parentId: widget.parentId,
-      title: title,
-      chapters: l.length,
+  /// To the next chapter; false = the page did not go there.
+  Future<bool> _toNext(PageAhead a) async {
+    if (a.url.isNotEmpty) return _openPage(a.url);
+    final was = _page.address.value;
+    try {
+      if (!'${await _page.run(pressScript(a.press))}'.contains('1')) {
+        return false;
+      }
+    } catch (_) {
+      return false;
+    }
+    for (var i = 0; i < 40 && _page.address.value == was; i++) {
+      if (!await _wait(400)) return false;
+    }
+    if (_page.address.value == was) return false;
+    for (var i = 0; i < 60 && _page.loaded.value < 100; i++) {
+      if (!await _wait(500)) return false;
+    }
+    return _wait(900);
+  }
+
+  /// From a chapter to the next ones, as its own page names them.
+  Future<void> _onward(WebOnward o, WebGathering g, WebAsker asker) async {
+    final run = o.run;
+    String bare(String u) => u.split('#').first;
+    final seen = {bare(asker.referer)};
+    var ahead = g.ahead;
+    var last = o.name.number;
+    var took = 0, passed = 0;
+    String? why;
+    _stop = false;
+    if (o.more != webAllAhead) run.all = 1 + o.more;
+    while (took + passed < o.more && !run.stopped) {
+      if (!ahead.any) {
+        why = 'Дальше глав нет';
+        break;
+      }
+      setState(
+        () => _going = o.more == webAllAhead
+            ? 'Следующая глава · взято ${took + 1}'
+            : 'Следующая глава · ${took + passed + 1} из ${o.more}',
+      );
+      if (!await _toNext(ahead)) {
+        if (!_stop) why = 'Следующая глава не открылась';
+        break;
+      }
+      final url = _page.address.value;
+      if (!seen.add(bare(url))) break;
+      final own = asker.at(url);
+      late WebGathering at;
+      var pages = const <WebPhoto>[];
+      Future<void> walk() async {
+        final others = {asker.referer, ?_sniff?.ahead.url, ...seen};
+        at = await _walk(
+          script: collecting(links: true),
+          keeper: own,
+          follow: (next) =>
+              next != _found?.ahead.url &&
+              samePart(url, next, others) &&
+              seen.add(bare(next)),
+        );
+        pages = chapterOn(at);
+      }
+
+      await walk();
+      if (!mounted || _stop) break;
+      if (pages.length < 2 && await _wait(2000)) await walk();
+      if (!mounted || _stop) break;
+      // After the last one sites lead to the comic itself.
+      if (pages.length < 2 && !at.ahead.any) {
+        why = 'Дальше глав нет';
+        break;
+      }
+      var leave = false;
+      while (pages.length < 2 && !leave) {
+        final x = await _askUser(
+          'Здесь не видно страниц главы. Если сайт просит войти или нажать '
+          'что-то, сделайте это и нажмите «Ещё раз»',
+        );
+        if (x != 'again') {
+          leave = true;
+          break;
+        }
+        _stop = false;
+        await walk();
+        if (!mounted || _stop) leave = true;
+      }
+      if (leave || !mounted) break;
+      var name = openChapter(at.title, at.ahead, url: url);
+      final before = double.tryParse(last);
+      if (name.number.isEmpty && before != null) {
+        name = (
+          volume: name.volume,
+          number: '${before.floor() + 1}',
+          name: name.name == at.title ? '' : name.name,
+        );
+      }
+      if (name.number.isNotEmpty) last = name.number;
+      ahead = at.ahead;
+      if (newChapters(run.n, [
+        WebFile(url: url, label: 'Глава ${name.number}', page: true),
+      ]).isEmpty) {
+        passed++;
+        run.all = math.max(1 + took, run.all - 1);
+        continue;
+      }
+      took++;
+      run.all = math.max(run.all, 1 + took);
+      run.add(
+        WebChapter(
+          url: url,
+          label: at.title,
+          name: name,
+          photos: pages,
+          asker: own,
+        ),
+      );
+      while (run.waiting > 2 && !run.stopped) {
+        if (!await _wait(500)) break;
+      }
+      if (_stop) break;
+    }
+    run
+      ..all = 1 + took
+      ..close();
+    if (!mounted) return;
+    setState(() => _going = null);
+    Toasts.instance.show(
+      [
+        ?why,
+        'Глав собрано: ${1 + took}',
+        if (passed > 0) 'уже были: $passed',
+      ].join('. '),
     );
+    _came();
+  }
+
+  /// Each of [l] is opened, its pages gathered and given to the comic.
+  Future<void> _through(
+    List<WebFile> l,
+    WebAsker asker,
+    String title, {
+    WebPlace? to,
+  }) async {
+    final place =
+        to ??
+        await askWebPlace(
+          context,
+          node: widget.node,
+          parentId: widget.parentId,
+          title: title,
+          chapters: l.length,
+          url: l.first.url,
+        );
     if (place == null || !mounted) return;
     final v = context.vault;
     final n = await place.comic(v, widget.parentId ?? widget.node?.parentId);
@@ -673,6 +840,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       empty = 0;
       given++;
       added++;
+      run.todo = l.sublist(i + 1);
       run.add(
         WebChapter(
           url: f.url,
