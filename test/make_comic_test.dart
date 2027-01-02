@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import 'package:notty/data/manga.dart';
 import 'package:notty/data/models.dart';
 import 'package:notty/data/page_zip.dart';
 import 'package:notty/data/phone_folder.dart' show sealed;
+import 'package:notty/ui/manga/pages_screen.dart';
 import 'package:notty/ui/widgets/note_media.dart';
 
 import 'fakes.dart';
@@ -112,6 +115,67 @@ void main() {
     expect(await widths(comic, c), [40, 45]);
     expect([for (final a in n.attachments) a.id], ids.sublist(1, 5));
     expect(v.media.trash, hasLength(2));
+    await t.pump(const Duration(seconds: 12));
+    await t.pumpAndSettle();
+
+    // Into a chapter that is there.
+    await pick([3]);
+    await t.ensureVisible(find.byKey(const Key('comicToChapter')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('comicToChapter')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Дождь').last);
+    await t.pumpAndSettle();
+    final at = chaptersOf(comic).indexWhere((x) => x.id == c.id);
+    await t.tap(find.byKey(Key('intoChapter_$at')));
+    await pumpUntil(t, find.byKey(const Key('pagesSave')));
+    expect(find.textContaining('Добавлено в конец: 1 стр'), findsOneWidget);
+    await t.tap(find.byKey(const Key('pagesSave')));
+    await pumpUntil(t, find.textContaining('Глава сохранена'));
+    Chapter now() => chaptersOf(comic).singleWhere((x) => x.id == c.id);
+    expect(await widths(comic, now()), [40, 45, 43]);
+    await t.pump(const Duration(seconds: 12));
+    await t.pumpAndSettle();
+
+    // A GIF of another note, after the first page; it stays one that moves.
+    await io(t, () async {
+      final f = File('${(await services.tempDir()).path}/b.gif')
+        ..writeAsBytesSync(
+          base64Decode(
+            'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+          ),
+        );
+      final other = await v.createNode(NodeType.note, null, title: 'Тори');
+      await v.addFileAttachment(other, f, kind: AttachmentKind.image);
+    });
+    await t.pumpAndSettle();
+    unawaited(
+      openPages(t.element(find.byType(Scaffold).first), comic, now(), add: 0),
+    );
+    await pumpUntil(t, find.byKey(const Key('pagesFrom_note')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('pagesFrom_note')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Тори').last);
+    await pumpUntil(t, find.byKey(const Key('photoOf_0')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('photoOf_0')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('photosTake')));
+    await pumpUntil(t, find.byKey(const Key('pagesSave')));
+    expect(
+      find.textContaining('Добавлено после страницы 1: 1 стр'),
+      findsOneWidget,
+    );
+    await t.tap(find.byKey(const Key('pagesSave')));
+    await pumpUntil(t, find.textContaining('Глава сохранена'));
+    expect(await widths(comic, now()), [40, 1, 45, 43]);
+    var second = '';
+    await io(t, () async {
+      final z = await PageZip.open(sealed(v, now().att));
+      second = z.pages()[1].name;
+    });
+    expect(second, endsWith('.gif'));
     await t.pump(const Duration(seconds: 12));
   });
 

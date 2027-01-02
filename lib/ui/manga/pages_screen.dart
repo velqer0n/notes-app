@@ -27,9 +27,10 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../folder_pack_ui.dart' show packSize;
 import '../theme.dart';
-import '../widgets/attachments_view.dart' show formatSize;
+import '../widgets/attachments_view.dart' show NotePickerDialog, formatSize;
 import 'better_pages_screen.dart';
 import 'page_info.dart';
+import 'pick_photos.dart';
 import '../widgets/gone_page.dart';
 import '../widgets/move_grid.dart';
 
@@ -42,12 +43,16 @@ List<PageFacts>? pagesSeen(Chapter c) => _seen[_seenKey(c)];
 void rememberPages(Chapter c, List<PageFacts> l) => _seen[_seenKey(c)] = l;
 
 /// True when the chapter has other pages now. [replace]: the page to put
-/// another one for at once. [least]: how wide the pages of the comic are.
+/// another one for at once. [add]: the page to put more after at once, −1 =
+/// at the end; [photos]: what to put there, asked when null. [least]: how wide
+/// the pages of the comic are.
 Future<bool> openPages(
   BuildContext context,
   Node n,
   Chapter c, {
   int? replace,
+  int? add,
+  List<PageSource>? photos,
   int least = 0,
 }) async =>
     await Navigator.push<bool>(
@@ -57,6 +62,8 @@ Future<bool> openPages(
           nodeId: n.id,
           chapterId: c.id,
           replace: replace,
+          add: add,
+          photos: photos,
           least: least,
         ),
       ),
@@ -105,6 +112,11 @@ Future<List<(String, List<PageSource>)>> donorPages(
   return donorsIn(out);
 }
 
+/// [photos] of the notebook as pages.
+List<PageSource> photoSources(Vault v, List<Attachment> photos) => [
+  for (final a in photos) PageSource(a.name, () => v.readAttachment(a.id)),
+];
+
 class _Page {
   final PageSource source;
 
@@ -119,13 +131,16 @@ enum _Show { all, broken, poor }
 
 class PagesScreen extends StatefulWidget {
   final String nodeId, chapterId;
-  final int? replace;
+  final int? replace, add;
+  final List<PageSource>? photos;
   final int least;
   const PagesScreen({
     super.key,
     required this.nodeId,
     required this.chapterId,
     this.replace,
+    this.add,
+    this.photos,
     this.least = 0,
   });
 
@@ -142,6 +157,8 @@ class _PagesScreenState extends State<PagesScreen> {
   var _show = _Show.all;
   bool _started = false, _changed = false;
   String? _busy = 'Открываю…';
+
+  final _scroll = ScrollController();
 
   /// Files chosen, needed until the pages are written.
   final _files = <File>[];
@@ -164,6 +181,7 @@ class _PagesScreenState extends State<PagesScreen> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     for (final f in _files) {
       unawaited(_services.discardPicked(f).catchError((Object _) {}));
     }
@@ -198,6 +216,14 @@ class _PagesScreenState extends State<PagesScreen> {
     if (widget.replace case final i? when i < _pages.length) {
       _picked.add(_pages[i].key);
       await _replace();
+    } else if (widget.add case final i?) {
+      if (widget.photos case final l?) {
+        _insert(l, i < 0 ? _pages.length : i + 1);
+      } else {
+        if (i >= 0 && i < _pages.length) _picked.add(_pages[i].key);
+        await _add();
+        if (mounted) setState(_picked.clear);
+      }
     }
   }
 
@@ -271,7 +297,7 @@ class _PagesScreenState extends State<PagesScreen> {
                 (
                   'photos',
                   Icons.photo_library_outlined,
-                  'Картинки из галереи',
+                  'Фото и GIF из галереи',
                   '',
                 ),
                 (
@@ -279,6 +305,19 @@ class _PagesScreenState extends State<PagesScreen> {
                   Icons.folder_open,
                   'Файл с телефона',
                   'картинки, архив главы (zip, cbz, rar, 7z) или PDF',
+                ),
+                if (photosIn(context, _node!).isNotEmpty)
+                  (
+                    'here',
+                    Icons.collections_outlined,
+                    'Фото этого комикса',
+                    'те, что лежат в нём отдельно',
+                  ),
+                (
+                  'note',
+                  Icons.sticky_note_2_outlined,
+                  'Фото из другой заметки',
+                  '',
                 ),
                 if (chaptersOf(_node!).length > 1)
                   (
@@ -302,6 +341,19 @@ class _PagesScreenState extends State<PagesScreen> {
     );
     if (what == null || !mounted) return null;
     if (what == 'chapter') return _fromChapter();
+    if (what == 'here') return _fromNote(_node!);
+    if (what == 'note') {
+      final n = await showDialog<Node>(
+        context: context,
+        builder: (c) => NotePickerDialog(
+          vault: _vault,
+          exclude: widget.nodeId,
+          filter: (n) => !n.isFolder && photosIn(context, n).isNotEmpty,
+          hint: 'В какой заметке фото',
+        ),
+      );
+      return n == null || !mounted ? null : _fromNote(n);
+    }
     final files = what == 'photos'
         ? await _services.pickImages(compress: false)
         : await _services.pickFiles();
@@ -349,6 +401,13 @@ class _PagesScreenState extends State<PagesScreen> {
           ],
         ),
       );
+
+  Future<(String, List<PageSource>)?> _fromNote(Node n) async {
+    final l = await pickPhotosOf(context, n);
+    return l == null || l.isEmpty
+        ? null
+        : (n.displayTitle, photoSources(_vault, l));
+  }
 
   Future<(String, List<PageSource>)?> _fromChapter() async {
     final c = await _oneOf([
@@ -427,13 +486,44 @@ class _PagesScreenState extends State<PagesScreen> {
     if (got == null || !mounted) return;
     // After the last picked page, or at the end.
     final at = _pages.lastIndexWhere((x) => _picked.contains(x.key));
+    _insert(got.$2, at < 0 ? _pages.length : at + 1);
+  }
+
+  void _insert(List<PageSource> l, int at) {
+    final fresh = [for (final s in l) _Page(s)];
+    final i = at.clamp(0, _pages.length);
+    final end = i == _pages.length;
     _change(() {
-      _pages.insertAll(at < 0 ? _pages.length : at + 1, [
-        for (final s in got.$2) _Page(s),
-      ]);
+      _pages.insertAll(i, fresh);
       _picked.clear();
+      _show = _Show.all;
     });
-    showSnack(context, 'Добавлено: ${pagesWord(got.$2.length)}');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final p = _scroll.position;
+      _scroll.jumpTo(
+        end
+            ? p.maxScrollExtent
+            : (p.maxScrollExtent * i / _pages.length)
+                  .clamp(0, p.maxScrollExtent)
+                  .toDouble(),
+      );
+    });
+    showSnack(
+      context,
+      'Добавлено ${end ? 'в конец' : 'после страницы $i'}: '
+      '${pagesWord(l.length)}. Осталось сохранить',
+      action: ToastAction('НА ДРУГОЕ МЕСТО', () async {
+        if (!mounted) return;
+        setState(
+          () => _picked
+            ..clear()
+            ..addAll([for (final x in fresh) x.key]),
+        );
+        await _toPlace();
+        if (mounted) setState(_picked.clear);
+      }),
+    );
   }
 
   void _drop() {
@@ -786,6 +876,14 @@ class _PagesScreenState extends State<PagesScreen> {
                 ],
               ),
             ),
+          if (_picked.isEmpty)
+            TextButton.icon(
+              key: const Key('pagesMore'),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              icon: const Icon(Icons.add_photo_alternate_outlined, size: 20),
+              label: const Text('Добавить фото, GIF, файл'),
+              onPressed: _add,
+            ),
           if (_pages.isNotEmpty)
             Text(
               'Коснитесь, чтобы выбрать. Удержите и перетащите, чтобы '
@@ -854,6 +952,7 @@ class _PagesScreenState extends State<PagesScreen> {
   }
 
   Widget _grid(List<(int, _Page)> shown, PageNorm norm) => GridView.builder(
+    controller: _scroll,
     key: ValueKey(_show),
     padding: const EdgeInsets.all(4),
     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

@@ -1247,14 +1247,14 @@ class MangaReaderState extends State<MangaReader>
   // --------------------------------------------------------------- one page
 
   /// The pages of [o] put right; read on from the same place.
-  Future<void> _fix(OpenChapter o, {int? replace}) async {
+  Future<void> _fix(OpenChapter o, {int? replace, int? add}) async {
     _stopAuto();
     _flush();
-    await _fixPages(o.chapter, replace: replace);
+    await _fixPages(o.chapter, replace: replace, add: add);
   }
 
-  Future<void> _fixPages(Chapter c, {int? replace}) async {
-    final done = await openPages(context, node, c, replace: replace);
+  Future<void> _fixPages(Chapter c, {int? replace, int? add}) async {
+    final done = await openPages(context, node, c, replace: replace, add: add);
     if (!done || !mounted) return;
     final at = mangaPlace(node);
     final here = at?.chapter == c.id ? at : null;
@@ -1441,6 +1441,11 @@ class MangaReaderState extends State<MangaReader>
                 ('edit', Icons.edit_outlined, 'Изменить в редакторе'),
                 ('swap', Icons.find_replace, 'Заменить страницу'),
                 ('begin', Icons.content_cut, 'Глава начинается здесь'),
+                (
+                  'add',
+                  Icons.add_photo_alternate_outlined,
+                  'Добавить фото, GIF после этой',
+                ),
                 ('pages', Icons.auto_stories_outlined, 'Все страницы главы'),
               ])
                 ListTile(
@@ -1514,6 +1519,8 @@ class MangaReaderState extends State<MangaReader>
         return _cutHere(o, page);
       case 'swap':
         return _fix(o, replace: page);
+      case 'add':
+        return _fix(o, add: page);
       case 'pages':
         return _fix(o);
     }

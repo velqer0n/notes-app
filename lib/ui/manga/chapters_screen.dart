@@ -603,6 +603,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                               'join' => _join(n!, l),
                               'whole' => _whole(n!, l),
                               'cut' => openCuts(context, n!, l.single),
+                              'add' => openPages(
+                                context,
+                                n!,
+                                l.single,
+                                add: -1,
+                              ),
                               'scenes' => openScenes(
                                 context,
                                 n!,
@@ -612,6 +618,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                             });
                           },
                           itemBuilder: (_) => [
+                            if (here.length == 1 && picked.length == 1)
+                              const PopupMenuItem(
+                                key: Key('chapterAdd'),
+                                value: 'add',
+                                child: Text('Добавить фото, GIF'),
+                              ),
                             const PopupMenuItem(
                               key: Key('chaptersShare'),
                               value: 'share',

@@ -27,6 +27,7 @@ import '../widgets/media_gallery.dart' show trashMedia;
 import '../widgets/media_grid.dart' show MediaItem;
 import '../web/web_where.dart';
 import 'comic_about.dart';
+import 'pages_screen.dart' show openPages, photoSources;
 
 /// Can [items] be pages.
 bool canBeComic(List<MediaItem> items) =>
@@ -121,6 +122,9 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
       head: _Pages(pages, plan, inside: true),
       ok: 'Сделать главой',
     );
+    if (plan.chapter && context.mounted) {
+      return _intoChapter(context, one, pages, plan);
+    }
     if (place == null || !context.mounted) return false;
   }
   final said = inside
@@ -134,6 +138,7 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
           head: _Pages(pages, plan),
         );
   if (!context.mounted) return false;
+  if (plan.chapter) return _intoChapter(context, null, pages, plan);
   Node? to = place?.into;
   var number = '';
   if (plan.existing) {
@@ -259,11 +264,79 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
   return true;
 }
 
+/// [pages] put at the end of a chapter that is there; where they stand and
+/// whether it is kept is decided among its pages.
+Future<bool> _intoChapter(
+  BuildContext context,
+  Node? comic,
+  List<MediaItem> pages,
+  _Plan plan,
+) async {
+  final v = context.vault;
+  final n =
+      comic ??
+      await showDialog<Node>(
+        context: context,
+        builder: (_) => NotePickerDialog(
+          vault: v,
+          exclude: '',
+          filter: (n) => !n.isFolder && chaptersOf(n).any((c) => !c.away),
+          hint: 'В каком комиксе глава',
+        ),
+      );
+  if (n == null || !context.mounted) return false;
+  final all = [
+    for (final c in chaptersOf(n))
+      if (!c.away) c,
+  ];
+  final c = all.length == 1
+      ? all.single
+      : await showDialog<Chapter>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('В какую главу?'),
+            contentPadding: const EdgeInsets.only(top: 12),
+            content: SizedBox(
+              width: 420,
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: all.length,
+                itemBuilder: (_, i) => ListTile(
+                  key: Key('intoChapter_$i'),
+                  title: Text(all[i].label),
+                  subtitle: Text('${all[i].pages} стр.'),
+                  onTap: () => Navigator.pop(c, all[i]),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('ОТМЕНА'),
+              ),
+            ],
+          ),
+        );
+  if (c == null || !context.mounted) return false;
+  final done = await openPages(
+    context,
+    n,
+    c,
+    add: -1,
+    photos: photoSources(v, [for (final it in pages) it.$2]),
+  );
+  if (done && plan.take) await trashMedia(v, pages);
+  return done;
+}
+
 String? _word(String s) => s.isEmpty ? null : s;
 
 class _Plan {
   /// Pages of a comic there is.
   bool existing = false;
+
+  /// Pages of a chapter there is.
+  bool chapter = false;
 
   /// The photos leave the note.
   bool take = false;
@@ -418,6 +491,19 @@ class _PagesState extends State<_Pages> {
               label: const Text('Добавить главой к имеющемуся комиксу'),
               onPressed: () {
                 widget.plan.existing = true;
+                Navigator.pop(context);
+              },
+            ),
+          ),
+        if (!widget.inside || chaptersOf(l.first.$1).any((c) => !c.away))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('comicToChapter'),
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Добавить в главу, которая уже есть'),
+              onPressed: () {
+                widget.plan.chapter = true;
                 Navigator.pop(context);
               },
             ),
