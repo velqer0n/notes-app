@@ -348,7 +348,9 @@ void main() {
     await tapKey(tester, 'putPaste');
     await tapKey(tester, 'linkTake');
     expect(find.textContaining('Сайт не отдаёт'), findsOneWidget);
-    await tester.tap(find.text('ПОНЯТНО'));
+    // The browser here is offered, and not opened unasked.
+    expect(find.text('Открыть в браузере Notty?'), findsOneWidget);
+    await tester.tap(find.text('ОТМЕНА'));
     await settle(tester);
     await tester.enterText(find.byKey(const Key('partText')), '');
     await back(tester);
