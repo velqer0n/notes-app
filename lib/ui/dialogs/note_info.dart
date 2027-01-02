@@ -7,6 +7,7 @@ import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import 'dialogs.dart';
+import 'selection_info.dart';
 
 /// "1,2 МБ", "340 КБ", "56 Б".
 String humanSize(int bytes) {
@@ -89,8 +90,12 @@ Widget formerRow(
 /// Facts about a note: kind, place, dates, size on the phone and so on.
 Future<void> showNoteInfo(BuildContext context, Node node) async {
   final vault = context.vault;
-  final sizes = await vault.storageOf(node);
-  final versions = (await vault.versions(node.id)).length;
+  final got = await whileCounting(context, () async {
+    final sizes = await vault.storageOf(node);
+    return (sizes, (await vault.versions(node.id)).length);
+  }());
+  if (got == null) return;
+  final (sizes, versions) = got;
   if (!context.mounted) return;
   final fmt = DateFormat('d MMMM yyyy, HH:mm', 'ru');
   final path = vault.path(node.parentId).map((n) => n.displayTitle);

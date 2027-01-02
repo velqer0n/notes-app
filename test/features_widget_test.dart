@@ -1419,7 +1419,7 @@ void main() {
     await tester.tap(find.byKey(const Key('editorMenu')));
     await tester.pumpAndSettle();
     await tapInMenu(tester, 'menu_info');
-    await pumpIo(tester);
+    await pumpUntil(tester, find.byKey(const Key('noteInfo')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('noteInfo')), findsOneWidget);
     expect(find.text('Персонаж'), findsWidgets);
