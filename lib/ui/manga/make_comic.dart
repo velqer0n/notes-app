@@ -134,6 +134,7 @@ Future<bool> makeComic(BuildContext context, List<MediaItem> picked) async {
           '',
           about,
           known: knownAbout(v),
+          folder: authorOfFolder(v, home.parentId),
           note: note,
           head: _Pages(pages, plan),
         );

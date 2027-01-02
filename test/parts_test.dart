@@ -195,8 +195,18 @@ void main() {
         .push(MaterialPageRoute<void>(builder: (_) => const PartsScreen()));
     await pumpIo(tester);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('partDrop_tessdata')),
+      200,
+    );
     expect(find.byKey(const Key('partDrop_tessdata')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('partGet_comics')),
+      -200,
+    );
     // Only the languages that are ticked.
+    await tester.ensureVisible(find.byKey(const Key('partGet_comics')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('partGet_comics')));
     await tester.pumpAndSettle();
     String get() => tester

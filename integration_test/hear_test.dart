@@ -13,7 +13,7 @@ import 'package:notty/services/speech_store.dart';
 import 'package:notty/services/voice_store.dart';
 
 /// What a voice of the app says in English and Japanese is heard back by the
-/// network of other tongues.
+/// network of that tongue.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = GatedHttp();
@@ -21,11 +21,12 @@ void main() {
   test('what was said is heard', () async {
     final s = RealPlatformServices();
     expect(await VoiceStore.instance.install(s, ['F1']), isTrue);
-    final store = SpeechStore.others;
-    expect(await store.install(s), isTrue);
+    for (final store in [SpeechStore.english, SpeechStore.others]) {
+      expect(await store.install(s), isTrue);
+    }
     Future<String> heard(File f, String lang) async {
       final w = Stopwatch()..start();
-      final r = spokenText((await store.hear(s, f, lang: lang))!);
+      final r = spokenText((await SpeechStore.of(lang).hear(s, f, lang: lang))!);
       debugPrint('hear: $lang ${w.elapsedMilliseconds} ms: $r');
       return r.toLowerCase();
     }
@@ -67,7 +68,7 @@ void main() {
       expect(await heard(f, lang), contains(want));
     }
     // The voice itself in Japanese.
-    await said('おはようございます。駅はどこですか。', 'ja');
+    expect(await said('おはようございます。駅はどこですか。', 'ja'), isNotEmpty);
     await said('うちの中学は弁当制で、持っていけない場合は、パンを買います。', 'ja');
     expect(await said('私の名前は田中です。東京に住んでいます。', 'ja'), isNotEmpty);
     await ReadAloud.instance.reset();

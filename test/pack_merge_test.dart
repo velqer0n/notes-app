@@ -706,6 +706,27 @@ void main() {
       );
     }
 
+    test('taken out for the room: back only when it is wanted', () async {
+      final (_, v) = await newVault();
+      await importFolder(v, await build('1'), '1', null, tmp);
+      final renji = _named(v, 'Ренджи').single;
+      final all = [for (final a in renji.attachments) a.name];
+      // One is thrown out for good, one only for the room.
+      await v.removeAttachment(renji, renji.attachments.last.id);
+      final b = renji.attachments.first;
+      markFreed(renji, [b]);
+      await v.removeAttachment(renji, b.id);
+      final pack = await build('1');
+      expect((await packPlace(v, pack, '1')).freed, 1);
+      await importFolder(v, pack, '1', null, tmp);
+      expect(renji.attachments.map((a) => a.name), isNot(contains(b.name)));
+      expect((await packPlace(v, pack, '1')).freed, 1);
+      await importFolder(v, pack, '1', null, tmp, freed: true);
+      expect(renji.attachments.map((a) => a.name), contains(b.name));
+      expect(renji.attachments.map((a) => a.name), isNot(contains(all.last)));
+      expect((await packPlace(v, pack, '1')).freed, 0);
+    });
+
     test('a correction brings a photo its new note may lack', () async {
       // b.jpg of Renji, thrown out by the user, now belongs to his sword too.
       Future<File> pack(String name, {required bool more}) async {

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
+import '../../data/author_of.dart';
 import '../../data/comic_name.dart' show sameInOtherWords;
 import '../../data/manga.dart';
 import '../../data/manga_split.dart' show comicsApart;
@@ -1296,6 +1297,7 @@ class _PhoneFolderScreenState extends State<PhoneFolderScreen>
         g.title,
         g.about,
         known: knownAbout(_vault),
+        folder: authorOfFolder(_vault, _to),
       );
       if (r != null) {
         g

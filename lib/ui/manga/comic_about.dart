@@ -4,6 +4,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/author_of.dart';
 import '../../data/comic_info.dart';
 import '../../data/comic_name.dart' show comicLanguages, comicName;
 import '../../data/manga.dart';
@@ -37,11 +38,12 @@ Future<(String, Map<String, dynamic>)?> editComicAbout(
   Map<String, Set<String>> known = const {},
   String? note,
   Widget? head,
+  String folder = '',
 }) => showModalBottomSheet<(String, Map<String, dynamic>)>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _About(title, about, known, note, head),
+  builder: (_) => _About(title, about, known, note, head, folder),
 );
 
 /// What the titles here have in these fields.
@@ -80,6 +82,7 @@ Future<void> editAboutOf(BuildContext context, Node n) async {
     name.tells ? name.title : n.title,
     about,
     known: known,
+    folder: authorOfFolder(v, n.parentId),
     note: [
       if (told) 'Пустое заполнено из файла, который лежит со страницами',
       if (name.tells) 'Разобрано из названия: ${n.title}',
@@ -139,7 +142,17 @@ class _About extends StatefulWidget {
 
   /// Stands above the fields.
   final Widget? head;
-  const _About(this.title, this.about, this.known, this.note, this.head);
+
+  /// What the folder it lies in says of the author: offered first.
+  final String folder;
+  const _About(
+    this.title,
+    this.about,
+    this.known,
+    this.note,
+    this.head,
+    this.folder,
+  );
 
   @override
   State<_About> createState() => _AboutState();
@@ -195,15 +208,26 @@ class _AboutState extends State<_About> {
     final had = {for (final x in parts) x.trim().toLowerCase()};
     final now = parts.last.trim().toLowerCase();
     final open = all.any((x) => x.toLowerCase() == now) ? '' : now;
-    return [
+    final first = key == 'author' ? widget.folder : '';
+    return {
+      if (first.isNotEmpty && !had.contains(first.toLowerCase())) first,
       for (final x in all)
         if (!had.contains(x.toLowerCase()) && x.toLowerCase().startsWith(open))
           x,
-    ].take(6).toList();
+    }.take(6).toList();
   }
 
   void _put(String key, String x) {
     final c = _by[key]!;
+    // The folder's author is instead of a wrong one, not beside it.
+    if (key == 'author' && x == widget.folder) {
+      return setState(() {
+        c.value = TextEditingValue(
+          text: x,
+          selection: TextSelection.collapsed(offset: x.length),
+        );
+      });
+    }
     final parts = c.text.split(',');
     final last = parts.last.trim().toLowerCase();
     final whole = {

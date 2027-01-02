@@ -528,6 +528,33 @@ Future<void> importFolderFlow(
     final to = await _whereTo(context, parentId, place, info.title);
     if (to == null || !context.mounted) return;
     parentId = to.$1;
+    var freed = false;
+    if (place.freed > 0) {
+      final r = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          key: const Key('packFreed'),
+          title: const Text('Вернуть убранное?'),
+          content: Text(
+            'Из ${place.freed} ${manyWord(place.freed, 'записи', 'записей', 'записей')} '
+            'этого набора вы убирали фото и видео, чтобы освободить место.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('НЕ ВОЗВРАЩАТЬ'),
+            ),
+            TextButton(
+              key: const Key('packFreedBack'),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('ВЕРНУТЬ'),
+            ),
+          ],
+        ),
+      );
+      if (r == null || !context.mounted) return;
+      freed = r;
+    }
     final work = BackgroundWork.instance;
     var stop = false;
     final task = work.start(
@@ -547,6 +574,7 @@ Future<void> importFolderFlow(
           parentId,
           dir,
           more: more,
+          freed: freed,
           report: (r) => done = r,
           progress: (n, all) => work.update(
             task,

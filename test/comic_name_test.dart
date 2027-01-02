@@ -126,15 +126,17 @@ void main() {
     final v = app.vault;
     late Node n, other;
     await io(t, () async {
+      final home = await v.createFolder(null, 'Аист');
       other = await v.createNode(NodeType.note, null, title: 'Другой');
       other.data.addAll({
         'template': 'title',
         'translators': ['Ветер'],
+        'author': 'Кто-то ещё',
       });
       await v.save(other);
       n = await v.createNode(
         NodeType.note,
-        null,
+        home.id,
         title: 'Blue Pond (kano) Mizu no Oto - Sound of Water [English]',
       );
       n.data.addAll({'template': 'title', 'author': 'Мой автор'});
@@ -152,6 +154,19 @@ void main() {
     expect(at('author'), 'Мой автор');
     // Nothing is changed before it is saved.
     expect(n.title, startsWith('Blue Pond'));
+    // The folder's name is offered first, and stands for a wrong one.
+    final folder = find.byKey(const Key('about_author_Аист'));
+    expect(
+      t.getTopLeft(folder).dx,
+      lessThan(
+        t.getTopLeft(find.byKey(const Key('about_author_Кто-то ещё'))).dx,
+      ),
+    );
+    await t.ensureVisible(folder);
+    await t.tap(folder);
+    await t.pumpAndSettle();
+    expect(at('author'), 'Аист');
+    expect(folder, findsNothing);
     await t.enterText(find.byKey(const Key('about_translators')), 'Вет');
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const Key('about_translators_Ветер')));
@@ -164,6 +179,7 @@ void main() {
     await pumpIo(t);
     await t.pumpAndSettle();
     expect(n.title, 'Mizu no Oto');
+    expect(n.data['author'], 'Аист');
     expect(n.data['artists'], ['kano', 'tori']);
     expect(n.data['translators'], ['Ветер']);
     expect(n.data['aliases'], ['Sound of Water']);

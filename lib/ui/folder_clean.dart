@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/folder_clean.dart';
 import '../data/models.dart';
+import '../data/pack_update.dart' show markFreed;
 import '../data/story.dart' show manyWord;
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
@@ -82,6 +83,12 @@ class _FolderCleanScreenState extends State<FolderCleanScreen> {
     if (!mounted) return;
     setState(() => _busy = true);
     final had = {...v.media.trash};
+    // Known apart from what was thrown out: a pack may bring it back.
+    final of = <Node, List<Attachment>>{};
+    for (final (n, a) in go) {
+      (of[n] ??= []).add(a);
+    }
+    of.forEach(markFreed);
     await v.trashAttachments(go, touch: false);
     final gone = [
       for (final t in v.media.trash)
@@ -314,8 +321,8 @@ class _FolderCleanScreenState extends State<FolderCleanScreen> {
           if (p.shut > 0)
             _note('Закрытое паролем или по возрасту не трогаю: ${p.shut}'),
           _note(
-            'Если это был загруженный набор, сохраните его файл: загрузите '
-            'его ещё раз, и фото с видео вернутся',
+            'Если это был загруженный набор, сохраните его файл. Загрузите '
+            'его ещё раз, и приложение спросит, вернуть ли убранное',
           ),
         ],
       ),

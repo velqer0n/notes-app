@@ -17,6 +17,15 @@ import 'relations.dart';
 /// [loose]), made without file and note ids, which differ on every phone.
 const packBaseKey = 'packBase';
 
+/// Files taken out of a note only for the room they took: names and prints.
+/// A pack given again may bring them back, if the user wants it.
+const freedKey = 'freed';
+
+void markFreed(Node n, Iterable<Attachment> files) => n.data[freedKey] = {
+  ...?(n.data[freedKey] as List?),
+  for (final a in files) ...{a.name, ?a.sha},
+}.toList();
+
 const _own = {
   packBaseKey,
   'packAt',
@@ -25,6 +34,7 @@ const _own = {
   'relations',
   'sections',
   'anchor',
+  freedKey,
 };
 const _joined = {'aliases', 'traits', 'genres'};
 
@@ -250,6 +260,7 @@ bool updateFromPack(
   Node incoming, {
   Map? before,
   Set<String> liked = const {},
+  bool freed = false,
   required String Function(Node) parentOf,
   required LidOf lidOf,
 }) {
@@ -320,12 +331,15 @@ bool updateFromPack(
       : !touched;
   final myIds = {for (final a in into.attachments) a.id};
   final mySha = {for (final a in into.attachments) ?a.sha};
+  final back = freed ? {...?(into.data[freedKey] as List?)} : const <Object?>{};
   final lost = _lostNames(into, exact, before);
   final bring = [
     for (final a in incoming.attachments)
       // One the user threw out of the note does not come back, cut anew
       // or not.
       if (myIds.contains(a.id) ||
+          back.contains(a.name) ||
+          back.contains(a.sha) ||
           !lost.contains(a.name) &&
               (a.sha == null ||
                   !baseSha.contains(a.sha) ||
@@ -375,9 +389,11 @@ bool updateFromPack(
     into.parentId = incoming.parentId;
   }
 
+  final away = into.data[freedKey];
   into.data
     ..clear()
     ..addAll(data)
+    ..addAll({if (!freed && away != null) freedKey: away})
     ..[packBaseKey] = incoming.data[packBaseKey]
     ..['packAt'] = incoming.data['packAt'];
   into.attachments = [...bring, ...own];

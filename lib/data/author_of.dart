@@ -19,6 +19,13 @@ String authorHere(Vault v, String? folderId) {
   return '';
 }
 
+/// What the folder [id] is offered as an author: the one it was told to give,
+/// or else its own name.
+String authorOfFolder(Vault v, String? id) {
+  final a = authorHere(v, id);
+  return a.isNotEmpty ? a : v.get(id ?? '')?.title.trim() ?? '';
+}
+
 /// Folders of [author]: told to give that author, or called so; not those
 /// behind a password.
 List<Node> authorFolders(Vault v, String author, {int most = 2}) {

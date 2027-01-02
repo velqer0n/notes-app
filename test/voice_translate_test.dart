@@ -95,6 +95,7 @@ void main() {
   group('the translator', () {
     final base = VoiceStore.base, own = VoiceStore.own;
     final others = SpeechStore.otherFiles;
+    final english = SpeechStore.englishFiles;
     late FakeVoice voice;
     late FakeSound sound;
     setUp(() {
@@ -112,6 +113,7 @@ void main() {
         VoiceFile('speech.onnx', 'x', 3, ''),
         VoiceFile('letters.txt', 'x', 26, ''),
       ];
+      SpeechStore.englishFiles = const [VoiceFile('speech.onnx', 'x', 3, '')];
     });
     tearDown(() async {
       await ReadAloud.instance.reset();
@@ -119,8 +121,10 @@ void main() {
       VoiceStore.base = base;
       VoiceStore.own = own;
       SpeechStore.otherFiles = others;
+      SpeechStore.englishFiles = english;
       SpeechStore.make = null;
       SpeechStore.others.reset();
+      SpeechStore.english.reset();
     });
 
     Future<void> open(
@@ -142,6 +146,9 @@ void main() {
         File('${h.path}/speech.onnx').writeAsBytesSync([1, 2, 3]);
         File('${h.path}/letters.txt')
             .writeAsStringSync('<unk> 0\n你 1\n好 2\n。 3\n');
+        final e = Directory('${(await s.appDir()).path}/speech_en')
+          ..createSync(recursive: true);
+        File('${e.path}/speech.onnx').writeAsBytesSync([1, 2, 3]);
         await giveVoices(s, ['F1']);
       });
       unawaited(

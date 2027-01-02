@@ -409,7 +409,10 @@ Future<bool> packOpens(File pack, String password, Directory temp) async {
 /// (or its other part was loaded), [home] = the folder it once lay in.
 class PackPlace {
   final Node? found, home;
-  const PackPlace({this.found, this.home});
+
+  /// Notes of it here whose files were taken out for the room.
+  final int freed;
+  const PackPlace({this.found, this.home, this.freed = 0});
 }
 
 Future<PackPlace> packPlace(Vault v, File pack, String password) async {
@@ -428,7 +431,13 @@ Future<PackPlace> packPlace(Vault v, File pack, String password) async {
     ];
     final match = matchPack(v, raw, '${body['root']}');
     if (match.anchor case final a?) {
-      return PackPlace(found: v.get(a.parentId ?? '') ?? a);
+      return PackPlace(
+        found: v.get(a.parentId ?? '') ?? a,
+        freed: {
+          for (final n in match.existing.values)
+            if (n.data[freedKey] is List) n.id,
+        }.length,
+      );
     }
     final root = raw.firstWhere((n) => n['id'] == body['root']);
     final home = v.get('${root['parentId']}');
@@ -460,6 +469,8 @@ Future<Node> importFolder(
   // Other parts of the same pack. Those not given may come later: their
   // files take the places kept for them ([PackWaiting]).
   List<File> more = const [],
+  // Files taken out for the room are wanted back.
+  bool freed = false,
 }) async {
   // Each file comes out of the zip when its turn comes, so a pack of
   // gigabytes needs no second copy.
@@ -654,6 +665,7 @@ Future<Node> importFolder(
         n,
         before: base,
         liked: liked,
+        freed: freed,
         parentOf: parentOf,
         lidOf: lidOf,
       );
