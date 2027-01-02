@@ -255,7 +255,8 @@
    "lib/ui/screens/tidy*",
    "lib/data/tidy.dart",
    "lib/data/folder_clean.dart",
-   "lib/ui/folder_clean.dart"
+   "lib/ui/folder_clean.dart",
+   "lib/ui/clean_pick.dart"
   ]
  },
  "комиксы: чтение": {

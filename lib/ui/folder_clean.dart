@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../data/pack_update.dart' show markFreed;
 import '../data/story.dart' show manyWord;
 import 'app_scope.dart';
+import 'clean_pick.dart';
 import 'dialogs/dialogs.dart';
 import 'theme.dart';
 import 'widgets/attachments_view.dart' show EncryptedImage, formatSize;
@@ -41,7 +42,9 @@ class FolderCleanScreen extends StatefulWidget {
 class _FolderCleanScreenState extends State<FolderCleanScreen> {
   CleanPlan? _plan;
   final _kinds = {...cleanKinds};
-  final _not = <String>{};
+
+  /// Files that stay, chosen by hand.
+  final _keep = <String>{};
   bool _covers = true, _comics = false, _busy = false;
 
   bool get _atOnce => context.vault.settings.views['cleanAtOnce'] == true;
@@ -52,18 +55,50 @@ class _FolderCleanScreenState extends State<FolderCleanScreen> {
     _plan ??= cleanPlan(context.vault, widget.ids);
   }
 
-  List<CleanFile> get _go {
+  List<CleanFile> _of(CleanBranch b) => [
+    for (final f in b.files)
+      if (_kinds.contains(f.$2.kind)) f,
+  ];
+
+  /// What may go, the ones kept by hand too.
+  List<CleanFile> get _may {
     final p = _plan!;
     return [
-      for (final b in p.branches)
-        if (!_not.contains(b.node.id))
-          for (final f in b.files)
-            if (_kinds.contains(f.$2.kind)) f,
+      for (final b in p.branches) ..._of(b),
       if (!_covers)
         for (final f in p.covers)
           if (_kinds.contains(f.$2.kind)) f,
       if (_comics) ...p.comics,
     ];
+  }
+
+  List<CleanFile> get _go => [
+    for (final f in _may)
+      if (!_keep.contains(f.$2.id)) f,
+  ];
+
+  /// One by one: of [b], or of everything.
+  Future<void> _pick([CleanBranch? b]) async {
+    final v = context.vault;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CleanPickScreen(
+          title: b?.node.displayTitle ?? 'Что уйдёт',
+          keep: _keep,
+          list: () {
+            // Loved or thrown out meanwhile.
+            final p = _plan = cleanPlan(v, widget.ids);
+            if (b == null) return _may;
+            return [
+              for (final x in p.branches)
+                if (x.node.id == b.node.id) ..._of(x),
+            ];
+          },
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _clean() async {
@@ -124,9 +159,6 @@ class _FolderCleanScreenState extends State<FolderCleanScreen> {
       for (final f in p.loved) f.$2.id,
       if (_covers)
         for (final f in p.covers) f.$2.id,
-      for (final b in p.branches)
-        if (_not.contains(b.node.id))
-          for (final f in b.files) f.$2.id,
     });
   }
 
@@ -171,7 +203,11 @@ class _FolderCleanScreenState extends State<FolderCleanScreen> {
   @override
   Widget build(BuildContext context) {
     final p = _plan!;
-    final go = _go;
+    final may = _may, go = _go;
+    final kept = {
+      for (final f in may)
+        if (_keep.contains(f.$2.id)) f.$2.id,
+    }.length;
     final all = [for (final b in p.branches) ...b.files];
     final bytes = _frees(go);
     final apart = {
@@ -296,26 +332,22 @@ class _FolderCleanScreenState extends State<FolderCleanScreen> {
               ],
             ),
           ),
-          for (final b in p.branches)
-            CheckboxListTile(
-              key: Key('clean_${b.node.id}'),
-              value: !_not.contains(b.node.id),
-              secondary: Icon(
-                b.node.isFolder ? Icons.folder_outlined : templateIcon(b.node),
-                color: NColors.textDim,
-              ),
-              title: Text(
-                b.node.displayTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                '${b.files.length} · ${formatSize(cleanBytes(b.files))}',
-              ),
-              onChanged: (x) => setState(
-                () => x! ? _not.remove(b.node.id) : _not.add(b.node.id),
+          if (may.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: OutlinedButton.icon(
+                key: const Key('cleanLook'),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: Text(
+                  kept == 0
+                      ? 'Посмотреть и выбрать по одному'
+                      : 'Выбрать по одному · оставлено $kept',
+                ),
+                onPressed: () => unawaited(_pick()),
               ),
             ),
+          for (final b in p.branches)
+            if (_of(b) case final l when l.isNotEmpty) _branch(b, l),
           if (apart > 0)
             _note('Есть и в других местах: $apart. Там они останутся'),
           if (p.shut > 0)
@@ -326,6 +358,42 @@ class _FolderCleanScreenState extends State<FolderCleanScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// A tap shows what is in it, the box takes it whole.
+  Widget _branch(CleanBranch b, List<CleanFile> l) {
+    final go = [
+      for (final f in l)
+        if (!_keep.contains(f.$2.id)) f,
+    ];
+    final part = go.isNotEmpty && go.length < l.length;
+    return ListTile(
+      key: Key('clean_${b.node.id}'),
+      leading: Icon(
+        b.node.isFolder ? Icons.folder_outlined : templateIcon(b.node),
+        color: NColors.textDim,
+      ),
+      title: Text(
+        b.node.displayTitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        part
+            ? '${go.length} из ${l.length} · ${formatSize(cleanBytes(go))}'
+            : '${l.length} · ${formatSize(cleanBytes(l))}',
+      ),
+      trailing: Checkbox(
+        key: Key('cleanBox_${b.node.id}'),
+        tristate: true,
+        value: go.isEmpty ? false : (part ? null : true),
+        onChanged: (_) => setState(() {
+          final ids = [for (final f in l) f.$2.id];
+          go.length == l.length ? _keep.addAll(ids) : _keep.removeAll(ids);
+        }),
+      ),
+      onTap: () => unawaited(_pick(b)),
     );
   }
 

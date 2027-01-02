@@ -159,6 +159,13 @@ class MediaGrid extends StatefulWidget {
   /// picked together. By the file's id.
   final Map<String, List<Attachment>> stacks;
 
+  /// A sign in the corner of each tile that shows it large, while a tap
+  /// picks.
+  final void Function(MediaItem it)? onLook;
+
+  /// «Выбрать всё между» is offered.
+  final bool gaps;
+
   const MediaGrid({
     super.key,
     required this.items,
@@ -169,6 +176,8 @@ class MediaGrid extends StatefulWidget {
     this.empty,
     this.list = false,
     this.stacks = const {},
+    this.onLook,
+    this.gaps = true,
   });
 
   @override
@@ -433,7 +442,7 @@ class _MediaGridState extends State<MediaGrid> {
                           bottom: 4,
                           child: AgeBadge(widget.items[i].$1, a),
                         ),
-                        if (fav)
+                        if (fav && widget.onLook == null)
                           const Positioned(
                             left: 4,
                             bottom: 4,
@@ -443,8 +452,38 @@ class _MediaGridState extends State<MediaGrid> {
                               size: 16,
                             ),
                           ),
-                        if (at != null && !small && !fav)
+                        if (at != null &&
+                            !small &&
+                            !fav &&
+                            widget.onLook == null)
                           Positioned(left: 4, bottom: 4, child: _badge(at)),
+                        if (widget.onLook case final look?)
+                          Positioned(
+                            left: 0,
+                            bottom: 0,
+                            child: GestureDetector(
+                              key: Key('gridLook_${a.id}'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => look(it),
+                              child: const Padding(
+                                padding: EdgeInsets.fromLTRB(4, 14, 14, 4),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Padding(
+                                    padding: EdgeInsets.all(5),
+                                    child: Icon(
+                                      Icons.open_in_full,
+                                      color: Colors.white,
+                                      size: 14,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         if (sel.active)
                           Positioned(
                             left: 4,
@@ -517,7 +556,7 @@ class _MediaGridState extends State<MediaGrid> {
         builder: (context, _) {
           columns = c;
           _pinching = pinching;
-          final gap = widget.stacks.isEmpty
+          final gap = widget.gaps && widget.stacks.isEmpty
               ? widget.selection.between(items)
               : const <Attachment>[];
           return Stack(

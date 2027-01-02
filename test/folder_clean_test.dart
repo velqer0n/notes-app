@@ -128,4 +128,50 @@ void main() {
     expect(v.get(a.id)?.title, 'Аист');
     await t.pump(const Duration(seconds: 10));
   });
+
+  testWidgets('one by one: what is unticked stays', (t) async {
+    await begin(t);
+    unawaited(
+      openFolderClean(t.element(find.byType(Scaffold).first), [home.id]),
+    );
+    await pumpIo(t, rounds: 20);
+    Future<void> tap(Finder f) async {
+      await t.tap(f);
+      await pumpIo(t, rounds: 12);
+    }
+
+    await tap(find.byKey(const Key('cleanLook')));
+    expect(find.textContaining('Уйдёт 3'), findsOneWidget);
+    debugPrint('S0');
+    await tap(find.byKey(Key('gridTile_${at['plain']!.id}')));
+    expect(find.textContaining('Уйдёт 2'), findsOneWidget);
+    // Large, and the box is there too.
+    await tap(find.byKey(Key('gridLook_${at['shared']!.id}')));
+    expect(find.text('2 из 3'), findsOneWidget);
+    await tap(find.byKey(const Key('lookTick')));
+    debugPrint('S1');
+    Navigator.pop(t.element(find.byKey(const Key('lookTick'))));
+    await pumpIo(t, rounds: 20);
+    expect(find.textContaining('Уйдёт 1'), findsOneWidget);
+    expect(find.textContaining('Останется 2'), findsOneWidget);
+    await tap(find.byKey(const Key('cleanDone')));
+    await pumpIo(t, rounds: 12);
+    expect(find.textContaining('оставлено 2'), findsOneWidget);
+    expect(find.textContaining('1 из 3'), findsOneWidget);
+    debugPrint('S2');
+    await tap(find.byKey(const Key('cleanGo')));
+    await tap(find.text('В КОРЗИНУ'));
+    for (var i = 0; i < 60 && v.media.trash.isEmpty; i++) {
+      await pumpIo(t, rounds: 2);
+    }
+    await pumpIo(t, rounds: 10);
+    expect(
+      {for (final x in v.get(a.id)!.attachments) x.id},
+      {
+        for (final k in ['cover', 'loved', 'plain', 'shared', 'paper'])
+          at[k]!.id,
+      },
+    );
+    await t.pump(const Duration(seconds: 10));
+  });
 }
