@@ -2827,12 +2827,21 @@ class Vault extends ChangeNotifier {
 
   final _smalls = WeighedCache(24 << 20);
 
+  /// Pictures that are .avif, by their names.
+  late final _avifs = {
+    for (final n in _nodes.values)
+      for (final a in n.attachments)
+        if (a.name.toLowerCase().endsWith('.avif')) a.id,
+  };
+
   /// Tells a file from the same one edited or brought back from a copy; null
   /// when there is no file (yet).
   String? _smallMark(String id) {
     final s = store.attachmentFile(id).statSync();
     if (s.type != FileSystemEntityType.file) return null;
-    return 'small_${s.size}_${s.modified.millisecondsSinceEpoch}';
+    final of = 'small_${s.size}_${s.modified.millisecondsSinceEpoch}';
+    // Of these the copies made before were squeezed.
+    return _avifs.contains(id) ? '${of}_2' : of;
   }
 
   /// How much the file [id] takes, 0 when it is not written yet.

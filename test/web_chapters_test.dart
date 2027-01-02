@@ -44,6 +44,9 @@ class _Page extends WebPage {
   final said = <String, int>{};
   final listed = <String, List<String>>{};
 
+  /// How many looks a page takes to come.
+  final slow = <String, int>{};
+
   /// What was touched last; where the touched thing leads from a page.
   Map<String, Object?>? tap;
   final leads = <String, String>{};
@@ -95,7 +98,14 @@ class _Page extends WebPage {
         _ => null,
       });
     }
-    final l = pages[address.value] ?? const [];
+    var l = pages[address.value] ?? const [];
+    // A page that is still coming: a part of it, and no number yet.
+    final late =
+        script.contains('var links = ') && (slow[address.value] ?? 0) > 0;
+    if (late) {
+      slow.update(address.value, (n) => n - 1);
+      l = l.take(2).toList();
+    }
     final title = titles[address.value] ?? 'Кано';
     if (script.contains("of('b').length")) {
       return jsonEncode({
@@ -118,8 +128,10 @@ class _Page extends WebPage {
       'tall': 1000,
       'end': true,
       'next': '',
-      'said': said[address.value] ?? 0,
-      'listed': listed[address.value] ?? const [],
+      'said': late ? 0 : said[address.value] ?? 0,
+      'listed': late
+          ? [for (final x in l) '${x['u']}']
+          : listed[address.value] ?? const [],
       'title': title,
       'ahead': {'u': ?next[address.value]},
     });
@@ -541,6 +553,63 @@ void main() {
     await till(t, () => find.byKey(const Key('webMini')).evaluate().isEmpty);
     expect([for (final c in chaptersOf(n).skip(1)) c.pages], [4, 4, 4, 4]);
     expect(t.takeException(), isNull);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('closed while it gathers: it goes on in the corner', (t) async {
+    final (_, n) = await begin(t);
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webChaptersTake')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webSave')));
+    await till(t, () => find.byKey(const Key('webFold')).evaluate().isNotEmpty);
+    await t.tap(find.byKey(const Key('webClose')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('webMini')), findsOneWidget);
+    await till(t, () => chaptersOf(n).length == 5);
+    expect([for (final c in chaptersOf(n).skip(1)) c.pages], [4, 4, 4, 4]);
+    await till(t, () => find.byKey(const Key('webMini')).evaluate().isEmpty);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('pages that come late are waited for, then all the next', (
+    t,
+  ) async {
+    final (s, n) = await begin(t);
+    String at(int i) => 'https://a.site/read/7/90$i.html';
+    for (var i = 1; i < 5; i++) {
+      s.page.next[at(i)] = at(i + 1);
+    }
+    for (var i = 2; i < 6; i++) {
+      s.page.said[at(i)] = 4;
+      s.page.slow[at(i)] = 3;
+    }
+    await open(t, n, 'a.site/read/7/902.html');
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(t, () => find.byKey(const Key('webGrid')).evaluate().isNotEmpty);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webDownload')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('webMore_999')));
+    await t.tap(find.byKey(const Key('webMore_999')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('webSave')));
+    await t.tap(find.byKey(const Key('webSave')));
+    await till(t, () => find.byKey(const Key('webFold')).evaluate().isNotEmpty);
+    // The back button of the phone is no «enough».
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('webMini')), findsOneWidget);
+    await till(t, () => chaptersOf(n).length == 5);
+    expect([for (final c in chaptersOf(n).skip(1)) c.pages], [4, 4, 4, 4]);
+    expect([for (final c in chaptersOf(n)) c.lack], everyElement(0));
     await t.pump(const Duration(seconds: 30));
   });
 
