@@ -456,7 +456,7 @@ const _collect = r'''
 /// «Участок»: touches on the page mark where to take from and up to where, or
 /// one list, instead of opening anything. Runs with a word of what to do:
 /// `range` and `block` begin it, `wide` takes the next bigger list, `top` goes
-/// to its beginning, `off` ends it, `say` only tells how it stands.
+/// to its beginning, `rest` goes on from two marked to the last, `off` ends it, `say` only tells how it stands.
 String areaScript(String act) =>
     "(function(){ var act = '$act';\n$_items$_area";
 
@@ -566,7 +566,7 @@ const _area = r'''
       else if (on && !A.one) { if (A.out[i.id]) delete A.out[i.id]; else A.out[i.id] = 1 }
       else if (!A.box && !on) {
         var k = l.findIndex(function(o){ return o.id === i.id }), f = l.findIndex(function(o){ return o.id === A.from.id });
-        if (f < 0 ? m.top < A.from.top : k < f) A.from = m; else A.to = m;
+        if (f < 0 ? m.top < A.from.top : k < f) { A.from = m; A.up = true } else { A.to = m; A.up = false }
         A.one = false;
       }
     }
@@ -577,6 +577,11 @@ const _area = r'''
     while (c.parentElement && c !== document.body && count(c, l0) <= n0) c = c.parentElement;
     A.box = c;
   }
+  // On from the second one the same way, to the last.
+  if (act === 'rest' && A.from && !A.one) {
+    if (A.up) A.from = {id: '', top: -1}; else A.to = {id: '', top: 1e12};
+    A.rest = true;
+  }
   if (act === 'top') {
     var bx = scroller(), to = A.box ? at(A.box) : A.from ? A.from.top : bx.scrollTop;
     bx.scrollTop = Math.max(0, to - innerHeight / 3);
@@ -584,7 +589,7 @@ const _area = r'''
   }
   var on = paint();
   return JSON.stringify({mode: A.mode, begun: !!A.from || !!A.box, whole: !!A.box || (!!A.from && !A.one), miss: !!A.miss,
-    seed: A.seed || '', n: on.length, l: A.kind === 'l', f: on.filter(function(i){ return i.t === 'f' || i.t === 'b' }).length, from: A.from ? A.from.id : '', to: A.to ? A.to.id : '', out: Object.keys(A.out)});
+    rest: !!A.rest, seed: A.seed || '', n: on.length, l: A.kind === 'l', f: on.filter(function(i){ return i.t === 'f' || i.t === 'b' }).length, from: A.from ? A.from.id : '', to: A.to ? A.to.id : '', out: Object.keys(A.out)});
 })()
 ''';
 
@@ -652,7 +657,15 @@ class PageAhead {
   final String url;
   final int press;
   final List<String> names;
-  const PageAhead({this.url = '', this.press = 0, this.names = const []});
+
+  /// Only counted from the address: such a page may not exist.
+  final bool guess;
+  const PageAhead({
+    this.url = '',
+    this.press = 0,
+    this.names = const [],
+    this.guess = false,
+  });
 
   bool get any => url.isNotEmpty || press > 0;
 
@@ -772,6 +785,9 @@ class WebArea {
   /// Something is marked; [whole]: all that is needed is.
   final bool begun, whole;
 
+  /// To the last one, however far it is.
+  final bool rest;
+
   /// The last touch was of nothing that can be taken.
   final bool miss;
 
@@ -787,6 +803,7 @@ class WebArea {
     this.block = false,
     this.begun = false,
     this.whole = false,
+    this.rest = false,
     this.miss = false,
     this.count = 0,
     this.files = 0,
@@ -812,6 +829,7 @@ class WebArea {
       block: j['mode'] == 'block',
       begun: j['begun'] == true,
       whole: j['whole'] == true,
+      rest: j['rest'] == true,
       miss: j['miss'] == true,
       count: (j['n'] as num?)?.toInt() ?? 0,
       files: (j['f'] as num?)?.toInt() ?? 0,

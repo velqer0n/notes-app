@@ -30,7 +30,11 @@ class WebPlace {
 
   /// How many chapters after this one to take too.
   final int more;
+
+  /// Nothing yet: the user wants to show how chapters go here.
+  final bool teach;
   const WebPlace({
+    this.teach = false,
     this.more = 0,
     this.photos = false,
     this.into,
@@ -111,6 +115,8 @@ Future<WebPlace?> askWebPlace(
   String ok = 'Скачать',
   String url = '',
   bool ahead = false,
+  bool teach = false,
+  int more = 0,
 }) {
   final v = context.vault;
   final called = comicNameOf(title);
@@ -130,6 +136,8 @@ Future<WebPlace?> askWebPlace(
       head: head,
       ok: ok,
       ahead: ahead,
+      teach: teach,
+      more: more,
     ),
   );
 }
@@ -142,8 +150,11 @@ class _Place extends StatefulWidget {
   final WebChapterName name;
   final Widget? head;
   final String ok;
-  final bool ahead;
+  final bool ahead, teach;
+  final int more;
   const _Place({
+    required this.teach,
+    required this.more,
     required this.ahead,
     required this.node,
     required this.into,
@@ -171,7 +182,7 @@ class _PlaceState extends State<_Place> {
   late final _name = TextEditingController(text: widget.name.name);
   late var _comic = widget.comic;
   late var _into = widget.into;
-  var _more = 0;
+  late var _more = widget.more;
 
   @override
   void initState() {
@@ -347,6 +358,20 @@ class _PlaceState extends State<_Place> {
                     labelText: 'Название главы (можно не писать)',
                   ),
                 ),
+                if (!widget.ahead && widget.teach)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('webTeach'),
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      icon: const Icon(Icons.double_arrow),
+                      label: const Text('Нужны и следующие: показать вторую'),
+                      onPressed: () => Navigator.pop(
+                        context,
+                        const WebPlace(teach: true, photos: false),
+                      ),
+                    ),
+                  ),
                 if (widget.ahead) ...[
                   const SizedBox(height: 12),
                   Text('И следующие главы', style: dim),

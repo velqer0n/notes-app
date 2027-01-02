@@ -62,7 +62,11 @@ class WebPickScreen extends StatefulWidget {
   final WebAsker asker;
   final Node? node;
   final String? parentId;
+
+  /// How many chapters after this one are wanted at first.
+  final int more;
   const WebPickScreen({
+    this.more = 0,
     super.key,
     required this.found,
     required this.address,
@@ -334,8 +338,11 @@ class _WebPickScreenState extends State<WebPickScreen> {
             name: openChapter(title, widget.found.ahead, url: widget.address),
             url: widget.address,
             ahead: widget.found.ahead.any && !widget.found.marked,
+            teach: !widget.found.marked,
+            more: widget.more,
           );
     if (place == null || !mounted) return;
+    if (place.teach) return Navigator.pop(context, 'teach');
     if (!place.photos) {
       final n = await place.comic(v, widget.parentId ?? widget.node?.parentId);
       final run = WebChaptersRun(

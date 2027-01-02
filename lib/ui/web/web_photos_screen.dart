@@ -13,6 +13,7 @@ import '../../data/vault.dart' show Vault;
 import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
 import '../../data/web_photos.dart';
+import '../../data/web_taught.dart';
 import '../../data/web_ways.dart';
 import '../../services/web_page.dart';
 import '../app_scope.dart';
@@ -275,6 +276,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         _sniff = x;
         _chapters = chapterLinks(x.links);
       });
+      if (_lesson ?? _before case final t?) {
+        t.links[_page.address.value] = x.links;
+        await _page.run(watchTapsScript);
+      }
     } catch (_) {
       // The page is changing.
     }
@@ -305,8 +310,208 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     return ('Собрать всё', Icons.download, '');
   }
 
+  // ----------------------------------------- shown by the user how chapters go
+
+  _Lesson? _lesson;
+
+  /// Rules of this screen only: of a comic behind a password.
+  final _rules = <String, Map<String, Object?>>{};
+
+  String _host(String u) =>
+      (Uri.tryParse(u)?.host ?? '').replaceFirst(RegExp(r'^(www|m)\.'), '');
+
+  Map<String, Object?>? get _rule {
+    final h = _host(_page.address.value);
+    final r = _rules[h] ?? context.vault.settings.webNext[h];
+    return r is Map ? r.cast<String, Object?>() : null;
+  }
+
+  Future<void> _keepRule(Map<String, Object?> rule) async {
+    final h = _host(_page.address.value), v = context.vault;
+    _rules[h] = rule;
+    final n = widget.node,
+        p = widget.parentId == null ? null : v.get(widget.parentId!);
+    bool closed(Node? x) => x != null && (v.isHidden(x) || v.isBehindLock(x));
+    if (context.app.isDecoy || closed(n) || closed(p)) return;
+    await v.saveSettings(
+      v.settings.copyWith(webNext: {...v.settings.webNext, h: rule}),
+    );
+  }
+
+  /// What the page says of the next chapter, or what the user has shown.
+  Future<PageAhead> _aheadHere(
+    PageAhead own, [
+    Iterable<String> seen = const [],
+  ]) async {
+    final rule = _rule;
+    if (rule == null) return own;
+    if (rule['list'] case final List<String> l) {
+      final i = l.indexOf(_page.address.value);
+      return own.any || i < 0 || i + 1 >= l.length
+          ? own
+          : PageAhead(url: l[i + 1], names: own.names);
+    }
+    if (rule['step'] case final num at) {
+      final u = own.any ? null : stepped(_page.address.value, at.toInt());
+      return u == null ? own : PageAhead(url: u, names: own.names, guess: true);
+    }
+    try {
+      return aheadSaid(await _page.run(taughtScript(rule, seen)), own) ?? own;
+    } catch (_) {
+      return own;
+    }
+  }
+
+  Future<void> _teach() async {
+    final c = _sniff;
+    setState(
+      () => _lesson = _Lesson(
+        _page.address.value,
+        c == null
+            ? ''
+            : openChapter(c.title, c.ahead, url: _page.address.value).number,
+      ),
+    );
+    await _look();
+  }
+
+  /// What leads from the chapter of [t] to the one open now: a rule, or the
+  /// list both stand in and the page it is on.
+  Future<({Map<String, Object?>? rule, List<WebFile> list, String at})> _way(
+    _Lesson t,
+  ) async {
+    String bare(String u) => u.split('#').first;
+    final second = _page.address.value;
+    Map<String, Object?>? tap;
+    var found = false;
+    try {
+      tap = tapSaid(await _page.run(tappedScript));
+      // Of a page between them: it is in its list then.
+      if (bare('${tap?.remove('from')}') != bare(t.first)) tap = null;
+      if (tap != null) {
+        final x = await _page.run(taughtScript(tap, [t.first]));
+        found = aheadSaid(x, const PageAhead()) != null;
+      }
+    } catch (_) {
+      // The other ways are left.
+    }
+    if (!found) {
+      for (final MapEntry(key: at, value: links) in t.links.entries) {
+        final l = chaptersFrom(links, t.first, second);
+        if (l.length > 1) return (rule: null, list: l, at: at);
+      }
+    }
+    final step = stepBetween(bare(t.first), bare(second));
+    return (
+      rule: found || step == null ? tap : {'step': step},
+      list: const <WebFile>[],
+      at: '',
+    );
+  }
+
+  Future<void> _learnt() async {
+    final t = _lesson!;
+    final services = context.services;
+    await _look();
+    final way = await _way(t);
+    final agent = await _page.agent();
+    if (!mounted) return;
+    setState(() => _lesson = null);
+    if (way.list.isNotEmpty) {
+      return _toFiles(
+        way.list,
+        'chapters',
+        way.at,
+        _sniff?.title ?? '',
+        WebAsker(services, agent, way.at, page: _page),
+      );
+    }
+    if (way.rule case final r?) {
+      await _keepRule(r);
+    } else if (!(_sniff?.ahead.any ?? false)) {
+      Toasts.instance.show(
+        'Не понял, как сайт ведёт ко второй главе. Попробуйте ещё раз: '
+        'кнопкой «Следующая» или через список глав',
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _going = 'Понял. Возвращаюсь к первой');
+    _stop = false;
+    final ok = await _openPage(t.first);
+    if (!mounted) return;
+    setState(() => _going = null);
+    if (ok) await _gather(want: 'photos', more: webAllAhead);
+  }
+
+  /// The chapter taken last: how the user goes to the next one is seen without
+  /// being asked.
+  _Lesson? _before;
+
+  Future<PageAhead> _learnQuietly(PageAhead own) async {
+    final t = _before;
+    if (t == null ||
+        own.any ||
+        t.first == _page.address.value ||
+        _host(t.first) != _host(_page.address.value)) {
+      return own;
+    }
+    final way = await _way(t);
+    if (!mounted) return own;
+    if (way.rule case final r?) {
+      await _keepRule(r);
+    } else if (way.list.isNotEmpty) {
+      _rules[_host(_page.address.value)] = {
+        'list': [for (final f in way.list) f.url],
+      };
+    } else {
+      return own;
+    }
+    return mounted ? _aheadHere(own, [t.first]) : own;
+  }
+
+  Widget _teaching(BuildContext context, _Lesson t) {
+    final there =
+        _page.address.value.split('#').first != t.first.split('#').first;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          there
+              ? 'Открыта вторая глава? Дальше пойду сам. Если это ещё не она, '
+                    'идите дальше'
+              : 'Первая — эта${t.number.isEmpty ? '' : ' (глава ${t.number})'}. '
+                    'Теперь перейдите на вторую, как обычно: кнопкой или '
+                    'через список глав',
+          key: const Key('webTeachSays'),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 4,
+          children: [
+            TextButton(
+              key: const Key('webTeachOff'),
+              onPressed: () => setState(() => _lesson = null),
+              child: const Text('ОТМЕНА'),
+            ),
+            if (there)
+              FilledButton(
+                key: const Key('webTeachYes'),
+                onPressed: _learnt,
+                child: const Text('Это вторая'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   void _moved() {
-    if (!mounted || _focus.hasFocus) return;
+    if (!mounted) return;
+    if (_lesson != null) setState(() {});
+    if (_focus.hasFocus) return;
     _field.text = _page.address.value;
   }
 
@@ -376,6 +581,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       if (a == null ||
           a.count != _area!.count ||
           a.whole != _area!.whole ||
+          a.rest != _area!.rest ||
           a.begun != _area!.begun ||
           a.miss != _area!.miss) {
         setState(() => _area = a);
@@ -462,7 +668,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   /// [want]: what of the page is meant («chapters», «photos»); [inside]: the
   /// pages it leads to.
-  Future<void> _gather({bool inside = false, String want = ''}) async {
+  Future<void> _gather({
+    bool inside = false,
+    String want = '',
+    int more = 0,
+  }) async {
     final from = _page.address.value;
     WebArea? area;
     if (_area != null) {
@@ -483,6 +693,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     );
     if (!mounted) return;
     if (area != null) g.cut(area);
+    g.ahead = await _learnQuietly(await _aheadHere(g.ahead));
+    if (!mounted) return;
     final marked = area != null && area.links;
     final files = [
       for (final f in g.files)
@@ -524,7 +736,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         ? 'photos'
         : await _what(have);
     if (what == null || !mounted) return;
-    final more = have.length > 1;
+    final others = have.length > 1;
     if (what == 'photos') {
       final done = await Navigator.push<Object>(
         context,
@@ -535,21 +747,46 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
             asker: asker,
             node: widget.node,
             parentId: widget.parentId,
+            more: more,
           ),
         ),
       );
+      if (done == 'teach' && mounted) return _teach();
       if (done is WebOnward) return _onward(done, g, asker);
-      if (done == true && _nextOne()) return;
-      await _after(done == true, more);
+      if (done == true && _nextOne()) {
+        _before = _Lesson(from, '');
+        unawaited(_look());
+        return;
+      }
+      await _after(done == true, others);
       return;
     }
+    await _toFiles(
+      have[what]! as List<WebFile>,
+      what,
+      from,
+      g.title,
+      asker,
+      others: others,
+    );
+  }
+
+  /// The list of files or chapters, and what was chosen in it.
+  Future<void> _toFiles(
+    List<WebFile> files,
+    String what,
+    String from,
+    String title,
+    WebAsker asker, {
+    bool others = false,
+  }) async {
     final done = await Navigator.push<Object>(
       context,
       MaterialPageRoute(
         builder: (_) => WebFilesScreen(
-          files: have[what]! as List<WebFile>,
+          files: files,
           address: from,
-          title: g.title,
+          title: title,
           asker: asker,
           node: widget.node,
           parentId: widget.parentId,
@@ -561,11 +798,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       if (_area != null) await _unmark();
       if (!mounted) return;
       done.first.press > 0
-          ? await _touch(done, asker, g.title)
-          : await _through(done, asker, g.title);
+          ? await _touch(done, asker, title)
+          : await _through(done, asker, title);
       return;
     }
-    await _after(done == true, more);
+    await _after(done == true, others);
   }
 
   /// A chapter of a comic is taken: the browser stays for the next one.
@@ -659,6 +896,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       final own = asker.at(url);
       late WebGathering at;
       var pages = const <WebPhoto>[];
+      var on = const PageAhead();
       Future<void> walk() async {
         final others = {asker.referer, ?_sniff?.ahead.url, ...seen};
         at = await _walk(
@@ -670,6 +908,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
               seen.add(bare(next)),
         );
         pages = chapterOn(at);
+        if (mounted) on = await _aheadHere(at.ahead, seen);
       }
 
       await walk();
@@ -677,7 +916,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       if (pages.length < 2 && await _wait(2000)) await walk();
       if (!mounted || _stop) break;
       // After the last one sites lead to the comic itself.
-      if (pages.length < 2 && !at.ahead.any) {
+      if (pages.length < 2 && (!on.any || on.guess)) {
         why = 'Дальше глав нет';
         break;
       }
@@ -706,7 +945,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         );
       }
       if (name.number.isNotEmpty) last = name.number;
-      ahead = at.ahead;
+      ahead = on;
       if (newChapters(run.n, [
         WebFile(url: url, label: 'Глава ${name.number}', page: true),
       ]).isEmpty) {
@@ -1106,6 +1345,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   await _gather();
                 case 'inside':
                   await _gather(inside: true);
+                case 'teach':
+                  if (_area != null) await _unmark();
+                  if (mounted) await _teach();
                 case 'pages':
                   setState(() => _pages = !_pages);
                 case 'outside':
@@ -1136,6 +1378,16 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   key: Key('webInside'),
                   value: 'inside',
                   child: Text('Зайти на страницы по ссылкам'),
+                ),
+              if (_opened && !_busy)
+                PopupMenuItem(
+                  key: const Key('webTeachMenu'),
+                  value: 'teach',
+                  child: Text(
+                    _rule == null
+                        ? 'Показать, как идут главы'
+                        : 'Показать заново, как идут главы',
+                  ),
                 ),
               CheckedPopupMenuItem(
                 key: const Key('webPages'),
@@ -1262,6 +1514,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   ),
                 ],
               )
+            : _lesson != null
+            ? _teaching(context, _lesson!)
             : _area != null
             ? _marking(context, _area!)
             : Row(
@@ -1361,6 +1615,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
             onPressed: _unmark,
             child: const Text('ОТМЕНА'),
           ),
+          if (a.links && a.whole && !a.block && !a.rest)
+            TextButton(
+              key: const Key('webAreaRest'),
+              onPressed: () => _mark('rest'),
+              child: const Text('И ДАЛЬШЕ ВСЕ'),
+            ),
           if (a.block && a.whole)
             TextButton(
               key: const Key('webAreaWide'),
@@ -1468,4 +1728,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       ],
     );
   }
+}
+
+/// The first chapter and what pages were on the way to the second.
+class _Lesson {
+  final String first, number;
+  final links = <String, List<WebFile>>{};
+  _Lesson(this.first, this.number);
 }

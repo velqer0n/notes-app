@@ -57,6 +57,9 @@ class AppSettings {
   final SortSpec rootSort;
   final bool compressImages;
 
+  /// Site → how its chapters follow one another, as the user showed it.
+  final Map<String, dynamic> webNext;
+
   /// Photos are chosen in the window of this app, not in the phone's gallery.
   final bool ownPicker;
 
@@ -193,6 +196,7 @@ class AppSettings {
     this.gridColumns = 4,
     this.rootSort = SortSpec.defaultSpec,
     this.compressImages = false,
+    this.webNext = const {},
     this.ownPicker = false,
     this.keepFileDate = true,
     this.videoSide = 0,
@@ -249,6 +253,7 @@ class AppSettings {
     int? gridColumns,
     SortSpec? rootSort,
     bool? compressImages,
+    Map<String, dynamic>? webNext,
     bool? ownPicker,
     bool? keepFileDate,
     int? videoSide,
@@ -303,6 +308,7 @@ class AppSettings {
     gridColumns: gridColumns ?? this.gridColumns,
     rootSort: rootSort ?? this.rootSort,
     compressImages: compressImages ?? this.compressImages,
+    webNext: webNext ?? this.webNext,
     ownPicker: ownPicker ?? this.ownPicker,
     keepFileDate: keepFileDate ?? this.keepFileDate,
     videoSide: videoSide ?? this.videoSide,
@@ -357,6 +363,7 @@ class AppSettings {
     'gridColumns': gridColumns,
     'rootSort': rootSort.toJson(),
     'shrinkPhotos': compressImages,
+    if (webNext.isNotEmpty) 'webNext': webNext,
     // Not «ownPicker»: that one stayed on after a single try and hid the
     // gallery behind one more button.
     'ownPicker2': ownPicker,
@@ -424,6 +431,7 @@ class AppSettings {
       // Not the old «compressImages»: with every save it was written down as
       // true by itself, so it says nothing of what was chosen.
       compressImages: (j['shrinkPhotos'] as bool?) ?? d.compressImages,
+      webNext: {...?(j['webNext'] as Map?)?.cast<String, dynamic>()},
       ownPicker: (j['ownPicker2'] as bool?) ?? d.ownPicker,
       keepFileDate: (j['keepFileDate'] as bool?) ?? d.keepFileDate,
       videoSide: (j['videoSide'] as num?)?.toInt() ?? 0,

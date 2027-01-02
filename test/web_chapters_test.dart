@@ -9,7 +9,9 @@ import 'package:notty/data/models.dart';
 import 'package:notty/data/web_chapters.dart';
 import 'package:notty/data/web_files.dart';
 import 'package:notty/data/web_left.dart';
+import 'package:notty/data/settings.dart';
 import 'package:notty/data/web_photos.dart';
+import 'package:notty/data/web_taught.dart';
 import 'package:notty/services/background_work.dart';
 import 'package:notty/services/web_page.dart';
 import 'package:notty/services/platform_services.dart';
@@ -34,6 +36,10 @@ class _Page extends WebPage {
   /// Where the next chapter is.
   final next = <String, String>{};
   final opened = <String>[];
+
+  /// What was touched last; where the touched thing leads from a page.
+  Map<String, Object?>? tap;
+  final leads = <String, String>{};
 
   /// Given only to the browser.
   final own = <String, Uint8List>{};
@@ -70,6 +76,18 @@ class _Page extends WebPage {
 
   @override
   Future<Object?> run(String script) async {
+    if (script.contains('/*watch taps*/')) return '1';
+    if (script.contains('/*tapped*/')) {
+      final t = tap;
+      tap = null;
+      return jsonEncode(t);
+    }
+    if (script.contains('/*taught*/')) {
+      return jsonEncode(switch (leads[address.value]) {
+        final u? => {'u': u},
+        _ => null,
+      });
+    }
     final l = pages[address.value] ?? const [];
     final title = titles[address.value] ?? 'Кано';
     if (script.contains("of('b').length")) {
@@ -487,6 +505,116 @@ void main() {
     expect(name(['Глава 3', 'Кано']).number, '3');
     expect(name(['Кано', 'Кано том 2 глава 5 — читать']).number, '5');
     expect(name(['Кано 2024']).number, '');
+  });
+
+  test('how one chapter leads to the next by the address', () {
+    const a = 'https://a.site/g/7/232';
+    expect(stepBetween(a, 'https://a.site/g/7/233'), 1);
+    expect(stepBetween(a, 'https://a.site/g/8/233'), isNull);
+    expect(stepBetween(a, 'https://a.site/g/7/240'), isNull);
+    expect(stepBetween(a, 'https://a.site/x/7/233'), isNull);
+    expect(stepped(a, 1), 'https://a.site/g/7/233');
+    expect(stepped('https://a.site/c-099/p1', 2), 'https://a.site/c-100/p1');
+    final l = [
+      _l('https://a.site/news/1', 'x'),
+      for (var i = 5; i > 0; i--) ...[
+        _l('https://a.site/read/7/$i', ''),
+        _l('https://a.site/read/7/$i', 'Глава $i'),
+      ],
+    ];
+    String of(int a, int b) => chaptersFrom(
+      l,
+      'https://a.site/read/7/$a',
+      'https://a.site/read/7/$b',
+    ).map((f) => f.url.split('/').last).join();
+    expect(of(2, 3), '2345');
+    expect(of(3, 2), '321');
+    expect(of(5, 9), '');
+  });
+
+  Future<void> take(WidgetTester t, _Services s, {String? more}) async {
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(t, () => find.byKey(const Key('webGrid')).evaluate().isNotEmpty);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webDownload')));
+    await t.pumpAndSettle();
+    if (more != null) {
+      await t.ensureVisible(find.byKey(Key(more)));
+      await t.tap(find.byKey(Key(more)));
+      await t.pumpAndSettle();
+      if (more == 'webTeach') return;
+    }
+    await t.ensureVisible(find.byKey(const Key('webSave')));
+    await t.tap(find.byKey(const Key('webSave')));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('shown the first and the second: the rest by itself', (t) async {
+    final (s, n) = await begin(t);
+    String at(int i) => 'https://a.site/read/7/90$i.html';
+    for (var i = 1; i < 5; i++) {
+      s.page.leads[at(i)] = at(i + 1);
+    }
+    await open(t, n, 'a.site/read/7/902.html');
+    await take(t, s, more: 'webTeach');
+    expect(find.textContaining('Первая — эта (глава 2)'), findsOneWidget);
+    expect(find.byKey(const Key('webTeachYes')), findsNothing);
+    // The site says nothing of it: seen by what is touched.
+    s.page.tap = {'from': at(2), 'n': 'A', 't': '▶'};
+    s.page.address.value = at(3);
+    await t.pump();
+    await t.tap(find.byKey(const Key('webTeachYes')));
+    await till(t, () => find.byKey(const Key('webGrid')).evaluate().isNotEmpty);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(s.page.opened.last, at(2));
+    await t.tap(find.byKey(const Key('webDownload')));
+    await t.pumpAndSettle();
+    // All are meant already.
+    expect(
+      t.widget<ChoiceChip>(find.byKey(const Key('webMore_999'))).selected,
+      isTrue,
+    );
+    await t.ensureVisible(find.byKey(const Key('webSave')));
+    await t.tap(find.byKey(const Key('webSave')));
+    await till(t, () => chaptersOf(n).length == 5);
+    expect(
+      [for (final c in chaptersOf(n)) c.number],
+      ['1', '2', '3', '4', '5'],
+    );
+    final v = t.element(find.byType(Scaffold).first).vault;
+    expect(v.settings.webNext.keys, ['a.site']);
+    expect(AppSettings.fromJson(v.settings.toJson()).webNext['a.site'], {
+      'n': 'A',
+      't': '▶',
+    });
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('two taken one by one: it has seen how they go', (t) async {
+    final (s, n) = await begin(t);
+    String at(int i) => 'https://a.site/read/7/90$i.html';
+    await open(t, n, 'a.site/read/7/902.html');
+    await take(t, s);
+    await till(t, () => chaptersOf(n).length == 2);
+    // Through the list of the comic, as people go.
+    s.page.address.value = 'https://a.site/kano';
+    s.page.loaded.value = 10;
+    s.page.loaded.value = 100;
+    await t.pump(const Duration(seconds: 2));
+    s.page.address.value = at(3);
+    s.page.loaded.value = 10;
+    s.page.loaded.value = 100;
+    await t.pump(const Duration(seconds: 2));
+    await take(t, s, more: 'webMore_999');
+    await till(t, () => chaptersOf(n).length == 5);
+    expect(
+      [for (final c in chaptersOf(n)) c.number],
+      ['1', '2', '3', '4', '5'],
+    );
+    await till(t, () => !n.data.containsKey('webLeft'));
+    expect(s.page.opened.last, at(5));
+    await t.pump(const Duration(seconds: 30));
   });
 
   testWidgets('a link shared from a browser is opened here', (t) async {
