@@ -188,7 +188,7 @@ void main() {
   });
 
   test('letters are given to the network as it was taught', () {
-    final index = List.generate(0x2100, (i) => i);
+    final index = List.generate(0x10000, (i) => i);
     expect(
       String.fromCharCodes(speechIds('Ещё раз — стой, Аки', index)),
       '<ru>Еще\u0308 раз - стои\u0306, Аки.</ru>',

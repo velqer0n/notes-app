@@ -1,0 +1,32 @@
+#separator:tab
+#name:Комиксы и манга
+Damn it!	Чёрт!
+Shut up!	Заткнись!
+Watch out!	Берегись!
+Behind you!	Сзади!
+What the hell?	Какого чёрта?
+Who are you?	Кто ты такой?
+Let go of me!	Отпусти меня!
+Get out of my way!	Прочь с дороги!
+I won't forgive you!	Я тебя не прощу!
+I'll protect you.	Я тебя защищу.
+Don't underestimate me.	Не стоит меня недооценивать.
+It's over.	Всё кончено.
+Is that all you've got?	Это всё, на что ты способен?
+Impossible!	Невозможно!
+As expected of you.	Другого я от тебя и не ждал.
+It can't be helped.	Ничего не поделаешь.
+Long ago	Давным-давно
+Meanwhile	Тем временем
+To be continued	Продолжение следует
+Gasp	Ах!	резкий вдох
+Sigh	Вздох
+Gulp	Глоть	сглатывает от волнения
+Thud	Бух	глухое падение
+Slam	Бах	хлопнула дверь
+Creak	Скрип
+Rustle	Шорох
+Rumble	Грохот
+Whoosh	Вжух
+Sob	Всхлип
+Giggle	Хи-хи

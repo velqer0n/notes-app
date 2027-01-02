@@ -1,0 +1,22 @@
+#separator:tab
+#name:Гостиница и жильё
+I'd like to check in.	Я хочу заселиться.
+I booked a room online.	Я забронировал номер через интернет.
+Do you have any rooms available?	Есть свободные номера?
+How much is it per night?	Сколько стоит за ночь?
+Is breakfast included?	Завтрак включён?
+What time is breakfast?	Во сколько завтрак?
+What time is check-out?	До скольких нужно выехать?
+What's the Wi-Fi password?	Какой пароль от вайфая?
+Could I have an extra towel?	Можно ещё одно полотенце?
+The air conditioning doesn't work.	Кондиционер не работает.
+There is no hot water.	Нет горячей воды.
+The room is too noisy.	В номере слишком шумно.
+Can I change my room?	Можно поменять номер?
+I've lost my key.	Я потерял ключ.
+Could you call me a taxi?	Вызовите мне такси, пожалуйста.
+Can I leave my luggage here?	Можно оставить здесь багаж?
+Please wake me up at seven.	Разбудите меня, пожалуйста, в семь.
+I'd like to stay one more night.	Я хочу остаться ещё на одну ночь.
+Is there a lift?	Здесь есть лифт?	в США: elevator
+I'm looking for a flat to rent.	Я ищу квартиру в аренду.	в США: apartment

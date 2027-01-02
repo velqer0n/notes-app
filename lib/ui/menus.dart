@@ -81,6 +81,12 @@ final _hold = [
   _l('icon', Icons.palette, 'Значок и цвет', true),
   _l('age', Icons.eighteen_up_rating_outlined, 'Возраст', true),
   _l('info', Icons.info_outline, 'Сведения', true),
+  _l(
+    'clean',
+    Icons.cleaning_services_outlined,
+    'Освободить место, кроме избранного',
+    true,
+  ),
   _l('shrink', Icons.compress, 'Сжать фото и видео', true),
   _l('same', Icons.filter_none, 'Найти одинаковые файлы', true),
   _l('authorAll', Icons.edit_note, 'Общие данные для всего внутри', true),

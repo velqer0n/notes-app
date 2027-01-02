@@ -1,0 +1,34 @@
+#separator:tab
+#name:Живая речь
+What's up?	Как дела? Что нового?
+No worries.	Ничего, всё нормально.
+It's up to you.	Решать тебе.
+That makes sense.	Логично, понятно.
+It depends.	Смотря как.
+I have no idea.	Понятия не имею.
+You're kidding!	Да ты шутишь!
+Are you serious?	Ты серьёзно?
+I mean it.	Я серьёзно.
+No way!	Не может быть! Ни за что!
+Fair enough.	Справедливо, ладно.
+Hang on a second.	Подожди секунду.
+Go for it!	Давай, вперёд!
+Cut it out!	Прекрати!
+Knock it off!	Хватит!
+Mind your own business.	Не лезь не в своё дело.
+It's not a big deal.	Ничего особенного.
+I messed up.	Я накосячил.
+I'm fed up with this.	Мне это надоело.
+It slipped my mind.	Вылетело из головы.
+I can't help it.	Ничего не могу с собой поделать.
+Give me a break.	Отстань. Да ладно тебе.
+Get over it.	Забудь, переживи это.
+I'm broke.	Я на мели.
+He has a point.	В его словах есть смысл.
+Speak of the devil.	Лёгок на помине.
+Piece of cake.	Проще простого.
+Break a leg!	Ни пуха ни пера!
+Better late than never.	Лучше поздно, чем никогда.
+Once in a blue moon.	Раз в сто лет, очень редко.
+Under the weather	Неважно себя чувствовать.	I'm a bit under the weather.
+Hit the road	Отправляться в путь.	It's late, let's hit the road.

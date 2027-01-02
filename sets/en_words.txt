@@ -1,0 +1,37 @@
+#separator:tab
+#name:Слова на каждый день
+although	хотя
+however	однако
+therefore	поэтому
+instead	вместо этого
+unless	если не
+until	до тех пор, пока не
+while	пока, в то время как
+whether	ли	I don't know whether it's true. — Не знаю, правда ли это.
+since	с тех пор как; так как
+despite	несмотря на
+besides	кроме того
+perhaps	возможно
+probably	вероятно
+actually	на самом деле	ложный друг: не «актуально»
+eventually	в конце концов	ложный друг: не «эвентуально»
+recently	недавно
+already	уже
+yet	ещё не; уже (в вопросе)
+still	всё ещё
+almost	почти
+enough	достаточно
+exactly	точно, именно
+especially	особенно
+at least	по крайней мере
+at last	наконец-то
+on purpose	нарочно
+by accident	случайно
+in advance	заранее
+on time	вовремя
+as soon as	как только
+as well	тоже, также
+even though	даже хотя
+in fact	фактически, на деле
+on the one hand	с одной стороны
+by the way	кстати

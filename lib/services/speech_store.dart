@@ -57,6 +57,40 @@ class _OnnxNet implements SpeechNet {
   Future<void> close() => _s.close();
 }
 
+/// Parakeet 110M (NVIDIA, CC-BY-4.0): English alone, smaller and with fewer
+/// mistakes in it than the one for many tongues.
+class _EnglishNet implements SpeechNet {
+  final OrtSession _s;
+  _EnglishNet(this._s);
+
+  static Future<_EnglishNet> open(File f) async =>
+      _EnglishNet((await _OnnxNet.open(f))._s);
+
+  @override
+  Future<Float32List> hear(Float32List data, int columns) async {
+    final x = await OrtValue.fromList(data, [1, 80, columns]);
+    final n = await OrtValue.fromList(Int64List.fromList([columns]), [1]);
+    try {
+      final r = await _s.run({'audio_signal': x, 'length': n});
+      try {
+        return Float32List.fromList(
+          (await r['logprobs']!.asFlattenedList()).cast<double>(),
+        );
+      } finally {
+        for (final v in r.values) {
+          await v.dispose();
+        }
+      }
+    } finally {
+      await x.dispose();
+      await n.dispose();
+    }
+  }
+
+  @override
+  Future<void> close() => _s.close();
+}
+
 /// SenseVoice (FunAudioLLM): Chinese, English and Japanese. Its answer is 25
 /// thousand numbers for every step, so the likeliest is chosen by a small
 /// network beside it and only that comes over.
@@ -126,14 +160,22 @@ class _ForeignNet implements SpeechNet {
 /// «Голос в текст»: the network is got once by a button (GigaAM v3, MIT) and
 /// works without the internet; no sound leaves the phone.
 class SpeechStore extends ChangeNotifier {
-  /// Hears other tongues than Russian.
-  final bool foreign;
-  SpeechStore._({this.foreign = false});
+  /// '' Russian, 'en' English, 'other' Chinese and Japanese: each got by
+  /// itself.
+  final String kind;
+  bool get foreign => kind == 'other';
+  SpeechStore._([this.kind = '']);
   static final instance = SpeechStore._();
-  static final others = SpeechStore._(foreign: true);
+  static final english = SpeechStore._('en');
+  static final others = SpeechStore._('other');
+  static final all = [instance, english, others];
 
   /// The one that hears [lang].
-  static SpeechStore of(String lang) => lang == 'ru' ? instance : others;
+  static SpeechStore of(String lang) => switch (lang) {
+    'ru' => instance,
+    'en' => english,
+    _ => others,
+  };
 
   @visibleForTesting
   static List<VoiceFile> files = const [
@@ -162,12 +204,39 @@ class SpeechStore extends ChangeNotifier {
       'f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc',
     ),
   ];
+  @visibleForTesting
+  static List<VoiceFile> englishFiles = const [
+    VoiceFile(
+      'speech.onnx',
+      '$_parakeet/model.int8.onnx',
+      131652171,
+      '9177a9146cf32ee0cc8152276ef95116f312018d316be37ccf57f7efea81fc1a',
+    ),
+    VoiceFile(
+      'letters.txt',
+      '$_parakeet/tokens.txt',
+      9953,
+      '450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10',
+    ),
+  ];
+  static const _parakeet =
+      'https://huggingface.co/VocaHQ/'
+      'sherpa-onnx-nemo-parakeet-tdt-ctc-110m-en-int8/resolve/'
+      '43869f73831659dd8b0ccee617ee42474b7aa974';
   static const _sense =
       'https://huggingface.co/csukuangfj/'
       'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/'
       '2365baeacb507f821a0c8120fcee3d484dba7a07';
-  List<VoiceFile> get parts => foreign ? otherFiles : files;
-  String get title => foreign ? 'Иностранная речь' : 'Голос в текст';
+  List<VoiceFile> get parts => switch (kind) {
+    '' => files,
+    'en' => englishFiles,
+    _ => otherFiles,
+  };
+  String get title => switch (kind) {
+    '' => 'Русская речь',
+    'en' => 'Английская речь',
+    _ => 'Китайская и японская речь',
+  };
 
   /// Made anew for each sound: 215 MB are not kept in memory for nothing.
   @visibleForTesting
@@ -181,7 +250,7 @@ class SpeechStore extends ChangeNotifier {
 
   Future<void> look(PlatformServices s) async {
     final d = dir = Directory(
-      '${(await s.appDir()).path}/${foreign ? 'speech_other' : 'speech'}',
+      '${(await s.appDir()).path}/speech${kind.isEmpty ? '' : '_$kind'}',
     );
     ready = true;
     for (final f in parts) {
@@ -211,9 +280,7 @@ class SpeechStore extends ChangeNotifier {
       dir!,
       parts,
       title,
-      done: foreign
-          ? 'Готово, можно распознавать иностранную речь'
-          : 'Готово, можно переводить голос в текст',
+      done: 'Готово: $title, можно переводить голос в текст',
       begun: (t) {
         task = t;
         notifyListeners();
@@ -233,6 +300,7 @@ class SpeechStore extends ChangeNotifier {
     RawSound x,
     int from,
     String? norm,
+    bool english,
   ) => Isolate.run(() {
     // Shorter for the other one: its answer is a hundred times as wide.
     final most = norm == null ? 20 : 10;
@@ -241,6 +309,8 @@ class SpeechStore extends ChangeNotifier {
     final slice = Float32List.sublistView(part, 0, end);
     final f = isSilent(slice)
         ? (data: Float32List(0), columns: 0)
+        : english
+        ? englishFeatures(slice)
         : norm == null
         ? speechFeatures(slice)
         : foreignFeatures(slice, norm);
@@ -267,7 +337,7 @@ class SpeechStore extends ChangeNotifier {
       if (r == null || stop()) return null;
       final x = RawSound.of(raw, r.rate, r.channels);
       final letters = speechLetters(
-        foreign
+        kind.isNotEmpty
             ? await File('${dir!.path}/letters.txt').readAsString()
             : await rootBundle.loadString(
                 'assets/say/speech.txt',
@@ -279,15 +349,17 @@ class SpeechStore extends ChangeNotifier {
           : null;
       net =
           await (make ??
-              (foreign ? (f) => _ForeignNet.open(f, lang) : _OnnxNet.open))(
-            File('${dir!.path}/speech.onnx'),
-          );
+              switch (kind) {
+                '' => _OnnxNet.open,
+                'en' => _EnglishNet.open,
+                _ => (f) => _ForeignNet.open(f, lang),
+              })(File('${dir!.path}/speech.onnx'));
       final out = <Spoken>[];
       var at = 0;
       while (at < x.length) {
         if (stop()) return null;
         progress?.call(at / x.length);
-        final got = await _slice(x, at, norm);
+        final got = await _slice(x, at, norm, kind == 'en');
         if (got.columns >= 10) {
           final p = await net.hear(got.data, got.columns);
           final start = Duration(milliseconds: at * 1000 ~/ speechRate);
@@ -300,7 +372,14 @@ class SpeechStore extends ChangeNotifier {
                     step: foreignStep,
                     start: start,
                   )
-                : readLetters(p, letters, start: start),
+                : readLetters(
+                    p,
+                    letters,
+                    step: kind == 'en'
+                        ? englishStep
+                        : const Duration(milliseconds: 40),
+                    start: start,
+                  ),
           );
         }
         at += got.end;

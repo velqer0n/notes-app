@@ -266,7 +266,7 @@ class _PartsScreenState extends State<PartsScreen> {
 
   late final _all = Listenable.merge([
     VoiceStore.instance,
-    SpeechStore.instance,
+    ...SpeechStore.all,
     DrawnStore.instance,
     AgePart.instance,
     ExtraPart.cut,
@@ -274,7 +274,6 @@ class _PartsScreenState extends State<PartsScreen> {
     ExtraPart.pages,
     SmartPart.instance,
     SmartPart.small,
-    SpeechStore.others,
     BackgroundWork.instance,
     ..._light,
   ]);
@@ -292,7 +291,9 @@ class _PartsScreenState extends State<PartsScreen> {
   Future<void> _look() async {
     final s = context.services;
     await VoiceStore.instance.look(s);
-    await SpeechStore.instance.look(s);
+    for (final x in SpeechStore.all) {
+      await x.look(s);
+    }
     await DrawnStore.instance.look(s);
     await AgePart.instance.look(s);
     await ExtraPart.cut.look(s);
@@ -300,7 +301,6 @@ class _PartsScreenState extends State<PartsScreen> {
     await ExtraPart.pages.look(s);
     await SmartPart.instance.look(s);
     await SmartPart.small.look(s);
-    await SpeechStore.others.look(s);
     for (final p in _light) {
       if (!p.loading) await p.look(s);
     }
@@ -369,7 +369,7 @@ class _PartsScreenState extends State<PartsScreen> {
       body: ListenableBuilder(
         listenable: _all,
         builder: (context, _) {
-          final voices = VoiceStore.instance, speech = SpeechStore.instance;
+          final voices = VoiceStore.instance;
           final drawn = DrawnStore.instance;
           Widget extra(ExtraPart p, IconData icon) => _part(
             p.id,
@@ -398,6 +398,40 @@ class _PartsScreenState extends State<PartsScreen> {
             drop: () => drawn.remove(s),
             kept: 'Отметки и альбомы останутся. ',
           );
+          Widget speech(SpeechStore x, String what) => _part(
+            'speech${x.kind.isEmpty ? '' : '_${x.kind}'}',
+            Icons.hearing,
+            x.title,
+            what,
+            here: x.ready,
+            loading: x.loading,
+            task: x.task,
+            size: x.bytes,
+            get: () => x.install(s),
+            drop: () => x.remove(s),
+            kept: 'Записи и тексты останутся. ',
+          );
+          Widget head(String t, [String what = '']) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t,
+                  style: TextStyle(
+                    color: context.accent,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
+                ),
+                if (what.isNotEmpty)
+                  Text(
+                    what,
+                    style: TextStyle(color: NColors.textDim, fontSize: 13),
+                  ),
+              ],
+            ),
+          );
           return ListView(
             children: [
               Padding(
@@ -409,52 +443,7 @@ class _PartsScreenState extends State<PartsScreen> {
                   style: TextStyle(color: NColors.textDim),
                 ),
               ),
-              _comicsLine(),
-              extra(ExtraPart.text, Icons.document_scanner_outlined),
-              extra(ExtraPart.pages, Icons.auto_stories_outlined),
-              extra(ExtraPart.cut, Icons.content_cut),
-              extra(AgePart.instance, Icons.eighteen_up_rating_outlined),
-              who(fine: false),
-              who(fine: true),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
-                child: Text(
-                  'Из двух хранится одно. После замены рисунки надо '
-                  'просмотреть заново, отметки сохраняются',
-                  style: TextStyle(color: NColors.textDim, fontSize: 12),
-                ),
-              ),
-              _part(
-                'speech',
-                Icons.hearing,
-                'Голос в текст',
-                'Речь с диктофона, из звука и видео становится текстом. '
-                    'Русский язык',
-                here: speech.ready,
-                loading: speech.loading,
-                size: speech.bytes,
-                get: () => speech.install(s),
-                drop: () => speech.remove(s),
-                kept: 'Записи и тексты останутся. ',
-              ),
-              _part(
-                'speech_other',
-                Icons.hearing,
-                'Иностранная речь',
-                'Для перевода голосом и чужих записей: китайский, '
-                    'английский, японский. Модель SenseVoice (FunAudioLLM, '
-                    'Alibaba)',
-                here: SpeechStore.others.ready,
-                loading: SpeechStore.others.loading,
-                size: SpeechStore.others.bytes,
-                get: () => SpeechStore.others.install(s),
-                drop: () => SpeechStore.others.remove(s),
-                kept: 'Записи и тексты останутся. ',
-              ),
-              if (s.smartTranslator != null) ...[
-                extra(SmartPart.small, Icons.psychology_outlined),
-                extra(SmartPart.instance, Icons.psychology_outlined),
-              ],
+              head('Перевод'),
               ExpansionTile(
                 key: const Key('part_light'),
                 leading: Icon(
@@ -471,6 +460,31 @@ class _PartsScreenState extends State<PartsScreen> {
                 ),
                 children: [for (final p in _light) _lightLine(p, s)],
               ),
+              if (s.smartTranslator != null) ...[
+                extra(SmartPart.small, Icons.psychology_outlined),
+                extra(SmartPart.instance, Icons.psychology_outlined),
+              ],
+              _comicsLine(),
+              extra(ExtraPart.pages, Icons.auto_stories_outlined),
+              head(
+                'Речь в текст',
+                'Запись голосом, звук и видео. Качайте только свои языки',
+              ),
+              speech(
+                SpeechStore.instance,
+                'Диктовка в заметку и перевод голосом',
+              ),
+              speech(
+                SpeechStore.english,
+                'Перевод голосом и записи на английском. Модель Parakeet '
+                '(NVIDIA, CC BY 4.0)',
+              ),
+              speech(
+                SpeechStore.others,
+                'Один файл на оба языка. Модель SenseVoice (FunAudioLLM, '
+                'Alibaba)',
+              ),
+              head('Чтение вслух'),
               ListTile(
                 key: const Key('part_voices'),
                 leading: Icon(
@@ -493,6 +507,20 @@ class _PartsScreenState extends State<PartsScreen> {
                   );
                   if (mounted) await _look();
                 },
+              ),
+              head('Фото и картинки'),
+              extra(ExtraPart.text, Icons.document_scanner_outlined),
+              extra(ExtraPart.cut, Icons.content_cut),
+              extra(AgePart.instance, Icons.eighteen_up_rating_outlined),
+              who(fine: false),
+              who(fine: true),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
+                child: Text(
+                  'Из двух хранится одно. После замены рисунки надо '
+                  'просмотреть заново, отметки сохраняются',
+                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                ),
               ),
             ],
           );

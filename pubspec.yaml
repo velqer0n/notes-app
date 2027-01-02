@@ -88,6 +88,8 @@ flutter:
   assets:
     # Samples of the voices that read aloud, and where «ё» is written «е».
     - assets/say/
+    # An English–Russian dictionary (Russian Wiktionary, CC BY-SA 4.0).
+    - assets/dict/
     # The engine of the light translator (Bergamot, MPL-2.0).
     - assets/translate/
     # Fonts for PDF export (Cyrillic).

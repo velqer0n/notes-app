@@ -1118,6 +1118,13 @@ const templates = <NoteTemplate>[
     fields: [],
   ),
   NoteTemplate(
+    id: 'phrases',
+    name: 'Набор слов',
+    titleHint: 'Название набора (для поездки, глаголы…)',
+    contentHint: 'Заметки к набору',
+    fields: [],
+  ),
+  NoteTemplate(
     id: 'map',
     name: 'Карта',
     titleHint: 'Карта (мир, город, школа…)',

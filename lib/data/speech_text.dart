@@ -278,6 +278,91 @@ void _turn(Float64List re, Float64List im) {
   return (data: out, columns: rows);
 }
 
+// --------------------------------------------- the one that hears English
+
+/// One step of its answer.
+const englishStep = Duration(milliseconds: 80);
+
+/// The same 80 bands another way (as in NeMo): even steps up to 1 kHz, every
+/// triangle of the same area.
+final _even = () {
+  const step = 200 / 3, knee = 1000 / step;
+  final fast = math.log(6.4) / 27;
+  double to(double f) => f < 1000 ? f / step : knee + math.log(f / 1000) / fast;
+  double hz(double m) =>
+      m < knee ? m * step : 1000 * math.exp(fast * (m - knee));
+  final top = to(speechRate / 2);
+  final p = [for (var i = 0; i < _many + 2; i++) hz(top * i / (_many + 1))];
+  return [
+    for (var b = 0; b < _many; b++)
+      () {
+        final w = <double>[];
+        var first = 0;
+        for (var k = 0; k <= _fft ~/ 2; k++) {
+          final f = k * speechRate / _fft;
+          if (f <= p[b] || f >= p[b + 2]) continue;
+          if (w.isEmpty) first = k;
+          w.add(
+            math.min(
+                  (f - p[b]) / (p[b + 1] - p[b]),
+                  (p[b + 2] - f) / (p[b + 2] - p[b + 1]),
+                ) *
+                2 /
+                (p[b + 2] - p[b]),
+          );
+        }
+        return (first, w);
+      }(),
+  ];
+}();
+
+/// What the English network looks at: 80 bands every 10 ms, each made even
+/// over the whole piece. Band after band.
+({Float32List data, int columns}) englishFeatures(Float32List x) {
+  final n = x.length ~/ _hop;
+  if (n < 2) return (data: Float32List(0), columns: 0);
+  final window = [
+    for (var i = 0; i < _long; i++)
+      0.5 - 0.5 * math.cos(2 * math.pi * i / (_long - 1)),
+  ];
+  double at(int i) =>
+      i < 0 || i >= x.length ? 0 : x[i] - (i > 0 ? 0.97 * x[i - 1] : 0);
+  final out = Float32List(n * _many);
+  final re = Float64List(_fft), im = Float64List(_fft);
+  for (var t = 0; t < n; t++) {
+    re.fillRange(0, _fft, 0);
+    im.fillRange(0, _fft, 0);
+    for (var i = 0; i < _long; i++) {
+      re[i] = at(t * _hop - _long ~/ 2 + i) * window[i];
+    }
+    _turn(re, im);
+    for (final (b, (first, w)) in _even.indexed) {
+      var s = 0.0;
+      for (final (i, v) in w.indexed) {
+        final k = first + i;
+        s += v * (re[k] * re[k] + im[k] * im[k]);
+      }
+      out[b * n + t] = math.log(s + 5.960464477539063e-08);
+    }
+  }
+  for (var b = 0; b < _many; b++) {
+    var mean = 0.0, far = 0.0;
+    for (var t = 0; t < n; t++) {
+      mean += out[b * n + t];
+    }
+    mean /= n;
+    for (var t = 0; t < n; t++) {
+      final d = out[b * n + t] - mean;
+      far += d * d;
+    }
+    final by = math.sqrt(far / (n - 1)) + 1e-5;
+    for (var t = 0; t < n; t++) {
+      out[b * n + t] = (out[b * n + t] - mean) / by;
+    }
+  }
+  return (data: out, columns: n);
+}
+
 /// Where to end the slice that begins with [x]: at the quietest place of its
 /// later half, so that no word is cut in two.
 int quietEnd(Float32List x, {int from = 10, int to = 20}) {
@@ -339,6 +424,7 @@ List<String> speechLetters(String file) {
 List<Spoken> readLetters(
   Float32List p,
   List<String> letters, {
+  Duration step = _step,
   Duration start = Duration.zero,
 }) {
   final v = letters.length;
@@ -355,6 +441,7 @@ List<Spoken> readLetters(
     ],
     letters,
     blank: v - 1,
+    step: step,
     start: start,
   );
 }

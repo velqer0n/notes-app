@@ -496,7 +496,58 @@ const _items = r'''
       }
       close();
     });
-    return got;
+    var other = named(seen);
+    return other.length > got.length ? other : got;
+  }
+  // The same where the list has no full addresses, only the ends of them: a
+  // reader puts the rest itself. Looked for in the scripts and in what they
+  // have left in the page.
+  function named(seen){
+    var want = Object.keys(seen).filter(web), out = [], n = 0;
+    if (!want.length) return out;
+    function weigh(l){
+      if (l.length < 2 || l.length > 999 || l.length <= out.length) return;
+      for (var i = 0; i < l.length; i++) if (typeof l[i] !== 'string' || l[i].length > 400 || !file.test(l[i])) return;
+      function bare(x){ return x.split(/[?#]/)[0].replace(/^(\.?\/)+/, '') }
+      var before = {}, hits = 0, best = '';
+      want.forEach(function(u){
+        var x = l.find(function(x){ return /^(https?:)?\/\//.test(x) ? abs(x).split(/[?#]/)[0] === u : u.slice(-bare(x).length - 1) === '/' + bare(x) });
+        if (x === undefined) return;
+        hits++;
+        var b = /^(https?:)?\/\//.test(x) ? '' : u.slice(0, u.length - bare(x).length);
+        before[b] = (before[b] || 0) + 1;
+        if (!best || before[b] > before[best]) best = b;
+      });
+      if (!hits || hits < want.length * 0.6 || Object.keys(before).length > 1) return;
+      var had = {};
+      out = l.map(function(x){ return best ? best + x.replace(/^(\.?\/)+/, '') : abs(x) }).filter(function(x){ return had[x] ? false : (had[x] = true) });
+    }
+    function walk(x, deep){
+      if (!x || typeof x !== 'object' || deep > 7 || ++n > 40000) return;
+      if (Array.isArray(x)) {
+        if (typeof x[0] === 'string') return weigh(x);
+        if (x[0] && typeof x[0] === 'object' && !Array.isArray(x[0])) Object.keys(x[0]).slice(0, 30).forEach(function(k){
+          if (typeof x[0][k] === 'string' && file.test(x[0][k])) weigh(x.map(function(y){ return y && y[k] }));
+        });
+        for (var i = 0; i < x.length && i < 999; i++) walk(x[i], deep + 1);
+        return;
+      }
+      var p = Object.getPrototypeOf(x);
+      if (p && p !== Object.prototype && p.constructor && p.constructor.name !== 'Object') return;
+      Object.keys(x).slice(0, 400).forEach(function(k){ try { walk(x[k], deep + 1) } catch(e) {} });
+    }
+    Array.prototype.forEach.call(document.scripts, function(s){
+      var t = s.src ? '' : s.textContent || '';
+      if (t.length < 20 || t.length > 3e6) return;
+      if (/json/i.test(s.type)) { try { walk(JSON.parse(t), 0) } catch(e) {} return }
+      var re = /\[\s*(?:"[^"\n]{3,400}"\s*,\s*)+"[^"\n]{3,400}"\s*,?\s*\]|\[\s*(?:'[^'\n]{3,400}'\s*,\s*)+'[^'\n]{3,400}'\s*,?\s*\]/g, m;
+      while ((m = re.exec(t))) if (file.test(m[0].replace(/["',\]\s]+$/, ''))) weigh((m[0].match(/"[^"\n]+"|'[^'\n]+'/g) || []).map(function(x){ return x.slice(1, -1).replace(/\\u002[fF]/g, '/').replace(/\\\//g, '/') }));
+    });
+    Object.getOwnPropertyNames(window).forEach(function(k){
+      if (/^(on|webkit|__notty)/.test(k)) return;
+      try { var x = window[k]; if (x && typeof x === 'object' && x !== window) walk(x, 0) } catch(e) {}
+    });
+    return out;
   }
 ''';
 
@@ -564,6 +615,9 @@ const _collect = r'''
   S.seen = S.seen || {};
   big(pics).forEach(function(i){ if (under.indexOf(S.ids[i.id]) < 0) S.seen[i.d.u.split(/[?#]/)[0]] = 1 });
   var told = said(S), have = Object.keys(S.seen).length;
+  // Asked again only when something has come: the scripts may be long.
+  if (!only && have && (!S.list || !S.list.length) && S.asked !== have) { S.asked = have; S.list = listed(S.seen) }
+  if (S.list && S.list.length) have = Math.max(have, S.list.length);
   var box = scroller();
   var tall = box.scrollHeight, view = box.clientHeight || innerHeight;
   // It has not moved since the last step: a zoomed out page ends sooner
@@ -637,7 +691,7 @@ const _collect = r'''
     if (l) { next = abs(l.getAttribute('href')); if (!web(next) || new URL(next).host !== location.host || next.split('#')[0] === location.href.split('#')[0]) next = '' }
   }
   var og = document.querySelector('meta[property="og:title"]'), h1 = document.querySelector('h1');
-  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: told, listed: end ? listed(S.seen) : [], ahead: ahead(), turn: went, tall: tall, end: end, next: next,
+  return JSON.stringify({first: first, fresh: fresh, seq: seq, lists: in_, under: under, said: told, listed: S.list || [], ahead: ahead(), turn: went, tall: tall, end: end, next: next,
     title: ((h1 && h1.innerText.trim()) || (og && og.content) || document.title || '').split('\n')[0].slice(0, 200)});
 })()
 ''';

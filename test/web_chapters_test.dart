@@ -397,7 +397,7 @@ void main() {
       () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
     );
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('уже есть, 10 стр.'), findsOneWidget);
+    expect(find.textContaining('уже есть, 10 стр.'), findsOneWidget);
     await t.tap(find.textContaining('Имя 5'));
     await t.pump();
     await take();

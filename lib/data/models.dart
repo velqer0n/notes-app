@@ -378,6 +378,11 @@ class Node {
             if (x is Map && x['t'] is String) b.writeln(x['t']);
           }
         }
+        if (data['phrases'] case {'items': final List l}) {
+          for (final x in l) {
+            if (x is Map) b.writeln('${x['a'] ?? ''} ${x['b'] ?? ''}');
+          }
+        }
         for (final e in (data['profile'] as List?) ?? const []) {
           if (e is Map) b.writeln('${e['v'] ?? ''}');
         }

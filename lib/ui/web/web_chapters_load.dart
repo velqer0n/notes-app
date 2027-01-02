@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../data/chapter_twins.dart' show twinOf;
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/page_fix.dart' show putPages;
@@ -256,10 +257,25 @@ class WebChaptersRun {
     }
     // Taken from this very page before and shorter: the new pages go in its
     // place, the former are kept.
-    final old = c._put == null ? cameFrom(n, c.url) : null;
+    final old = c._put == null
+        ? cameFrom(n, c.url) ??
+              // By another address: told by the pages themselves.
+              await twinOf(
+                v,
+                n,
+                Chapter(
+                  id: '',
+                  volume: c.name.volume,
+                  number: c.name.number,
+                  name: c.name.name,
+                ),
+                made,
+              )
+        : null;
     if (old != null && !old.away) {
       c._put = old;
       _old++;
+      _got(c, old.id);
       if (old.pages >= c._files.length) {
         await made.delete();
         // Asked again and it shows no more: not offered for ever.
@@ -295,16 +311,22 @@ class WebChaptersRun {
     );
     final got = await v.importFile(made);
     await made.delete();
-    final web = n.data['web'] = {...?(n.data['web'] as Map?)};
-    final was = (web[address] as Map?) ?? const {};
-    web[address] = {
-      'got': {...?(was['got'] as Map?), c.url: ch.id},
-    };
+    _got(c, ch.id);
     await putChapter(v, n, ch, got);
     if (had != null) await v.removeAttachment(n, had.att);
     c._put = ch;
     await _lack(c);
     return c._files.length - (had?.pages ?? 0);
+  }
+
+  /// Where a chapter came from, to know it again.
+  void _got(WebChapter c, String id) {
+    final web = n.data['web'] = {...?(n.data['web'] as Map?)};
+    final was = (web[address] as Map?) ?? const {};
+    web[address] = {
+      ...was,
+      'got': {...?(was['got'] as Map?), c.url: id},
+    };
   }
 
   /// What is missing is said where the chapter stands.

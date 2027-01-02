@@ -83,10 +83,13 @@ class _PlaceScreenState extends State<PlaceScreen> {
     final store = VoiceStore.instance;
     if (store.dir == null) await store.look(services);
     final voices = await store.size();
-    await SpeechStore.instance.look(services);
-    final speech = await SpeechStore.instance.size();
+    var speech = 0;
+    for (final x in SpeechStore.all) {
+      await x.look(services);
+      speech += await x.size();
+    }
     var parts = 0;
-    for (final d in ['drawn', 'parts', 'speech_other']) {
+    for (final d in ['drawn', 'parts']) {
       final dir = Directory('${(await services.appDir()).path}/$d');
       if (!await dir.exists()) continue;
       await for (final f in dir.list(recursive: true)) {
@@ -340,7 +343,12 @@ class _PlaceScreenState extends State<PlaceScreen> {
                           () => _clear(
                             'Удалить распознавание речи?',
                             'Записи и тексты останутся.',
-                            () => SpeechStore.instance.remove(context.services),
+                            () async {
+                              final s = context.services;
+                              for (final x in SpeechStore.all) {
+                                await x.remove(s);
+                              }
+                            },
                           ),
                         ),
                       ),

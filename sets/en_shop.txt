@@ -1,0 +1,26 @@
+#separator:tab
+#name:Магазин и деньги
+I'm just looking, thanks.	Я просто смотрю, спасибо.
+How much is this?	Сколько это стоит?
+That's too expensive.	Это слишком дорого.
+Do you have anything cheaper?	Есть что-нибудь подешевле?
+Can I try it on?	Можно примерить?
+Where is the fitting room?	Где примерочная?
+It doesn't fit.	Не подходит по размеру.
+It doesn't suit me.	Мне это не идёт.
+Do you have a bigger size?	Есть размер побольше?
+Do you have this in black?	А в чёрном цвете есть?
+I'll take it.	Я это беру.
+Is there a discount?	Есть скидка?
+Where can I find milk?	Где у вас молоко?
+Where do I pay?	Где платить?
+Cash or card?	Наличными или картой?
+Can I have a receipt?	Можно чек?
+Can I have a bag, please?	Можно пакет, пожалуйста?
+I'd like to return this.	Я хочу это вернуть.
+Can I get a refund?	Можно вернуть деньги?
+It's broken.	Это сломано.
+It's out of stock.	Этого нет в наличии.
+What time do you close?	До скольких вы работаете?
+Where is the nearest ATM?	Где ближайший банкомат?
+It's a good deal.	Это выгодно.

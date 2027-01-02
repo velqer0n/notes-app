@@ -15,8 +15,9 @@ import '../services/background_work.dart';
 import '../services/speech_store.dart';
 import 'app_scope.dart';
 import 'dialogs/dialogs.dart';
+import 'theme.dart';
 import 'ocr.dart' show appendToNote, showFoundText;
-import 'widgets/attachments_view.dart' show decryptToTemp;
+import 'widgets/attachments_view.dart' show decryptToTemp, formatSize;
 
 /// Whether the network is on the phone; offers to get it when it is not.
 Future<bool> speechReady(BuildContext context, [String lang = 'ru']) async {
@@ -31,14 +32,11 @@ Future<bool> speechReady(BuildContext context, [String lang = 'ru']) async {
   }
   final ok = await confirm(
     context,
-    store.foreign
-        ? 'Скачать распознавание иностранной речи?'
-        : 'Скачать распознавание?',
+    'Скачать распознавание?',
     message:
-        'Один раз, ${store.bytes ~/ 1048576} МБ. Дальше работает без '
-        'интернета, записи никуда не отправляются. Понимает '
-        '${store.foreign ? 'китайский, английский и японский' : 'русский'}, '
-        'сам ставит знаки.',
+        '${store.title}: один раз, ${formatSize(store.bytes)}. Дальше '
+        'работает без интернета, записи никуда не отправляются. Знаки '
+        'ставит само. Другие языки скачивать не нужно.',
     ok: 'СКАЧАТЬ',
   );
   if (ok) unawaited(store.install(services));
@@ -67,29 +65,47 @@ Future<List<Spoken>?> hearWords(BuildContext context, Attachment a) async {
 }
 
 /// What is spoken in a sound that came from somewhere; null: changed my mind.
-Future<String?> _whatTongue(BuildContext context) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (c) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ListTile(title: Text('На каком языке говорят?')),
-              for (final e in translateLangs.entries)
-                ListTile(
-                  key: Key('tongue_${e.key}'),
-                  leading: const Icon(Icons.record_voice_over_outlined),
-                  title: Text(e.value),
-                  onTap: () => Navigator.pop(c, e.key),
-                ),
-            ],
-          ),
+/// What was chosen last is first, and it is seen what is on the phone.
+Future<String?> _whatTongue(BuildContext context) async {
+  final services = context.services, app = context.app;
+  final last = context.vault.settings.views['tongue'];
+  for (final s in SpeechStore.all) {
+    await s.look(services);
+  }
+  if (!context.mounted) return null;
+  final langs = translateLangs.keys.toList()
+    ..sort((a, b) => (a == last ? 0 : 1) - (b == last ? 0 : 1));
+  final got = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('На каком языке говорят?')),
+            for (final l in langs)
+              ListTile(
+                key: Key('tongue_$l'),
+                leading: const Icon(Icons.record_voice_over_outlined),
+                title: Text(translateLangs[l]!),
+                subtitle: SpeechStore.of(l).ready
+                    ? null
+                    : Text('Скачать ${formatSize(SpeechStore.of(l).bytes)}'),
+                trailing: SpeechStore.of(l).ready
+                    ? Icon(Icons.check, color: c.accent)
+                    : const Icon(Icons.download),
+                onTap: () => Navigator.pop(c, l),
+              ),
+          ],
         ),
       ),
-    );
+    ),
+  );
+  if (got != null) app.keepView('tongue', got);
+  return got;
+}
 
 /// The words of [sound], waited for under a window.
 Future<List<Spoken>?> listenTo(

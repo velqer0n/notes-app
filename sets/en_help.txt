@@ -1,0 +1,28 @@
+#separator:tab
+#name:Здоровье и срочная помощь
+Help!	Помогите!
+Call an ambulance!	Вызовите скорую!
+Call the police!	Вызовите полицию!
+It's an emergency.	Это срочно, нужна помощь.
+I need a doctor.	Мне нужен врач.
+I feel sick.	Мне плохо.	ещё: меня тошнит
+It hurts here.	Болит здесь.
+I have a headache.	У меня болит голова.
+I have a fever.	У меня температура.
+I have a sore throat.	У меня болит горло.
+I have a stomach ache.	У меня болит живот.
+I feel dizzy.	У меня кружится голова.
+I've caught a cold.	Я простудился.
+I'm allergic to penicillin.	У меня аллергия на пенициллин.
+I think I broke my arm.	Кажется, я сломал руку.
+Where is the nearest pharmacy?	Где ближайшая аптека?
+Do I need a prescription?	Для этого нужен рецепт?
+How often should I take it?	Как часто это принимать?
+Twice a day after meals.	Два раза в день после еды.
+I've been robbed.	Меня ограбили.
+I've lost my passport.	Я потерял паспорт.
+My phone was stolen.	У меня украли телефон.
+Leave me alone.	Оставьте меня в покое.
+Fire!	Пожар!
+Be careful!	Осторожно!
+Get well soon!	Выздоравливай!

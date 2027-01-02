@@ -1,0 +1,29 @@
+#separator:tab
+#name:Дорога и транспорт
+How do I get to the city centre?	Как добраться до центра?
+Is it far from here?	Это далеко отсюда?
+Go straight ahead.	Идите прямо.
+Turn left at the corner.	На углу поверните налево.
+It's on the right.	Это справа.
+I'm lost.	Я заблудился.
+Can you show me on the map?	Покажите на карте, пожалуйста.
+Where is the nearest bus stop?	Где ближайшая остановка?
+Which bus goes to the airport?	Какой автобус идёт в аэропорт?
+How much is the ticket?	Сколько стоит билет?
+One way or return?	В один конец или туда и обратно?	в США: round trip
+What time does the train leave?	Во сколько отходит поезд?
+Which platform?	С какой платформы?
+Is this seat taken?	Это место занято?
+Where should I change?	Где мне пересесть?
+I missed my flight.	Я опоздал на самолёт.
+My flight is delayed.	Мой рейс задерживается.
+Where is the check-in desk?	Где стойка регистрации?
+A window seat, please.	Место у окна, пожалуйста.
+An aisle seat, please.	Место у прохода, пожалуйста.
+My luggage is missing.	Мой багаж пропал.
+To this address, please.	По этому адресу, пожалуйста.
+Stop here, please.	Остановите здесь, пожалуйста.
+How long does it take?	Сколько времени это займёт?
+Could you wait for me?	Вы можете меня подождать?
+What is the purpose of your visit?	Какова цель вашей поездки?	спрашивают на границе
+I'm here on vacation.	Я здесь в отпуске.

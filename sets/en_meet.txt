@@ -1,0 +1,32 @@
+#separator:tab
+#name:Знакомство и вежливость
+Nice to meet you.	Приятно познакомиться.
+What's your name?	Как вас зовут?
+My name is Alex.	Меня зовут Алекс.
+Where are you from?	Откуда вы?
+I'm from Kazakhstan.	Я из Казахстана.
+How are you doing?	Как у вас дела?
+I'm fine, thanks. And you?	Хорошо, спасибо. А у вас?
+Not bad.	Неплохо.
+Long time no see!	Давно не виделись!
+How old are you?	Сколько вам лет?
+What do you do for a living?	Кем вы работаете?
+Do you speak Russian?	Вы говорите по-русски?
+I speak only a little English.	Я совсем немного говорю по-английски.
+I don't understand.	Я не понимаю.
+Could you speak more slowly, please?	Говорите, пожалуйста, помедленнее.
+Could you repeat that, please?	Повторите, пожалуйста.
+How do you say this in English?	Как это сказать по-английски?
+What does this word mean?	Что значит это слово?
+Could you write it down?	Можете это записать?
+Excuse me.	Извините.	чтобы обратиться или пройти
+I'm sorry.	Простите, мне жаль.	когда виноваты или сочувствуете
+Never mind.	Ничего страшного, не важно.
+You're welcome.	Пожалуйста.	в ответ на «спасибо»
+Thank you so much for your help.	Большое спасибо за помощь.
+It was nice talking to you.	Приятно было поговорить.
+See you later.	До встречи.
+Have a nice day!	Хорошего дня!
+Take care.	Береги себя.	тёплое прощание
+Let's keep in touch.	Давайте не теряться.
+Congratulations!	Поздравляю!

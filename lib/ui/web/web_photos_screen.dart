@@ -41,25 +41,34 @@ Future<void> openWebPhotos(
   List<WebFile>? rest,
   bool whole = false,
 }) async {
+  // One at a time: the one that was made small comes back.
+  if (_WebPhotosScreenState._small case final w?) {
+    Toasts.instance.show('Сначала закончу здесь');
+    w._unfold();
+    return;
+  }
   final page = context.services.openWeb();
   if (page == null) {
     Toasts.instance.show('Здесь сайты не открываются');
     return;
   }
-  await Navigator.push<void>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => WebPhotosScreen(
-        page: page,
-        node: node,
-        parentId: parentId,
-        address: address,
-        look: look,
-        rest: rest,
-        whole: whole,
-      ),
-    ),
+  final closed = Completer<void>();
+  final screen = WebPhotosScreen(
+    key: GlobalKey(),
+    page: page,
+    node: node,
+    parentId: parentId,
+    address: address,
+    look: look,
+    rest: rest,
+    whole: whole,
+    closed: closed,
   );
+  unawaited(
+    Navigator.push<void>(context, MaterialPageRoute(builder: (_) => screen)),
+  );
+  // Made small it still goes on: this is over when that is.
+  await closed.future;
 }
 
 /// The pages photos of [n] were taken from.
@@ -104,16 +113,16 @@ class KeptWeb {
     if (k.vault != v.store.root.path) return;
     _till?.cancel();
     _now = null;
+    final screen = WebPhotosScreen(
+      key: GlobalKey(),
+      page: k.page,
+      node: k.node == null ? null : v.get(k.node!),
+      parentId: k.parent,
+      going: true,
+    );
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (_) => WebPhotosScreen(
-          page: k.page,
-          node: k.node == null ? null : v.get(k.node!),
-          parentId: k.parent,
-          going: true,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => screen),
     );
   }
 }
@@ -137,7 +146,11 @@ class WebPhotosScreen extends StatefulWidget {
 
   /// The link is of a comic: all of its chapters are wanted.
   final bool whole;
+
+  /// Told when it is gone, made small in between or not.
+  final Completer<void>? closed;
   const WebPhotosScreen({
+    this.closed,
     this.whole = false,
     this.rest,
     super.key,
@@ -163,7 +176,155 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   /// Closed by the lock, and not left by the user.
   var _locked = false;
   Vault? _vault;
-  Future<void> _lock() async => _locked = true;
+  Future<void> _lock() async {
+    _locked = true;
+    // Over the lock nothing may stand.
+    _close();
+  }
+
+  // ------------------------------------------- made small while it works
+
+  /// The one that stands small in the corner.
+  static _WebPhotosScreenState? _small;
+  OverlayEntry? _entry;
+  final _viewKey = GlobalKey();
+  static Offset _corner = const Offset(12, 96);
+  Size _room = const Size(360, 640);
+
+  /// Waits for the user to open it again.
+  Completer<void>? _wanted;
+
+  /// The same screen goes over to a small window above everything: the page
+  /// has to be drawn somewhere, or the browser stops it.
+  void _fold() {
+    final route = ModalRoute.of(context);
+    final nav = Navigator.of(context);
+    final over = nav.overlay;
+    if (_entry != null || route == null || over == null) return;
+    _focus.unfocus();
+    final screen = widget;
+    _small = this;
+    final e = _entry = OverlayEntry(builder: (_) => screen);
+    nav.removeRoute(route);
+    over.insert(e);
+    setState(() {});
+  }
+
+  void _unfold() {
+    final e = _entry;
+    if (e == null || !mounted) return;
+    final nav = Navigator.of(context);
+    final screen = widget;
+    _small = _entry = null;
+    e
+      ..remove()
+      ..dispose();
+    unawaited(nav.push<void>(MaterialPageRoute(builder: (_) => screen)));
+    setState(() {});
+    _wanted?.complete();
+    _wanted = null;
+  }
+
+  /// Done while small: goes by itself.
+  void _close() {
+    final e = _entry;
+    if (e == null) return;
+    _small = _entry = null;
+    e
+      ..remove()
+      ..dispose();
+  }
+
+  /// Something is to be chosen: not pushed upon who is busy elsewhere.
+  Future<bool> _wait4User() async {
+    if (_entry == null) return mounted;
+    final c = _wanted ??= Completer<void>();
+    setState(() {});
+    Toasts.instance.show(
+      'С сайта собрано, осталось выбрать',
+      action: ToastAction('ОТКРЫТЬ', _unfold),
+    );
+    await c.future;
+    return mounted;
+  }
+
+  Widget _view() => KeyedSubtree(key: _viewKey, child: _page.view());
+
+  Widget _mini(BuildContext context) {
+    const wide = 132.0;
+    final k = wide / _room.width;
+    final high = (_room.height * k).clamp(120.0, 210.0);
+    final calls = _stuck != null || _wanted != null;
+    final all = MediaQuery.sizeOf(context);
+    final at = Offset(
+      _corner.dx.clamp(4, math.max(4, all.width - wide - 8)),
+      _corner.dy.clamp(40, math.max(40, all.height - high - 110)),
+    );
+    return Stack(
+      children: [
+        Positioned(
+          right: at.dx,
+          bottom: at.dy,
+          child: GestureDetector(
+            key: const Key('webMini'),
+            onTap: _unfold,
+            onPanUpdate: (d) => setState(
+              () => _corner = Offset(at.dx - d.delta.dx, at.dy - d.delta.dy),
+            ),
+            child: Material(
+              elevation: 8,
+              color: NColors.panel,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: calls ? context.accent : NColors.border,
+                  width: calls ? 2 : 1,
+                ),
+              ),
+              child: SizedBox(
+                width: wide,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      height: high,
+                      child: ClipRect(
+                        child: FittedBox(
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          child: SizedBox.fromSize(
+                            size: _room,
+                            child: IgnorePointer(child: _view()),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                      child: Text(
+                        _stuck != null
+                            ? 'Нужна помощь, нажмите'
+                            : _wanted != null
+                            ? 'Готово, нажмите'
+                            : _going ?? 'Собираю: ${_found?.things ?? 0}',
+                        key: const Key('webMiniSays'),
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   var _gathering = false;
   var _stop = false;
   var _pages = false;
@@ -271,6 +432,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   @override
   void dispose() {
+    if (_small == this) _small = null;
+    if (widget.closed case final c? when !c.isCompleted) c.complete();
     _stop = true;
     _tick?.cancel();
     _sniffing?.cancel();
@@ -697,6 +860,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     required bool Function(String next) follow,
     WebArea? area,
     WebAsker? keeper,
+    bool chapter = false,
   }) async {
     final g = _found = WebGathering();
     setState(() {
@@ -738,6 +902,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           if (w is WebPhoto) await keeper.keep(w);
         }
       }
+      // The page itself has the list of all its pages: no need to wait until
+      // each is shown.
+      if (chapter && g.listed.length > 1 && g.listed.length >= g.said) break;
       idle = fresh || !l.end || l.tall != tall ? 0 : idle + 1;
       tall = l.tall;
       // Both ends were seen; a step more for what comes late.
@@ -788,9 +955,15 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       script: collecting(links: true),
       area: area,
       keeper: asker,
+      // Of one open chapter nothing but its pages is wanted.
+      chapter:
+          want == 'photos' &&
+          area == null &&
+          _sniff != null &&
+          _nameHere(_sniff!.title, _sniff!.ahead, from).number.isNotEmpty,
       follow: (next) => _pages && area == null && seen.add(next),
     );
-    if (!mounted) return;
+    if (!await _wait4User() || !mounted) return;
     if (area != null) g.cut(area);
     final onChapter =
         area == null &&
@@ -947,6 +1120,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   Future<String> _askUser(String why) async {
     final c = _say = Completer<String>();
     setState(() => _stuck = why);
+    if (_entry != null) {
+      Toasts.instance.show(
+        'Сайту нужна ваша помощь',
+        action: ToastAction('ОТКРЫТЬ', _unfold),
+      );
+    }
     final x = await c.future;
     if (mounted) setState(() => _stuck = null);
     return mounted ? x : 'enough';
@@ -1023,6 +1202,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         at = await _walk(
           script: collecting(links: true),
           keeper: own,
+          chapter: true,
           follow: (next) =>
               next != _found?.ahead.url &&
               samePart(url, next, others) &&
@@ -1079,7 +1259,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       run.add(
         WebChapter(
           url: url,
-          said: at.said,
+          said: at.listed.isEmpty ? at.said : 0,
           label: at.title,
           name: name,
           photos: pages,
@@ -1103,6 +1283,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         if (passed > 0) 'уже были: $passed',
       ].join('. '),
     );
+    if (_entry != null) return _close();
     _came();
   }
 
@@ -1177,6 +1358,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       Future<WebGathering> walk() => _walk(
         script: collecting(links: true),
         keeper: own,
+        chapter: true,
         follow: (next) => samePart(f.url, next, others) && seen.add(next),
       );
       var g = await walk();
@@ -1230,7 +1412,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       run.add(
         WebChapter(
           url: f.url,
-          said: g.said,
+          said: g.listed.isEmpty ? g.said : 0,
           label: f.label,
           name: name,
           photos: pages,
@@ -1253,6 +1435,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           ? 'Ничего не нашлось'
           : 'Страницы собраны, остальное докачается само',
     );
+    if (_entry != null) return _close();
     await _page.open(asker.referer);
   }
 
@@ -1436,7 +1619,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) =>
+      _entry != null ? _mini(context) : _full(context);
+
+  Widget _full(BuildContext context) => PopScope(
     canPop: !_opened,
     onPopInvokedWithResult: (did, _) async {
       if (did) return;
@@ -1562,14 +1748,15 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         ),
       ),
       body: _opened
-          ? Stack(
-              children: [
+          ? LayoutBuilder(
+              builder: (context, c) {
+                _room = c.biggest;
                 // Scrolled by itself while it gathers: not to be touched.
-                AbsorbPointer(
+                return AbsorbPointer(
                   absorbing: _busy && _stuck == null,
-                  child: _page.view(),
-                ),
-              ],
+                  child: _view(),
+                );
+              },
             )
           : _start(context),
       bottomNavigationBar: !_opened
@@ -1654,6 +1841,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                                 '${_gathering ? ' · фото ${_found?.things ?? 0}' : ''}',
                       key: const Key('webCount'),
                     ),
+                  ),
+                  IconButton(
+                    key: const Key('webFold'),
+                    tooltip: 'Свернуть и пользоваться приложением',
+                    icon: const Icon(Icons.picture_in_picture_alt),
+                    onPressed: _fold,
                   ),
                   TextButton(
                     key: const Key('webEnough'),

@@ -10,6 +10,7 @@ import '../web/web_photos_screen.dart' show openWebPhotos;
 
 import 'chapters_order.dart';
 import '../compare/compare_screen.dart';
+import '../../data/chapter_twins.dart';
 import '../../data/manga.dart';
 import '../../data/manga_archive.dart';
 import '../../data/models.dart';
@@ -414,6 +415,37 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
     return best;
   }
 
+  /// The same chapters got twice: (the fullest, what it has all of).
+  List<(Chapter, Chapter)> _same = const [];
+  String _sameAt = '';
+  Future<void> _lookSame(Node n, List<Chapter> all) async {
+    final at = [for (final c in all) '${c.att}${c.number}${c.name}'].join('|');
+    if (at == _sameAt) return;
+    _sameAt = at;
+    final l = await sameChapters(context.vault, n);
+    if (mounted && at == _sameAt) setState(() => _same = l);
+  }
+
+  Future<void> _dropSame(Node n) async {
+    final vault = context.vault;
+    final l = _same;
+    final ok = await confirm(
+      context,
+      'Убрать лишние копии: ${l.length}?',
+      message: [
+        for (final (keep, c) in l.take(8))
+          '${keep.label}: останется ${keep.pages} стр., '
+              'уйдёт ${c.pages} стр.',
+        if (l.length > 8) 'и ещё ${l.length - 8}',
+      ].join('\n'),
+      ok: 'УБРАТЬ',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _same = const []);
+    await dropSame(vault, n, l);
+  }
+
   /// How many chapters the files say are in the only long one.
   int _inside = 0;
   String _lookedAt = '';
@@ -521,6 +553,7 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
         final now = widget.now ?? (n == null ? null : nextChapter(n)?.id);
         _chosen.removeWhere((id) => !all.any((c) => c.id == id));
         if (n != null) unawaited(_lookInside(n, all));
+        if (n != null) unawaited(_lookSame(n, all));
         final some = _chosen.isNotEmpty;
         final tries = n == null ? const <Chapter>[] : triesOf(n);
         final picked = all.where((c) => _chosen.contains(c.id)).toList();
@@ -874,6 +907,20 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
                   ),
             body: Column(
               children: [
+                if (_same.isNotEmpty && !some && !widget.pick)
+                  ListTile(
+                    key: const Key('chaptersSame'),
+                    leading: const Icon(Icons.layers_outlined),
+                    title: Text('Лишние копии глав: ${_same.length}'),
+                    subtitle: const Text(
+                      'Все их страницы есть в более полной такой же главе',
+                    ),
+                    trailing: Text(
+                      'УБРАТЬ',
+                      style: TextStyle(color: context.accent),
+                    ),
+                    onTap: () => unawaited(_dropSame(n!)),
+                  ),
                 if (_inside > 1 &&
                     !some &&
                     !widget.pick &&

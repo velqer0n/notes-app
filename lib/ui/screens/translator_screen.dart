@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
+import '../../data/phrases.dart' show Phrase;
 import '../../data/templates.dart' show addWords;
 import '../../data/translate_text.dart';
 import '../../data/speech_text.dart' show spokenText;
@@ -17,9 +18,11 @@ import '../navigation.dart';
 import '../photo_translate.dart';
 import '../smart_choice.dart';
 import '../speech.dart' show listenTo, speechReady;
-import '../story/voices_screen.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show recordToTranslate;
+import '../words/phrase_sets_screen.dart';
+import '../words/say.dart';
+import '../words/word_sheet.dart';
 
 /// An ordinary translator: a text in, a text out, all of it on the phone.
 class TranslatorScreen extends StatefulWidget {
@@ -211,41 +214,116 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
   /// What was said by voice is answered by voice.
   bool get _aloud => context.vault.settings.views['trAloud'] != false;
 
-  Future<void> _say(String text, String lang) async {
-    final services = context.services, views = context.vault.settings.views;
-    if (SayText.instance.now == text) return SayText.instance.stop();
-    final store = VoiceStore.instance;
-    await store.look(services);
-    if (!mounted) return;
-    if (!store.ready) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(builder: (_) => const VoicesScreen()),
-      );
-      if (!store.ready || !mounted) return;
-    }
-    final why = await SayText.instance.say(
-      services,
-      text,
-      lang: lang,
-      voice: '${views['comicVoice'] ?? 'F1'}',
-    );
-    if (why != null && mounted) showSnack(context, why);
-  }
+  Future<void> _say(String text, String lang) => sayAloud(context, text, lang);
 
-  Widget _sayButton(String key, TextEditingController c, String lang) =>
+  /// What can be done with a text, under it: a picture and a word.
+  Widget _tool(String key, IconData icon, String label, VoidCallback? onTap) =>
+      Expanded(
+        child: InkWell(
+          key: Key(key),
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                Icon(
+                  icon,
+                  size: 22,
+                  color: onTap == null ? NColors.textDim : NColors.text,
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(fontSize: 11, color: NColors.textDim),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _sayTool(String key, TextEditingController c, String lang) =>
       ListenableBuilder(
         listenable: SayText.instance,
         builder: (context, _) {
           final on = c.text.isNotEmpty && SayText.instance.now == c.text;
-          return TextButton.icon(
-            key: Key(key),
-            icon: Icon(on ? Icons.stop : Icons.volume_up, size: 18),
-            label: Text(on ? 'Стоп' : 'Вслух'),
-            onPressed: () => unawaited(_say(c.text, lang)),
+          return Row(
+            children: [
+              _tool(
+                key,
+                on ? Icons.stop : Icons.volume_up,
+                on ? 'Стоп' : 'Вслух',
+                () => unawaited(_say(c.text, lang)),
+              ),
+            ],
           );
         },
       );
+
+  Widget _card(List<Widget> children) => Container(
+    margin: const EdgeInsets.only(top: 10),
+    padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+    decoration: BoxDecoration(
+      color: NColors.panel,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+
+  /// What is not in one's own language, of the two: with its language.
+  (String, String) get _foreign =>
+      _source != 'ru' ? (_in.text.trim(), _source) : (_out.text.trim(), _to);
+
+  Future<void> _keep() async {
+    final back = _source == 'ru';
+    final (a, b) = (_in.text.trim(), _out.text.trim());
+    await keepPhrase(
+      context,
+      Phrase(newId(), back ? b : a, back ? a : b),
+      lang: back ? _to : _source,
+    );
+  }
+
+  /// The foreign text again, every word of which opens; a single word is
+  /// shown with its meanings at once.
+  Widget _words() {
+    final (text, lang) = _foreign;
+    if (text.isEmpty || text.length > 3000) return const SizedBox();
+    final one = !text.contains(RegExp(r'\s')) && lang == 'en';
+    return _card([
+      if (one)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: WordView(
+            text.replaceAll(RegExp(r'[.,!?…]+$'), ''),
+            lang,
+            key: ValueKey('word $text'),
+          ),
+        )
+      else ...[
+        Text(
+          'Нажмите на слово, чтобы увидеть значения',
+          style: TextStyle(color: NColors.textDim, fontSize: 12),
+        ),
+        const SizedBox(height: 4),
+        WordText(
+          text,
+          key: const Key('trWords'),
+          style: const TextStyle(fontSize: 18, height: 1.5),
+          onWord: (w) => unawaited(showWord(context, w, lang: lang)),
+        ),
+        const SizedBox(height: 8),
+      ],
+    ]);
+  }
 
   /// To be shown to who stands beside: the whole screen, large.
   void _large() => unawaited(
@@ -432,44 +510,83 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
       );
 
   @override
-  Widget build(BuildContext context) {
-    const box = OutlineInputBorder();
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Переводчик'),
-        actions: [
-          if (_past.isNotEmpty)
-            IconButton(
-              key: const Key('trHistory'),
-              tooltip: 'Что переводили',
-              icon: const Icon(Icons.history),
-              onPressed: _history,
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Переводчик'),
+      actions: [
+        IconButton(
+          key: const Key('trSets'),
+          tooltip: 'Наборы слов',
+          icon: const Icon(Icons.style_outlined),
+          onPressed: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(builder: (_) => const PhraseSetsScreen()),
+          ),
+        ),
+        if (_past.isNotEmpty)
+          IconButton(
+            key: const Key('trHistory'),
+            tooltip: 'Что переводили',
+            icon: const Icon(Icons.history),
+            onPressed: _history,
+          ),
+      ],
+    ),
+    // Always under the thumb: talking is done with one hand.
+    bottomNavigationBar: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 8),
+        child: Row(
           children: [
-            Row(
+            _mic(_other),
+            const SizedBox(width: 8),
+            _mic('ru'),
+            IconButton(
+              key: const Key('trAloud'),
+              tooltip: _aloud
+                  ? 'Сказанное переводится вслух'
+                  : 'Сказанное переводится только текстом',
+              icon: Icon(_aloud ? Icons.volume_up : Icons.volume_off),
+              onPressed: () {
+                context.app.keepView('trAloud', !_aloud);
+                setState(() {});
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+    body: SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.only(left: 14),
+            decoration: BoxDecoration(
+              color: NColors.panel,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
               children: [
                 _lang('trFrom', _from, (x) => _from = x, true),
                 IconButton(
                   key: const Key('trSwap'),
                   tooltip: 'Поменять местами',
-                  icon: const Icon(Icons.swap_horiz),
+                  icon: Icon(Icons.swap_horiz, color: context.accent),
                   onPressed: _swap,
                 ),
+                const SizedBox(width: 6),
                 _lang('trTo', _to, (x) => _to = x!, false),
               ],
             ),
-            Wrap(
-              spacing: 8,
-              children: [_pair('zh', 'Китайский'), _pair('en', 'Английский')],
-            ),
-            const SizedBox(height: 4),
-            SmartChoice(onChanged: () => mounted ? setState(() {}) : null),
-            const SizedBox(height: 8),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            children: [_pair('en', 'Английский'), _pair('zh', 'Китайский')],
+          ),
+          _card([
             TextField(
               key: const Key('trIn'),
               controller: _in,
@@ -478,143 +595,150 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
                 _out.clear();
                 _follow();
               }),
-              minLines: 4,
+              minLines: 3,
               maxLines: 10,
+              style: const TextStyle(fontSize: 18, height: 1.35),
               decoration: const InputDecoration(
-                border: box,
-                hintText: 'Что перевести',
+                border: InputBorder.none,
+                hintText: 'Слово, фраза или целый текст',
               ),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.end,
+            Row(
               children: [
-                TextButton.icon(
-                  key: const Key('trPaste'),
-                  icon: const Icon(Icons.content_paste, size: 18),
-                  label: const Text('Вставить'),
-                  onPressed: () async {
-                    final d = await Clipboard.getData(Clipboard.kTextPlain);
-                    final t = d?.text ?? '';
-                    if (t.isNotEmpty && mounted) {
-                      setState(() {
-                        _in.text = t;
-                        _out.clear();
-                        _follow();
-                      });
-                    }
-                  },
-                ),
-                TextButton.icon(
-                  key: const Key('trPhoto'),
-                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                  label: const Text('С фото'),
-                  onPressed: () => unawaited(
+                _tool('trPaste', Icons.content_paste, 'Вставить', () async {
+                  final d = await Clipboard.getData(Clipboard.kTextPlain);
+                  final t = d?.text ?? '';
+                  if (t.isNotEmpty && mounted) {
+                    setState(() {
+                      _in.text = t;
+                      _out.clear();
+                      _follow();
+                    });
+                  }
+                }),
+                _tool(
+                  'trPhoto',
+                  Icons.photo_camera_outlined,
+                  'С фото',
+                  () => unawaited(
                     translateFromPhone(context, from: _from ?? '', to: _to),
                   ),
                 ),
-                FilledButton.icon(
-                  key: const Key('trGo'),
-                  onPressed: _busy ? null : () => _translate(),
-                  icon: _busy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.translate, size: 18),
-                  label: Text(_busy ? 'Перевожу…' : 'Перевести'),
-                ),
+                if (_in.text.trim().isNotEmpty) ...[
+                  if (spokenLangs.contains(_source))
+                    Expanded(child: _sayTool('trSayIn', _in, _source)),
+                  _tool(
+                    'trWipe',
+                    Icons.close,
+                    'Стереть',
+                    () => setState(() {
+                      _in.clear();
+                      _out.clear();
+                      _follow();
+                    }),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _mic(_other),
-                const SizedBox(width: 8),
-                _mic('ru'),
-                IconButton(
-                  key: const Key('trAloud'),
-                  tooltip: _aloud
-                      ? 'Сказанное переводится вслух'
-                      : 'Сказанное переводится только текстом',
-                  icon: Icon(_aloud ? Icons.volume_up : Icons.volume_off),
-                  onPressed: () {
-                    context.app.keepView('trAloud', !_aloud);
-                    setState(() {});
-                  },
-                ),
-              ],
+          ]),
+          const SizedBox(height: 10),
+          SmartChoice(onChanged: () => mounted ? setState(() {}) : null),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            key: const Key('trGo'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
             ),
-            const SizedBox(height: 12),
-            ListenableBuilder(
-              listenable: _out,
-              builder: (context, _) => _out.text.isEmpty
-                  ? Text(
+            onPressed: _busy ? null : () => _translate(),
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.translate, size: 20),
+            label: Text(_busy ? 'Перевожу…' : 'Перевести'),
+          ),
+          ListenableBuilder(
+            listenable: _out,
+            builder: (context, _) => _out.text.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Text(
                       'Переводит сам телефон, текст никуда не отправляется. '
                       'Интернет нужен один раз, чтобы скачать язык.',
                       style: TextStyle(color: NColors.textDim),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _card([
+                        Text(
+                          translateLangs[_to]!,
+                          style: TextStyle(
+                            color: context.accent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                         TextField(
                           key: const Key('trOut'),
                           controller: _out,
-                          minLines: 4,
                           maxLines: null,
-                          decoration: InputDecoration(
-                            border: box,
-                            labelText: translateLangs[_to],
+                          style: const TextStyle(fontSize: 20, height: 1.35),
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
                           ),
                         ),
-                        Wrap(
+                        Row(
                           children: [
                             if (spokenLangs.contains(_to))
-                              _sayButton('trSay', _out, _to),
-                            TextButton.icon(
-                              key: const Key('trLarge'),
-                              icon: const Icon(Icons.zoom_out_map, size: 18),
-                              label: const Text('Крупно'),
-                              onPressed: _large,
+                              Expanded(child: _sayTool('trSay', _out, _to)),
+                            _tool('trCopy', Icons.copy, 'Копировать', () async {
+                              await context.services.copy(_out.text);
+                              if (context.mounted) {
+                                showSnack(context, 'Скопировано');
+                              }
+                            }),
+                            _tool(
+                              'trKeep',
+                              Icons.library_add_outlined,
+                              'В набор',
+                              () => unawaited(_keep()),
                             ),
-                            TextButton.icon(
-                              key: const Key('trCopy'),
-                              icon: const Icon(Icons.copy, size: 18),
-                              label: const Text('Копировать'),
-                              onPressed: () async {
-                                await context.services.copy(_out.text);
-                                if (context.mounted) {
-                                  showSnack(context, 'Скопировано');
-                                }
-                              },
+                            _tool(
+                              'trLarge',
+                              Icons.zoom_out_map,
+                              'Крупно',
+                              _large,
                             ),
-                            // Straight it goes from a language to a
-                            // language: by way of English it may come out
-                            // better, or worse.
-                            if (_smart && _source != 'en' && _to != 'en')
-                              TextButton.icon(
-                                key: const Key('trOther'),
-                                icon: const Icon(Icons.alt_route, size: 18),
-                                label: const Text('Перевести иначе'),
-                                onPressed: _busy
-                                    ? null
-                                    : () => _translate(around: true),
-                              ),
-                            TextButton.icon(
-                              key: const Key('trNote'),
-                              icon: const Icon(Icons.note_add, size: 18),
-                              label: const Text('В новую заметку'),
-                              onPressed: _toNote,
+                            _tool(
+                              'trNote',
+                              Icons.note_add_outlined,
+                              'В заметку',
+                              _toNote,
                             ),
                           ],
                         ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
+                        // Straight it goes from a language to a language: by
+                        // way of English it may come out better, or worse.
+                        if (_smart && _source != 'en' && _to != 'en')
+                          TextButton.icon(
+                            key: const Key('trOther'),
+                            icon: const Icon(Icons.alt_route, size: 18),
+                            label: const Text('Перевести иначе'),
+                            onPressed: _busy
+                                ? null
+                                : () => _translate(around: true),
+                          ),
+                      ]),
+                      _words(),
+                    ],
+                  ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

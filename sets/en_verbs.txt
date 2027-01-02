@@ -1,0 +1,67 @@
+#separator:tab
+#name:Неправильные глаголы
+be – was/were – been	быть
+become – became – become	становиться
+begin – began – begun	начинать
+break – broke – broken	ломать
+bring – brought – brought	приносить
+build – built – built	строить
+buy – bought – bought	покупать
+catch – caught – caught	ловить
+choose – chose – chosen	выбирать
+come – came – come	приходить
+cost – cost – cost	стоить
+cut – cut – cut	резать
+do – did – done	делать
+draw – drew – drawn	рисовать
+drink – drank – drunk	пить
+drive – drove – driven	водить машину
+eat – ate – eaten	есть (кушать)
+fall – fell – fallen	падать
+feel – felt – felt	чувствовать
+fight – fought – fought	сражаться
+find – found – found	находить
+fly – flew – flown	летать
+forget – forgot – forgotten	забывать
+get – got – got	получать
+give – gave – given	давать
+go – went – gone	идти
+grow – grew – grown	расти
+have – had – had	иметь
+hear – heard – heard	слышать
+hide – hid – hidden	прятать
+hit – hit – hit	ударять
+hold – held – held	держать
+keep – kept – kept	хранить
+know – knew – known	знать
+learn – learnt – learnt	учить (что-то)
+leave – left – left	покидать
+let – let – let	позволять
+lose – lost – lost	терять
+make – made – made	создавать
+mean – meant – meant	значить
+meet – met – met	встречать
+pay – paid – paid	платить
+put – put – put	класть
+read – read – read	читать
+ride – rode – ridden	ездить верхом
+run – ran – run	бежать
+say – said – said	говорить (сказать)
+see – saw – seen	видеть
+sell – sold – sold	продавать
+send – sent – sent	отправлять
+show – showed – shown	показывать
+sing – sang – sung	петь
+sit – sat – sat	сидеть
+sleep – slept – slept	спать
+speak – spoke – spoken	разговаривать
+spend – spent – spent	тратить
+swim – swam – swum	плавать
+take – took – taken	брать
+teach – taught – taught	обучать
+tell – told – told	рассказывать
+think – thought – thought	думать
+understand – understood – understood	понимать
+wear – wore – worn	носить одежду
+win – won – won	побеждать
+write – wrote – written	писать

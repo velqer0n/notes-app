@@ -184,12 +184,33 @@ List<WebFile> chapterLinks(List<WebFile> pages) {
   return best;
 }
 
+/// What an address of a chapter is known by. A site leads from a link to its
+/// reader: «/readcomix/12/3456.html» and «/reader/12/3456» are one.
+String chapterKey(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null || u.host.isEmpty) return url;
+  final host = u.host.replaceFirst(RegExp(r'^(www|m)\.'), '');
+  final path = [
+    for (final s in u.pathSegments)
+      if (s.isNotEmpty) s.replaceFirst(RegExp(r'\.html?$'), ''),
+  ];
+  if (path.length > 2 &&
+      RegExp(r'^\d{3,}$').hasMatch(path.last) &&
+      RegExp(r'^\d{2,}$').hasMatch(path[path.length - 2])) {
+    return '$host ${path[path.length - 2]} ${path.last}';
+  }
+  return '$host/${path.join('/')}${u.hasQuery ? '?${u.query}' : ''}';
+}
+
 /// The chapter of [n] that came from [url].
 Chapter? cameFrom(Node n, String url) {
+  final key = chapterKey(url);
   if (n.data['web'] case final Map m) {
     final ids = {
       for (final x in m.values)
-        if (x is Map && x['got'] is Map) ?(x['got'] as Map)[url],
+        if (x is Map && x['got'] is Map)
+          for (final e in (x['got'] as Map).entries)
+            if (chapterKey('${e.key}') == key) e.value,
     };
     return chaptersOf(n).where((c) => ids.contains(c.id)).firstOrNull;
   }
@@ -203,12 +224,13 @@ List<WebFile> newChapters(Node? n, List<WebFile> links) {
   final got = {
     if (n.data['web'] case final Map m)
       for (final x in m.values)
-        if (x is Map && x['got'] is Map) ...(x['got'] as Map).keys,
+        if (x is Map && x['got'] is Map)
+          for (final k in (x['got'] as Map).keys) chapterKey('$k'),
   };
   return [
     for (final MapEntry(key: f, value: c) in webChapters(links).entries)
       if ((cameFrom(n, f.url)?.lack ?? 0) > 0 ||
-          !got.contains(f.url) &&
+          !got.contains(chapterKey(f.url)) &&
               (c.number.isEmpty ||
                   !had.any((x) => x.isOf(c.number, c.volume, c.name))))
         f,
@@ -256,14 +278,24 @@ List<WebPhoto> chapterPages(List<WebPhoto> l) {
 
 /// The pages of the chapter that [g] was gathered on: without what the site
 /// advises below it. The number of pages it names itself decides.
-List<WebPhoto> chapterOn(WebGathering g) =>
-    g.marked ? chapterPages(g.photos) : withListed(_chapterOn(g), g.listed);
+List<WebPhoto> chapterOn(WebGathering g) => g.marked
+    ? chapterPages(g.photos)
+    : withListed(_chapterOn(g), g.listed, all: g.photos);
 
 /// [pages] with those of [listed], the page's own list of them, that were not
 /// seen; in its order.
-List<WebPhoto> withListed(List<WebPhoto> pages, List<String> listed) {
+List<WebPhoto> withListed(
+  List<WebPhoto> pages,
+  List<String> listed, {
+  List<WebPhoto> all = const [],
+}) {
   String bare(String u) => u.split(RegExp('[?#]')).first;
   final own = {for (final u in listed) bare(u)};
+  // Of the first pages alone it may not be seen that they are pages.
+  if (!pages.any((p) => own.contains(bare(p.url)))) {
+    final l = all.where((p) => own.contains(bare(p.url))).toList();
+    if (l.isNotEmpty) pages = l;
+  }
   final by = {for (final p in pages) bare(p.url): p};
   if (own.length <= by.keys.where(own.contains).length) return pages;
   final first = pages.indexWhere((p) => own.contains(bare(p.url)));

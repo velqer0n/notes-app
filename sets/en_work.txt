@@ -1,0 +1,27 @@
+#separator:tab
+#name:Работа и переписка
+I'm writing to ask about the job.	Пишу, чтобы узнать о вакансии.
+I look forward to hearing from you.	Жду вашего ответа.	в конце письма
+Please find the file attached.	Файл во вложении.
+Thank you for your quick reply.	Спасибо за быстрый ответ.
+Sorry for the late reply.	Извините за поздний ответ.
+Could you clarify this, please?	Поясните, пожалуйста.
+Let me check and get back to you.	Я проверю и отвечу вам.
+Let's schedule a call.	Давайте назначим созвон.
+Does Monday work for you?	Вам подходит понедельник?
+Can you hear me?	Вы меня слышите?
+You're on mute.	У вас выключен микрофон.
+Can you share your screen?	Можете показать экран?
+Let's move on to the next point.	Перейдём к следующему пункту.
+I agree with you.	Я с вами согласен.
+I'm afraid I disagree.	Боюсь, я не согласен.
+What's the deadline?	Какой крайний срок?
+We are running out of time.	У нас заканчивается время.
+I'll take care of it.	Я этим займусь.
+It's done.	Готово.
+Keep me posted.	Держите меня в курсе.
+I'm in charge of this project.	Я отвечаю за этот проект.
+I'd like to take a day off.	Я хочу взять выходной.
+I've got a lot on my plate.	У меня очень много дел.
+Good job!	Отличная работа!
+Best regards,	С уважением,	в конце письма

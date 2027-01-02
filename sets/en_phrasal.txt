@@ -1,0 +1,37 @@
+#separator:tab
+#name:Фразовые глаголы
+give up	сдаваться, бросать	Don't give up! — Не сдавайся!
+find out	узнать, выяснить	I want to find out the truth. — Я хочу узнать правду.
+look for	искать	I'm looking for my keys. — Я ищу ключи.
+look after	присматривать, заботиться	She looks after her brother. — Она присматривает за братом.
+look forward to	ждать с нетерпением	I look forward to the trip. — Жду не дождусь поездки.
+get up	вставать	I get up at seven. — Я встаю в семь.
+get along	ладить	They get along well. — Они хорошо ладят.
+get rid of	избавиться	Get rid of it. — Избавься от этого.
+turn on	включить	Turn on the light. — Включи свет.
+turn off	выключить	Turn off the TV. — Выключи телевизор.
+turn down	отказаться; убавить	He turned down the offer. — Он отклонил предложение.
+turn out	оказаться	It turned out to be easy. — Это оказалось легко.
+put on	надеть	Put on your coat. — Надень пальто.
+take off	снять; взлететь	Take off your shoes. — Сними обувь.
+put off	откладывать	Don't put it off. — Не откладывай это.
+pick up	поднять; забрать	I'll pick you up at six. — Заберу тебя в шесть.
+run out of	закончиться	We ran out of milk. — У нас закончилось молоко.
+run into	случайно встретить	I ran into an old friend. — Я встретил старого друга.
+come across	наткнуться	I came across this book. — Я наткнулся на эту книгу.
+come up with	придумать	She came up with a plan. — Она придумала план.
+go on	продолжать; происходить	What's going on? — Что происходит?
+carry on	продолжать	Carry on, please. — Продолжайте, пожалуйста.
+figure out	разобраться, понять	I can't figure it out. — Не могу разобраться.
+work out	тренироваться; получиться	It will work out. — Всё получится.
+break down	сломаться	The car broke down. — Машина сломалась.
+break up	расстаться	They broke up. — Они расстались.
+make up	выдумать; помириться	He made it up. — Он это выдумал.
+set up	установить, устроить	Let's set up a meeting. — Давайте устроим встречу.
+show up	появиться	He didn't show up. — Он не пришёл.
+calm down	успокоиться	Calm down! — Успокойся!
+hold on	подождать; держаться	Hold on a minute. — Подожди минуту.
+let down	подвести	Don't let me down. — Не подведи меня.
+fill in	заполнить	Fill in this form. — Заполните эту форму.
+throw away	выбросить	Throw it away. — Выбрось это.
+wake up	проснуться	I woke up late. — Я поздно проснулся.

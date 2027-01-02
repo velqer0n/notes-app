@@ -287,7 +287,6 @@ class OnnxVoice extends VoiceEngine {
   // cannot be sent.
   static Future<List<int>> _readIndex(String path) => Isolate.run(
     () => (jsonDecode(File(path).readAsStringSync()) as List)
-        .take(0x2100)
         .cast<int>()
         .toList(),
   );

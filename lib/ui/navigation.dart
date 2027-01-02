@@ -50,6 +50,9 @@ import 'story/reader_screen.dart';
 import 'story/story_add.dart';
 import 'story/writer_screen.dart';
 import 'loved.dart';
+import 'folder_clean.dart';
+import '../data/phrases.dart' show isPhrases;
+import 'words/phrases_screen.dart';
 import 'ages/age_mark.dart';
 
 /// [around]: the notes shown next to [node] (a folder's list), in that
@@ -78,6 +81,11 @@ Future<void> openNode(
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => BoardScreen(nodeId: node.id)),
+    );
+  } else if (!card && isPhrases(node)) {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PhrasesScreen(nodeId: node.id)),
     );
   } else if (!card && isStory(node) && hasText(node)) {
     await openReader(context, node);
@@ -113,6 +121,8 @@ void restorePlace(BuildContext context, String id) {
           ? SmartFolderScreen(nodeId: n.id)
           : isBoard(n)
           ? BoardScreen(nodeId: n.id)
+          : isPhrases(n)
+          ? PhrasesScreen(nodeId: n.id)
           : isStory(n) && hasText(n)
           ? ReaderScreen(nodeId: n.id)
           : EditorScreen(nodeId: n.id),
@@ -306,6 +316,12 @@ Future<void> createAndOpen(
     }
     if (!context.mounted) return;
     await openNode(context, n);
+    return;
+  }
+  if (isPhrases(n)) {
+    n.title = 'Мои слова';
+    await vault.save(n);
+    if (context.mounted) await openNode(context, n);
     return;
   }
   if (isBoard(n)) {
@@ -504,6 +520,13 @@ const createOptions = <CreateOption>[
     Icons.dashboard_customize,
     Color(0xFFFF8A65),
     'Доска',
+  ),
+  CreateOption(
+    NodeType.note,
+    'phrases',
+    Icons.style,
+    Color(0xFF9FA8DA),
+    'Набор слов',
   ),
   CreateOption(
     NodeType.note,
@@ -870,6 +893,13 @@ Future<void> showItemActions(
       },
     ),
     'info': _action(c, 'info', Icons.info_outline, 'Сведения'),
+    if (node.isFolder)
+      'clean': _action(
+        c,
+        'clean',
+        Icons.cleaning_services_outlined,
+        'Освободить место, кроме избранного',
+      ),
     if (node.isFolder || node.attachments.any(canShrink))
       'shrink': _action(
         c,
@@ -1088,6 +1118,8 @@ Future<void> showItemActions(
       } else {
         await showNoteInfo(context, node);
       }
+    case 'clean':
+      await openFolderClean(context, [node.id]);
     case 'shrink':
       await openFolderShrink(context, [node.id]);
     case 'authorAll':

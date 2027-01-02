@@ -4,6 +4,7 @@ import 'similar_media.dart' show openSimilar;
 import '../screens/common_data_screen.dart';
 import '../compare/compare_screen.dart';
 import '../folder_pack_ui.dart' show exportSeveralFlow;
+import '../folder_clean.dart';
 import '../folder_shrink.dart';
 import '../pdf_export.dart' show sharePdfOfSeveral;
 import '../../data/models.dart';
@@ -124,6 +125,8 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
                 }
               case 'info':
                 await showSelectionInfo(screen, ids);
+              case 'clean':
+                await openFolderClean(screen, ids);
               case 'shrink':
                 await openFolderShrink(screen, ids);
               case 'packOut':
@@ -188,6 +191,11 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
               key: Key('selInfo'),
               value: 'info',
               child: Text('Сведения'),
+            ),
+            const PopupMenuItem(
+              key: Key('selClean'),
+              value: 'clean',
+              child: Text('Освободить место, кроме избранного'),
             ),
             const PopupMenuItem(
               key: Key('selShrink'),

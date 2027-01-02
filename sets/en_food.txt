@@ -1,0 +1,26 @@
+#separator:tab
+#name:Кафе и ресторан
+A table for two, please.	Столик на двоих, пожалуйста.
+I have a reservation.	У меня забронирован столик.
+Can I see the menu, please?	Можно меню, пожалуйста?
+What do you recommend?	Что вы посоветуете?
+I'd like the chicken soup.	Мне, пожалуйста, куриный суп.
+I'll have the same.	Мне то же самое.
+Is it spicy?	Это острое?
+Does it contain nuts?	В этом есть орехи?
+I'm allergic to seafood.	У меня аллергия на морепродукты.
+I don't eat pork.	Я не ем свинину.
+Without onions, please.	Без лука, пожалуйста.
+Still or sparkling water?	Вода без газа или с газом?
+Could I have some more bread?	Можно ещё хлеба?
+This is not what I ordered.	Я заказывал не это.
+It was delicious.	Было очень вкусно.
+Can I have the bill, please?	Счёт, пожалуйста.	в США говорят check
+Can I pay by card?	Можно оплатить картой?
+Is service included?	Обслуживание включено в счёт?
+Keep the change.	Сдачи не надо.
+For here or to go?	Здесь или с собой?
+To go, please.	С собой, пожалуйста.	в Британии: takeaway
+Enjoy your meal!	Приятного аппетита!
+Are you still serving food?	Кухня ещё работает?
+Where is the restroom?	Где здесь туалет?	в Британии: toilet
