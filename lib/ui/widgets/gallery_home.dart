@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../compare/compare_screen.dart';
 import '../video_shrink.dart' show openShrink;
 import '../../core/natural_sort.dart';
@@ -459,7 +460,10 @@ PreferredSizeWidget mediaSelectionBar(
             const PopupMenuItem(
               key: Key('pickWords'),
               value: 'words',
-              child: Text('Перевести надписи'),
+              child: Locked({
+                Needs.pages,
+                Needs.translate,
+              }, child: Text('Перевести надписи')),
             ),
           if (canFrames(picked))
             const PopupMenuItem(

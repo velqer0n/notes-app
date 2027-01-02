@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'widgets/picture_file.dart';
 import 'pdf/scan.dart';
+import 'part_lock.dart';
 import '../core/crypto.dart';
 import '../data/file_date.dart';
 import '../data/models.dart';
@@ -1155,7 +1156,9 @@ Future<void> showAddSheet(
             ]) => ListTile(
               key: Key(key),
               leading: Icon(icon, color: c.accent),
-              title: Text(title),
+              title: key == 'addOcr'
+                  ? Locked(const {Needs.text}, child: Text(title))
+                  : Text(title),
               subtitle: sub == null ? null : Text(sub),
               onTap: () => Navigator.pop(c, f),
             );

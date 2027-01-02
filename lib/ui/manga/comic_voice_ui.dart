@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
 import '../../data/page_order.dart';
@@ -17,7 +18,6 @@ import '../../services/voice_store.dart';
 import '../app_scope.dart';
 import '../parts.dart';
 import '../story/say_bar.dart' show rateLabel;
-import '../story/voices_screen.dart';
 import '../theme.dart';
 import '../dialogs/dialogs.dart';
 import '../widgets/picture_file.dart';
@@ -26,16 +26,7 @@ import '../widgets/picture_file.dart';
 /// not on the phone yet.
 Future<void> sayComic(BuildContext context, Node n, Chapter c, int page) async {
   final s = context.services, v = context.vault;
-  final store = VoiceStore.instance;
-  if (store.dir == null) await store.look(s);
-  if (!context.mounted) return;
-  if (!store.ready) {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(builder: (_) => const VoicesScreen()),
-    );
-    if (!store.ready || !context.mounted) return;
-  }
+  if (!await voiceReady(context) || !context.mounted) return;
   // A translation is read as it is; a page without one is read first.
   final to = n.data['wordsLang'];
   if (!(to is String && c.words.containsKey(to)) &&

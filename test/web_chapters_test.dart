@@ -1401,6 +1401,53 @@ void main() {
       expect(s.page.opened, [list]);
       await t.pump(const Duration(seconds: 30));
     });
+
+    testWidgets('from the note: in place of the old text, tags left out', (
+      t,
+    ) async {
+      final (s, n) = await begin(t);
+      s.page.about[list] = {
+        ...said,
+        'kind': ['манхва'],
+        'publisher': ['Kano Press'],
+        'tags': ['магия', 'квест', 'система'],
+      };
+      n.text = 'Прежнее описание.';
+      n.data['web'] = {
+        list: {'got': <String, Object>{}},
+      };
+      unawaited(aboutFromSite(t.element(find.byType(Scaffold).first), n));
+      await till(
+        t,
+        () => find.byKey(const Key('webAboutTake')).evaluate().isNotEmpty,
+      );
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.byKey(const Key('webAboutTake')));
+      await till(
+        t,
+        () => find.byKey(const Key('webSave')).evaluate().isNotEmpty,
+      );
+      await t.pump(const Duration(seconds: 1));
+      bool on(String k) => t
+          .widget<CheckboxListTile>(
+            find.byKey(Key('webAbout_$k'), skipOffstage: false),
+          )
+          .value!;
+      expect(on('tags'), isFalse);
+      expect(on('about'), isFalse);
+      expect(find.byKey(const Key('webInstead')), findsNothing);
+      for (final k in ['webAbout_about', 'webInstead', 'webSave']) {
+        await t.ensureVisible(find.byKey(Key(k)));
+        await t.pump(const Duration(seconds: 1));
+        await t.tap(find.byKey(Key(k)));
+        await t.pump();
+      }
+      await till(t, () => n.data['publisher'] != null);
+      expect(n.data['publisher'], 'Kano Press');
+      expect(n.text, said['about']);
+      expect(n.tags, isEmpty);
+      await t.pump(const Duration(seconds: 30));
+    });
   });
 
   testWidgets('a link shared from a browser is opened here', (t) async {

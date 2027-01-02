@@ -33,6 +33,7 @@ Future<bool> confirm(
   String title, {
   String? message,
   String ok = 'OK',
+  String no = 'ОТМЕНА',
   bool danger = false,
 }) async {
   final r = await showDialog<bool>(
@@ -43,10 +44,7 @@ Future<bool> confirm(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          child: const Text('ОТМЕНА'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(no)),
         TextButton(
           onPressed: () => Navigator.pop(c, true),
           style: danger

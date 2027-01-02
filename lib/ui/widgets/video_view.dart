@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../part_lock.dart';
 import '../../core/crypto.dart';
 import '../../data/models.dart';
 import '../../data/day_log.dart';
@@ -1894,12 +1895,15 @@ class _VideoPageState extends State<VideoPage> {
               PopupMenuItem(
                 key: Key('videoWords'),
                 value: 'words',
-                child: Text('Перевести надписи с кадра'),
+                child: Locked({
+                  Needs.pages,
+                  Needs.translate,
+                }, child: Text('Перевести надписи с кадра')),
               ),
               PopupMenuItem(
                 key: Key('videoOcr'),
                 value: 'ocr',
-                child: Text('Текст с кадра'),
+                child: Locked({Needs.text}, child: Text('Текст с кадра')),
               ),
               PopupMenuItem(
                 key: Key('videoLike'),

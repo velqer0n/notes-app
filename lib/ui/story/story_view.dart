@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../app_scope.dart';
@@ -776,7 +777,9 @@ class _StoryViewState extends State<StoryView> {
                     TextButton.icon(
                       key: const Key('storyListen'),
                       icon: const Icon(Icons.headphones),
-                      label: const Text('Слушать'),
+                      label: const Locked({
+                        Needs.voice,
+                      }, child: Text('Слушать')),
                       onPressed: () async {
                         if (await listen(context, node) && mounted) _read();
                       },
@@ -797,7 +800,9 @@ class _StoryViewState extends State<StoryView> {
                     TextButton.icon(
                       key: const Key('storyTranslate'),
                       icon: const Icon(Icons.translate),
-                      label: const Text('Перевести'),
+                      label: const Locked({
+                        Needs.translate,
+                      }, child: Text('Перевести')),
                       onPressed: () => showTranslateStory(context, node),
                     ),
                   if (words > 0)

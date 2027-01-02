@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../part_lock.dart';
 import '../../core/avif.dart';
 import '../../data/file_date.dart';
 import '../../data/page_zip.dart' show SealedSource, isPageName;
@@ -883,7 +884,9 @@ class AttachmentsView extends StatelessWidget {
                 ListTile(
                   key: const Key('attWords'),
                   leading: const Icon(Icons.hearing),
-                  title: const Text('Голос в текст'),
+                  title: const Locked({
+                    Needs.hear,
+                  }, child: Text('Голос в текст')),
                   onTap: () => Navigator.pop(c, 'words'),
                 ),
               if (isPaper(a) && a.hasBlob) ...[
@@ -2175,12 +2178,15 @@ class _ImageViewerState extends State<ImageViewer> {
                   const PopupMenuItem(
                     key: Key('viewerWords'),
                     value: 'words',
-                    child: Text('Перевести надписи'),
+                    child: Locked({
+                      Needs.pages,
+                      Needs.translate,
+                    }, child: Text('Перевести надписи')),
                   ),
                   const PopupMenuItem(
                     key: Key('viewerOcr'),
                     value: 'ocr',
-                    child: Text('Текст с фото'),
+                    child: Locked({Needs.text}, child: Text('Текст с фото')),
                   ),
                   if (_mine)
                     const PopupMenuItem(

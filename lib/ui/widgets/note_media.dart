@@ -1,4 +1,5 @@
 import 'move_grid.dart';
+import '../part_lock.dart';
 import '../shared_delete.dart';
 import '../compare/compare_screen.dart';
 import '../parts/split_screen.dart' show splitAttachment;
@@ -850,7 +851,10 @@ class _NoteMediaScreenState extends State<NoteMediaScreen> {
                   item('edit', 'Изменить'),
                 if (one.kind == AttachmentKind.audio ||
                     one.kind == AttachmentKind.video)
-                  item('words', 'Голос в текст'),
+                  const PopupMenuItem(
+                    value: 'words',
+                    child: Locked({Needs.hear}, child: Text('Голос в текст')),
+                  ),
                 if (isPdf(one)) item('pages', 'Страницы'),
                 if (one.orig != null) item('revert', 'Вернуть оригинал'),
               ],

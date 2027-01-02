@@ -38,6 +38,7 @@ Future<bool> speechReady(BuildContext context, [String lang = 'ru']) async {
         'работает без интернета, записи никуда не отправляются. Знаки '
         'ставит само. Другие языки скачивать не нужно.',
     ok: 'СКАЧАТЬ',
+    no: 'НЕТ',
   );
   if (ok) unawaited(store.install(services));
   return false;

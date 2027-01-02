@@ -3,6 +3,7 @@ import 'makers_screen.dart' show MakerOfFolder;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../data/models.dart';
 import '../../data/kind_groups.dart';
 import '../../data/orgs.dart' show OrgIndex;
@@ -302,7 +303,9 @@ class _FolderScreenState extends State<FolderScreen> {
                               TextButton.icon(
                                 key: const Key('listenInRow'),
                                 icon: const Icon(Icons.headphones, size: 20),
-                                label: Text('Слушать подряд · ${l.length}'),
+                                label: Locked(const {
+                                  Needs.voice,
+                                }, child: Text('Слушать подряд · ${l.length}')),
                                 onPressed: () => listenInRow(context, l),
                               ),
                               TextButton.icon(

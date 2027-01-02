@@ -1,3 +1,4 @@
+import '../part_lock.dart';
 import '../../data/translate_text.dart' show translateLangs;
 import '../../services/text_translate.dart';
 import 'translate_story.dart';
@@ -1167,7 +1168,7 @@ class _ReaderScreenState extends State<ReaderScreen>
                 const PopupMenuItem(
                   key: Key('readerTranslate'),
                   value: 'translate',
-                  child: Text('Перевести'),
+                  child: Locked({Needs.translate}, child: Text('Перевести')),
                 ),
                 if (_other != null)
                   PopupMenuItem(
@@ -1223,7 +1224,9 @@ class _ReaderScreenState extends State<ReaderScreen>
               IconButton(
                 key: const Key('readerListen'),
                 tooltip: 'Слушать',
-                icon: const Icon(Icons.headphones),
+                icon: const Locked.icon({
+                  Needs.voice,
+                }, child: Icon(Icons.headphones)),
                 onPressed: () async {
                   _flush();
                   await listen(context, node, from: _here);

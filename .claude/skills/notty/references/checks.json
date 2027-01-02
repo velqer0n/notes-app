@@ -394,6 +394,7 @@
    "lib/ui/files/*",
    "lib/ui/parts/*",
    "lib/ui/parts.dart",
+   "lib/ui/part_lock.dart",
    "lib/data/parts.dart",
    "lib/data/pdf_*",
    "lib/ui/pdf/*",

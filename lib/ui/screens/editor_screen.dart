@@ -1,4 +1,4 @@
-import '../web/web_photos_screen.dart' show checkSite, sitesOf;
+import '../web/web_photos_screen.dart' show aboutFromSite, checkSite, sitesOf;
 
 import 'dart:async';
 
@@ -1323,6 +1323,9 @@ class _EditorScreenState extends State<EditorScreen> {
       case 'compare':
         await _saveNow();
         if (mounted) await compareWith(context, node);
+      case 'siteAbout':
+        await _saveNow();
+        if (mounted) await aboutFromSite(context, node);
       case 'siteNew':
         await _saveNow();
         if (mounted) await checkSite(context, node);
@@ -1366,6 +1369,8 @@ class _EditorScreenState extends State<EditorScreen> {
           ? 'Проверить новое на Shikimori'
           : 'Заполнить из Shikimori',
     if (canFillOnline(node)) 'web': 'Заполнить ${onlineSourceName(node)}',
+    if (const {'Манга', 'Манхва', 'Ранобэ'}.contains(node.data['kind']))
+      'siteAbout': 'Описание с сайта',
     if (node.template?.id == 'title' && canKeepWatched(node))
       'keepWatched': 'Оставить только просмотренное',
     'pin': node.pinned ? 'Открепить' : 'Закрепить сверху',

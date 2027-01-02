@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../data/models.dart';
 import '../../data/phrases.dart' show Phrase;
 import '../../data/templates.dart' show addWords;
@@ -380,10 +381,14 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
       key: Key('trMic_$lang'),
       onPressed: _busy ? null : () => unawaited(_speakIn(lang)),
       icon: const Icon(Icons.mic, size: 20),
-      label: Text(
-        translateLangs[lang]!,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      label: Locked(
+        const {Needs.hear},
+        lang: lang,
+        child: Text(
+          translateLangs[lang]!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
     ),
   );

@@ -5,6 +5,7 @@ import '../app_scope.dart';
 import '../theme.dart';
 import 'drag_drop.dart';
 import 'item_tile.dart';
+import 'pinch.dart';
 import 'spoiler_veil.dart';
 import 'up_button.dart';
 
@@ -49,7 +50,6 @@ class NodeGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vault = context.vault;
-    final columns = vault.settings.gridColumns;
     final extra = leading == null ? 0 : 1;
     final alone = before.isEmpty && after.isEmpty;
     final nothing = Center(
@@ -94,30 +94,32 @@ class NodeGrid extends StatelessWidget {
     }
 
     final count = nodes.length + extra;
-    final cells = SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: columns,
-      childAspectRatio: 0.8,
-      mainAxisSpacing: 4,
-      crossAxisSpacing: 4,
-    );
-    if (alone) {
-      return UpButton(
-        child: asList
+    Widget list(int columns, bool pinching) {
+      final cells = SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        childAspectRatio: 0.8,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 4,
+      );
+      // Two fingers change the columns, not scroll.
+      final physics = pinching ? const NeverScrollableScrollPhysics() : null;
+      if (alone) {
+        return asList
             ? ListView.builder(
                 padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
                 itemCount: count,
                 itemBuilder: item,
               )
             : GridView.builder(
+                physics: physics,
                 padding: const EdgeInsets.fromLTRB(4, 8, 4, 96),
                 gridDelegate: cells,
                 itemCount: count,
                 itemBuilder: item,
-              ),
-      );
-    }
-    return UpButton(
-      child: CustomScrollView(
+              );
+      }
+      return CustomScrollView(
+        physics: physics,
         slivers: [
           for (final w in before) SliverToBoxAdapter(child: w),
           if (count == 0)
@@ -139,7 +141,22 @@ class NodeGrid extends StatelessWidget {
           for (final w in after) SliverToBoxAdapter(child: w),
           const SliverToBoxAdapter(child: SizedBox(height: 96)),
         ],
-      ),
+      );
+    }
+
+    final app = context.app;
+    return UpButton(
+      child: asList
+          ? list(1, false)
+          : PinchColumns(
+              columns: vault.settings.gridColumns.clamp(3, 5),
+              least: 3,
+              most: 5,
+              onSet: (c) => app.updateSettings(
+                app.vault.settings.copyWith(gridColumns: c),
+              ),
+              builder: (_, c, pinching) => list(c, pinching),
+            ),
     );
   }
 

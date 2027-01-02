@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../app_scope.dart';
@@ -728,7 +729,9 @@ class _HoldState extends State<_Hold> {
                   TextButton.icon(
                     key: const Key('holdListen'),
                     icon: const Icon(Icons.headphones),
-                    label: const Text('Слушать отсюда'),
+                    label: const Locked({
+                      Needs.voice,
+                    }, child: Text('Слушать отсюда')),
                     onPressed: () => Navigator.pop(context, HoldListen()),
                   ),
                   TextButton.icon(

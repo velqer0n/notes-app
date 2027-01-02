@@ -61,6 +61,8 @@ Future<void> appendToNote(BuildContext context, Node node, String text) {
 Future<void> ocrNewPhoto(BuildContext context, Node node) async {
   final vault = context.vault;
   final services = context.services;
+  // Asked first, not once the photo is taken.
+  if (!await partReady(context, ExtraPart.text) || !context.mounted) return;
   final camera = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,

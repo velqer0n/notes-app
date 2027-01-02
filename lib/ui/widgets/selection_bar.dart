@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'similar_media.dart' show openSimilar;
+import '../part_lock.dart';
 import '../screens/common_data_screen.dart';
 import '../compare/compare_screen.dart';
 import '../folder_pack_ui.dart' show exportSeveralFlow;
@@ -246,7 +247,9 @@ class SelectionBar extends StatelessWidget implements PreferredSizeWidget {
             const PopupMenuItem(
               key: Key('selListen'),
               value: 'listen',
-              child: Text('Слушать рассказы подряд'),
+              child: Locked({
+                Needs.voice,
+              }, child: Text('Слушать рассказы подряд')),
             ),
           ],
         ),

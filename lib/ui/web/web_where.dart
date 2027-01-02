@@ -263,9 +263,18 @@ class _PlaceState extends State<_Place> {
   /// Ticked and unticked by hand.
   final _ticks = <String, bool>{};
 
-  /// What is there already is not written over by itself.
+  /// What is there already is not written over by itself; tags of a site are
+  /// many and vague, so they are only offered.
   bool _on(String k) =>
-      _ticks[k] ?? (_into == null || WebAbout.now(_into!, k).isEmpty);
+      _ticks[k] ??
+      (k != 'tags' && (_into == null || WebAbout.now(_into!, k).isEmpty));
+
+  /// The description stands in place of the one there was.
+  var _instead = false;
+  bool _has(String k) =>
+      _into != null &&
+      WebAbout.now(_into!, k).isNotEmpty &&
+      !widget.about!.same(_into!, k);
 
   List<Widget> _about(WebAbout a) => [
     if (!widget.only) ...[
@@ -313,7 +322,10 @@ class _PlaceState extends State<_Place> {
                       'cover' =>
                         'Сейчас своя. Новая встанет первой, прежняя '
                             'останется в фото',
-                      'about' => 'Добавится после вашего текста',
+                      'about' =>
+                        _instead
+                            ? 'Встанет вместо прежнего текста'
+                            : 'Добавится после прежнего текста',
                       _ =>
                         a.data[k] is List
                             ? 'Добавится к тому, что есть'
@@ -326,6 +338,16 @@ class _PlaceState extends State<_Place> {
             value: _on(k),
             onChanged: (x) => setState(() => _ticks[k] = x ?? false),
           ),
+      if (a.data.containsKey('about') && _on('about') && _has('about'))
+        SwitchListTile(
+          key: const Key('webInstead'),
+          contentPadding: const EdgeInsets.only(left: 12),
+          dense: true,
+          title: const Text('Заменить прежнее описание'),
+          subtitle: const Text('Прежнее останется в «Истории версий»'),
+          value: _instead,
+          onChanged: (x) => setState(() => _instead = x),
+        ),
       const SizedBox(height: 6),
     ],
   ];
@@ -580,6 +602,8 @@ class _PlaceState extends State<_Place> {
                         if (widget.about case final a? when _take != 'chapters')
                           for (final k in a.data.keys)
                             if (_on(k) && (k != 'author' || _into != null)) k,
+                        if (_instead && _on('about') && _has('about'))
+                          webAboutInstead,
                       },
                       more: _comic && widget.ahead ? _more : 0,
                       into: _comic ? _into : node,

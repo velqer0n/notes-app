@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../part_lock.dart';
 import '../shared_delete.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -452,7 +453,10 @@ Future<void> photoMenu(
             ListTile(
               key: const Key('photo_translate'),
               leading: const Icon(Icons.translate),
-              title: const Text('Перевести надписи'),
+              title: const Locked({
+                Needs.pages,
+                Needs.translate,
+              }, child: Text('Перевести надписи')),
               onTap: () => Navigator.pop(c, 'translate'),
             ),
             ListTile(

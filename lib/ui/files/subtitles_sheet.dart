@@ -1,3 +1,4 @@
+import '../part_lock.dart';
 import '../../data/translate_text.dart' show guessLang;
 import '../../services/background_work.dart';
 import '../../services/text_translate.dart';
@@ -89,7 +90,9 @@ class _SubtitlesSheetState extends State<SubtitlesSheet> {
       key: const Key('subsTranslate'),
       dense: true,
       leading: const Icon(Icons.translate),
-      title: Text(work == null ? 'Перевести' : 'Перевожу: ${work.line}'),
+      title: work == null
+          ? const Locked({Needs.translate}, child: Text('Перевести'))
+          : Text('Перевожу: ${work.line}'),
       subtitle: Text(
         work == null
             ? 'Новым файлом рядом, на телефоне, без интернета'

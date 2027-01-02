@@ -52,6 +52,7 @@ Future<void> openWebPhotos(
   bool whole = false,
   bool text = false,
   bool article = false,
+  bool about = false,
   WebReady? ready,
 }) async {
   // The browser may be open in several tabs, each a page of its own; a phone
@@ -82,6 +83,7 @@ Future<void> openWebPhotos(
     whole: whole,
     text: text,
     article: article,
+    about: about,
     ready: ready,
     closed: closed,
   );
@@ -108,6 +110,15 @@ Future<void> checkSite(BuildContext context, Node n) => openWebPhotos(
   context,
   node: n,
   address: sitesOf(n).length == 1 ? sitesOf(n).single : null,
+);
+
+/// What a site says of the comic [n], in place of Shikimori: its page is
+/// opened by the user or is the one the chapters came from.
+Future<void> aboutFromSite(BuildContext context, Node n) => openWebPhotos(
+  context,
+  node: n,
+  look: sitesOf(n).length == 1 ? sitesOf(n).single : null,
+  about: true,
 );
 
 /// A page that was open when the app locked itself: the code to sign in with
@@ -211,6 +222,9 @@ class WebPhotosScreen extends StatefulWidget {
   /// Saves the page as a note as soon as it is open.
   final bool article;
 
+  /// What the page says of the comic is wanted: its button is in sight.
+  final bool about;
+
   /// A list that stood open over the page when the app was closed.
   final WebReady? ready;
 
@@ -226,6 +240,7 @@ class WebPhotosScreen extends StatefulWidget {
     this.whole = false,
     this.text = false,
     this.article = false,
+    this.about = false,
     this.rest,
     super.key,
     required this.page,
@@ -2801,6 +2816,20 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                       ? const SizedBox.shrink()
                       : _wish(context, w),
                 ),
+                if (widget.about && !_busy)
+                  Container(
+                    width: double.infinity,
+                    color: NColors.panel,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: FilledButton.icon(
+                        key: const Key('webAboutTake'),
+                        icon: const Icon(Icons.description_outlined),
+                        label: const Text('Взять описание этой манги'),
+                        onPressed: () => unawaited(_takeAbout()),
+                      ),
+                    ),
+                  ),
                 _bar(context),
               ],
             ),

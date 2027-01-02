@@ -33,6 +33,7 @@ enum OwnMenu {
 final _note = [
   _l('shiki', Icons.sync, 'Заполнить из Shikimori'),
   _l('web', Icons.travel_explore, 'Заполнить из интернета'),
+  _l('siteAbout', Icons.description_outlined, 'Описание с сайта'),
   _l('siteNew', Icons.sync, 'Проверить новое на сайте'),
   _l('attach', Icons.attach_file, 'Прикрепить (фото, файл, голос…)'),
   _l('pin', Icons.push_pin, 'Закрепить сверху'),

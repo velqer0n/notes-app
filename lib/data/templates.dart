@@ -295,6 +295,12 @@ const templates = <NoteTemplate>[
         onlyKinds: ['Манга', 'Манхва', 'Ранобэ'],
       ),
       TemplateField(
+        'publisher',
+        'Издатель',
+        FieldKind.text,
+        onlyKinds: ['Манга', 'Манхва', 'Ранобэ', 'Книга'],
+      ),
+      TemplateField(
         'translators',
         'Переводчик',
         FieldKind.tags,

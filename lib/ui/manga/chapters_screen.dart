@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../web/web_photos_screen.dart' show openWebPhotos;
 
 import 'chapters_order.dart';
@@ -1167,7 +1168,12 @@ class _ChaptersScreenState extends State<ChaptersScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 22),
+              key == 'chWords'
+                  ? Locked.icon(const {
+                      Needs.pages,
+                      Needs.translate,
+                    }, child: Icon(icon, size: 22))
+                  : Icon(icon, size: 22),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(label, style: const TextStyle(fontSize: 12)),

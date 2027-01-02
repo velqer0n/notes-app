@@ -3,16 +3,15 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../data/models.dart';
 import '../../services/background_work.dart';
 import '../../services/read_aloud.dart';
-import '../../services/voice_store.dart';
 import '../../services/voiced_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
-import 'voices_screen.dart';
 
 /// «Озвучка заранее»: how much of the story (or of the folder's stories) is
 /// ready as sound, making the rest, saving it as sound files.
@@ -87,14 +86,7 @@ class _VoicedTileState extends State<VoicedTile> {
   }
 
   Future<void> _make() async {
-    final store = VoiceStore.instance;
-    if (!store.ready) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(builder: (_) => const VoicesScreen()),
-      );
-      if (!store.ready || !mounted) return;
-    }
+    if (!await voiceReady(context) || !mounted) return;
     unawaited(
       Voicing.instance.make(
         context.services,

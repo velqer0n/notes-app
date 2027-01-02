@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show Uint8List;
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../services/light_translator.dart';
 import '../../services/smart_translator.dart';
 import '../../data/manga.dart';
@@ -357,7 +358,12 @@ class _WordsSheetState extends State<_WordsSheet> {
                     key: const Key('wordsChosen'),
                     enabled: !_looking,
                     leading: const Icon(Icons.translate),
-                    title: Text('Перевести выбранные главы: ${chosen.length}'),
+                    title: Locked(
+                      const {Needs.pages, Needs.translate},
+                      child: Text(
+                        'Перевести выбранные главы: ${chosen.length}',
+                      ),
+                    ),
                     onTap: () => _start(n, chosen),
                   )
                 else ...[
@@ -366,7 +372,10 @@ class _WordsSheetState extends State<_WordsSheet> {
                       key: const Key('wordsChapter'),
                       enabled: !_looking,
                       leading: const Icon(Icons.translate),
-                      title: const Text('Перевести эту главу'),
+                      title: const Locked({
+                        Needs.pages,
+                        Needs.translate,
+                      }, child: Text('Перевести эту главу')),
                       subtitle: Text('${now.label}, ${now.pages} стр.'),
                       onTap: () => _start(n, [now]),
                     ),
@@ -374,7 +383,10 @@ class _WordsSheetState extends State<_WordsSheet> {
                     key: const Key('wordsAll'),
                     enabled: !_looking,
                     leading: const Icon(Icons.auto_stories_outlined),
-                    title: const Text('Перевести весь комикс'),
+                    title: const Locked({
+                      Needs.pages,
+                      Needs.translate,
+                    }, child: Text('Перевести весь комикс')),
                     subtitle: Text(
                       '${all.length > 1 ? 'Глав: ${all.length}, ' : ''}'
                       'страниц: ${all.fold(0, (a, c) => a + c.pages)}. '
@@ -451,7 +463,9 @@ class _WordsSheetState extends State<_WordsSheet> {
                 ListTile(
                   key: const Key('wordsSay'),
                   leading: const Icon(Icons.record_voice_over_outlined),
-                  title: const Text('Читать вслух с этой страницы'),
+                  title: const Locked({
+                    Needs.voice,
+                  }, child: Text('Читать вслух с этой страницы')),
                   subtitle: Text(
                     wordsShown(n) == null
                         ? 'На языке комикса: русский, английский, японский'

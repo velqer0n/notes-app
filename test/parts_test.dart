@@ -342,7 +342,7 @@ void main() {
     await t.tap(find.byKey(const Key('partDrop_light_ja-ru')));
     await t.pumpAndSettle();
     await t.tap(find.text('УДАЛИТЬ'));
-    await pumpIo(t);
+    await pumpUntil(t, find.byKey(const Key('partGet_light_ja-ru')));
     await t.pumpAndSettle();
     expect(
       File('${dir.path}/${lightBare(lightFiles['en-ru']!.first)}').existsSync(),

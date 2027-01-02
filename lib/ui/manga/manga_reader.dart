@@ -2,6 +2,7 @@
 /// one into another: the next one is prepared while this one is read.
 library;
 
+import '../part_lock.dart';
 import '../../data/page_who.dart' show pageKey;
 import '../who/who_pick.dart' show markPagesFor;
 
@@ -1455,7 +1456,14 @@ class MangaReaderState extends State<MangaReader>
                 ListTile(
                   key: Key('mangaPage_$k'),
                   leading: Icon(icon),
-                  title: Text(label),
+                  title: switch (k) {
+                    'words' => Locked(const {
+                      Needs.pages,
+                      Needs.translate,
+                    }, child: Text(label)),
+                    'say' => Locked(const {Needs.voice}, child: Text(label)),
+                    _ => Text(label),
+                  },
                   onTap: () => Navigator.pop(c, k),
                 ),
               if (strip)
@@ -1754,7 +1762,10 @@ class MangaReaderState extends State<MangaReader>
             key: const Key('mangaWords'),
             tooltip: 'Перевод',
             color: _words.isEmpty ? Colors.white : context.accent,
-            icon: const Icon(Icons.translate),
+            icon: const Locked.icon({
+              Needs.pages,
+              Needs.translate,
+            }, child: Icon(Icons.translate)),
             onPressed: _wordsSheet,
           ),
           IconButton(

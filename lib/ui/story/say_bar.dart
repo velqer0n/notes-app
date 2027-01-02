@@ -2,15 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../part_lock.dart';
 import '../../data/models.dart';
 import '../../data/story.dart';
 import '../../services/read_aloud.dart';
-import '../../services/voice_store.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/now_playing.dart' show aboveBar, typing;
 import 'cast_screen.dart';
-import 'voices_screen.dart';
 
 /// Begins to read [node] aloud, or shows where to get the voices.
 Future<bool> listen(
@@ -21,16 +20,7 @@ Future<bool> listen(
 }) async {
   final services = context.services;
   final vault = context.vault;
-  final store = VoiceStore.instance;
-  if (store.dir == null) await store.look(services);
-  if (!store.ready) {
-    if (!context.mounted) return false;
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(builder: (_) => const VoicesScreen()),
-    );
-    if (!store.ready || !context.mounted) return false;
-  }
+  if (!await voiceReady(context)) return false;
   await ReadAloud.instance.start(
     services,
     vault,

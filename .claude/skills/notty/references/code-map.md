@@ -60,6 +60,7 @@
 | `who/who_screen.dart`, `who_pick.dart`, `photo_search.dart` | «Кто на фото»: список, проверка галочками, отметки, альбом из нескольких; поиск по фото. Данные: отметки в `data/media_library.dart` (`who`, `whoNot`, `whoNames`), виды лиц и кадров — `data/photo_index.dart` (photos.bin), счёт — `data/photo_look.dart`, сети — `services/drawn_net.dart` |
 | `screens/board_screen.dart` | «Доска» (шаблон `board`, данные `data/board.dart` в `data['board']`) |
 | `ink/ink_screen.dart`, `ink_paint.dart` | лист от руки; данные `data/ink_sheet.dart` лежат внутри самого PNG |
+| `part_lock.dart` | `Locked`/`Locked.icon` с `Needs` — серое и замок у действий, которым нужна часть; `voiceReady` — вопрос о голосе |
 | `parts.dart`, `screens/parts_screen.dart` | скачиваемые части: `partReady` предлагает и ждёт, список в настройках |
 | `widgets/now_playing.dart`, `sounds_tab.dart`, `audio_player.dart` | звук: очередь и воспроизведение (`NowPlaying`), «Звуки» и плейлисты, полный плеер; шторка — `services/audio_handler.dart` |
 | `widgets/title_parts_view.dart` (920) | список частей, редактор части |

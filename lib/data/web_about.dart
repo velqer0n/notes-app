@@ -23,6 +23,7 @@ const aboutScript = r'''
     aliases: /^(другие названия|другое название|альтернативн(ые|ое) названи[ея]|оригинальное название|оригинал|также известн[оа] как|alternative( names?| titles?)?|alt names?|other names?)$/i,
     year: /^(год( выпуска| релиза| выхода)?|дата (выхода|выпуска|релиза)|выпуск начат|released?|year)$/i,
     release: /^(статус( тайтла| манги| выпуска| комикса| оригинала)?|выпуск|status)$/i,
+    publisher: /^(издател(ь|и|ьство)|publisher)$/i,
     kind: /^(тип|вид|формат|type)$/i,
     about: /^(описание|аннотация|сюжет|о чём|synopsis|description|summary)$/i
   };
@@ -35,6 +36,12 @@ const aboutScript = r'''
     return t && t.length < 400 ? [t] : [];
   }
   function put(k, l){ if (!out[k] && l.length) out[k] = l }
+  // Names stand each on its own line, in what may be folded.
+  function lines(e, skip){
+    var c = e.cloneNode(true);
+    Array.prototype.forEach.call(c.querySelectorAll('br,li,div,p,summary'), function(x){ x.parentNode.insertBefore(document.createTextNode('\n'), x.nextSibling) });
+    return c.textContent.split(/\n|\s\/\s|;/).map(one).filter(function(x){ return x && x.length < 120 && !label(x) && x !== skip });
+  }
 
   Array.prototype.forEach.call(document.querySelectorAll('script[type="application/ld+json"]'), function(s){
     try { var j = JSON.parse(s.textContent) } catch(e) { return }
@@ -47,7 +54,7 @@ const aboutScript = r'''
     });
   });
   var n = 0;
-  Array.prototype.forEach.call(document.querySelectorAll('dt,th,td,b,strong,span,div,li,p,h2,h3,h4,label'), function(e){
+  Array.prototype.forEach.call(document.querySelectorAll('dt,th,td,b,strong,span,div,li,p,h2,h3,h4,label,summary'), function(e){
     if (++n > 8000 || e.childElementCount > 40) return;
     var t = e.textContent;
     if (t.length > 4000) return;
@@ -59,12 +66,13 @@ const aboutScript = r'''
         var y = x.nextElementSibling;
         if (y && one(y.textContent) && !label(y.textContent)) {
           if (k === 'about') { var a = clean(y.innerText); if (a.length > 40) out.about = a; return }
+          if (k === 'aliases') return put(k, lines(y, s));
           return put(k, values(y));
         }
         // «<b>Автор:</b> Кто-то»
         var p = x.parentElement, w = p && one(p.textContent);
         if (w && w.length > s.length && w.indexOf(s) === 0) {
-          var l = values(p, s);
+          var l = k === 'aliases' ? lines(p, s) : values(p, s);
           if (k === 'about') { if (w.length > 60) out.about = clean(p.innerText).slice(s.length).replace(/^[\s:]+/, ''); return }
           if (l.length && w.length < 500) return put(k, l);
         }
@@ -89,6 +97,19 @@ const aboutScript = r'''
       if (t && t.length > best.length && t.length < 5000 && e.querySelectorAll('a').length < 12) best = t;
     });
     var m = clean(meta('og:description') || meta('description'));
+    if (best.length <= 60) {
+      // Nothing is called a description: the longest telling on the page.
+      var tale = '';
+      item('div,section,article,p').forEach(function(e){
+        if (e.childElementCount > 30 || e.closest('[class*=comm i],[id*=comm i],[class*=rev i],form,button')) return;
+        var l = e.textContent.length;
+        if (l < 150 || l > 6000 || l <= tale.length || e.querySelector('h1,img,input,button,form,select,ul,table,script,style')) return;
+        if (e.querySelectorAll('a').length > 3) return;
+        var t = clean(e.innerText);
+        if (t.length > 150 && /[.!?…»]/.test(t)) tale = t;
+      });
+      if (tale.length > m.length || tale.length > 300) best = tale;
+    }
     out.about = best.length > 60 ? best : m;
   }
   out.about = (out.about || '').replace(/\n?(читать далее|показать (ещё|еще|полностью|больше)|развернуть|свернуть|read more|show more)\s*$/i, '').trim().slice(0, 5000);
@@ -103,6 +124,18 @@ const aboutScript = r'''
   var og = meta('og:image') || meta('twitter:image');
   out.cover = pic || (og && !/logo|favicon|default|placeholder|share/i.test(og) ? abs(og) : '');
   var h1 = document.querySelector('h1');
+  // The name as it was at home stands under the name.
+  var under = h1 && (h1.nextElementSibling || (h1.parentElement && h1.parentElement.nextElementSibling));
+  var home = under && /^(h2|h3|div|span|p)$/i.test(under.tagName) && !under.querySelector('a,img,button,div') ? one(under.textContent) : '';
+  if (home && home.length < 100 && !label(home) && /[а-яё]/i.test(h1.textContent) && !/[а-яё]/i.test(home) && /[^\x00-\x40]/.test(home)) {
+    out.aliases = [home].concat((out.aliases || []).filter(function(x){ return x !== home }));
+  }
+  if (!out.kind) {
+    Array.prototype.forEach.call(document.querySelectorAll('[class*=crumb i],[class*=speedbar i],[id*=speedbar i]'), function(e){
+      var w = /(^|[^а-яё])(манхва|манга|ранобэ)(?![а-яё])/i.exec(one(e.innerText || e.textContent));
+      if (w && !out.kind) out.kind = [w[2]];
+    });
+  }
   out.title = one((h1 && h1.innerText) || meta('og:title') || document.title).slice(0, 200);
   return JSON.stringify(out);
 })()
@@ -114,6 +147,8 @@ const webAboutNames = {
   'author': 'Автор',
   'artists': 'Художник',
   'translators': 'Перевод',
+  'publisher': 'Издатель',
+  'kind': 'Тип',
   'genres': 'Жанры',
   'about': 'Описание',
   'year': 'Год',
@@ -122,6 +157,10 @@ const webAboutNames = {
   'tags': 'Теги',
 };
 const _lists = {'artists', 'translators', 'genres', 'aliases', 'tags'};
+
+/// Among the keys to take: the description stands in place of the text that
+/// was there, not after it.
+const webAboutInstead = 'instead';
 
 class WebAbout {
   /// By the names of [webAboutNames]: words, or a list of them.
@@ -181,6 +220,10 @@ class WebAbout {
     if (d['artists'] case final List l when l.join(', ') == d['author']) {
       d.remove('artists');
     }
+    final by = list(j['publisher']).take(2).join(', ');
+    if (by.isNotEmpty) d['publisher'] = by;
+    final kind = big(list(j['kind']).firstOrNull ?? '');
+    if (const {'Манга', 'Манхва', 'Ранобэ'}.contains(kind)) d['kind'] = kind;
     final year = RegExp(r'(19|20)\d\d').firstMatch('${j['year'] ?? ''}');
     if (year != null) d['year'] = year[0]!;
     final release = list(j['release']).firstOrNull ?? '';
@@ -227,7 +270,9 @@ class WebAbout {
       if (x == null || k == 'cover' || same(n, k)) continue;
       if (k == 'about') {
         final t = n.text.trimRight();
-        n.text = t.isEmpty ? '$x' : '$t\n\n$x';
+        n.text = t.isEmpty || keys.contains(webAboutInstead)
+            ? '$x'
+            : '$t\n\n$x';
       } else if (x is List) {
         final had = k == 'tags'
             ? n.tags

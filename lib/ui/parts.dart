@@ -34,6 +34,7 @@ Future<bool> partReady(
               'Один раз, ${formatSize(part.size)}. Дальше работает без '
               'интернета. Удалить можно в Настройках, «Дополнительные части»',
           ok: 'СКАЧАТЬ',
+          no: 'НЕТ',
         ) ||
         !context.mounted) {
       return false;
