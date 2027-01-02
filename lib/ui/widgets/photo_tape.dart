@@ -88,7 +88,8 @@ class _PhotoTapeState extends State<PhotoTape> {
                   ? const SizedBox.expand()
                   : EncryptedImage(
                       attachmentId: a.id,
-                      fit: BoxFit.fitWidth,
+                      // Were the shape read wrong, nothing is cut off.
+                      fit: BoxFit.contain,
                       cacheWidth:
                           (MediaQuery.sizeOf(c).width *
                                   MediaQuery.devicePixelRatioOf(c))

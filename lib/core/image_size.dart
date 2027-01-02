@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'avif.dart';
@@ -23,8 +24,49 @@ import 'avif.dart';
   return w > 0 && h > 0 ? (w, h) : null;
 }
 
+/// How a JPEG of a camera is to be turned, 1–8 as EXIF says it; 1 = it lies
+/// as it is shown.
+int jpegTurn(Uint8List b) {
+  if (b.length < 4 || b[0] != 0xFF || b[1] != 0xD8) return 1;
+  for (var o = 2; o + 4 < b.length && b[o] == 0xFF;) {
+    final m = b[o + 1];
+    if (m == 0xFF) {
+      o++;
+      continue;
+    }
+    // The picture itself has begun.
+    if (m == 0xDA || m >= 0xC0 && m <= 0xC3) return 1;
+    final len = (b[o + 2] << 8) | b[o + 3];
+    if (m == 0xE1 &&
+        o + 18 < b.length &&
+        String.fromCharCodes(b, o + 4, o + 8) == 'Exif') {
+      return _exifTurn(
+        Uint8List.sublistView(b, o + 10, math.min(b.length, o + 2 + len)),
+      );
+    }
+    o += 2 + len;
+  }
+  return 1;
+}
+
+int _exifTurn(Uint8List t) {
+  if (t.length < 8) return 1;
+  final d = ByteData.sublistView(t);
+  final e = t[0] == 0x49 ? Endian.little : Endian.big;
+  final at = d.getUint32(4, e);
+  if (at + 2 > t.length) return 1;
+  for (var i = 0, o = at + 2; i < d.getUint16(at, e); i++, o += 12) {
+    if (o + 12 > t.length) break;
+    if (d.getUint16(o, e) != 0x112) continue;
+    final v = d.getUint16(o + 8, e);
+    return v >= 1 && v <= 8 ? v : 1;
+  }
+  return 1;
+}
+
 /// Width and height read from the header of a PNG, JPEG, GIF, BMP or WebP
-/// file, without decoding it. Null when the format is not recognised.
+/// file, without decoding it, as the picture is shown: a photo taken upright
+/// lies on its side in the file. Null when the format is not recognised.
 (int, int)? imageSize(Uint8List b) {
   int u16be(int o) => (b[o] << 8) | b[o + 1];
   int u16le(int o) => b[o] | (b[o + 1] << 8);
@@ -80,7 +122,10 @@ import 'avif.dart';
       }
       final len = u16be(o + 2);
       final sof = m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC;
-      if (sof) return (u16be(o + 7), u16be(o + 5));
+      if (sof) {
+        final (w, h) = (u16be(o + 7), u16be(o + 5));
+        return jpegTurn(b) > 4 ? (h, w) : (w, h);
+      }
       o += 2 + len;
     }
   }

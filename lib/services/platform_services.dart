@@ -29,6 +29,7 @@ import '../data/models.dart';
 import 'light_translator.dart';
 import 'smart_translator.dart';
 import 'web_page.dart';
+import '../core/image_size.dart';
 import '../core/moving.dart';
 import '../data/odd_pictures.dart' show isOddBytes, isOddPicture;
 
@@ -1190,6 +1191,9 @@ class RealPlatformServices extends PlatformServices {
     int top,
     int height,
   ) async {
+    // The phone cuts pieces as they lie in the file: one to be turned is
+    // drawn whole.
+    if (jpegTurn(picture) > 1) return null;
     try {
       final m = await _window.invokeMapMethod<String, Object?>('imagePart', {
         'data': picture,
@@ -1223,6 +1227,7 @@ class RealPlatformServices extends PlatformServices {
     required File out,
     int quality = 95,
   }) async {
+    if (parts.any((p) => jpegTurn(p.picture) > 1)) return false;
     try {
       return await _window.invokeMethod<bool>('joinRows', {
             'parts': [
