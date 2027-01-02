@@ -11,6 +11,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/avif.dart';
+import '../../core/shown_size.dart';
 import '../../data/manga.dart';
 import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show sealed;
@@ -43,7 +44,7 @@ class OpenChapter {
     final sizes = <(int, int)>[];
     final held = Stopwatch()..start();
     for (final e in pages) {
-      sizes.add(await zip.sizeOf(e) ?? (800, 1200));
+      sizes.add(await zip.sizeOf(e) ?? await _opened(zip, e) ?? (800, 1200));
       // Pieces read already come at once: the screen gets its turn too.
       if (held.elapsedMilliseconds > 8) {
         await Future<void>.delayed(Duration.zero);
@@ -51,6 +52,14 @@ class OpenChapter {
       }
     }
     return OpenChapter(c, zip, pages, sizes, services);
+  }
+
+  static Future<(int, int)?> _opened(PageZip zip, ZipEntry e) async {
+    try {
+      return await shownSize(await zip.read(e));
+    } catch (_) {
+      return null;
+    }
   }
 
   int piecesOf(int page) {
@@ -513,9 +522,13 @@ class _Paint extends CustomPainter {
       part.right * image.width,
       part.bottom * image.height,
     );
+    // Measured wrong, it would be squeezed: then it is shown whole instead.
+    final own =
+        (size.width * src.height / src.width - size.height).abs() <=
+        math.max(4, size.height * 0.03);
     return (
       src,
-      fill
+      fill && own
           ? Offset.zero & size
           : alignment.inscribe(
               applyBoxFit(BoxFit.contain, src.size, size).destination,

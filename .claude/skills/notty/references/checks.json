@@ -169,7 +169,8 @@
    "lib/ui/phone_gallery.dart",
    "lib/data/shelf.dart",
    "lib/ui/screens/shelf*",
-   "lib/core/image_size.dart"
+   "lib/core/image_size.dart",
+   "lib/core/shown_size.dart"
   ]
  },
  "похожие фото и персонажи": {

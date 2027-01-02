@@ -116,6 +116,12 @@ int _exifTurn(Uint8List t) {
         continue;
       }
       final m = b[o + 1];
+      // No mark at all but bytes left over between the parts: sites that
+      // make pictures anew leave such.
+      if (m < 0xC0 && m != 0x01) {
+        o += 2;
+        continue;
+      }
       if (m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7) || m == 0xFF) {
         o += m == 0xFF ? 1 : 2;
         continue;

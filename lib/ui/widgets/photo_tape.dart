@@ -6,7 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/image_size.dart';
+import '../../core/shown_size.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
 import 'attachments_view.dart' show EncryptedImage;
@@ -32,7 +32,7 @@ class _PhotoTapeState extends State<PhotoTape> {
     if (!_asked.add(a.id)) return;
     var r = 0.7;
     try {
-      final s = imageSize(await context.vault.readAttachment(a.id));
+      final s = await shownSize(await context.vault.readAttachment(a.id));
       if (s != null && s.$2 > 0) r = s.$1 / s.$2;
     } catch (_) {
       // Shown as far as it can be.
