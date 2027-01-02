@@ -119,7 +119,7 @@ Future<List<TextLine>> readPage(
     final some = boxes.take(3).toList();
     final a = [for (final b in some) await read(b, false)];
     final c = [for (final b in some) await read(b, true)];
-    russian = _sum(c) > _sum(a) && c.any((x) => _cyr.hasMatch(x.text));
+    russian = inRussian([for (final x in a) x.text], [for (final x in c) x]);
     out.addAll(russian ? c : a);
   }
   for (final b in boxes.skip(out.length)) {
@@ -127,16 +127,46 @@ Future<List<TextLine>> readPage(
   }
   return [
     for (final x in out)
-      if (x.sure >= 0.5 && x.text.isNotEmpty) x,
+      if (x.sure >= 0.5 && x.text.isNotEmpty)
+        russian ? TextLine(x.box, russianLetters(x.text), x.sure) : x,
   ];
 }
 
-final _cyr = RegExp(r'[а-яё]', caseSensitive: false);
 double _long(LineBox b) => (b.upright ? b.h : b.w) / b.size;
 
-/// Letters read, by how surely: a network that does not know the letters
-/// says little and unsurely.
-double _sum(List<TextLine> l) => l.fold(
-  0,
-  (a, x) => a + x.sure * x.sure * x.text.replaceAll(' ', '').length,
-);
+/// Letters no Latin one looks like. The network of both alphabets writes
+/// them only where they are; the other one is often surer of itself while it
+/// reads «СТОЛ» as «CTON», so how sure they are decides nothing.
+final _onlyRussian = RegExp('[БГДЖЗИЙЛПФЦЧШЩЪЫЬЭЮЯбвгджзийклмнптфцчшщъыьэюя]');
+final _letter = RegExp(r'\p{L}', unicode: true);
+final _east = RegExp(r'[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]');
+
+/// Whether a page is in Russian by a few of its lines, read by the network
+/// of all letters ([plain]) and by the one that knows Cyrillic ([russian]).
+bool inRussian(List<String> plain, List<TextLine> russian) {
+  final east = plain.fold(0, (a, x) => a + _east.allMatches(x).length);
+  var own = 0, all = 0;
+  for (final x in russian) {
+    if (x.sure < 0.5) continue;
+    own += _onlyRussian.allMatches(x.text).length;
+    all += _letter.allMatches(x.text).length;
+  }
+  return own >= 2 && own * 6 >= all && own > east;
+}
+
+const _latin = 'ABEKMHOPCTXYaeopcyxk', _same = 'АВЕКМНОРСТХУаеорсухк';
+final _word = RegExp(r'[A-Za-zА-Яа-яЁё]+');
+final _ownLatin = RegExp('[DFGIJLNQRSUVWZbdfghijlmnqrstuvwz]');
+
+/// «BOT TAK» on a Russian page is «ВОТ ТАК»: words made wholly of letters
+/// that look the same. A line with real Latin words is left.
+String russianLetters(String line) {
+  if (_ownLatin.hasMatch(line)) return line;
+  return line.replaceAllMapped(
+    _word,
+    (m) => [
+      for (final c in m[0]!.split(''))
+        _latin.contains(c) ? _same[_latin.indexOf(c)] : c,
+    ].join(),
+  );
+}

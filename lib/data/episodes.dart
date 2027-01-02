@@ -576,11 +576,15 @@ void setWatchDay(Node n, int from, int to, String day) {
   final view = n.viewNo;
   final out = _without(n.diary, view, from, to);
   if (day.isNotEmpty) out.add(DiaryEntry(day, from, to, view: view));
+  n.diary = _joined(out);
+}
+
+/// By day; lines of one day that touch become one ("1–2", not "1" and "2").
+List<DiaryEntry> _joined(List<DiaryEntry> out) {
   out.sort((a, b) {
     final d = a.day.compareTo(b.day);
     return d != 0 ? d : a.from.compareTo(b.from);
   });
-  // Lines of one day that touch become one ("1–2", not "1" and "2").
   final merged = <DiaryEntry>[];
   for (final e in out) {
     final last = merged.isEmpty ? null : merged.last;
@@ -598,7 +602,47 @@ void setWatchDay(Node n, int from, int to, String day) {
       merged.add(e);
     }
   }
-  n.diary = merged;
+  return merged;
+}
+
+/// Marks what is not watched yet in [from]..[to] as watched on [day] (null =
+/// today, '' = not remembered); what was watched keeps its own days.
+void markRest(Node n, int from, int to, {String? day}) {
+  final skipped = skippedEpisodes(n);
+  final rest = [
+    for (var i = from; i <= to; i++)
+      if (!isWatched(n, i) && !skipped.contains(i)) i,
+  ];
+  for (var a = 0; a < rest.length;) {
+    var b = a;
+    while (b + 1 < rest.length && rest[b + 1] == rest[b] + 1) {
+      b++;
+    }
+    setWatchDay(n, rest[a], rest[b], day ?? dayKey(episodeClock()));
+    a = b + 1;
+  }
+}
+
+/// Another day for the diary's [lines] (their places in it); '' takes only
+/// the days away, what was watched stays so.
+void setDiaryDay(Node n, Set<int> lines, String day) {
+  final list = n.diary;
+  n.diary = _joined([
+    for (final (i, e) in list.indexed)
+      if (!lines.contains(i)) e else if (day.isNotEmpty) e.withDay(day),
+  ]);
+}
+
+/// The diary's [lines] go together with the ticks of their episodes. A line
+/// of an earlier time through goes alone: today's ticks are not its own.
+void unwatchDiary(Node n, Set<int> lines) {
+  final list = n.diary;
+  setDiaryDay(n, lines, '');
+  for (final (i, e) in list.indexed) {
+    if (lines.contains(i) && e.view == n.viewNo) {
+      unmarkWatched(n, e.from, e.to);
+    }
+  }
 }
 
 /// [list] without episodes [from]..[to] of time through [view]: lines
@@ -661,6 +705,14 @@ void unmarkWatched(Node n, int from, int to) {
     setProgress(n, from - 1);
   }
   _dropDays(n, from, to);
+  // Nothing of this time through is left: nor are lines about numbers the
+  // title has no more (chapters taken out or counted anew).
+  if (watchedTotal(n) == 0) {
+    n.diary = [
+      for (final e in n.diary)
+        if (e.view != n.viewNo) e,
+    ];
+  }
   // Only допы left unwatched: still finished.
   refreshDone(n);
 }

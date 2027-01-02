@@ -232,12 +232,33 @@ extension TitleParts on Node {
   }
 }
 
-/// The part episode [i] belongs to, and its number inside that part.
+/// The part episode [i] belongs to, and the number it is shown by.
 (PartRange, int)? partOf(Node t, int i) {
   for (final r in t.partRanges) {
-    if (i >= r.from && i <= r.to) return (r, i - r.from + 1);
+    if (i >= r.from && i <= r.to) return (r, i - r.from + firstNumber(t, r));
   }
   return null;
+}
+
+/// Kinds whose chapters are numbered through all the volumes.
+const _numberedThrough = {'Манга', 'Манхва', 'Маньхуа', 'Фанфик'};
+
+/// What the first episode of a part is called by. Seasons begin with 1 each;
+/// chapters of a manga go on; a part named «51–86» says it itself.
+int firstNumber(Node t, PartRange r) {
+  final said = RegExp(r'^(\d+)\s*[-–—]\s*(\d+)$')
+      .firstMatch(r.part.name.trim());
+  if (said != null) {
+    final a = int.parse(said[1]!), b = int.parse(said[2]!);
+    if (b - a == r.to - r.from) return a;
+  }
+  if (!_numberedThrough.contains(t.str('kind')) || r.part.extra) return 1;
+  var before = 0;
+  for (final p in t.titleParts) {
+    if (p.id == r.part.id) break;
+    if (!p.extra) before += p.aired;
+  }
+  return before + 1;
 }
 
 /// How far a part is watched.
@@ -412,10 +433,11 @@ String? partSpan(Node t, int from, int to) {
       for (final r in t.partRanges)
         if (r.to >= r.from && r.to >= from && r.from <= to)
           () {
-            final x = (from > r.from ? from : r.from) - r.from + 1;
-            final y = (to < r.to ? to : r.to) - r.from + 1;
+            final first = firstNumber(t, r);
+            final x = (from > r.from ? from : r.from) - r.from + first;
+            final y = (to < r.to ? to : r.to) - r.from + first;
             final name = partLabel(t, r.part);
-            final whole = x == 1 && y == r.to - r.from + 1;
+            final whole = from <= r.from && to >= r.to;
             if (whole && r.from == r.to) return name;
             return x == y ? '$name, $x' : '$name, $x–$y';
           }(),
@@ -586,8 +608,9 @@ String episodesText(Node t, List<int> eps, {int limit = 8}) {
   if (eps.isEmpty) return '';
   if (eps.length == 1) {
     final at = partOf(t, eps.first);
-    if (at == null) return '${eps.first}-я серия';
-    return '${partLabel(t, at.$1.part)}, ${at.$2}-я серия';
+    final w = isRead(t) ? 'глава' : 'серия';
+    if (at == null) return '${eps.first}-я $w';
+    return '${partLabel(t, at.$1.part)}, ${at.$2}-я $w';
   }
   final shown = eps.take(limit).toList();
   // By part, in order; runs as "1–4".

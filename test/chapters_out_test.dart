@@ -86,7 +86,12 @@ void main() {
         final read = r.nextInt(3) > 0;
         markChapters(n, ids, read);
         final after = chaptersOf(n);
-        final all = after.every((c) => c.read);
+        // «0» and nameless ones hold it only when there is nothing else.
+        final main = [
+          for (final c in after)
+            if (!optionalChapter(c)) c,
+        ];
+        final all = (main.isEmpty ? after : main).every((c) => c.read);
         if (ids.isNotEmpty) {
           expect(
             n.str('status') == 'Завершено',

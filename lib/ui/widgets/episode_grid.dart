@@ -117,6 +117,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     ];
   }
 
+  /// The number the first one of a group is shown by; a piece of fifty of a
+  /// long title goes on with the count.
+  int _first(_Group g) => g.part == null
+      ? g.from
+      : firstNumber(t, (part: g.part!, from: g.from, to: g.to));
+
   int get _partsView =>
       EpisodeGrid.views[t.id] ?? context.vault.settings.partsView;
 
@@ -355,6 +361,22 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     final saved = jsonClone(t.data);
     final all = watchedIn(t, a, b) == b - a + 1;
     String? day;
+    if (all) {
+      // All of them read already: most often their day is what is wrong.
+      final what = episodesText(t, [for (var i = a; i <= b; i++) i]);
+      final r = await _dayMenu(what, hasDay: watchSpanOf(t, a, b) != null);
+      if (r == null || !mounted) return;
+      if (r != 'unwatch') {
+        final d = r == 'delete'
+            ? ''
+            : await askWatchDay(context, read: isRead(t), subtitle: what);
+        if (d == null || !mounted) return;
+        setWatchDay(t, a, b, d);
+        await _save();
+        _undoToast('$what — ${d.isEmpty ? 'без даты' : dayLabel(d)}', saved);
+        return;
+      }
+    }
     if (!all && isRead(t)) {
       day = await askWatchDay(context, read: true, subtitle: 'Главы $a–$b');
       if (day == null || !mounted) return;
@@ -363,7 +385,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       unmarkWatched(t, a, b);
       t.data['ratedSeen'] = true;
     } else {
-      markWatched(t, a, b, day: day);
+      markRest(t, a, b, day: day);
     }
     if (mid.isNotEmpty) markChapters(t, mid, !all, day: day);
     await _save();
@@ -1182,6 +1204,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                     builder: (context, c) {
                       final per = (c.maxWidth / 52).floor().clamp(4, 12);
                       final size = c.maxWidth / per - 6;
+                      final first = _first(g);
                       final row = <Object>[
                         for (var i = g.from; i <= g.to; i++) ...[
                           if (i == g.from)
@@ -1208,7 +1231,13 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                         children: [
                           for (final x in row)
                             if (x case final int i)
-                              _cell(context, i, i - g.from + 1, marks[i], size)
+                              _cell(
+                                context,
+                                i,
+                                i - g.from + first,
+                                marks[i],
+                                size,
+                              )
                             else if (x case final ExtraChapter e)
                               _cellOf(context, e, size),
                         ],
@@ -1314,7 +1343,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                                   );
                                   if (day == null) return;
                                 }
-                                markWatched(t, g.from, g.to, day: day);
+                                markRest(t, g.from, g.to, day: day);
                               }
                               if (part == null) {
                                 readBetween(t, g.from, g.to, !off);
@@ -1370,7 +1399,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       context,
       subtitle: all
           ? g.label
-          : '${g.label}: ${from - g.from + 1}–${to - g.from + 1}',
+          : '${g.label}: ${from - g.from + _first(g)}–${to - g.from + _first(g)}',
     );
     if (d == null || !mounted) return;
     setWatchDay(t, from, to, d);
@@ -1525,6 +1554,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     }
     await _save();
     if (!mounted || !isWatched(t, i)) return;
+    final nav = Navigator.of(context);
     // Films, OVA, specials stand apart: no "the ones before too?".
     final kind = partOf(t, i)?.$1.part.kind ?? 'Сезон';
     if (gap != null && kind == 'Сезон') {
@@ -1533,15 +1563,21 @@ class _EpisodeGridState extends State<EpisodeGrid> {
       Toasts.instance.show(
         '${episodeLabel(t, i)} ✓ — отметить и пропущенные ($what)?',
         action: ToastAction('ДА', () async {
-          // One diary line for the gap and the episode, on its day.
-          setWatchDay(t, a, i, watchDayOf(t, i, i) ?? dayKey(episodeClock()));
+          if (!nav.mounted) return;
+          // They were hardly all watched today: the day is asked.
+          final d = await askWatchDay(
+            nav.context,
+            read: isRead(t),
+            subtitle: a == b ? episodeLabel(t, a) : what,
+          );
+          if (d == null) return;
+          markRest(t, a, b, day: d);
           await _save();
         }),
       );
       return;
     }
     // Marked for today: another day is one tap away.
-    final nav = Navigator.of(context);
     Toasts.instance.show(
       '${episodeLabel(t, i)} ✓ · сегодня',
       action: ToastAction('ДРУГОЙ ДЕНЬ', () async {
@@ -1780,23 +1816,44 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     if (mounted) setState(() {});
   }
 
-  /// A diary line: another day, or out of the diary (it stays watched).
-  Future<void> _diaryEntry(int i) async {
-    final r = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (c) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                key: const Key('diaryDate'),
-                leading: const Icon(Icons.edit_calendar),
-                title: const Text('Другой день'),
-                onTap: () => Navigator.pop(c, 'date'),
+  void _undoToast(String what, Map<String, dynamic> saved) =>
+      Toasts.instance.show(
+        what,
+        action: ToastAction('ОТМЕНИТЬ', () async {
+          t.data = jsonClone(saved);
+          await _save();
+        }),
+      );
+
+  /// What to do with watched episodes: 'date', 'delete' (only the day) or
+  /// 'unwatch'.
+  Future<String?> _dayMenu(
+    String what, {
+    bool hasDay = true,
+  }) => showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                what,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
+            ),
+            ListTile(
+              key: const Key('diaryDate'),
+              leading: const Icon(Icons.edit_calendar),
+              title: Text(hasDay ? 'Другой день' : 'Указать день'),
+              onTap: () => Navigator.pop(c, 'date'),
+            ),
+            if (hasDay)
               ListTile(
                 key: const Key('diaryDelete'),
                 leading: const Icon(Icons.delete_outline),
@@ -1808,65 +1865,74 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                 ),
                 onTap: () => Navigator.pop(c, 'delete'),
               ),
-              ListTile(
-                key: const Key('diaryUnwatch'),
-                leading: const Icon(Icons.remove_done),
-                title: Text(watchWords(t).didNot),
-                subtitle: Text(
-                  'убрать и снять отметки с этих ${isRead(t) ? 'глав' : 'серий'}',
-                ),
-                onTap: () => Navigator.pop(c, 'unwatch'),
+            ListTile(
+              key: const Key('diaryUnwatch'),
+              leading: const Icon(Icons.remove_done),
+              title: Text(watchWords(t).didNot),
+              subtitle: Text(
+                'убрать и снять отметки с этих ${isRead(t) ? 'глав' : 'серий'}',
               ),
-            ],
-          ),
+              onTap: () => Navigator.pop(c, 'unwatch'),
+            ),
+          ],
         ),
       ),
-    );
-    if (r == null || !mounted) return;
+    ),
+  );
+
+  /// Lines of the diary being picked; null = not picking.
+  Set<int>? _lines;
+
+  String _lineText(DiaryEntry e) {
+    final lower = episodeWord(t).toLowerCase();
+    return (partSpan(t, e.from, e.to) ??
+            (e.from == e.to
+                ? '$lower ${e.from}'
+                : '$lower ${e.from}–${e.to}')) +
+        (e.view > 1 ? ' · ${timesLabel(e.view)}' : '');
+  }
+
+  /// Another day for lines of the diary, or out of it.
+  Future<void> _diaryLines(Set<int> lines) async {
     final list = t.diary;
-    if (r == 'unwatch') {
-      final e = list[i];
-      unmarkWatched(t, e.from, e.to);
-      t.diary = [
-        for (final x in t.diary)
-          if (!(x.day == e.day && x.from == e.from && x.to == e.to)) x,
-      ];
-      await _save();
-      return;
+    final n = lines.fold(0, (a, i) => a + list[i].count);
+    final what = lines.length == 1
+        ? _lineText(list[lines.first])
+        : 'Строк: ${lines.length} · '
+              '${isRead(t) ? 'глав' : 'серий'}: $n';
+    final r = await _dayMenu(what);
+    if (r == null || !mounted) return;
+    final saved = jsonClone(t.data);
+    var done = 'без даты';
+    switch (r) {
+      case 'unwatch':
+        unwatchDiary(t, lines);
+        t.data['ratedSeen'] = true;
+        done = 'не ${watchWords(t).done}';
+      case 'delete':
+        setDiaryDay(t, lines, '');
+      default:
+        final day = await askWatchDay(
+          context,
+          title: 'Когда это было?',
+          read: isRead(t),
+          subtitle: what,
+        );
+        if (day == null || !mounted) return;
+        setDiaryDay(t, lines, day);
+        if (day.isNotEmpty) done = dayLabel(day);
     }
-    if (r == 'delete') {
-      list.removeAt(i);
-    } else {
-      final day = await askWatchDay(context, title: 'Когда это было?');
-      if (day == null || !mounted) return;
-      if (day.isEmpty) {
-        list.removeAt(i);
-      } else {
-        list[i] = list[i].withDay(day);
-        list.sort((a, b) => a.day.compareTo(b.day));
-      }
-    }
-    t.diary = list;
+    _lines = null;
     await _save();
+    _undoToast('$what — $done', saved);
   }
 
   List<Widget> _diary(List<DiaryEntry> diary, String unit) {
-    final lower = unit.toLowerCase();
     // The diary, and the rewatches of single parts (set in a part or with
     // «×2»): those live in the part, but belong to the history too.
     final all = <_DiaryRow>[
       for (final (i, e) in diary.indexed)
-        _DiaryRow(
-          day: e.day,
-          what:
-              (partSpan(t, e.from, e.to) ??
-                  (e.from == e.to
-                      ? '$lower ${e.from}'
-                      : '$lower ${e.from}–${e.to}')) +
-              (e.view > 1 ? ' · ${timesLabel(e.view)}' : ''),
-          count: e.count,
-          diary: i,
-        ),
+        _DiaryRow(day: e.day, what: _lineText(e), count: e.count, diary: i),
       for (final (pi, r) in t.partRanges.indexed)
         for (final (k, d) in r.part.rewatches.indexed)
           _DiaryRow(
@@ -1879,18 +1945,55 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     // By day; without one — at the bottom.
     final sorted = [...all]..sort((a, b) => a.day.compareTo(b.day));
     final rows = sorted.reversed.toList();
-    final shown = _allDiary ? rows : rows.take(5).toList();
+    final picked = widget.viewMode ? null : _lines;
+    // Picking: all of them are to be seen.
+    final shown = _allDiary || picked != null ? rows : rows.take(5).toList();
     final days = {
       for (final e in all)
         if (e.day.length == 10) e.day,
     }.length;
     return [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text(
-          'Дневник · дней: $days',
-          style: TextStyle(color: NColors.textDim, fontSize: 12),
-        ),
+      Row(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                picked != null
+                    ? 'Выбрано строк: ${picked.length}'
+                    : 'Дневник · дней: $days',
+                style: TextStyle(color: NColors.textDim, fontSize: 12),
+              ),
+            ),
+          ),
+          if (picked != null) ...[
+            TextButton(
+              key: const Key('diaryPickAll'),
+              onPressed: () => setState(
+                () => _lines = picked.length == diary.length
+                    ? {}
+                    : {for (var i = 0; i < diary.length; i++) i},
+              ),
+              child: Text(picked.length == diary.length ? 'Ни одной' : 'Все'),
+            ),
+            TextButton(
+              key: const Key('diaryPickDo'),
+              onPressed: picked.isEmpty ? null : () => _diaryLines({...picked}),
+              child: const Text('Изменить'),
+            ),
+            IconButton(
+              key: const Key('diaryPickOff'),
+              tooltip: 'Снять выбор',
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: () => setState(() => _lines = null),
+            ),
+          ] else if (!widget.viewMode && diary.length > 1)
+            TextButton(
+              key: const Key('diaryPick'),
+              onPressed: () => setState(() => _lines = {}),
+              child: const Text('Выбрать'),
+            ),
+        ],
       ),
       for (final (n, e) in shown.indexed)
         InkWell(
@@ -1901,13 +2004,37 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           ),
           onTap: widget.viewMode
               ? null
-              : e.diary != null
-              ? () => _diaryEntry(e.diary!)
-              : () => editTitlePart(context, t, e.part!),
+              : e.diary == null
+              ? (picked != null
+                    ? null
+                    : () => editTitlePart(context, t, e.part!))
+              : picked != null
+              ? () => setState(
+                  () => picked.remove(e.diary!) || picked.add(e.diary!),
+                )
+              : () => _diaryLines({e.diary!}),
+          onLongPress: widget.viewMode || e.diary == null || picked != null
+              ? null
+              : () => setState(() => _lines = {e.diary!}),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
+            padding: EdgeInsets.symmetric(vertical: picked != null ? 8 : 3),
             child: Row(
               children: [
+                if (picked != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Icon(
+                      e.diary == null
+                          ? Icons.remove
+                          : picked.contains(e.diary)
+                          ? Icons.check_circle
+                          : Icons.circle_outlined,
+                      size: 20,
+                      color: picked.contains(e.diary)
+                          ? context.accent
+                          : NColors.textDim,
+                    ),
+                  ),
                 SizedBox(
                   width: 110,
                   // Several lines of one day: the day once, on the first.
@@ -1944,7 +2071,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             ),
           ),
         ),
-      if (rows.length > 5)
+      if (rows.length > 5 && picked == null)
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(

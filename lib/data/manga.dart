@@ -436,6 +436,15 @@ bool allHereRead(Node n) {
   return l.isNotEmpty && l.every((c) => c.read);
 }
 
+/// An extra, an ending, chapter 0: to be read or not, as an OVA is.
+bool optionalChapter(Chapter c) => (double.tryParse(c.number) ?? 0) <= 0;
+
+/// Every chapter that has a number was read; where none has, all of them.
+bool numberedRead(Node n) {
+  final l = chaptersOf(n).where((c) => c.of.isEmpty && !optionalChapter(c));
+  return l.isEmpty ? allHereRead(n) : l.every((c) => c.read);
+}
+
 bool hereIsAll(Node n) =>
     isRead(n) &&
     n.data['shiki'] == null &&
@@ -452,7 +461,8 @@ bool readWhole(Node n) => n.viewNo <= 1 && hereIsAll(n) && allHereRead(n);
 void _finish(Node n, bool read) {
   if (!hereIsAll(n)) return;
   final s = n.str('status');
-  if (read && allHereRead(n)) {
+  final all = numberedRead(n);
+  if (read && all) {
     if (s != 'Брошено' && s != 'Отложено') {
       if (s != 'Завершено') n.data['selfDone'] = true;
       n.data['status'] = 'Завершено';
@@ -461,7 +471,7 @@ void _finish(Node n, bool read) {
     if (s.isEmpty || s == 'Хочу' || s == 'Может быть') {
       n.data['status'] = 'В процессе';
     }
-  } else if (s == 'Завершено') {
+  } else if (s == 'Завершено' && !all) {
     n.data['status'] = 'В процессе';
     n.data.remove('selfDone');
   }
@@ -509,7 +519,7 @@ void followTicks(Node n, Set<int> before) {
   }
   if (!changed) return;
   setChapters(n, list);
-  _finish(n, allHereRead(n));
+  _finish(n, numberedRead(n));
 }
 
 /// How many chapters come before the first one here, when nothing says

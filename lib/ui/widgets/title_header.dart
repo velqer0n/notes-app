@@ -2,7 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/manga.dart'
-    show chaptersOf, markChapters, nextChapter, readWhole;
+    show chaptersOf, markChapters, nextChapter, optionalChapter, readWhole;
 import '../../data/story.dart' show manyWord;
 import '../../data/releases.dart';
 import 'release_banner.dart' show addReleaseToCalendar;
@@ -372,7 +372,7 @@ class TitleHeader extends StatelessWidget {
       final here = {
         if (r == 'Завершено' && book)
           for (final c in chaptersOf(node))
-            if (!c.read) c.id,
+            if (!c.read && !optionalChapter(c)) c.id,
       };
       if (r == 'Завершено' && (total > 0 && left > 0 || here.isNotEmpty)) {
         String? day;
@@ -381,13 +381,13 @@ class TitleHeader extends StatelessWidget {
             context,
             read: book,
             subtitle: left <= 0
-                ? null
+                ? 'Не прочитано глав: ${here.length}'
                 : 'Осталось $left — отмечу всё '
                       '${book ? 'прочитанным' : 'просмотренным'}',
           );
           if (day == null) return;
         }
-        if (total > 0 && left > 0) markWatched(node, 1, total, day: day);
+        if (total > 0 && left > 0) markRest(node, 1, total, day: day);
         if (here.isNotEmpty) markChapters(node, here, true, day: day);
       }
       node.data['status'] = r;
@@ -396,6 +396,21 @@ class TitleHeader extends StatelessWidget {
       }
     }
     onChanged();
+    // Extras hold nothing up and have no day; they are asked about apart.
+    final extra = {
+      if (r == 'Завершено' && isRead(node))
+        for (final c in chaptersOf(node))
+          if (!c.read && optionalChapter(c)) c.id,
+    };
+    if (extra.isNotEmpty) {
+      Toasts.instance.show(
+        'Экстра и другие без номера не прочитаны: ${extra.length}',
+        action: ToastAction('ОТМЕТИТЬ', () async {
+          markChapters(node, extra, true);
+          onChanged();
+        }),
+      );
+    }
     if (r.isNotEmpty && context.mounted) _offerStatusFolder(context, r);
   }
 
@@ -1083,7 +1098,7 @@ class ContinueCard extends StatelessWidget {
                         if (day == null || !context.mounted) return;
                       }
                       // Skipped ones stay unwatched (markWatched leaves them).
-                      markWatched(node, 1, progressOf(node).total, day: day);
+                      markRest(node, 1, progressOf(node).total, day: day);
                       node.data['status'] = 'Завершено';
                       onChanged();
                     },
@@ -1104,7 +1119,11 @@ class ContinueCard extends StatelessWidget {
     final at = partOf(node, next);
     final partLen = at == null ? 0 : at.$1.to - at.$1.from + 1;
     // One part covering everything: «из 12 · всего 5 из 12» says it twice.
-    final ofPart = at == null || partLen == total ? '' : 'из $partLen · ';
+    // «Глава 51» is not one of 36 either.
+    final ofPart =
+        at == null || partLen == total || firstNumber(node, at.$1) != 1
+        ? ''
+        : 'из $partLen · ';
     final accent = context.accent;
     return Container(
       key: const Key('continueCard'),

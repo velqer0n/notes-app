@@ -415,7 +415,7 @@ class _EpisodePickerState extends State<_EpisodePicker> {
                             onTap: () => Navigator.pop(context, i),
                             child: Center(
                               child: Text(
-                                '${i - from + 1}',
+                                '${partOf(t, i)?.$2 ?? i}',
                                 style: TextStyle(
                                   color: widget.current == i
                                       ? Colors.black87
