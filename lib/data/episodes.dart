@@ -623,6 +623,20 @@ void markRest(Node n, int from, int to, {String? day}) {
   }
 }
 
+/// What of [from]..[to] is watched was so on [day] ('' = not remembered); the
+/// rest stays as it is.
+void setDayOfWatched(Node n, int from, int to, String day) {
+  for (var a = from; a <= to; a++) {
+    if (!isWatched(n, a)) continue;
+    var b = a;
+    while (b < to && isWatched(n, b + 1)) {
+      b++;
+    }
+    setWatchDay(n, a, b, day);
+    a = b;
+  }
+}
+
 /// Another day for the diary's [lines] (their places in it); '' takes only
 /// the days away, what was watched stays so.
 void setDiaryDay(Node n, Set<int> lines, String day) {

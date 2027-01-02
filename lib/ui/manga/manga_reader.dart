@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/background_work.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
+import '../../data/page_looks.dart';
 import '../../data/day_log.dart';
 import '../../data/page_fix.dart'
     show PageSource, lookAtPage, oldPagesBack, replacePage;
@@ -195,6 +196,12 @@ class MangaReaderState extends State<MangaReader>
     BackgroundWork.instance.cover(false);
     AbovePhoneButtons.lieUnder(false);
     if (_look.light != null) unawaited(_services.setBrightness(null));
+    // A screenshot of them is found at once by its picture.
+    if (!_vault.isDisposed) {
+      unawaited(
+        PageLooks.of(_vault).lookAt({for (final c in _run) c.chapter.att}),
+      );
+    }
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     final cache = PaintingBinding.instance.imageCache;
     for (final c in _run) {

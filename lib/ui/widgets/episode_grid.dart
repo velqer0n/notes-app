@@ -8,9 +8,11 @@ import '../../app_state.dart';
 import '../../data/vault.dart' show Vault, jsonClone;
 import '../../data/episodes.dart';
 import '../../data/mentions.dart';
+import '../../data/chapter_rows.dart';
 import '../../data/chapters_out.dart';
 import '../../data/extra_chapters.dart';
 import '../chapters_out.dart';
+import 'chapter_rows_card.dart';
 import 'extra_chapters_row.dart';
 import '../../data/manga.dart';
 import '../../data/models.dart';
@@ -573,7 +575,11 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               style: TextStyle(color: NColors.textDim, fontSize: 12),
             ),
           ),
-        if (!bare) ..._cards(context, groups, marks),
+        if (!bare)
+          if (_inRows)
+            _rows(context, count, marks)
+          else
+            ..._cards(context, groups, marks),
         // A comic that is here whole needs no count from elsewhere.
         if (isRead(t) &&
             !t.hasParts &&
@@ -1268,105 +1274,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
                       );
                     },
                   ),
-                  if (!ro) ...[
-                    const SizedBox(height: 8),
-                    // How it works, until something here is marked.
-                    if (w == 0)
-                      Text(
-                        'Касание — ${watchWords(t).done} · удержание — оценка и заметка · '
-                        'удержать и провести — несколько сразу',
-                        key: const Key('gridHint'),
-                        style: TextStyle(color: NColors.textDim, fontSize: 12),
-                      ),
-                    const SizedBox(height: 6),
-                    if (w > 0)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              switch (watchSpanOf(t, g.from, g.to)) {
-                                (final a, final b) when a == b =>
-                                  '$_whenWord: ${dayLabel(a)}',
-                                (final a, final b)
-                                    when a.length == 10 && b.length == 10 =>
-                                  '$_whenWord: ${dayLabel(a)} – ${dayLabel(b)}',
-                                (final a, final b) =>
-                                  '$_whenWord: ${spanLabel(a, b)}',
-                                _ => '${watchWords(t).when} — не указано',
-                              },
-                              style: TextStyle(
-                                color: NColors.textDim,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          TextButton.icon(
-                            key: Key('seasonWhen_$b'),
-                            icon: const Icon(Icons.event, size: 18),
-                            label: Text(watchWords(t).when),
-                            onPressed: () => _when(g),
-                          ),
-                        ],
-                      ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.tonalIcon(
-                            key: Key('seasonAll_$b'),
-                            icon: Icon(
-                              all && left.isEmpty
-                                  ? Icons.remove_done
-                                  : Icons.done_all,
-                            ),
-                            label: Text(
-                              all && left.isEmpty
-                                  ? 'Снять отметки'
-                                  : part == null
-                                  // Only this block, or a guess: say which.
-                                  ? (_guess || g.label.contains('–')
-                                        ? 'Отметить ${g.from}–${g.to}'
-                                        : 'Отметить все')
-                                  : 'Весь сезон',
-                            ),
-                            onPressed: () async {
-                              final off = all && left.isEmpty;
-                              if (off) {
-                                unmarkWatched(t, g.from, g.to);
-                              } else {
-                                String? day;
-                                if (n - w >= 3) {
-                                  day = await askWatchDay(
-                                    context,
-                                    subtitle:
-                                        '${g.label}: ${n - w} '
-                                        '${progressUnits(t.str('kind')).itemsShort}',
-                                  );
-                                  if (day == null) return;
-                                }
-                                markRest(t, g.from, g.to, day: day);
-                              }
-                              if (part == null) {
-                                readBetween(t, g.from, g.to, !off);
-                              }
-                              await _save();
-                            },
-                          ),
-                        ),
-                        if (part != null) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              key: Key('part_${g.partIndex}'),
-                              icon: const Icon(Icons.edit, size: 18),
-                              label: const Text('Изменить'),
-                              onPressed: () =>
-                                  editTitlePart(context, t, g.partIndex),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
+                  if (!ro) ..._foot(b, g, n: n, w: w, all: all, left: left),
                 ],
               ),
             ),
@@ -1380,6 +1288,105 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         : part != null && w == 0 && _extras.contains(g.from)
         ? Opacity(opacity: 0.75, child: card)
         : card;
+  }
+
+  /// Under the circles: how it works, when it was watched, all at once.
+  List<Widget> _foot(
+    int b,
+    _Group g, {
+    required int n,
+    required int w,
+    required bool all,
+    required List<String> left,
+  }) {
+    final part = g.part;
+    return [
+      const SizedBox(height: 8),
+      // How it works, until something here is marked.
+      if (w == 0)
+        Text(
+          'Касание — ${watchWords(t).done} · удержание — оценка и заметка · '
+          'удержать и провести — несколько сразу',
+          key: const Key('gridHint'),
+          style: TextStyle(color: NColors.textDim, fontSize: 12),
+        ),
+      const SizedBox(height: 6),
+      if (w > 0)
+        Row(
+          children: [
+            Expanded(
+              child: Text(switch (watchSpanOf(t, g.from, g.to)) {
+                (final a, final b) when a == b => '$_whenWord: ${dayLabel(a)}',
+                (final a, final b) when a.length == 10 && b.length == 10 =>
+                  '$_whenWord: ${dayLabel(a)} – ${dayLabel(b)}',
+                (final a, final b) => '$_whenWord: ${spanLabel(a, b)}',
+                _ => '${watchWords(t).when} — не указано',
+              }, style: TextStyle(color: NColors.textDim, fontSize: 13)),
+            ),
+            TextButton.icon(
+              key: Key('seasonWhen_$b'),
+              icon: const Icon(Icons.event, size: 18),
+              label: Text(watchWords(t).when),
+              onPressed: () => _when(g),
+            ),
+          ],
+        ),
+      Row(
+        children: [
+          Expanded(
+            child: FilledButton.tonalIcon(
+              key: Key('seasonAll_$b'),
+              icon: Icon(
+                all && left.isEmpty ? Icons.remove_done : Icons.done_all,
+              ),
+              label: Text(
+                all && left.isEmpty
+                    ? 'Снять отметки'
+                    : part == null
+                    // Only this block, or a guess: say which.
+                    ? (_guess || g.label.contains('–')
+                          ? 'Отметить ${g.from}–${g.to}'
+                          : 'Отметить все')
+                    : 'Весь сезон',
+              ),
+              onPressed: () async {
+                final off = all && left.isEmpty;
+                if (off) {
+                  unmarkWatched(t, g.from, g.to);
+                } else {
+                  String? day;
+                  if (n - w >= 3) {
+                    day = await askWatchDay(
+                      context,
+                      subtitle:
+                          '${g.label}: ${n - w} '
+                          '${progressUnits(t.str('kind')).itemsShort}',
+                    );
+                    if (day == null) return;
+                  }
+                  markRest(t, g.from, g.to, day: day);
+                }
+                if (part == null) {
+                  readBetween(t, g.from, g.to, !off);
+                }
+                await _save();
+              },
+            ),
+          ),
+          if (part != null) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                key: Key('part_${g.partIndex}'),
+                icon: const Icon(Icons.edit, size: 18),
+                label: const Text('Изменить'),
+                onPressed: () => editTitlePart(context, t, g.partIndex),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ];
   }
 
   /// The date of a part (or of its watched episodes), without unmarking:
@@ -1402,7 +1409,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           : '${g.label}: ${from - g.from + _first(g)}–${to - g.from + _first(g)}',
     );
     if (d == null || !mounted) return;
-    setWatchDay(t, from, to, d);
+    setDayOfWatched(t, from, to, d);
     await _save();
   }
 
@@ -1884,11 +1891,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
   Set<int>? _lines;
 
   String _lineText(DiaryEntry e) {
-    final lower = episodeWord(t).toLowerCase();
+    final one = episodeWord(t).toLowerCase();
+    final many = progressUnits(t.str('kind')).items.toLowerCase();
     return (partSpan(t, e.from, e.to) ??
-            (e.from == e.to
-                ? '$lower ${e.from}'
-                : '$lower ${e.from}–${e.to}')) +
+            (e.from == e.to ? '$one ${e.from}' : '$many ${e.from}–${e.to}')) +
         (e.view > 1 ? ' · ${timesLabel(e.view)}' : '');
   }
 
@@ -1925,6 +1931,174 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     _lines = null;
     await _save();
     _undoToast('$what — $done', saved);
+  }
+
+  /// What is read goes in one card, a line for a volume: with ten of them and
+  /// more, of five chapters each, cards were a long pillar of almost nothing.
+  /// Other orders of the parts are cards as before.
+  bool get _inRows {
+    if (!isRead(t)) return false;
+    final parts = t.titleParts;
+    return !parts.any((p) => p.season.isNotEmpty) &&
+        (_partsView == 0 || !_showViews(parts));
+  }
+
+  Widget _rows(BuildContext context, int count, Map<int, EpisodeMark> marks) {
+    final volumes = chapterVolumes(t, count);
+    final last = volumes.fold(0, (a, v) => v.to > a ? v.to : a);
+    final between = [for (final l in _between.values) ...l];
+    final w = last > 0 ? watchedIn(t, 1, last) : 0;
+    var sk = 0;
+    for (var i = 1; i <= last; i++) {
+      if (_skippedNow.contains(i) && !isWatched(t, i)) sk++;
+    }
+    final parts = t.titleParts;
+    num no(Object x) => x is ExtraChapter ? _no(x) : x as int;
+    return ChapterRowsCard(
+      title: t,
+      volumes: volumes,
+      guess: _guess && !t.hasParts,
+      between: between,
+      cell: (i, shown, size) => _cell(context, i, shown, marks[i], size),
+      extra: (e, size) => _cellOf(context, e, size),
+      picked: _picked.value.isEmpty
+          ? null
+          : {
+              for (final (i, p) in parts.indexed)
+                if (_picked.value.contains(p.id)) i,
+            },
+      onHold: widget.viewMode ? null : (v) => _pick([parts[v.part].id]),
+      onName: widget.viewMode
+          ? null
+          : (what, a, b, v) {
+              if (_picked.value.isNotEmpty && v != null && v.part >= 0) {
+                _pick([parts[v.part].id]);
+              } else {
+                unawaited(_nameMenu(what, a, b, v?.part ?? -1));
+              }
+            },
+      drag: widget.viewMode
+          ? null
+          : (
+              start: (x) {
+                _held = x is ExtraChapter ? x : null;
+                setState(() => _sel = (no(x), no(x)));
+              },
+              move: (x) {
+                if (_sel == null || _sel!.$2 == no(x)) return;
+                HapticFeedback.selectionClick();
+                setState(() => _sel = (_sel!.$1, no(x)));
+              },
+              end: _endDrag,
+              cancel: () => setState(() => _sel = null),
+            ),
+      footer: widget.viewMode || last < 1
+          ? const SizedBox.shrink()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _foot(
+                0,
+                (
+                  label: progressUnits(t.str('kind')).items,
+                  from: 1,
+                  to: last,
+                  part: null,
+                  partIndex: -1,
+                ),
+                n: last,
+                w: w,
+                all: w >= last - sk && (w > 0 || sk < last),
+                left: [
+                  for (final e in between)
+                    if (!e.read) e.chapter!.number,
+                ],
+              ),
+            ),
+    );
+  }
+
+  /// A volume or ten chapters at once; [part]: the volume's place among the
+  /// title's parts, -1 = it is not one.
+  Future<void> _nameMenu(String what, int a, int b, int part) async {
+    final n = b - a + 1;
+    final w = n > 0 ? watchedIn(t, a, b) : 0;
+    if (n <= 0 && part >= 0) return editTitlePart(context, t, part);
+    ListTile tile(String key, IconData icon, String text, [String? sub]) =>
+        ListTile(
+          key: Key('name_$key'),
+          leading: Icon(icon),
+          title: Text(text),
+          subtitle: sub == null ? null : Text(sub),
+          onTap: () => Navigator.pop(context, key),
+        );
+    final when = watchSpanOf(t, a, b);
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  what,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text('${watchWords(t).done} $w из $n'),
+              ),
+              if (w < n)
+                tile(
+                  'all',
+                  Icons.done_all,
+                  w == 0 ? 'Прочитано всё' : 'Прочитано и остальное: ${n - w}',
+                  'спрошу когда',
+                ),
+              if (w > 0)
+                tile(
+                  'when',
+                  Icons.edit_calendar,
+                  when == null ? 'Указать день' : 'Другой день',
+                  when == null
+                      ? null
+                      : 'сейчас: ${when.$1 == when.$2 ? dayLabel(when.$1) : spanLabel(when.$1, when.$2)}',
+                ),
+              if (w > 0) tile('off', Icons.remove_done, 'Снять отметки'),
+              if (part >= 0) ...[
+                tile('rate', Icons.star_outline, 'Оценка тома'),
+                tile('edit', Icons.edit_outlined, 'Изменить том'),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (r == null || !mounted) return;
+    final saved = jsonClone(t.data);
+    switch (r) {
+      case 'rate':
+        return _rateSeason(_groups(0)[part]);
+      case 'edit':
+        return editTitlePart(context, t, part);
+      case 'off':
+        unmarkWatched(t, a, b);
+        t.data['ratedSeen'] = true;
+        readBetween(t, a, b, false);
+        await _save();
+        _undoToast('$what — не прочитано', saved);
+      case final all:
+        final d = await askWatchDay(context, read: true, subtitle: what);
+        if (d == null || !mounted) return;
+        if (all == 'all') {
+          markRest(t, a, b, day: d);
+          readBetween(t, a, b, true);
+        } else {
+          setDayOfWatched(t, a, b, d);
+        }
+        await _save();
+        _undoToast('$what — ${d.isEmpty ? 'без даты' : dayLabel(d)}', saved);
+    }
   }
 
   List<Widget> _diary(List<DiaryEntry> diary, String unit) {

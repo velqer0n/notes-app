@@ -95,15 +95,16 @@ class PageLooks extends ChangeNotifier {
               if (a.id == c.att && a.hasBlob) (n, c, a),
   ];
 
-  /// Pages of chapters not looked at yet.
-  int left() {
+  /// Pages of chapters not looked at yet, of all comics or of some.
+  int left({bool Function(Node)? where}) {
     var sum = 0;
     // One look at the folder, not one for every chapter.
     final here = {
       if (_dir.existsSync())
         for (final f in _dir.listSync()) f.path,
     };
-    for (final (_, c, a) in chapters()) {
+    for (final (n, c, a) in chapters()) {
+      if (where != null && !where(n)) continue;
       if (!here.contains(_file(a.id).path)) sum += math.max(1, c.pages);
     }
     return sum;
@@ -150,9 +151,86 @@ class PageLooks extends ChangeNotifier {
     }
   }
 
+  /// The files of chapters looked at since the app was started, in order.
+  final fresh = <String>[];
+
+  /// What one looks for is most often seen just now: comics opened lately go
+  /// first, in them the chapters before the place where one reads, back from
+  /// it, then the rest.
+  List<(Node, Chapter, Attachment)> _lately(
+    List<(Node, Chapter, Attachment)> all,
+  ) {
+    final by = <String, List<(Node, Chapter, Attachment)>>{};
+    for (final x in all) {
+      (by[x.$1.id] ??= []).add(x);
+    }
+    int opened(Node n) => vault.log.opened[n.id] ?? 0;
+    final comics = by.values.toList();
+    final order = {for (final (i, l) in comics.indexed) l: i};
+    comics.sort((a, b) {
+      final d = opened(b.first.$1).compareTo(opened(a.first.$1));
+      return d != 0 ? d : order[a]!.compareTo(order[b]!);
+    });
+    return [
+      for (final l in comics)
+        ...() {
+          final at = l.indexWhere((x) => x.$2.id == mangaPlace(x.$1)?.chapter);
+          return at < 0
+              ? l
+              : [...l.sublist(0, at + 1).reversed, ...l.sublist(at + 1)];
+        }(),
+    ];
+  }
+
+  /// One chapter, kept when it is done. False: stopped.
+  Future<bool> _chapter(Attachment a, Future<bool> Function() onPage) async {
+    final z = await PageZip.open(sealed(vault, a.id));
+    final out = <Grey?>[];
+    for (final e in z.pages()) {
+      if (!await onPage()) return false;
+      Pixels? p;
+      try {
+        p = await pagePixels(await z.read(e), 300);
+      } on CorruptDataException {
+        // This page is spoiled, the others may do.
+      }
+      out.add(p == null ? null : await _look(p));
+    }
+    if (vault.isDisposed) return false;
+    await _dir.create(recursive: true);
+    await writeAtomic(
+      _file(a.id),
+      await vault.cipher.encrypt(_pack(out), aad: _mark(a)),
+    );
+    fresh.add(a.id);
+    return true;
+  }
+
+  bool _quiet = false;
+
+  /// Chapters just read, by their files: looked at without a word, for a
+  /// screenshot of them is what is looked for next.
+  Future<void> lookAt(Set<String> files) async {
+    if (_quiet || working || vault.isDisposed) return;
+    _quiet = true;
+    try {
+      for (final (_, _, a) in chapters()) {
+        if (!files.contains(a.id) || _file(a.id).existsSync()) continue;
+        if (!await _chapter(a, () async => !vault.isDisposed && !working)) {
+          return;
+        }
+      }
+    } catch (_) {
+      // Another time, with all the others.
+    } finally {
+      _quiet = false;
+    }
+  }
+
   /// Looks at the pages not seen yet: goes on while the app is used, can be
-  /// stopped and gone on with.
-  Future<void> run(PlatformServices s) async {
+  /// stopped and gone on with. [rank]: comics with a smaller number go first,
+  /// those below 0 are left.
+  Future<void> run(PlatformServices s, {int Function(Node)? rank}) async {
     if (working) return;
     var stop = false;
     final work = BackgroundWork.instance;
@@ -163,7 +241,10 @@ class PageLooks extends ChangeNotifier {
     );
     notifyListeners();
     var bad = 0, done = 0;
-    final total = math.max(1, left());
+    final total = math.max(
+      1,
+      left(where: rank == null ? null : (n) => rank(n) >= 0),
+    );
     try {
       await _dir.create(recursive: true);
       final files = {
@@ -175,32 +256,32 @@ class PageLooks extends ChangeNotifier {
           await f.delete();
         }
       }
-      for (final (_, c, a) in chapters()) {
+      final all = _lately(chapters());
+      final order = rank == null
+          ? all
+          : [
+              for (final k in {
+                for (final x in all) rank(x.$1),
+              }.toList()..sort())
+                if (k >= 0)
+                  for (final x in all)
+                    if (rank(x.$1) == k) x,
+            ];
+      for (final (_, c, a) in order) {
         if (stop || vault.isDisposed) break;
         if (_file(a.id).existsSync()) continue;
         final from = done;
         try {
-          final z = await PageZip.open(sealed(vault, a.id));
-          final out = <Grey?>[];
-          for (final e in z.pages()) {
+          final whole = await _chapter(a, () async {
             await work.turn(t);
-            if (stop || vault.isDisposed) break;
+            if (stop || vault.isDisposed) return false;
             work.update(t, line: '$done из $total', progress: done / total);
-            Pixels? p;
-            try {
-              p = await pagePixels(await z.read(e), 300);
-            } on CorruptDataException {
-              // This page is spoiled, the others may do.
-            }
-            out.add(p == null ? null : await _look(p));
             if (done < total) done++;
             if (done % 10 == 0) notifyListeners();
-          }
-          if (stop || vault.isDisposed) break;
-          await writeAtomic(
-            _file(a.id),
-            await vault.cipher.encrypt(_pack(out), aad: _mark(a)),
-          );
+            return true;
+          });
+          if (!whole) break;
+          notifyListeners();
         } catch (_) {
           bad++;
         }
@@ -223,11 +304,14 @@ class PageLooks extends ChangeNotifier {
   }
 
   /// Pages that show [asked], the surest first. [not]: the page it was taken
-  /// from, a chapter's file and a number.
+  /// from, a chapter's file and a number. [files]: only in these chapters,
+  /// and then only what is surely it: with few pages to compare with a chance
+  /// likeness seems the best.
   Future<List<FoundPage>> find(
     Pixels asked, {
     (String, int)? not,
     bool Function(Node)? where,
+    Set<String>? files,
     bool Function()? stopped,
   }) async {
     bool stop() => vault.isDisposed || (stopped?.call() ?? false);
@@ -238,6 +322,7 @@ class PageLooks extends ChangeNotifier {
       if (stop()) return const [];
       if (vault.isAgeOut(n) || vault.ages.files.contains(a.id)) continue;
       if (where != null && !where(n)) continue;
+      if (files != null && !files.contains(a.id)) continue;
       for (final (i, g) in (await _read(a) ?? const <Grey?>[]).indexed) {
         if (g == null || not == (a.id, i)) continue;
         all['${a.id}:$i'] = g;
@@ -263,6 +348,12 @@ class PageLooks extends ChangeNotifier {
     }
     SealedSource.forget();
     out.sort((a, b) => b.sure.compareTo(a.sure));
+    if (files != null) {
+      return [
+        for (final f in out)
+          if (f.sure >= surePage) f,
+      ];
+    }
     return out.take(worthShowing([for (final f in out) f.sure])).toList();
   }
 }

@@ -272,6 +272,7 @@
    "lib/ui/manga/pick_photos.dart",
    "lib/ui/manga/better*",
    "lib/ui/manga/comic_cover.dart",
+   "lib/data/chapter_rows.dart",
    "lib/data/manga.dart",
    "lib/data/page_fix.dart",
    "lib/data/page_stamp.dart",
@@ -460,6 +461,7 @@
   "bugs": [],
   "files": [
    "lib/ui/widgets/title_*",
+   "lib/ui/widgets/chapter_rows_card.dart",
    "lib/ui/widgets/episode_grid.dart",
    "lib/ui/widgets/mark_watched.dart",
    "lib/ui/widgets/watch_day.dart",

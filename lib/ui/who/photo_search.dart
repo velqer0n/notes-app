@@ -11,6 +11,7 @@ import '../../data/photo_index.dart';
 import '../../data/photo_look.dart';
 import '../../data/search_places.dart';
 import '../../data/vault.dart';
+import '../../services/background_work.dart';
 import '../../services/drawn_net.dart';
 import '../app_scope.dart';
 import '../manga/comic_words_ui.dart' show photoWords;
@@ -143,18 +144,108 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
   void dispose() {
     _index?.removeListener(_changed);
     _looks.removeListener(_changed);
+    if (_own) {
+      if (_looks.task case final t?) BackgroundWork.instance.stop(t);
+    }
     ++_run;
     _sel.dispose();
     super.dispose();
   }
 
-  bool _was = false;
+  bool _was = false, _wasPages = false;
 
-  /// Looked through to the end: searched anew.
+  /// The step the last search began with, and how many pages it gave.
+  int _begin = 0, _had = 0;
+
+  /// The pages are looked at because nothing was found among those seen: that
+  /// stops by itself with the first find, or when one leaves.
+  bool _own = false;
+  Pixels? _what;
+
+  /// How many of the chapters looked at now were searched, and whether that
+  /// goes on.
+  int _tried = 0;
+  bool _trying = false;
+
+  /// Chapters just looked at are searched at once, not at the end of all.
+  Future<void> _try() async {
+    final p = _what;
+    if (_trying || _looking || p == null) return;
+    _trying = true;
+    final run = _run;
+    try {
+      while (mounted && run == _run && _tried < _looks.fresh.length) {
+        final files = _looks.fresh.sublist(_tried).toSet();
+        _tried = _looks.fresh.length;
+        final v = context.vault;
+        final l = await _looks.find(
+          p,
+          not: widget.notPage,
+          files: files,
+          where: (n) => _places.stepOf(v, n) >= 0,
+          stopped: () => !mounted || run != _run,
+        );
+        if (!mounted || run != _run) return;
+        final had = {for (final f in _pages) (f.chapter.att, f.page)};
+        var now = [
+          for (final f in l)
+            if (!had.contains((f.chapter.att, f.page))) f,
+        ];
+        if (now.isEmpty) continue;
+        // One place at a time, as the search itself goes.
+        int at(FoundPage f) => _places.stepOf(v, f.comic);
+        final first = _pages.isEmpty && _same.isEmpty
+            ? now.map(at).reduce(math.min)
+            : _step;
+        now = [
+          for (final f in now)
+            if (at(f) <= first) f,
+        ];
+        if (now.isEmpty) continue;
+        setState(() {
+          _pages = [..._pages, ...now];
+          _step = first;
+          _where = _places.steps(v).elementAtOrNull(_step)?.displayTitle ?? '';
+        });
+        if (_own) {
+          if (_looks.task case final t?) BackgroundWork.instance.stop(t);
+        }
+      }
+    } finally {
+      _trying = false;
+    }
+  }
+
+  int _unseen(Vault v) => _places.everywhere
+      ? _looks.left()
+      : _looks.left(where: (n) => _places.stepOf(v, n) >= 0);
+
+  void _lookFurther() {
+    final v = context.vault, places = _places;
+    unawaited(
+      _looks.run(
+        context.services,
+        rank: places.everywhere ? null : (n) => places.stepOf(v, n),
+      ),
+    );
+  }
+
   void _changed() {
-    final now = _index!.working || _looks.working;
-    if (_was && !now) unawaited(_look());
+    // Photos looked through to the end are searched anew; of the pages each
+    // chapter was, as it came, and at the end all together once more, for what
+    // is not quite the same.
+    final now = _index!.working, pages = _looks.working;
+    final ended = _was && !now, over = _wasPages && !pages;
     _was = now;
+    _wasPages = pages;
+    if (over) _own = false;
+    if (ended) {
+      unawaited(_look());
+    } else if (over && _pages.length == _had && !_looking) {
+      unawaited(_look(again: true));
+    } else {
+      unawaited(_try());
+    }
     if (mounted) setState(() {});
   }
 
@@ -250,9 +341,10 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
   }
 
   /// [on]: the places after those looked in already, all else kept.
-  Future<void> _look({bool on = false}) async {
+  /// [again]: the last search once more, now that there is more to search.
+  Future<void> _look({bool on = false, bool again = false}) async {
     final run = ++_run;
-    if (!on) {
+    if (!on && !(again && _begin > 0)) {
       _step = 0;
       _same = _like = const [];
       _pages = const [];
@@ -276,20 +368,29 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     }
     final q = await _grey(p);
     if (!mounted || run != _run) return;
+    _what = p;
+    _tried = _looks.fresh.length;
     final v = context.vault;
     final steps = _places.steps(v);
-    var step = on ? _step + 1 : 0;
+    var step = again
+        ? _begin
+        : on
+        ? _step + 1
+        : 0;
+    _begin = step;
+    var found = false;
     for (; step < steps.length; step++) {
       final at = step;
       setState(() => _step = at);
-      final found = await _lookIn(
+      final here = await _lookIn(
         run,
         p,
         q,
         _places.everywhere ? null : (n) => _places.stepOf(v, n) == at,
       );
-      if (found == null) return;
-      if (found) {
+      if (here == null) return;
+      if (here) {
+        found = true;
         _where = steps[at]?.displayTitle ?? '';
         break;
       }
@@ -297,7 +398,15 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     if (step == steps.length) step--;
     _step = step;
     await _lookWho(run, p, v, step);
-    if (mounted && run == _run) setState(() => _looking = false);
+    if (!mounted || run != _run) return;
+    setState(() => _looking = false);
+    _had = _pages.length;
+    final none = _same.isEmpty && _pages.isEmpty || on && !found;
+    if (none && !again && !_looks.working && _unseen(v) > 0) {
+      _own = true;
+      _lookFurther();
+    }
+    unawaited(_try());
   }
 
   /// The frame itself in one of the places. Null: not wanted any more.
@@ -392,7 +501,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
     final store = DrawnStore.instance;
     final steps = _places.steps(v);
     final left = index.left(faces: store.ready);
-    final pagesLeft = _looks.working ? 0 : _looks.left();
+    final pagesLeft = _looks.working ? 0 : _unseen(v);
     List<MediaItem> items(List<String> ids) {
       final by = {for (final it in v.filesShown(ids.toSet())) it.$2.id: it};
       return [for (final id in ids) ?by[id]];
@@ -450,7 +559,18 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                                 'Кадр есть в заметках: ${same.length}',
                               if (_pages.isNotEmpty)
                                 'Страниц комиксов: ${_pages.length}',
-                              if (same.isEmpty && _pages.isEmpty)
+                              if (same.isEmpty &&
+                                  _pages.isEmpty &&
+                                  _looks.working)
+                                'Среди просмотренного такого кадра нет. Смотрю '
+                                    'остальные страницы комиксов, сначала '
+                                    'недавно открытые'
+                              else if (same.isEmpty &&
+                                  _pages.isEmpty &&
+                                  pagesLeft > 0)
+                                'Пока не нашёл: часть страниц комиксов ещё не '
+                                    'просмотрена'
+                              else if (same.isEmpty && _pages.isEmpty)
                                 _places.everywhere || _places.rest
                                     ? 'Такого кадра в заметках и комиксах нет'
                                     : 'Такого кадра в этих папках нет',
@@ -617,13 +737,18 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                   'ПОСМОТРЕТЬ',
                   style: TextStyle(color: context.accent),
                 ),
-                onTap: () => unawaited(_looks.run(context.services)),
+                onTap: _lookFurther,
               ),
             if (_looks.working)
               ListTile(
                 leading: const Icon(Icons.hourglass_top),
                 title: Text('Смотрю страницы: ${_looks.task!.line}'),
-                subtitle: const Text('Когда закончу, поищу ещё раз'),
+                subtitle: const Text('Найденное появится сразу'),
+                trailing: TextButton(
+                  key: const Key('searchPagesStop'),
+                  onPressed: () => BackgroundWork.instance.stop(_looks.task!),
+                  child: const Text('СТОП'),
+                ),
               ),
             if (index.working)
               ListTile(

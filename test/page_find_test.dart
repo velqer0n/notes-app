@@ -146,9 +146,7 @@ void main() {
         .push(
           MaterialPageRoute<void>(builder: (_) => PhotoSearchScreen(asked)),
         );
-    await pumpUntil(tester, find.byKey(const Key('searchFillPages')));
-    expect(find.textContaining('страниц комиксов: 8'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('searchFillPages')));
+    // Not looked at yet: that goes by itself, and the find is shown at once.
     await pumpUntil(tester, find.byKey(const Key('foundPage_0')));
     expect(find.byKey(const Key('foundPage_1')), findsNothing);
     expect(find.textContaining('Глава 2, стр. 3'), findsOneWidget);
@@ -239,11 +237,9 @@ void main() {
             builder: (_) => PhotoSearchScreen(asked, from: a.id),
           ),
         );
-    await pumpUntil(tester, find.byKey(const Key('searchFillPages')));
+    await pumpUntil(tester, find.byKey(const Key('searchOn')));
     // The folder it is asked in goes first, the shut one is not searched.
     expect(find.text('Автор А → Манга → всё остальное'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('searchFillPages')));
-    await pumpUntil(tester, find.byKey(const Key('searchOn')));
     // Nothing in the first: gone on by itself. Found in the second: stopped.
     expect(find.textContaining('Нашлось в «Манга»'), findsOneWidget);
     expect(find.text('Пруд'), findsOneWidget);
