@@ -223,7 +223,7 @@ class WebChaptersRun {
       // Then it is seen when it is.
     }
     if (free == null) return true;
-    if (!_warned && ahead > free - _spare) {
+    if (!_warned && ahead > 0 && ahead > free - _spare) {
       _warned = true;
       Toasts.instance.show(
         'Может не хватить места: главам нужно ещё примерно '
@@ -542,7 +542,7 @@ class WebChaptersRun {
           ? 'Комикса больше нет'
           : [
               if (full)
-                'Кончилось место на телефоне'
+                'Кончилось место, остальное ждёт в «Загрузках»'
               else if (stopped)
                 'Остановлено',
               _old > 0 && _old >= put
@@ -550,7 +550,7 @@ class WebChaptersRun {
                         ? 'Глав проверено: $put, добавлено страниц: $_pages'
                         : 'Глав проверено: $put, новых страниц нет'
                   : 'Глав: $put, страниц: $_pages',
-              if (missed.isNotEmpty) 'не всё дошло: ${missed.length}',
+              if (missed.isNotEmpty && !full) 'не всё дошло: ${missed.length}',
             ].join(', '),
       failed: _gone || missed.isNotEmpty,
     );

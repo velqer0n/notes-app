@@ -226,13 +226,6 @@ void main() {
     work.dismiss(a);
     await t.pump();
   });
-}
-
-/// A spinner keeps turning while a task runs: pumpAndSettle would not end.
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 6; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
-  }
 
   test('sites: two at a time, in the order the user gives', () async {
     final w = BackgroundWork.instance..reset();
@@ -261,4 +254,11 @@ Future<void> _settle(WidgetTester tester) async {
     expect(went, [0, 1, 3, 2]);
     w.reset();
   });
+}
+
+/// A spinner keeps turning while a task runs: pumpAndSettle would not end.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }

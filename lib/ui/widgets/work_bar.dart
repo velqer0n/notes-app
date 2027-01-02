@@ -126,7 +126,18 @@ class WorkBar extends StatelessWidget {
                   child: const Text('СТОП'),
                 )
               else ...[
-                if (missed > 0 && !private)
+                // Two words side by side leave no place for what happened.
+                if (missed > 0 && !private && t.action != null)
+                  IconButton(
+                    key: const Key('workRetry'),
+                    icon: Icon(
+                      Icons.refresh,
+                      color: NColors.yellow,
+                      semanticLabel: 'Повторить',
+                    ),
+                    onPressed: () => w.retryFailed(t),
+                  )
+                else if (missed > 0 && !private)
                   TextButton(
                     key: const Key('workRetry'),
                     onPressed: () => w.retryFailed(t),

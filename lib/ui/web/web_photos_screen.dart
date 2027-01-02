@@ -30,6 +30,7 @@ import '../story/story_add.dart' show fillStory, keepBooks;
 import '../pc_files_screen.dart';
 import '../theme.dart';
 import '../widgets/work_bar.dart' show WorkScreen;
+import 'web_article_ui.dart';
 import 'web_chapters_load.dart';
 import 'web_download.dart';
 import 'web_files_load.dart';
@@ -50,6 +51,7 @@ Future<void> openWebPhotos(
   List<WebFile>? rest,
   bool whole = false,
   bool text = false,
+  bool article = false,
   WebReady? ready,
 }) async {
   // The browser may be open in several tabs, each a page of its own; a phone
@@ -79,6 +81,7 @@ Future<void> openWebPhotos(
     rest: rest,
     whole: whole,
     text: text,
+    article: article,
     ready: ready,
     closed: closed,
   );
@@ -205,6 +208,9 @@ class WebPhotosScreen extends StatefulWidget {
   /// The link is of a story: its parts are wanted.
   final bool text;
 
+  /// Saves the page as a note as soon as it is open.
+  final bool article;
+
   /// A list that stood open over the page when the app was closed.
   final WebReady? ready;
 
@@ -219,6 +225,7 @@ class WebPhotosScreen extends StatefulWidget {
     this.ready,
     this.whole = false,
     this.text = false,
+    this.article = false,
     this.rest,
     super.key,
     required this.page,
@@ -659,6 +666,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         if (widget.ready != null && mounted) return _resume(widget.ready!);
         if (widget.whole && mounted) return _takeWhole();
         if (widget.text && mounted) return _takeTextOpened();
+        if (widget.article && mounted) return _takeTextOpened(article: true);
         if (widget.rest case final l? when mounted) {
           final services = context.services;
           final agent = await _page.agent();
@@ -887,14 +895,83 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   // -------------------------------------------------------- a story's text
 
-  Future<void> _takeTextOpened() async {
+  Future<void> _takeTextOpened({bool article = false}) async {
     setState(() => _going = 'Открываю');
     for (var i = 0; i < 60 && _page.loaded.value < 100; i++) {
       if (!await _wait(500)) break;
     }
     final ok = await _wait(900);
     if (mounted) setState(() => _going = null);
-    if (ok) await _takeText();
+    if (ok) await (article ? _takeArticle() : _takeText());
+  }
+
+  /// News, a guide, a recipe: a note with the pictures in their places.
+  Future<void> _takeArticle() async {
+    final v = context.vault, services = context.services;
+    final url = _page.address.value.split('#').first;
+    _stop = false;
+    setState(() => _going = 'Читаю страницу');
+    WebArticle? a;
+    try {
+      final said = await _page
+          .run(pageTextScript())
+          .timeout(const Duration(seconds: 20));
+      a = articleSaid(said, url);
+    } catch (_) {}
+    if (!mounted) return;
+    if (a == null) {
+      return _stay('Страница ещё открывается. Попробуйте чуть позже');
+    }
+    if (isShutSite(url) || a.shut) {
+      return _stay('Этот сайт не разрешает копировать текст, поэтому не беру');
+    }
+    if (a.isEmpty) return _stay('Статьи здесь не видно');
+    if (!await _wait4User() || !mounted) return;
+    setState(() => _going = null);
+    final here = widget.node;
+    final w = await askArticle(
+      context,
+      a,
+      node: here == null || here.isFolder || isStory(here) || isComicNote(here)
+          ? null
+          : here,
+      parentId: widget.parentId ?? here?.parentId,
+    );
+    if (w == null || !mounted) return;
+    final urls = !w.pictures
+        ? const <String>[]
+        : w.recipe
+        ? [if (a.recipe!.picture.isNotEmpty) a.recipe!.picture]
+        : a.pics.values.toList();
+    final pics = <String, Uint8List>{};
+    setState(() => _going = 'Сохраняю');
+    final asker = WebAsker(services, await _page.agent(), url, page: _page);
+    for (final (i, u) in urls.indexed) {
+      if (_stop || !mounted) break;
+      setState(() => _going = 'Картинка ${i + 1} из ${urls.length}');
+      try {
+        final x = await asker.picture(u, tries: 2, stopped: () => _stop);
+        // Dots and signs are no pictures.
+        if (x.ok && x.bytes.length >= 1500) pics[u] = x.bytes;
+      } catch (_) {}
+    }
+    if (!mounted || v.isDisposed) return;
+    setState(() => _going = 'Сохраняю');
+    final nav = Navigator.of(context);
+    final n = await keepArticle(v, services, a, w, url, pics);
+    if (mounted) setState(() => _going = null);
+    final lost = urls.length - pics.length;
+    Toasts.instance.show(
+      [
+        w.recipe ? 'Рецепт сохранён' : 'Статья сохранена',
+        if (lost > 0) 'Картинок не взялось: $lost',
+      ].join('. '),
+      action: ToastAction('ОТКРЫТЬ', () {
+        if (nav.mounted && !v.isDisposed && v.get(n.id) != null) {
+          unawaited(openNode(nav.context, n));
+        }
+      }),
+    );
   }
 
   void _stay(String why) {
@@ -1151,6 +1228,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     final x = _sniff;
     if (x == null) return ('Собрать всё', Icons.download, '');
     const text = ('Взять текст', Icons.auto_stories_outlined, 'text');
+    const article = ('Сохранить статью', Icons.article_outlined, 'article');
     if (isTextSite(_page.address.value) &&
         (_letters > 400 || _chapters.length > 1)) {
       return text;
@@ -1170,7 +1248,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         'chapters',
       );
     }
-    if (x.photos < 3 && _letters > 1500) return text;
+    if (x.photos < 3 && _letters > 1500) {
+      return widget.node != null && isStory(widget.node!) ? text : article;
+    }
     return ('Собрать всё', Icons.download, '');
   }
 
@@ -1759,6 +1839,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     bool whole = false,
   }) async {
     if (want == 'text') return _takeText();
+    if (want == 'article') return _takeArticle();
     final from = _page.address.value;
     WebArea? area;
     if (_area != null) {
@@ -2585,6 +2666,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   await _gather();
                 case 'text':
                   await _takeText();
+                case 'article':
+                  await _takeArticle();
                 case 'about':
                   await _takeAbout();
                 case 'whole':
@@ -2641,7 +2724,13 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                 const PopupMenuItem(
                   key: Key('webText'),
                   value: 'text',
-                  child: Text('Взять текст'),
+                  child: Text('Взять текст рассказом'),
+                ),
+              if (_opened && !_busy)
+                const PopupMenuItem(
+                  key: Key('webArticle'),
+                  value: 'article',
+                  child: Text('Сохранить статью в заметку'),
                 ),
               if (_opened)
                 const PopupMenuItem(

@@ -222,6 +222,14 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
               ),
             if (link != null)
               ListTile(
+                key: const Key('shareArticle'),
+                leading: const Icon(Icons.article_outlined),
+                title: const Text('Сохранить статью или рецепт'),
+                subtitle: const Text('текст с картинками, без рекламы и меню'),
+                onTap: () => Navigator.pop(c, 'article'),
+              ),
+            if (link != null)
+              ListTile(
                 key: const Key('shareWeb'),
                 leading: const Icon(Icons.travel_explore),
                 title: const Text('Собрать фото, главы или файлы'),
@@ -279,7 +287,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     await d.giveUp();
     return;
   }
-  if (r == 'web' || r == 'whole' || r == 'tale') {
+  if (r == 'web' || r == 'whole' || r == 'tale' || r == 'article') {
     await d.discard();
     if (context.mounted) {
       await openWebPhotos(
@@ -287,6 +295,7 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
         look: link,
         whole: r == 'whole',
         text: r == 'tale',
+        article: r == 'article',
       );
     }
     return;

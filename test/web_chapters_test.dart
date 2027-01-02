@@ -1600,4 +1600,30 @@ void main() {
     }
     await t.pump(const Duration(seconds: 30));
   });
+
+  testWidgets('a full phone: it stops, says so, and the rest waits', (t) async {
+    final (s, n) = await begin(t);
+    final v = t.element(find.byType(Scaffold).first).vault;
+    s.free = 100 << 20;
+    await open(t, n, 'a.site/kano');
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('webChaptersTake')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webSave')));
+    bool ended() => BackgroundWork.instance.tasks.any(
+      (x) => !x.running && x.title.startsWith('Главы') && x.failed,
+    );
+    await till(t, ended);
+    expect(ended(), isTrue);
+    expect(chaptersOf(n), hasLength(1));
+    final said = BackgroundWork.instance.tasks.map((x) => x.result).join();
+    expect(said, contains('Кончилось место'));
+    expect([for (final x in waitingForRest(v)) x.id], [n.id]);
+    await t.pump(const Duration(seconds: 30));
+  });
 }

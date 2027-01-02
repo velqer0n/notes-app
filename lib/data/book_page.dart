@@ -763,7 +763,7 @@ const _pageText = r'''
     } catch(x) {}
   }
   var d = document.documentElement.cloneNode(true);
-  Array.prototype.forEach.call(d.querySelectorAll('script,style,svg,iframe,noscript'), function(e){ e.remove() });
+  Array.prototype.forEach.call(d.querySelectorAll('script:not([type="application/ld+json"]),style,svg,iframe,noscript'), function(e){ e.remove() });
   return JSON.stringify({size: most, shut: shut, html: d.outerHTML.slice(0, 6e6)});
 })()
 ''';

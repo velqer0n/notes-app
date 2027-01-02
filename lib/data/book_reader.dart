@@ -13,12 +13,14 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
+import 'models.dart';
 import 'ole.dart';
 import 'story.dart';
 
 part 'book_mobi.dart';
 part 'book_office.dart';
 part 'book_page.dart';
+part 'web_article.dart';
 
 class Book {
   String title;
