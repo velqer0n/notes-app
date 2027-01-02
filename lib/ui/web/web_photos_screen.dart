@@ -535,6 +535,22 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       await _findList();
       if (!mounted) return;
       final l = _lists.whole(_page.address.value);
+      // The page of the comic may have more of them than it shows at once.
+      if (_comicPage.isNotEmpty) {
+        final here = _page.address.value, key = pageShape(here);
+        setState(() => _going = 'Ищу главы');
+        if (!await _openPage(_comicPage)) return setState(() => _going = null);
+        setState(() => _going = null);
+        await _look();
+        if (!mounted) return;
+        if (_chapters.length > 1 && pageShape(_chapters.first.url) == key) {
+          return _gather(want: 'chapters', whole: true);
+        }
+        setState(() => _going = 'Ищу главы');
+        await _openPage(here);
+        if (!mounted) return;
+        setState(() => _going = null);
+      }
       if (l.length < 2) return _gather(want: 'photos', more: webAllAhead);
       return _takeAll(l);
     }
@@ -905,6 +921,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       try {
         final x = chapterListSaid(await _page.run(chapterListScript));
         if (x == null) return;
+        if (x.up.isNotEmpty) _comicPage = x.up;
         if (x.done) return _lists.add(x.links);
       } catch (_) {
         return;
@@ -912,6 +929,76 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 400));
       if (!mounted) return;
     }
+  }
+
+  /// Where the comic of the open chapter lives, as far as it is known.
+  String _comicPage = '';
+
+  /// A site draws thirty chapters of a list and keeps the rest on its other
+  /// pages: they are turned one after another, whichever of them is open.
+  Future<List<WebFile>> _wholeList(List<WebFile> seen) async {
+    final from = _page.address.value.split('#').first, one = seen.first.url;
+    final by = {for (final f in seen) chapterKey(f.url): f};
+    final was = _going;
+    _stop = false;
+    void say() {
+      if (mounted) setState(() => _going = 'Ищу все главы: ${by.length}');
+    }
+
+    say();
+    Future<bool> more() async {
+      final had = by.length;
+      try {
+        final x = PageSniff.of(await _page.run(sniffScript));
+        for (final f in chapterLinks(x?.links ?? const [])) {
+          if (pageShape(f.url) == pageShape(one)) by[chapterKey(f.url)] ??= f;
+        }
+      } catch (_) {
+        // The page is changing.
+      }
+      return by.length > had;
+    }
+
+    var all = false;
+    try {
+      final x = chapterListSaid(await _page.run(listInDataScript(one)));
+      if (x != null && x.links.length > by.length) {
+        for (final f in x.links) {
+          by[chapterKey(f.url)] ??= f;
+        }
+        all = true;
+      }
+    } catch (_) {
+      // It says nothing of itself.
+    }
+    final done = <String>[];
+    for (var vain = 0; !all && vain < 2 && done.length < 400;) {
+      var t = (now: '', to: '');
+      try {
+        t = listTurned(await _page.run(listTurnScript(one, done)));
+      } catch (_) {}
+      if (!mounted || t.to.isEmpty) break;
+      if (done.isEmpty) {
+        // Only asked where it is.
+        done.add(t.now);
+        continue;
+      }
+      done.add(t.to);
+      var came = false;
+      for (var i = 0; i < 14 && !came; i++) {
+        if (!await _wait(500)) break;
+        if (_page.loaded.value == 100) came = await more();
+      }
+      if (_stop || !mounted) break;
+      say();
+      vain = came ? 0 : vain + 1;
+    }
+    if (mounted && _page.address.value.split('#').first != from) {
+      _stop = false;
+      await _openPage(from);
+    }
+    if (mounted) setState(() => _going = was);
+    return by.values.toList();
   }
 
   WebChapterName _nameHere(String title, PageAhead a, String url) =>
@@ -1389,7 +1476,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         if (f.press > 0) f,
     ];
     final photos = g.photos;
-    final chapters = marked ? g.pages : chapterLinks(g.pages);
+    var chapters = marked ? g.pages : chapterLinks(g.pages);
     final pages = inside || photos.isEmpty && files.isEmpty && buttons.isEmpty
         ? g.pages
         : const <WebFile>[];
@@ -1420,6 +1507,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         ? 'photos'
         : await _what(have);
     if (what == null || !mounted) return;
+    if (what == 'chapters' && !marked && !inside) {
+      have[what] = chapters = await _wholeList(chapters);
+      if (!mounted) return;
+    }
     if (whole && what == 'chapters') {
       _lists.add(chapters);
       final l = _lists.whole(chapters.first.url);
@@ -2127,6 +2218,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   await _gather();
                 case 'text':
                   await _takeText();
+                case 'whole':
+                  _stop = false;
+                  await _takeWhole();
                 case 'inside':
                   await _gather(inside: true);
                 case 'teach':
@@ -2150,6 +2244,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   key: Key('webOutside'),
                   value: 'outside',
                   child: Text('Открыть в браузере телефона'),
+                ),
+              if (_opened && const {'chapters', 'photos'}.contains(_offer.$3))
+                const PopupMenuItem(
+                  key: Key('webWhole'),
+                  value: 'whole',
+                  child: Text('Скачать комикс целиком'),
                 ),
               if (_opened && _offer.$3.isNotEmpty)
                 const PopupMenuItem(

@@ -47,6 +47,12 @@ class _Page extends WebPage {
   final said = <String, int>{};
   final listed = <String, List<String>>{};
 
+  /// Other pages of a list of chapters, drawn in the place of the first.
+  final more = <String, List<List<Map<String, Object?>>>>{};
+
+  /// The page of a comic its chapter leads to.
+  var up = '';
+
   /// How many looks a page takes to come.
   final slow = <String, int>{};
 
@@ -100,6 +106,19 @@ class _Page extends WebPage {
         final u? => {'u': u},
         _ => null,
       });
+    }
+    if (script.contains('/*chapter list*/') && up.isNotEmpty) {
+      return jsonEncode({'done': true, 'links': <Object>[], 'up': up});
+    }
+    if (script.contains('/*list turn*/')) {
+      final l = more[address.value];
+      if (l == null) return 'null';
+      final m = RegExp(r'done = (\[.*?\]);').firstMatch(script)!;
+      final done = jsonDecode(m[1]!) as List;
+      if (done.isEmpty) return jsonEncode({'now': '1', 'to': '0'});
+      if (done.length > l.length) return jsonEncode({'now': '', 'to': ''});
+      pages[address.value] = l[done.length - 1];
+      return jsonEncode({'now': '', 'to': '${done.length + 1}'});
     }
     var l = pages[address.value] ?? const [];
     // A page that is still coming: a part of it, and no number yet.
@@ -1149,6 +1168,51 @@ void main() {
     ]);
     await t.pump(const Duration(seconds: 30));
   });
+
+  for (final chapter in [false, true]) {
+    testWidgets(
+      'a list of several pages is taken whole, by ${chapter ? 'its chapter' : 'its page'}',
+      (t) async {
+        final (s, n) = await begin(t);
+        const list = 'https://a.site/kano';
+        String at(int i) => 'https://a.site/read/7/90$i.html';
+        // Two at a time, the last first.
+        List<Map<String, Object?>> some(List<int> l) => [
+          for (final i in l) _link(at(i), '1 - $i Имя $i'),
+        ];
+        s.page.pages[list] = some([5, 4]);
+        s.page.more[list] = [
+          some([3, 2]),
+          some([1]),
+        ];
+        s.page.up = list;
+        unawaited(
+          receiveShared(
+            t.element(find.byType(Scaffold).first),
+            SharedData(text: chapter ? at(4) : list),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('shareWhole')));
+        await till(
+          t,
+          () => find.byKey(const Key('webSave')).evaluate().isNotEmpty,
+        );
+        await t.pump(const Duration(seconds: 1));
+        // One of the five is here already.
+        expect(find.text('Глав: 4. Куда?'), findsOneWidget);
+        await t.ensureVisible(find.byKey(const Key('webSave')));
+        await t.tap(find.byKey(const Key('webSave')));
+        await till(t, () => chaptersOf(n).length == 5);
+        await till(t, () => !n.data.containsKey('webLeft'));
+        expect(
+          [for (final c in chaptersOf(n)) c.number],
+          ['1', '2', '3', '4', '5'],
+        );
+        await t.pump(const Duration(seconds: 30));
+      },
+    );
+  }
 
   testWidgets('a link shared from a browser is opened here', (t) async {
     final (s, _) = await begin(t);
