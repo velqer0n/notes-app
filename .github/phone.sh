@@ -29,5 +29,6 @@ save_date dates.txt
 avif avif.txt
 web_files webfiles.txt
 hear hear.txt
+cut_photo cut.txt
 LIST
 cat all.txt

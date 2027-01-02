@@ -97,6 +97,8 @@ void main() {
     await t.ensureVisible(find.byKey(const Key('menu_info')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('menu_info')));
+    // The sizes of its files are counted aside.
+    await pumpUntil(t, find.textContaining('Создан'));
     await _settle(t);
     expect(find.textContaining('Создан'), findsWidgets);
   });

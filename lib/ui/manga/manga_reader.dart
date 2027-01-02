@@ -925,6 +925,7 @@ class MangaReaderState extends State<MangaReader>
                         words: _wordsOn(o, p),
                         mark: _markOn(o, p),
                         crop: _look.shown.crop,
+                        clean: _look.shown.clean,
                         half: c.half,
                         onReplace: () => unawaited(_fix(o, replace: p)),
                         // Two of them meet in the middle.
@@ -1131,6 +1132,7 @@ class MangaReaderState extends State<MangaReader>
               PageImage(o, c.pages.first, c.piece),
               key: Key('strip_${o.chapter.id}_${c.pages.first}_${c.piece}'),
               fill: true,
+              clean: _look.shown.clean,
               words: _wordsOn(o, c.pages.first),
               mark: _markOn(o, c.pages.first),
               onReplace: c.piece > 0

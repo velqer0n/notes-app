@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/avif.dart';
 import '../../core/shown_size.dart';
 import '../../data/manga.dart';
+import '../../data/page_stamp.dart';
 import '../../data/page_zip.dart';
 import '../../data/phone_folder.dart' show sealed;
 import '../../data/photo_look.dart' show Box;
@@ -184,26 +185,160 @@ class OpenChapter {
   }
 
   /// The page without its empty margins, as shares of it; found once.
-  final _crops = <int, Rect>{};
-  Rect? cropOf(int page) => _crops[page];
-  Future<Rect> findCrop(int page, ui.Image image) async =>
-      _crops[page] ??= await contentOf(image);
+  final _crops = <(int, bool), Rect>{};
+  Rect? cropOf(int page, [PageCover? cover]) => _crops[(page, cover != null)];
+  Future<Rect> findCrop(int page, ui.Image image, [PageCover? cover]) async =>
+      _crops[(page, cover != null)] ??= await contentOf(image, cover: cover);
+
+  /// The name of a site in the corner of the pages, once it was looked for.
+  final stamp = ValueNotifier<PageStamp?>(null);
+  bool _sought = false;
+
+  /// Looks at pages all over the chapter, one by one.
+  Future<void> seekStamp() async {
+    if (_sought) return;
+    _sought = true;
+    const most = 30;
+    final step = math.max(1, pages.length / most);
+    final left = <Uint8List>[], right = <Uint8List>[];
+    for (var k = 0.0; k < pages.length; k += step) {
+      try {
+        final c = await _cornersOfPage(k.floor());
+        if (c == null) continue;
+        left.add(c.$1);
+        right.add(c.$2);
+      } catch (_) {
+        // One that does not open tells nothing.
+      }
+    }
+    stamp.value = await compute(findStamp, (left: left, right: right));
+  }
+
+  Future<(Uint8List, Uint8List)?> _cornersOfPage(int page) async {
+    final (w, h) = sizes[page];
+    if (w < cornerW || h < cornerH) return null;
+    final bytes = await zip.read(pages[page]);
+    ui.Image image;
+    if (h > w * 3) {
+      final got = await services.imagePart(bytes, h - cornerH, cornerH);
+      if (got == null) return null;
+      final done = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        got.rgba,
+        got.width,
+        got.height,
+        ui.PixelFormat.rgba8888,
+        done.complete,
+      );
+      image = await done.future;
+    } else {
+      final codec = await ui.instantiateImageCodec(await drawable(bytes));
+      final moves = codec.frameCount > 1;
+      image = (await codec.getNextFrame()).image;
+      codec.dispose();
+      if (moves) {
+        image.dispose();
+        return null;
+      }
+    }
+    try {
+      final a = await cornerOf(image, right: false);
+      final b = await cornerOf(image, right: true);
+      return a == null || b == null ? null : (a, b);
+    } finally {
+      image.dispose();
+    }
+  }
+
+  /// What lies over the stamp of each page.
+  final _covers = <int, PageCover?>{};
+  @visibleForTesting
+  bool covered(int page) => _covers[page] != null;
+
+  /// [image] is the page, or the last piece of it.
+  Future<PageCover?> findCover(int page, ui.Image image) async {
+    final s = stamp.value;
+    // Made smaller, its dots are others.
+    if (s == null || image.width != sizes[page].$1) return null;
+    if (_covers.containsKey(page)) return _covers[page];
+    final corner = await cornerOf(image, right: s.right);
+    final c = corner == null ? null : coverOf(corner, s);
+    if (c == null) return _covers[page] = null;
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      c.rgba,
+      c.r - c.l,
+      c.b - c.t,
+      ui.PixelFormat.rgba8888,
+      done.complete,
+    );
+    final patch = await done.future;
+    return _covers[page] = PageCover(
+      patch,
+      (s.right ? image.width - cornerW : 0) + c.l,
+      cornerH - c.t,
+      image.width,
+    );
+  }
+}
+
+/// A patch over a page [wide] dots wide: its left side, and how high over the
+/// lower edge of the page it begins.
+class PageCover {
+  final ui.Image patch;
+  final int left, up, wide;
+  const PageCover(this.patch, this.left, this.up, this.wide);
+
+  /// Laid over a page that is as wide as [page] and ends with it.
+  void paint(Canvas canvas, Rect page) {
+    final k = page.width / wide;
+    final size = Size(patch.width.toDouble(), patch.height.toDouble());
+    canvas.drawImageRect(
+      patch,
+      Offset.zero & size,
+      Offset(page.left + left * k, page.bottom - up * k) & size * k,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+}
+
+/// A lower corner of [image], dot for dot; null when it is not as big.
+Future<Uint8List?> cornerOf(ui.Image image, {required bool right}) async {
+  if (image.width < cornerW || image.height < cornerH) return null;
+  final rec = ui.PictureRecorder();
+  Canvas(rec).drawImage(
+    image,
+    Offset(
+      right ? cornerW - image.width.toDouble() : 0,
+      cornerH - image.height.toDouble(),
+    ),
+    Paint(),
+  );
+  final pic = rec.endRecording();
+  final small = await pic.toImage(cornerW, cornerH);
+  pic.dispose();
+  final data = await small.toByteData();
+  small.dispose();
+  return data?.buffer.asUint8List();
 }
 
 /// Where the drawing is in [image]: margins of one colour are left out, with
 /// a little air. Only bare paper or black is a margin, and never more than
 /// an eighth from a side: a pale sky or a dark wall is a part of the page.
-Future<Rect> contentOf(ui.Image image) async {
+Future<Rect> contentOf(ui.Image image, {PageCover? cover}) async {
   const whole = Rect.fromLTWH(0, 0, 1, 1);
   const w = 160;
   final h = (w * image.height / image.width).round().clamp(16, 800);
   final rec = ui.PictureRecorder();
-  Canvas(rec).drawImageRect(
-    image,
-    Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-    Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-    Paint()..filterQuality = FilterQuality.medium,
-  );
+  final all = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
+  final canvas = Canvas(rec)
+    ..drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      all,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  cover?.paint(canvas, all);
   final small = await rec.endRecording().toImage(w, h);
   final data = await small.toByteData();
   small.dispose();
@@ -320,6 +455,9 @@ class PagePicture extends StatefulWidget {
   /// Margins cut off; the page stands whole in its place.
   final bool crop;
 
+  /// The name of the site in a corner is covered where nothing is under it.
+  final bool clean;
+
   /// Only the left (−1) or the right (1) half of a wide page.
   final int half;
   final Alignment alignment;
@@ -339,6 +477,7 @@ class PagePicture extends StatefulWidget {
     this.image, {
     super.key,
     this.crop = false,
+    this.clean = false,
     this.half = 0,
     this.fill = false,
     this.onReplace,
@@ -361,6 +500,8 @@ class _PagePictureState extends State<PagePicture> {
   ImageInfo? _info;
   bool _bad = false;
   Rect _part = const Rect.fromLTWH(0, 0, 1, 1);
+  PageCover? _cover;
+  ValueNotifier<PageStamp?>? _stamp;
 
   @override
   void didChangeDependencies() {
@@ -371,24 +512,44 @@ class _PagePictureState extends State<PagePicture> {
   @override
   void didUpdateWidget(PagePicture old) {
     super.didUpdateWidget(old);
-    if (old.image != widget.image || old.crop != widget.crop) _ask();
+    if (old.image != widget.image ||
+        old.crop != widget.crop ||
+        old.clean != widget.clean) {
+      _ask();
+    }
   }
 
   void _ask() {
     _bad = false;
+    final stamp = widget.clean ? widget.image.chapter.stamp : null;
+    if (!identical(stamp, _stamp)) {
+      _stamp?.removeListener(_ask);
+      (_stamp = stamp)?.addListener(_ask);
+    }
+    if (stamp != null) unawaited(widget.image.chapter.seekStamp());
     _stream?.removeListener(_listener);
     _stream = widget.image.resolve(createLocalImageConfiguration(context))
       ..addListener(_listener);
   }
 
+  /// The lower edge of the page is in this piece.
+  bool get _last =>
+      widget.image.piece < 0 ||
+      widget.image.piece ==
+          widget.image.chapter.piecesOf(widget.image.page) - 1;
+
   Future<void> _got(ImageInfo i, bool _) async {
     var part = const Rect.fromLTWH(0, 0, 1, 1);
     final c = widget.image.chapter;
+    PageCover? cover;
+    if (widget.clean && !c.moves(widget.image.page) && _last) {
+      cover = await c.findCover(widget.image.page, i.image);
+    }
     // Of a moving page the first frame does not tell what is empty.
     if (widget.crop && !c.moves(widget.image.page)) {
       part =
-          c.cropOf(widget.image.page) ??
-          await c.findCrop(widget.image.page, i.image);
+          c.cropOf(widget.image.page, cover) ??
+          await c.findCrop(widget.image.page, i.image, cover);
     }
     if (!mounted) {
       i.dispose();
@@ -398,6 +559,7 @@ class _PagePictureState extends State<PagePicture> {
       _info?.dispose();
       _info = i;
       _part = part;
+      _cover = cover;
     });
   }
 
@@ -408,6 +570,7 @@ class _PagePictureState extends State<PagePicture> {
   @override
   void dispose() {
     if (_holds) _bare.value = null;
+    _stamp?.removeListener(_ask);
     _stream?.removeListener(_listener);
     _info?.dispose();
     super.dispose();
@@ -473,6 +636,7 @@ class _PagePictureState extends State<PagePicture> {
                 pieceRows /
                 math.max(1, widget.image.chapter.sizes[widget.image.page].$1),
       widget.mark,
+      _cover,
     );
     final words = widget.words;
     if (words == null) {
@@ -535,6 +699,7 @@ class _Paint extends CustomPainter {
   /// Where the piece begins on the page, in shares of its width.
   final double from;
   final Box? mark;
+  final PageCover? cover;
   const _Paint(
     this.image,
     this.part,
@@ -543,6 +708,7 @@ class _Paint extends CustomPainter {
     this.words,
     this.from,
     this.mark,
+    this.cover,
   );
 
   /// What of the picture is shown, and where in [size] it goes.
@@ -600,11 +766,23 @@ class _Paint extends CustomPainter {
         ..isAntiAlias = !fill,
     );
     final words = this.words;
-    if (words == null && mark == null || src.width <= 0) return;
+    if (words == null && mark == null && cover == null || src.width <= 0) {
+      return;
+    }
     canvas
       ..save()
       ..clipRect(to);
     final page = _whole(src, to);
+    final k = page.width / image.width;
+    cover?.paint(
+      canvas,
+      Rect.fromLTWH(
+        page.left,
+        to.top - src.top * k,
+        page.width,
+        image.height * k,
+      ),
+    );
     words?.paint(canvas, page);
     if (mark case final m?) {
       final w = page.width;
@@ -634,6 +812,7 @@ class _Paint extends CustomPainter {
       o.fill != fill ||
       !identical(o.words, words) ||
       !identical(o.mark, mark) ||
+      !identical(o.cover, cover) ||
       o.from != from ||
       o.alignment != alignment;
 }

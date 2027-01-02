@@ -274,6 +274,7 @@
    "lib/ui/manga/comic_cover.dart",
    "lib/data/manga.dart",
    "lib/data/page_fix.dart",
+   "lib/data/page_stamp.dart",
    "lib/data/page_looks.dart",
    "lib/data/page_find.dart",
    "lib/ui/manga/found_page.dart",

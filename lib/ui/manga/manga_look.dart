@@ -56,6 +56,9 @@ enum MangaNight {
 /// The same for all titles; how one title is turned is kept with it.
 class MangaLook {
   final bool crop;
+
+  /// The name of a site in the corner of the pages is not shown.
+  final bool clean;
   final MangaNight night;
 
   /// Null = the phone's own brightness.
@@ -90,9 +93,16 @@ class MangaLook {
 
   /// What is to be drawn.
   MangaLook get shown => plain
-      ? copyWith(crop: false, night: MangaNight.none, split: false, pad: 0)
+      ? copyWith(
+          crop: false,
+          clean: false,
+          night: MangaNight.none,
+          split: false,
+          pad: 0,
+        )
       : this;
-  bool get changed => crop || split || pad > 0 || night != MangaNight.none;
+  bool get changed =>
+      crop || clean || split || pad > 0 || night != MangaNight.none;
   static const fastest = 10;
 
   /// The same in dots a second.
@@ -106,6 +116,7 @@ class MangaLook {
     this.keys = false,
     this.speed = 4,
     this.crop = false,
+    this.clean = false,
     this.night = MangaNight.none,
     this.light,
     this.spread = true,
@@ -114,6 +125,7 @@ class MangaLook {
 
   factory MangaLook.fromJson(Map<String, dynamic> j) => MangaLook(
     crop: j['crop'] == true,
+    clean: j['clean'] == true,
     night:
         MangaNight.values.where((n) => n.name == j['night']).firstOrNull ??
         MangaNight.none,
@@ -131,6 +143,7 @@ class MangaLook {
 
   Map<String, dynamic> toJson() => {
     if (crop) 'crop': true,
+    if (clean) 'clean': true,
     if (night != MangaNight.none) 'night': night.name,
     'light': ?light,
     if (!spread) 'spread': false,
@@ -146,6 +159,7 @@ class MangaLook {
 
   MangaLook copyWith({
     bool? crop,
+    bool? clean,
     MangaNight? night,
     double? light,
     bool ownLight = false,
@@ -167,6 +181,7 @@ class MangaLook {
     frames: frames ?? this.frames,
     speed: speed ?? this.speed,
     crop: crop ?? this.crop,
+    clean: clean ?? this.clean,
     night: night ?? this.night,
     light: ownLight ? null : light ?? this.light,
     spread: spread ?? this.spread,
@@ -313,6 +328,17 @@ Future<void> showMangaLook(
                     title: const Text('Листать кнопками громкости'),
                     value: l.keys,
                     onChanged: (v) => put(l.copyWith(keys: v)),
+                  ),
+                  SwitchListTile(
+                    key: const Key('mangaClean'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Скрывать подпись сайта внизу'),
+                    subtitle: const Text(
+                      'рисунок под ней остаётся; где без следа не выходит, '
+                      'страница как была. Файл не меняется',
+                    ),
+                    value: l.clean,
+                    onChanged: (v) => put(l.copyWith(clean: v, plain: false)),
                   ),
                   if (isStrip)
                     SwitchListTile(
