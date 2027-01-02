@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/page_find.dart' show surePage;
 import '../../data/page_looks.dart';
 import 'manga_reader.dart';
+import '../widgets/picture_file.dart';
 
 /// «Кит · Глава 3, стр. 5».
 String foundLine(FoundPage f) => '${f.chapter.label}, стр. ${f.page + 1}';
@@ -36,7 +37,7 @@ class FoundPages extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.memory(
+                  child: pictureOf(
                     f.bytes,
                     width: 120,
                     height: 160,
@@ -95,7 +96,7 @@ class FoundPageScreen extends StatelessWidget {
     body: InteractiveViewer(
       maxScale: 6,
       child: SizedBox.expand(
-        child: Image.memory(found.bytes, fit: BoxFit.contain),
+        child: pictureOf(found.bytes, fit: BoxFit.contain),
       ),
     ),
     bottomNavigationBar: SafeArea(

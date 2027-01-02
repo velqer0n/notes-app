@@ -18,7 +18,7 @@ import 'manga/phone_folder_screen.dart' show pickFromPhone;
 import 'pc_files_screen.dart';
 import 'share_in.dart';
 import 'theme.dart';
-import 'widgets/attachments_view.dart' show formatSize;
+import 'widgets/attachments_view.dart' show formatSize, forPhone;
 
 /// «Связь с компьютером»: the address and the code for the computer's
 /// browser, what came from it and what is given to it.
@@ -108,9 +108,10 @@ class _PcLinkScreenState extends State<PcLinkScreen> {
 
   Future<void> _save(Incoming f) async {
     try {
+      final (ready, name) = await forPhone(_services, f.file, f.name);
       final r = await _services.saveToDevice(
-        f.file,
-        f.name,
+        ready,
+        name,
         image: kindOfFile(f.name) == AttachmentKind.image,
       );
       await _link.remove(f);

@@ -12,6 +12,7 @@ import '../../data/page_who.dart';
 import '../app_scope.dart';
 import '../manga/found_page.dart';
 import '../theme.dart';
+import '../widgets/picture_file.dart';
 
 class WhoPages extends StatelessWidget {
   final String who;
@@ -107,7 +108,7 @@ class _OneState extends State<_One> {
                 height: 160,
                 color: NColors.panel,
                 child: f != null
-                    ? Image.memory(
+                    ? pictureOf(
                         f.bytes,
                         cacheWidth: 360,
                         fit: BoxFit.cover,

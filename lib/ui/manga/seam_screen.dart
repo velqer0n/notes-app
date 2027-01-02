@@ -14,6 +14,7 @@ import '../../services/strip_maker.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
+import '../widgets/picture_file.dart';
 
 /// «Тут косяк»: the places a new cutting is cut at, put right by hand.
 /// [page] and [into] (share of its height): where the finger was; none: goes
@@ -515,7 +516,7 @@ class _SeamScreenState extends State<SeamScreen> {
                 right: 0,
                 top: (_shownTop - _top) * each,
                 height: _shownRows * each,
-                child: Image.memory(b, fit: BoxFit.fill, gaplessPlayback: true),
+                child: pictureOf(b, fit: BoxFit.fill, gaplessPlayback: true),
               )
             else
               const Center(child: CircularProgressIndicator()),

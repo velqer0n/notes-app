@@ -430,7 +430,7 @@ class _WebPickScreenState extends State<WebPickScreen> {
           ? const Center(child: CircularProgressIndicator())
           : s.data == null
           ? const Icon(Icons.broken_image_outlined)
-          : Image.memory(s.data!, fit: BoxFit.contain),
+          : pictureOf(s.data!, fit: BoxFit.contain),
     );
     await showDialog<void>(
       context: context,

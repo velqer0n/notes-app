@@ -84,6 +84,13 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
       for (final f in PcLink.instance.incoming)
         if (!context.app.isDecoy) f.name.toLowerCase(),
     };
+    final sure = _comic == null ? const <String>{} : surelyWhole(_comic);
+    final old = _comic == null
+        ? 0
+        : _files.where((f) {
+            final c = cameFrom(_comic, f.url);
+            return c != null && !sure.contains(c.id);
+          }).length;
     for (final f in _files) {
       if (f.size > 0) _sizes[f.key] = f.size;
       final name = f.page ? f.label : f.shown;
@@ -92,10 +99,16 @@ class _WebFilesScreenState extends State<WebFilesScreen> {
           ? null
           : alreadyHere(v, name, comic: widget.title);
       final got = _comic == null ? null : cameFrom(_comic, f.url);
+      final unsure =
+          got != null && got.pages > 0 && !got.away && !sure.contains(got.id);
       if (got != null && got.lack > 0 && !got.away) {
         // Not all pages came then.
         _why[f.key] =
             'есть не вся: ${got.pages} стр. из ${got.pages + got.lack}';
+        _picked.add(f.key);
+      } else if (unsure && old <= 60) {
+        // Of an earlier version, which might have stopped too soon.
+        _why[f.key] = 'есть ${got.pages} стр., проверю, все ли';
         _picked.add(f.key);
       } else if (_inComic(f)) {
         _why[f.key] = got == null || got.pages == 0

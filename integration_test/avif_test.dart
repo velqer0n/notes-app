@@ -149,4 +149,22 @@ void main() {
       expect(d[(150 * 160 + 40) * 4], greaterThan(200), reason: 'red below');
     });
   });
+
+  testWidgets('one in the gallery of the phone is shown right', (t) async {
+    await t.runAsync(() async {
+      final f = File('${(await s.tempDir()).path}/ten.avif');
+      await f.writeAsBytes(_avif);
+      await s.saveToDevice(f, 'notty_ten.avif', image: true);
+      // Its own files an app sees without being allowed.
+      final l = await s.galleryItems(images: true, videos: false);
+      final m = l!.firstWhere((x) => x.name.startsWith('notty_ten'));
+      final b = await s.galleryThumb(m, side: 1600);
+      await shown(b!, 'gallery');
+      final small = await ui.instantiateImageCodec(
+        (await s.galleryThumb(m, side: 100))!,
+      );
+      final im = (await small.getNextFrame()).image;
+      expect((im.width, im.height), (80, 100));
+    });
+  });
 }

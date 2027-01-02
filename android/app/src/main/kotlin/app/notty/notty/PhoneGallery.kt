@@ -215,7 +215,7 @@ class PhoneGallery(private val activity: Activity) {
 
     @Suppress("DEPRECATION")
     private fun thumb(uri: Uri, id: Long, video: Boolean, side: Int): ByteArray? {
-        val b: Bitmap = (
+        val b: Bitmap = (if (video) null else ownAvif(uri, side)) ?: (
             if (Build.VERSION.SDK_INT >= 29) resolver.loadThumbnail(uri, Size(side, side), null)
             else if (video) MediaStore.Video.Thumbnails.getThumbnail(
                 resolver, id, MediaStore.Video.Thumbnails.MINI_KIND, null,
@@ -228,6 +228,31 @@ class PhoneGallery(private val activity: Activity) {
         b.compress(Bitmap.CompressFormat.JPEG, 85, out)
         b.recycle()
         return out.toByteArray()
+    }
+
+    /** An AVIF by our own decoder: of ten bits a colour the phone makes stripes. */
+    private fun ownAvif(uri: Uri, side: Int): Bitmap? = try {
+        val one = resolver.openInputStream(uri)?.use { i ->
+            val head = ByteArray(256)
+            var n = 0
+            while (n < head.size) {
+                val r = i.read(head, n, head.size - n)
+                if (r < 0) break
+                n += r
+            }
+            n > 16 && Avif.isOne(head.copyOf(n))
+        } ?: false
+        val whole = if (one) resolver.openInputStream(uri)?.use { Avif.read(it.readBytes()) } else null
+        whole?.let {
+            val k = side.toFloat() / maxOf(it.width, it.height)
+            if (k >= 1f) it else Bitmap.createScaledBitmap(
+                it, maxOf(1, Math.round(it.width * k)), maxOf(1, Math.round(it.height * k)), true,
+            ).also { s -> if (s !== it) it.recycle() }
+        }
+    } catch (e: Exception) {
+        null
+    } catch (e: OutOfMemoryError) {
+        null
     }
 
     /** A copy to take into the notebook, under the file's own name. */

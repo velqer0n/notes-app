@@ -18,6 +18,7 @@ import '../widgets/attachments_view.dart' show NotePickerDialog;
 import '../widgets/note_multi_picker.dart';
 import '../widgets/relations_view.dart' show addRelationFlow;
 import '../widgets/quiet_builder.dart';
+import '../widgets/picture_file.dart';
 
 /// Opens the family (or teachers) tree around [node].
 Future<void> openTree(
@@ -1081,7 +1082,7 @@ class _Avatar extends StatelessWidget {
               builder: (_, s) => s.data == null
                   ? letters()
                   : ClipOval(
-                      child: Image.memory(
+                      child: pictureOf(
                         s.data!,
                         width: d,
                         height: d,

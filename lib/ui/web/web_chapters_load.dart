@@ -62,6 +62,9 @@ class WebChapter {
       : label;
 
   final _files = <int, (File, String)>{};
+
+  /// All of it was here already: nothing is downloaded.
+  var _had = false;
   final _why = <String>{};
   Directory? _dir;
 
@@ -71,10 +74,12 @@ class WebChapter {
 
   /// As it lies in the comic, maybe without some pages yet.
   Chapter? _put;
-  List<int> get lacks => [
-    for (var i = 0; i < photos.length; i++)
-      if (!_files.containsKey(i)) i + 1,
-  ];
+  List<int> get lacks => _had
+      ? const []
+      : [
+          for (var i = 0; i < photos.length; i++)
+            if (!_files.containsKey(i)) i + 1,
+        ];
 }
 
 class WebChaptersRun {
@@ -329,11 +334,24 @@ class WebChaptersRun {
     };
   }
 
+  /// [id] has all that the site shows: not looked through again.
+  void _whole(String id) {
+    final web = n.data['web'] = {...?(n.data['web'] as Map?)};
+    final was = (web[address] as Map?) ?? const {};
+    web[address] = {
+      ...was,
+      'whole': {...?(was['whole'] as List?), id}.toList(),
+    };
+  }
+
   /// What is missing is said where the chapter stands.
   Future<void> _lack(WebChapter c, [int? left]) async {
     final l = chaptersOf(n);
     for (final x in l) {
-      if (x.id == c._put!.id) x.lack = left ?? c.lack;
+      if (x.id == c._put!.id) {
+        x.lack = left ?? c.lack;
+        if (x.lack == 0) _whole(x.id);
+      }
     }
     setChapters(n, l);
     await v.save(n);
@@ -341,6 +359,20 @@ class WebChaptersRun {
 
   Future<bool> _take(WebChapter c) async {
     final before = c._files.length;
+    // Here already, and the site shows no more pages than there are: nothing
+    // to download.
+    if (c._put == null && c._files.isEmpty && c.photos.length >= c.said) {
+      final had = cameFrom(n, c.url);
+      if (had != null && !had.away && had.pages >= c.photos.length) {
+        c
+          .._put = had
+          .._had = true;
+        _old++;
+        _got(c, had.id);
+        await _lack(c, 0);
+        return true;
+      }
+    }
     await _load(c);
     if (v.get(n.id) == null) {
       _gone = stopped = true;

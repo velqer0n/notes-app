@@ -25,6 +25,7 @@ import 'parts.dart';
 import 'smart_choice.dart';
 import 'theme.dart';
 import 'widgets/media_grid.dart' show MediaItem;
+import 'widgets/picture_file.dart';
 
 /// One photo to translate. [node]: the note it lies in; the result is kept
 /// beside it.
@@ -522,7 +523,7 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
         ),
         const SizedBox(height: 4),
         if (x.made case final b?)
-          Image.memory(b, cacheWidth: 1080, gaplessPlayback: true)
+          pictureOf(b, cacheWidth: 1080, gaplessPlayback: true)
         else
           SizedBox(
             height: 160,
@@ -562,7 +563,7 @@ class _SmallState extends State<_Small> {
         ? const SizedBox()
         : Align(
             alignment: Alignment.centerLeft,
-            child: Opacity(opacity: 0.6, child: Image.memory(s.data!.bytes)),
+            child: Opacity(opacity: 0.6, child: pictureOf(s.data!.bytes)),
           ),
   );
 }

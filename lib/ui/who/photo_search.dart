@@ -21,6 +21,7 @@ import '../widgets/gallery_home.dart' show AlbumScreen;
 import '../widgets/media_grid.dart';
 import '../widgets/piece_screen.dart';
 import 'who_pick.dart';
+import '../widgets/picture_file.dart';
 
 /// «Найти по фото»: a picture from the phone or the camera, and what of it
 /// there is in the notes. [from]: the folder it is asked in goes first.
@@ -425,7 +426,7 @@ class _PhotoSearchScreenState extends State<PhotoSearchScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.memory(
+                    child: pictureOf(
                       _bytes,
                       width: 110,
                       height: 140,

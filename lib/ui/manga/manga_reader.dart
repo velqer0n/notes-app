@@ -55,6 +55,7 @@ import 'scenes_screen.dart';
 import 'seam_screen.dart';
 import '../widgets/phone_buttons.dart';
 import '../who/photo_search.dart' show openPhotoSearch;
+import '../widgets/picture_file.dart';
 
 /// Opens [chapter] of [n] (null: where it was left).
 Future<void> readManga(BuildContext context, Node n, [Chapter? chapter]) async {
@@ -1374,7 +1375,7 @@ class MangaReaderState extends State<MangaReader>
                           )
                         : InteractiveViewer(
                             maxScale: 6,
-                            child: Center(child: Image.memory(b)),
+                            child: Center(child: pictureOf(b)),
                           ),
                   ),
                 ],

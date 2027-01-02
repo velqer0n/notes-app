@@ -20,6 +20,7 @@ import '../story/say_bar.dart' show rateLabel;
 import '../story/voices_screen.dart';
 import '../theme.dart';
 import '../dialogs/dialogs.dart';
+import '../widgets/picture_file.dart';
 
 /// Begins to read [n] aloud from the page [page] of [c]; asks for what is
 /// not on the phone yet.
@@ -273,7 +274,7 @@ class _OrderScreenState extends State<_OrderScreen> {
 
   /// Put so by hand: kept whatever way the comic is read.
   bool _hand = false;
-  late final Image _image = Image.memory(widget.bytes, fit: BoxFit.contain);
+  late final Image _image = pictureOf(widget.bytes, fit: BoxFit.contain);
 
   @override
   void initState() {

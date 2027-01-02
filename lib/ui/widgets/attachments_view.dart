@@ -67,6 +67,7 @@ import 'quiet_builder.dart';
 import 'marked_field.dart';
 import '../ages/age_gate.dart';
 import '../ages/age_mark.dart';
+import 'picture_file.dart';
 
 /// One line of «Сведения».
 Widget infoRow(IconData icon, String label, String value) => Padding(
@@ -399,7 +400,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
         }
         if (h != null) {
           _grow(double.infinity, h * MediaQuery.devicePixelRatioOf(c));
-          return Image.memory(
+          return pictureOf(
             s.data!,
             height: h,
             fit: BoxFit.fitHeight,
@@ -408,7 +409,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
           );
         }
         if (widget.cacheWidth == null) {
-          return Image.memory(
+          return pictureOf(
             s.data!,
             fit: widget.fit,
             alignment: widget.alignment,
@@ -430,7 +431,7 @@ class _EncryptedImageState extends State<EncryptedImage> {
                 .max(widget.cacheWidth!.toDouble(), need * dpr)
                 .clamp(0, 2048)
                 .round();
-            return Image.memory(
+            return pictureOf(
               s.data!,
               fit: widget.fit,
               alignment: widget.alignment,
@@ -1289,7 +1290,8 @@ Future<void> _showPicture(BuildContext context, Attachment a) => Navigator.push(
 Future<void> openOutside(BuildContext context, Attachment a) async {
   final services = context.services;
   final f = await decryptToTemp(context, a);
-  final err = await services.openFile(f);
+  final (ready, _) = await forPhone(services, f, a.name);
+  final err = await services.openFile(ready);
   if (err != null && context.mounted) {
     showSnack(context, 'Нет приложения для открытия: $err');
   }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/platform_services.dart';
 import '../app_scope.dart';
+import 'picture_file.dart';
 
 /// A picture from the web, fetched by the app's own download (which goes on
 /// where a cut connection stopped) instead of Flutter's, which gives up:
@@ -118,15 +119,18 @@ class _NetImageState extends State<NetImage> {
     builder: (context, snap) {
       final f = snap.data;
       if (f == null) return widget.fallback;
-      return Image.file(
-        f,
+      return Image(
+        // A small decode for a small box: thumbnails stay light.
+        image: PictureFile.of(
+          f,
+          wide: widget.width == null
+              ? null
+              : (widget.width! * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
+        ),
         width: widget.width,
         height: widget.height,
         fit: widget.fit,
-        // A small decode for a small box: thumbnails stay light.
-        cacheWidth: widget.width == null
-            ? null
-            : (widget.width! * MediaQuery.devicePixelRatioOf(context)).round(),
         errorBuilder: (_, _, _) => widget.fallback,
       );
     },

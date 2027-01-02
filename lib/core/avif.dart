@@ -88,9 +88,16 @@ Future<Uint8List> drawable(Uint8List b) async {
   }
   final d = avifDecoder;
   if (d == null || !isAvif(b)) return b;
-  try {
-    return await d(b) ?? b;
-  } catch (_) {
-    return b;
+  for (var i = 0; i < 2; i++) {
+    try {
+      if (await d(b) case final r?) return r;
+    } catch (_) {
+      // Once more: memory may have been short.
+    }
   }
+  // Better none than one in stripes.
+  if ((avifInfo(b)?.depth ?? 8) > 8) {
+    throw const FormatException('AVIF was not read');
+  }
+  return b;
 }

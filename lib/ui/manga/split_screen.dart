@@ -25,6 +25,7 @@ import '../widgets/note_multi_picker.dart';
 import '../widgets/quiet_builder.dart';
 import 'chapters_screen.dart' show chaptersWord;
 import 'manga_page.dart';
+import '../widgets/picture_file.dart';
 
 /// Chapters that go to one note: one that is here ([node]) or a new one.
 class Pile {
@@ -823,7 +824,7 @@ class _FirstPageState extends State<_FirstPage> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _bytes,
     builder: (_, s) => switch (s) {
-      AsyncSnapshot(:final data?) => Image.memory(
+      AsyncSnapshot(:final data?) => pictureOf(
         data,
         fit: BoxFit.cover,
         alignment: Alignment.topCenter,

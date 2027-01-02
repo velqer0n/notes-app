@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
 import 'split_screen.dart' show partIcon;
 import 'split_source.dart';
+import '../widgets/picture_file.dart';
 
 /// Ticks for what goes into a part of its own; null = left as it was.
 Future<Set<int>?> pickInside(
@@ -204,7 +205,7 @@ class _PickInsideScreenState extends State<PickInsideScreen> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(6),
-                            child: Image.memory(
+                            child: pictureOf(
                               s.data!,
                               fit: BoxFit.cover,
                               cacheWidth: 160,

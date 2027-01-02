@@ -6,6 +6,7 @@ import '../../core/card_utils.dart';
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../theme.dart';
+import 'picture_file.dart';
 
 /// Emblems that can be drawn on a folder (like E-notty's folder pictures).
 class Emblem {
@@ -310,7 +311,7 @@ extension on FolderGlyph {
                 border: Border.all(color: NColors.paper, width: 1),
                 image: DecorationImage(
                   image: ResizeImage(
-                    MemoryImage(p),
+                    PictureBytes(p),
                     width: 256,
                     policy: ResizeImagePolicy.fit,
                   ),
@@ -522,7 +523,7 @@ class _PhotoGlyph extends StatelessWidget {
         // Decode small: a grid of covers must stay light on memory.
         image: DecorationImage(
           image: ResizeImage(
-            MemoryImage(photo),
+            PictureBytes(photo),
             width: 256,
             policy: ResizeImagePolicy.fit,
           ),

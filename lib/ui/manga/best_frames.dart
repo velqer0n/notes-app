@@ -14,6 +14,7 @@ import '../../services/strip_maker.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
+import '../widgets/picture_file.dart';
 
 /// The pictures of a chapter of a strip, the richest first or all in order:
 /// ticked ones are kept in the note or on the phone.
@@ -203,7 +204,7 @@ class _BestFramesScreenState extends State<BestFramesScreen> {
                       )
                     : InteractiveViewer(
                         maxScale: 6,
-                        child: Center(child: Image.memory(s.data!)),
+                        child: Center(child: pictureOf(s.data!)),
                       ),
               ),
             ),

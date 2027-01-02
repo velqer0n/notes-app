@@ -16,7 +16,8 @@ import '../manga/file_to_comic.dart';
 import '../media_add.dart' show addFilesTo;
 import '../share_in.dart' show receiveShared;
 import '../theme.dart';
-import '../widgets/attachments_view.dart' show decryptToTemp, formatSize;
+import '../widgets/attachments_view.dart'
+    show decryptToTemp, formatSize, forPhone;
 import 'guest_screen.dart';
 
 Future<void> openArchive(BuildContext context, Attachment a, {Node? node}) =>
@@ -240,7 +241,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       var done = 0;
       for (final f in got) {
         try {
-          await _services.saveToDevice(File(f.path), f.name, image: f.isImage);
+          final (ready, name) = await forPhone(_services, File(f.path), f.name);
+          await _services.saveToDevice(ready, name, image: f.isImage);
           done++;
         } catch (_) {}
       }

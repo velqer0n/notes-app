@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/avif.dart';
 import '../../editor/video_stage.dart' show CropFrame;
+import 'picture_file.dart';
 
 /// Lets a piece of the picture [bytes] be framed: its place in shares of
 /// the picture, null when nothing was chosen.
@@ -68,7 +69,7 @@ class PieceScreen extends StatefulWidget {
 
 class _PieceScreenState extends State<PieceScreen> {
   late Rect _crop = widget.from ?? const Rect.fromLTRB(0.2, 0.3, 0.8, 0.7);
-  late final ImageProvider _image = MemoryImage(widget.bytes);
+  late final ImageProvider _image = PictureBytes(widget.bytes);
   Size? _size;
   bool _bad = false;
 

@@ -20,6 +20,7 @@ import 'widgets/look_pages.dart';
 import 'widgets/phone_video.dart';
 import 'widgets/pinch.dart';
 import 'widgets/toasts.dart';
+import 'widgets/picture_file.dart';
 
 /// As many as Samsung's gallery gives at once.
 const _galleryMost = 500;
@@ -934,7 +935,7 @@ class _PhoneThumbState extends State<PhoneThumb> {
                 )
               : null,
         )
-      : Image.memory(
+      : pictureOf(
           _bytes!,
           fit: widget.fit,
           gaplessPlayback: true,

@@ -217,6 +217,15 @@ Chapter? cameFrom(Node n, String url) {
   return null;
 }
 
+/// Chapters of [n] that are known to have all of their pages: earlier
+/// versions stopped before a site had shown them all, and did not know it.
+Set<String> surelyWhole(Node n) => {
+  if (n.data['web'] case final Map m)
+    for (final x in m.values)
+      if (x is Map && x['whole'] is List)
+        for (final id in x['whole'] as List) '$id',
+};
+
 /// Those of [links] that [n] does not have, or not all pages of them.
 List<WebFile> newChapters(Node? n, List<WebFile> links) {
   if (n == null) return links;

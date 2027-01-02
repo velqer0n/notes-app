@@ -407,6 +407,31 @@ void main() {
     await till(t, () => of('5').pages == 9);
     expect((of('5').id, of('5').pages), (five, 9));
     expect(chaptersOf(n), hasLength(5));
+
+    // Not known to be whole: looked through once, and nothing that is here
+    // is downloaded again.
+    await t.pump(const Duration(seconds: 30));
+    await io(t, () async {
+      for (final x in (n.data['web'] as Map).values) {
+        (x as Map).remove('whole');
+      }
+    });
+    s.sites.clear();
+    s.page.own.clear();
+    await t.tap(find.byKey(const Key('webGather')));
+    await till(
+      t,
+      () => find.byKey(const Key('webFilesList')).evaluate().isNotEmpty,
+    );
+    expect(find.textContaining('проверю, все ли'), findsNWidgets(4));
+    await take();
+    await till(t, () => surelyWhole(n).length == 4);
+    await till(t, () => BackgroundWork.instance.tasks.every((x) => !x.running));
+    expect(BackgroundWork.instance.tasks.last.failed, isFalse);
+    expect(
+      [for (final c in chaptersOf(n).skip(1)) (c.pages, c.lack)],
+      [(10, 0), (4, 0), (7, 0), (9, 0)],
+    );
     await t.pump(const Duration(seconds: 30));
   });
 
@@ -478,6 +503,7 @@ void main() {
         if (c.number == '2') (c.id, c.pages),
     ];
     expect(l, [(two.id, 6)]);
+    expect(surelyWhole(n), contains(two.id));
     await t.pump(const Duration(seconds: 30));
   });
 

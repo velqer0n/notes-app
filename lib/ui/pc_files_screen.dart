@@ -19,6 +19,7 @@ import 'media_add.dart' show kindOfFile;
 import 'pc_link_screen.dart';
 import 'share_in.dart';
 import 'theme.dart';
+import 'widgets/attachments_view.dart';
 
 /// What came from the computer, with the folders it lay in there.
 class PcSource extends BrowseSource {
@@ -205,9 +206,10 @@ class _PcFilesScreenState extends State<PcFilesScreen> {
       if (stop) break;
       work.update(task, line: f.name, progress: (done + bad) / l.length);
       try {
+        final (ready, name) = await forPhone(services, f.file, f.name);
         final r = await services.saveToDevice(
-          f.file,
-          f.name,
+          ready,
+          name,
           image: kindOfFile(f.name) == AttachmentKind.image,
         );
         place = r.place;
