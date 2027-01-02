@@ -5,6 +5,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -17,6 +18,7 @@ import 'story.dart';
 
 part 'book_mobi.dart';
 part 'book_office.dart';
+part 'book_page.dart';
 
 class Book {
   String title;
@@ -992,6 +994,14 @@ Book readPage(String source) {
     }
   }
 
+  final best = _mostText(body);
+  final out = _Text(book: title);
+  _html(best, out, headings: false);
+  return Book(title: title, author: author, text: '$out');
+}
+
+/// The block most of the text under [body] stands in.
+dom.Element _mostText(dom.Element body) {
   // Each paragraph speaks for the block it is in, and half for the next.
   final score = <dom.Element, double>{};
   void add(dom.Element? e, double n) {
@@ -1025,7 +1035,5 @@ Book readPage(String source) {
       top = value;
     }
   }
-  final out = _Text(book: title);
-  _html(best, out, headings: false);
-  return Book(title: title, author: author, text: '$out');
+  return best;
 }

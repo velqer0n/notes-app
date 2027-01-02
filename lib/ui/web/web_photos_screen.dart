@@ -8,7 +8,10 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/book_reader.dart';
 import '../../data/models.dart';
+import '../../data/story.dart' show isStory, partsLabel;
+import '../../data/templates.dart' show storyRead, storyReading;
 import '../../data/vault.dart' show Vault;
 import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
@@ -20,6 +23,8 @@ import '../../services/web_page.dart';
 import '../app_scope.dart';
 import '../../services/pc_link.dart';
 import '../dialogs/dialogs.dart';
+import '../navigation.dart' show openNode;
+import '../story/story_add.dart' show fillStory, keepBooks;
 import '../pc_files_screen.dart';
 import '../theme.dart';
 import 'web_chapters_load.dart';
@@ -27,6 +32,7 @@ import 'web_download.dart';
 import 'web_files_load.dart';
 import 'web_files_screen.dart';
 import 'web_pick_screen.dart';
+import 'web_text.dart';
 import 'web_where.dart';
 
 /// [node]: the note they go to; without one a new note is made in
@@ -40,6 +46,7 @@ Future<void> openWebPhotos(
   String? look,
   List<WebFile>? rest,
   bool whole = false,
+  bool text = false,
 }) async {
   // One at a time: the one that was made small comes back.
   if (_WebPhotosScreenState._small case final w?) {
@@ -64,6 +71,7 @@ Future<void> openWebPhotos(
     look: look,
     rest: rest,
     whole: whole,
+    text: text,
     closed: closed,
   );
   unawaited(
@@ -149,11 +157,15 @@ class WebPhotosScreen extends StatefulWidget {
   /// The link is of a comic: all of its chapters are wanted.
   final bool whole;
 
+  /// The link is of a story: its parts are wanted.
+  final bool text;
+
   /// Told when it is gone, made small in between or not.
   final Completer<void>? closed;
   const WebPhotosScreen({
     this.closed,
     this.whole = false,
+    this.text = false,
     this.rest,
     super.key,
     required this.page,
@@ -363,6 +375,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await _go(u);
         if (widget.whole && mounted) return _takeWhole();
+        if (widget.text && mounted) return _takeTextOpened();
         if (widget.rest case final l? when mounted) {
           final services = context.services;
           final agent = await _page.agent();
@@ -465,9 +478,212 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     super.dispose();
   }
 
+  // -------------------------------------------------------- a story's text
+
+  Future<void> _takeTextOpened() async {
+    setState(() => _going = 'Открываю');
+    for (var i = 0; i < 60 && _page.loaded.value < 100; i++) {
+      if (!await _wait(500)) break;
+    }
+    final ok = await _wait(900);
+    if (mounted) setState(() => _going = null);
+    if (ok) await _takeText();
+  }
+
+  void _stay(String why) {
+    setState(() => _going = null);
+    Toasts.instance.show(why);
+  }
+
+  Future<void> _takeText() async {
+    final v = context.vault, services = context.services;
+    final url = _page.address.value.split('#').first;
+    const shut =
+        'Этот сайт не разрешает копировать текст, поэтому не беру. Если автор '
+        'открыл скачивание, возьмите файл на сайте: fb2 и epub здесь читаются';
+    if (isShutSite(url)) return _stay(shut);
+    _stop = false;
+    setState(() => _going = 'Смотрю, что здесь');
+    final reader = TaleReader(_page, () => _stop || !mounted);
+    final agent = await _page.agent();
+    final open = await reader.here();
+    if (!mounted) return;
+    if (open == null) {
+      return _stay('Страница ещё открывается. Попробуйте чуть позже');
+    }
+    if (open.shut) return _stay(shut);
+    // A part knows little of the whole work.
+    var work = open, address = url;
+    final up = workOf(url);
+    if (up.isNotEmpty) {
+      final w = await reader.at(up);
+      if (!mounted) return;
+      if (w != null &&
+          w.parts.length > 1 &&
+          w.parts.length >= open.parts.length) {
+        work = w;
+        address = up;
+        if (w.title.isEmpty) w.title = open.title;
+        if (w.author.isEmpty) w.author = open.author;
+      }
+    }
+    final many = work.parts.length > 1;
+    if (!many && open.text.isEmpty) {
+      return _stay(
+        'Текста здесь не видно. Откройте страницу рассказа или его первую '
+        'часть',
+      );
+    }
+    if (many && address == url && up.isNotEmpty) address = up;
+    final parts = many ? work.parts : [PagePart(url, open.part)];
+    final node = widget.node;
+    final into = node != null && isStory(node) ? node : storyOfSite(v, address);
+    final had = many ? partsHere(into, parts) : const <int>{};
+    if (!await _wait4User() || !mounted) return;
+    setState(() => _going = null);
+    final wish = await Navigator.push<TextWish>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            WebTextScreen(work: work, parts: parts, here: had, into: into),
+      ),
+    );
+    if (wish == null || !mounted) return;
+    _stop = false;
+    final got = <(String, String, PageTale)>[];
+    var why = '';
+    Future<PageTale?> take(String u) async {
+      if (samePage(u, url) && open.text.isNotEmpty) return open;
+      var t = await reader.at(u);
+      if ((t == null || t.text.isEmpty) && !_stop && mounted) {
+        // Drawn by the site itself, or asked whether a person reads.
+        if (await _openPage(u)) t = await reader.here();
+        if ((t == null || t.text.isEmpty) && !_stop && mounted) {
+          final x = await _askUser(
+            'Части здесь не видно. Если сайт просит войти или подтвердить, '
+            'что вы человек, сделайте это и нажмите «Ещё раз»',
+          );
+          if (x == 'enough') {
+            _stop = true;
+          } else if (x == 'again') {
+            t = await reader.here();
+          }
+        }
+      }
+      return t;
+    }
+
+    final queue = [for (final i in wish.parts) (i, parts[i])];
+    final seen = {url};
+    for (var k = 0; k < queue.length; k++) {
+      final (i, p) = queue[k];
+      if (!mounted) return;
+      setState(
+        () => _going = wish.onward
+            ? 'Часть ${k + 1}'
+            : 'Часть ${k + 1} из ${queue.length}',
+      );
+      final t = await take(p.url);
+      if (!mounted) return;
+      if (t != null && t.shut) {
+        why = 'Дальше сайт не разрешает копировать';
+        break;
+      }
+      if (t != null && t.text.isNotEmpty) {
+        final name = isBareName(p.title) && t.part.isNotEmpty
+            ? t.part
+            : p.title;
+        got.add((taleName(name, i), p.url, t));
+        if (wish.onward &&
+            t.next.isNotEmpty &&
+            queue.length < 3000 &&
+            seen.add(t.next)) {
+          queue.add((i + 1, PagePart(t.next, '')));
+        }
+      } else if (_stop) {
+        break;
+      } else {
+        why = 'Не взялось: ${taleName(p.title, i)}';
+      }
+      if (k + 1 < queue.length && !await _wait(900)) break;
+    }
+    if (!mounted) return;
+    if (got.isEmpty) {
+      return _stay(why.isEmpty ? 'Ничего не взято' : why);
+    }
+    var pics = <String, Uint8List>{};
+    var lost = 0;
+    if (wish.pictures) {
+      _stop = false;
+      (pics, lost) = await picturesOfTales(
+        [for (final g in got) g.$3],
+        WebAsker(services, agent, url, page: _page),
+        stopped: () => _stop || !mounted,
+        say: (a, n) {
+          if (mounted) setState(() => _going = 'Картинка $a из $n');
+        },
+      );
+    }
+    if (!mounted) return;
+    _stop = false;
+    final book = bookOfTale(
+      work,
+      [for (final g in got) (g.$1, g.$3)],
+      notes: wish.notes,
+      pictures: pics,
+      source: address,
+    );
+    final taken = [for (final g in got) (g.$1, g.$2)];
+    final order = many ? parts : [for (final g in got) PagePart(g.$2, g.$1)];
+    final less = [
+      if (why.isNotEmpty) why,
+      if (many && got.length < wish.parts.length)
+        'Взято ${got.length} из ${wish.parts.length}, остальное можно '
+            'добрать так же',
+      if (lost > 0) 'Картинок не отдали: $lost',
+    ].join('. ');
+    Node? n = into;
+    if (into != null) {
+      setState(() => _going = 'Сохраняю');
+      final before = {for (final s in into.sections) s.id};
+      await fillStory(v, services, into, book, book.found, cover: false);
+      settleParts(into, before, taken, order);
+      if (into.str('status') == storyRead) into.data['status'] = storyReading;
+      await v.save(into);
+    } else {
+      if (!await _wait4User() || !mounted) return;
+      setState(() => _going = null);
+      n = await keepBooks(context, [book], parentId: widget.parentId);
+      if (n != null) {
+        settleParts(n, const {}, taken, order);
+        await v.save(n);
+      }
+    }
+    if (!mounted) return;
+    setState(() => _going = null);
+    if (n == null) return;
+    final to = n, nav = Navigator.of(context);
+    Toasts.instance.show(
+      [
+        into == null
+            ? 'Рассказ сохранён'
+            : 'Добавлено: ${partsLabel(got.length)}',
+        if (less.isNotEmpty) less,
+      ].join('. '),
+      action: ToastAction('ОТКРЫТЬ', () {
+        if (nav.mounted && !v.isDisposed && v.get(to.id) != null) {
+          unawaited(openNode(nav.context, to));
+        }
+      }),
+    );
+  }
+
   // ------------------------------------------------- what kind of page it is
 
   PageSniff? _sniff;
+
+  /// How many letters of one text stand here.
+  var _letters = 0;
   var _chapters = const <WebFile>[];
   Timer? _sniffing;
 
@@ -492,6 +708,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   void _forget() {
     _sniff = null;
+    _letters = 0;
     _chapters = const [];
   }
 
@@ -502,7 +719,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     try {
       final x = PageSniff.of(await _page.run(sniffScript));
       if (!mounted || _busy || x == null) return;
+      final t = pageTextSaid(await _page.run(pageTextScript(whole: false)), '');
+      if (!mounted || _busy) return;
       setState(() {
+        _letters = t?.size ?? 0;
         _sniff = x;
         _chapters = chapterLinks(x.links);
       });
@@ -523,6 +743,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   (String, IconData, String) get _offer {
     final x = _sniff;
     if (x == null) return ('Собрать всё', Icons.download, '');
+    const text = ('Взять текст', Icons.auto_stories_outlined, 'text');
+    if (isTextSite(_page.address.value) &&
+        (_letters > 400 || _chapters.length > 1)) {
+      return text;
+    }
     if (x.photos >= 3) {
       final c = _nameHere(x.title, x.ahead, _page.address.value);
       if (c.number.isNotEmpty) {
@@ -538,6 +763,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         'chapters',
       );
     }
+    if (x.photos < 3 && _letters > 1500) return text;
     return ('Собрать всё', Icons.download, '');
   }
 
@@ -949,6 +1175,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     int more = 0,
     bool whole = false,
   }) async {
+    if (want == 'text') return _takeText();
     final from = _page.address.value;
     WebArea? area;
     if (_area != null) {
@@ -1684,6 +1911,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   await _page.reload();
                 case 'all':
                   await _gather();
+                case 'text':
+                  await _takeText();
                 case 'inside':
                   await _gather(inside: true);
                 case 'teach':
@@ -1713,6 +1942,12 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   key: Key('webAll'),
                   value: 'all',
                   child: Text('Собрать всё на странице'),
+                ),
+              if (_opened)
+                const PopupMenuItem(
+                  key: Key('webText'),
+                  value: 'text',
+                  child: Text('Взять текст'),
                 ),
               if (_opened)
                 const PopupMenuItem(

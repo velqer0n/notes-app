@@ -20,6 +20,8 @@ import 'story_add.dart';
 import 'story_import.dart';
 import 'story_sheets.dart' show shortDate;
 import 'writer_screen.dart';
+import '../web/web_photos_screen.dart' show openWebPhotos;
+import '../web/web_text.dart' show storySite;
 
 /// The parts of a story in its note: go on reading, the list, order,
 /// volumes.
@@ -816,6 +818,22 @@ class _StoryViewState extends State<StoryView> {
                       label: const Text('Весь рассказ'),
                       onPressed: _whole,
                     ),
+                  if (edit)
+                    if (storySite(node) case final site when site.isNotEmpty)
+                      TextButton.icon(
+                        key: const Key('storySite'),
+                        icon: const Icon(Icons.cloud_download_outlined),
+                        label: const Text('Новые части с сайта'),
+                        onPressed: () async {
+                          await openWebPhotos(
+                            context,
+                            node: node,
+                            look: site,
+                            text: true,
+                          );
+                          if (mounted) widget.onChanged();
+                        },
+                      ),
                   if (edit && picturesOfStory(node).isNotEmpty)
                     TextButton.icon(
                       key: const Key('storyPictures'),

@@ -204,7 +204,15 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
                 subtitle: const Text('главы соберутся в тайтл, для чтения'),
                 onTap: () => Navigator.pop(c, 'manga'),
               ),
-            if (link != null)
+            if (link != null && isTextSite(link))
+              ListTile(
+                key: const Key('shareTale'),
+                leading: const Icon(Icons.auto_stories_outlined),
+                title: const Text('Взять рассказ с сайта'),
+                subtitle: const Text('части на выбор, без рекламы и отзывов'),
+                onTap: () => Navigator.pop(c, 'tale'),
+              )
+            else if (link != null)
               ListTile(
                 key: const Key('shareWhole'),
                 leading: const Icon(Icons.library_books_outlined),
@@ -271,10 +279,15 @@ Future<void> receiveShared(BuildContext context, SharedData d) async {
     await d.giveUp();
     return;
   }
-  if (r == 'web' || r == 'whole') {
+  if (r == 'web' || r == 'whole' || r == 'tale') {
     await d.discard();
     if (context.mounted) {
-      await openWebPhotos(context, look: link, whole: r == 'whole');
+      await openWebPhotos(
+        context,
+        look: link,
+        whole: r == 'whole',
+        text: r == 'tale',
+      );
     }
     return;
   }

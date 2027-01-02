@@ -428,7 +428,8 @@
    "lib/data/web_list.dart",
    "lib/data/web_taught.dart",
    "lib/services/chapter_names.dart",
-   "lib/data/web_ways.dart"
+   "lib/data/web_ways.dart",
+   "lib/data/book_page.dart"
   ]
  },
  "фоновые работы": {

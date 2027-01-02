@@ -17,6 +17,7 @@ import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../navigation.dart';
 import '../theme.dart';
+import '../web/web_photos_screen.dart' show openWebPhotos;
 import 'story_import.dart' show FoundTiles;
 import 'writer_screen.dart';
 
@@ -166,6 +167,11 @@ Future<Book?> bookFromLink(BuildContext context, String url) async {
   if (!url.contains('://')) url = 'https://$url';
   // Browsers add where the selected words are.
   url = url.split('#:~:').first;
+  // Many parts, and a check of who reads: the browser here does it.
+  if (isTextSite(url)) {
+    await openWebPhotos(context, look: url, text: true);
+    return null;
+  }
   Book? book;
   String? why;
   await busyWith(context, 'Беру текст со страницы…', () async {
@@ -192,6 +198,20 @@ Future<Book?> bookFromLink(BuildContext context, String url) async {
   });
   if (!context.mounted) return null;
   final b = book;
+  if (b == null && (why ?? '').startsWith('Сайт не отдаёт')) {
+    if (await confirm(
+          context,
+          'Открыть в браузере Notty?',
+          message:
+              '$why\n\nЗдесь можно войти на сайт как обычно, а потом нажать '
+              '«Взять текст».',
+          ok: 'ОТКРЫТЬ',
+        ) &&
+        context.mounted) {
+      await openWebPhotos(context, look: url);
+    }
+    return null;
+  }
   if (b == null) {
     await _say(
       context,
