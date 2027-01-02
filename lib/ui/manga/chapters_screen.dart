@@ -1162,9 +1162,13 @@ class _RenameDialogState extends State<_RenameDialog> {
         () => _wrong = 'Том и глава — числа, например 3 или 12.5',
       );
     }
-    final name = _name.text.trim();
+    final name = _noNames ? '' : _name.text.trim();
     if (_one && no.isEmpty && name.isEmpty) {
-      return setState(() => _wrong = 'Нужен номер или название');
+      return setState(
+        () => _wrong = _noNames
+            ? 'Впишите номер: без названия останется только он'
+            : 'Нужен номер или название',
+      );
     }
     final first = double.tryParse(no);
     final list = [
@@ -1225,16 +1229,24 @@ class _RenameDialogState extends State<_RenameDialog> {
               TextField(
                 key: const Key('renameName'),
                 controller: _name,
+                enabled: !_noNames,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(labelText: 'Название'),
-              )
-            else
+              ),
+            if (!_one || _all.first.shownName.isNotEmpty)
               CheckboxListTile(
                 key: const Key('renameNoNames'),
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Убрать названия, оставить номера'),
+                title: Text(
+                  _one
+                      ? 'Убрать название, оставить номер'
+                      : 'Убрать названия, оставить номера',
+                ),
                 value: _noNames,
-                onChanged: (v) => setState(() => _noNames = v!),
+                onChanged: (v) => setState(() {
+                  _noNames = v!;
+                  _wrong = null;
+                }),
               ),
             if (_wrong case final s?)
               Padding(

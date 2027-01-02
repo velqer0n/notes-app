@@ -588,6 +588,16 @@ void main() {
     await _settle(tester);
     expect(find.text('Глава 1 · Встреча'), findsOneWidget);
 
+    // The name off and the number left, for one chapter too.
+    await tester.longPress(find.byKey(Key('chapter_${ids[0]}')));
+    await tester.pumpAndSettle();
+    await tap('chName');
+    await tap('renameNoNames');
+    await tap('renameSave');
+    await _settle(tester);
+    expect(find.text('Глава 1 · Встреча'), findsNothing);
+    expect(find.text('Глава 1'), findsOneWidget);
+
     await tester.longPress(find.byKey(Key('chapter_${ids[0]}')));
     await tester.pumpAndSettle();
     await tap('chapter_${ids[1]}');
