@@ -165,7 +165,7 @@ void main() {
       await tester.pump();
       await pumpIo(tester);
       expect(find.text('Скачать распознавание?'), findsOneWidget);
-      await tester.tap(find.text('ОТМЕНА'));
+      await tester.tap(find.text('НЕТ'));
       await tester.pumpAndSettle();
       expect(BackgroundWork.instance.tasks, isEmpty);
     });

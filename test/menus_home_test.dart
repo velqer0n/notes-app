@@ -86,6 +86,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    await t.ensureVisible(find.byKey(const Key('menuNoteOn_info')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('menuNoteOn_info')));
     await _settle(t);
     await t.tap(find.byType(BackButton).last);

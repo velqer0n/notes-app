@@ -269,6 +269,9 @@ void main() {
     await tester.pumpAndSettle();
     final tile = find.byKey(const Key('tmdbKeyTile'));
     Future<void> enter(String k) async {
+      // The word about the last one goes by itself.
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         tile,
         200,

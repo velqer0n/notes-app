@@ -231,6 +231,8 @@ void randomUsers(List<int> seeds) {
           } else {
             final f = all.at(r.nextInt(count));
             final n = name(f);
+            // The sample of a voice: there is nothing to sound with here.
+            if (n.startsWith('[voiceHear_')) continue;
             if (what < 9) {
               way.add('держать $n');
               await t.longPress(f, warnIfMissed: false);
