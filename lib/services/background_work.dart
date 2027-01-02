@@ -37,7 +37,14 @@ class WorkTask {
   /// another, see [BackgroundWork.turn].
   bool heavy = false;
 
-  /// Heavy, and others are before it now.
+  /// Comes from a site: a few at a time, see [BackgroundWork.webTurn].
+  bool web = false;
+
+  /// Of a site, and waits for what the browser will find next: holds up
+  /// nobody.
+  bool resting = false;
+
+  /// Others are before it now.
   bool waiting = false;
 
   /// «СЕЙЧАС»: does not wait for the charger.
@@ -113,6 +120,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     String title, {
     VoidCallback? onStop,
     VoidCallback? beforeRetry,
+    bool web = false,
   }) {
     _services = s;
     if (!_observing) {
@@ -121,7 +129,8 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     }
     // One bar per kind of work: an older ended one with the same title goes.
     tasks.removeWhere((t) => !t.running && t.title == title);
-    final t = WorkTask(title, onStop: onStop, beforeRetry: beforeRetry);
+    final t = WorkTask(title, onStop: onStop, beforeRetry: beforeRetry)
+      ..web = web;
     tasks.add(t);
     s.busy++; // no auto-lock while it runs, even in background
     if (!_askedNotes) {
@@ -140,6 +149,53 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
     for (final t in tasks)
       if (t.heavy && t.running && !t.stopping) t,
   ];
+
+  /// What comes from sites, in the order it goes.
+  List<WorkTask> get webQueue => [
+    for (final t in tasks)
+      if (t.web && t.running && !t.stopping) t,
+  ];
+
+  /// So many sites are asked at once: more would only share the line, and a
+  /// phone with its hands full drops the app.
+  static const webAtOnce = 2;
+
+  bool _webFirst(WorkTask t) {
+    var before = 0;
+    for (final x in webQueue) {
+      if (x == t) return before < webAtOnce;
+      if (!x.resting) before++;
+    }
+    return true;
+  }
+
+  /// Called before each piece that comes from a site, as [turn] is by heavy
+  /// work. [stopped]: nobody wants it any more.
+  Future<void> webTurn(WorkTask t, {bool Function()? stopped}) async {
+    bool wanted() => t.running && !t.stopping && !(stopped?.call() ?? false);
+    while (wanted() && !_webFirst(t)) {
+      if (!t.waiting) {
+        t
+          ..waiting = true
+          ..line = 'Ждёт очереди';
+        _changed(force: true);
+      }
+      await (_moved ??= Completer<void>()).future.timeout(
+        const Duration(seconds: 1),
+        onTimeout: () {},
+      );
+    }
+    if (!t.waiting) return;
+    t.waiting = false;
+    if (wanted()) t.line = '';
+    _changed(force: true);
+  }
+
+  void rest(WorkTask t, bool on) {
+    if (t.resting == on) return;
+    t.resting = on;
+    _wake();
+  }
 
   /// Chosen by the user in the list of work.
   WorkWait get wait => _wait;
@@ -239,7 +295,7 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Puts [t] at place [to] of the queue.
   void move(WorkTask t, int to) {
-    final q = queue;
+    final q = t.web ? webQueue : queue;
     if (!q.remove(t)) return;
     q.insert(to.clamp(0, q.length), t);
     final at = [
@@ -353,14 +409,21 @@ class BackgroundWork extends ChangeNotifier with WidgetsBindingObserver {
         t.onStop?.call();
       },
       beforeRetry: t.beforeRetry,
+      web: t.web,
     );
     unawaited(() async {
       final missed = await runPieces(
         jobs,
         stopped: () => stop,
-        onProgress: (n, all) => update(again, line: 'Картинки: $n из $all'),
+        onProgress: (n, all) => update(
+          again,
+          line: t.web ? 'Ещё раз: $n из $all' : 'Картинки: $n из $all',
+        ),
       );
-      again.retry.addAll(missed);
+      again
+        ..retry.addAll(missed)
+        ..actionLabel = t.actionLabel
+        ..action = t.action;
       finish(
         again,
         result: missed.isEmpty

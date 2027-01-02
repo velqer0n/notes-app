@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/background_work.dart';
+import '../../data/web_left.dart';
 import '../app_scope.dart';
 import '../dialogs/poster_sources.dart';
 import '../theme.dart';
+import '../web/web_rest.dart' show restWords, takeRest;
 import 'now_playing.dart' show aboveBar, typing;
 
 /// The bar at the bottom while background work runs (or has just ended):
@@ -228,6 +232,134 @@ class WorkScreen extends StatelessWidget {
     );
   }
 
+  Widget _head(String words, {String said = ''}) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(words, style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (said.isNotEmpty)
+          Text(said, style: TextStyle(color: NColors.textDim, fontSize: 13)),
+      ],
+    ),
+  );
+
+  /// What comes from sites now, and what is next.
+  List<Widget> _sites(BuildContext context, BackgroundWork w) {
+    final l = w.webQueue;
+    if (l.isEmpty) return const [];
+    return [
+      _head(
+        'Качается с сайтов: ${l.length}',
+        said: l.length > BackgroundWork.webAtOnce
+            ? 'Сразу идут ${BackgroundWork.webAtOnce}, остальные ждут. '
+                  'Порядок меняется перетаскиванием'
+            : '',
+      ),
+      ReorderableListView(
+        key: const Key('workSites'),
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        buildDefaultDragHandles: false,
+        onReorderItem: (a, b) => w.move(w.webQueue[a], b),
+        children: [
+          for (final (i, t) in l.indexed)
+            Card(
+              key: ObjectKey(t),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(12, 10, l.length > 1 ? 0 : 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(t.title, style: const TextStyle(fontSize: 15)),
+                          const SizedBox(height: 4),
+                          Text(
+                            t.line,
+                            style: TextStyle(color: NColors.textDim),
+                          ),
+                          if (t.progress != null && !t.waiting) ...[
+                            const SizedBox(height: 8),
+                            LinearProgressIndicator(value: t.progress),
+                          ],
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              if (t.waiting)
+                                TextButton(
+                                  key: Key('siteNow_$i'),
+                                  onPressed: () => w.move(t, 0),
+                                  child: const Text('СЕЙЧАС'),
+                                ),
+                              TextButton(
+                                key: Key('siteStop_$i'),
+                                onPressed: () => w.stop(t),
+                                child: const Text('СТОП'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (l.length > 1)
+                      ReorderableDragStartListener(
+                        index: i,
+                        child: const Padding(
+                          padding: EdgeInsets.all(14),
+                          child: Icon(Icons.drag_handle),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+    ];
+  }
+
+  /// Broken off when the app was closed, and nobody has gone on with it.
+  List<Widget> _broken(BuildContext context) {
+    if (!context.app.isUnlocked) return const [];
+    final v = context.vault;
+    final l = waitingForRest(v);
+    if (l.isEmpty) return const [];
+    return [
+      _head('Не докачано: ${l.length}'),
+      for (final n in l)
+        Card(
+          child: ListTile(
+            key: Key('workRest_${n.id}'),
+            title: Text(n.displayTitle),
+            subtitle: Text('Осталось ${restWords(n, WebLeft.of(n)!)}'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton(
+                  key: Key('workRestGo_${n.id}'),
+                  onPressed: () {
+                    final left = WebLeft.of(n);
+                    if (left != null) unawaited(takeRest(context, n, left));
+                  },
+                  child: const Text('ДОКАЧАТЬ'),
+                ),
+                IconButton(
+                  key: Key('workRestNo_${n.id}'),
+                  tooltip: 'Не надо',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => unawaited(keepLeft(v, n, null)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      const SizedBox(height: 8),
+    ];
+  }
+
   /// What takes the whole phone goes one after another: the order is here.
   List<Widget> _queue(BuildContext context, BackgroundWork w) => [
     Text(
@@ -306,7 +438,7 @@ class WorkScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('workScreen'),
       appBar: AppBar(
-        title: const Text('Очередь и загрузки'),
+        title: const Text('Загрузки'),
         actions: [
           // «Стоп» on a card stops that one only; this stops them all.
           ListenableBuilder(
@@ -344,14 +476,41 @@ class WorkScreen extends StatelessWidget {
         ],
       ),
       body: ListenableBuilder(
-        listenable: w,
+        listenable: Listenable.merge([
+          w,
+          if (context.app.isUnlocked) context.vault,
+        ]),
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(12),
           children: [
+            ..._sites(context, w),
+            ..._broken(context),
+            if (w.tasks.where((t) => !t.running).length > 1)
+              Wrap(
+                alignment: WrapAlignment.end,
+                children: [
+                  if (w.tasks.where((t) => !t.running && t.retry.isNotEmpty)
+                      case final bad when bad.length > 1)
+                    TextButton(
+                      key: const Key('workRetryAll'),
+                      onPressed: () => bad.toList().forEach(w.retryFailed),
+                      child: const Text('ПОВТОРИТЬ ВСЁ, ЧТО НЕ ДОШЛО'),
+                    ),
+                  TextButton(
+                    key: const Key('workClear'),
+                    onPressed: () => [
+                      for (final t in w.tasks)
+                        if (!t.running && t.retry.isEmpty) t,
+                    ].forEach(w.dismiss),
+                    child: const Text('УБРАТЬ ГОТОВОЕ'),
+                  ),
+                ],
+              ),
             if (w.queue.isNotEmpty || w.wait != WorkWait.no) _wait(context, w),
             if (w.queue.length > 1) ..._queue(context, w),
             for (final t in w.tasks.reversed)
-              if (w.queue.length < 2 || !w.queue.contains(t))
+              if ((w.queue.length < 2 || !w.queue.contains(t)) &&
+                  !w.webQueue.contains(t))
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -368,8 +527,8 @@ class WorkScreen extends StatelessWidget {
                           const SizedBox(height: 8),
                           LinearProgressIndicator(value: t.progress),
                         ],
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                        Wrap(
+                          alignment: WrapAlignment.end,
                           children: [
                             if (t.running)
                               TextButton(
@@ -380,6 +539,13 @@ class WorkScreen extends StatelessWidget {
                               TextButton(
                                 onPressed: () => w.retryFailed(t),
                                 child: Text('ПОВТОРИТЬ (${t.retry.length})'),
+                              ),
+                            if (!t.running &&
+                                t.action != null &&
+                                context.app.isUnlocked)
+                              TextButton(
+                                onPressed: () => t.action!(context),
+                                child: Text(t.actionLabel ?? 'ОТКРЫТЬ'),
                               ),
                             if (!t.running)
                               TextButton(

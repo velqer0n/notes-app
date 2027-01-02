@@ -12,12 +12,14 @@ import '../../data/vault.dart';
 import '../../data/web_chapters.dart';
 import '../../data/web_files.dart';
 import '../../data/web_photos.dart';
+import '../../data/web_watch.dart';
 import '../../services/web_page.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show EncryptedImage;
 import 'web_photos_screen.dart';
+import 'web_watch.dart';
 import 'web_where.dart';
 
 /// Comics that remember their page on a site.
@@ -41,6 +43,7 @@ class SiteNews {
 
   /// Why there is nothing to compare with.
   final String why;
+  static const shut = 'Страница не открылась';
   const SiteNews(this.address, this.links, [this.why = '']);
 }
 
@@ -56,6 +59,89 @@ Future<void> openNewChapters(BuildContext context) async {
   );
 }
 
+/// Goes to the pages of comics, one after another, and looks what is there.
+class SiteLook {
+  final WebPage page;
+  final bool Function() stopped;
+  SiteLook(this.page, this.stopped);
+
+  Future<bool> _wait(int ms) async {
+    for (var i = 0; i < ms && !stopped(); i += 100) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return !stopped();
+  }
+
+  /// Null = stopped.
+  Future<SiteNews?> ask(Node n) async {
+    var why = '';
+    var first = '';
+    // The last one it was taken from is asked first.
+    for (final u in sitesOf(n).reversed.take(3)) {
+      if (first.isEmpty) first = u;
+      final (x, l) = await _links(u);
+      if (stopped()) return null;
+      if (l.isNotEmpty) return SiteNews(u, l);
+      if (x == null) {
+        why = SiteNews.shut;
+        continue;
+      }
+      // A chapter was open when it was taken: its comic is above.
+      if (listAbove(u, x.links) case final up?) {
+        final (_, l) = await _links(up);
+        if (stopped()) return null;
+        if (l.isNotEmpty) return SiteNews(up, l);
+      }
+      why = 'Список глав на странице не виден';
+    }
+    return SiteNews(first, const [], why);
+  }
+
+  Future<(PageSniff?, List<WebFile>)> _links(String u) async {
+    PageSniff? x;
+    // The page before this one must not be taken for it.
+    try {
+      await page.run("document.documentElement.setAttribute('nottywas','1')");
+    } catch (_) {
+      // Nothing is open yet.
+    }
+    await page.open(phoneAddress(u));
+    for (var i = 0; i < 40 && page.loaded.value < 100; i++) {
+      if (!await _wait(500)) return (null, const <WebFile>[]);
+    }
+    // What the page draws by itself comes a little later.
+    for (final ms in const [900, 1800, 2500]) {
+      if (!await _wait(ms)) return (null, const <WebFile>[]);
+      try {
+        final was = await page.run(
+          "document.documentElement.getAttribute('nottywas') || ''",
+        );
+        if ('$was'.contains('1')) continue;
+        x = PageSniff.of(await page.run(sniffScript)) ?? x;
+      } catch (_) {
+        // The page is changing.
+      }
+      final l = x == null ? const <WebFile>[] : chapterLinks(x.links);
+      if (l.isNotEmpty) return (x, l);
+    }
+    return (x, const <WebFile>[]);
+  }
+}
+
+/// What was seen, till the app is closed: only of the notebook it is of.
+class SeenNews {
+  SeenNews._();
+  static Object? _of;
+  static final _seen = <String, SiteNews>{};
+  static Map<String, SiteNews> of(Vault v) {
+    if (_of != v.store.root.path) {
+      _of = v.store.root.path;
+      _seen.clear();
+    }
+    return _seen;
+  }
+}
+
 class NewChaptersScreen extends StatefulWidget {
   final WebPage page;
   const NewChaptersScreen(this.page, {super.key});
@@ -67,10 +153,9 @@ class NewChaptersScreen extends StatefulWidget {
 class _NewChaptersScreenState extends State<NewChaptersScreen> {
   WebPage get _page => widget.page;
 
-  /// What was seen, till the app is closed: only of the notebook it is of.
-  static Object? _of;
-  static final _seen = <String, SiteNews>{};
-  static DateTime? _when;
+  Map<String, SiteNews> get _seen => SeenNews.of(_vault);
+  late final _look = SiteLook(_page, () => _stop || !mounted);
+  var _whole = false;
 
   Node? _at;
   var _done = 0, _all = 0;
@@ -84,11 +169,7 @@ class _NewChaptersScreenState extends State<NewChaptersScreen> {
     _vault = context.vault;
     if (_started) return;
     _started = true;
-    if (_of != _vault.store.root.path) {
-      _of = _vault.store.root.path;
-      _seen.clear();
-      _when = null;
-    }
+    // What was seen by itself or a while ago is shown at once.
     if (_seen.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_go()));
     }
@@ -101,13 +182,6 @@ class _NewChaptersScreenState extends State<NewChaptersScreen> {
     super.dispose();
   }
 
-  Future<bool> _wait(int ms) async {
-    for (var i = 0; i < ms && !_stop; i += 100) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    return !_stop && mounted;
-  }
-
   Future<void> _go([List<Node>? only]) async {
     if (_at != null) return;
     final l = only ?? comicsOfSites(_vault);
@@ -117,68 +191,13 @@ class _NewChaptersScreenState extends State<NewChaptersScreen> {
     for (final n in l) {
       if (_stop || !mounted) break;
       setState(() => _at = n);
-      final x = await _ask(n);
+      final x = await _look.ask(n);
       if (x == null) break;
       _seen[n.id] = x;
       _done++;
     }
-    if (only == null && !_stop) _when = DateTime.now();
+    if (only == null && !_stop) _whole = true;
     if (mounted) setState(() => _at = null);
-  }
-
-  /// Null = stopped.
-  Future<SiteNews?> _ask(Node n) async {
-    var why = '';
-    var first = '';
-    // The last one it was taken from is asked first.
-    for (final u in sitesOf(n).reversed.take(3)) {
-      if (first.isEmpty) first = u;
-      final (x, l) = await _links(u);
-      if (_stop || !mounted) return null;
-      if (l.isNotEmpty) return SiteNews(u, l);
-      if (x == null) {
-        why = 'Страница не открылась';
-        continue;
-      }
-      // A chapter was open when it was taken: its comic is above.
-      if (listAbove(u, x.links) case final up?) {
-        final (_, l) = await _links(up);
-        if (_stop || !mounted) return null;
-        if (l.isNotEmpty) return SiteNews(up, l);
-      }
-      why = 'Список глав на странице не виден';
-    }
-    return SiteNews(first, const [], why);
-  }
-
-  Future<(PageSniff?, List<WebFile>)> _links(String u) async {
-    PageSniff? x;
-    // The page before this one must not be taken for it.
-    try {
-      await _page.run("document.documentElement.setAttribute('nottywas','1')");
-    } catch (_) {
-      // Nothing is open yet.
-    }
-    await _page.open(phoneAddress(u));
-    for (var i = 0; i < 40 && _page.loaded.value < 100; i++) {
-      if (!await _wait(500)) return (null, const <WebFile>[]);
-    }
-    // What the page draws by itself comes a little later.
-    for (final ms in const [900, 1800, 2500]) {
-      if (!await _wait(ms)) return (null, const <WebFile>[]);
-      try {
-        final was = await _page.run(
-          "document.documentElement.getAttribute('nottywas') || ''",
-        );
-        if ('$was'.contains('1')) continue;
-        x = PageSniff.of(await _page.run(sniffScript)) ?? x;
-      } catch (_) {
-        // The page is changing.
-      }
-      final l = x == null ? const <WebFile>[] : chapterLinks(x.links);
-      if (l.isNotEmpty) return (x, l);
-    }
-    return (x, const <WebFile>[]);
   }
 
   Future<void> _open(Node n, SiteNews s, {required bool take}) async {
@@ -258,6 +277,7 @@ class _NewChaptersScreenState extends State<NewChaptersScreen> {
                           padding: const EdgeInsets.only(bottom: 24),
                           children: [
                             _head(busy, fresh.length),
+                            _watch(context),
                             for (final (n, s, l) in fresh)
                               _row(
                                 n,
@@ -306,6 +326,46 @@ class _NewChaptersScreenState extends State<NewChaptersScreen> {
     );
   }
 
+  /// Who is looked at without being asked.
+  Widget _watch(BuildContext context) {
+    final l = watchedOf(_vault);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (n, w) in l)
+          ListTile(
+            key: Key('watch_${n.id}'),
+            dense: true,
+            leading: Icon(n.isFolder ? Icons.folder : Icons.auto_stories),
+            title: Text(n.displayTitle),
+            subtitle: Text('Проверяется само: ${w.words}'),
+            trailing: const Icon(Icons.tune, size: 20),
+            onTap: () => unawaited(editWatch(context, n)),
+          ),
+        ListTile(
+          key: const Key('watchAdd'),
+          dense: true,
+          leading: Icon(Icons.schedule, color: context.accent),
+          title: const Text('Проверять папку по расписанию'),
+          subtitle: l.isEmpty
+              ? const Text('Например, по средам в 19:00 и 22:00')
+              : null,
+          onTap: () async {
+            final r = await pickFolder(
+              context,
+              _vault,
+              title: 'Какую папку проверять?',
+              okLabel: 'ЭТУ',
+              puts: false,
+            );
+            final n = r == null || r.$2 == null ? null : _vault.get(r.$2!);
+            if (n != null && context.mounted) await editWatch(context, n);
+          },
+        ),
+      ],
+    );
+  }
+
   Widget _title(String s) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
     child: Text(s, style: TextStyle(color: NColors.textDim)),
@@ -321,7 +381,7 @@ class _NewChaptersScreenState extends State<NewChaptersScreen> {
               ? 'Смотрю: ${_at!.displayTitle} · $_done из $_all'
               : fresh > 0
               ? 'Нажмите на комикс: новые главы будут уже отмечены'
-              : _when == null
+              : !_whole && _stop
               ? 'Проверка остановлена'
               : 'Новых глав пока нет',
           key: const Key('newsSaid'),

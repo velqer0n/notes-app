@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -232,4 +233,32 @@ Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+
+  test('sites: two at a time, in the order the user gives', () async {
+    final w = BackgroundWork.instance..reset();
+    final dir = Directory.systemTemp.createTempSync('notty_test_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final s = FakeServices(dir);
+    final l = [for (var i = 0; i < 4; i++) w.start(s, 'Ф$i', web: true)];
+    final went = <int>[];
+    for (final (i, t) in l.indexed) {
+      unawaited(w.webTurn(t).then((_) => went.add(i)));
+    }
+    Future<void> soon() =>
+        Future<void>.delayed(const Duration(milliseconds: 20));
+    await soon();
+    expect(went, [0, 1]);
+    expect(l[2].waiting, isTrue);
+    expect(l[2].line, 'Ждёт очереди');
+    // The last one is wanted first.
+    w.move(l[3], 0);
+    await soon();
+    expect(went, [0, 1, 3]);
+    // Who waits for the browser holds up nobody.
+    w.rest(l[3], true);
+    w.finish(l[0]);
+    await soon();
+    expect(went, [0, 1, 3, 2]);
+    w.reset();
+  });
 }

@@ -19,6 +19,7 @@ import 'data/models.dart';
 import 'data/settings.dart';
 import 'data/templates.dart';
 import 'data/vault.dart';
+import 'data/web_watch.dart' show watchReminders;
 import 'ui/poster_clean.dart';
 import 'ui/widgets/now_playing.dart';
 import 'ui/widgets/video_view.dart' show VideoStills;
@@ -632,6 +633,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         ),
       );
       if (out.length >= 60) break;
+    }
+    // New chapters: what is looked at is not named, and a tap just opens the
+    // app, which then looks by itself.
+    for (final at in watchReminders(v, now)) {
+      out.add(
+        ScheduledNote(
+          id: id++,
+          at: at,
+          title: 'Новые главы',
+          body: 'Пора проверить. Откройте Notty, он посмотрит сам',
+          payload: '',
+        ),
+      );
     }
     // Medicines: each time of day, for the length of the course.
     for (final n in v.all) {

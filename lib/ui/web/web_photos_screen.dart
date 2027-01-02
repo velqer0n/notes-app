@@ -29,6 +29,7 @@ import '../navigation.dart' show openNode;
 import '../story/story_add.dart' show fillStory, keepBooks;
 import '../pc_files_screen.dart';
 import '../theme.dart';
+import '../widgets/work_bar.dart' show WorkScreen;
 import 'web_chapters_load.dart';
 import 'web_download.dart';
 import 'web_files_load.dart';
@@ -51,12 +52,15 @@ Future<void> openWebPhotos(
   bool text = false,
   WebReady? ready,
 }) async {
-  // One at a time: the one that was made small comes back.
-  if (_WebPhotosScreenState._small case final w?) {
-    if (w._wanted == null && w._stuck == null) {
-      Toasts.instance.show('Сначала закончу здесь');
-    }
-    w._unfold();
+  // The browser may be open in several tabs, each a page of its own; a phone
+  // does not hold many.
+  final tabs = _WebPhotosScreenState._tabs;
+  if (tabs.length >= webTabsMost) {
+    Toasts.instance.show(
+      'Открыто вкладок: ${tabs.length}, больше телефон не потянет. Закройте '
+      'лишнюю',
+    );
+    (tabs.where((t) => !t._works).firstOrNull ?? tabs.first)._unfold();
     return;
   }
   final page = context.services.openWeb();
@@ -85,6 +89,9 @@ Future<void> openWebPhotos(
   await closed.future;
 }
 
+/// So many pages at once and no more.
+const webTabsMost = 5;
+
 /// The pages photos of [n] were taken from.
 List<String> sitesOf(Node n) => [
   if (n.data['web'] case final Map m)
@@ -104,30 +111,61 @@ Future<void> checkSite(BuildContext context, Node n) => openWebPhotos(
 /// comes in another app, and the page that asked for it must not be gone.
 class KeptWeb {
   KeptWeb._();
-  static ({WebPage page, String? node, String? parent, Object vault})? _now;
+  static final _all =
+      <({WebPage page, String? node, String? parent, Object vault})>[];
   static Timer? _till;
 
-  static void keep(WebPage page, String? node, String? parent, Object vault) {
-    drop();
-    _now = (page: page, node: node, parent: parent, vault: vault);
+  /// [first]: the one that was looked at, if there were several.
+  static void keep(
+    WebPage page,
+    String? node,
+    String? parent,
+    Object vault, {
+    bool first = true,
+  }) {
+    if (_all.any((k) => k.vault != vault)) drop();
+    final k = (page: page, node: node, parent: parent, vault: vault);
+    first ? _all.insert(0, k) : _all.add(k);
+    _till?.cancel();
     _till = Timer(const Duration(minutes: 15), drop);
   }
 
   static void drop() {
     _till?.cancel();
-    _now?.page.leave();
-    _now = null;
+    for (final k in _all) {
+      k.page.leave();
+    }
+    _all.clear();
   }
 
   /// Opens it again after the way in; only in the notebook it was open in.
   static Future<bool> back(BuildContext context, {WebReady? ready}) async {
-    final k = _now;
+    final k = _all.firstOrNull;
     if (k == null) return false;
     final v = context.vault;
     if (k.vault != v.store.root.path) return false;
     final same = ready != null && ready.node == k.node;
     _till?.cancel();
-    _now = null;
+    final rest = _all.sublist(1);
+    _all.clear();
+    // The other tabs are there, too.
+    final over = Navigator.of(context).overlay;
+    for (final r in rest) {
+      if (over == null) {
+        r.page.leave();
+        continue;
+      }
+      late final OverlayEntry e;
+      final tab = WebPhotosScreen(
+        key: GlobalKey(),
+        page: r.page,
+        node: r.node == null ? null : v.get(r.node!),
+        parentId: r.parent,
+        going: true,
+        folded: () => e,
+      );
+      over.insert(e = OverlayEntry(builder: (_) => tab));
+    }
     final screen = WebPhotosScreen(
       key: GlobalKey(),
       page: k.page,
@@ -172,8 +210,12 @@ class WebPhotosScreen extends StatefulWidget {
 
   /// Told when it is gone, made small in between or not.
   final Completer<void>? closed;
+
+  /// It comes back as a tab behind another.
+  final OverlayEntry Function()? folded;
   const WebPhotosScreen({
     this.closed,
+    this.folded,
     this.ready,
     this.whole = false,
     this.text = false,
@@ -210,8 +252,33 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   // ------------------------------------------- made small while it works
 
-  /// The one that stands small in the corner.
-  static _WebPhotosScreenState? _small;
+  /// Those that stand small in the corner or wait behind, and the one that is
+  /// open.
+  static final _tabs = <_WebPhotosScreenState>[];
+  static _WebPhotosScreenState? _now;
+  static final _told = ValueNotifier<int>(0);
+  static void _tell() => scheduleMicrotask(() => _told.value++);
+
+  /// Busy with something, or waits for the user: seen in the corner.
+  bool get _works =>
+      _gathering || _going != null || _stuck != null || _wanted != null;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    // What it does is seen in the corner and in the list of tabs.
+    if (_entry != null) _tell();
+  }
+
+  String get _called {
+    final t = comicNameOf(_sniff?.title ?? '');
+    return t.isNotEmpty
+        ? t
+        : _page.address.value.isEmpty
+        ? 'Новая вкладка'
+        : _host(_page.address.value);
+  }
+
   OverlayEntry? _entry;
   final _viewKey = GlobalKey();
   static Offset _corner = const Offset(12, 96);
@@ -229,7 +296,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     if (_entry != null || route == null || over == null) return;
     _focus.unfocus();
     final screen = widget;
-    _small = this;
+    _tabs.add(this);
+    if (_now == this) _now = null;
+    _tell();
     final e = _entry = OverlayEntry(builder: (_) => screen);
     nav.removeRoute(route);
     over.insert(e);
@@ -248,12 +317,25 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     }
   }
 
-  void _unfold() {
+  Future<void> _unfold() async {
+    if (_entry == null || !mounted) return;
+    // In the place of the one that is open, unless a list lies over that.
+    if (_now case final w?
+        when w != this &&
+            w.mounted &&
+            (ModalRoute.of(w.context)?.isCurrent ?? false)) {
+      w._fold();
+      await WidgetsBinding.instance.endOfFrame;
+    }
     final e = _entry;
     if (e == null || !mounted) return;
     final nav = Navigator.of(context);
     final screen = widget;
-    _small = _entry = null;
+    _tabs.remove(this);
+    _entry = null;
+    _now = this;
+    _tell();
+    if (_ready case final r?) _readyIs(r);
     e
       ..remove()
       ..dispose();
@@ -269,7 +351,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   void _close() {
     final e = _entry;
     if (e == null) return;
-    _small = _entry = null;
+    _tabs.remove(this);
+    _entry = null;
+    _tell();
     e
       ..remove()
       ..dispose();
@@ -295,15 +379,180 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   Widget _view() => KeyedSubtree(key: _viewKey, child: _page.view());
 
+  /// Tabs to go back to, when none of them is open or at work.
+  Widget _waits(BuildContext context) {
+    final idle =
+        _tabs.firstOrNull == this &&
+        _now == null &&
+        !_tabs.any((t) => t._works);
+    return Stack(
+      children: [
+        // Kept alive, not drawn.
+        Offstage(
+          child: SizedBox.fromSize(size: _room, child: _view()),
+        ),
+        if (idle)
+          Positioned(
+            right: _corner.dx,
+            bottom: _corner.dy,
+            child: Material(
+              elevation: 6,
+              color: NColors.panel,
+              shape: StadiumBorder(side: BorderSide(color: NColors.border)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    key: const Key('webTabsBack'),
+                    customBorder: const StadiumBorder(),
+                    onTap: () => _tabs.last._unfold(),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.language, size: 20),
+                          const SizedBox(width: 8),
+                          Text('Вкладок: ${_tabs.length}'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    key: const Key('webTabsDrop'),
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      for (final t in [..._tabs]) {
+                        t._close();
+                      }
+                    },
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.close, size: 20),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Another page beside this one: each gathers and downloads by itself.
+  Future<void> _newTab() async {
+    final nav = Navigator.of(context);
+    final parent = widget.parentId ?? widget.node?.parentId;
+    if (_tabs.length + 1 >= webTabsMost) {
+      Toasts.instance.show(
+        'Вкладок уже ${_tabs.length + 1}, больше телефон не потянет',
+      );
+      return;
+    }
+    _fold();
+    // One screen leaves its place before another takes it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (nav.mounted) unawaited(openWebPhotos(nav.context, parentId: parent));
+  }
+
+  Future<void> _showTabs() async {
+    final to = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ListTile(
+                  title: Text('Вкладки'),
+                  subtitle: Text(
+                    'Пока одна собирает и качает, в другой можно искать дальше',
+                  ),
+                ),
+                for (final (i, t) in [this, ..._tabs].indexed)
+                  ListTile(
+                    key: Key('webTab_$i'),
+                    leading: t._works
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            i == 0 ? Icons.check : Icons.language,
+                            color: i == 0 ? context.accent : null,
+                          ),
+                    title: Text(
+                      t._called,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      t._stuck != null
+                          ? 'Нужна ваша помощь'
+                          : t._wanted != null
+                          ? 'Собрано, осталось выбрать'
+                          : t._going ??
+                                (t._gathering
+                                    ? 'Собираю'
+                                    : t._page.address.value),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: i == 0
+                        ? null
+                        : IconButton(
+                            key: Key('webTabClose_$i'),
+                            tooltip: 'Закрыть',
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              t._close();
+                              set(() {});
+                            },
+                          ),
+                    onTap: () => Navigator.pop(c, t),
+                  ),
+                ListTile(
+                  key: const Key('webTabNew'),
+                  leading: const Icon(Icons.add),
+                  title: const Text('Новая вкладка'),
+                  onTap: () => Navigator.pop(c, 'new'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (to == null || to == this) return;
+    // The sheet has to be gone: a route under one on its way out stays.
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
+    if (to == 'new') return _newTab();
+    if (to is _WebPhotosScreenState) await to._unfold();
+  }
+
   Widget _mini(BuildContext context) {
+    if (!_works) return _waits(context);
     const wide = 132.0;
     final k = wide / _room.width;
     final high = (_room.height * k).clamp(120.0, 210.0);
     final calls = _stuck != null || _wanted != null;
     final all = MediaQuery.sizeOf(context);
+    // Two in a row, then above them.
+    final no = _tabs.where((t) => t._works).toList().indexOf(this);
+    final place = math.max(0, no);
     final at = Offset(
-      _corner.dx.clamp(4, math.max(4, all.width - wide - 8)),
-      _corner.dy.clamp(40, math.max(40, all.height - high - 110)),
+      (_corner.dx + place % 2 * (wide + 8)).clamp(
+        4,
+        math.max(4, all.width - wide - 8),
+      ),
+      (_corner.dy + place ~/ 2 * (high + 56)).clamp(
+        40,
+        math.max(40, all.height - high - 110),
+      ),
     );
     return Stack(
       children: [
@@ -314,7 +563,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
             key: const Key('webMini'),
             onTap: _unfold,
             onPanUpdate: (d) => setState(
-              () => _corner = Offset(at.dx - d.delta.dx, at.dy - d.delta.dy),
+              () => _corner = place == 0
+                  ? Offset(at.dx - d.delta.dx, at.dy - d.delta.dy)
+                  : _corner - d.delta,
             ),
             child: Material(
               elevation: 8,
@@ -387,6 +638,13 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.folded case final f?) {
+      _entry = f();
+      _tabs.add(this);
+    } else {
+      _now = this;
+    }
+    _tell();
     _page.address.addListener(_moved);
     _page.loaded.addListener(_came);
     _field.text = _page.address.value;
@@ -471,7 +729,8 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   Future<void> _keepReady() async {
     _keeping?.cancel();
     final v = _vault, r = _ready;
-    if (v == null || r == null) return;
+    // Of several tabs the open one comes back with the app.
+    if (v == null || r == null || _now != null && _now != this) return;
     final p = widget.parentId == null ? null : v.get(widget.parentId!);
     for (final n in [?widget.node, ?p]) {
       if (mayNotTell(v, n)) return;
@@ -593,7 +852,10 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
 
   @override
   void dispose() {
-    if (_small == this) _small = null;
+    final last = _now == this || _now == null && _tabs.length < 2;
+    _tabs.remove(this);
+    if (_now == this) _now = null;
+    _tell();
     if (widget.closed case final c? when !c.isCompleted) c.complete();
     _stop = true;
     // Who waits for an answer gets none: what has come is kept.
@@ -603,7 +865,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
     _sniffing?.cancel();
     _keeping?.cancel();
     // Left by the user: nothing to come back to.
-    if (!_locked) unawaited(_vault?.keepWebReady(const {}));
+    if (!_locked && last) unawaited(_vault?.keepWebReady(const {}));
     _page.address.removeListener(_moved);
     _page.loaded.removeListener(_came);
     _vault?.beforeClose.remove(_lock);
@@ -613,6 +875,7 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
         widget.node?.id,
         widget.parentId,
         _vault!.store.root.path,
+        first: last,
       );
     } else {
       _page.leave();
@@ -2241,8 +2504,9 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _entry != null ? _mini(context) : _full(context);
+  Widget build(BuildContext context) => _entry != null
+      ? ListenableBuilder(listenable: _told, builder: (c, _) => _mini(c))
+      : _full(context);
 
   Widget _full(BuildContext context) => PopScope(
     canPop: !_opened,
@@ -2293,6 +2557,23 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
           onSubmitted: (_) => _go(),
         ),
         actions: [
+          if (_opened)
+            ListenableBuilder(
+              listenable: _told,
+              builder: (context, _) => IconButton(
+                key: const Key('webTabs'),
+                tooltip: 'Вкладки',
+                icon: _tabs.isEmpty
+                    ? const Icon(Icons.add_box_outlined)
+                    : Badge.count(
+                        count: _tabs.length + 1,
+                        backgroundColor: context.accent,
+                        textColor: Colors.black,
+                        child: const Icon(Icons.filter_none),
+                      ),
+                onPressed: () => unawaited(_showTabs()),
+              ),
+            ),
           PopupMenuButton<String>(
             key: const Key('webMore'),
             enabled: !_busy,
@@ -2316,6 +2597,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                   if (mounted) await _teach();
                 case 'pages':
                   setState(() => _pages = !_pages);
+                case 'downloads':
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(builder: (_) => const WorkScreen()),
+                  );
                 case 'outside':
                   await context.services.openUrl(_page.address.value);
                 case 'forget':
@@ -2373,6 +2659,11 @@ class _WebPhotosScreenState extends State<WebPhotosScreen> {
                         : 'Показать заново, как идут главы',
                   ),
                 ),
+              const PopupMenuItem(
+                key: Key('webDownloads'),
+                value: 'downloads',
+                child: Text('Загрузки'),
+              ),
               CheckedPopupMenuItem(
                 key: const Key('webPages'),
                 value: 'pages',

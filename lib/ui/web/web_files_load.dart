@@ -91,6 +91,7 @@ WorkTask loadWebFiles(WebFilesRun run) {
     'Файлы с сайта',
     onStop: () => stop = true,
     beforeRetry: () => stop = false,
+    web: true,
   );
   final used = <String>{};
   // More may be added while it goes.
@@ -333,6 +334,8 @@ WorkTask loadWebFiles(WebFilesRun run) {
     var next = 0;
     Future<void> worker() async {
       while (next < all() && !stop) {
+        await work.webTurn(task, stopped: () => stop);
+        if (stop || next >= all()) break;
         final f = run.files[next++];
         await take(f);
         done++;

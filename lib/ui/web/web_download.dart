@@ -245,7 +245,9 @@ WorkTask downloadWebPhotos(
     'Фото с сайта: ${n.displayTitle}',
     onStop: () => stop = true,
     beforeRetry: () => stop = false,
+    web: true,
   );
+  webGoing.add(n.id);
   var locked = false;
   v.stopAtLock(() => stop = locked = true);
   asker.page?.hold();
@@ -367,6 +369,8 @@ WorkTask downloadWebPhotos(
       // Only the way back to it is lost.
     }
     for (var i = 0; i < line.length && !stop; i += 3) {
+      await work.webTurn(task, stopped: () => stop);
+      if (stop) break;
       work.update(
         task,
         line: '$i из ${line.length}',
@@ -418,6 +422,7 @@ WorkTask downloadWebPhotos(
         ..action = (c) => openNode(c, n);
     }
     asker.page?.release();
+    webGoing.remove(n.id);
     work.finish(
       task,
       result: gone

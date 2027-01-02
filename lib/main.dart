@@ -29,6 +29,7 @@ import 'ui/story/reader_screen.dart';
 import 'ui/story/say_bar.dart';
 import 'ui/web/web_photos_screen.dart' show KeptWeb;
 import 'ui/web/web_rest.dart';
+import 'ui/web/web_watch.dart' show WebWatcher;
 import 'data/web_ready.dart';
 import 'ui/widgets/work_bar.dart';
 import 'ui/widgets/focus_observer.dart';
@@ -252,6 +253,7 @@ class _NottyAppState extends State<NottyApp> with WidgetsBindingObserver {
               await resumeReady(c, ready);
             }
             if (c.mounted && widget.app.isUnlocked) await offerRest(c);
+            WebWatcher.instance.start(widget.app, () => _navigator);
           }),
         );
       }

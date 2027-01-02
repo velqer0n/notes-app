@@ -6,6 +6,8 @@ import 'widgets/similar_media.dart' show openSimilar;
 import 'pdf/scan.dart';
 import 'screens/common_data_screen.dart';
 import 'web/web_photos_screen.dart' show checkSite, openWebPhotos, sitesOf;
+import 'web/web_watch.dart' show canWatch, editWatch;
+import '../data/web_watch.dart' show WebWatch;
 import '../data/common_data.dart';
 import '../data/shrink_plan.dart' show canShrink;
 import 'folder_shrink.dart';
@@ -996,6 +998,15 @@ Future<void> showItemActions(
       ),
     if (sitesOf(node).isNotEmpty)
       'siteNew': _action(c, 'siteNew', Icons.sync, 'Проверить новое на сайте'),
+    if (canWatch(vault, node))
+      'siteWatch': _action(
+        c,
+        'siteWatch',
+        Icons.schedule,
+        WebWatch.of(node) == null
+            ? 'Проверять новые главы по расписанию'
+            : 'Новые главы: ${WebWatch.of(node)!.words}',
+      ),
     if (node.isFolder && phoneFoldersOf(node).isNotEmpty)
       'phoneNew': _action(
         c,
@@ -1077,6 +1088,8 @@ Future<void> showItemActions(
       await addPhoneFolder(context, node.id);
     case 'siteNew':
       await checkSite(context, node);
+    case 'siteWatch':
+      await editWatch(context, node);
     case 'phoneNew':
       await checkPhoneFolder(context, node);
     case 'plusOne':

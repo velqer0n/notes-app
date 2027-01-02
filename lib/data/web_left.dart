@@ -149,10 +149,14 @@ Future<void> keepLeft(Vault v, Node n, WebLeft? l, {bool now = true}) async {
   if (now && v.get(n.id) != null) await v.save(n, touch: false);
 }
 
+/// Notes something is coming to right now.
+final webGoing = <String>[];
+
 /// Notes that wait for the rest; those behind a password are not named.
 List<Node> waitingForRest(Vault v) => [
   for (final n in v.allNotes())
     if (n.data.containsKey(_key) &&
+        !webGoing.contains(n.id) &&
         !n.isTrashed &&
         !v.isHidden(n) &&
         !v.isBehindLock(n) &&

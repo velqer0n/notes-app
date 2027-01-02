@@ -28,6 +28,8 @@ import '../../services/chapter_names.dart';
 import '../../services/comic_words.dart' show WordsMaker;
 import '../navigation.dart';
 import '../theme.dart';
+import '../widgets/attachments_view.dart' show formatSize;
+import '../widgets/toasts.dart';
 import 'web_download.dart';
 
 /// One chapter on its way here.
@@ -104,10 +106,15 @@ class WebChaptersRun {
     final s = asker.services;
     task = _work.start(
       s,
-      'Главы с сайта',
+      // What lies behind a password is not named.
+      v.isHidden(n) || v.isBehindLock(n)
+          ? 'Главы с сайта'
+          : 'Главы: ${n.displayTitle}',
       onStop: () => stopped = true,
       beforeRetry: () => stopped = false,
+      web: true,
     );
+    webGoing.add(n.id);
     v.stopAtLock(() => stopped = _locked = true);
     asker.page?.hold();
     unawaited(_go());
@@ -122,6 +129,9 @@ class WebChaptersRun {
 
   static final _work = BackgroundWork.instance;
   late final WorkTask task;
+
+  /// It stopped for want of room.
+  var full = false;
 
   /// How many there will be; less when some have no pages.
   int all;
@@ -178,11 +188,58 @@ class WebChaptersRun {
     _more = null;
   }
 
+  /// How much has come and in how many pages: the rest is judged by it.
+  var _bytes = 0, _seen = 0;
+
+  /// About how many bytes are still to come, 0 = too early to tell.
+  @visibleForTesting
+  int get ahead {
+    if (_seen < 5 || _done == 0) return 0;
+    final known = [..._here, ..._line];
+    final each =
+        known.fold(0, (a, c) => a + c.photos.length) /
+        math.max(1, known.length);
+    final now = _here.length > _done ? _here.last.lacks.length : 0;
+    final pages =
+        now +
+        _line.fold(0, (a, c) => a + c.photos.length) +
+        math.max(0, all - _done - _line.length - (now > 0 ? 1 : 0)) * each;
+    return (_bytes / _seen * pages).round();
+  }
+
+  String get _left {
+    final n = ahead;
+    return n < 1 << 20 ? '' : ' · ещё примерно ${formatSize(n)}';
+  }
+
+  var _warned = false;
+
+  /// False = the phone is full. Said beforehand if all of it will not fit.
+  Future<bool> _room() async {
+    int? free;
+    try {
+      free = await asker.services.freeSpace();
+    } catch (_) {
+      // Then it is seen when it is.
+    }
+    if (free == null) return true;
+    if (!_warned && ahead > free - _spare) {
+      _warned = true;
+      Toasts.instance.show(
+        'Может не хватить места: главам нужно ещё примерно '
+        '${formatSize(ahead)}, свободно ${formatSize(free)}',
+      );
+    }
+    return free > _spare;
+  }
+
+  static const _spare = 200 << 20;
+
   void _say([WebChapter? c, int got = 0]) => _work.update(
     task,
-    line: c == null
-        ? '$_done из $all'
-        : '${c.called} · $got из ${c.photos.length}',
+    line:
+        '${c == null ? '$_done из $all' : '$_done из $all · ${c.called}, '
+                  '$got из ${c.photos.length}'}$_left',
     progress: math.min(
       1,
       (_done + (c == null ? 0 : got / c.photos.length)) / math.max(1, all),
@@ -234,6 +291,8 @@ class WebChaptersRun {
         final f = File(p.join(dir.path, '$i'));
         await f.writeAsBytes(r.$1);
         c._files[i] = (f, r.$2);
+        _bytes += r.$1.length;
+        _seen++;
         _say(c, c._files.length);
       }
     }
@@ -412,11 +471,19 @@ class WebChaptersRun {
     while (!stopped) {
       if (_line.isEmpty) {
         if (_closed) break;
+        _work.rest(task, true);
         await (_more ??= Completer<void>()).future.timeout(
           const Duration(seconds: 1),
           onTimeout: () {},
         );
         continue;
+      }
+      _work.rest(task, false);
+      await _work.webTurn(task, stopped: () => stopped);
+      if (stopped || _line.isEmpty) continue;
+      if (!await _room()) {
+        full = stopped = true;
+        break;
       }
       final c = _line.removeAt(0);
       _here.add(c);
@@ -444,11 +511,11 @@ class WebChaptersRun {
       }
     }
     for (final c in _line) {
-      missed[c.called] = 'не успели';
+      missed[c.called] = full ? 'мало места на телефоне' : 'не успели';
     }
     await _read();
     // Closed by the lock: it is offered again after the way in.
-    if (!_gone && !_locked) {
+    if (!_gone && !_locked && !full) {
       try {
         await keepLeft(v, n, null);
       } catch (_) {}
@@ -466,6 +533,7 @@ class WebChaptersRun {
       ]);
     }
     asker.page?.release();
+    webGoing.remove(n.id);
     _button();
     final put = _here.where((c) => c._put != null).length;
     _work.finish(
@@ -473,7 +541,10 @@ class WebChaptersRun {
       result: _gone
           ? 'Комикса больше нет'
           : [
-              if (stopped) 'Остановлено',
+              if (full)
+                'Кончилось место на телефоне'
+              else if (stopped)
+                'Остановлено',
               _old > 0 && _old >= put
                   ? _pages > 0
                         ? 'Глав проверено: $put, добавлено страниц: $_pages'

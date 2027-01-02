@@ -22,6 +22,7 @@ import 'screens/trash_screen.dart';
 import 'widgets/gallery_home.dart';
 import 'screens/makers_screen.dart';
 import 'web/web_news_screen.dart' show openNewChapters;
+import 'widgets/work_bar.dart' show WorkScreen;
 import 'theme.dart';
 import 'widgets/relations_view.dart' show openGraph;
 import 'ages/ages_screen.dart';
@@ -309,6 +310,13 @@ final drawerItems = <DrawerItem>[
     (c) => unawaited(openNewChapters(c)),
   ),
   DrawerItem(
+    'downloads',
+    Icons.download_for_offline,
+    const Color(0xFF64B5F6),
+    'Загрузки',
+    (c) => _push(c, const WorkScreen()),
+  ),
+  DrawerItem(
     'groups',
     Icons.groups,
     const Color(0xFF9575CD),
@@ -432,6 +440,7 @@ String drawerSectionOf(String id) => switch (id) {
   'waifu' ||
   'makers' ||
   'newChapters' ||
+  'downloads' ||
   'groups' ||
   'tiers' ||
   'techniques' ||
@@ -475,6 +484,7 @@ const _addedLater = {
   'recent': 'all',
   'makers': 'waifu',
   'newChapters': 'makers',
+  'downloads': 'newChapters',
   'tidy': 'settings',
   'done': 'tidy',
 };

@@ -71,6 +71,7 @@ final _hold = [
   _l('star', Icons.star, 'В избранное'),
   _l('pin', Icons.push_pin, 'Закрепить сверху'),
   _l('siteNew', Icons.sync, 'Проверить новое на сайте'),
+  _l('siteWatch', Icons.schedule, 'Проверять новые главы самому'),
   _l('phoneNew', Icons.sync, 'Проверить новое в папке телефона'),
   _l('move', Icons.drive_file_move, 'Переместить'),
   _l('select', Icons.checklist_rtl, 'Выбрать несколько'),

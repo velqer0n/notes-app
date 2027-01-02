@@ -15,7 +15,7 @@ import 'web_chapters_load.dart';
 import 'web_download.dart';
 import 'web_photos_screen.dart';
 
-String _words(Node n, WebLeft l) => [
+String restWords(Node n, WebLeft l) => [
   if (l.chapters.length + l.links.length case final k when k > 0) 'глав: $k',
   if (l.missing(n) case final k when k > 0) 'фото: $k',
 ].join(', ');
@@ -37,7 +37,7 @@ Future<void> offerRest(BuildContext context) async {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                '«${n.displayTitle}» — осталось ${_words(n, WebLeft.of(n)!)}',
+                '«${n.displayTitle}» — осталось ${restWords(n, WebLeft.of(n)!)}',
               ),
             ),
           if (l.length > 6) Text('и ещё ${l.length - 6}'),

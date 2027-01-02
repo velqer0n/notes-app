@@ -27,6 +27,10 @@ import 'package:notty/ui/web/web_photos_screen.dart';
 import 'package:notty/ui/web/web_rest.dart';
 import 'package:notty/ui/web/web_where.dart';
 
+import 'package:notty/data/web_watch.dart';
+import 'package:notty/ui/web/web_watch.dart';
+import 'package:notty/ui/widgets/work_bar.dart' show WorkScreen;
+
 import 'fakes.dart';
 import 'helpers.dart' show newVault;
 
@@ -176,7 +180,10 @@ class _Services extends FakeServices {
     ..titles.addAll(page.titles);
   final sites = <String, Uint8List>{};
   @override
-  WebPage? openWeb() => page;
+  WebPage? openWeb() => tabs.isEmpty ? page : tabs.removeAt(0);
+
+  /// Pages for the tabs opened next.
+  final tabs = <_Page>[];
   @override
   Future<WebAnswer> fetchWeb(
     String url, {
@@ -1220,6 +1227,111 @@ void main() {
     );
   }
 
+  testWidgets('tabs: one downloads while another is looked at', (t) async {
+    final (s, n) = await begin(t);
+    final other = _Page()
+      ..pages.addAll(s.page.pages)
+      ..titles['https://a.site/tori'] = 'Тори'
+      ..pages['https://a.site/tori'] = [
+        for (var i = 1; i < 3; i++)
+          _link('https://a.site/read/7/90$i.html', '1 - $i Имя $i'),
+      ];
+    await open(t, n, 'a.site/kano');
+    Future<void> tabs() async {
+      await t.tap(find.byKey(const Key('webTabs')));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    s.tabs.add(other);
+    await tabs();
+    expect(find.byKey(const Key('webTab_1')), findsNothing);
+    await t.tap(find.byKey(const Key('webTabNew')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('webAddress')), 'a.site/tori');
+    await t.testTextInput.receiveAction(TextInputAction.go);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(other.address.value, 'https://a.site/tori');
+    expect(s.page.address.value, 'https://a.site/kano');
+
+    // The second begins and goes to the corner by itself.
+    await t.tap(find.byKey(const Key('webMore')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('webWhole')));
+    await till(t, () => find.byKey(const Key('webSave')).evaluate().isNotEmpty);
+    await t.pump(const Duration(seconds: 1));
+    await t.ensureVisible(find.byKey(const Key('webSave')));
+    await t.tap(find.byKey(const Key('webSave')));
+    await t.pump(const Duration(milliseconds: 300));
+    await pumpIo(t);
+    await till(t, () => find.byKey(const Key('webFold')).evaluate().isNotEmpty);
+    await tabs();
+    expect(find.byKey(const Key('webTab_1')), findsOneWidget);
+    await t.tap(find.byKey(const Key('webTab_1')));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 250));
+    }
+    // The first is open again, the second is seen at work.
+    expect(
+      t.widget<TextField>(find.byKey(const Key('webAddress'))).controller!.text,
+      'https://a.site/kano',
+    );
+    expect(find.byKey(const Key('webMini')), findsOneWidget);
+    Node? made() => n.id.isEmpty
+        ? null
+        : t
+              .element(find.byType(Scaffold).first)
+              .vault
+              .all
+              .where((x) => x.id != n.id && chaptersOf(x).length == 2)
+              .firstOrNull;
+    await till(t, () => made() != null);
+    await till(t, () => find.byKey(const Key('webMini')).evaluate().isEmpty);
+    expect(made()!.displayTitle, 'Тори');
+    // It is over and gone.
+    await t.tap(find.byKey(const Key('webTabs')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('webTab_1')), findsNothing);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('tabs left behind are called back or dropped', (t) async {
+    final (s, n) = await begin(t);
+    await open(t, n, 'a.site/kano');
+    final first = s.page;
+    for (var i = 0; i < 2; i++) {
+      s.tabs.add(_Page()..pages.addAll(first.pages));
+      await t.tap(find.byKey(const Key('webTabs')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('webTabNew')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('webAddress')), 'a.site/$i');
+      await t.testTextInput.receiveAction(TextInputAction.go);
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
+    }
+    expect(find.byKey(const Key('webTabsBack')), findsNothing);
+    await t.tap(find.byKey(const Key('webClose')));
+    await t.pumpAndSettle();
+    expect(find.text('Вкладок: 2'), findsOneWidget);
+    await t.tap(find.byKey(const Key('webTabsBack')));
+    await t.pumpAndSettle();
+    expect(
+      t.widget<TextField>(find.byKey(const Key('webAddress'))).controller!.text,
+      'https://a.site/0',
+    );
+    await t.tap(find.byKey(const Key('webClose')));
+    await t.pumpAndSettle();
+    expect(find.text('Вкладок: 1'), findsOneWidget);
+    expect(first.gone, isFalse);
+    await t.tap(find.byKey(const Key('webTabsDrop')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('webTabsBack')), findsNothing);
+    expect(first.gone, isTrue);
+    await t.pump(const Duration(seconds: 30));
+  });
+
   group('what the site says of a comic', () {
     const list = 'https://a.site/kano';
     const said = {
@@ -1372,6 +1484,120 @@ void main() {
     );
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Выбрано 4 из 5'), findsOneWidget);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('a folder is looked at when its time comes', (t) async {
+    final (s, n) = await begin(t);
+    final c = t.element(find.byType(Scaffold).first);
+    final v = c.vault, app = c.app;
+    final nav = Navigator.of(c).widget.key! as GlobalKey<NavigatorState>;
+    late Node f;
+    await io(t, () async {
+      f = await v.createNode(NodeType.folder, null, title: 'Кит');
+      await v.move([n.id], f.id);
+      n.data['web'] = {
+        'https://a.site/kano': {'got': <String, String>{}},
+      };
+      await v.save(n);
+    });
+    expect(canWatch(v, f), isTrue);
+    // Set by hand: on Wednesdays, one time only.
+    unawaited(editWatch(c, f));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('watchDay_3')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('watchSave')));
+    await pumpIo(t);
+    await t.pumpAndSettle();
+    final w = WebWatch.of(f)!;
+    expect(w.words, 'ср в 19:00 и 22:00');
+    expect(s.scheduled.any((x) => x.title == 'Новые главы'), isTrue);
+    expect(s.scheduled.any((x) => x.body.contains('Ки')), isFalse);
+
+    final look = WebWatcher.instance;
+    addTearDown(() {
+      look
+        ..stop()
+        ..clock = DateTime.now;
+    });
+    final day = w.next(DateTime.now()).first;
+    look
+      ..clock = (() => day.subtract(const Duration(minutes: 1)))
+      ..start(app, () => nav);
+    await t.pump(const Duration(seconds: 5));
+    expect(s.page.opened, isEmpty);
+    look.clock = () => day.add(const Duration(minutes: 1));
+    // It comes round every minute.
+    await t.pump(const Duration(minutes: 1));
+    bool said() =>
+        BackgroundWork.instance.tasks.any((x) => x.result == 'Кано: 4');
+    await till(t, said);
+    expect(said(), isTrue);
+    expect(s.page.opened, ['https://a.site/kano']);
+    expect(s.page.gone, isTrue);
+    expect(WebWatch.of(f)!.due(look.clock()), isFalse);
+    // Not once more the next minute.
+    await t.pump(const Duration(minutes: 2));
+    expect(s.page.opened, hasLength(1));
+    // What it saw is shown without asking the site again.
+    look.stop();
+    s.again();
+    unawaited(openNewChapters(c));
+    await t.pumpAndSettle();
+    expect(find.text('+4'), findsOneWidget);
+    expect(find.byKey(Key('watch_${f.id}')), findsOneWidget);
+    expect(s.page.opened, isEmpty);
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('the list of what is being loaded', (t) async {
+    final (s, n) = await begin(t);
+    final c = t.element(find.byType(Scaffold).first);
+    final w = BackgroundWork.instance;
+    for (final x in ['Главы: Кано', 'Главы: Тори', 'Фото с сайта: Море']) {
+      final k = w.start(s, x, web: true);
+      unawaited(w.webTurn(k));
+      if (!k.waiting) {
+        w.update(k, line: '5 из 77 · ещё примерно 1,30 ГБ', progress: 5 / 77);
+      }
+    }
+    for (final x in ['Главы: Аист', 'Файлы с сайта']) {
+      w.finish(w.start(s, x, web: true), result: 'не дошло: 2', failed: true);
+      w.tasks.last.retry.addAll([() async => true, () async => true]);
+    }
+    await io(t, () async {
+      await keepLeft(
+        c.vault,
+        n,
+        WebLeft(
+          address: 'https://a.site/kano',
+          agent: '',
+          links: [_l('https://a.site/r/3', '3')],
+        ),
+      );
+    });
+    unawaited(
+      Navigator.push(c, MaterialPageRoute(builder: (_) => const WorkScreen())),
+    );
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Качается с сайтов: 3'), findsOneWidget);
+    expect(find.text('Осталось глав: 1'), findsOneWidget);
+    await t.tap(find.byKey(const Key('siteNow_2')));
+    await t.pump();
+    expect(w.webQueue.first.title, 'Фото с сайта: Море');
+    await t.scrollUntilVisible(
+      find.byKey(const Key('workRetryAll')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.tap(find.byKey(const Key('workRetryAll')));
+    await t.pump(const Duration(seconds: 1));
+    expect(w.tasks.where((x) => x.result == 'Всё дошло'), hasLength(2));
+    for (final x in [...w.webQueue]) {
+      w.finish(x);
+    }
     await t.pump(const Duration(seconds: 30));
   });
 }
