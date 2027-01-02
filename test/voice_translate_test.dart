@@ -85,6 +85,11 @@ void main() {
     );
     expect([for (final s in r) s.text], ['你好。', 'Hi you!']);
     expect(r.last.at, foreignStep * 6);
+    // A short phrase comes by words: no spaces stay between them.
+    expect(
+      readBest([1, 3, 2], ['', 'うち', '中学', '▁'], blank: 0).single.text,
+      'うち中学',
+    );
   });
 
   group('the translator', () {

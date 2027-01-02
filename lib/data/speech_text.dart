@@ -359,6 +359,9 @@ List<Spoken> readLetters(
   );
 }
 
+/// Spaces beside Chinese and Japanese letters, where there are none.
+final _tight = RegExp(r'(?<=[\u3000-\u9fff]) +| +(?=[\u3000-\u9fff])');
+
 /// The same of the letters [best] at every [step] already chosen.
 List<Spoken> readBest(
   List<int> best,
@@ -373,7 +376,7 @@ List<Spoken> readBest(
   int? from;
   var last = 0, before = -1;
   void end() {
-    final t = b.toString().replaceAll('▁', ' ').trim();
+    final t = b.toString().replaceAll('▁', ' ').replaceAll(_tight, '').trim();
     if (RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(t)) {
       out.add(Spoken(t, start + step * (from ?? 0), start + step * last));
     }

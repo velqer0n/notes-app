@@ -70,19 +70,23 @@ Future<List<Spoken>?> hearWords(BuildContext context, Attachment a) async {
 Future<String?> _whatTongue(BuildContext context) =>
     showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(title: Text('На каком языке говорят?')),
-            for (final e in translateLangs.entries)
-              ListTile(
-                key: Key('tongue_${e.key}'),
-                leading: const Icon(Icons.record_voice_over_outlined),
-                title: Text(e.value),
-                onTap: () => Navigator.pop(c, e.key),
-              ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('На каком языке говорят?')),
+              for (final e in translateLangs.entries)
+                ListTile(
+                  key: Key('tongue_${e.key}'),
+                  leading: const Icon(Icons.record_voice_over_outlined),
+                  title: Text(e.value),
+                  onTap: () => Navigator.pop(c, e.key),
+                ),
+            ],
+          ),
         ),
       ),
     );
