@@ -178,7 +178,7 @@ void main() {
     await tap('filterDone');
     expect(find.text('Кит'), findsNothing);
     expect(find.text('Пруд'), findsOneWidget);
-    expect(find.textContaining('★ 9–10, без оценки'), findsOneWidget);
+    expect(find.textContaining('★ 9–11, без оценки'), findsOneWidget);
     t.widget<InputChip>(find.byKey(const Key('activeFilter'))).onDeleted!();
     await t.pumpAndSettle();
     expect(find.text('Кит'), findsOneWidget);
