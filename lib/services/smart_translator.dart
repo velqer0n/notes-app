@@ -14,11 +14,13 @@ import 'voice_store.dart' show VoiceFile;
 /// into the language wanted. Slower and hungrier than the light one.
 abstract class SmartTranslator {
   /// Answers [prompt] with the model in [file]. [system]: what it is told
-  /// beforehand, for the one that was taught so.
+  /// beforehand, for the one that was taught so. [plain]: goes on with the
+  /// words as they are, not as one side of a talk.
   Future<String> answer(
     File file,
     String prompt, {
     String? system,
+    bool plain = false,
     int most = 900,
   });
 
@@ -27,10 +29,21 @@ abstract class SmartTranslator {
 }
 
 /// Gemma 4 E2B, Index-Translate 2B and Translate Gemma 4 Sub E2B (all
-/// Apache-2.0).
+/// Apache-2.0); Yandex-8B-WMT26 (the licence of YandexGPT-5-Lite-8B).
 class SmartPart extends ExtraPart {
+  /// The phone it is for, by its memory as shops say it, in GB.
+  final int phone;
+
+  /// How much of it is to be free when it starts, in bytes.
+  final int free;
+
+  /// Whether a phone with [all] bytes can be expected to run it: the system
+  /// says less than the shop.
+  bool fits(int all) => all >= phone * 0.8 * (1 << 30);
   SmartPart._()
-    : super(
+    : phone = 6,
+      free = 3 << 29,
+      super(
         'smart',
         'Большой переводчик',
         'Прежний умный. Русский, английский, японский и китайский — с любого на любой '
@@ -50,7 +63,9 @@ class SmartPart extends ExtraPart {
         ],
       );
   SmartPart._small()
-    : super(
+    : phone = 4,
+      free = 3 << 29,
+      super(
         'smart_small',
         'Умный переводчик',
         'С китайского и английского на русский и обратно, японский тоже '
@@ -69,7 +84,9 @@ class SmartPart extends ExtraPart {
         ],
       );
   SmartPart._talk()
-    : super(
+    : phone = 6,
+      free = 3 << 29,
+      super(
         'smart_talk',
         'Разговорный переводчик',
         'Лучший для английского. Учился на живой речи и субтитрах: лучше понимает '
@@ -92,17 +109,61 @@ class SmartPart extends ExtraPart {
   /// Whether the model in [file] takes line after line, as it was taught,
   /// and not a numbered page.
   static bool byLines(File file) => file.path.endsWith('/$_talkFile');
+
+  SmartPart._yandex()
+    : phone = 12,
+      free = 5 << 30,
+      super(
+        'smart_yandex',
+        'Переводчик Яндекса',
+        'Самый точный с английского на русский, но и самый тяжёлый: нужен '
+            'телефон от 12 ГБ памяти. На меньшем будет работать очень '
+            'медленно или закроется. С других языков не умеет, для них '
+            'выберите другой. Без интернета',
+        const [
+          VoiceFile(
+            _yandexFile,
+            'https://huggingface.co/AlbedoExit/Yandex-8B-WMT26-Q4_K_M-GGUF/'
+                'resolve/10846293e5340ee1d5560baa05257a110e2aee6d/'
+                'yandex-8b-wmt26-q4_k_m.gguf',
+            4920740672,
+            '3403f30206f7f3dc3219f9ae7562f054ee9735e13caeb13ae2aca14a5f7b3a87',
+          ),
+        ],
+      );
+  static const _yandexFile = 'yandex.gguf';
+
+  /// Whether the model in [file] takes bare text and only from English into
+  /// Russian.
+  static bool bare(File file) => file.path.endsWith('/$_yandexFile');
+
   static final talk = SmartPart._talk();
-  static final all = [small, talk, instance];
+  static final yandex = SmartPart._yandex();
+  static final all = [small, talk, yandex, instance];
+
+  /// Those to choose from: the former big one only where it is already.
+  static List<SmartPart> get offered => [
+    for (final p in all)
+      if (p != instance || p.ready || p.loading) p,
+  ];
+
+  /// What it is called in the settings.
+  String get choice => switch (id) {
+    'smart_small' => 'small',
+    'smart_talk' => 'talk',
+    'smart_yandex' => 'yandex',
+    _ => 'smart',
+  };
   static final instance = SmartPart._();
   static final small = SmartPart._small();
 
-  /// By what was chosen («small», «talk», «smart»); when that is the light
+  /// By what was chosen («small», «talk», «yandex», «smart»); when that is the light
   /// one now, whichever is here.
   static SmartPart by(Object? choice) => switch (choice) {
     'small' => small,
     'talk' => talk,
-    'smart' => instance,
+    'yandex' => yandex,
+    'smart' when instance.ready => instance,
     _ => all.firstWhere((p) => p.ready, orElse: () => small),
   };
 
@@ -133,6 +194,7 @@ class LlamaTranslator implements SmartTranslator {
     File file,
     String prompt, {
     String? system,
+    bool plain = false,
     int most = 900,
   }) => _inTurn(() async {
     _idle?.cancel();
@@ -147,6 +209,8 @@ class LlamaTranslator implements SmartTranslator {
           gpuLayers: 0,
         ),
       );
+      final params = GenerationParams(maxTokens: most, temp: 0);
+      if (plain) return await e.generate(prompt, params: params).join();
       return await e
           .create(
             [
@@ -157,7 +221,7 @@ class LlamaTranslator implements SmartTranslator {
                 ),
               LlamaChatMessage.fromText(role: LlamaChatRole.user, text: prompt),
             ],
-            params: GenerationParams(maxTokens: most, temp: 0),
+            params: params,
             enableThinking: false,
           )
           .text();
@@ -202,6 +266,35 @@ Future<List<String?>> smartLines(
   bool Function()? stop,
 }) async {
   final out = <String?>[];
+  if (SmartPart.bare(file)) {
+    // Of other languages it makes things up.
+    if (from != 'en' || to != 'ru') return [for (final _ in lines) null];
+    for (final part in smartPieces([
+      for (final l in lines) l.replaceAll('\n', ' '),
+    ])) {
+      if (stop?.call() ?? false) break;
+      Future<List<String>> ask(List<String> l) async => [
+        for (final x in (await engine.answer(
+          file,
+          yandexPrompt(l),
+          plain: true,
+        )).trim().split(RegExp(r'\s*\n\s*')))
+          x.trim(),
+      ];
+      final whole = await ask(part);
+      if (whole.length == part.length && !whole.contains('')) {
+        out.addAll(whole);
+        continue;
+      }
+      // Two were said as one: then each by itself.
+      for (final l in part) {
+        if (stop?.call() ?? false) break;
+        final x = (await ask([l])).join(' ').trim();
+        out.add(x.isEmpty ? null : x);
+      }
+    }
+    return [...out, for (var i = out.length; i < lines.length; i++) null];
+  }
   if (SmartPart.byLines(file)) {
     final system = talkSystem(lines, from, to, comic: comic, names: names);
     for (final (i, l) in lines.indexed) {

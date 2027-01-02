@@ -198,7 +198,7 @@ String formatSize(int bytes) {
   if (bytes < 1024 * 1024 * 1024) {
     return '${(bytes / 1024 / 1024).toStringAsFixed(1).replaceAll('.', ',')} МБ';
   }
-  return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} ГБ';
+  return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2).replaceAll('.', ',')} ГБ';
 }
 
 /// Returns true for camera, false for gallery, null if cancelled.

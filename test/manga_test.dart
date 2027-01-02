@@ -572,6 +572,12 @@ void main() {
     ]);
     expect(chaptersOf(n).map((c) => c.number), ['1', '2', '2.5', '10']);
     expect(nextChapter(n)!.number, '1');
+    // Looked into the last one and closed it: the reading is not begun.
+    setMangaPlace(n, (chapter: 'c10', page: 0, into: 0));
+    expect(nextChapter(n)!.number, '1');
+    setMangaPlace(n, (chapter: 'c10', page: 1, into: 0));
+    expect(nextChapter(n)!.number, '10');
+    n.data.remove('mangaAt');
     markChapters(n, {'c1', 'c2', 'c2.5'}, true);
     expect(n.data['progress'], 2);
     expect(nextChapter(n)!.number, '10');

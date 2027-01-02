@@ -83,9 +83,16 @@ class FakeSmart implements SmartTranslator {
     File file,
     String prompt, {
     String? system,
+    bool plain = false,
     int most = 900,
   }) async {
     asked.add(prompt);
+    if (plain) {
+      return [
+        for (final l in prompt.trim().split('\n').skip(1))
+          if (!silent.any(l.contains)) 'яндекс $l',
+      ].join('\n');
+    }
     if (system != null) {
       told.add(system);
       final l = prompt.split('[CURRENT_SOURCE]\n').last;

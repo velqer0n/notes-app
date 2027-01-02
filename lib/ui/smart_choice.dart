@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -13,13 +14,14 @@ import 'theme.dart';
 const _key = 'translator';
 
 /// Whether the smart translator was chosen, on a phone that can run it.
-bool smartOn(BuildContext context) =>
+/// The one of Yandex speaks only English into Russian: of other pairs
+/// ([from], [to]) the light one takes care.
+bool smartOn(BuildContext context, {String from = '', String to = ''}) =>
     context.services.smartTranslator != null &&
-    const {
-      'smart',
-      'small',
-      'talk',
-    }.contains(context.vault.settings.views[_key]);
+    switch (context.vault.settings.views[_key]) {
+      'yandex' => (from.isEmpty || from == 'en') && (to.isEmpty || to == 'ru'),
+      final x => SmartPart.all.any((p) => p.choice == x),
+    };
 
 /// Which of the smart ones it is.
 SmartPart smartPart(BuildContext context) =>
@@ -35,116 +37,155 @@ Future<bool> translatorReady(
   required String to,
   VoidCallback? later,
 }) async {
-  if (!smartOn(context)) {
+  if (!smartOn(context, from: from, to: to)) {
     return partReady(context, LightPart.of(from, to), later: later);
   }
-  if (!await partReady(context, smartPart(context), later: later) ||
-      !context.mounted) {
+  // Which one it is depends on what is here.
+  for (final p in SmartPart.all) {
+    await p.look(context.services);
+    if (!context.mounted) return false;
+  }
+  final part = smartPart(context);
+  if (!await partReady(context, part, later: later) || !context.mounted) {
     return false;
   }
   final m = phoneMemory();
-  if (m == null || m.free > 3 * (1 << 29)) return true;
+  if (m == null || m.free > part.free) return true;
   // Android ends an app that asks for too much.
   return confirm(
     context,
     'Мало свободной памяти',
     message:
-        'Свободно ${_gb(m.free)} ГБ, умному переводчику надо около 1,5. '
+        'Свободно ${_gb(m.free)} ГБ, этому переводчику надо около ${_gb(part.free)}. '
         'Закройте другие приложения или переведите лёгким, иначе телефон '
         'может закрыть Notty. Заметки от этого не пострадают',
     ok: 'ВСЁ РАВНО',
   );
 }
 
-/// «Лёгкий / Умный / Разговорный / Большой»: one choice for every place that translates.
-class SmartChoice extends StatelessWidget {
-  final VoidCallback? onChanged;
-  const SmartChoice({super.key, this.onChanged});
-
-  Future<void> _pick(BuildContext context, String choice) async {
-    final app = context.app;
-    final smart = choice != 'light', big = choice != 'small';
-    if (smart) {
-      final part = SmartPart.by(choice);
-      await part.look(context.services);
-      if (!context.mounted) return;
-      if (!part.ready) {
-        final m = phoneMemory();
-        final small = m != null && m.all < (big ? 5 : 3) * (1 << 30);
-        if (!await confirm(
-          context,
-          part.name,
-          message:
-              '${switch (choice) {
-                'talk' => 'Лучший для английского: понимает обороты, шутки, сленг',
-                'smart' => 'Прежний умный: знает любые пары языков',
-                _ => 'Китайский и английский на русский и обратно, точнее лёгкого',
-              }}, '
-              'но это ${big ? 3 : '1,2'} ГБ на '
-              'телефоне и заметно дольше: страница комикса может занять '
-              'минуту и больше.\n\n'
-              '${small ? 'На этом телефоне ${_gb(m.all)} ГБ оперативной памяти, а '
-                        'нужно от ${big ? 6 : 4}. Скорее всего, он не потянет: лучше '
-                        'оставить лёгкий.' : 'Во время работы нужно около 1,5 ГБ свободной памяти.'}'
-              '\n\nСкачивать лучше по Wi-Fi.',
-          ok: small ? 'ВСЁ РАВНО' : 'ВЫБРАТЬ',
-        )) {
-          return;
-        }
+/// Chooses [part] for every place that translates, if the user still wants
+/// it after what it costs is said, and gets its file. Null: the light one.
+/// [chosen] is called before the file is asked for.
+Future<void> chooseTranslator(
+  BuildContext context,
+  SmartPart? part, {
+  VoidCallback? chosen,
+}) async {
+  final app = context.app;
+  if (part != null) {
+    await part.look(context.services);
+    if (!context.mounted) return;
+    if (!part.ready) {
+      final m = phoneMemory();
+      final weak = m != null && !part.fits(m.all);
+      if (!await confirm(
+        context,
+        part.name,
+        message:
+            '${switch (part.choice) {
+              'yandex' => 'Самый точный с английского на русский',
+              'talk' => 'Понимает живой английский: обороты, шутки, сленг',
+              'smart' => 'Прежний умный: знает любые пары языков',
+              _ => 'Китайский и английский на русский и обратно, точнее лёгкого',
+            }}, но это ${_gb(part.size)} ГБ на '
+            'телефоне и заметно дольше: страница комикса может занять '
+            'минуту и больше.\n\n'
+            '${weak ? 'На этом телефоне ${_gb(m.all)} ГБ оперативной памяти, а '
+                      'нужно от ${part.phone}. Скорее всего, он не потянет: лучше '
+                      'выбрать поменьше.' : 'Во время работы нужно около ${_gb(part.free)} ГБ свободной памяти.'}'
+            '\n\nСкачивать лучше по Wi-Fi.',
+        ok: weak ? 'ВСЁ РАВНО' : 'ВЫБРАТЬ',
+      )) {
+        return;
       }
     }
-    app.keepView(_key, choice);
-    onChanged?.call();
-    if (smart && context.mounted) {
-      await partReady(context, SmartPart.by(choice));
-    }
+  }
+  app.keepView(_key, part?.choice ?? 'light');
+  chosen?.call();
+  if (part != null && context.mounted) await partReady(context, part);
+}
+
+/// «Лёгкий / Умный / Разговорный / Яндекс»: one choice for every place that
+/// translates.
+class SmartChoice extends StatefulWidget {
+  final VoidCallback? onChanged;
+  const SmartChoice({super.key, this.onChanged});
+  @override
+  State<SmartChoice> createState() => _SmartChoiceState();
+}
+
+class _SmartChoiceState extends State<SmartChoice> {
+  bool _looked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_looked || context.services.smartTranslator == null) return;
+    _looked = true;
+    unawaited(SmartPart.instance.look(context.services));
+  }
+
+  // What is chosen shows at once, not when its gigabytes are here.
+  Future<void> _pick(SmartPart? part) =>
+      chooseTranslator(context, part, chosen: _told);
+
+  void _told() {
+    if (!mounted) return;
+    setState(() {});
+    widget.onChanged?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     if (context.services.smartTranslator == null) return const SizedBox();
-    final now = smartOn(context)
-        ? '${context.vault.settings.views[_key]}'
-        : 'light';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          key: const Key('smartChoice'),
-          spacing: 8,
-          runSpacing: 4,
+    return ListenableBuilder(
+      listenable: SmartPart.instance,
+      builder: (context, _) {
+        final now = smartOn(context) ? smartPart(context) : null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (value, name, icon) in const [
-              ('light', 'Лёгкий', Icons.bolt),
-              ('small', 'Умный', Icons.psychology_outlined),
-              ('talk', 'Разговорный', Icons.record_voice_over_outlined),
-              ('smart', 'Большой', Icons.psychology_outlined),
-            ])
-              ChoiceChip(
-                avatar: Icon(icon, size: 18),
-                showCheckmark: false,
-                label: Text(name),
-                selected: now == value,
-                onSelected: (_) {
-                  if (now != value) _pick(context, value);
-                },
-              ),
+            Wrap(
+              key: const Key('smartChoice'),
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final p in [null, ...SmartPart.offered])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(switch (p?.choice) {
+                      null => 'Лёгкий',
+                      'small' => 'Умный',
+                      'talk' => 'Разговорный',
+                      'yandex' => 'Яндекс',
+                      _ => 'Большой',
+                    }),
+                    selected: now == p,
+                    onSelected: (_) {
+                      if (now != p) unawaited(_pick(p));
+                    },
+                  ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(switch (now?.choice) {
+                null => 'Быстро, но бывает коряво',
+                'small' =>
+                  'С китайского и английского на русский и обратно: точнее и '
+                      'живее, но дольше',
+                'talk' =>
+                  'Живой английский: обороты, шутки, сленг. Просит больше '
+                      'места и памяти',
+                'yandex' =>
+                  'Самый точный, но только с английского на русский; '
+                      'остальное переведёт лёгкий. Для телефонов от 12 ГБ',
+                _ => 'Прежний умный: больше места и памяти',
+              }, style: TextStyle(color: NColors.textDim, fontSize: 12)),
+            ),
           ],
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(switch (now) {
-            'small' =>
-              'С китайского и английского на русский и обратно: точнее и '
-                  'живее, но дольше',
-            'talk' =>
-              'Лучший для английского: обороты, шутки, сленг. Просит больше '
-                  'места и памяти',
-            'smart' => 'Прежний умный: больше места и памяти',
-            _ => 'Быстро, но бывает коряво',
-          }, style: TextStyle(color: NColors.textDim, fontSize: 12)),
-        ),
-      ],
+        );
+      },
     );
   }
 }

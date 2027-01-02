@@ -202,6 +202,10 @@ String talkSystem(
       'the final translation without labels or commentary.';
 }
 
+/// What the one of Yandex was taught to go on from.
+String yandexPrompt(List<String> lines) =>
+    'Переведи с английского на русский:\n${lines.join('\n')}\n';
+
 /// Line [at] of [lines], after up to three before it that were said already
 /// ([done]).
 String talkPrompt(List<String> lines, List<String?> done, int at) {

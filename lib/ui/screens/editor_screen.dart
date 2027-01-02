@@ -1691,33 +1691,58 @@ class _TagsRowState extends State<_TagsRow> {
   static const _few = 8;
   bool _all = false;
 
+  Widget _word(String s, VoidCallback go, {Key? key, Color? color}) => InkWell(
+    key: key,
+    borderRadius: BorderRadius.circular(6),
+    onTap: go,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+      child: Text(
+        s,
+        style: TextStyle(fontSize: 13, color: color ?? context.accent),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final tags = widget.node.tags;
     final shut = !_all && tags.length > _few + 2;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
       child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (final t in shut ? tags.take(_few) : tags)
-            InputChip(
-              label: Text('#$t'),
-              onPressed: () =>
-                  openFound(context, NoteFilter.of(Facet.marks, [t])),
-              onDeleted: widget.readOnly
-                  ? null
-                  : () {
-                      tags.remove(t);
-                      widget.onChanged();
-                    },
+            _word(
+              '#$t',
+              () => openFound(context, NoteFilter.of(Facet.marks, [t])),
+              key: Key('tag_$t'),
             ),
           if (shut)
-            ActionChip(
+            _word(
+              'ещё ${tags.length - _few}',
+              () => setState(() => _all = true),
               key: const Key('tagsMore'),
-              label: Text('Ещё ${tags.length - _few}'),
-              onPressed: () => setState(() => _all = true),
+              color: NColors.textDim,
+            ),
+          if (!widget.readOnly)
+            InkWell(
+              key: const Key('tagsEdit'),
+              borderRadius: BorderRadius.circular(6),
+              onTap: () async {
+                await editTags(context, widget.node);
+                if (mounted) widget.onChanged();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                child: Icon(
+                  Icons.edit_outlined,
+                  size: 17,
+                  color: NColors.textDim,
+                  semanticLabel: 'Изменить метки',
+                ),
+              ),
             ),
         ],
       ),

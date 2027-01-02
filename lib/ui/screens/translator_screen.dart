@@ -115,7 +115,9 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
     if (!await translatorReady(context, from: from, to: to) || !mounted) {
       return false;
     }
-    final brain = smartOn(context) ? context.services.smartTranslator : null;
+    final brain = smartOn(context, from: from, to: to)
+        ? context.services.smartTranslator
+        : null;
     final part = LightPart(lightWays(from, to));
     if (brain == null) await part.look(context.services);
     if (!mounted) return false;

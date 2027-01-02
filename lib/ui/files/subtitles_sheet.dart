@@ -190,7 +190,7 @@ class _SubtitlesSheetState extends State<SubtitlesSheet> {
         subs,
         from: from,
         to: to,
-        smart: smartOn(context),
+        smart: smartOn(context, from: from, to: to),
       ),
     );
   }

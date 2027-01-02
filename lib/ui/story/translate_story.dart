@@ -69,7 +69,7 @@ class _SheetState extends State<_Sheet> {
     if (!await translatorReady(context, from: from, to: to) || !mounted) {
       return;
     }
-    final smart = smartOn(context);
+    final smart = smartOn(context, from: from, to: to);
     Navigator.pop(context);
     unawaited(
       TextTranslator.of(v).story(s, n, parts, from: from, to: to, smart: smart),

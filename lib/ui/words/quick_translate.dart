@@ -34,7 +34,7 @@ Future<String?> quickTranslate(
     return null;
   }
   try {
-    if (smartOn(context)) {
+    if (smartOn(context, from: from, to: to)) {
       final file = smartPart(context).file;
       return (await smartText(
         s.smartTranslator!,

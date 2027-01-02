@@ -195,6 +195,14 @@ void main() {
         .push(MaterialPageRoute<void>(builder: (_) => const PartsScreen()));
     await pumpIo(tester);
     await tester.pumpAndSettle();
+    // Shut, a group says how much of it is here.
+    expect(find.textContaining('есть 1 из 5'), findsOneWidget);
+    expect(find.byKey(const Key('partDrop_tessdata')), findsNothing);
+    for (final g in ['photos', 'translate']) {
+      await tester.ensureVisible(find.byKey(Key('partsGroup_$g')));
+      await tester.tap(find.byKey(Key('partsGroup_$g')));
+      await tester.pumpAndSettle();
+    }
     await tester.scrollUntilVisible(
       find.byKey(const Key('partDrop_tessdata')),
       200,
@@ -250,12 +258,28 @@ void main() {
       -200,
     );
     await tester.pumpAndSettle();
+    // Only what is here.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('partsShow_here')),
+      -200,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('partsShow_here')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('partGet_cut')), findsNothing);
+    expect(find.byKey(const Key('partsGroup_translate')), findsNothing);
     await tester.tap(find.byKey(const Key('partDrop_tessdata')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('УДАЛИТЬ'));
     await pumpIo(tester);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('partGet_tessdata')), findsOneWidget);
+    expect(find.text('Пока ничего'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('partsShow_all')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('partGet_tessdata')),
+      200,
+    );
     expect(await io(tester, () => part.dir!.exists()), isFalse);
   });
 
@@ -295,6 +319,10 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    if (find.byKey(const Key('part_light')).evaluate().isEmpty) {
+      await t.tap(find.byKey(const Key('partsGroup_translate')));
+      await t.pumpAndSettle();
+    }
     await to(find.byKey(const Key('part_light')));
     await t.tap(find.byKey(const Key('part_light')));
     await t.pumpAndSettle();

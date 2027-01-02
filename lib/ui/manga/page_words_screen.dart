@@ -166,7 +166,7 @@ class _PageWordsScreenState extends State<PageWordsScreen> {
     if (!await translatorReady(context, from: lang, to: _to) || !mounted) {
       return false;
     }
-    final smart = smartOn(context);
+    final smart = smartOn(context, from: lang, to: _to);
     setState(() => _busy = 'Перевожу…');
     await m.translate(
       l,

@@ -337,7 +337,7 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
     widget.photos,
     from: widget.from,
     to: widget.to,
-    smart: smartOn(context),
+    smart: smartOn(context, from: widget.from, to: widget.to),
   );
   late final _bytes = [for (final x in widget.photos) x.bytes()];
 
@@ -354,7 +354,7 @@ class _PhotosWordsScreenState extends State<PhotosWordsScreen> {
   }
 
   Future<void> _go() async {
-    _job.smart = smartOn(context);
+    _job.smart = smartOn(context, from: _job.from, to: _job.to);
     if (context.services.lightTranslator == null) {
       showSnack(context, 'Работает только на телефоне с Android');
       return;

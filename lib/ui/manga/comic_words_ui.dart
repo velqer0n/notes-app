@@ -112,7 +112,8 @@ class _WordsSheetState extends State<_WordsSheet> {
       showSnack(context, 'Переводчик работает только на телефоне с Android');
       return;
     }
-    final chosen = _from, smart = smartOn(context);
+    final chosen = _from;
+    var smart = smartOn(context, from: chosen, to: to);
     // Closed the window of the download: the rest goes by itself.
     void later() => unawaited(_onceHere(v, s, n, l, chosen, to, smart));
     if (!await partReady(context, ExtraPart.pages, later: later) || !mounted) {
@@ -128,7 +129,8 @@ class _WordsSheetState extends State<_WordsSheet> {
       showSnack(context, 'Здесь и так ${translateLangs[to]!.toLowerCase()}');
       return;
     }
-    if ((from.isNotEmpty || smartOn(context)) &&
+    smart = smartOn(context, from: from, to: to);
+    if ((from.isNotEmpty || smart) &&
         (!await translatorReady(context, from: from, to: to, later: later) ||
             !mounted)) {
       return;

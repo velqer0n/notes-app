@@ -280,7 +280,10 @@ void setMangaPlace(Node n, MangaPlace at) => n.data['mangaAt'] = {
 Chapter? nextChapter(Node n) {
   final list = chaptersOf(n);
   final at = mangaPlace(n);
-  final i = at == null ? -1 : list.indexWhere((c) => c.id == at.chapter);
+  // A chapter only looked into, of a title nobody has begun, is no place.
+  final begun =
+      at != null && (at.page > 0 || at.into > 0 || list.any((c) => c.read));
+  final i = begun ? list.indexWhere((c) => c.id == at.chapter) : -1;
   if (i >= 0 && !list[i].read) return list[i];
   for (final c in list.skip(i + 1)) {
     if (!c.read && c.of.isEmpty) return c;

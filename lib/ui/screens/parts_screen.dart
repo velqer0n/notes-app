@@ -13,6 +13,7 @@ import '../../services/speech_store.dart';
 import '../../services/voice_store.dart';
 import '../app_scope.dart';
 import '../dialogs/dialogs.dart';
+import '../smart_choice.dart';
 import '../story/voices_screen.dart';
 import '../theme.dart';
 import '../widgets/attachments_view.dart' show formatSize;
@@ -167,35 +168,25 @@ class _PartsScreenState extends State<PartsScreen> {
     if (mounted) await _look();
   }
 
-  Widget _comicsLine() {
-    final left = _comicsLeft;
-    return ListTile(
-      key: const Key('part_comics'),
-      leading: Icon(
-        left == 0 ? Icons.check_circle_outline : Icons.download_for_offline,
-        color: context.accent,
-      ),
-      title: const Text('Всё для перевода комиксов'),
-      subtitle: Text(
-        left == 0
-            ? 'Есть всё: чтение страниц и перевод на русский. Интернет не нужен'
-            : 'Чтение страниц и перевод на русский с английского, японского '
-                  'и китайского. Осталось ${formatSize(left)}, потом работает '
-                  'без интернета',
-      ),
-      isThreeLine: true,
-      trailing: left == 0
-          ? null
-          : _getting
-          ? _ring(_comics.where((p) => p.loading).firstOrNull?.task)
-          : IconButton(
-              key: const Key('partGet_comics'),
-              tooltip: 'Выбрать и скачать',
-              icon: const Icon(Icons.download),
-              onPressed: _getComics,
-            ),
-    );
-  }
+  Widget _comicsLine() => Padding(
+    key: const Key('part_comics'),
+    padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+    child: Row(
+      children: [
+        Icon(Icons.auto_awesome_outlined, color: context.accent),
+        const SizedBox(width: 14),
+        const Expanded(
+          child: Text(
+            'Всё для перевода комиксов',
+            style: TextStyle(fontSize: 15),
+          ),
+        ),
+        _getting
+            ? _ring(_comics.where((p) => p.loading).firstOrNull?.task)
+            : _getButton('comics', _comicsLeft, _getComics),
+      ],
+    ),
+  );
 
   /// The step that only this language needs: the second one serves others.
   static LightPart _own(LightPart p) => LightPart([p.ways.first]);
@@ -305,9 +296,17 @@ class _PartsScreenState extends State<PartsScreen> {
       if (!p.loading) await p.look(s);
     }
     final n = await VoiceStore.instance.size();
-    if (mounted) setState(() => _voices = n);
+    final free = await s.freeSpace();
+    if (mounted) {
+      setState(() {
+        _voices = n;
+        _free = free;
+      });
+    }
   }
 
+  /// One thing to get: short until it is tapped. [more]: what else can be
+  /// done with it, seen when it is open.
   Widget _part(
     String id,
     IconData icon,
@@ -319,47 +318,197 @@ class _PartsScreenState extends State<PartsScreen> {
     required Future<Object?> Function() get,
     required Future<void> Function() drop,
     String kept = '',
+    String note = '',
+    Widget? more,
     WorkTask? task,
-  }) => ListTile(
-    key: Key('part_$id'),
-    leading: Icon(icon, color: here ? context.accent : NColors.textDim),
-    title: Text(name),
-    subtitle: Text(
-      '${here
-          ? 'На телефоне · ${formatSize(size)}'
-          : loading
-          ? 'Скачивается · ${_came(task) ?? formatSize(size)}'
-          : 'Не скачано · ${formatSize(size)}'}\n$what',
-    ),
-    isThreeLine: true,
-    trailing: loading
-        ? _ring(task)
-        : here
-        ? IconButton(
-            key: Key('partDrop_$id'),
-            tooltip: 'Удалить',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              if (await confirm(
-                context,
-                'Удалить «$name»?',
-                message:
-                    'Освободится ${formatSize(size)}. $kept'
-                    'Скачать можно снова.',
-                ok: 'УДАЛИТЬ',
-                danger: true,
-              )) {
-                await drop();
-              }
-            },
-          )
-        : IconButton(
-            key: Key('partGet_$id'),
-            tooltip: 'Скачать',
-            icon: const Icon(Icons.download),
-            onPressed: () => unawaited(get()),
-          ),
+  }) {
+    final open = _open.contains(id);
+    return InkWell(
+      key: Key('part_$id'),
+      onTap: () => setState(() => open ? _open.remove(id) : _open.add(id)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Icon(icon, color: here ? context.accent : NColors.textDim),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: const TextStyle(fontSize: 15)),
+                  if (loading)
+                    Text(
+                      'Скачивается · ${_came(task) ?? formatSize(size)}',
+                      style: TextStyle(color: context.accent, fontSize: 13),
+                    ),
+                  if (note.isNotEmpty)
+                    Text(
+                      note,
+                      style: TextStyle(color: context.accent, fontSize: 13),
+                    ),
+                  Text(
+                    what,
+                    maxLines: open ? null : 1,
+                    overflow: open ? null : TextOverflow.ellipsis,
+                    style: TextStyle(color: NColors.textDim, fontSize: 13),
+                  ),
+                  if (open) ?more,
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            if (loading)
+              _ring(task)
+            else if (here) ...[
+              Text(
+                formatSize(size),
+                style: TextStyle(color: NColors.textDim, fontSize: 13),
+              ),
+              IconButton(
+                key: Key('partDrop_$id'),
+                tooltip: 'Удалить',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  if (await confirm(
+                    context,
+                    'Удалить «$name»?',
+                    message:
+                        'Освободится ${formatSize(size)}. $kept'
+                        'Скачать можно снова.',
+                    ok: 'УДАЛИТЬ',
+                    danger: true,
+                  )) {
+                    await drop();
+                    if (mounted) await _look();
+                  }
+                },
+              ),
+            ] else
+              _getButton(id, size, () => unawaited(get())),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _getButton(String id, int size, VoidCallback? get) => TextButton.icon(
+    key: Key('partGet_$id'),
+    icon: const Icon(Icons.download, size: 20),
+    label: Text(formatSize(size)),
+    onPressed: get,
   );
+
+  /// What the smart one costs this phone, and a way to choose it.
+  Widget _smart(SmartPart p, PlatformServices s) {
+    final m = phoneMemory();
+    final chosen = smartOn(context) && smartPart(context) == p;
+    return _part(
+      p.id,
+      Icons.psychology_outlined,
+      p.name,
+      p.what,
+      note: chosen
+          ? 'Переводит сейчас'
+          : m != null && !p.fits(m.all)
+          ? 'Тяжёл для этого телефона: нужно от ${p.phone} ГБ памяти'
+          : '',
+      here: p.ready,
+      loading: p.loading,
+      task: p.task,
+      size: p.size,
+      get: () => p.install(s),
+      drop: () => p.remove(s),
+      more: chosen || !p.ready
+          ? null
+          : TextButton(
+              key: Key('partUse_${p.id}'),
+              onPressed: () async {
+                await chooseTranslator(context, p);
+                if (mounted) setState(() {});
+              },
+              child: const Text('Переводить им'),
+            ),
+    );
+  }
+
+  /// Rows whose whole description is shown, and groups that are open; the
+  /// groups stay so while the app runs.
+  final _open = <String>{};
+  static final _groups = <String>{};
+  _Show _show = _Show.all;
+  int? _free;
+
+  /// The files of the light translator that are here, each once.
+  int get _lightHere {
+    final ways = {
+      for (final p in _light)
+        if (p.ready) ...p.ways,
+    };
+    return [
+      for (final w in ways)
+        for (final f in lightFiles[w]!) f.size,
+    ].fold(0, (a, b) => a + b);
+  }
+
+  /// A group: shut, it says how much of it is here.
+  Widget _group(String id, IconData icon, String title, List<_Row> rows) {
+    final seen = [
+      for (final r in rows)
+        if (switch (_show) {
+          _Show.all => true,
+          _Show.here => r.here,
+          _Show.coming => r.loading,
+        })
+          r,
+    ];
+    if (seen.isEmpty) return const SizedBox.shrink();
+    final open = _show != _Show.all || _groups.contains(id);
+    final here = rows.where((r) => r.here);
+    final size = here.fold(0, (a, r) => a + r.size);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: NColors.panel,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              key: Key('partsGroup_$id'),
+              leading: Icon(icon, color: context.accent),
+              title: Text(title),
+              subtitle: Text(
+                [
+                  here.isEmpty
+                      ? 'ничего не скачано'
+                      : 'есть ${here.length} из ${rows.length} · '
+                            '${formatSize(size)}',
+                  if (rows.any((r) => r.loading)) 'скачивается',
+                ].join(' · '),
+              ),
+              trailing: _show != _Show.all
+                  ? null
+                  : Icon(open ? Icons.expand_less : Icons.expand_more),
+              onTap: _show != _Show.all
+                  ? null
+                  : () => setState(
+                      () => open ? _groups.remove(id) : _groups.add(id),
+                    ),
+            ),
+            if (open) ...[
+              for (final r in seen) r.view,
+              const SizedBox(height: 6),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -371,156 +520,212 @@ class _PartsScreenState extends State<PartsScreen> {
         builder: (context, _) {
           final voices = VoiceStore.instance;
           final drawn = DrawnStore.instance;
-          Widget extra(ExtraPart p, IconData icon) => _part(
-            p.id,
-            icon,
-            p.name,
-            p.what,
+          _Row extra(ExtraPart p, IconData icon) => (
             here: p.ready,
             loading: p.loading,
-            task: p.task,
             size: p.size,
-            get: () => p.install(s),
-            drop: () => p.remove(s),
+            view: p is SmartPart
+                ? _smart(p, s)
+                : _part(
+                    p.id,
+                    icon,
+                    p.name,
+                    p.what,
+                    here: p.ready,
+                    loading: p.loading,
+                    task: p.task,
+                    size: p.size,
+                    get: () => p.install(s),
+                    drop: () => p.remove(s),
+                  ),
           );
-          Widget who({required bool fine}) => _part(
-            fine ? 'whoFine' : 'who',
-            fine ? Icons.person_search : Icons.face_retouching_natural,
-            'Узнавание персонажей · ${fine ? 'точное' : 'лёгкое'}',
-            fine
-                ? 'Реже ошибается, когда лицо закрыто или картинка мелкая, '
-                      'но смотрит фото примерно втрое дольше'
-                : 'Аниме, манга, комиксы в «Кто на фото»',
-            here: drawn.ready && drawn.fine == fine,
-            loading: drawn.loading,
-            size: DrawnStore.sizeOf(fine: fine),
-            get: () => drawn.install(s, fine: fine),
-            drop: () => drawn.remove(s),
-            kept: 'Отметки и альбомы останутся. ',
-          );
-          Widget speech(SpeechStore x, String what) => _part(
-            'speech${x.kind.isEmpty ? '' : '_${x.kind}'}',
-            Icons.hearing,
-            x.title,
-            what,
+          _Row who({required bool fine}) {
+            final here = drawn.ready && drawn.fine == fine;
+            final size = DrawnStore.sizeOf(fine: fine);
+            return (
+              here: here,
+              loading: drawn.loading,
+              size: size,
+              view: _part(
+                fine ? 'whoFine' : 'who',
+                fine ? Icons.person_search : Icons.face_retouching_natural,
+                'Кто на фото · ${fine ? 'точное' : 'лёгкое'}',
+                '${fine ? 'Реже ошибается, когда лицо закрыто или картинка '
+                              'мелкая, но смотрит фото примерно втрое дольше' : 'Узнаёт персонажей аниме, манги и комиксов'}. '
+                    'Из двух хранится одно. После замены рисунки надо '
+                    'просмотреть заново, отметки сохраняются',
+                here: here,
+                loading: drawn.loading,
+                size: size,
+                get: () => drawn.install(s, fine: fine),
+                drop: () => drawn.remove(s),
+                kept: 'Отметки и альбомы останутся. ',
+              ),
+            );
+          }
+
+          _Row speech(SpeechStore x, String what) => (
             here: x.ready,
             loading: x.loading,
-            task: x.task,
             size: x.bytes,
-            get: () => x.install(s),
-            drop: () => x.remove(s),
-            kept: 'Записи и тексты останутся. ',
-          );
-          Widget head(String t, [String what = '']) => Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t,
-                  style: TextStyle(
-                    color: context.accent,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 16,
-                  ),
-                ),
-                if (what.isNotEmpty)
-                  Text(
-                    what,
-                    style: TextStyle(color: NColors.textDim, fontSize: 13),
-                  ),
-              ],
+            view: _part(
+              'speech${x.kind.isEmpty ? '' : '_${x.kind}'}',
+              Icons.hearing,
+              x.title,
+              what,
+              here: x.ready,
+              loading: x.loading,
+              task: x.task,
+              size: x.bytes,
+              get: () => x.install(s),
+              drop: () => x.remove(s),
+              kept: 'Записи и тексты останутся. ',
             ),
           );
+          final _Row light = (
+            here: _light.any((p) => p.ready),
+            loading: _light.any((p) => p.loading),
+            size: _lightHere,
+            view: ExpansionTile(
+              key: const Key('part_light'),
+              shape: const Border(),
+              leading: Icon(
+                Icons.translate,
+                color: _light.any((p) => p.ready)
+                    ? context.accent
+                    : NColors.textDim,
+              ),
+              title: const Text(
+                'Лёгкий переводчик',
+                style: TextStyle(fontSize: 15),
+              ),
+              subtitle: Text(
+                '${_light.where((p) => p.ready).length} из ${_light.length} '
+                'направлений. Нужное скачивается само при первом переводе',
+                style: TextStyle(color: NColors.textDim, fontSize: 13),
+              ),
+              children: [for (final p in _light) _lightLine(p, s)],
+            ),
+          );
+          final _Row aloud = (
+            here: voices.ready,
+            loading: false,
+            size: _voices,
+            view: ListTile(
+              key: const Key('part_voices'),
+              leading: Icon(
+                Icons.record_voice_over_outlined,
+                color: voices.ready ? context.accent : NColors.textDim,
+              ),
+              title: const Text(
+                'Голоса для чтения вслух',
+                style: TextStyle(fontSize: 15),
+              ),
+              subtitle: Text(
+                voices.ready
+                    ? 'На телефоне: ${voices.have.length} · '
+                          '${formatSize(_voices)}'
+                    : 'Не скачано · ${formatSize(VoiceStore.baseSize)} на все '
+                          'и по 0,3 МБ на голос',
+                style: TextStyle(color: NColors.textDim, fontSize: 13),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => const VoicesScreen()),
+                );
+                if (mounted) await _look();
+              },
+            ),
+          );
+          final translate = [
+            light,
+            if (s.smartTranslator != null)
+              for (final p in SmartPart.offered)
+                extra(p, Icons.psychology_outlined),
+            extra(ExtraPart.pages, Icons.auto_stories_outlined),
+          ];
+          final hear = [
+            speech(
+              SpeechStore.instance,
+              'Диктовка в заметку и перевод голосом',
+            ),
+            speech(
+              SpeechStore.english,
+              'Перевод голосом и записи на английском. Модель Parakeet '
+              '(NVIDIA, CC BY 4.0)',
+            ),
+            speech(
+              SpeechStore.others,
+              'Один файл на оба языка. Модель SenseVoice (FunAudioLLM, '
+              'Alibaba)',
+            ),
+          ];
+          final photos = [
+            extra(ExtraPart.text, Icons.document_scanner_outlined),
+            extra(ExtraPart.cut, Icons.content_cut),
+            extra(AgePart.instance, Icons.eighteen_up_rating_outlined),
+            who(fine: false),
+            who(fine: true),
+          ];
+          final all = [...translate, ...hear, aloud, ...photos];
+          final here = all.where((r) => r.here);
+          final coming = all.where((r) => r.loading).length;
+          final show = _show == _Show.coming && coming == 0 ? _Show.all : _show;
+          _show = show;
           return ListView(
+            padding: const EdgeInsets.only(bottom: 24),
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                 child: Text(
-                  'Тяжёлое, что нужно не всем. Скачивается один раз и дальше '
-                  'работает без интернета, ничего никуда не отправляя. '
-                  'Заметки и файлы от этого не зависят.',
-                  style: TextStyle(color: NColors.textDim),
+                  'Занимают ${formatSize(here.fold(0, (a, r) => a + r.size))}'
+                  '${_free == null ? '' : ' · свободно ${formatSize(_free!)}'}',
+                  key: const Key('partsRoom'),
+                  style: const TextStyle(fontSize: 16),
                 ),
               ),
-              head('Перевод'),
-              ExpansionTile(
-                key: const Key('part_light'),
-                leading: Icon(
-                  Icons.translate,
-                  color: _light.any((p) => p.ready)
-                      ? context.accent
-                      : NColors.textDim,
-                ),
-                title: const Text('Лёгкий переводчик'),
-                subtitle: Text(
-                  'Русский, английский, японский, китайский. Готово: '
-                  '${_light.where((p) => p.ready).length} из ${_light.length}. '
-                  'Нужное скачивается само при первом переводе',
-                ),
-                children: [for (final p in _light) _lightLine(p, s)],
-              ),
-              if (s.smartTranslator != null)
-                for (final p in SmartPart.all)
-                  extra(p, Icons.psychology_outlined),
-              _comicsLine(),
-              extra(ExtraPart.pages, Icons.auto_stories_outlined),
-              head(
-                'Речь в текст',
-                'Запись голосом, звук и видео. Качайте только свои языки',
-              ),
-              speech(
-                SpeechStore.instance,
-                'Диктовка в заметку и перевод голосом',
-              ),
-              speech(
-                SpeechStore.english,
-                'Перевод голосом и записи на английском. Модель Parakeet '
-                '(NVIDIA, CC BY 4.0)',
-              ),
-              speech(
-                SpeechStore.others,
-                'Один файл на оба языка. Модель SenseVoice (FunAudioLLM, '
-                'Alibaba)',
-              ),
-              head('Чтение вслух'),
-              ListTile(
-                key: const Key('part_voices'),
-                leading: Icon(
-                  Icons.record_voice_over_outlined,
-                  color: voices.ready ? context.accent : NColors.textDim,
-                ),
-                title: const Text('Голоса для чтения вслух'),
-                subtitle: Text(
-                  voices.ready
-                      ? 'На телефоне: ${voices.have.length} · '
-                            '${formatSize(_voices)}'
-                      : 'Не скачано · ${formatSize(VoiceStore.baseSize)} на все '
-                            'и по 0,3 МБ на голос',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(builder: (_) => const VoicesScreen()),
-                  );
-                  if (mounted) await _look();
-                },
-              ),
-              head('Фото и картинки'),
-              extra(ExtraPart.text, Icons.document_scanner_outlined),
-              extra(ExtraPart.cut, Icons.content_cut),
-              extra(AgePart.instance, Icons.eighteen_up_rating_outlined),
-              who(fine: false),
-              who(fine: true),
               Padding(
-                padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Text(
-                  'Из двух хранится одно. После замены рисунки надо '
-                  'просмотреть заново, отметки сохраняются',
-                  style: TextStyle(color: NColors.textDim, fontSize: 12),
+                  'Скачивается один раз, дальше работает без интернета. '
+                  'Заметки от этого не зависят.',
+                  style: TextStyle(color: NColors.textDim, fontSize: 13),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final (x, name) in [
+                      (_Show.all, 'Все'),
+                      (_Show.here, 'Скачано · ${here.length}'),
+                      if (coming > 0) (_Show.coming, 'Скачивается · $coming'),
+                    ])
+                      ChoiceChip(
+                        key: Key('partsShow_${x.name}'),
+                        showCheckmark: false,
+                        label: Text(name),
+                        selected: show == x,
+                        onSelected: (_) => setState(() => _show = x),
+                      ),
+                  ],
+                ),
+              ),
+              if (show == _Show.all && _comicsLeft > 0) _comicsLine(),
+              if (show == _Show.here && here.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('Пока ничего', textAlign: TextAlign.center),
+                ),
+              _group('translate', Icons.translate, 'Перевод', translate),
+              _group('hear', Icons.mic_none, 'Речь в текст', hear),
+              _group('aloud', Icons.volume_up_outlined, 'Чтение вслух', [
+                aloud,
+              ]),
+              _group('photos', Icons.image_outlined, 'Фото и картинки', photos),
             ],
           );
         },
@@ -528,3 +733,8 @@ class _PartsScreenState extends State<PartsScreen> {
     );
   }
 }
+
+enum _Show { all, here, coming }
+
+/// A line of the list and what the group and the filter ask about it.
+typedef _Row = ({bool here, bool loading, int size, Widget view});
